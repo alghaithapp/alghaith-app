@@ -194,6 +194,44 @@ workflows:
           fi
           ls -la build/ios/ipa/
 
+      - name: Upload IPA to App Store Connect
+        script: |
+          set -euo pipefail
+          IPA_PATH="$(ls build/ios/ipa/*.ipa | head -1)"
+          KEY_ID="${APP_STORE_CONNECT_KEY_IDENTIFIER:-}"
+          ISSUER_ID="${APP_STORE_CONNECT_ISSUER_ID:-}"
+          PRIVATE_KEY="${APP_STORE_CONNECT_PRIVATE_KEY:-}"
+
+          if [ -z "$KEY_ID" ] || [ -z "$ISSUER_ID" ] || [ -z "$PRIVATE_KEY" ]; then
+            echo "ERROR: Missing App Store Connect credentials."
+            echo "Add group appstore_credentials with:"
+            echo "  APP_STORE_CONNECT_KEY_IDENTIFIER"
+            echo "  APP_STORE_CONNECT_ISSUER_ID"
+            echo "  APP_STORE_CONNECT_PRIVATE_KEY"
+            exit 1
+          fi
+
+          KEY_DIR="$HOME/.appstoreconnect/private_keys"
+          mkdir -p "$KEY_DIR"
+          KEY_FILE="$KEY_DIR/AuthKey_${KEY_ID}.p8"
+
+          if printf '%s' "$PRIVATE_KEY" | grep -q "BEGIN PRIVATE KEY"; then
+            printf '%s\n' "$PRIVATE_KEY" > "$KEY_FILE"
+          else
+            printf '%s' "$PRIVATE_KEY" | base64 --decode > "$KEY_FILE"
+          fi
+          chmod 600 "$KEY_FILE"
+
+          echo "Uploading $IPA_PATH"
+          echo "Key ID: $KEY_ID"
+          echo "Issuer ID prefix: ${ISSUER_ID:0:8}..."
+
+          xcrun altool --upload-app \
+            -f "$IPA_PATH" \
+            -t ios \
+            --apiKey "$KEY_ID" \
+            --apiIssuer "$ISSUER_ID"
+
     artifacts:
       - build/ios/ipa/*.ipa
       - build/ios/ipa/*.dSYM.zip
@@ -207,8 +245,3 @@ workflows:
         notify:
           success: true
           failure: true
-      app_store_connect:
-        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
-        key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
-        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
-        submit_to_testflight: true
