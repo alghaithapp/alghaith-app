@@ -14,19 +14,19 @@ workflows:
     max_build_duration: 120
     instance_type: mac_mini_m2
 
-    # اسم مفتاح App Store Connect API كما سجّلته في:
-    # Codemagic → Team settings → Integrations → App Store Connect
-    integrations:
-      # يجب أن يطابق اسم المفتاح في Integrations → Developer Portal (عندك: algaith)
-      app_store_connect: algaith
+    # رفع TestFlight عبر متغيرات البيئة (أوثق من integration على الحسابات الشخصية).
+    # أضف مجموعة appstore_credentials في Codemagic → App settings → Environment variables:
+    #   APP_STORE_CONNECT_PRIVATE_KEY  (محتوى ملف .p8 كاملاً)
+    #   APP_STORE_CONNECT_KEY_IDENTIFIER  (Key ID)
+    #   APP_STORE_CONNECT_ISSUER_ID  (Issuer ID من App Store Connect)
 
     environment:
       flutter: stable
       xcode: latest # Apple requires iOS 26 SDK (Xcode 26+) for App Store uploads
       cocoapods: default
       groups:
-        # أضف المجموعة في Codemagic → Environment variables → Group: firebase_credentials
         - firebase_credentials
+        - appstore_credentials
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.alghaith.app
@@ -208,5 +208,7 @@ workflows:
           success: true
           failure: true
       app_store_connect:
-        auth: integration
+        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
+        key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
+        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
         submit_to_testflight: true
