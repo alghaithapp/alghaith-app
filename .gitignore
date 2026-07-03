@@ -52,6 +52,13 @@ temp_*
 # --- Platform secrets ---
 android/app/google-services.json
 ios/Runner/GoogleService-Info.plist
+*.p12
+*.key
+*.cer
+*.pem
+*.csr
+*.mobileprovision
+AuthKey_*.p8
 website/app-release.apk
 
 # --- Platform--- 
