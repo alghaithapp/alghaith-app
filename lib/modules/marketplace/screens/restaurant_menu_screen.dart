@@ -1031,6 +1031,20 @@ class _MenuItemCard extends StatelessWidget {
                           color: Color(0xFF1A1A1A),
                         ),
                       ),
+                      const SizedBox(height: 4),
+                      Text(
+                        item.price > 0
+                            ? '${item.price.toPrice()} د.ع'
+                            : 'السعر غير متوفر',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w900,
+                          fontSize: 17,
+                          color: item.price > 0
+                              ? _brandRed
+                              : const Color(0xFF999999),
+                        ),
+                      ),
                   if (PizzaSize.labelAr(item.subCategory) != null) ...[
                     const SizedBox(height: 6),
                     Container(
@@ -1069,25 +1083,8 @@ class _MenuItemCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      Expanded(
-                        child: Text(
-                          item.price > 0
-                              ? '${item.price.toPrice()} د.ع'
-                              : 'السعر غير متوفر',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontWeight: FontWeight.w900,
-                            fontSize: 16,
-                            color: item.price > 0
-                                ? _brandRed
-                                : const Color(0xFF999999),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
                       SizedBox(
                         width: 116,
                         child: Align(

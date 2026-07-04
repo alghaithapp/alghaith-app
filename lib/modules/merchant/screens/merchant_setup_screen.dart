@@ -1143,7 +1143,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     setState(() {
       _storeLatitude = picked.latitude;
       _storeLongitude = picked.longitude;
-      _addressController.text = picked.address;
     });
   }
 
@@ -1598,13 +1597,11 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            MerchantProfileFields.locationSummary(
-              address: _addressController.text.trim(),
-              latitude: _storeLatitude,
-              longitude: _storeLongitude,
-            ).isNotEmpty
-                ? 'العنوان: ${MerchantProfileFields.locationSummary(address: _addressController.text.trim(), latitude: _storeLatitude, longitude: _storeLongitude)}'
-                : 'يرجى تحديد الموقع على الخريطة وكتابة العنوان النصي.',
+            hasLocation
+                ? 'تم تحديد الموقع — ${MerchantProfileFields.locationSummary(address: '', latitude: _storeLatitude, longitude: _storeLongitude)}'
+                : (required
+                    ? 'حدّد موقعك على الخريطة بجانب العنوان النصي أعلاه.'
+                    : 'حدّد موقعك على الخريطة (اختياري).'),
             style: const TextStyle(
               fontFamily: 'Cairo',
               color: Colors.black87,

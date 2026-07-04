@@ -30,6 +30,8 @@ const {
   mapAdminProductRow,
   getHomeCategoriesConfig,
   saveAdminHomeCategoriesConfig,
+  getProfessionalCategoriesConfig,
+  saveAdminProfessionalCategoriesConfig,
   getUserState,
   saveUserState,
   deleteUserState,
@@ -973,6 +975,40 @@ router.put('/admin/home-categories', async (req, res) => {
     console.error('save home categories error:', error);
     const message = error?.message || 'Failed to save home categories.';
     const status = message.includes('Admin access') ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+// ── Professional Categories (admin) ─────────────────────────────────────
+
+router.get('/admin/professional-categories', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const config = await getProfessionalCategoriesConfig();
+    return res.json(config);
+  } catch (error) {
+    console.error('admin professional categories read error:', error);
+    const message = error?.message || 'Failed to load professional categories.';
+    const status = message.includes('Admin access') ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.put('/admin/professional-categories', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const items = req.body?.items;
+    if (!Array.isArray(items)) {
+      return res.status(400).json({ message: 'items array is required.' });
+    }
+    const result = await saveAdminProfessionalCategoriesConfig(phone, items);
+    return res.json(result);
+  } catch (error) {
+    console.error('save professional categories error:', error);
+    const message = error?.message || 'Failed to save professional categories.';
+    const status = message.includes('Admin access') ? 403 : 400;
     return res.status(status).json({ message });
   }
 });

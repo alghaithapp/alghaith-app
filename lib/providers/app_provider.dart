@@ -1445,6 +1445,8 @@ class AppProvider extends ChangeNotifier {
   Future<void> deleteProduct(String id) => merchant.deleteProduct(id);
   Future<void> syncMerchantCatalogToCloud() =>
       merchant.syncMerchantCatalogToCloud();
+  Future<void> refreshMerchantProductsFromCloud() =>
+      merchant.refreshMerchantProductsFromCloud();
   Future<void> refreshMerchantIncomingOrders() =>
       merchant.refreshMerchantIncomingOrders();
   List<ActiveOrder> get merchantIncomingOrders =>

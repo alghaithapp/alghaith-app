@@ -1196,8 +1196,6 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
     assertCanPublishEdenPrinting,
   } = require('../lib/eden_printing');
 
-  assertCanPublishEdenPrinting(phoneKey, targetCategoryEarly);
-
   let merchantProfile = await getMerchantProfile(phoneKey);
   if (!merchantProfile && isEdenPrintingCategory(targetCategoryEarly)) {
     merchantProfile = await ensureMerchantProfileRecord(phoneKey, {
@@ -1207,6 +1205,7 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
       approval_status: 'approved',
     });
   }
+  assertCanPublishEdenPrinting(phoneKey, targetCategoryEarly, merchantProfile);
   if (!merchantProfile) {
     throw new Error('Merchant profile not found.');
   }
@@ -1218,6 +1217,13 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
   if (productId) {
     existingProduct = await selectSingle('merchant_products', 'id', productId);
   }
+  const resolvedSectionId = String(
+    data.section_id ??
+      data.sectionId ??
+      existingProduct?.section_id ??
+      existingProduct?.sectionId ??
+      ''
+  ).trim();
   // إذا لم يعدل التاجر اسم المتجر بعد، نأخذه من البيانات الواردة (للمهنيين بشكل خاص)
   const payload = {
     id: productId,
@@ -1243,12 +1249,11 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
   if (publishCategory === 'restaurant' || publishCategory === 'product') {
     const sections = merchantProfileSections(merchantProfile);
     if (sections.length > 0) {
-      const sectionId = String(data.section_id ?? data.sectionId ?? '').trim();
-      if (!sectionId) {
+      if (!resolvedSectionId) {
         throw new Error('SECTION_REQUIRED');
       }
       const known = sections.some(
-        (section) => String(section?.id ?? '').trim() === sectionId
+        (section) => String(section?.id ?? '').trim() === resolvedSectionId
       );
       if (!known) {
         throw new Error('SECTION_NOT_FOUND');
@@ -1278,7 +1283,11 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
   assignIfDefined(payload, 'category', data.category);
   assignIfDefined(payload, 'sub_category', data.sub_category ?? data.subCategory);
   if (await hasColumn('merchant_products', 'section_id')) {
-    assignIfDefined(payload, 'section_id', data.section_id ?? data.sectionId);
+    if (resolvedSectionId) {
+      payload.section_id = resolvedSectionId;
+    } else {
+      assignIfDefined(payload, 'section_id', data.section_id ?? data.sectionId);
+    }
   }
   assignIfDefined(
     payload,
@@ -1447,12 +1456,18 @@ function enrichProfessionalProfileRow(row) {
   const rawWhatsapp = String(
     row.whatsapp || info.whatsapp || info.phone || row.phone || ''
   ).trim();
-  const contactPhone = visibility.showPhoneToCustomers
+  const serviceIds = normalizeArray(row.service_ids).map((item) => String(item));
+  const isProfessionalProfile = serviceIds.includes('professionals');
+  const contactPhone = isProfessionalProfile
     ? rawPhone || String(row.phone || '').trim()
-    : '';
-  const contactWhatsapp = visibility.showWhatsAppToCustomers
+    : visibility.showPhoneToCustomers
+      ? rawPhone || String(row.phone || '').trim()
+      : '';
+  const contactWhatsapp = isProfessionalProfile
     ? rawWhatsapp || contactPhone || String(row.phone || '').trim()
-    : '';
+    : visibility.showWhatsAppToCustomers
+      ? rawWhatsapp || contactPhone || String(row.phone || '').trim()
+      : '';
   const address = String(row.address || info.address || '').trim();
   const openTime = String(row.open_time || info.openTime || '').trim();
   const closeTime = String(row.close_time || info.closeTime || '').trim();
@@ -1958,7 +1973,7 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
         return false;
       }
       if (
-        ['tourism', 'beauty', 'used', 'offers', 'cars'].includes(categoryFilter) &&
+        ['tourism', 'beauty', 'used', 'offers', 'cars', 'eden_printing'].includes(categoryFilter) &&
         !serviceIds.includes(categoryFilter) &&
         productService !== categoryFilter
       ) {

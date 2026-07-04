@@ -260,7 +260,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           ),
           const SizedBox(height: 10),
           _SupportButton(
-            label: 'محادثة مع الدعم داخل التطبيق',
+            label: 'مراسلة فريق الدعم',
             color: const Color(0xFF0F766E),
             iconWidget: const Icon(Icons.chat_bubble_rounded, size: 34),
             onTap: () => ChatNavigation.openSupportChat(context),

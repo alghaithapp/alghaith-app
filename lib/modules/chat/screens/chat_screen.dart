@@ -54,6 +54,7 @@ class _ChatScreenState extends State<ChatScreen>
   List<ChatMessage> _messages = [];
   final Map<String, String> _localImagePaths = {};
   bool _isLoading = true;
+  bool _isFetchingInitial = false;
   bool _isLoadingOlder = false;
   bool _hasMoreOlder = true;
   bool _isSending = false;
@@ -75,21 +76,31 @@ class _ChatScreenState extends State<ChatScreen>
   bool get _useVpsRealtime =>
       FeatureConfig().chatV2 && FeatureConfig().useVpsSocket;
 
+  bool get _isSupportThread => widget.threadType == 'support';
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _sessionPhone = context.read<AppProvider>().sessionPhone;
+    if (_isSupportThread) {
+      _isLoading = false;
+      _isFetchingInitial = true;
+    }
     ChatThreadRefreshHub.instance.register(
       threadType: widget.threadType,
       threadId: widget.threadId,
       onRefresh: _refreshFromExternalEvent,
     );
     _subscribeToRealtime();
-    _connectSocketIfEnabled();
+    if (!_isSupportThread) {
+      _connectSocketIfEnabled();
+    }
     _loadInitialMessages();
     _restartPolling(fast: true);
-    _startIncomingCallPolling();
+    if (!_isSupportThread) {
+      _startIncomingCallPolling();
+    }
   }
 
   @override
@@ -135,15 +146,20 @@ class _ChatScreenState extends State<ChatScreen>
     _socketService.disconnect();
     _handledIncomingCallIds.clear();
     _messages = [];
-    _isLoading = true;
+    _isLoading = !_isSupportThread;
+    _isFetchingInitial = _isSupportThread;
     _hasMoreOlder = true;
     _isSending = false;
     _textController.clear();
     _subscribeToRealtime();
-    _connectSocketIfEnabled();
+    if (!_isSupportThread) {
+      _connectSocketIfEnabled();
+    }
     _loadInitialMessages();
     _restartPolling(fast: true);
-    _startIncomingCallPolling();
+    if (!_isSupportThread) {
+      _startIncomingCallPolling();
+    }
   }
 
   void _connectSocketIfEnabled() {
@@ -186,7 +202,9 @@ class _ChatScreenState extends State<ChatScreen>
     if (state == AppLifecycleState.resumed) {
       _pollNewMessages();
       _restartPolling(fast: true);
-      _startIncomingCallPolling();
+      if (!_isSupportThread) {
+        _startIncomingCallPolling();
+      }
       return;
     }
     if (state == AppLifecycleState.paused ||
@@ -298,13 +316,17 @@ class _ChatScreenState extends State<ChatScreen>
         _messages = messages.reversed.toList();
         _hasMoreOlder = messages.length >= _initialLimit;
         _isLoading = false;
+        _isFetchingInitial = false;
       });
 
       _scrollToBottom();
-      await _markThreadRead();
+      unawaited(_markThreadRead());
     } catch (_) {
       if (!mounted) return;
-      setState(() => _isLoading = false);
+      setState(() {
+        _isLoading = false;
+        _isFetchingInitial = false;
+      });
     } finally {
       _fetchInFlight = false;
     }
@@ -1035,11 +1057,12 @@ class _ChatScreenState extends State<ChatScreen>
           backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
           actions: [
-            IconButton(
-              onPressed: _showCallHistory,
-              icon: const Icon(Icons.history),
-              tooltip: 'سجل المكالمات',
-            ),
+            if (!_isSupportThread)
+              IconButton(
+                onPressed: _showCallHistory,
+                icon: const Icon(Icons.history),
+                tooltip: 'سجل المكالمات',
+              ),
             if (_canCall)
               IconButton(
                 onPressed: _startCall,
@@ -1053,24 +1076,49 @@ class _ChatScreenState extends State<ChatScreen>
             Expanded(
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
-                  : _messages.isEmpty
+                  : _isFetchingInitial && _messages.isEmpty
                       ? const Center(
-                          child: Text(
-                            'ابدأ المحادثة الآن داخل التطبيق',
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              color: AppColors.textSecondary,
-                            ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 28,
+                                height: 28,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                              SizedBox(height: 14),
+                              Text(
+                                'جاري تحميل الرسائل...',
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
                           ),
                         )
-                      : ListView.builder(
-                          controller: _scrollController,
-                          padding: const EdgeInsets.all(12),
-                          itemCount: _totalItemCount(),
-                          itemBuilder: (context, index) =>
-                              _buildListItem(index),
-                        ),
-                      ),
+                      : _messages.isEmpty
+                          ? Center(
+                              child: Text(
+                                _isSupportThread
+                                    ? 'اكتب رسالتك وسيرد عليك فريق الدعم'
+                                    : 'ابدأ المراسلة الآن',
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            )
+                          : ListView.builder(
+                              controller: _scrollController,
+                              padding: const EdgeInsets.all(12),
+                              itemCount: _totalItemCount(),
+                              itemBuilder: (context, index) =>
+                                  _buildListItem(index),
+                            ),
+            ),
             SafeArea(
               top: false,
               child: Padding(

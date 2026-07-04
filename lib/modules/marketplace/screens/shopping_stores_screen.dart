@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/catalog/marketplace_catalog.dart';
+import '../../../core/eden_printing.dart';
 import '../../../core/storage/catalog_cache.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
@@ -25,6 +26,7 @@ import 'restaurant_menu_screen.dart';
 import 'shopping_shared_widgets.dart';
 import 'service_provider_detail_screen.dart';
 import 'shopping_store_menu_screen.dart';
+import '../../../../screens/eden_printing_screen.dart';
 
 enum _StoreSortMode { defaults, nearest, rating, newest }
 
@@ -82,6 +84,20 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     'مشويات',
     'وجبات سريعة',
   ];
+
+  bool get _isEdenPrintingChannel {
+    final serviceId = widget.serviceId?.trim() ?? '';
+    final channel = widget.marketplaceCategory?.trim() ?? '';
+    return serviceId == EdenPrinting.categoryId ||
+        channel == EdenPrinting.categoryId;
+  }
+
+  List<Map<String, dynamic>> _normalizeStoresForChannel(
+    List<Map<String, dynamic>> stores,
+  ) {
+    if (!_isEdenPrintingChannel) return stores;
+    return EdenPrinting.pinStoreFirst(stores);
+  }
 
   bool get _showPracticalFilters =>
       !_isContactOnlyService &&
@@ -148,7 +164,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     if (!mounted) return;
     if (cached != null && cached.isNotEmpty) {
       setState(() {
-        _stores = cached;
+        _stores = _normalizeStoresForChannel(cached);
         _storesLoadError = null;
         _isLoadingStores = false;
         _visibleCount = _initialPageSize;
@@ -170,7 +186,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
       await CatalogCache.writeStoresBucket(_storesCacheBucket, fresh);
       if (!mounted) return;
       setState(() {
-        _stores = fresh;
+        _stores = _normalizeStoresForChannel(fresh);
         _storesLoadError = null;
         _isLoadingStores = false;
         _visibleCount = _initialPageSize;
@@ -305,6 +321,14 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
   void _openStore(Map<String, dynamic> store) {
     final profile = Map<String, dynamic>.from(store['profile'] as Map);
+    if (EdenPrinting.isPinnedStore(profile)) {
+      Navigator.of(context).push(
+        CupertinoPageRoute(
+          builder: (_) => const EdenPrintingScreen(),
+        ),
+      );
+      return;
+    }
     final products =
         (store['products'] as List).cast<Map<String, dynamic>>();
     final openAsRestaurant = widget.storeKind == MerchantStoreKind.restaurant ||
@@ -591,6 +615,10 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
   bool _storeHasVisibleProducts(Map<String, dynamic> store) {
     if (_isContactOnlyService) return true;
+    final profile = store['profile'];
+    if (profile is Map && EdenPrinting.isPinnedStore(Map<String, dynamic>.from(profile))) {
+      return true;
+    }
     final products = store['products'];
     if (products is! List || products.isEmpty) return false;
     final subId = widget.subCategory?.id.trim() ?? '';
@@ -753,6 +781,10 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
       if (!openA && openB) return 1;
       return _storeCreatedAt(profileB).compareTo(_storeCreatedAt(profileA));
     });
+
+    if (_isEdenPrintingChannel) {
+      return EdenPrinting.pinStoreFirst(list);
+    }
 
     return list;
   }

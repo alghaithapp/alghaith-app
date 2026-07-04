@@ -13,6 +13,7 @@ import { RegisterMerchantPage } from './features/merchants/RegisterMerchantPage'
 import { RegisterDoctorPage } from './features/doctors/RegisterDoctorPage';
 import { RegisterPharmacyPage } from './features/pharmacies/RegisterPharmacyPage';
 import { RegisterProfessionalPage } from './features/professionals/RegisterProfessionalPage';
+import { ProfessionalCategoriesPage } from './features/professionals/ProfessionalCategoriesPage';
 import { ProfessionalsLayout } from './features/professionals/ProfessionalsLayout';
 import { ProfessionalsOverviewPage } from './features/professionals/ProfessionalsOverviewPage';
 import { AllProfessionalsPage, PendingProfessionalsPage } from './features/professionals/pages';
@@ -81,6 +82,7 @@ function ProtectedRoutes() {
           <Route index element={<ProfessionalsOverviewPage />} />
           <Route path="list" element={<AllProfessionalsPage />} />
           <Route path="pending" element={<PendingProfessionalsPage />} />
+          <Route path="categories" element={<ProfessionalCategoriesPage />} />
           <Route path="new" element={<RegisterProfessionalPage />} />
           <Route path=":phone" element={<ProfessionalDetailPage />} />
         </Route>

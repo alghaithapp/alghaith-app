@@ -11,16 +11,7 @@ import {
 } from '../../../admin-api';
 import { useAdminToken } from '../../context/AuthContext';
 
-function formatTime(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString('ar-IQ', {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
+import { formatAdminShortDateTime } from '../../utils/formatNumbers';
 
 export function SupportChatPage() {
   const token = useAdminToken();
@@ -246,7 +237,7 @@ export function SupportChatPage() {
                     {thread.last_message || '—'}
                   </div>
                   <div style={{ color: 'var(--adm-muted)', fontSize: '0.75rem', marginTop: 4 }}>
-                    {formatTime(thread.last_at)}
+                    {formatAdminShortDateTime(thread.last_at)}
                   </div>
                 </button>
               );
@@ -338,7 +329,7 @@ export function SupportChatPage() {
                           textAlign: 'left',
                         }}
                       >
-                        {formatTime(msg.created_at)}
+                        {formatAdminShortDateTime(msg.created_at)}
                       </div>
                     </div>
                   );

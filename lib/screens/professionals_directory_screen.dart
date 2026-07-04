@@ -1,14 +1,11 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import '../core/theme/app_colors.dart';
 import '../models/app_models.dart';
-import '../modules/chat/utils/chat_navigation.dart';
-import '../utils/call_navigation.dart';
 import '../services/supabase_service.dart';
-import '../utils/guest_gate.dart';
 import '../utils/helpers.dart';
 import '../utils/merchant_profile_fields.dart';
 import '../widgets/app_image.dart';
+import '../widgets/internal_contact_buttons.dart';
 import '../widgets/service_navigation_buttons.dart';
 import '../widgets/whatsapp_icon.dart';
 
@@ -95,11 +92,11 @@ class _ProfessionalsDirectoryScreenState
   }
 
   String _profileWhatsapp(Map<String, dynamic> profile) {
-    return MerchantProfileFields.customerVisibleWhatsApp(profile).trim();
+    return MerchantProfileFields.professionalWhatsApp(profile).trim();
   }
 
   String _profilePhone(Map<String, dynamic> profile) {
-    return MerchantProfileFields.customerVisiblePhone(profile).trim();
+    return MerchantProfileFields.merchantInternalContactPhone(profile).trim();
   }
 
   @override
@@ -173,16 +170,15 @@ class _ProfessionalsDirectoryScreenState
                     itemBuilder: (context, index) {
                       final profile = filtered[index];
                       return _ProfessionalCard(
+                        profile: profile,
                         name: _profileName(profile),
                         description: _profileDescription(profile),
                         phone: _profilePhone(profile),
                         whatsapp: _profileWhatsapp(profile),
-                        address: profile['address']?.toString() ?? '',
-                        openTime: profile['open_time']?.toString() ?? '',
-                        closeTime: profile['close_time']?.toString() ?? '',
+                        address: MerchantProfileFields.addressFromMap(profile),
+                        workSamples: _extractWorkSamples(profile),
                         profileImageBase64:
                             profile['profile_image_base64']?.toString(),
-                        workSamples: _extractWorkSamples(profile),
                       );
                     },
                   );
@@ -261,51 +257,25 @@ void _openImageFullscreen(BuildContext context, String imageBase64, {String? tag
 }
 
 class _ProfessionalCard extends StatelessWidget {
+  final Map<String, dynamic> profile;
   final String name;
   final String description;
   final String phone;
   final String whatsapp;
   final String address;
-  final String openTime;
-  final String closeTime;
   final String? profileImageBase64;
   final List<String> workSamples;
 
   const _ProfessionalCard({
+    required this.profile,
     required this.name,
     required this.description,
     required this.phone,
     required this.whatsapp,
     required this.address,
-    required this.openTime,
-    required this.closeTime,
     required this.profileImageBase64,
     required this.workSamples,
   });
-
-  void _openChat(BuildContext context) {
-    if (!GuestGate.requireAccount(
-      context,
-      message: 'سجّل دخولك لاستخدام المحادثة الداخلية.',
-    )) {
-      return;
-    }
-    ChatNavigation.open(
-      context,
-      threadType: 'store',
-      threadId: phone.trim(),
-      otherPartyName: name,
-      receiverPhone: phone.trim(),
-    );
-  }
-
-  Future<void> _startCall(BuildContext context) async {
-    await CallNavigation.openStoreCall(
-      context,
-      merchantPhone: phone.trim(),
-      storeName: name,
-    );
-  }
 
   Future<void> _openWhatsApp() async {
     final target = whatsapp.trim().isNotEmpty ? whatsapp.trim() : phone.trim();
@@ -315,6 +285,7 @@ class _ProfessionalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hours = MerchantProfileFields.workingHoursLabel(profile);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -381,10 +352,10 @@ class _ProfessionalCard extends StatelessWidget {
               style: const TextStyle(fontFamily: 'Cairo'),
             ),
           ],
-          if (openTime.trim().isNotEmpty || closeTime.trim().isNotEmpty) ...[
+          if (hours != 'غير محدد') ...[
             const SizedBox(height: 8),
             Text(
-              'الدوام: ${openTime.isEmpty ? '-' : openTime} - ${closeTime.isEmpty ? '-' : closeTime}',
+              'الدوام: $hours',
               style: const TextStyle(fontFamily: 'Cairo'),
             ),
           ],
@@ -426,57 +397,15 @@ class _ProfessionalCard extends StatelessWidget {
           else
             Column(
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => _openChat(context),
-                        icon: const Icon(Icons.chat_bubble_outline, size: 16),
-                        label: const Text(
-                          'مراسلة',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.primary,
-                          side: const BorderSide(color: AppColors.primary),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                        ),
-                      ),
-                    ),
-                    if (phone.trim().isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: () => _startCall(context),
-                          icon: const Icon(Icons.phone, size: 16),
-                          label: const Text(
-                            'اتصال',
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                if (whatsapp.trim().isNotEmpty) ...[
+                if (phone.trim().isNotEmpty)
+                  InternalContactButtons.store(
+                    merchantPhone: phone,
+                    storeName: name,
+                    merchantProfile: profile,
+                    chatLabel: 'تواصل داخل التطبيق',
+                    callLabel: 'اتصال',
+                  ),
+                if (whatsapp.trim().isNotEmpty || phone.trim().isNotEmpty) ...[
                   const SizedBox(height: 8),
                   SizedBox(
                     width: double.infinity,
@@ -484,7 +413,7 @@ class _ProfessionalCard extends StatelessWidget {
                       onPressed: _openWhatsApp,
                       icon: const WhatsAppIcon(size: 18),
                       label: const Text(
-                        'واتساب',
+                        'تواصل عبر واتساب',
                         style: TextStyle(
                           fontFamily: 'Cairo',
                           fontSize: 12,

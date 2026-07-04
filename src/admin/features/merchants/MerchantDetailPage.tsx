@@ -5,12 +5,22 @@ import {
   deleteAdminMerchantProduct,
   loadAdminMerchantProducts,
   loadMerchantDetails,
+  saveAdminMerchantProduct,
   toggleMerchantApproval,
   toggleMerchantFreeze,
+  updateMerchantCategory,
 } from '../../../admin-api';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { AdminAvatar, AdminMediaGallery, pickMerchantAvatarUrl } from '../../components/AdminAvatar';
 import { formatPrimaryServiceLabel } from '../../utils/serviceLabels';
+import { formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
+import { ClickableImageThumb } from '../../components/ImageLightbox';
+import {
+  AdminMerchantProductEditModal,
+  buildAdminMerchantProductPayload,
+  type AdminMerchantProductRow,
+  type AdminProductSection,
+} from './AdminMerchantProductEditModal';
 
 export function MerchantDetailPage() {
   const { phone = '' } = useParams();
@@ -20,6 +30,7 @@ export function MerchantDetailPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [tab, setTab] = useState<'info' | 'products'>('info');
+  const [editingProduct, setEditingProduct] = useState<AdminMerchantProductRow | null>(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['merchant-details', merchantPhone],
@@ -48,21 +59,49 @@ export function MerchantDetailPage() {
     onSuccess: () => refetchProducts(),
   });
 
+  const saveProductMut = useMutation({
+    mutationFn: ({
+      product,
+      draft,
+    }: {
+      product: AdminMerchantProductRow;
+      draft: Parameters<typeof buildAdminMerchantProductPayload>[1];
+    }) => saveAdminMerchantProduct(token, merchantPhone, buildAdminMerchantProductPayload(product, draft)),
+    onSuccess: () => {
+      setEditingProduct(null);
+      refetchProducts();
+      qc.invalidateQueries({ queryKey: ['merchant-details', merchantPhone] });
+    },
+  });
+
+  const removeServiceMut = useMutation({
+    mutationFn: (serviceId: string) => {
+      const merchant = data?.merchant;
+      if (!merchant) throw new Error('بيانات التاجر غير محملة.');
+      const current = normalizeMerchantServiceIds(merchant.serviceIds, merchant.primaryServiceId);
+      const next = current.filter((id) => id !== serviceId);
+      if (next.length === 0) throw new Error('لا يمكن حذف آخر خدمة للتاجر.');
+      const primaryServiceId = merchant.primaryServiceId === serviceId ? next[0] : merchant.primaryServiceId;
+      return updateMerchantCategory(token, {
+        merchantPhone,
+        primaryServiceId,
+        serviceIds: next,
+        isBazaarMember: merchant.isBazaarMember,
+      });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['merchant-details', merchantPhone] });
+      qc.invalidateQueries({ queryKey: ['merchants'] });
+    },
+  });
+
   if (isLoading) return <p style={{ color: 'var(--adm-muted)' }}>جاري التحميل...</p>;
   if (error || !data) return <p className="adm-error">{error instanceof Error ? error.message : 'غير موجود'}</p>;
 
   const m = data.merchant;
-  const productRows = (products.length ? products : data.products) as Array<{
-    id: string;
-    name?: string;
-    nameAr?: string;
-    title?: string;
-    price?: number;
-    image?: string;
-    imageUrl?: string;
-    isAvailable?: boolean;
-    available?: boolean;
-  }>;
+  const storeSections = (m.productSections ?? []) as AdminProductSection[];
+  const serviceIds = normalizeMerchantServiceIds(m.serviceIds, m.primaryServiceId);
+  const productRows = (products.length ? products : data.products) as AdminMerchantProductRow[];
 
   const productLabel = (p: { name?: string; nameAr?: string; title?: string; id: string }) =>
     p.name || p.nameAr || p.title || p.id;
@@ -110,8 +149,9 @@ export function MerchantDetailPage() {
           <div className="adm-grid adm-grid-2" style={{ marginBottom: 20, marginTop: 24 }}>
             <div><span className="adm-stat-label">الهاتف</span><div dir="ltr">{m.phone}</div></div>
             <div><span className="adm-stat-label">القسم</span><div>{formatPrimaryServiceLabel(m.primaryServiceId)}</div></div>
+            <div><span className="adm-stat-label">عدد الخدمات</span><div>{serviceIds.length}</div></div>
             <div><span className="adm-stat-label">العنوان</span><div>{m.address || '—'}</div></div>
-            <div><span className="adm-stat-label">التقييم</span><div>{m.rating}</div></div>
+            <div><span className="adm-stat-label">التقييم</span><div>{formatAdminNumber(m.rating)}</div></div>
             <div>
               <span className="adm-stat-label">الموافقة</span>
               <div>{(m.isApproved ?? m.approvalStatus === 'approved') ? <span className="adm-badge adm-badge-success">معتمد</span> : <span className="adm-badge adm-badge-warning">معلق</span>}</div>
@@ -120,6 +160,51 @@ export function MerchantDetailPage() {
               <span className="adm-stat-label">التجميد</span>
               <div>{m.isFrozen ? <span className="adm-badge adm-badge-danger">مجمد</span> : <span className="adm-badge adm-badge-success">نشط</span>}</div>
             </div>
+          </div>
+          <div className="adm-services-card" style={{ marginBottom: 20 }}>
+            <div>
+              <h3 style={{ margin: 0 }}>خدمات التاجر</h3>
+              <p style={{ margin: '4px 0 0', color: 'var(--adm-muted)', fontSize: '0.85rem' }}>
+                مسجل في {serviceIds.length} خدمة. يمكنك حذف خدمة لا تريد أن يظهر فيها التاجر.
+              </p>
+            </div>
+            <div className="adm-services-list">
+              {serviceIds.map((serviceId) => {
+                const isPrimary = serviceId === m.primaryServiceId;
+                const canRemove = hasPermission('canApprove') && serviceIds.length > 1;
+                return (
+                  <div key={serviceId} className="adm-service-pill">
+                    <div>
+                      <strong>{formatPrimaryServiceLabel(serviceId)}</strong>
+                      {isPrimary && <span className="adm-badge adm-badge-muted" style={{ marginRight: 8 }}>رئيسية</span>}
+                    </div>
+                    {canRemove ? (
+                      <button
+                        type="button"
+                        className="adm-btn adm-btn-danger"
+                        disabled={removeServiceMut.isPending}
+                        onClick={() => {
+                          if (confirm(`حذف خدمة «${formatPrimaryServiceLabel(serviceId)}» من هذا التاجر؟`)) {
+                            removeServiceMut.mutate(serviceId);
+                          }
+                        }}
+                      >
+                        حذف الخدمة
+                      </button>
+                    ) : (
+                      <span className="adm-stat-label">
+                        {serviceIds.length <= 1 ? 'آخر خدمة' : 'لا صلاحية'}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {removeServiceMut.error && (
+              <p className="adm-error">
+                {removeServiceMut.error instanceof Error ? removeServiceMut.error.message : 'فشل حذف الخدمة'}
+              </p>
+            )}
           </div>
           {hasPermission('canApprove') && (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -134,15 +219,15 @@ export function MerchantDetailPage() {
           {data.stats && (
             <div className="adm-grid adm-grid-3" style={{ marginTop: 24 }}>
               <div className="adm-card" style={{ padding: 12 }}>
-                <div className="adm-stat-value">{data.stats.totalOrders}</div>
+                <div className="adm-stat-value">{formatAdminNumber(data.stats.totalOrders)}</div>
                 <div className="adm-stat-label">الطلبات</div>
               </div>
               <div className="adm-card" style={{ padding: 12 }}>
-                <div className="adm-stat-value">{data.stats.totalRevenue?.toLocaleString('ar-IQ')}</div>
+                <div className="adm-stat-value">{formatAdminNumber(data.stats.totalRevenue)}</div>
                 <div className="adm-stat-label">الإيراد (د.ع)</div>
               </div>
               <div className="adm-card" style={{ padding: 12 }}>
-                <div className="adm-stat-value">{data.stats.totalProducts}</div>
+                <div className="adm-stat-value">{formatAdminNumber(data.stats.totalProducts)}</div>
                 <div className="adm-stat-label">المنتجات</div>
               </div>
             </div>
@@ -163,6 +248,7 @@ export function MerchantDetailPage() {
               <tr>
                 <th>الصورة</th>
                 <th>الاسم</th>
+                <th>قسم المنشور فيه</th>
                 <th>السعر</th>
                 <th>متوفر</th>
                 <th></th>
@@ -172,25 +258,43 @@ export function MerchantDetailPage() {
               {productRows.map((p) => (
                 <tr key={p.id}>
                   <td>
-                    {(p.image || p.imageUrl) && (
-                      <img src={p.image || p.imageUrl} alt="" style={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 8 }} />
+                    {(p.image || p.imageUrl) ? (
+                      <ClickableImageThumb
+                        src={p.image || p.imageUrl || ''}
+                        alt={productLabel(p)}
+                        className="adm-product-thumb-sm"
+                      />
+                    ) : (
+                      <div className="adm-product-thumb-sm adm-product-thumb-empty">—</div>
                     )}
                   </td>
                   <td>{productLabel(p)}</td>
-                  <td>{Number(p.price || 0).toLocaleString('ar-IQ')} د.ع</td>
+                  <td>{storeSectionLabel(storeSections, p)}</td>
+                  <td>{formatAdminMoney(p.price)}</td>
                   <td>{(p.isAvailable ?? p.available) !== false ? 'نعم' : 'لا'}</td>
                   <td>
-                    {hasPermission('canDelete') && (
-                      <button
-                        type="button"
-                        className="adm-btn adm-btn-danger"
-                        onClick={() => {
-                          if (confirm('حذف هذا المنتج؟')) deleteProductMut.mutate(p.id);
-                        }}
-                      >
-                        حذف
-                      </button>
-                    )}
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {hasPermission('canApprove') && (
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-secondary"
+                          onClick={() => setEditingProduct(p)}
+                        >
+                          تعديل
+                        </button>
+                      )}
+                      {hasPermission('canDelete') && (
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-danger"
+                          onClick={() => {
+                            if (confirm('حذف هذا المنتج؟')) deleteProductMut.mutate(p.id);
+                          }}
+                        >
+                          حذف
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -199,8 +303,53 @@ export function MerchantDetailPage() {
           {!productRows.length && !productsLoading && (
             <p style={{ padding: 16, color: 'var(--adm-muted)' }}>لا توجد منتجات</p>
           )}
+          {saveProductMut.error && (
+            <p className="adm-error" style={{ padding: 16 }}>
+              {saveProductMut.error instanceof Error
+                ? saveProductMut.error.message
+                : 'فشل حفظ المنتج'}
+            </p>
+          )}
         </div>
+      )}
+
+      {editingProduct && (
+        <AdminMerchantProductEditModal
+          product={editingProduct}
+          sections={storeSections}
+          disabled={!hasPermission('canApprove')}
+          saving={saveProductMut.isPending}
+          error={
+            saveProductMut.error instanceof Error
+              ? saveProductMut.error.message
+              : saveProductMut.error
+                ? 'فشل حفظ المنتج'
+                : null
+          }
+          onClose={() => {
+            if (!saveProductMut.isPending) setEditingProduct(null);
+          }}
+          onSave={(draft) => saveProductMut.mutate({ product: editingProduct, draft })}
+        />
       )}
     </div>
   );
+}
+
+function storeSectionLabel(sections: AdminProductSection[], product: AdminMerchantProductRow) {
+  const sectionId = String(product.sectionId ?? product.section_id ?? '').trim();
+  if (!sectionId) return '—';
+  const match = sections.find((section) => section.id === sectionId);
+  return match?.nameAr || sectionId;
+}
+
+function normalizeMerchantServiceIds(serviceIds: string[] | undefined, primaryServiceId?: string) {
+  const ids = new Set<string>();
+  const primary = String(primaryServiceId || '').trim();
+  if (primary) ids.add(primary);
+  for (const raw of serviceIds || []) {
+    const id = String(raw || '').trim();
+    if (id) ids.add(id);
+  }
+  return [...ids];
 }

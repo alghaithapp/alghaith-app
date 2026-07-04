@@ -1429,6 +1429,9 @@ class MerchantService extends ChangeNotifier {
     unawaited(_restoreMerchantItems());
   }
 
+  /// يجلب أحدث المنتجات من السيرفر (مثلاً بعد تعديل الإدارة).
+  Future<void> refreshMerchantProductsFromCloud() => _restoreMerchantItems();
+
   Future<void> _restoreMerchantItems() async {
     final phone = _merchantSessionPhone();
     if (phone == null || phone.isEmpty) return;

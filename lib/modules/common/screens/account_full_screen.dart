@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../providers/app_provider.dart';
 import '../../../utils/helpers.dart';
+import '../../../utils/merchant_profile_fields.dart';
 import '../../../utils/merchant_service_labels.dart';
 
 import '../../../widgets/app_image.dart';
@@ -162,8 +163,10 @@ class AccountFullScreen extends StatelessWidget {
               ),
               _InfoRow(
                 label: 'أوقات العمل',
-                value:
-                    '${showOrDash(provider.merchantOpenTime)} - ${showOrDash(provider.merchantCloseTime)}',
+                value: MerchantProfileFields.workingHoursLabel({
+                  'open_time': provider.merchantOpenTime,
+                  'close_time': provider.merchantCloseTime,
+                }),
               ),
               const SizedBox(height: 8),
               if (services.isEmpty)

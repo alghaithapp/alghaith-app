@@ -40,6 +40,7 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
   bool _isSyncingCatalog = false;
+  bool _isRefreshingProducts = false;
   bool _showBazaarApprovedNotice = false;
   bool? _lastBazaarApproved;
   bool _showSearch = false;
@@ -465,6 +466,27 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _refreshProductsFromCloud(AppProvider provider) async {
+    if (_isRefreshingProducts) return;
+    setState(() => _isRefreshingProducts = true);
+    try {
+      await provider.refreshMerchantProductsFromCloud();
+    } catch (error) {
+      debugPrint('REFRESH_MERCHANT_PRODUCTS_ERROR: $error');
+    } finally {
+      if (mounted) setState(() => _isRefreshingProducts = false);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _refreshProductsFromCloud(context.read<AppProvider>());
+    });
   }
 
   @override
@@ -1226,10 +1248,15 @@ class _PremiumProductCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
     );
 
-    return Container(
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        onTap: onEdit,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         boxShadow: _shadowSoft,
       ),
@@ -1268,8 +1295,8 @@ class _PremiumProductCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   _IconActionButton(
                     icon: Icons.edit_rounded,
-                    color: const Color(0xFF8E8E93),
-                    bg: const Color(0xFFF2F2F7),
+                    color: const Color(0xFFF5A01D),
+                    bg: const Color(0xFFFFF3E0),
                     onTap: onEdit,
                   ),
                 ],
@@ -1356,12 +1383,50 @@ class _PremiumProductCard extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 6),
+                if (item.descriptionAr.trim().isNotEmpty)
+                  Text(
+                    item.descriptionAr.trim(),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 12,
+                      color: Color(0xFF8E8E93),
+                      height: 1.35,
+                    ),
+                  ),
+                if (item.descriptionAr.trim().isNotEmpty)
+                  const SizedBox(height: 6),
                 Text(
                   _categoryLabel,
                   style: const TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 11,
                     color: Color(0xFFAEAEB2),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: onEdit,
+                    icon: const Icon(Icons.edit_rounded, size: 16),
+                    label: const Text(
+                      'تعديل الصور والسعر والتفاصيل',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFF5A01D),
+                      side: const BorderSide(color: Color(0xFFF5A01D)),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -1394,6 +1459,8 @@ class _PremiumProductCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+        ),
       ),
     );
   }

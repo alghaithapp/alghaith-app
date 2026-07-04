@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart' as latlong2;
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gmaps;
@@ -80,12 +82,75 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
 
   Future<void> _loadCarIcon() async {
     try {
-      final icon = await gmaps.BitmapDescriptor.fromAssetImage(
-        const ImageConfiguration(size: Size(48, 48)),
-        'assets/images/car_taxi.png',
-      );
-      if (mounted) setState(() => _driverCarIcon = icon);
+      final icon = await _buildCarIconMarker();
+      if (!mounted) return;
+      _driverCarIcon = icon;
+      _rebuildMarkersAndPolylines();
     } catch (_) {}
+  }
+
+  /// أيقونة سيارة بنفس الحجم التقريبي لدبوس الموقع الافتراضي (انطلاق/وجهة).
+  Future<gmaps.BitmapDescriptor> _buildCarIconMarker() async {
+    // دبوس Google الافتراضي ≈ 48 منطقي؛ نرسم بنفس المقاس.
+    const logicalSize = 48.0;
+    final dpr = ui.PlatformDispatcher.instance.views.isNotEmpty
+        ? ui.PlatformDispatcher.instance.views.first.devicePixelRatio
+        : 3.0;
+    final size = logicalSize * dpr;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    final center = Offset(size / 2, size / 2);
+    final stroke = 2.5 * dpr;
+
+    canvas.drawCircle(
+      center,
+      size / 2 - stroke,
+      Paint()..color = const Color(0xFF0EA5E9),
+    );
+    canvas.drawCircle(
+      center,
+      size / 2 - stroke,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke,
+    );
+
+    const iconData = Icons.local_taxi_rounded;
+    final textPainter = TextPainter(textDirection: TextDirection.ltr)
+      ..text = TextSpan(
+        text: String.fromCharCode(iconData.codePoint),
+        style: TextStyle(
+          fontSize: 26 * dpr,
+          fontFamily: iconData.fontFamily,
+          package: iconData.fontPackage,
+          color: Colors.white,
+        ),
+      )
+      ..layout();
+    textPainter.paint(
+      canvas,
+      Offset(
+        (size - textPainter.width) / 2,
+        (size - textPainter.height) / 2,
+      ),
+    );
+
+    final image = await recorder.endRecording().toImage(
+      size.round(),
+      size.round(),
+    );
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    final data = bytes?.buffer.asUint8List();
+    if (data == null || data.isEmpty) {
+      return gmaps.BitmapDescriptor.defaultMarkerWithHue(
+        gmaps.BitmapDescriptor.hueAzure,
+      );
+    }
+    return gmaps.BitmapDescriptor.bytes(
+      data,
+      imagePixelRatio: dpr,
+    );
   }
 
   double _calculateHeading(latlong2.LatLng from, latlong2.LatLng to) {

@@ -104,7 +104,7 @@ class ChatNavigation {
   static Future<void> openSupportChat(BuildContext context) {
     if (!GuestGate.requireAccount(
       context,
-      message: 'سجّل دخولك للتواصل مع فريق الدعم داخل التطبيق.',
+      message: 'سجّل دخولك للتواصل مع فريق الدعم.',
     )) {
       return Future.value();
     }

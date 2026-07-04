@@ -62,12 +62,25 @@ class MerchantProfileFields {
   }
 
   static String workingHoursLabel(Map<String, dynamic>? map) {
-    final open = formatArabic12h(timeFromMap(map, isOpen: true));
-    final close = formatArabic12h(timeFromMap(map, isOpen: false));
+    final open = formatArabicWorkingPeriod(timeFromMap(map, isOpen: true));
+    final close = formatArabicWorkingPeriod(timeFromMap(map, isOpen: false));
     if (open.isEmpty && close.isEmpty) return 'غير محدد';
     if (open.isEmpty) return 'حتى $close';
     if (close.isEmpty) return 'من $open';
-    return '$open — $close';
+    return 'من $open إلى $close';
+  }
+
+  /// عرض وقت الدوام للزبائن: 8:00 صباحاً / 6:00 مساءً (بدون ثوانٍ).
+  static String formatArabicWorkingPeriod(dynamic value) {
+    final normalized = formatTimeDisplay(value);
+    if (normalized.isEmpty) return '';
+    final tod = toTimeOfDay(normalized);
+    if (tod == null) return normalized;
+    final hour24 = tod.hour;
+    final periodWord = hour24 < 12 ? 'صباحاً' : 'مساءً';
+    final hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
+    final minute = tod.minute.toString().padLeft(2, '0');
+    return '$hour12:$minute $periodWord';
   }
 
   static TimeOfDay? toTimeOfDay(dynamic value) {
@@ -204,13 +217,28 @@ class MerchantProfileFields {
 
   static String customerVisibleWhatsApp(Map<String, dynamic>? map) {
     if (!showWhatsAppToCustomers(map)) return '';
+    return professionalWhatsApp(map);
+  }
+
+  /// رقم واتساب المهني — يُستخدم للتواصل المباشر بغض النظر عن إعدادات الإظهار.
+  static String professionalWhatsApp(Map<String, dynamic>? map) {
     if (map == null) return '';
-    for (final key in ['customer_whatsapp', 'customerWhatsApp', 'whatsapp']) {
+    for (final key in [
+      'whatsapp',
+      'customer_whatsapp',
+      'customerWhatsApp',
+    ]) {
       final value = map[key]?.toString().trim() ?? '';
       if (value.isNotEmpty) return value;
     }
-    final phone = map['phone']?.toString().trim() ?? '';
-    return phone;
+    final info = map['professional_info'] ?? map['professionalInfo'];
+    if (info is Map) {
+      for (final key in ['whatsapp', 'phone']) {
+        final value = info[key]?.toString().trim() ?? '';
+        if (value.isNotEmpty) return value;
+      }
+    }
+    return map['phone']?.toString().trim() ?? '';
   }
 
   /// رقم التاجر للمراسلة/الاتصال داخل التطبيق — دائماً متاح بغض النظر عن إعدادات الإظهار.

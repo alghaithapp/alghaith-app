@@ -244,16 +244,16 @@ class MarketplaceCatalog {
     ),
     MarketplaceCategoryDefinition(
       id: 'eden_printing',
-      titleAr: 'مطبعة جنة عدن',
-      titleEn: 'Jannat Aden Printing',
+      titleAr: 'مطابع وإعلانات',
+      titleEn: 'Printing & Advertising',
       image: 'assets/images/cat_eden_printing.png',
-      entryMode: CategoryEntryMode.directCatalog,
+      entryMode: CategoryEntryMode.directStores,
       apiServiceId: 'eden_printing',
       apiProductCategory: 'eden_printing',
-      hubTitleAr: 'مطبعة جنة عدن',
-      hubSubtitleAr: 'معرض نماذج أعمال المطبعة',
-      storeTitleAr: 'مطبعة جنة عدن',
-      storeSubtitleAr: 'نماذج أعمال — تواصل عبر واتساب',
+      hubTitleAr: 'مطابع وإعلانات',
+      hubSubtitleAr: 'مطابع ودعاية وإعلان',
+      storeTitleAr: 'مطابع وإعلانات',
+      storeSubtitleAr: 'اختر المطبعة أو متجر الإعلانات',
       subCategories: [],
     ),
     MarketplaceCategoryDefinition(
@@ -377,7 +377,7 @@ class MarketplaceCatalog {
     MarketplaceSubCategory(id: 'kids_clothing', titleAr: 'ملابس أطفال', titleEn: 'Kids Clothing', image: 'assets/images/shop_kids_clothing.png'),
     MarketplaceSubCategory(id: 'women_clothing', titleAr: 'ملابس نسائية', titleEn: 'Women Clothing', image: 'assets/images/shop_women_clothing.png'),
     MarketplaceSubCategory(id: 'men_clothing', titleAr: 'ملابس رجالية', titleEn: 'Men Clothing', image: 'assets/images/shop_men_clothing.png'),
-    MarketplaceSubCategory(id: 'cosmetics', titleAr: 'مستحضرات تجميل', titleEn: 'Cosmetics', image: 'assets/images/shop_cosmetics.png'),
+    MarketplaceSubCategory(id: 'cosmetics', titleAr: 'كوزمتك', titleEn: 'Cosmetics', image: 'assets/images/shop_cosmetics.png'),
     MarketplaceSubCategory(id: 'gifts', titleAr: 'زهور وهدايا', titleEn: 'Flowers & Gifts', image: 'assets/images/shop_gifts.png'),
   ];
 
@@ -499,14 +499,43 @@ class MarketplaceCatalog {
     MarketplaceSubCategory(id: 'iran', titleAr: 'إيران', titleEn: 'Iran', image: 'assets/images/global_iran.png'),
   ];
 
-  /// أقسام المهنيين — مصدر واحد للزبون والتاجر.
-  static List<MarketplaceSubCategory> get professionalsSubCategories =>
-      _professionalsSubCategories;
+  /// أقسام المهنيين — مصدر واحد للزبون والتاجر (+ تخصيص من لوحة الأدمن).
+  static List<MarketplaceSubCategory> get professionalsSubCategories {
+    final dynamicItems = AppConfigService.instance.professionalCategoryItems;
+    if (dynamicItems.isEmpty) return _professionalsSubCategories;
 
-  static const List<MarketplaceSubCategory> _genServicesSubCategories = [
-    MarketplaceSubCategory(id: 'photography', titleAr: 'استوديوهات تصوير', titleEn: 'Photography Studio', image: 'assets/images/prof_photography.png', browseMode: SubCategoryBrowseMode.professionals),
-    MarketplaceSubCategory(id: 'wedding', titleAr: 'تجهيز الأعراس والمناسبات', titleEn: 'Wedding & Events', image: 'assets/images/prof_wedding.png', browseMode: SubCategoryBrowseMode.professionals),
-  ];
+    final staticById = {
+      for (final item in _professionalsSubCategories) item.id: item,
+      for (final item in _genServicesSubCategories) item.id: item,
+    };
+
+    final merged = <MarketplaceSubCategory>[];
+    for (final entry in dynamicItems) {
+      final id = entry['id']?.toString().trim() ?? '';
+      if (id.isEmpty) continue;
+      final existing = staticById[id];
+      if (existing != null) {
+        final labelAr = entry['labelAr']?.toString().trim();
+        merged.add(MarketplaceSubCategory(
+          id: existing.id,
+          titleAr: (labelAr != null && labelAr.isNotEmpty) ? labelAr : existing.titleAr,
+          titleEn: entry['labelEn']?.toString() ?? existing.titleEn,
+          image: existing.image,
+          browseMode: existing.browseMode,
+        ));
+        continue;
+      }
+      final labelAr = entry['labelAr']?.toString().trim() ?? id;
+      merged.add(MarketplaceSubCategory(
+        id: id,
+        titleAr: labelAr,
+        titleEn: entry['labelEn']?.toString() ?? labelAr,
+        image: 'assets/images/cat_professionals.png',
+        browseMode: SubCategoryBrowseMode.catalog,
+      ));
+    }
+    return merged.isEmpty ? _professionalsSubCategories : merged;
+  }
 
   static const List<MarketplaceSubCategory> _professionalsSubCategories = [
     MarketplaceSubCategory(id: 'plumber', titleAr: 'سباك', titleEn: 'Plumber', image: 'assets/images/prof_plumber.png', browseMode: SubCategoryBrowseMode.catalog),
@@ -525,6 +554,11 @@ class MarketplaceCatalog {
     MarketplaceSubCategory(id: 'scaffolding', titleAr: 'سكلات - عدد - أليات', titleEn: 'Scaffolding, Tools & Machinery', image: 'assets/images/prof_builder.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'car_services', titleAr: 'خدمات سيارات', titleEn: 'Car Services', image: 'assets/images/car_sell.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'home_appliance_repair', titleAr: 'صيانة أجهزة المنزل والعدد اليدوي', titleEn: 'Home Appliance & Hand Tools Repair', image: 'assets/images/prof_ac.png', browseMode: SubCategoryBrowseMode.catalog),
+  ];
+
+  static const List<MarketplaceSubCategory> _genServicesSubCategories = [
+    MarketplaceSubCategory(id: 'photography', titleAr: 'استوديوهات تصوير', titleEn: 'Photography Studio', image: 'assets/images/prof_photography.png', browseMode: SubCategoryBrowseMode.professionals),
+    MarketplaceSubCategory(id: 'wedding', titleAr: 'تجهيز الأعراس والمناسبات', titleEn: 'Wedding & Events', image: 'assets/images/prof_wedding.png', browseMode: SubCategoryBrowseMode.professionals),
   ];
 
   static const List<MarketplaceSubCategory> _usedSubCategories = [
@@ -605,6 +639,8 @@ class MarketplaceCatalog {
         return 'لا توجد مطاعم متاحة حالياً';
       case 'product':
         return 'لا توجد متاجر متاحة حالياً';
+      case 'eden_printing':
+        return 'لا توجد مطابع أو متاجر إعلانات متاحة حالياً';
       default:
         return 'لا توجد نتائج متاحة حالياً';
     }

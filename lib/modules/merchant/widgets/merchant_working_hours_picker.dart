@@ -197,7 +197,7 @@ class MerchantWorkingHoursPicker extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
                         child: Text(
-                          MerchantProfileFields.formatArabic12h(
+                          MerchantProfileFields.formatArabicWorkingPeriod(
                             MerchantProfileFields.storageFromTimeOfDay(
                               selected,
                             ),
@@ -296,7 +296,7 @@ class _TimeSlotCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final display = MerchantProfileFields.formatArabic12h(value);
+    final display = MerchantProfileFields.formatArabicWorkingPeriod(value);
     final hasValue = display.isNotEmpty;
 
     return Material(

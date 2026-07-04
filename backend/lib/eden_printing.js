@@ -14,10 +14,33 @@ function isEdenPrintingOwnerPhone(phone) {
   return phonesOverlap(phone, EDEN_PRINTING_OWNER_PHONE);
 }
 
-function assertCanPublishEdenPrinting(phone, category) {
+function profileHasEdenPrintingService(profile) {
+  if (!profile || typeof profile !== 'object') return false;
+  const primary = String(profile.primary_service_id || '').trim();
+  if (primary === EDEN_PRINTING_CATEGORY) return true;
+  const serviceIds = profile.service_ids ?? profile.serviceIds;
+  if (Array.isArray(serviceIds)) {
+    return serviceIds
+      .map((item) => String(item || '').trim())
+      .includes(EDEN_PRINTING_CATEGORY);
+  }
+  const store = profile.store_data ?? profile.storeData;
+  if (store && typeof store === 'object') {
+    const storeIds = store.service_ids ?? store.serviceIds;
+    if (Array.isArray(storeIds)) {
+      return storeIds
+        .map((item) => String(item || '').trim())
+        .includes(EDEN_PRINTING_CATEGORY);
+    }
+  }
+  return false;
+}
+
+function assertCanPublishEdenPrinting(phone, category, merchantProfile = null) {
   if (!isEdenPrintingCategory(category)) return;
   if (isEdenPrintingOwnerPhone(phone)) return;
-  const err = new Error('غير مصرح بالنشر في مطبعة جنة عدن.');
+  if (profileHasEdenPrintingService(merchantProfile)) return;
+  const err = new Error('غير مصرح بالنشر في قسم المطابع والإعلانات.');
   err.code = 'EDEN_PRINTING_FORBIDDEN';
   throw err;
 }

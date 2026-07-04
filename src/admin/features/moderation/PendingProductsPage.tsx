@@ -4,7 +4,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { loadPendingProducts, toggleProductApproval } from '../../../admin-api';
 import type { PendingProductSummary } from '../../../admin-types';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
-import { PRODUCT_CATEGORY_LABELS } from './constants';
+import { resolveProductPlacement } from '../../utils/productPlacement';
+import { ClickableImageThumb } from '../../components/ImageLightbox';
+import { formatAdminMoney } from '../../utils/formatNumbers';
 
 type Props = {
   title: string;
@@ -159,16 +161,16 @@ function PendingProductRow({
 }) {
   const name = item.name_ar ?? item.nameAr ?? '—';
   const image = item.image_url ?? item.image;
-  const categoryLabel = PRODUCT_CATEGORY_LABELS[item.category] ?? item.category;
+  const placement = resolveProductPlacement(item);
 
   return (
     <tr>
       <td>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           {image ? (
-            <img src={image} alt="" className="adm-avatar" />
+            <ClickableImageThumb src={image} alt={name} />
           ) : (
-            <div className="adm-avatar adm-avatar-empty">—</div>
+            <div className="adm-product-thumb adm-product-thumb-empty">—</div>
           )}
           <div>
             <div>{name}</div>
@@ -177,11 +179,9 @@ function PendingProductRow({
                 {String(item.description_ar ?? item.descriptionAr).slice(0, 80)}
               </div>
             )}
-            {(item.sub_category ?? item.subCategory) && (
-              <div style={{ fontSize: '0.75rem', color: 'var(--adm-muted)' }}>
-                القسم: {item.sub_category ?? item.subCategory}
-              </div>
-            )}
+            <div className="adm-placement-inline">
+              طلب النشر في: {placement.fullLabel}
+            </div>
           </div>
         </div>
       </td>
@@ -197,8 +197,25 @@ function PendingProductRow({
           عرض التاجر
         </Link>
       </td>
-      <td>{categoryLabel}</td>
-      <td>{item.price > 0 ? `${item.price.toLocaleString('ar-IQ')} د.ع` : '—'}</td>
+      <td>
+        <div className="adm-placement-card">
+          <span className="adm-placement-label">القسم الرئيسي</span>
+          <strong>{placement.categoryLabel}</strong>
+          {placement.subCategoryLabel && (
+            <>
+              <span className="adm-placement-label">القسم الفرعي</span>
+              <strong>{placement.subCategoryLabel}</strong>
+            </>
+          )}
+          {placement.modeLabel && (
+            <>
+              <span className="adm-placement-label">نوع النشر</span>
+              <strong>{placement.modeLabel}</strong>
+            </>
+          )}
+        </div>
+      </td>
+      <td>{item.price > 0 ? formatAdminMoney(item.price) : '—'}</td>
       <td>
         {canApprove ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 180 }}>
@@ -222,3 +239,4 @@ function PendingProductRow({
     </tr>
   );
 }
+

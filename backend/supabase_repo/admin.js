@@ -47,6 +47,7 @@ const {
   syncProfileSubCategoriesFromAppState,
   saveMerchantProfile,
   resolveMerchantContactVisibility,
+  merchantProfileSections,
 } = require('./merchants');
 const {
   saveCustomerProfile,
@@ -94,6 +95,13 @@ const {
   rowToDriverProfileMap,
   rowToCourierProfileMap,
 } = require('./operator_profiles');
+const {
+  DEFAULT_PROFESSIONAL_CATEGORIES,
+  mergeProfessionalCategories,
+  normalizeAdminCategoriesPayload,
+  buildCategoryMaps,
+  labelForCategoryId,
+} = require('../lib/professional_categories');
 
 async function getAdminReports(phone) {
   await assertAdminAccess(phone);
@@ -558,16 +566,23 @@ async function getAllDrivers(adminPhone) {
 
 function mapAdminProductRow(product) {
   const row = product || {};
+  const galleryRaw = row.gallery_images_base64 ?? row.galleryImagesBase64;
+  const galleryImagesBase64 = Array.isArray(galleryRaw)
+    ? galleryRaw.map((entry) => String(entry || '').trim()).filter(Boolean)
+    : [];
   return {
     id: String(row.id || ''),
     name: String(row.name || row.name_ar || row.nameAr || row.title_ar || '').trim(),
     nameAr: String(row.name_ar || row.nameAr || '').trim(),
     category: String(row.category || '').trim(),
     subCategory: String(row.sub_category || row.subCategory || '').trim(),
+    sectionId: String(row.section_id || row.sectionId || '').trim(),
+    descriptionAr: String(row.description_ar || row.descriptionAr || '').trim(),
     price: Number(row.price || 0),
     isAvailable: row.is_available !== false,
     image: String(row.image || row.image_url || '').trim(),
     imageUrl: String(row.image_url || row.image || '').trim(),
+    galleryImagesBase64,
     createdAt: row.created_at || null,
     isApproved: row.is_approved !== false,
   };
@@ -642,6 +657,13 @@ async function getAdminMerchantDetails(adminPhone, merchantPhone) {
   const totalOrders = orders.length;
   const averageOrderValue = completedOrders > 0 ? Math.round(totalRevenue / completedOrders) : 0;
   const media = extractMerchantMedia(profile);
+  const productSections = merchantProfileSections(profile)
+    .map((section) => ({
+      id: String(section?.id ?? '').trim(),
+      nameAr: String(section?.name_ar ?? section?.nameAr ?? '').trim(),
+      sortOrder: Number(section?.sort_order ?? section?.sortOrder ?? 0) || 0,
+    }))
+    .filter((section) => section.id && section.nameAr);
 
   return {
     merchant: {
@@ -668,6 +690,7 @@ async function getAdminMerchantDetails(adminPhone, merchantPhone) {
       clinicImageUrl: media.clinicImageUrl,
       avatarImageUrl: media.avatarImageUrl,
       workSampleUrls: media.workSamples,
+      productSections,
     },
     stats: {
       totalOrders,
@@ -686,9 +709,70 @@ async function getAdminMerchantDetails(adminPhone, merchantPhone) {
 }
 
 function mapProfessionalCategoryLabel(categoryId) {
-  const id = String(categoryId || '').trim();
-  if (!id) return '—';
-  return PROFESSIONAL_CATEGORY_NAMES[id]?.ar || id;
+  return labelForCategoryId(categoryId, _professionalCategoriesCache.items);
+}
+
+let _professionalCategoriesCache = {
+  items: mergeProfessionalCategories([]),
+  updatedAt: null,
+};
+
+async function getProfessionalCategoriesConfig() {
+  const state = await getPlatformSettingsState();
+  const stored = normalizeObject(
+    state.professionalCategories || state.professional_categories || {},
+  );
+  const storedItems = Array.isArray(stored.items) ? stored.items : [];
+  const items = mergeProfessionalCategories(storedItems);
+  const updatedAt =
+    stored.updatedAt ||
+    stored.updated_at ||
+    state.professionalCategoriesUpdatedAt ||
+    null;
+  _professionalCategoriesCache = { items, updatedAt };
+  const { ids, names } = buildCategoryMaps(items);
+  return {
+    items,
+    updatedAt,
+    ids: [...ids],
+    names,
+  };
+}
+
+async function saveAdminProfessionalCategoriesConfig(phone, items) {
+  await assertAdminAccess(phone);
+  const normalized = normalizeAdminCategoriesPayload(items);
+  const updatedAt = nowIso();
+  await savePlatformSettingsState({
+    professionalCategories: {
+      items: normalized,
+      updatedAt,
+    },
+    professionalCategoriesUpdatedAt: updatedAt,
+  });
+  _professionalCategoriesCache = {
+    items: mergeProfessionalCategories(normalized),
+    updatedAt,
+  };
+  try {
+    const { invalidateCache } = require('../lib/response_cache');
+    if (typeof invalidateCache === 'function') {
+      invalidateCache('app:professional-categories');
+    }
+  } catch (_) {}
+  return { items: _professionalCategoriesCache.items, updatedAt };
+}
+
+async function resolveProfessionalCategory(professionId) {
+  const config = await getProfessionalCategoriesConfig();
+  const id = String(professionId || '').trim();
+  const match = config.items.find((item) => item.id === id && item.enabled);
+  if (!match) return null;
+  return {
+    id: match.id,
+    labelAr: match.labelAr,
+    labelEn: match.labelEn || match.labelAr,
+  };
 }
 
 function extractMerchantMedia(profile) {
@@ -2398,37 +2482,6 @@ async function preRegisterCourierAccount(adminPhone, payload = {}) {
   };
 }
 
-const PROFESSIONAL_CATEGORIES = new Set([
-  'plumber', 'electrician', 'ac_tech', 'carpenter', 'cleaner',
-  'blacksmith', 'painter', 'builder', 'cctv_tech', 'network_tech',
-  'loading_worker', 'gardener', 'aluminum_glass', 'scaffolding',
-  'car_services', 'home_appliance_repair', 'photography', 'wedding',
-]);
-
-const PROFESSIONAL_CATEGORY_NAMES = {
-  plumber: { ar: 'سباك', en: 'Plumber' },
-  electrician: { ar: 'كهربائي', en: 'Electrician' },
-  ac_tech: { ar: 'فني تكييف', en: 'AC Technician' },
-  carpenter: { ar: 'نجار', en: 'Carpenter' },
-  cleaner: { ar: 'تنظيف منازل', en: 'Home Cleaner' },
-  blacksmith: { ar: 'حداد', en: 'Blacksmith' },
-  painter: { ar: 'صباغ', en: 'Painter' },
-  builder: { ar: 'بناء', en: 'Builder' },
-  cctv_tech: { ar: 'فني كاميرات مراقبة', en: 'CCTV Technician' },
-  network_tech: { ar: 'فني إنترنت وشبكات', en: 'Network Technician' },
-  loading_worker: { ar: 'عامل تحميل وتنزيل', en: 'Loading Worker' },
-  gardener: { ar: 'عامل حدائق', en: 'Gardener' },
-  aluminum_glass: { ar: 'فني ألمنيوم وزجاج', en: 'Aluminum & Glass' },
-  scaffolding: { ar: 'سكلات - عدد - أليات', en: 'Scaffolding, Tools & Machinery' },
-  car_services: { ar: 'خدمات سيارات', en: 'Car Services' },
-  home_appliance_repair: {
-    ar: 'صيانة أجهزة المنزل والعدد اليدوي',
-    en: 'Home Appliance & Hand Tools Repair',
-  },
-  photography: { ar: 'استوديوهات تصوير', en: 'Photography Studio' },
-  wedding: { ar: 'تجهيز الأعراس والمناسبات', en: 'Wedding & Events' },
-};
-
 async function preRegisterProfessionalAccount(adminPhone, payload = {}) {
   await assertAdminAccess(adminPhone);
 
@@ -2444,11 +2497,12 @@ async function preRegisterProfessionalAccount(adminPhone, payload = {}) {
   }
 
   const professionId = String(payload.professionId ?? payload.profession_id ?? '').trim();
-  if (!professionId || !PROFESSIONAL_CATEGORIES.has(professionId)) {
+  const category = await resolveProfessionalCategory(professionId);
+  if (!category) {
     throw new Error('يرجى اختيار تخصص مهني صحيح.');
   }
 
-  const catNames = PROFESSIONAL_CATEGORY_NAMES[professionId] || { ar: '', en: '' };
+  const catNames = { ar: category.labelAr, en: category.labelEn };
   const description = String(payload.description ?? '').trim();
   const address = String(payload.address ?? '').trim();
   const phone = String(payload.phone ?? payload.contactPhone ?? '').trim();
@@ -3192,8 +3246,8 @@ module.exports = {
   preRegisterCourierAccount,
   preRegisterProfessionalAccount,
   preRegisterBeautyAccount,
-  PROFESSIONAL_CATEGORIES,
-  PROFESSIONAL_CATEGORY_NAMES,
+  getProfessionalCategoriesConfig,
+  saveAdminProfessionalCategoriesConfig,
   getHomeCategoriesConfig,
   saveAdminHomeCategoriesConfig,
   getAppUpdatePolicy,

@@ -2,12 +2,12 @@ import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { loadProfessionals } from '../../../admin-api';
-import { PROFESSIONAL_CATEGORIES } from '../../../admin-types';
 import type { ProfessionalSummary } from '../../../admin-types';
 import { useAdminToken } from '../../context/AuthContext';
 import { MerchantQuickActions } from '../../components/MerchantQuickActions';
 import { AdminAvatar, pickMerchantAvatarUrl } from '../../components/AdminAvatar';
 import { isMerchantAccountPending } from '../../utils/moderation';
+import { useProfessionalCategories, enabledProfessionalCategories } from './useProfessionalCategories';
 
 type Props = {
   title: string;
@@ -19,6 +19,8 @@ export function ProfessionalsListPage({ title, pendingOnly = false, emptyHint }:
   const token = useAdminToken();
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('');
+  const { data: categoriesData } = useProfessionalCategories();
+  const categories = enabledProfessionalCategories(categoriesData);
   const { data = [], isLoading } = useQuery({
     queryKey: ['professionals'],
     queryFn: () => loadProfessionals(token),
@@ -62,7 +64,7 @@ export function ProfessionalsListPage({ title, pendingOnly = false, emptyHint }:
         />
         <select className="adm-select" value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">كل التخصصات</option>
-          {PROFESSIONAL_CATEGORIES.map((cat) => (
+          {categories.map((cat) => (
             <option key={cat.id} value={cat.id}>
               {cat.label}
             </option>

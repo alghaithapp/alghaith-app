@@ -14,8 +14,10 @@ class ChatThreadLabels {
         return 'رحلة تكسي';
       case 'order':
         return 'طلب #${shortId(thread.threadId)}';
+      case 'support':
+        return 'دعم العملاء';
       default:
-        return 'محادثة داخل التطبيق';
+        return 'مراسلة';
     }
   }
 
@@ -38,13 +40,15 @@ class ChatThreadLabels {
     if (label != null && label.isNotEmpty) return label;
     switch (threadType) {
       case 'store':
-        return 'محادثة متجر — تبقى محفوظة داخل التطبيق';
+        return 'محادثة متجر';
       case 'taxi':
         return 'محادثة تكسي — رحلة $threadId';
       case 'order':
         return 'محادثة طلب — #${shortId(threadId)}';
+      case 'support':
+        return 'خدمة دعم العملاء';
       default:
-        return 'تواصل داخل التطبيق فقط';
+        return 'مراسلة';
     }
   }
 

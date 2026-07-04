@@ -536,6 +536,20 @@ class ShopProductCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      const SizedBox(height: 4),
+                      Text(
+                        price > 0
+                            ? '${price.toPrice()} د.ع'
+                            : 'السعر غير متوفر',
+                        style: TextStyle(
+                          color: price > 0
+                              ? const Color(0xFFF5A01D)
+                              : const Color(0xFF999999),
+                          fontWeight: FontWeight.w900,
+                          fontFamily: 'Cairo',
+                          fontSize: 17,
+                        ),
+                      ),
                       const SizedBox(height: 6),
                       Text(
                         item['description_ar']?.toString() ?? '',
@@ -550,20 +564,8 @@ class ShopProductCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                       Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
                         children: [
-                          Text(
-                            price > 0
-                                ? '${price.toPrice()} د.ع'
-                                : 'السعر غير متوفر',
-                            style: TextStyle(
-                              color: price > 0
-                                  ? const Color(0xFFF5A01D)
-                                  : const Color(0xFF999999),
-                              fontWeight: FontWeight.w900,
-                              fontFamily: 'Cairo',
-                            ),
-                          ),
-                          const Spacer(),
                           Builder(
                             builder: (buttonContext) => CupertinoButton(
                               padding: const EdgeInsets.symmetric(

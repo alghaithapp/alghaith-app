@@ -1,5 +1,6 @@
 import { LoaderCircle, Building2 } from 'lucide-react';
 import type { MerchantDetails } from '../../admin-types';
+import { ClickableImageThumb } from '../../admin/components/ImageLightbox';
 
 interface MerchantDetailPanelProps {
   merchantDetails: MerchantDetails | null;
@@ -155,6 +156,13 @@ export default function MerchantDetailPanel({
             <div className="product-list">
               {merchantDetails.products.map((product) => (
                 <article key={product.id} className="product-row">
+                  {(product as any).image || (product as any).imageUrl ? (
+                    <ClickableImageThumb
+                      src={(product as any).image || (product as any).imageUrl}
+                      alt={product.name || 'صورة المنتج'}
+                      className="adm-product-thumb-sm"
+                    />
+                  ) : null}
                   <div>
                     <strong>{product.name || 'منتج بدون اسم'}</strong>
                     <p>

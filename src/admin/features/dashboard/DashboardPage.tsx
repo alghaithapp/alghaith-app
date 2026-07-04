@@ -3,20 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { loadAdminReports } from '../../../admin-api';
 import { useAdminToken } from '../../context/AuthContext';
 
-function formatOrderDateTime(value?: string | null): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('ar-IQ', {
-    timeZone: 'Asia/Baghdad',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
-}
+import { formatAdminDateTime, formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
 
 export function DashboardPage() {
   const token = useAdminToken();
@@ -45,7 +32,7 @@ export function DashboardPage() {
       <div className="adm-grid adm-grid-3">
         {stats.map((s) => (
           <div key={s.label} className="adm-card">
-            <div className="adm-stat-value">{s.value}</div>
+            <div className="adm-stat-value">{formatAdminNumber(s.value)}</div>
             <div className="adm-stat-label">{s.label}</div>
           </div>
         ))}
@@ -68,12 +55,12 @@ export function DashboardPage() {
                 {data.recentOrders.slice(0, 8).map((o) => (
                   <tr key={o.id || o.orderNumber}>
                     <td dir="ltr" style={{ whiteSpace: 'nowrap' }}>
-                      {formatOrderDateTime(o.createdAt || o.updatedAt)}
+                      {formatAdminDateTime(o.createdAt || o.updatedAt)}
                     </td>
                     <td>{o.customerNameAr || '—'}</td>
                     <td>{o.merchantStoreName || '—'}</td>
                     <td>{o.statusAr || o.statusKey}</td>
-                    <td>{o.price?.toLocaleString('ar-IQ')} د.ع</td>
+                    <td>{formatAdminMoney(o.price)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -1,19 +1,22 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { PROFESSIONAL_CATEGORIES } from '../../../admin-types';
 import { preRegisterProfessional } from '../../../admin-api';
 import { ImageUploadField } from '../../components/ImageUploadField';
+import { WorkingHoursField } from '../../components/WorkingHoursField';
 import { useAdminToken } from '../../context/AuthContext';
+import { useProfessionalCategories, enabledProfessionalCategories } from './useProfessionalCategories';
 
 export function RegisterProfessionalPage() {
   const token = useAdminToken();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { data: categoriesData } = useProfessionalCategories();
+  const categories = enabledProfessionalCategories(categoriesData);
   const [form, setForm] = useState({
     professionalPhone: '',
     fullName: '',
-    professionId: 'plumber',
+    professionId: categories[0]?.id ?? 'plumber',
     address: '',
     contactPhone: '',
     whatsapp: '',
@@ -77,7 +80,7 @@ export function RegisterProfessionalPage() {
           <div className="adm-field">
             <label className="adm-label">المهنة *</label>
             <select className="adm-select" value={form.professionId} onChange={(e) => set('professionId', e.target.value)}>
-              {PROFESSIONAL_CATEGORIES.map((p) => (
+              {categories.map((p) => (
                 <option key={p.id} value={p.id}>{p.label}</option>
               ))}
             </select>
@@ -90,15 +93,13 @@ export function RegisterProfessionalPage() {
             <label className="adm-label">واتساب</label>
             <input className="adm-input" dir="ltr" value={form.whatsapp} onChange={(e) => set('whatsapp', e.target.value)} />
           </div>
-          <div className="adm-field">
-            <label className="adm-label">من</label>
-            <input className="adm-input" type="time" value={form.openTime} onChange={(e) => set('openTime', e.target.value)} />
-          </div>
-          <div className="adm-field">
-            <label className="adm-label">إلى</label>
-            <input className="adm-input" type="time" value={form.closeTime} onChange={(e) => set('closeTime', e.target.value)} />
-          </div>
         </div>
+        <WorkingHoursField
+          openTime={form.openTime}
+          closeTime={form.closeTime}
+          onOpenTimeChange={(v) => set('openTime', v)}
+          onCloseTimeChange={(v) => set('closeTime', v)}
+        />
         <div className="adm-field">
           <label className="adm-label">العنوان</label>
           <textarea className="adm-textarea" rows={2} value={form.address} onChange={(e) => set('address', e.target.value)} />

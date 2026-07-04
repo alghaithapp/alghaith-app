@@ -166,7 +166,7 @@ export function RegisterMerchantPage() {
       <form className="adm-card" style={{ maxWidth: 560 }} onSubmit={submitConvert}>
         <h2 style={{ marginTop: 0, fontSize: 18 }}>تحويل تصنيف تاجر موجود</h2>
         <p style={{ color: 'var(--adm-muted)', marginTop: 0 }}>
-          لإصلاح التصنيف الخاطئ — مثل تحويل متجر من «الصحة والجمال» إلى «تسوق / مستحضرات تجميل».
+          لإصلاح التصنيف الخاطئ — مثل تحويل متجر من «الصحة والجمال» إلى «تسوق / كوزمتك».
         </p>
         <div className="adm-field">
           <label className="adm-label">رقم هاتف التاجر *</label>

@@ -23,4 +23,12 @@ export const PRODUCT_CATEGORY_LABELS: Record<string, string> = {
   tourism: 'سياحة',
   professionals: 'مهنيين',
   bazar_ghaith: 'بازار',
+  eden_printing: 'مطابع وإعلانات',
+};
+
+export const PRODUCT_LISTING_MODE_LABELS: Record<string, string> = {
+  sell: 'بيع',
+  rent: 'إيجار',
+  request: 'طلب',
+  buy: 'شراء',
 };

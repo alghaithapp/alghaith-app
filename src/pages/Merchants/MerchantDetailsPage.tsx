@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Table, Thead, Tbody, Tr, Th, Td } from '../../components/ui/Table';
 import { ImageUploader } from '../../components/ui/ImageUploader';
+import { ClickableImageThumb } from '../../admin/components/ImageLightbox';
 
 export default function MerchantDetailsPage() {
   const { phone } = useParams();
@@ -190,6 +191,7 @@ export default function MerchantDetailsPage() {
           <Table>
             <Thead>
               <Tr>
+                <Th>الصورة</Th>
                 <Th>الاسم</Th>
                 <Th>السعر</Th>
                 <Th>القسم</Th>
@@ -200,6 +202,17 @@ export default function MerchantDetailsPage() {
             <Tbody>
               {products.map(p => (
                 <Tr key={p.id}>
+                  <Td>
+                    {(p.image || p.imageUrl) ? (
+                      <ClickableImageThumb
+                        src={p.image || p.imageUrl}
+                        alt={p.nameAr || p.nameEn || 'صورة المنتج'}
+                        className="adm-product-thumb-sm"
+                      />
+                    ) : (
+                      <span style={{ color: 'var(--text-muted)' }}>—</span>
+                    )}
+                  </Td>
                   <Td><strong>{p.nameAr || p.nameEn || 'بدون اسم'}</strong></Td>
                   <Td>{p.price || 0} د.ع</Td>
                   <Td>{p.category}</Td>

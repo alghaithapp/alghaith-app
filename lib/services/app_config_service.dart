@@ -24,8 +24,9 @@ class AppConfigService {
         _fetch('category-config'),
         _fetch('delivery-config'),
         _fetch('error-messages'),
+        _fetchPublic('professional-categories'),
       ]);
-      final keys = ['taxiPricing', 'taxiConfig', 'mapDefaults', 'homeCategories', 'subCategories', 'neighborhoods', 'notificationTexts', 'appTheme', 'cartConfig', 'categoryConfig', 'deliveryConfig', 'errorMessages'];
+      final keys = ['taxiPricing', 'taxiConfig', 'mapDefaults', 'homeCategories', 'subCategories', 'neighborhoods', 'notificationTexts', 'appTheme', 'cartConfig', 'categoryConfig', 'deliveryConfig', 'errorMessages', 'professionalCategories'];
       for (var i = 0; i < results.length; i++) {
         if (results[i] != null) _configs[keys[i]] = results[i];
       }
@@ -38,6 +39,16 @@ class AppConfigService {
   Future<Map<String, dynamic>?> _fetch(String path) async {
     try {
       final result = await ApiClient.instance.get('/app/config/$path');
+      if (result is Map) return Map<String, dynamic>.from(result);
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Map<String, dynamic>?> _fetchPublic(String path) async {
+    try {
+      final result = await ApiClient.instance.get('/app/$path');
       if (result is Map) return Map<String, dynamic>.from(result);
       return null;
     } catch (_) {
@@ -111,6 +122,16 @@ class AppConfigService {
 
   // ═══════════════ Category Config ═══════════════
   List<String> get professionalExcludedCategoryIds => (_configs['categoryConfig']?['professionalExcludedIds'] as List?)?.cast<String>() ?? [];
+
+  List<Map<String, dynamic>> get professionalCategoryItems {
+    final raw = _configs['professionalCategories']?['items'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((entry) => Map<String, dynamic>.from(entry))
+        .where((entry) => entry['enabled'] != false)
+        .toList();
+  }
 
   // ═══════════════ Delivery Config ═══════════════
   double get defaultDeliveryFee => _d(_configs['deliveryConfig'], 'defaultFee', 3000);

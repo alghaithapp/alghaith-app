@@ -4,6 +4,7 @@ const {
   getAppUpdatePolicy,
   getHomeCategoriesConfig,
   getMaintenancePolicy,
+  getProfessionalCategoriesConfig,
 } = require('../supabase_repo');
 const { remember, DEFAULT_TTLS, setCacheHeader } = require('../lib/response_cache');
 const { getEdgeManifest } = require('../lib/edge_snapshots');
@@ -71,6 +72,23 @@ router.get('/home-categories', async (_req, res) => {
     console.error('home categories config error:', error);
     return res.status(500).json({
       message: error?.message || 'Failed to load home categories config.',
+    });
+  }
+});
+
+router.get('/professional-categories', async (_req, res) => {
+  try {
+    const cached = await remember(
+      'app:professional-categories',
+      DEFAULT_TTLS.homeCategories,
+      getProfessionalCategoriesConfig
+    );
+    setCacheHeader(res, cached.cacheHit, cached.cacheSource);
+    return res.json(cached.value);
+  } catch (error) {
+    console.error('professional categories config error:', error);
+    return res.status(500).json({
+      message: error?.message || 'Failed to load professional categories config.',
     });
   }
 });

@@ -42,6 +42,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   String? _imageBase64;
   String? _imageLabel;
+  final List<String> _extraImages = [];
+  static const _maxExtraImages = 3;
   bool _isAvailable = true;
   String? _selectedServiceId;
   String? _selectedSubCategoryId;
@@ -60,8 +62,15 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _carYearController.text = item?.carYear?.toString() ?? '';
     _carColorController.text = item?.carColor ?? '';
     _carLocationController.text = item?.address ?? '';
-    _imageBase64 = item?.imageBase64;
+    _imageBase64 = _resolveProductImageRef(item);
     _imageLabel = item == null ? null : 'selected';
+    if (item != null) {
+      _extraImages.addAll(
+        item.galleryImagesBase64
+            .map((entry) => entry.trim())
+            .where((entry) => entry.isNotEmpty),
+      );
+    }
     _isAvailable = item?.isAvailable ?? true;
     _selectedServiceId = widget.serviceId;
     _initSubCategoriesFromItem(item?.subCategory ?? widget.initialSubCategoryId);
@@ -408,9 +417,13 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       const SizedBox(height: 16),
                     ],
                     Text(
-                      isCarService
-                          ? 'أضف صورة للسيارة'
-                          : 'أضف صورة لـ ${labels.itemSingularAr} لتظهر بشكل احترافي',
+                      isEdit
+                          ? (isCarService
+                              ? 'صورة السيارة — اضغط لتغييرها'
+                              : 'صورة ${labels.itemSingularAr} — اضغط لتغييرها')
+                          : (isCarService
+                              ? 'أضف صورة للسيارة'
+                              : 'أضف صورة لـ ${labels.itemSingularAr} لتظهر بشكل احترافي'),
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
@@ -461,7 +474,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
-                                      'رفع صورة',
+                                      isEdit ? 'تغيير الصورة' : 'رفع صورة',
                                       style: const TextStyle(
                                         color: Colors.white,
                                         fontWeight: FontWeight.w700,
@@ -479,13 +492,17 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                     if (_imageLabel != null) ...[
                       const SizedBox(height: 10),
                       Text(
-                        'تم اختيار الصورة بنجاح',
+                        isEdit ? 'الصورة الحالية — يمكنك استبدالها' : 'تم اختيار الصورة بنجاح',
                         style: const TextStyle(
                           color: Colors.green,
                           fontSize: 12,
                           fontFamily: 'Cairo',
                         ),
                       ),
+                    ],
+                    if (showShoppingSubCategoryPicker) ...[
+                      const SizedBox(height: 16),
+                      _buildExtraImagesSection(),
                     ],
                     const SizedBox(height: 16),
                     if (isCarService) ...[
@@ -729,7 +746,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                               )
                             : Text(
                           isEdit
-                              ? 'حفظ التعديل'
+                              ? 'حفظ التعديلات'
                               : labels.addItemAr,
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
@@ -781,6 +798,121 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     );
   }
 
+  static String? _resolveProductImageRef(ListItem? item) {
+    if (item == null) return null;
+    final stored = item.imageBase64?.trim();
+    if (stored != null && stored.isNotEmpty) return stored;
+    final image = item.image.trim();
+    if (image.startsWith('http')) return image;
+    return null;
+  }
+
+  Future<void> _pickExtraImage() async {
+    if (_extraImages.length >= _maxExtraImages) return;
+    final picked = await AppHelpers.pickImage(context);
+    if (picked == null) return;
+
+    final provider = context.read<AppProvider>();
+    final url = await provider.uploadImage(File(picked.path));
+    if (url != null && mounted) {
+      setState(() => _extraImages.add(url));
+    }
+  }
+
+  Widget _buildExtraImagesSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'صور إضافية (اختياري)',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            fontFamily: 'Cairo',
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'أضف حتى 3 صور إضافية لعرض تفاصيل المنتج.',
+          style: TextStyle(
+            fontSize: 12,
+            color: Colors.grey,
+            fontFamily: 'Cairo',
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 92,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _extraImages.length + (_extraImages.length < _maxExtraImages ? 1 : 0),
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (context, index) {
+              if (index == _extraImages.length) {
+                return GestureDetector(
+                  onTap: _pickExtraImage,
+                  child: Container(
+                    width: 92,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF7F8FC),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFE6E8F0)),
+                    ),
+                    child: const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add_photo_alternate_outlined,
+                            color: Color(0xFFF5A01D)),
+                        SizedBox(height: 4),
+                        Text(
+                          'إضافة',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }
+              final image = _extraImages[index];
+              return Stack(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: AppImage(
+                      imageData: image,
+                      width: 92,
+                      height: 92,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  Positioned(
+                    top: 4,
+                    left: 4,
+                    child: GestureDetector(
+                      onTap: () => setState(() => _extraImages.removeAt(index)),
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: const BoxDecoration(
+                          color: Colors.black54,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.close, color: Colors.white, size: 14),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> _pickImage() async {
     final picked = await AppHelpers.pickImage(context);
     if (picked == null) return;
@@ -807,10 +939,13 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   Widget _buildPreviewImage(String serviceId) {
     if (_imageBase64 != null && _imageBase64!.isNotEmpty) {
-      return AppImage(imageData: _imageBase64);
+      return AppImage(imageData: _imageBase64, fit: BoxFit.cover);
     }
 
-    return AppImage(imageData: widget.item?.image ?? _fallbackImageForService(serviceId));
+    final fallback = _resolveProductImageRef(widget.item) ??
+        widget.item?.image ??
+        _fallbackImageForService(serviceId);
+    return AppImage(imageData: fallback, fit: BoxFit.cover);
   }
 
   Widget _buildField({
@@ -941,6 +1076,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           ? _imageBase64!
           : widget.item?.image ?? _fallbackImageForService(serviceId),
       imageBase64: _imageBase64,
+      galleryImagesBase64: List<String>.from(_extraImages),
       prepMinutes: widget.item?.prepMinutes,
       isAvailable: _isAvailable,
       avgPriceLabelAr: isCarService ? 'سعر البيع' : 'السعر',
@@ -956,6 +1092,15 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     try {
       if (isEdit) {
         await provider.updateProduct(item);
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'تم حفظ تعديلات المنتج بنجاح.',
+              style: TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
       } else {
         await provider.addProduct(item);
       }

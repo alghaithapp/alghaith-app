@@ -1,8 +1,9 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { LoaderCircle, Upload, X, Image } from 'lucide-react';
 import type { ProfessionalPreRegisterPayload } from '../admin-types';
 import { PROFESSIONAL_CATEGORIES } from '../admin-types';
-import { uploadImage } from '../admin-api';
+import { uploadImage, loadAdminProfessionalCategories } from '../admin-api';
+import { WorkingHoursField } from '../admin/components/WorkingHoursField';
 
 interface PreRegisterProfessionalModalProps {
   token: string;
@@ -24,14 +25,27 @@ export default function PreRegisterProfessionalModal({
   const [address, setAddress] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
-  const [openTime, setOpenTime] = useState('');
-  const [closeTime, setCloseTime] = useState('');
+  const [openTime, setOpenTime] = useState('08:00');
+  const [closeTime, setCloseTime] = useState('18:00');
   const [profileImageUrl, setProfileImageUrl] = useState('');
   const [workSampleUrls, setWorkSampleUrls] = useState<string[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const [categories, setCategories] = useState(PROFESSIONAL_CATEGORIES);
   const profileInputRef = useRef<HTMLInputElement>(null);
   const workInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    loadAdminProfessionalCategories(token)
+      .then((config) => {
+        const items = config.items?.filter((item) => item.enabled !== false) ?? [];
+        if (items.length > 0) {
+          setCategories(items.map((item) => ({ id: item.id, label: item.labelAr })));
+        }
+      })
+      .catch(() => {});
+  }, [token]);
 
   async function handleProfileImageUpload(file: File) {
     if (!file) return;
@@ -118,7 +132,7 @@ export default function PreRegisterProfessionalModal({
               <label className="form-label">التخصص *</label>
               <select className="form-input" value={professionId} onChange={(e) => setProfessionId(e.target.value)} required>
                 <option value="">-- اختر التخصص --</option>
-                {PROFESSIONAL_CATEGORIES.map((cat) => (
+                {categories.map((cat) => (
                   <option key={cat.id} value={cat.id}>{cat.label}</option>
                 ))}
               </select>
@@ -131,16 +145,12 @@ export default function PreRegisterProfessionalModal({
               <label className="form-label">رقم الهاتف للتواصل</label>
               <input type="tel" className="form-input" placeholder="07xxxxxxxxx" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} dir="ltr" />
             </div>
-            <div className="form-field-row">
-              <div className="form-field" style={{ flex: 1 }}>
-                <label className="form-label">وقت الفتح</label>
-                <input type="time" className="form-input" value={openTime} onChange={(e) => setOpenTime(e.target.value)} />
-              </div>
-              <div className="form-field" style={{ flex: 1 }}>
-                <label className="form-label">وقت الإغلاق</label>
-                <input type="time" className="form-input" value={closeTime} onChange={(e) => setCloseTime(e.target.value)} />
-              </div>
-            </div>
+            <WorkingHoursField
+              openTime={openTime}
+              closeTime={closeTime}
+              onOpenTimeChange={setOpenTime}
+              onCloseTimeChange={setCloseTime}
+            />
           </div>
 
           <div className="form-field">

@@ -21,6 +21,8 @@ import type {
   PendingProductSummary,
   ProfessionalPreRegisterPayload,
   ProfessionalPreRegisterResponse,
+  ProfessionalCategoriesConfig,
+  ProfessionalCategoryItem,
   ProfessionalSummary,
   ProfessionalDetails,
   CourierPreRegisterPayload,
@@ -507,6 +509,29 @@ export async function saveHomeCategoriesConfig(token: string, overrides: Record<
   return request<HomeCategoriesConfig>(DATABASE_API_BASE_URL, '/db/admin/home-categories', {
     method: 'PUT', token, body: JSON.stringify({ overrides }),
   });
+}
+
+export async function loadAdminProfessionalCategories(token: string): Promise<ProfessionalCategoriesConfig> {
+  return request<ProfessionalCategoriesConfig>(
+    DATABASE_API_BASE_URL,
+    '/db/admin/professional-categories',
+    { token },
+  );
+}
+
+export async function saveAdminProfessionalCategories(
+  token: string,
+  items: ProfessionalCategoryItem[],
+): Promise<ProfessionalCategoriesConfig> {
+  return request<ProfessionalCategoriesConfig>(
+    DATABASE_API_BASE_URL,
+    '/db/admin/professional-categories',
+    {
+      method: 'PUT',
+      token,
+      body: JSON.stringify({ items }),
+    },
+  );
 }
 
 export async function sendPushNotification(

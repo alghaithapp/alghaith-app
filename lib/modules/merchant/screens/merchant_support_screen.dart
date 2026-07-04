@@ -24,8 +24,8 @@ class MerchantSupportScreen extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         children: [
           _SupportCard(
-            title: 'محادثة داخل التطبيق',
-            subtitle: 'تواصل مع فريق الدعم وردّ على رسائلك هنا',
+            title: 'مراسلة فريق الدعم',
+            subtitle: 'أرسل استفسارك وسنرد عليك في أقرب وقت',
             icon: Icons.chat_bubble_rounded,
             onTap: () => ChatNavigation.openSupportChat(context),
           ),

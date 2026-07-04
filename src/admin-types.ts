@@ -48,7 +48,7 @@ export const TOGGLEABLE_HOME_CATEGORIES = [
   { id: 'real_estate', titleAr: 'العقارات' },
   { id: 'offers', titleAr: 'العروض والخصومات' },
   { id: 'used', titleAr: 'المنتجات المستعملة' },
-  { id: 'eden_printing', titleAr: 'طباعة وإعلانات' },
+  { id: 'eden_printing', titleAr: 'مطابع وإعلانات' },
 ] as const;
 
 /** أقسام يمكن اختيارها عند تسجيل التاجر (باستثناء الأقسام المُدارة من المنصة). */
@@ -86,7 +86,7 @@ export interface MerchantCategoryUpdateResponse {
 
 /** فئات فرعية لقسم التسوق (product) */
 export const SHOPPING_PRODUCT_SUBCATEGORIES = [
-  { id: 'cosmetics', labelAr: 'مستحضرات تجميل' },
+  { id: 'cosmetics', labelAr: 'كوزمتك' },
   { id: 'home_goods', labelAr: 'مواد منزلية' },
   { id: 'electrical_appliances', labelAr: 'أجهزة كهربائية' },
   { id: 'food_items', labelAr: 'مواد غذائية' },
@@ -638,3 +638,17 @@ export const PROFESSIONAL_CATEGORIES: Array<{ id: string; label: string }> = [
   { id: 'photography', label: 'استوديوهات تصوير' },
   { id: 'wedding', label: 'تجهيز الأعراس والمناسبات' },
 ];
+
+export interface ProfessionalCategoryItem {
+  id: string;
+  labelAr: string;
+  labelEn?: string;
+  enabled: boolean;
+  builtin?: boolean;
+  sortOrder?: number;
+}
+
+export interface ProfessionalCategoriesConfig {
+  items: ProfessionalCategoryItem[];
+  updatedAt?: string | null;
+}
