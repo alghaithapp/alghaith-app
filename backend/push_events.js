@@ -207,7 +207,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
   const nextCourier = nextMeta.courierPhone || '';
 
   if (isNew && nextStatus === 'pending' && nextMeta.merchantPhone) {
-    await sendPushToPhone(
+    // إرسال فوري مثل إشعارات التكسي — لا يعتمد على طابور الإشعارات فقط.
+    const result = await sendPushToPhone(
       nextMeta.merchantPhone,
       buildPushPayload({
         title: 'طلب جديد',
@@ -215,8 +216,16 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
         audience: 'merchant',
         orderId,
         eventKey: `merchant:${orderId}:new`,
-      })
+      }),
+      { showSystemBanner: true, immediate: true }
     );
+    console.log('merchant new-order push:', {
+      orderId,
+      merchantPhone: nextMeta.merchantPhone,
+      sent: Number(result?.sent || 0),
+      failed: Number(result?.failed || 0),
+      reason: result?.reason || null,
+    });
     return;
   }
 

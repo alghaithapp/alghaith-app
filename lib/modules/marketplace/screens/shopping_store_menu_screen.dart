@@ -9,11 +9,11 @@ import '../../../services/image_storage_service.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/chat_navigation.dart';
 import '../../../utils/guest_gate.dart';
+import '../../../utils/helpers.dart';
 import '../../../utils/merchant_product_sections.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../widgets/app_image.dart';
-import '../../../widgets/internal_contact_buttons.dart';
 import '../../../widgets/product_image_preview.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 import 'cart_screen.dart';
@@ -44,7 +44,6 @@ class _ShoppingStoreMenuScreenState extends State<ShoppingStoreMenuScreen> {
   final TextEditingController _searchController = TextEditingController();
   final GlobalKey _cartIconKey = GlobalKey();
   int _cartPulseTick = 0;
-  String? _selectedSectionKey;
 
   @override
   void dispose() {
@@ -75,26 +74,108 @@ class _ShoppingStoreMenuScreenState extends State<ShoppingStoreMenuScreen> {
     }).toList();
   }
 
+  List<({String label, List<Map<String, dynamic>> items})> _productGroups(
+    List<Map<String, dynamic>> allProducts,
+  ) {
+    final filtered = _filterProducts(allProducts);
+    final sections = MerchantProductSections.parseFromProfile(widget.profile);
+    final query = _searchController.text.trim();
+
+    if (sections.isEmpty || query.isNotEmpty) {
+      return [
+        (
+          label: widget.storeKind == MerchantStoreKind.restaurant
+              ? 'قائمة الطعام'
+              : 'المنتجات',
+          items: filtered,
+        ),
+      ];
+    }
+
+    final groups = <({String label, List<Map<String, dynamic>> items})>[];
+    for (final section in sections) {
+      final allowedIds = MerchantProductSections.filterProducts(
+        products: allProducts,
+        sections: sections,
+        selectedKey: section.id,
+      ).map((row) => row['id']?.toString()).toSet();
+      final items = filtered
+          .where((row) => allowedIds.contains(row['id']?.toString()))
+          .toList();
+      if (items.isEmpty) continue;
+      groups.add((label: section.nameAr, items: items));
+    }
+
+    final otherIds = MerchantProductSections.filterProducts(
+      products: allProducts,
+      sections: sections,
+      selectedKey: MerchantProductSections.otherKey,
+    ).map((row) => row['id']?.toString()).toSet();
+    final otherItems = filtered
+        .where((row) => otherIds.contains(row['id']?.toString()))
+        .toList();
+    if (otherItems.isNotEmpty) {
+      groups.add((label: 'أخرى', items: otherItems));
+    }
+
+    if (groups.isEmpty) {
+      return [
+        (
+          label: widget.storeKind == MerchantStoreKind.restaurant
+              ? 'قائمة الطعام'
+              : 'المنتجات',
+          items: filtered,
+        ),
+      ];
+    }
+    return groups;
+  }
+
+  void _handleAddProduct(
+    AppProvider provider,
+    Map<String, dynamic> item,
+  ) {
+    if (!GuestGate.requireAccount(
+      context,
+      message: 'سجّل دخولك لإضافة المنتجات إلى السلة والتسوق.',
+    )) {
+      return;
+    }
+    final added = provider.addStoreProductToCart(item, widget.profile);
+    if (!added) {
+      if (!mounted) return;
+      final reason = provider.lastCartBlockReason?.trim();
+      showCupertinoDialog(
+        context: context,
+        builder: (dialogContext) => CupertinoAlertDialog(
+          content: Text(
+            (reason != null && reason.isNotEmpty)
+                ? reason
+                : 'السلة تحتوي منتجات من قسم آخر (مثل العقارات أو السيارات) لا يمكن دمجها. أكمل طلبك الحالي أو افرغ السلة أولاً.',
+          ),
+          actions: [
+            CupertinoDialogAction(
+              child: const Text('حسنًا'),
+              onPressed: () => Navigator.pop(dialogContext),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    _animateAddToCart();
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.read<AppProvider>();
     final allProducts =
         widget.products.map((row) => Map<String, dynamic>.from(row)).toList();
-    final storeSections =
-        MerchantProductSections.parseFromProfile(widget.profile);
-    final sectionTabs = MerchantProductSections.tabsForStore(
-      sections: storeSections,
-      products: allProducts,
-    );
-    final filteredBySection = MerchantProductSections.filterProducts(
-      products: allProducts,
-      sections: storeSections,
-      selectedKey: _selectedSectionKey,
-    );
-    final products = _filterProducts(filteredBySection);
-
+    final groups = _productGroups(allProducts);
+    final isRestaurant = widget.storeKind == MerchantStoreKind.restaurant;
     final customerPhone =
         MerchantProfileFields.merchantInternalContactPhone(widget.profile);
+
     return Scaffold(
       backgroundColor: const Color(0xFFF5F6FA),
       appBar: AppBar(
@@ -133,70 +214,56 @@ class _ShoppingStoreMenuScreenState extends State<ShoppingStoreMenuScreen> {
             ShopStoreHeader(
               profile: widget.profile,
               merchantPhone: customerPhone,
-              chatLabel: widget.storeKind == MerchantStoreKind.restaurant
+              chatLabel: isRestaurant
                   ? 'مراسلة المطعم'
-                  : merchantChatLabelFromProfile(widget.profile),
+                  : 'مراسلة المتجر',
+              callLabel: 'اتصال',
+              onMessage: () {
+                if (!GuestGate.requireAccount(
+                  context,
+                  message: isRestaurant
+                      ? 'سجّل دخولك للتواصل مع المطعم.'
+                      : 'سجّل دخولك للتواصل مع المتجر.',
+                )) {
+                  return;
+                }
+                if (customerPhone.isEmpty) return;
+                ChatNavigation.openStoreChat(
+                  context,
+                  merchantPhone: customerPhone,
+                  storeName: MerchantProfileFields.name(widget.profile),
+                  merchantProfile: widget.profile,
+                );
+              },
+              onCall: () {
+                if (!GuestGate.requireAccount(
+                  context,
+                  message: isRestaurant
+                      ? 'سجّل دخولك للاتصال بالمطعم.'
+                      : 'سجّل دخولك للاتصال بالمتجر.',
+                )) {
+                  return;
+                }
+                if (customerPhone.isEmpty) return;
+                AppHelpers.makePhoneCall(customerPhone);
+              },
             ),
             const SizedBox(height: 12),
             CupertinoSearchTextField(
               controller: _searchController,
-              placeholder: 'ابحث داخل المتجر',
+              placeholder: isRestaurant
+                  ? 'ابحث داخل قائمة الطعام'
+                  : 'ابحث داخل المتجر',
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => setState(() {}),
             ),
             const SizedBox(height: 12),
-            if (sectionTabs.length > 1) ...[
-              SizedBox(
-                height: 44,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: sectionTabs.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 10),
-                  itemBuilder: (context, index) {
-                    final tab = sectionTabs[index];
-                    final selected = _selectedSectionKey == tab.key;
-                    return GestureDetector(
-                      onTap: () => setState(
-                        () => _selectedSectionKey = tab.key,
-                      ),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color:
-                              selected ? const Color(0xFFF5A01D) : Colors.white,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: selected
-                                ? const Color(0xFFF5A01D)
-                                : const Color(0xFFE8E8E8),
-                          ),
-                        ),
-                        child: Text(
-                          tab.label,
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13,
-                            color: selected ? Colors.white : Colors.black87,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            if (products.isEmpty)
+            if (groups.every((group) => group.items.isEmpty))
               Center(
                 child: Padding(
                   padding: const EdgeInsets.all(40.0),
                   child: Text(
-                    (widget.storeKind == MerchantStoreKind.restaurant)
+                    isRestaurant
                         ? 'لا توجد وجبات متاحة حالياً'
                         : 'لا توجد منتجات متاحة حالياً',
                     style: const TextStyle(fontFamily: 'Cairo'),
@@ -204,58 +271,45 @@ class _ShoppingStoreMenuScreenState extends State<ShoppingStoreMenuScreen> {
                 ),
               )
             else
-              ...products.map((item) {
-                return ShopProductCard(
-                  item: item,
-                  profile: widget.profile,
-                  onWhatsApp: () {
-                    if (!GuestGate.requireAccount(
-                      context,
-                      message: 'سجّل دخولك للتواصل مع المتجر.',
-                    )) {
-                      return;
-                    }
-                    final phone = customerPhone.trim();
-                    if (phone.isEmpty) return;
-                    ChatNavigation.openStoreChat(
-                      context,
-                      merchantPhone: phone,
-                      storeName: MerchantProfileFields.name(widget.profile),
-                      merchantProfile: widget.profile,
+              ...groups.expand((group) {
+                if (group.items.isEmpty) return <Widget>[];
+                return [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 12, 4, 10),
+                    child: Text(
+                      group.label,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontWeight: FontWeight.w900,
+                        fontSize: 17,
+                        color: Color(0xFF1A1A1A),
+                      ),
+                    ),
+                  ),
+                  ...group.items.map((item) {
+                    return ShopProductCard(
+                      item: item,
+                      profile: widget.profile,
+                      onWhatsApp: () {
+                        if (!GuestGate.requireAccount(
+                          context,
+                          message: 'سجّل دخولك للتواصل مع المتجر.',
+                        )) {
+                          return;
+                        }
+                        if (customerPhone.isEmpty) return;
+                        ChatNavigation.openStoreChat(
+                          context,
+                          merchantPhone: customerPhone,
+                          storeName:
+                              MerchantProfileFields.name(widget.profile),
+                          merchantProfile: widget.profile,
+                        );
+                      },
+                      onAdd: (_) => _handleAddProduct(provider, item),
                     );
-                  },
-                  onAdd: (buttonContext) {
-                    if (!GuestGate.requireAccount(
-                      context,
-                      message: 'سجّل دخولك لإضافة المنتجات إلى السلة والتسوق.',
-                    )) {
-                      return;
-                    }
-                    final added = provider.addStoreProductToCart(
-                      item,
-                      widget.profile,
-                    );
-                    if (!added) {
-                      if (!context.mounted) return;
-                      showCupertinoDialog(
-                        context: context,
-                        builder: (dialogContext) => CupertinoAlertDialog(
-                          content: const Text(
-                            'السلة تحتوي منتجات من قسم آخر (مثل العقارات أو السيارات) لا يمكن دمجها. أكمل طلبك الحالي أو افرغ السلة أولاً.',
-                          ),
-                          actions: [
-                            CupertinoDialogAction(
-                              child: const Text('حسنًا'),
-                              onPressed: () => Navigator.pop(dialogContext),
-                            ),
-                          ],
-                        ),
-                      );
-                      return;
-                    }
-                    _animateAddToCart();
-                  },
-                );
+                  }),
+                ];
               }),
           ],
         ),
@@ -270,17 +324,24 @@ class ShopStoreHeader extends StatelessWidget {
   final Map<String, dynamic> profile;
   final String merchantPhone;
   final String chatLabel;
+  final String callLabel;
+  final VoidCallback onMessage;
+  final VoidCallback onCall;
 
   const ShopStoreHeader({
     super.key,
     required this.profile,
     required this.merchantPhone,
     required this.chatLabel,
+    required this.callLabel,
+    required this.onMessage,
+    required this.onCall,
   });
 
   @override
   Widget build(BuildContext context) {
     final address = MerchantProfileFields.addressFromMap(profile);
+    final description = profile['description']?.toString().trim() ?? '';
     final contactPhone = merchantPhone.trim();
     return Container(
       padding: const EdgeInsets.all(16),
@@ -299,15 +360,17 @@ class ShopStoreHeader extends StatelessWidget {
               fontSize: 18,
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            profile['description']?.toString() ?? '',
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              color: Colors.grey,
-              height: 1.4,
+          if (description.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              description,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                color: Colors.grey,
+                height: 1.4,
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
@@ -323,7 +386,7 @@ class ShopStoreHeader extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           if (contactPhone.isEmpty)
             const Text(
               'لا يتوفر تواصل مع هذا المتجر حالياً.',
@@ -334,12 +397,62 @@ class ShopStoreHeader extends StatelessWidget {
               ),
             )
           else
-            InternalContactButtons.store(
-              merchantPhone: contactPhone,
-              storeName: MerchantProfileFields.name(profile),
-              merchantProfile: profile,
-              chatLabel: chatLabel,
-              callLabel: 'اتصال',
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 52,
+                    child: ElevatedButton.icon(
+                      onPressed: onMessage,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFF5A01D),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: const Icon(Icons.chat_bubble_rounded, size: 20),
+                      label: Text(
+                        chatLabel,
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w900,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SizedBox(
+                    height: 52,
+                    child: OutlinedButton.icon(
+                      onPressed: onCall,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF2E7D32),
+                        side: const BorderSide(
+                          color: Color(0xFF2E7D32),
+                          width: 1.4,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: const Icon(Icons.phone_rounded, size: 20),
+                      label: Text(
+                        callLabel,
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w900,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
         ],
       ),

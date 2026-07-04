@@ -190,11 +190,32 @@ class DatabaseRepository {
       queryParameters: {'phone': _phone(phone)},
     );
     if (result is! List) return const [];
-    return result
-        .map((item) => ActiveOrder.fromMap(
-              Map<String, dynamic>.from(item['order_payload'] as Map),
-            ))
-        .toList();
+    final orders = <ActiveOrder>[];
+    for (final item in result) {
+      try {
+        if (item is! Map) continue;
+        final map = Map<String, dynamic>.from(item);
+        final rawPayload = map['order_payload'] ?? map['orderPayload'];
+        Map<String, dynamic> orderMap;
+        if (rawPayload is Map) {
+          orderMap = Map<String, dynamic>.from(rawPayload);
+        } else {
+          continue;
+        }
+        orderMap['id'] ??= map['id']?.toString();
+        orderMap['statusKey'] ??=
+            map['status_key']?.toString() ?? orderMap['status_key']?.toString();
+        orderMap['merchantPhone'] ??=
+            map['merchant_phone']?.toString() ??
+                orderMap['merchantPhone']?.toString();
+        final id = orderMap['id']?.toString().trim() ?? '';
+        if (id.isEmpty) continue;
+        orders.add(ActiveOrder.fromMap(orderMap));
+      } catch (error) {
+        debugPrint('PARSE_MERCHANT_ORDER_ERROR: $error');
+      }
+    }
+    return orders;
   }
 
   Future<void> updateIncomingOrderStatus(

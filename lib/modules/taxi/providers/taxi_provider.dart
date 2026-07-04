@@ -335,21 +335,56 @@ class TaxiProvider extends ChangeNotifier {
     return !request.isCompleted && !request.isCancelled;
   }
 
+  /// يدمج الرد البعيد مع الطلب المحلي حتى لا تُمسَح العناوين/الأجرة عند payload ناقص.
+  TaxiRequest _mergeActiveTrip(TaxiRequest? previous, TaxiRequest active) {
+    if (previous == null || previous.id != active.id) return active;
+    return active.copyWith(
+      pickupAddress: active.pickupAddress.trim().isNotEmpty
+          ? active.pickupAddress
+          : previous.pickupAddress,
+      dropoffAddress: active.dropoffAddress.trim().isNotEmpty
+          ? active.dropoffAddress
+          : previous.dropoffAddress,
+      fare: active.fare > 0 ? active.fare : previous.fare,
+      fareEconomic:
+          active.fareEconomic > 0 ? active.fareEconomic : previous.fareEconomic,
+      fareSuper: active.fareSuper > 0 ? active.fareSuper : previous.fareSuper,
+      distanceKm:
+          active.distanceKm > 0 ? active.distanceKm : previous.distanceKm,
+      pickupLat: active.pickupLat != 0 ? active.pickupLat : previous.pickupLat,
+      pickupLng: active.pickupLng != 0 ? active.pickupLng : previous.pickupLng,
+      dropoffLat:
+          active.dropoffLat != 0 ? active.dropoffLat : previous.dropoffLat,
+      dropoffLng:
+          active.dropoffLng != 0 ? active.dropoffLng : previous.dropoffLng,
+      waypoints:
+          active.waypoints.isNotEmpty ? active.waypoints : previous.waypoints,
+      isRoundTrip: active.isRoundTrip || previous.isRoundTrip,
+      waitingMinutes: active.waitingMinutes ?? previous.waitingMinutes,
+    );
+  }
+
   Future<void> _applyCustomerActiveRequest({
     required TaxiRequest? previous,
     required TaxiRequest? remote,
   }) async {
-    final active = _isActiveCustomerTrip(remote) ? remote : null;
-    if (active != null) {
-      _currentRequest = active;
+    if (_isActiveCustomerTrip(remote)) {
+      _currentRequest = _mergeActiveTrip(previous, remote!);
       return;
     }
 
-    final wasInProgress = previous != null &&
-        !previous.isCompleted &&
-        !previous.isCancelled &&
-        (previous.hasAssignedDriver || previous.isPending);
-    _requestExpired = wasInProgress && remote == null;
+    // رد فارغ من الاستطلاع — لا تمسح الطلب المحلي النشط (فجوة شبكة لحظية).
+    if (remote == null) {
+      if (previous != null && _isActiveCustomerTrip(previous)) {
+        return;
+      }
+      _currentRequest = null;
+      return;
+    }
+
+    // حالة نهائية صريحة (ملغى / مكتمل).
+    final wasInProgress = previous != null && _isActiveCustomerTrip(previous);
+    _requestExpired = wasInProgress && remote.isCancelled;
     _currentRequest = null;
     if (wasInProgress) {
       await _refreshPendingRating();

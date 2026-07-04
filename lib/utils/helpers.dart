@@ -47,8 +47,17 @@ class AppHelpers {
   }
 
   static Future<void> makePhoneCall(String phoneNumber) async {
-    final Uri launchUri = Uri(scheme: 'tel', path: phoneNumber);
-    await launchUrl(launchUri);
+    final cleaned = phoneNumber.trim();
+    if (cleaned.isEmpty) return;
+    // الإبقاء على + والأرقام فقط لفتح تطبيق الاتصال فوراً.
+    final dial = cleaned.replaceAll(RegExp(r'[^\d+]'), '');
+    if (dial.isEmpty) return;
+    final uri = Uri(scheme: 'tel', path: dial);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+      return;
+    }
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   static Future<void> openExternalMapNavigation({

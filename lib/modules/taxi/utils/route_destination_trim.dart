@@ -3,8 +3,11 @@ import 'package:latlong2/latlong.dart';
 import 'taxi_distance_calculator.dart';
 
 /// عند الاقتراب من الوجهة على الجانب الآخر من الشارع قد يُطيل الموجّه المسار
-/// لاستدارة قانونية. نُنهي المسار عند أول نقطة ضمن هذه العتبة.
-const double routeNearDestinationTrimMeters = 200;
+/// لاستدارة قانونية. نقطع الذيل الطويل ونُنهي عند أقرب نقطة منطقية للوجهة.
+const double routeNearDestinationTrimMeters = 350;
+
+/// لا نقص إلا إذا وفّرنا على الأقل هذه المسافة من ذيل الاستدارة.
+const double routeUTurnMinSavingsMeters = 80;
 
 class RouteDestinationTrimResult {
   final List<LatLng> points;
@@ -40,8 +43,12 @@ RouteDestinationTrimResult trimRouteNearDestination({
       ? distanceMeters
       : _distanceAlongPolyline(points);
 
-  final near = _findFirstNearPointOnRoute(points, destination, thresholdMeters);
-  if (near == null) {
+  final cut = _findBestCutNearDestination(
+    points,
+    destination,
+    thresholdMeters,
+  );
+  if (cut == null) {
     return RouteDestinationTrimResult(
       points: points,
       distanceMeters: originalDistance,
@@ -49,8 +56,8 @@ RouteDestinationTrimResult trimRouteNearDestination({
     );
   }
 
-  final tailDistance = _distanceAlongPolyline(points.sublist(near.cutIndex + 1));
-  if (tailDistance < 30) {
+  final savings = originalDistance - cut.trimmedDistance;
+  if (savings < routeUTurnMinSavingsMeters) {
     return RouteDestinationTrimResult(
       points: points,
       distanceMeters: originalDistance,
@@ -59,58 +66,65 @@ RouteDestinationTrimResult trimRouteNearDestination({
   }
 
   final trimmedPoints = <LatLng>[
-    ...points.sublist(0, near.cutIndex + 1),
-    near.cutPoint,
+    ...points.sublist(0, cut.cutIndex + 1),
+    if (_distanceMeters(points[cut.cutIndex], cut.cutPoint) > 1) cut.cutPoint,
     destination,
   ];
-  final trimmedDistance = near.distanceAlongMeters + near.remainderMeters;
 
   int? trimmedDuration = durationSeconds;
   if (durationSeconds != null && originalDistance > 0) {
-    final ratio = (trimmedDistance / originalDistance).clamp(0.0, 1.0);
-    trimmedDuration = (durationSeconds * ratio).round().clamp(30, durationSeconds);
+    final ratio = (cut.trimmedDistance / originalDistance).clamp(0.0, 1.0);
+    trimmedDuration =
+        (durationSeconds * ratio).round().clamp(30, durationSeconds);
   }
 
   return RouteDestinationTrimResult(
     points: trimmedPoints,
-    distanceMeters: trimmedDistance,
+    distanceMeters: cut.trimmedDistance,
     durationSeconds: trimmedDuration,
     trimmed: true,
   );
 }
 
-class _NearCut {
+class _RouteCut {
   final LatLng cutPoint;
-  final double distanceAlongMeters;
-  final double remainderMeters;
+  final double trimmedDistance;
   final int cutIndex;
 
-  const _NearCut({
+  const _RouteCut({
     required this.cutPoint,
-    required this.distanceAlongMeters,
-    required this.remainderMeters,
+    required this.trimmedDistance,
     required this.cutIndex,
   });
 }
 
-_NearCut? _findFirstNearPointOnRoute(
+/// يختار نقطة القطع التي تُقلّل (المسافة على المسار + المسافة المباشرة للوجهة)
+/// ضمن عتبة القرب — هذا يقطع حلقات الاستدارة الطويلة عند الوجهة.
+_RouteCut? _findBestCutNearDestination(
   List<LatLng> points,
   LatLng destination,
   double thresholdMeters,
 ) {
   var accumulatedMeters = 0.0;
+  _RouteCut? best;
+  var bestCost = double.infinity;
+
+  void consider(LatLng sample, int cutIndex, double alongMeters) {
+    final toDest = _distanceMeters(sample, destination);
+    if (toDest > thresholdMeters) return;
+    final cost = alongMeters + toDest;
+    if (cost >= bestCost) return;
+    bestCost = cost;
+    best = _RouteCut(
+      cutPoint: sample,
+      trimmedDistance: alongMeters + toDest,
+      cutIndex: cutIndex,
+    );
+  }
 
   for (var i = 0; i < points.length; i++) {
     final point = points[i];
-    final pointDistance = _distanceMeters(point, destination);
-    if (pointDistance <= thresholdMeters) {
-      return _NearCut(
-        cutPoint: point,
-        distanceAlongMeters: accumulatedMeters,
-        remainderMeters: pointDistance,
-        cutIndex: i,
-      );
-    }
+    consider(point, i, accumulatedMeters);
 
     if (i >= points.length - 1) continue;
 
@@ -125,21 +139,13 @@ _NearCut? _findFirstNearPointOnRoute(
         point.latitude + (next.latitude - point.latitude) * t,
         point.longitude + (next.longitude - point.longitude) * t,
       );
-      final sampleDistance = _distanceMeters(sample, destination);
-      if (sampleDistance <= thresholdMeters) {
-        return _NearCut(
-          cutPoint: sample,
-          distanceAlongMeters: accumulatedMeters + segmentMeters * t,
-          remainderMeters: sampleDistance,
-          cutIndex: i,
-        );
-      }
+      consider(sample, i, accumulatedMeters + segmentMeters * t);
     }
 
     accumulatedMeters += segmentMeters;
   }
 
-  return null;
+  return best;
 }
 
 double _distanceAlongPolyline(List<LatLng> points) {

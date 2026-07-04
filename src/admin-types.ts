@@ -321,6 +321,7 @@ export interface AdminRecentOrder {
   merchantStoreName: string;
   customerNameAr: string;
   deliveryStatusKey: string;
+  createdAt?: string | null;
   updatedAt: string | null;
 }
 
@@ -631,6 +632,9 @@ export const PROFESSIONAL_CATEGORIES: Array<{ id: string; label: string }> = [
   { id: 'loading_worker', label: 'عامل تحميل وتنزيل' },
   { id: 'gardener', label: 'عامل حدائق' },
   { id: 'aluminum_glass', label: 'فني ألمنيوم وزجاج' },
+  { id: 'scaffolding', label: 'سكلات - عدد - أليات' },
+  { id: 'car_services', label: 'خدمات سيارات' },
+  { id: 'home_appliance_repair', label: 'صيانة أجهزة المنزل والعدد اليدوي' },
   { id: 'photography', label: 'استوديوهات تصوير' },
   { id: 'wedding', label: 'تجهيز الأعراس والمناسبات' },
 ];

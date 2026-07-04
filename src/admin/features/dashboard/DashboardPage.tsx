@@ -3,6 +3,21 @@ import { useQuery } from '@tanstack/react-query';
 import { loadAdminReports } from '../../../admin-api';
 import { useAdminToken } from '../../context/AuthContext';
 
+function formatOrderDateTime(value?: string | null): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('ar-IQ', {
+    timeZone: 'Asia/Baghdad',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
 export function DashboardPage() {
   const token = useAdminToken();
   const { data, isLoading, error } = useQuery({
@@ -42,6 +57,7 @@ export function DashboardPage() {
             <table className="adm-table">
               <thead>
                 <tr>
+                  <th>التاريخ والوقت</th>
                   <th>العميل</th>
                   <th>التاجر</th>
                   <th>الحالة</th>
@@ -51,6 +67,9 @@ export function DashboardPage() {
               <tbody>
                 {data.recentOrders.slice(0, 8).map((o) => (
                   <tr key={o.id || o.orderNumber}>
+                    <td dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+                      {formatOrderDateTime(o.createdAt || o.updatedAt)}
+                    </td>
                     <td>{o.customerNameAr || '—'}</td>
                     <td>{o.merchantStoreName || '—'}</td>
                     <td>{o.statusAr || o.statusKey}</td>

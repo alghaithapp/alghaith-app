@@ -19,23 +19,68 @@ import 'shopping_store_menu_screen.dart';
 
 enum MerchantStoreKind { shopping, restaurant }
 
-List<Map<String, dynamic>> latestStoreProducts(
-  List<Map<String, dynamic>> products, {
-  int limit = 5,
+/// معرّف ثابت لمفضلة المطعم/المتجر (مشترك بين القائمة وصفحة التفاصيل).
+String storeFavoriteId(
+  Map<String, dynamic> profile, {
+  required bool isRestaurant,
 }) {
-  if (products.isEmpty || limit <= 0) return const [];
-  final sorted = List<Map<String, dynamic>>.from(products);
-  sorted.sort((a, b) => _productSortTime(b).compareTo(_productSortTime(a)));
-  if (sorted.length <= limit) return sorted;
-  return sorted.sublist(0, limit);
+  final phone = MerchantProfileFields.merchantInternalContactPhone(profile);
+  final digits = phone.replaceAll(RegExp(r'\D'), '');
+  if (digits.isEmpty) {
+    final fallback = profile['user_id']?.toString() ??
+        profile['id']?.toString() ??
+        profile['store_name']?.toString() ??
+        'unknown';
+    return isRestaurant ? 'restaurant_$fallback' : 'store_$fallback';
+  }
+  return isRestaurant ? 'restaurant_$digits' : 'store_$digits';
 }
 
-DateTime _productSortTime(Map<String, dynamic> product) {
-  for (final key in ['created_at', 'createdAt', 'updated_at', 'updatedAt']) {
-    final parsed = DateTime.tryParse(product[key]?.toString() ?? '');
-    if (parsed != null) return parsed;
-  }
-  return DateTime.fromMillisecondsSinceEpoch(0);
+ListItem storeListItemFromProfile(
+  Map<String, dynamic> profile, {
+  required bool isRestaurant,
+}) {
+  final phone = MerchantProfileFields.merchantInternalContactPhone(profile);
+  final name = MerchantProfileFields.name(profile);
+  final image = ImageStorageService.merchantUploadedImageRef(
+        profile['logo_image_url'] ??
+            profile['logoImageBase64'] ??
+            profile['profile_image_base64'] ??
+            profile['cover_image_url'] ??
+            profile['coverImageBase64'],
+      )?.trim() ??
+      '';
+  return ListItem(
+    id: storeFavoriteId(profile, isRestaurant: isRestaurant),
+    nameAr: name.isNotEmpty ? name : (isRestaurant ? 'مطعم' : 'متجر'),
+    nameEn: name,
+    descriptionAr: profile['description']?.toString() ?? '',
+    descriptionEn: profile['description_en']?.toString() ?? '',
+    price: 0,
+    rating: (profile['rating'] as num?)?.toDouble(),
+    category: isRestaurant ? 'restaurant' : 'product',
+    categoryLabelAr: isRestaurant ? 'مطعم' : 'متجر',
+    categoryLabelEn: isRestaurant ? 'Restaurant' : 'Store',
+    image: image.isNotEmpty
+        ? image
+        : (isRestaurant
+            ? 'assets/images/cat_restaurant.png'
+            : 'assets/images/cat_shopping.png'),
+    address: MerchantProfileFields.addressFromMap(profile),
+    merchantPhone: phone,
+    merchantStoreName: name,
+    merchantOpenTime:
+        MerchantProfileFields.timeFromMap(profile, isOpen: true),
+    merchantCloseTime:
+        MerchantProfileFields.timeFromMap(profile, isOpen: false),
+    merchantIsOpen: profile['is_open'] is bool
+        ? profile['is_open'] as bool
+        : null,
+    avgPriceLabelAr: '',
+    avgPriceLabelEn: '',
+    actionLabelAr: isRestaurant ? 'عرض القائمة' : 'عرض المتجر',
+    actionLabelEn: isRestaurant ? 'View menu' : 'View store',
+  );
 }
 
 // ── Back Button ────────────────────────────────────────────
@@ -83,7 +128,7 @@ class ShopBackButton extends StatelessWidget {
   }
 }
 
-// ── Premium Restaurant Card ────────────────────────────────
+// ── بطاقة متجر/مطعم عصرية (برتقالي فاتح ~50%) ─────────────
 
 class ShopRestaurantCard extends StatelessWidget {
   final Map<String, dynamic> data;
@@ -91,6 +136,17 @@ class ShopRestaurantCard extends StatelessWidget {
   final bool contactOnly;
   final String? providerTitleAr;
   final VoidCallback onTap;
+  final bool isFavorite;
+  final VoidCallback? onFavorite;
+
+  /// البرتقالي الأساسي للتطبيق.
+  static const Color _brandOrange = Color(0xFFF5A01D);
+
+  /// برتقالي أفتح بنسبة ~50% (مزج مع الأبيض).
+  static const Color _softOrange = Color(0xFFFAD08E);
+
+  /// خلفية كريمية برتقالية خفيفة.
+  static const Color _cardFill = Color(0xFFFFF6EB);
 
   const ShopRestaurantCard({
     super.key,
@@ -99,474 +155,197 @@ class ShopRestaurantCard extends StatelessWidget {
     this.contactOnly = false,
     this.providerTitleAr,
     required this.onTap,
+    this.isFavorite = false,
+    this.onFavorite,
   });
 
   @override
   Widget build(BuildContext context) {
     final profile = Map<String, dynamic>.from(data['profile'] as Map);
-    final products = (data['products'] as List).cast<Map<String, dynamic>>();
-    final previewProducts = latestStoreProducts(products);
     final isOpenNow = MerchantProfileFields.isAcceptingCustomerCalls(profile);
-
-    final primaryOrange = const Color(0xFFF5A01D);
-    final customerPhone =
-        MerchantProfileFields.customerVisiblePhone(profile).isNotEmpty
-            ? MerchantProfileFields.customerVisiblePhone(profile)
-            : MerchantProfileFields.merchantInternalContactPhone(profile);
-    final customerWhatsapp = MerchantProfileFields.customerVisibleWhatsApp(profile);
     final storeName = MerchantProfileFields.name(profile);
-    final workingHours = MerchantProfileFields.workingHoursLabel(profile);
-    final doctorName = MerchantProfileFields.doctorName(profile);
-    final specialty = MerchantProfileFields.specialty(profile);
-    final providerLabel = providerTitleAr?.trim().isNotEmpty == true
-        ? providerTitleAr!.trim()
-        : 'مزود الخدمة';
+    final description = profile['description']?.toString().trim() ?? '';
+    final logo = ImageStorageService.merchantUploadedImageRef(
+      profile['logo_image_url'] ??
+          profile['logoImageBase64'] ??
+          profile['profile_image_base64'] ??
+          profile['cover_image_url'],
+    );
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 20),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(28),
+        gradient: const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [
+            _cardFill,
+            Color(0xFFFFFBF6),
+            Colors.white,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _softOrange.withValues(alpha: 0.85)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
+            color: _brandOrange.withValues(alpha: 0.12),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
-      child: Column(
-        children: [
-          // 1. Header
-          SizedBox(
-            height: 200,
-            child: Stack(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(20),
+          splashColor: _brandOrange.withValues(alpha: 0.08),
+          highlightColor: _brandOrange.withValues(alpha: 0.04),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
               children: [
-                Positioned.fill(
-                  child: ClipRRect(
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(28),
-                      topRight: Radius.circular(28),
-                    ),
-                    child: AppImage(
-                      imageData: ImageStorageService.merchantUploadedImageRef(
-                        profile['cover_image_url'] ?? profile['coverImageBase64'],
-                      ),
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
-                Positioned.fill(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                        colors: [
-                          Colors.black.withValues(alpha: 0.75),
-                          Colors.black.withValues(alpha: 0.45),
-                          Colors.transparent,
-                        ],
-                        stops: const [0.0, 0.4, 0.7],
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned.fill(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                profile['store_name']?.toString() ?? 'المتجر',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 22,
-                                  color: Colors.white,
-                                  height: 1.2,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                profile['description']?.toString() ?? '',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 12,
-                                  color: Colors.white70,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Icon(Icons.location_on, color: Colors.white.withValues(alpha: 0.6), size: 12),
-                                  const SizedBox(width: 4),
-                                  Flexible(
-                                    child: Text(
-                                      MerchantProfileFields.addressFromMap(profile),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 10,
-                                        color: Colors.white.withValues(alpha: 0.6),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Stack(
-                          alignment: Alignment.bottomRight,
-                          children: [
-                            Container(
-                              width: 80,
-                              height: 80,
-                              padding: const EdgeInsets.all(3),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.2),
-                                    blurRadius: 10,
-                                  ),
-                                ],
-                              ),
-                              child: ClipOval(
-                                child: AppImage(
-                                  imageData: ImageStorageService.merchantUploadedImageRef(
-                                    profile['logo_image_url'] ??
-                                        profile['logoImageBase64'] ??
-                                        profile['profile_image_base64'],
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.all(3),
-                              decoration: const BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(Icons.verified, color: primaryOrange, size: 20),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 16,
-                  left: 16,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.92),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: isOpenNow ? Colors.green : Colors.grey,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          isOpenNow ? 'مفتوح الآن' : 'مغلق',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: isOpenNow ? Colors.green : Colors.grey,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // 2. Product Gallery
-          if (!contactOnly && previewProducts.isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'أحدث المنتجات',
-                    style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, fontSize: 13),
-                  ),
-                  Icon(Icons.chevron_left, color: Colors.grey.shade400, size: 18),
-                ],
-              ),
-            ),
-            SizedBox(
-              height: 100,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: previewProducts.length,
-                itemBuilder: (context, idx) {
-                  final product = previewProducts[idx];
-                  final price = parseProductPrice(product);
-                  return Container(
-                    width: 90,
-                    margin: const EdgeInsets.only(left: 10),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFF0F0F0)),
-                    ),
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(15),
-                            child: AppImage(
-                              imageData: ImageStorageService.resolveDisplayImage(
-                                imageBase64:
-                                    previewProducts[idx]['image_base64']?.toString(),
-                                image: previewProducts[idx]['image']?.toString(),
-                                imageUrl:
-                                    previewProducts[idx]['image_url']?.toString(),
-                              ),
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        ),
-                        if (price > 0)
-                          Positioned(
-                            bottom: 0,
-                            left: 0,
-                            right: 0,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 5),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.55),
-                                borderRadius: const BorderRadius.vertical(
-                                  bottom: Radius.circular(15),
-                                ),
-                              ),
-                              child: Text(
-                                '${price.toPrice()} د.ع',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  fontFamily: 'Cairo',
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-
-          const SizedBox(height: 16),
-
-          // 4. Action Bar
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Column(
-              children: [
-                if (contactOnly) ...[
-                  if (workingHours != 'غير محدد')
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Row(
-                        children: [
-                          Icon(Icons.access_time, size: 16, color: Colors.grey.shade600),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'الدوام: $workingHours',
-                              style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (providerLabel == 'صيدلية' && doctorName.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Row(
-                        children: [
-                          Icon(Icons.medical_services_outlined, size: 16, color: Colors.grey.shade600),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'الصيدلاني: $doctorName',
-                              style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (specialty.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Row(
-                        children: [
-                          Icon(Icons.medical_information_outlined, size: 16, color: Colors.grey.shade600),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'التخصص: $specialty',
-                              style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  InternalContactButtons.store(
-                    merchantPhone: customerPhone,
-                    storeName: storeName,
-                    merchantProfile: profile,
-                    chatLabel: 'مراسلة',
-                    callLabel: 'اتصال',
-                  ),
-                  if (customerWhatsapp.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 48,
-                      child: FilledButton.icon(
-                        onPressed: () => AppHelpers.launchWhatsApp(
-                          customerWhatsapp,
-                          'مرحباً $storeName',
-                        ),
-                        icon: const WhatsAppIcon(size: 18),
-                        label: const Text(
-                          'واتساب',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF25D366),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: OutlinedButton.icon(
-                      onPressed: onTap,
-                      icon: const Icon(Icons.info_outline, size: 18),
-                      label: Text(
-                        'عرض $providerLabel',
+                // الاسم على اليمين
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        storeName.isNotEmpty
+                            ? storeName
+                            : (isRestaurant ? 'مطعم' : 'متجر'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontFamily: 'Cairo',
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 18,
+                          color: Color(0xFF2A1A10),
+                          height: 1.25,
                         ),
                       ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primary,
-                        side: const BorderSide(color: AppColors.primary),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isOpenNow
+                                  ? const Color(0xFFE8F5E9)
+                                  : const Color(0xFFF0F0F0),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: BoxDecoration(
+                                    color: isOpenNow
+                                        ? const Color(0xFF43A047)
+                                        : Colors.grey,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  isOpenNow ? 'مفتوح الآن' : 'مغلق',
+                                  style: TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: isOpenNow
+                                        ? const Color(0xFF2E7D32)
+                                        : Colors.grey.shade600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (!contactOnly && onFavorite != null) ...[
+                            const Spacer(),
+                            Material(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              shape: const CircleBorder(),
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: onFavorite,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(6),
+                                  child: Icon(
+                                    isFavorite
+                                        ? Icons.favorite_rounded
+                                        : Icons.favorite_border_rounded,
+                                    color: isFavorite
+                                        ? const Color(0xFFE53935)
+                                        : _brandOrange.withValues(alpha: 0.7),
+                                    size: 20,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    ),
-                  ),
-                ] else ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: ShopActionBtn(
-                        label: 'مراسلة',
-                        icon: Icons.chat_bubble_outline_rounded,
-                        color: AppColors.primary,
-                        onTap: () {
-                          if (!GuestGate.requireAccount(
-                            context,
-                            message: 'سجّل دخولك للتواصل مع المتجر.',
-                          )) {
-                            return;
-                          }
-                          if (customerPhone.isEmpty) return;
-                          ChatNavigation.openStoreChat(
-                            context,
-                            merchantPhone: customerPhone,
-                            storeName: storeName,
-                            merchantProfile: profile,
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(colors: [primaryOrange, const Color(0xFFFF8A00)]),
-                      borderRadius: BorderRadius.circular(14),
-                      boxShadow: [
-                        BoxShadow(
-                          color: primaryOrange.withValues(alpha: 0.25),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
+                      if (description.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          description,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            color: const Color(0xFF6B4E2E).withValues(alpha: 0.75),
+                          ),
                         ),
                       ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                // الشعار على اليسار بإطار برتقالي فاتح
+                Container(
+                  width: 76,
+                  height: 76,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        _softOrange,
+                        _brandOrange.withValues(alpha: 0.55),
+                      ],
                     ),
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.transparent,
-                        shadowColor: Colors.transparent,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        padding: EdgeInsets.zero,
+                    boxShadow: [
+                      BoxShadow(
+                        color: _brandOrange.withValues(alpha: 0.18),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
                       ),
-                      onPressed: onTap,
-                      icon: const Icon(Icons.store_outlined, color: Colors.white, size: 20),
-                      label: const Text(
-                        'عرض المتجر',
-                        style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, color: Colors.white, fontSize: 14),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(15),
+                    child: ColoredBox(
+                      color: Colors.white,
+                      child: AppImage(
+                        imageData: logo,
+                        fit: BoxFit.cover,
                       ),
                     ),
                   ),
                 ),
-                ],
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -676,52 +455,6 @@ class ShopInfoChip extends StatelessWidget {
 }
 
 // ── Search Bar ─────────────────────────────────────────────
-
-class ShopSearchBar extends StatelessWidget {
-  final TextEditingController controller;
-  final ValueChanged<String> onChanged;
-
-  const ShopSearchBar({super.key, required this.controller, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 55,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8F8F8),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Row(
-        children: [
-          const Icon(CupertinoIcons.search, color: Colors.grey),
-          const SizedBox(width: 12),
-          Expanded(
-            child: TextField(
-              controller: controller,
-              onChanged: onChanged,
-              decoration: const InputDecoration(
-                hintText: 'ابحث عن مطعم أو وجبة...',
-                hintStyle: TextStyle(
-                    fontFamily: 'Cairo', color: Colors.grey, fontSize: 14),
-                border: InputBorder.none,
-              ),
-            ),
-          ),
-          Container(
-            height: 35,
-            width: 1,
-            color: Colors.grey.shade300,
-            margin: const EdgeInsets.symmetric(horizontal: 10),
-          ),
-          const Icon(CupertinoIcons.slider_horizontal_3,
-              color: Color(0xFFF5A01D)),
-        ],
-      ),
-    );
-  }
-}
 
 // ── Guest Mode Banner ──────────────────────────────────────
 

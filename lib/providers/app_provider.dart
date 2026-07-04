@@ -579,8 +579,12 @@ class AppProvider extends ChangeNotifier {
 
   bool get cartHasMultipleMerchants => _cartState.hasMultipleMerchants;
 
+  /// سبب آخر رفض لإضافة/زيادة منتج في السلة.
+  String? get lastCartBlockReason => _cartState.lastBlockReason;
+
   bool addToCart(ListItem item, {bool fromStoreListing = false}) {
     if (!_cartState.canAddItem(item, fromStoreListing: fromStoreListing)) {
+      notifyListeners();
       return false;
     }
     _cartState.addItem(item);
@@ -596,9 +600,10 @@ class AppProvider extends ChangeNotifier {
     );
   }
 
-  void incrementCartItem(String id) {
-    _cartState.incrementItem(id);
+  bool incrementCartItem(String id) {
+    final ok = _cartState.incrementItem(id);
     notifyListeners();
+    return ok;
   }
 
   void decrementCartItem(String id) {
@@ -1081,6 +1086,13 @@ class AppProvider extends ChangeNotifier {
       );
     }
 
+    for (final item in _cartState.cart) {
+      final blocked = _cartState.ordersBlockedReasonForCartItem(item);
+      if (blocked != null) {
+        throw StateError(blocked);
+      }
+    }
+
     if (_cartState.appliedPromo != null && cartPromoDiscountIqd <= 0) {
       throw StateError('كود الخصم لم يعد ينطبق على السلة الحالية.');
     }
@@ -1125,15 +1137,33 @@ class AppProvider extends ChangeNotifier {
         statusEn: 'Pending Approval',
         price: subtotal,
         itemsCount: groupItems.length,
-        itemsNameAr: groupItems.map((e) => e.nameAr).join(' ، '),
-        itemsNameEn: groupItems.map((e) => e.nameEn).join(', '),
-        lineItems: groupItems.map((item) => OrderLineItem(
-          nameAr: item.nameAr,
-          nameEn: item.nameEn,
-          quantity: item.count,
-          price: item.price,
-          image: item.image,
-        )).toList(),
+        itemsNameAr: groupItems.map((e) {
+          final option = e.optionAr?.trim();
+          return (option != null && option.isNotEmpty)
+              ? '${e.nameAr} ($option)'
+              : e.nameAr;
+        }).join(' ، '),
+        itemsNameEn: groupItems.map((e) {
+          final option = e.optionEn?.trim();
+          return (option != null && option.isNotEmpty)
+              ? '${e.nameEn} ($option)'
+              : e.nameEn;
+        }).join(', '),
+        lineItems: groupItems.map((item) {
+          final optionAr = item.optionAr?.trim();
+          final optionEn = item.optionEn?.trim();
+          return OrderLineItem(
+            nameAr: (optionAr != null && optionAr.isNotEmpty)
+                ? '${item.nameAr} ($optionAr)'
+                : item.nameAr,
+            nameEn: (optionEn != null && optionEn.isNotEmpty)
+                ? '${item.nameEn} ($optionEn)'
+                : item.nameEn,
+            quantity: item.count,
+            price: item.price,
+            image: item.image,
+          );
+        }).toList(),
         isRestaurantOrder: groupItems.any((item) => item.category == 'restaurant'),
         requiresDelivery: true,
         codConfirmed: false,

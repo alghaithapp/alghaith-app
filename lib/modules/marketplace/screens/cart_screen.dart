@@ -585,8 +585,23 @@ class _CartScreenState extends State<CartScreen> {
                             ...cart.map((item) => CartItemCard(
                                   item: item,
                                   isFavorite: appProvider.isFavoriteId(item.id),
-                                  onIncrement: () =>
-                                      appProvider.incrementCartItem(item.id),
+                                  onIncrement: () {
+                                    final ok =
+                                        appProvider.incrementCartItem(item.id);
+                                    if (!ok && context.mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            appProvider.lastCartBlockReason ??
+                                                'لا يمكن زيادة الكمية حالياً.',
+                                            style: const TextStyle(
+                                                fontFamily: 'Cairo'),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  },
                                   onDecrement: () {
                                     if (item.count > 1) {
                                       appProvider.decrementCartItem(item.id);

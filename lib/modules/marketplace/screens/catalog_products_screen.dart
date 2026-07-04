@@ -174,7 +174,18 @@ class _CatalogProductsScreenState extends State<CatalogProductsScreen> {
                           )) {
                             return;
                           }
-                          provider.addToCart(item);
+                          final added = provider.addToCart(item);
+                          if (!added && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  provider.lastCartBlockReason ??
+                                      'لا يمكن إضافة المنتج إلى السلة حالياً.',
+                                  style: const TextStyle(fontFamily: 'Cairo'),
+                                ),
+                              ),
+                            );
+                          }
                         },
                         onToggleFavorite: () =>
                             provider.toggleFavoriteItem(item),

@@ -9,6 +9,7 @@ import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../utils/dummy_data.dart';
 import '../../../utils/helpers.dart';
 import '../../../utils/merchant_service_labels.dart';
+import '../../../utils/pizza_size.dart';
 import '../../../widgets/app_image.dart';
 import 'merchant_store_sections_screen.dart';
 
@@ -44,8 +45,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   bool _isAvailable = true;
   String? _selectedServiceId;
   String? _selectedSubCategoryId;
-  String? _selectedSchoolSupplySubCategoryId;
   String? _selectedSectionId;
+  String? _pizzaSize;
   String _selectedPaymentMethod = 'نقداً';
   bool _isPublishing = false;
 
@@ -66,10 +67,16 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _initSubCategoriesFromItem(item?.subCategory ?? widget.initialSubCategoryId);
     _selectedSectionId = item?.sectionId;
     _selectedPaymentMethod = item?.paymentMethod ?? 'نقداً';
+    _nameController.addListener(_onNameChanged);
+  }
+
+  void _onNameChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _nameController.removeListener(_onNameChanged);
     _nameController.dispose();
     _priceController.dispose();
     _descController.dispose();
@@ -82,24 +89,29 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   void _initSubCategoriesFromItem(String? subCategory) {
     final sub = subCategory?.trim();
     if (sub == null || sub.isEmpty) return;
-    if (MarketplaceCatalog.isSchoolSuppliesSubCategory(sub)) {
-      _selectedSubCategoryId = 'school';
-      _selectedSchoolSupplySubCategoryId = sub;
+    if (PizzaSize.isPizzaSizeId(sub)) {
+      _pizzaSize = sub;
       return;
     }
-    if (sub == 'books_magazines') {
+    // فئات اللوازم القديمة تُعامل كقسم واحد: لوازم مكتبية ومدرسية.
+    if (MarketplaceCatalog.isSchoolSuppliesSubCategory(sub)) {
       _selectedSubCategoryId = 'school';
-      _selectedSchoolSupplySubCategoryId = 'school_books_magazines';
       return;
     }
     _selectedSubCategoryId = sub;
   }
 
   String? _resolvedSubCategoryForSave() {
-    if (_selectedSubCategoryId == 'school') {
-      return _selectedSchoolSupplySubCategoryId;
-    }
     return _selectedSubCategoryId;
+  }
+
+  bool _isPizzaMeal(AppProvider provider, String serviceId) {
+    if (serviceId != 'restaurant') return false;
+    final sectionName = provider.merchantProductSectionName(_selectedSectionId);
+    return PizzaSize.looksLikePizza(
+      name: _nameController.text,
+      sectionName: sectionName,
+    );
   }
 
   @override
@@ -284,12 +296,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                           );
                         }).toList(),
                         onChanged: (value) {
-                          setState(() {
-                            _selectedSubCategoryId = value;
-                            if (value != 'school') {
-                              _selectedSchoolSupplySubCategoryId = null;
-                            }
-                          });
+                          setState(() => _selectedSubCategoryId = value);
                         },
                         validator: (value) {
                           if (showSubCategoryPicker &&
@@ -297,57 +304,6 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                             return showShoppingSubCategoryPicker
                                 ? 'اختر قسمًا فرعيًا للمنتج'
                                 : 'اختر نوع الخدمة (4 راكب، حمل، باص، …)';
-                          }
-                          return null;
-                        },
-                        decoration: InputDecoration(
-                          filled: true,
-                          fillColor: const Color(0xFFF7F8FC),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                    if (showShoppingSubCategoryPicker &&
-                        _selectedSubCategoryId == 'school') ...[
-                      Text(
-                        'اختر فئة اللوازم',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          fontFamily: 'Cairo',
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        value: MarketplaceCatalog.schoolSuppliesSubCategories.any(
-                          (element) =>
-                              element.id == _selectedSchoolSupplySubCategoryId,
-                        )
-                            ? _selectedSchoolSupplySubCategoryId
-                            : null,
-                        items: MarketplaceCatalog.schoolSuppliesSubCategories
-                            .map((subCategory) {
-                          return DropdownMenuItem<String>(
-                            value: subCategory.id,
-                            child: Text(
-                              subCategory.titleAr,
-                              style: const TextStyle(fontFamily: 'Cairo'),
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (value) {
-                          setState(
-                            () => _selectedSchoolSupplySubCategoryId = value,
-                          );
-                        },
-                        validator: (value) {
-                          if (_selectedSubCategoryId == 'school' &&
-                              (value == null || value.isEmpty)) {
-                            return 'اختر فئة اللوازم (كتب، أقلام، ملازم، …)';
                           }
                           return null;
                         },
@@ -634,6 +590,79 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                           return null;
                         },
                       ),
+                      if (_isPizzaMeal(appProvider, serviceId)) ...[
+                        const SizedBox(height: 16),
+                        const Text(
+                          'حجم البيتزا',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            fontFamily: 'Cairo',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            for (var i = 0; i < PizzaSize.options.length; i++) ...[
+                              if (i > 0) const SizedBox(width: 8),
+                              Expanded(
+                                child: GestureDetector(
+                                  onTap: () => setState(
+                                    () => _pizzaSize = PizzaSize.options[i].id,
+                                  ),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 180),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 12,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _pizzaSize == PizzaSize.options[i].id
+                                          ? const Color(0xFFFFF0E6)
+                                          : const Color(0xFFF7F8FC),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: _pizzaSize ==
+                                                PizzaSize.options[i].id
+                                            ? const Color(0xFFF5A01D)
+                                            : const Color(0xFFE8E8E8),
+                                        width: _pizzaSize ==
+                                                PizzaSize.options[i].id
+                                            ? 1.6
+                                            : 1,
+                                      ),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      PizzaSize.options[i].labelAr,
+                                      style: TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14,
+                                        color: _pizzaSize ==
+                                                PizzaSize.options[i].id
+                                            ? const Color(0xFFC45F00)
+                                            : const Color(0xFF444444),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (_pizzaSize == null)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 8),
+                            child: Text(
+                              'اختر حجم البيتزا (صغير / وسط / كبير)',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 12,
+                                color: Color(0xFFC62828),
+                              ),
+                            ),
+                          ),
+                      ],
                       const SizedBox(height: 14),
                       _buildField(
                         label: 'السعر',
@@ -854,6 +883,19 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       return;
     }
 
+    final isPizza = _isPizzaMeal(provider, serviceId);
+    if (isPizza && (_pizzaSize == null || _pizzaSize!.isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'اختر حجم البيتزا: صغير أو وسط أو كبير.',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+      return;
+    }
+
     setState(() => _isPublishing = true);
     await Future<void>.delayed(Duration.zero);
 
@@ -863,6 +905,13 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     final price = int.parse(_priceController.text.trim());
     final name = _nameController.text.trim();
     final description = _descController.text.trim();
+    final resolvedSubCategory = isPizza
+        ? _pizzaSize
+        : (serviceId == 'product' ||
+                serviceId == 'cars' ||
+                serviceId == 'bazar_ghaith')
+            ? (_resolvedSubCategoryForSave() ?? widget.item?.subCategory)
+            : null;
     final item = ListItem(
       id: widget.item?.id ??
           DateTime.now().microsecondsSinceEpoch.toString(),
@@ -873,12 +922,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       price: price,
       rating: widget.item?.rating ?? 4.8,
       category: serviceId,
-      subCategory:
-          (serviceId == 'product' ||
-                  serviceId == 'cars' ||
-                  serviceId == 'bazar_ghaith')
-          ? (_resolvedSubCategoryForSave() ?? widget.item?.subCategory)
-          : widget.item?.subCategory,
+      subCategory: resolvedSubCategory,
       sectionId: (serviceId == 'product' ||
               serviceId == 'restaurant' ||
               serviceId == 'bazar_ghaith')

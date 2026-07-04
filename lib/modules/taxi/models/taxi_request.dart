@@ -479,6 +479,8 @@ class TaxiRequest {
     bool? adminReviewRequired,
     String? cancelRequestReason,
     DateTime? createdAt,
+    bool? isRoundTrip,
+    int? waitingMinutes,
   }) {
     return TaxiRequest(
       id: id ?? this.id,

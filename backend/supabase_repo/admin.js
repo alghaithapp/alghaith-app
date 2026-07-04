@@ -2,6 +2,7 @@ const {
   nowIso,
   normalizeObject,
   getPhoneVariants,
+  phonesOverlap,
   resolvePhoneKey,
   normalizeArray,
   selectMany,
@@ -9,6 +10,7 @@ const {
   selectSingleByPhone,
   selectSingle,
   saveRow,
+  updateRow,
   assertSupabaseAdmin,
   hasColumn,
   PLATFORM_ADMIN_PHONES,
@@ -168,11 +170,18 @@ async function getAdminReports(phone) {
 
   const recentOrders = orders.slice(0, 12).map((row) => {
     const meta = readOrderMeta(row);
+    const createdAt =
+      meta.payload.createdAt ||
+      row.created_at ||
+      row.updated_at ||
+      null;
     return {
       id: meta.id, orderNumber: meta.payload.orderNumber, statusKey: meta.statusKey,
       statusAr: meta.payload.statusAr, price: meta.payload.price,
       merchantStoreName: meta.payload.merchantStoreName, customerNameAr: meta.payload.customerNameAr,
-      deliveryStatusKey: meta.deliveryStatusKey, updatedAt: row.updated_at,
+      deliveryStatusKey: meta.deliveryStatusKey,
+      createdAt,
+      updatedAt: row.updated_at || createdAt,
     };
   });
 
@@ -2392,7 +2401,8 @@ async function preRegisterCourierAccount(adminPhone, payload = {}) {
 const PROFESSIONAL_CATEGORIES = new Set([
   'plumber', 'electrician', 'ac_tech', 'carpenter', 'cleaner',
   'blacksmith', 'painter', 'builder', 'cctv_tech', 'network_tech',
-  'loading_worker', 'gardener', 'aluminum_glass', 'photography', 'wedding',
+  'loading_worker', 'gardener', 'aluminum_glass', 'scaffolding',
+  'car_services', 'home_appliance_repair', 'photography', 'wedding',
 ]);
 
 const PROFESSIONAL_CATEGORY_NAMES = {
@@ -2409,6 +2419,12 @@ const PROFESSIONAL_CATEGORY_NAMES = {
   loading_worker: { ar: 'عامل تحميل وتنزيل', en: 'Loading Worker' },
   gardener: { ar: 'عامل حدائق', en: 'Gardener' },
   aluminum_glass: { ar: 'فني ألمنيوم وزجاج', en: 'Aluminum & Glass' },
+  scaffolding: { ar: 'سكلات - عدد - أليات', en: 'Scaffolding, Tools & Machinery' },
+  car_services: { ar: 'خدمات سيارات', en: 'Car Services' },
+  home_appliance_repair: {
+    ar: 'صيانة أجهزة المنزل والعدد اليدوي',
+    en: 'Home Appliance & Hand Tools Repair',
+  },
   photography: { ar: 'استوديوهات تصوير', en: 'Photography Studio' },
   wedding: { ar: 'تجهيز الأعراس والمناسبات', en: 'Wedding & Events' },
 };
@@ -3082,17 +3098,21 @@ async function toggleProductApprovalStatus(
 
   const existing = await selectSingle('merchant_products', 'id', id);
   if (!existing) throw new Error('Product not found.');
-  if (String(existing.phone || '').trim() !== phoneKey) {
+
+  const existingPhone = String(existing.phone || '').trim();
+  if (
+    !phonesOverlap(existingPhone, phoneKey) &&
+    !phonesOverlap(existingPhone, merchantPhone)
+  ) {
     throw new Error('Product does not belong to this merchant.');
   }
 
   const approved = Boolean(isApproved);
-  const patch = {
-    id,
-    phone: phoneKey,
-    updated_at: nowIso(),
-  };
+  const patch = {};
 
+  if (await hasColumn('merchant_products', 'updated_at')) {
+    patch.updated_at = nowIso();
+  }
   if (await hasColumn('merchant_products', 'is_approved')) {
     patch.is_approved = approved;
   }
@@ -3108,7 +3128,8 @@ async function toggleProductApprovalStatus(
     patch.rejected_at = approved ? null : nowIso();
   }
 
-  const saved = await saveRow('merchant_products', patch, 'id');
+  const saved = await updateRow('merchant_products', 'id', id, patch);
+  if (!saved) throw new Error('Failed to update product approval.');
   const productName = String(existing.name_ar ?? existing.nameAr ?? '').trim();
 
   try {

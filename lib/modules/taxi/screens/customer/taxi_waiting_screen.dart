@@ -67,8 +67,12 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
   bool _submitted = false;
   bool _submitError = false;
   bool _driverFound = false;
+  bool _navigatingToTracking = false;
   String _errorMessage = '';
   String _status = 'جار البحث عن كابتن...';
+
+  /// لقطة ثابتة لمعلومات الرحلة — لا تعتمد على استطلاع قد يُفرّغ الطلب مؤقتاً.
+  TaxiTripCreateParams? _tripSnapshot;
 
   late AnimationController _pulseController;
   late Animation<double> _pulseAnim;
@@ -79,6 +83,7 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
   @override
   void initState() {
     super.initState();
+    _tripSnapshot = widget.createParams;
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1800),
@@ -102,6 +107,31 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
         _submitRequest();
       }
     });
+  }
+
+  TaxiTripCreateParams? _resolveTripParams(TaxiRequest? activeRequest) {
+    final snap = _tripSnapshot;
+    if (snap != null &&
+        (snap.pickupAddress.trim().isNotEmpty ||
+            snap.dropoffAddress.trim().isNotEmpty ||
+            snap.confirmedFare > 0)) {
+      return snap;
+    }
+    if (activeRequest == null) return snap;
+    return TaxiTripCreateParams(
+      pickupAddress: activeRequest.pickupAddress,
+      dropoffAddress: activeRequest.dropoffAddress,
+      pickupLat: activeRequest.pickupLat,
+      pickupLng: activeRequest.pickupLng,
+      dropoffLat: activeRequest.dropoffLat,
+      dropoffLng: activeRequest.dropoffLng,
+      distanceKm: activeRequest.distanceKm,
+      taxiType: activeRequest.taxiType.toApiName,
+      confirmedFare: activeRequest.fare,
+      waypoints: activeRequest.waypoints,
+      isRoundTrip: activeRequest.isRoundTrip,
+      waitingMinutes: activeRequest.waitingMinutes,
+    );
   }
 
   @override
@@ -137,11 +167,50 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
 
     if (!mounted) return;
     if (request != null) {
+      // ثبّت معلومات الرحلة من الرد إن كانت اللقطة ناقصة.
+      if (_tripSnapshot == null ||
+          _tripSnapshot!.pickupAddress.trim().isEmpty ||
+          _tripSnapshot!.confirmedFare <= 0) {
+        _tripSnapshot = TaxiTripCreateParams(
+          pickupAddress: request.pickupAddress.isNotEmpty
+              ? request.pickupAddress
+              : (_tripSnapshot?.pickupAddress ?? ''),
+          dropoffAddress: request.dropoffAddress.isNotEmpty
+              ? request.dropoffAddress
+              : (_tripSnapshot?.dropoffAddress ?? ''),
+          pickupLat: request.pickupLat != 0
+              ? request.pickupLat
+              : (_tripSnapshot?.pickupLat ?? 0),
+          pickupLng: request.pickupLng != 0
+              ? request.pickupLng
+              : (_tripSnapshot?.pickupLng ?? 0),
+          dropoffLat: request.dropoffLat != 0
+              ? request.dropoffLat
+              : (_tripSnapshot?.dropoffLat ?? 0),
+          dropoffLng: request.dropoffLng != 0
+              ? request.dropoffLng
+              : (_tripSnapshot?.dropoffLng ?? 0),
+          distanceKm: request.distanceKm > 0
+              ? request.distanceKm
+              : (_tripSnapshot?.distanceKm ?? 0),
+          taxiType: request.taxiType.toApiName,
+          confirmedFare: request.fare > 0
+              ? request.fare
+              : (_tripSnapshot?.confirmedFare ?? 0),
+          waypoints: request.waypoints.isNotEmpty
+              ? request.waypoints
+              : (_tripSnapshot?.waypoints ?? const []),
+          isRoundTrip: request.isRoundTrip,
+          waitingMinutes: request.waitingMinutes,
+        );
+      }
+      if (mounted) setState(() {});
       _startCountdown();
     } else {
       final errorMsg = provider.error?.replaceFirst('ApiException: ', '') ?? 'تعذّر إنشاء الطلب. حاول مجدداً.';
       setState(() {
         _submitError = true;
+        _submitted = false;
         _errorMessage = errorMsg;
         _status = 'فشل إنشاء الطلب';
       });
@@ -263,34 +332,25 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
     return Consumer<TaxiProvider>(
       builder: (context, provider, _) {
         final activeRequest = provider.currentRequest;
-        TaxiTripCreateParams? p = widget.createParams;
-        if (p == null && activeRequest != null) {
-          p = TaxiTripCreateParams(
-            pickupAddress: activeRequest.pickupAddress,
-            dropoffAddress: activeRequest.dropoffAddress,
-            pickupLat: activeRequest.pickupLat,
-            pickupLng: activeRequest.pickupLng,
-            dropoffLat: activeRequest.dropoffLat,
-            dropoffLng: activeRequest.dropoffLng,
-            distanceKm: activeRequest.distanceKm,
-            taxiType: activeRequest.taxiType.toApiName,
-            confirmedFare: activeRequest.fare,
-            waypoints: activeRequest.waypoints,
-            isRoundTrip: activeRequest.isRoundTrip,
-            waitingMinutes: activeRequest.waitingMinutes,
-          );
-        }
+        final p = _resolveTripParams(activeRequest);
 
-        if (activeRequest != null && activeRequest.hasAssignedDriver && !_driverFound) {
+        if (activeRequest != null &&
+            activeRequest.hasAssignedDriver &&
+            !_driverFound &&
+            !_navigatingToTracking) {
           _driverFound = true;
-          _status = 'تم العثور على كابتن';
-          setState(() {});
-          Future.delayed(const Duration(seconds: 2), () {
-            if (mounted) {
+          _navigatingToTracking = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            setState(() => _status = 'تم العثور على كابتن');
+            Future.delayed(const Duration(seconds: 2), () {
+              if (!mounted) return;
               Navigator.of(context).pushReplacement(
-                MaterialPageRoute(builder: (_) => const TaxiLiveTrackingScreen()),
+                MaterialPageRoute(
+                  builder: (_) => const TaxiLiveTrackingScreen(),
+                ),
               );
-            }
+            });
           });
         }
 

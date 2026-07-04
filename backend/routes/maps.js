@@ -81,7 +81,8 @@ async function computeDrivingRoute(origin, destination) {
     language: 'ar',
     access_token: mapboxAccessToken,
     continue_straight: 'false',
-    approaches: 'unrestricted;curb',
+    // unrestricted على الطرفين يمنع فرض وصول من جهة الرصيف (استدارة طويلة).
+    approaches: 'unrestricted;unrestricted',
   });
   const response = await fetch(
     `https://api.mapbox.com/directions/v5/mapbox/driving/${coordinates}?${params.toString()}`

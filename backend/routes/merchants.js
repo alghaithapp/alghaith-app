@@ -84,7 +84,13 @@ router.put('/merchant-product', async (req, res) => {
   } catch (error) {
     console.error('save merchant-product error:', error);
     const message = error?.message || 'Failed to save merchant product.';
-    const status = message === 'BAZAAR_APPROVAL_REQUIRED' ? 409 : 500;
+    const status =
+      message === 'BAZAAR_APPROVAL_REQUIRED'
+        ? 409
+        : error?.code === 'EDEN_PRINTING_FORBIDDEN' ||
+            message.includes('غير مصرح بالنشر في مطبعة جنة عدن')
+          ? 403
+          : 500;
     return res.status(status).json({ message });
   }
 });

@@ -2,6 +2,7 @@
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/catalog/marketplace_catalog.dart';
@@ -24,6 +25,8 @@ import 'restaurant_menu_screen.dart';
 import 'shopping_shared_widgets.dart';
 import 'service_provider_detail_screen.dart';
 import 'shopping_store_menu_screen.dart';
+
+enum _StoreSortMode { defaults, nearest, rating, newest }
 
 class ShoppingStoresScreen extends StatefulWidget {
   final ServiceCategory? subCategory;
@@ -60,19 +63,31 @@ class ShoppingStoresScreen extends StatefulWidget {
 }
 
 class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
-  final TextEditingController _searchController = TextEditingController();
+  static const int _initialPageSize = 4;
+  static const int _pageSize = 4;
+
   List<Map<String, dynamic>> _stores = const [];
   Object? _storesLoadError;
   bool _isLoadingStores = true;
   String _selectedFilter = 'الكل';
   String _selectedDoctorSpecialty = 'الكل';
   String _bazaarKindFilter = '';
+  bool _openNowOnly = false;
+  _StoreSortMode _sortMode = _StoreSortMode.defaults;
+  int _visibleCount = _initialPageSize;
+  bool _isLoadingMore = false;
 
   final List<String> _filters = [
     'الكل',
     'مشويات',
     'وجبات سريعة',
   ];
+
+  bool get _showPracticalFilters =>
+      !_isContactOnlyService &&
+      (widget.storeKind == MerchantStoreKind.restaurant ||
+          widget.showCuisineFilters ||
+          widget.storeKind == MerchantStoreKind.shopping);
 
   final List<Map<String, String>> _bazaarFilters = [
     {'label': 'الكل', 'key': 'all'},
@@ -136,6 +151,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
         _stores = cached;
         _storesLoadError = null;
         _isLoadingStores = false;
+        _visibleCount = _initialPageSize;
       });
     }
     unawaited(_refreshStores(showLoading: cached == null || cached.isEmpty));
@@ -146,6 +162,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
       setState(() {
         _isLoadingStores = true;
         _storesLoadError = null;
+        _visibleCount = _initialPageSize;
       });
     }
     try {
@@ -156,6 +173,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
         _stores = fresh;
         _storesLoadError = null;
         _isLoadingStores = false;
+        _visibleCount = _initialPageSize;
       });
     } catch (error) {
       if (!mounted) return;
@@ -168,6 +186,33 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
   void _reloadStores() {
     unawaited(_refreshStores(showLoading: _stores.isEmpty));
+  }
+
+  void _resetVisiblePage() {
+    _visibleCount = _initialPageSize;
+    _isLoadingMore = false;
+  }
+
+  void _loadMoreVisible(int totalFiltered) {
+    if (_isLoadingMore || _visibleCount >= totalFiltered) return;
+    setState(() => _isLoadingMore = true);
+    // تأخير بسيط لإظهار مؤشر التحميل وتخفيف بناء الواجهة دفعة واحدة.
+    Future<void>.delayed(const Duration(milliseconds: 120), () {
+      if (!mounted) return;
+      setState(() {
+        _visibleCount = (_visibleCount + _pageSize).clamp(0, totalFiltered);
+        _isLoadingMore = false;
+      });
+    });
+  }
+
+  bool _onScrollNotification(ScrollNotification notification, int totalFiltered) {
+    if (notification is! ScrollUpdateNotification) return false;
+    final metrics = notification.metrics;
+    if (metrics.pixels >= metrics.maxScrollExtent - 240) {
+      _loadMoreVisible(totalFiltered);
+    }
+    return false;
   }
 
   bool get _isBazaarChannel =>
@@ -225,6 +270,325 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     return _restaurantCategoryFromProfile(profile) == _selectedFilter;
   }
 
+  /// بحث بالاسم أو الوصف أو نوع المطبخ/الأكل.
+  bool _storeMatchesTextSearch(Map profile, String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    final name = profile['store_name']?.toString().toLowerCase() ?? '';
+    final desc = profile['description']?.toString().toLowerCase() ?? '';
+    final cuisine = _restaurantCategoryFromProfile(profile).toLowerCase();
+    final specialty = MerchantProfileFields.specialty(
+      Map<String, dynamic>.from(profile),
+    ).toLowerCase();
+    return name.contains(q) ||
+        desc.contains(q) ||
+        cuisine.contains(q) ||
+        specialty.contains(q);
+  }
+
+  List<Map<String, dynamic>> _visibleStores(
+    AppProvider appProvider, {
+    String searchQuery = '',
+    bool applyPracticalFilters = true,
+  }) {
+    final stores = _stores.where(_storeHasVisibleProducts).toList();
+    final filteredBase = stores.where((s) {
+      final p = s['profile'] as Map;
+      return _storeMatchesTextSearch(p, searchQuery) &&
+          _storeMatchesCuisineFilter(p) &&
+          _storeMatchesBazaarKind(p) &&
+          _storeMatchesDoctorSpecialty(p);
+    }).toList();
+    if (!applyPracticalFilters) return filteredBase;
+    return _applyPracticalFiltersAndSort(filteredBase, appProvider);
+  }
+
+  void _openStore(Map<String, dynamic> store) {
+    final profile = Map<String, dynamic>.from(store['profile'] as Map);
+    final products =
+        (store['products'] as List).cast<Map<String, dynamic>>();
+    final openAsRestaurant = widget.storeKind == MerchantStoreKind.restaurant ||
+        (_isBazaarChannel && _isRestaurantStore(profile));
+    Navigator.of(context).push(
+      CupertinoPageRoute(
+        builder: (_) => _isContactOnlyService
+            ? ServiceProviderDetailScreen(
+                profile: profile,
+                titleAr: widget.subCategory?.titleAr ??
+                    widget.titleAr ??
+                    'مزود الخدمة',
+              )
+            : openAsRestaurant
+                ? RestaurantMenuScreen(
+                    storeProfile: profile,
+                    storeProducts: products,
+                  )
+                : ShoppingStoreMenuScreen(
+                    profile: profile,
+                    products: products,
+                    subCategory: widget.subCategory,
+                    storeKind: widget.storeKind,
+                  ),
+      ),
+    );
+  }
+
+  Future<void> _openSearchSheet() async {
+    final appProvider = context.read<AppProvider>();
+    final isRestaurant = widget.storeKind == MerchantStoreKind.restaurant;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        var query = '';
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+          ),
+          child: StatefulBuilder(
+            builder: (context, setModalState) {
+              final results = _visibleStores(
+                appProvider,
+                searchQuery: query,
+                applyPracticalFilters: false,
+              );
+              return DraggableScrollableSheet(
+                initialChildSize: 0.72,
+                minChildSize: 0.45,
+                maxChildSize: 0.94,
+                expand: false,
+                builder: (context, scrollController) {
+                  return Container(
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(24),
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 10),
+                        Container(
+                          width: 42,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade300,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  isRestaurant
+                                      ? 'بحث عن مطعم أو نوع أكل'
+                                      : 'بحث عن متجر',
+                                  style: const TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: () => Navigator.pop(sheetContext),
+                                icon: const Icon(Icons.close_rounded),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: TextField(
+                            autofocus: true,
+                            onChanged: (value) =>
+                                setModalState(() => query = value),
+                            style: const TextStyle(fontFamily: 'Cairo'),
+                            decoration: InputDecoration(
+                              hintText: isRestaurant
+                                  ? 'اكتب اسم المطعم أو نوع الأكل (مثل مشويات)...'
+                                  : 'اكتب اسم المتجر...',
+                              hintStyle: TextStyle(
+                                fontFamily: 'Cairo',
+                                color: Colors.grey.shade500,
+                                fontSize: 13,
+                              ),
+                              prefixIcon: const Icon(
+                                CupertinoIcons.search,
+                                color: Color(0xFFF5A01D),
+                              ),
+                              filled: true,
+                              fillColor: const Color(0xFFF7F7F7),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide.none,
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Expanded(
+                          child: query.trim().isEmpty
+                              ? Center(
+                                  child: Text(
+                                    isRestaurant
+                                        ? 'ابدأ بالكتابة لعرض المطاعم المتوافقة'
+                                        : 'ابدأ بالكتابة لعرض المتاجر المتوافقة',
+                                    style: TextStyle(
+                                      fontFamily: 'Cairo',
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ),
+                                )
+                              : results.isEmpty
+                                  ? Center(
+                                      child: Text(
+                                        'لا توجد نتائج لـ «${query.trim()}»',
+                                        style: TextStyle(
+                                          fontFamily: 'Cairo',
+                                          color: Colors.grey.shade600,
+                                        ),
+                                      ),
+                                    )
+                                  : ListView.separated(
+                                      controller: scrollController,
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        8,
+                                        16,
+                                        24,
+                                      ),
+                                      itemCount: results.length,
+                                      separatorBuilder: (_, __) =>
+                                          const SizedBox(height: 10),
+                                      itemBuilder: (context, index) {
+                                        final store = results[index];
+                                        final profile =
+                                            Map<String, dynamic>.from(
+                                          store['profile'] as Map,
+                                        );
+                                        final name =
+                                            MerchantProfileFields.name(profile);
+                                        final cuisine =
+                                            _restaurantCategoryFromProfile(
+                                          profile,
+                                        );
+                                        final isOpen = _storeIsOpenNow(profile);
+                                        return Material(
+                                          color: const Color(0xFFF8F8F8),
+                                          borderRadius:
+                                              BorderRadius.circular(16),
+                                          child: InkWell(
+                                            borderRadius:
+                                                BorderRadius.circular(16),
+                                            onTap: () {
+                                              Navigator.pop(sheetContext);
+                                              _openStore(store);
+                                            },
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(12),
+                                              child: Row(
+                                                children: [
+                                                  ClipRRect(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                      12,
+                                                    ),
+                                                    child: SizedBox(
+                                                      width: 52,
+                                                      height: 52,
+                                                      child: AppImage(
+                                                        imageData:
+                                                            ImageStorageService
+                                                                .merchantUploadedImageRef(
+                                                          profile['logo_image_url'] ??
+                                                              profile['logoImageBase64'] ??
+                                                              profile['cover_image_url'],
+                                                        ),
+                                                        fit: BoxFit.cover,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 12),
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Text(
+                                                          name,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style:
+                                                              const TextStyle(
+                                                            fontFamily: 'Cairo',
+                                                            fontWeight:
+                                                                FontWeight.w900,
+                                                            fontSize: 14,
+                                                          ),
+                                                        ),
+                                                        if (cuisine.isNotEmpty)
+                                                          Text(
+                                                            cuisine,
+                                                            style: TextStyle(
+                                                              fontFamily:
+                                                                  'Cairo',
+                                                              fontSize: 12,
+                                                              color: Colors.grey
+                                                                  .shade600,
+                                                            ),
+                                                          ),
+                                                        Text(
+                                                          isOpen
+                                                              ? 'مفتوح الآن'
+                                                              : 'مغلق',
+                                                          style: TextStyle(
+                                                            fontFamily: 'Cairo',
+                                                            fontSize: 11,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            color: isOpen
+                                                                ? const Color(
+                                                                    0xFF2E7D32)
+                                                                : Colors.grey,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  Icon(
+                                                    Icons.chevron_left,
+                                                    color: Colors.grey.shade400,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
   bool _storeHasVisibleProducts(Map<String, dynamic> store) {
     if (_isContactOnlyService) return true;
     final products = store['products'];
@@ -242,16 +606,209 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     });
   }
 
+  bool _storeIsOpenNow(Map profile) {
+    return MerchantProfileFields.isAcceptingCustomerCalls(
+      Map<String, dynamic>.from(profile),
+    );
+  }
+
+  double _storeRating(Map profile) {
+    for (final key in ['rating', 'merchant_rating', 'avg_rating', 'averageRating']) {
+      final value = profile[key];
+      if (value is num) return value.toDouble();
+      if (value is String) {
+        final parsed = double.tryParse(value);
+        if (parsed != null) return parsed;
+      }
+    }
+    final storeData = profile['store_data'] ?? profile['storeData'];
+    if (storeData is Map) {
+      final value = storeData['rating'];
+      if (value is num) return value.toDouble();
+      if (value is String) {
+        final parsed = double.tryParse(value);
+        if (parsed != null) return parsed;
+      }
+    }
+    return 0;
+  }
+
+  DateTime _storeCreatedAt(Map profile) {
+    for (final key in [
+      'created_at',
+      'createdAt',
+      'updated_at',
+      'updatedAt',
+    ]) {
+      final parsed = DateTime.tryParse(profile[key]?.toString() ?? '');
+      if (parsed != null) return parsed;
+    }
+    return DateTime.fromMillisecondsSinceEpoch(0);
+  }
+
+  double? _asDouble(dynamic value) {
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value.trim());
+    return null;
+  }
+
+  double? _storeDistanceMeters(
+    Map profile, {
+    required double? userLat,
+    required double? userLng,
+  }) {
+    if (userLat == null || userLng == null) return null;
+    final storeData = profile['store_data'] ?? profile['storeData'];
+    final lat = _asDouble(
+          profile['latitude'] ?? profile['lat'] ?? profile['merchant_latitude'],
+        ) ??
+        (storeData is Map ? _asDouble(storeData['latitude'] ?? storeData['lat']) : null);
+    final lng = _asDouble(
+          profile['longitude'] ?? profile['lng'] ?? profile['merchant_longitude'],
+        ) ??
+        (storeData is Map
+            ? _asDouble(storeData['longitude'] ?? storeData['lng'])
+            : null);
+    if (lat == null || lng == null) return null;
+    return Geolocator.distanceBetween(userLat, userLng, lat, lng);
+  }
+
+  void _selectSortMode(_StoreSortMode mode) {
+    if (mode == _StoreSortMode.nearest) {
+      final provider = context.read<AppProvider>();
+      if (provider.customerLatitude == null ||
+          provider.customerLongitude == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'حدّد موقعك أولاً من السلة أو الملف الشخصي لترتيب المطاعم حسب الأقرب.',
+              style: TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+        return;
+      }
+    }
+    setState(() {
+      _sortMode = _sortMode == mode ? _StoreSortMode.defaults : mode;
+      _resetVisiblePage();
+    });
+  }
+
+  List<Map<String, dynamic>> _applyPracticalFiltersAndSort(
+    List<Map<String, dynamic>> stores,
+    AppProvider appProvider,
+  ) {
+    var list = List<Map<String, dynamic>>.from(stores);
+
+    if (_openNowOnly) {
+      list = list.where((store) {
+        final profile = store['profile'];
+        if (profile is! Map) return false;
+        return _storeIsOpenNow(profile);
+      }).toList();
+    }
+
+    final userLat = appProvider.customerLatitude;
+    final userLng = appProvider.customerLongitude;
+
+    list.sort((a, b) {
+      final profileA = Map<String, dynamic>.from(a['profile'] as Map);
+      final profileB = Map<String, dynamic>.from(b['profile'] as Map);
+
+      switch (_sortMode) {
+        case _StoreSortMode.nearest:
+          final distA = _storeDistanceMeters(
+                profileA,
+                userLat: userLat,
+                userLng: userLng,
+              ) ??
+              double.infinity;
+          final distB = _storeDistanceMeters(
+                profileB,
+                userLat: userLat,
+                userLng: userLng,
+              ) ??
+              double.infinity;
+          final byDistance = distA.compareTo(distB);
+          if (byDistance != 0) return byDistance;
+          break;
+        case _StoreSortMode.rating:
+          final byRating = _storeRating(profileB).compareTo(_storeRating(profileA));
+          if (byRating != 0) return byRating;
+          break;
+        case _StoreSortMode.newest:
+          final byDate =
+              _storeCreatedAt(profileB).compareTo(_storeCreatedAt(profileA));
+          if (byDate != 0) return byDate;
+          break;
+        case _StoreSortMode.defaults:
+          break;
+      }
+
+      // افتراضي / كسر التعادل: المفتوح أولاً ثم الأحدث.
+      final openA = _storeIsOpenNow(profileA);
+      final openB = _storeIsOpenNow(profileB);
+      if (openA && !openB) return -1;
+      if (!openA && openB) return 1;
+      return _storeCreatedAt(profileB).compareTo(_storeCreatedAt(profileA));
+    });
+
+    return list;
+  }
+
+  Widget _buildPracticalFilterChip({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+    Color selectedColor = const Color(0xFF1A1A1A),
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? selectedColor : const Color(0xFFF5F5F5),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: selected ? selectedColor : const Color(0xFFE8E8E8),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 15,
+              color: selected ? Colors.white : const Color(0xFF4A4A4A),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w800,
+                fontSize: 12,
+                color: selected ? Colors.white : const Color(0xFF4A4A4A),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
-    _searchController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final appProvider = context.watch<AppProvider>();
-    final query = _searchController.text.trim().toLowerCase();
     final primaryRed = const Color(0xFFF5A01D);
     final headerTitle = widget.titleAr ??
         (widget.storeKind == MerchantStoreKind.restaurant
@@ -259,12 +816,15 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
             : _isContactOnlyService
                 ? 'الخدمات'
                 : 'المتاجر');
-    final headerSubtitle = widget.subtitleAr ??
-        (widget.storeKind == MerchantStoreKind.restaurant
-            ? 'اختر مطعمك المفضل واطلب بسهولة'
-            : _isContactOnlyService
-                ? 'اختر مزود الخدمة المناسب'
-                : 'اختر متجرك واطلب بسهولة');
+    final headerSubtitle = (widget.subtitleAr ??
+            (widget.storeKind == MerchantStoreKind.restaurant
+                ? 'اختر مطعمك المفضل واطلب'
+                : _isContactOnlyService
+                    ? 'اختر مزود الخدمة المناسب'
+                    : 'اختر متجرك واطلب'))
+        .replaceAll('بسهولة', '')
+        .replaceAll(' بسهولة', '')
+        .trim();
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -272,55 +832,82 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
         bottom: false,
         child: Column(
           children: [
-            // Header ثابت لا يتحرك مع التمرير
+            // العنوان في وسط الشاشة، والأزرار على الجانبين
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      ShopBackButton(hide: widget.hideBack),
-                      Expanded(
-                        child: Column(
-                          children: [
-                            Text(
-                              headerTitle,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 24,
-                                fontWeight: FontWeight.w900,
-                                color: Color(0xFF1A1A1A),
-                              ),
-                            ),
-                            Text(
-                              headerSubtitle,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 13,
-                                color: Colors.grey.shade600,
-                              ),
-                            ),
-                          ],
+              child: SizedBox(
+                height: 64,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          headerTitle,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 24,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFF1A1A1A),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  ShopSearchBar(
-                    controller: _searchController,
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ],
+                        Text(
+                          headerSubtitle,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 13,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        ShopBackButton(hide: widget.hideBack),
+                        const Spacer(),
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: _openSearchSheet,
+                            borderRadius: BorderRadius.circular(16),
+                            child: Ink(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF8F8F8),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: Colors.grey.shade200),
+                              ),
+                              child: const Icon(
+                                CupertinoIcons.search,
+                                color: Color(0xFFF5A01D),
+                                size: 22,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-            // المحتوى القابل للتمرير
+            // المحتوى القابل للتمرير — أول 4 ثم تحميل المزيد عند التمرير
             Expanded(
-              child: RefreshIndicator(
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (notification) {
+                  final total = _visibleStores(appProvider).length;
+                  return _onScrollNotification(notification, total);
+                },
+                child: RefreshIndicator(
                 onRefresh: () => _refreshStores(showLoading: false),
                 child: CustomScrollView(
-                physics: const BouncingScrollPhysics(),
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
                 slivers: [
                   // 1. Bazaar Banner
                   if (_isBazaarChannel)
@@ -386,7 +973,10 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                             final filter = _bazaarFilters[index];
                             final isSelected = _bazaarKindFilter == filter['key'];
                             return GestureDetector(
-                              onTap: () => setState(() => _bazaarKindFilter = filter['key']!),
+                              onTap: () => setState(() {
+                                _bazaarKindFilter = filter['key']!;
+                                _resetVisiblePage();
+                              }),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 300),
                                 margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
@@ -430,9 +1020,10 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                 : MarketplaceCatalog.doctorSpecialties[index - 1];
                             final isSelected = _selectedDoctorSpecialty == filter;
                             return GestureDetector(
-                              onTap: () => setState(
-                                () => _selectedDoctorSpecialty = filter,
-                              ),
+                              onTap: () => setState(() {
+                                _selectedDoctorSpecialty = filter;
+                                _resetVisiblePage();
+                              }),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 300),
                                 margin: const EdgeInsets.symmetric(
@@ -465,12 +1056,59 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                       ),
                     ),
 
-                  // 3. Cuisine Filters (only for non-bazaar channels)
+                  // فلاتر عملية حقيقية (مفتوح / أقرب / تقييم / أحدث)
+                  if (_showPracticalFilters)
+                    SliverToBoxAdapter(
+                      child: Container(
+                        height: 48,
+                        margin: const EdgeInsets.only(top: 4, bottom: 2),
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          children: [
+                            _buildPracticalFilterChip(
+                              label: 'مفتوح الآن',
+                              icon: Icons.circle,
+                              selected: _openNowOnly,
+                              selectedColor: const Color(0xFF2E7D32),
+                              onTap: () => setState(() {
+                                _openNowOnly = !_openNowOnly;
+                                _resetVisiblePage();
+                              }),
+                            ),
+                            _buildPracticalFilterChip(
+                              label: 'الأقرب إليك',
+                              icon: Icons.near_me_outlined,
+                              selected: _sortMode == _StoreSortMode.nearest,
+                              onTap: () =>
+                                  _selectSortMode(_StoreSortMode.nearest),
+                            ),
+                            _buildPracticalFilterChip(
+                              label: 'الأعلى تقييماً',
+                              icon: Icons.star_rounded,
+                              selected: _sortMode == _StoreSortMode.rating,
+                              selectedColor: const Color(0xFFF5A01D),
+                              onTap: () =>
+                                  _selectSortMode(_StoreSortMode.rating),
+                            ),
+                            _buildPracticalFilterChip(
+                              label: 'الأحدث',
+                              icon: Icons.schedule_rounded,
+                              selected: _sortMode == _StoreSortMode.newest,
+                              onTap: () =>
+                                  _selectSortMode(_StoreSortMode.newest),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                  // فلاتر نوع المطبخ (تبقى كما هي)
                   if (widget.showCuisineFilters && !_isBazaarChannel)
                       SliverToBoxAdapter(
                         child: Container(
                           height: 55,
-                          margin: const EdgeInsets.symmetric(vertical: 10),
+                          margin: const EdgeInsets.symmetric(vertical: 6),
                         child: ListView.builder(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -479,8 +1117,10 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                             final filter = _filters[index];
                             final isSelected = _selectedFilter == filter;
                             return GestureDetector(
-                              onTap: () =>
-                                  setState(() => _selectedFilter = filter),
+                              onTap: () => setState(() {
+                                _selectedFilter = filter;
+                                _resetVisiblePage();
+                              }),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 300),
                                 margin: const EdgeInsets.symmetric(
@@ -525,7 +1165,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                       ),
                     ),
 
-                  // 3. Restaurants List
+                  // قائمة المطاعم / المتاجر
                   if (_isLoadingStores && _stores.isEmpty)
                     const SliverFillRemaining(
                       child: Center(child: CupertinoActivityIndicator()),
@@ -540,56 +1180,34 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                   else
                     Builder(
                       builder: (context) {
-                        var stores =
+                        final stores =
                             _stores.where(_storeHasVisibleProducts).toList();
-
-                        // Sorting: Open restaurants first
-                        stores.sort((a, b) {
-                          final aOpen =
-                              (a['profile'] as Map)['is_open'] as bool? ?? true;
-                          final bOpen =
-                              (b['profile'] as Map)['is_open'] as bool? ?? true;
-                          if (aOpen && !bOpen) return -1;
-                          if (!aOpen && bOpen) return 1;
-                          return 0;
-                        });
-
-                        // Search and Category Filter
-                        final filtered = stores.where((s) {
-                          final p = s['profile'] as Map;
-                          final name =
-                              p['store_name']?.toString().toLowerCase() ?? '';
-                          final desc =
-                              p['description']?.toString().toLowerCase() ?? '';
-
-                          final matchesQuery =
-                              name.contains(query) || desc.contains(query);
-                          final matchesFilter = _storeMatchesCuisineFilter(p);
-                          final matchesBazaarKind = _storeMatchesBazaarKind(p);
-                          final matchesDoctorSpecialty =
-                              _storeMatchesDoctorSpecialty(p);
-
-                          return matchesQuery &&
-                              matchesFilter &&
-                              matchesBazaarKind &&
-                              matchesDoctorSpecialty;
-                        }).toList();
+                        final filtered = _visibleStores(appProvider);
+                        final visibleLimit =
+                            _visibleCount.clamp(0, filtered.length);
+                        final visible = filtered.take(visibleLimit).toList();
+                        final hasMore = visibleLimit < filtered.length;
 
                         if (filtered.isEmpty) {
                           return SliverFillRemaining(
                             child: ShopNoResultsState(
                               isBazaar: _isBazaarChannel,
                               hasStores: stores.isNotEmpty,
-                              hasSearch: query.isNotEmpty,
-                              hasCuisineFilter: widget.showCuisineFilters &&
-                                  _selectedFilter != 'الكل',
-                              emptyMessage: MarketplaceCatalog.emptyStoresMessage(
-                                serviceId: widget.serviceId,
-                                subCategoryId: widget.subCategory?.id,
-                                subCategoryTitleAr: widget.subCategory?.titleAr,
-                                isRestaurant:
-                                    widget.storeKind == MerchantStoreKind.restaurant,
-                              ),
+                              hasSearch: false,
+                              hasCuisineFilter: (widget.showCuisineFilters &&
+                                      _selectedFilter != 'الكل') ||
+                                  _openNowOnly ||
+                                  _sortMode != _StoreSortMode.defaults,
+                              emptyMessage: _openNowOnly
+                                  ? 'لا توجد مطاعم مفتوحة الآن ضمن الفلاتر الحالية.'
+                                  : MarketplaceCatalog.emptyStoresMessage(
+                                      serviceId: widget.serviceId,
+                                      subCategoryId: widget.subCategory?.id,
+                                      subCategoryTitleAr:
+                                          widget.subCategory?.titleAr,
+                                      isRestaurant: widget.storeKind ==
+                                          MerchantStoreKind.restaurant,
+                                    ),
                             ),
                           );
                         }
@@ -599,55 +1217,85 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                           sliver: SliverList(
                             delegate: SliverChildBuilderDelegate(
                               (context, index) {
+                                if (index >= visible.length) {
+                                  // إن ظهرت تذييلة «المزيد» في الشاشة (قائمة قصيرة)
+                                  // نحمّل الدفعة التالية دون انتظار تمرير يدوي.
+                                  if (hasMore && !_isLoadingMore) {
+                                    WidgetsBinding.instance
+                                        .addPostFrameCallback((_) {
+                                      if (!mounted) return;
+                                      _loadMoreVisible(filtered.length);
+                                    });
+                                  }
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 18,
+                                    ),
+                                    child: Center(
+                                      child: _isLoadingMore
+                                          ? const CupertinoActivityIndicator()
+                                          : Text(
+                                              'مرّر للأسفل لتحميل المزيد',
+                                              style: TextStyle(
+                                                fontFamily: 'Cairo',
+                                                fontSize: 12,
+                                                color: Colors.grey.shade600,
+                                              ),
+                                            ),
+                                    ),
+                                  );
+                                }
+
+                                final store = visible[index];
                                 final profile = Map<String, dynamic>.from(
-                                  filtered[index]['profile'] as Map,
+                                  store['profile'] as Map,
                                 );
-                                final products =
-                                    (filtered[index]['products'] as List)
-                                        .cast<Map<String, dynamic>>();
-                                final openAsRestaurant = widget.storeKind ==
+                                final isRestaurant = widget.storeKind ==
                                         MerchantStoreKind.restaurant ||
                                     (_isBazaarChannel &&
                                         _isRestaurantStore(profile));
+                                final favoriteId = storeFavoriteId(
+                                  profile,
+                                  isRestaurant: isRestaurant,
+                                );
                                 return ShopRestaurantCard(
-                                  data: filtered[index],
-                                  isRestaurant: openAsRestaurant,
+                                  data: store,
+                                  isRestaurant: isRestaurant,
                                   contactOnly: _isContactOnlyService,
-                                  providerTitleAr: widget.subCategory?.titleAr ??
-                                      widget.titleAr,
-                                  onTap: () {
-                                    Navigator.of(context).push(
-                                      CupertinoPageRoute(
-                                        builder: (_) => _isContactOnlyService
-                                            ? ServiceProviderDetailScreen(
-                                                profile: profile,
-                                                titleAr: widget.subCategory?.titleAr ??
-                                                    widget.titleAr ??
-                                                    'مزود الخدمة',
-                                              )
-                                            : openAsRestaurant
-                                                ? RestaurantMenuScreen(
-                                                    storeProfile: profile,
-                                                    storeProducts: products,
-                                                  )
-                                                : ShoppingStoreMenuScreen(
-                                                    profile: profile,
-                                                    products: products,
-                                                    subCategory: widget.subCategory,
-                                                    storeKind: widget.storeKind,
-                                                  ),
-                                      ),
-                                    );
-                                  },
+                                  providerTitleAr:
+                                      widget.subCategory?.titleAr ??
+                                          widget.titleAr,
+                                  onTap: () => _openStore(store),
+                                  isFavorite:
+                                      appProvider.isFavoriteId(favoriteId),
+                                  onFavorite: _isContactOnlyService
+                                      ? null
+                                      : () {
+                                          if (!GuestGate.requireAccount(
+                                            context,
+                                            message:
+                                                'سجّل دخولك لإضافة المطاعم والمتاجر إلى المفضلة.',
+                                          )) {
+                                            return;
+                                          }
+                                          appProvider.toggleFavoriteItem(
+                                            storeListItemFromProfile(
+                                              profile,
+                                              isRestaurant: isRestaurant,
+                                            ),
+                                          );
+                                        },
                                 );
                               },
-                              childCount: filtered.length,
+                              childCount:
+                                  visible.length + (hasMore ? 1 : 0),
                             ),
                           ),
                         );
                       },
                     ),
                 ],
+              ),
               ),
               ),
             ),

@@ -123,7 +123,7 @@ class MarketplaceCatalog {
       hubTitleAr: 'المطاعم',
       hubSubtitleAr: 'اختر مطعمك المفضل',
       storeTitleAr: 'المطاعم',
-      storeSubtitleAr: 'اختر مطعمك المفضل واطلب بسهولة',
+      storeSubtitleAr: 'اختر مطعمك المفضل واطلب',
       showCuisineFilters: true,
     ),
     MarketplaceCategoryDefinition(
@@ -152,7 +152,7 @@ class MarketplaceCatalog {
       hubTitleAr: 'أقسام التسوق',
       hubSubtitleAr: 'تصفح المتاجر حسب القسم',
       storeTitleAr: 'المتاجر',
-      storeSubtitleAr: 'اختر متجرك واطلب بسهولة',
+      storeSubtitleAr: 'اختر متجرك واطلب',
       defaultSubBrowseMode: SubCategoryBrowseMode.stores,
       subCategories: _shoppingSubCategories,
     ),
@@ -244,16 +244,16 @@ class MarketplaceCatalog {
     ),
     MarketplaceCategoryDefinition(
       id: 'eden_printing',
-      titleAr: 'طباعة وإعلانات',
-      titleEn: 'Printing & Advertising',
+      titleAr: 'مطبعة جنة عدن',
+      titleEn: 'Jannat Aden Printing',
       image: 'assets/images/cat_eden_printing.png',
-      entryMode: CategoryEntryMode.directStores,
+      entryMode: CategoryEntryMode.directCatalog,
       apiServiceId: 'eden_printing',
       apiProductCategory: 'eden_printing',
-      hubTitleAr: 'طباعة وإعلانات',
-      hubSubtitleAr: 'محلات الطباعة والإعلانات',
-      storeTitleAr: 'طباعة وإعلانات',
-      storeSubtitleAr: 'محلات الطباعة والإعلانات',
+      hubTitleAr: 'مطبعة جنة عدن',
+      hubSubtitleAr: 'معرض نماذج أعمال المطبعة',
+      storeTitleAr: 'مطبعة جنة عدن',
+      storeSubtitleAr: 'نماذج أعمال — تواصل عبر واتساب',
       subCategories: [],
     ),
     MarketplaceCategoryDefinition(
@@ -369,7 +369,7 @@ class MarketplaceCatalog {
     MarketplaceSubCategory(id: 'electrical_appliances', titleAr: 'أجهزة كهربائية', titleEn: 'Electrical Appliances', image: 'assets/images/shop_electronics.png'),
     MarketplaceSubCategory(id: 'food_items', titleAr: 'مواد غذائية', titleEn: 'Food Items', image: 'assets/images/shop_food_items.png'),
     MarketplaceSubCategory(id: 'construction', titleAr: 'مواد إنشائية', titleEn: 'Construction', image: 'assets/images/shop_construction.png'),
-    MarketplaceSubCategory(id: 'school', titleAr: 'لوازم مكتبية ومدرسية', titleEn: 'Office & School Supplies', image: 'assets/images/shop_school.png', browseMode: SubCategoryBrowseMode.schoolHub),
+    MarketplaceSubCategory(id: 'school', titleAr: 'لوازم مكتبية ومدرسية', titleEn: 'Office & School Supplies', image: 'assets/images/shop_school.png', browseMode: SubCategoryBrowseMode.stores),
     MarketplaceSubCategory(id: 'bakery', titleAr: 'مخابز ومعجنات', titleEn: 'Bakeries', image: 'assets/images/shop_bakery.png'),
     MarketplaceSubCategory(id: 'meat', titleAr: 'لحوم', titleEn: 'Meat', image: 'assets/images/shop_meat.png'),
     MarketplaceSubCategory(id: 'grocery', titleAr: 'بقالة', titleEn: 'Grocery', image: 'assets/images/shop_grocery.png'),
@@ -381,37 +381,28 @@ class MarketplaceCatalog {
     MarketplaceSubCategory(id: 'gifts', titleAr: 'زهور وهدايا', titleEn: 'Flowers & Gifts', image: 'assets/images/shop_gifts.png'),
   ];
 
-  /// فئات لوازم مكتبية ومدرسية (داخل قسم التسوق).
-  static const List<MarketplaceSubCategory> schoolSuppliesSubCategories = [
-    MarketplaceSubCategory(id: 'school_books_magazines', titleAr: 'الكتب والمجلات', titleEn: 'Books & Magazines', image: 'assets/images/shop_school.png'),
-    MarketplaceSubCategory(id: 'school_pens', titleAr: 'الأقلام', titleEn: 'Pens', image: 'assets/images/shop_school.png'),
-    MarketplaceSubCategory(id: 'school_notebooks', titleAr: 'الكتب والملازم', titleEn: 'Notebooks', image: 'assets/images/shop_school.png'),
-    MarketplaceSubCategory(id: 'school_colors', titleAr: 'الألوان', titleEn: 'Colors', image: 'assets/images/shop_school.png'),
-    MarketplaceSubCategory(id: 'school_erasers', titleAr: 'الممحات', titleEn: 'Erasers', image: 'assets/images/shop_school.png'),
-  ];
-
+  /// معرّفات قديمة لفئات اللوازم (للتوافق مع منتجات منشورة سابقاً).
   static const Set<String> schoolSuppliesSubCategoryIds = {
     'school_books_magazines',
     'school_pens',
     'school_notebooks',
     'school_colors',
     'school_erasers',
+    'books_magazines',
   };
 
   static bool isSchoolSuppliesSubCategory(String? id) {
     final value = id?.trim();
     if (value == null || value.isEmpty) return false;
-    return schoolSuppliesSubCategoryIds.contains(value);
+    return value == 'school' || schoolSuppliesSubCategoryIds.contains(value);
   }
 
   static String? schoolSuppliesSubCategoryTitle(String? id) {
     final value = id?.trim();
     if (value == null || value.isEmpty) return null;
-    for (final sub in schoolSuppliesSubCategories) {
-      if (sub.id == value) return sub.titleAr;
+    if (value == 'school' || schoolSuppliesSubCategoryIds.contains(value)) {
+      return 'لوازم مكتبية ومدرسية';
     }
-    if (value == 'books_magazines') return 'الكتب والمجلات';
-    if (value == 'school') return 'لوازم مكتبية ومدرسية';
     return null;
   }
 
@@ -429,17 +420,24 @@ class MarketplaceCatalog {
   static String normalizeShoppingSubCategoryId(String? id) {
     final value = id?.trim();
     if (value == null || value.isEmpty) return '';
-    if (value == 'books_magazines') return 'school_books_magazines';
+    if (value == 'books_magazines' || schoolSuppliesSubCategoryIds.contains(value)) {
+      return 'school';
+    }
     return value;
   }
 
   static bool shoppingSubCategoryMatches(String? productSub, String? filterSub) {
     final filter = normalizeShoppingSubCategoryId(filterSub);
     if (filter.isEmpty) return true;
+    final rawProduct = productSub?.trim() ?? '';
+    // منتج قديم بلا قسم فرعي — يظهر ضمن قسم المتجر (الخادم يصفّي المتجر مسبقاً).
+    if (rawProduct.isEmpty) return true;
     final product = normalizeShoppingSubCategoryId(productSub);
     if (product == filter) return true;
-    final rawProduct = productSub?.trim() ?? '';
-    if (rawProduct == 'school' && filter.startsWith('school_')) return true;
+    // قسم لوازم مكتبية: أي منتج قديم ضمن فئات school_* يظهر مع متاجر القسم.
+    if (filter == 'school' && isSchoolSuppliesSubCategory(productSub)) {
+      return true;
+    }
     return false;
   }
 
@@ -524,6 +522,9 @@ class MarketplaceCatalog {
     MarketplaceSubCategory(id: 'loading_worker', titleAr: 'عامل تحميل وتنزيل', titleEn: 'Loading Worker', image: 'assets/images/prof_loading.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'gardener', titleAr: 'عامل حدائق', titleEn: 'Gardener', image: 'assets/images/prof_gardener.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'aluminum_glass', titleAr: 'فني ألمنيوم وزجاج', titleEn: 'Aluminum & Glass', image: 'assets/images/prof_aluminum_glass.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'scaffolding', titleAr: 'سكلات - عدد - أليات', titleEn: 'Scaffolding, Tools & Machinery', image: 'assets/images/prof_builder.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'car_services', titleAr: 'خدمات سيارات', titleEn: 'Car Services', image: 'assets/images/car_sell.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'home_appliance_repair', titleAr: 'صيانة أجهزة المنزل والعدد اليدوي', titleEn: 'Home Appliance & Hand Tools Repair', image: 'assets/images/prof_ac.png', browseMode: SubCategoryBrowseMode.catalog),
   ];
 
   static const List<MarketplaceSubCategory> _usedSubCategories = [

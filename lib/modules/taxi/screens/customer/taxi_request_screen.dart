@@ -12,6 +12,7 @@ import '../../models/taxi_favorite_place.dart';
 import '../../models/taxi_saved_place_use.dart';
 import '../../providers/taxi_provider.dart';
 import '../../utils/taxi_distance_calculator.dart';
+import '../../utils/taxi_fare_calculator.dart';
 import '../../services/taxi_api_service.dart';
 import 'taxi_waiting_screen.dart';
 import 'taxi_live_tracking_screen.dart';
@@ -54,6 +55,8 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
   int _fareTuktuk = 0;
   int _fareWazz = 0;
   int _fareEconomic = 0;
+  /// يمنع استجابة تقدير قديمة من الكتابة فوق السعر الصحيح (سبب ثبات 1500).
+  int _fareEstimateToken = 0;
   TaxiType _selectedTaxiType = TaxiType.tuktuk;
   bool _showCarSelection = false;
   bool _isRoundTrip = false;
@@ -87,6 +90,18 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
   bool get _hasBothLocations =>
       _pickupController.text.trim().isNotEmpty &&
       _dropoffController.text.trim().isNotEmpty;
+
+  /// هل أدخل المستخدم أي بيانات رحلة؟ (للرجوع خطوة للخلف بدل الخروج)
+  bool get _hasTripDraft =>
+      _pickupController.text.trim().isNotEmpty ||
+      _dropoffController.text.trim().isNotEmpty ||
+      _pickupCoord != null ||
+      _dropoffCoord != null ||
+      _showCarSelection ||
+      _stops.isNotEmpty ||
+      _isRoundTrip ||
+      (_routePoints != null && _routePoints!.isNotEmpty) ||
+      _suggestions.isNotEmpty;
 
   int get _tripDurationSeconds {
     final routeDuration = _routeDurationSeconds;
@@ -247,29 +262,59 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
       _clearedForActiveTrip = false;
       return;
     }
+    // لا تمسح عناوين/مسار/أجرة الرحلة عند بدء البحث — هذا كان يُفرّغ الشاشة
+    // تحت لوحة انتظار السائق ويُظهر خريطة فارغة بدون معلومات.
     if ((request.hasAssignedDriver || request.isPending) &&
         !_clearedForActiveTrip) {
-      _clearLocationForm();
       _clearedForActiveTrip = true;
+      if (_showCarSelection && mounted) {
+        setState(() => _showCarSelection = false);
+      }
     }
   }
 
-  void _clearLocationForm() {
+  /// إعادة شاشة طلب التكسي لحالة الدخول الأولى (فارغة).
+  void _resetTripFormToEmpty({bool unfocus = true}) {
+    _searchDebounce?.cancel();
+    if (unfocus && mounted) {
+      FocusScope.of(context).unfocus();
+    }
     _pickupController.clear();
     _dropoffController.clear();
+    for (final stop in _stops) {
+      stop.dispose();
+    }
     if (!mounted) return;
     setState(() {
+      _stops.clear();
+      _editingStopIndex = null;
       _pickupCoord = null;
       _dropoffCoord = null;
       _routePoints = null;
       _routeDurationSeconds = null;
+      _routeAlternatives = [];
+      _selectedRouteIndex = 0;
       _showCarSelection = false;
       _suggestions = [];
+      _isSearching = false;
       _distanceKm = 0;
       _fareTuktuk = 0;
       _fareWazz = 0;
       _fareEconomic = 0;
+      _selectedTaxiType = TaxiType.tuktuk;
+      _isRoundTrip = false;
+      _waitingMinutes = 15;
+      _isPickupField = false;
+      _isSettingPickupByTap = true;
     });
+  }
+
+  void _handleBackPressed() {
+    if (_hasTripDraft) {
+      _resetTripFormToEmpty();
+      return;
+    }
+    Navigator.of(context).maybePop();
   }
 
   void _onTextChanged(bool isPickup) {
@@ -278,11 +323,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     _isPickupField = isPickup;
     _searchDebounce?.cancel();
 
-    if (_pickupController.text.trim().isNotEmpty &&
-        _dropoffController.text.trim().isNotEmpty) {
-      FocusScope.of(context).unfocus();
-    }
-
+    // لا تُخفِ لوحة المفاتيح أثناء الكتابة — فقط عند اختيار اقتراح.
     if (query.length < 2) {
       if (_suggestions.isNotEmpty) setState(() => _suggestions = []);
       return;
@@ -429,10 +470,8 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     await _fetchRoute(pickup, dropoff);
     if (!mounted) return;
     if (totalKm > _distanceKm) {
-      setState(() {
-        _distanceKm = totalKm;
-        _updateFares();
-      });
+      setState(() => _distanceKm = totalKm);
+      unawaited(_calculateFares());
     }
   }
 
@@ -478,17 +517,18 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     final primary = alternatives.isNotEmpty ? alternatives[0] : const TaxiDrivingRoute();
     final altList = alternatives.length > 1 ? [alternatives[1]] : <TaxiDrivingRoute>[];
 
+    final routeDistanceKm = primary.distanceKm;
     setState(() {
       _routePoints = primary.points.length >= 2 ? primary.points : null;
       _routeDurationSeconds = primary.durationSeconds;
       _routeAlternatives = altList;
       _selectedRouteIndex = 0;
-      final routeDistanceKm = primary.distanceKm;
       if (routeDistanceKm != null && routeDistanceKm > 0) {
         _distanceKm = routeDistanceKm;
-        _updateFares();
       }
     });
+    _ensureDistanceReady();
+    unawaited(_calculateFares());
     if (primary.points.length >= 2) {
       await _fitMapToLocations();
     }
@@ -498,29 +538,50 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     final routes = [if (_routePoints != null) TaxiDrivingRoute(points: _routePoints!, durationSeconds: _routeDurationSeconds, distanceMeters: _distanceKm * 1000), ..._routeAlternatives];
     if (index < 0 || index >= routes.length) return;
     final selected = routes[index];
+    final routeDistanceKm = selected.distanceKm;
     setState(() {
       _selectedRouteIndex = index;
       _routePoints = selected.points.length >= 2 ? selected.points : _routePoints;
       _routeDurationSeconds = selected.durationSeconds ?? _routeDurationSeconds;
-      final routeDistanceKm = selected.distanceKm;
       if (routeDistanceKm != null && routeDistanceKm > 0) {
         _distanceKm = routeDistanceKm;
-        _updateFares();
       }
     });
+    unawaited(_calculateFares());
   }
 
-  Future<void> _updateFares() async {
-    try {
-      final fares = await TaxiApiService.estimateFares(distanceKm: _distanceKm, isRoundTrip: _isRoundTrip);
-      if (!mounted) return;
-      setState(() {
-        _fareTuktuk = fares['tuktuk'] ?? _fareTuktuk;
-        _fareWazz = fares['wazz'] ?? _fareWazz;
-        _fareEconomic = fares['economic'] ?? _fareEconomic;
-      });
-    } catch (_) {}
+  /// مسافة احتياطية (خط مستقيم عبر التوقفات) إن فشل مسار الطرق.
+  double _straightLineDistanceKm() {
+    final pickup = _pickupCoord;
+    final dropoff = _dropoffCoord;
+    if (pickup == null || dropoff == null) return 0;
+    final chain = <LatLng>[pickup];
+    for (final stop in _stops) {
+      final coord = stop.coord;
+      if (coord != null) chain.add(coord);
+    }
+    chain.add(dropoff);
+    var total = 0.0;
+    for (var i = 0; i < chain.length - 1; i++) {
+      total += TaxiDistanceCalculator.calculateDistance(
+        chain[i].latitude,
+        chain[i].longitude,
+        chain[i + 1].latitude,
+        chain[i + 1].longitude,
+      );
+    }
+    return total;
   }
+
+  void _ensureDistanceReady() {
+    if (_distanceKm > 0) return;
+    final fallback = _straightLineDistanceKm();
+    if (fallback > 0) {
+      _distanceKm = fallback;
+    }
+  }
+
+  Future<void> _updateFares() => _calculateFares();
 
   Future<void> _fitMapToLocations() async {
     if (_mapController == null) return;
@@ -565,16 +626,63 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
   }
 
   Future<void> _calculateFares() async {
+    _ensureDistanceReady();
+    final distance = _distanceKm;
+    // لا تحسب على مسافة صفر — ذلك يُظهر الحد الأدنى (1500) فوق سعر صحيح سابق.
+    if (distance <= 0) return;
+
+    final isRoundTrip = _isRoundTrip;
+    final token = ++_fareEstimateToken;
+
+    // عرض فوري من الحاسبة المحلية — يمنع وميض السعر وسباق استجابات API.
+    final localTuktuk = TaxiFareCalculator.fareForTypeWithRoundTrip(
+      distance,
+      TaxiType.tuktuk,
+      isRoundTrip,
+    );
+    final localWazz = TaxiFareCalculator.fareForTypeWithRoundTrip(
+      distance,
+      TaxiType.wazz,
+      isRoundTrip,
+    );
+    final localEconomic = TaxiFareCalculator.fareForTypeWithRoundTrip(
+      distance,
+      TaxiType.economic,
+      isRoundTrip,
+    );
+
+    if (!mounted || token != _fareEstimateToken) return;
+    setState(() {
+      _fareTuktuk = localTuktuk;
+      _fareWazz = localWazz;
+      _fareEconomic = localEconomic;
+    });
+
     try {
-      final fares = await TaxiApiService.estimateFares(distanceKm: _distanceKm, isRoundTrip: _isRoundTrip);
-      if (!mounted) return;
+      final fares = await TaxiApiService.estimateFares(
+        distanceKm: distance,
+        isRoundTrip: isRoundTrip,
+      );
+      // تجاهل أي رد قديم وصل بعد تقدير أحدث (كان يُثبّت السعر على 1500).
+      if (!mounted || token != _fareEstimateToken || fares.isEmpty) return;
       setState(() {
         _fareTuktuk = fares['tuktuk'] ?? _fareTuktuk;
         _fareWazz = fares['wazz'] ?? _fareWazz;
         _fareEconomic = fares['economic'] ?? _fareEconomic;
       });
     } catch (_) {
-      // إذا فشل API الأسعار، تبقى الأسعار على آخر قيمة محسوبة أو صفر
+      // الإبقاء على السعر المحلي
+    }
+  }
+
+  int get _selectedFare {
+    switch (_selectedTaxiType) {
+      case TaxiType.tuktuk:
+        return _fareTuktuk;
+      case TaxiType.wazz:
+        return _fareWazz;
+      case TaxiType.economic:
+        return _fareEconomic;
     }
   }
 
@@ -589,11 +697,26 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     }
     final pickup = _pickupCoord;
     final dropoff = _dropoffCoord;
-    if (pickup != null && dropoff != null && (_routePoints == null || _routePoints!.length < 2)) {
+    if (pickup == null || dropoff == null) {
+      _showSnackBar('يرجى تحديد موقعي الانطلاق والوصول على الخريطة.');
+      return;
+    }
+    if (_routePoints == null || _routePoints!.length < 2) {
       await _fetchRoute(pickup, dropoff);
     }
     if (!mounted) return;
-    _calculateFares();
+    _ensureDistanceReady();
+    if (_distanceKm <= 0) {
+      _showSnackBar('تعذّر حساب مسافة الرحلة. أعد تحديد المواقع.');
+      return;
+    }
+    // انتظر السعر النهائي قبل عرض الخيارات حتى لا يظهر سعر ثم يتغيّر.
+    await _calculateFares();
+    if (!mounted) return;
+    if (_selectedFare <= 0) {
+      _showSnackBar('تعذّر حساب الأجرة. حاول مجدداً.');
+      return;
+    }
     setState(() => _showCarSelection = true);
   }
 
@@ -612,32 +735,38 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
       return;
     }
 
-    final pickup = _pickupCoord ?? const LatLng(32.9256, 44.7766);
-    final dropoff = _dropoffCoord ?? const LatLng(32.9300, 44.7800);
+    final pickup = _pickupCoord;
+    final dropoff = _dropoffCoord;
+    if (pickup == null || dropoff == null) {
+      _showSnackBar('يرجى تحديد موقعي الانطلاق والوصول على الخريطة.');
+      return;
+    }
+    _ensureDistanceReady();
+    final fare = _selectedFare;
+    if (_distanceKm <= 0 || fare <= 0) {
+      _showSnackBar('تعذّر تأكيد الأجرة. أعد حساب الرحلة.');
+      return;
+    }
+
+    // لقطة ثابتة قبل أي مسح لاحق لحالة الشاشة.
+    final params = TaxiTripCreateParams(
+      pickupAddress: _pickupController.text.trim(),
+      dropoffAddress: _dropoffController.text.trim(),
+      pickupLat: pickup.latitude,
+      pickupLng: pickup.longitude,
+      dropoffLat: dropoff.latitude,
+      dropoffLng: dropoff.longitude,
+      distanceKm: _distanceKm,
+      taxiType: _selectedTaxiType.toApiName,
+      confirmedFare: fare,
+      waypoints: _buildWaypoints(),
+      isRoundTrip: _isRoundTrip,
+      waitingMinutes: _isRoundTrip ? _waitingMinutes : null,
+    );
 
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => TaxiWaitingScreen(
-          createParams: TaxiTripCreateParams(
-            pickupAddress: _pickupController.text,
-            dropoffAddress: _dropoffController.text,
-            pickupLat: pickup.latitude,
-            pickupLng: pickup.longitude,
-            dropoffLat: dropoff.latitude,
-            dropoffLng: dropoff.longitude,
-            distanceKm: _distanceKm,
-            taxiType: _selectedTaxiType.toApiName,
-            // السعر الذي رآه المستخدم — يُقفل في Backend مباشرة
-            confirmedFare: _selectedTaxiType == TaxiType.tuktuk
-                ? _fareTuktuk
-                : _selectedTaxiType == TaxiType.wazz
-                    ? _fareWazz
-                    : _fareEconomic,
-            waypoints: _buildWaypoints(),
-            isRoundTrip: _isRoundTrip,
-            waitingMinutes: _isRoundTrip ? _waitingMinutes : null,
-          ),
-        ),
+        builder: (_) => TaxiWaitingScreen(createParams: params),
       ),
     );
   }
@@ -663,14 +792,30 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
         !activeRequest.isCompleted &&
         !activeRequest.isCancelled;
 
-    final hideLocationFields = hasActiveTrip &&
+    final tripLocked = hasActiveTrip &&
         (activeRequest.hasAssignedDriver || activeRequest.isPending);
     final showPendingBanner = hasActiveTrip && activeRequest.isPending;
     final showAcceptedBanner = hasActiveTrip && activeRequest.hasAssignedDriver;
 
+    // أثناء البحث/الرحلة: اعرض مواقع الطلب النشط إن فُقدت الحالة المحلية.
+    final mapPickup = _pickupCoord ??
+        (hasActiveTrip
+            ? LatLng(activeRequest.pickupLat, activeRequest.pickupLng)
+            : null);
+    final mapDropoff = _dropoffCoord ??
+        (hasActiveTrip
+            ? LatLng(activeRequest.dropoffLat, activeRequest.dropoffLng)
+            : null);
+
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Scaffold(
+      child: PopScope(
+        canPop: !_hasTripDraft && !tripLocked,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          _handleBackPressed();
+        },
+        child: Scaffold(
         resizeToAvoidBottomInset: false,
         appBar: AppBar(
           title: const Text('طلب تكسي'),
@@ -679,26 +824,27 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
           foregroundColor: Colors.black,
           elevation: 0,
           automaticallyImplyLeading: false,
-          leading: const _TaxiBackButton(),
+          leading: _TaxiBackButton(onPressed: _handleBackPressed),
           actions: [
-            GestureDetector(
-              onTap: _isGettingLocation ? null : () => _getCurrentLocation(),
-              child: Container(
-                margin: const EdgeInsets.all(8),
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppColors.primary,
-                  borderRadius: BorderRadius.circular(10),
+            if (!tripLocked)
+              GestureDetector(
+                onTap: _isGettingLocation ? null : () => _getCurrentLocation(),
+                child: Container(
+                  margin: const EdgeInsets.all(8),
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: _isGettingLocation
+                      ? const Padding(
+                          padding: EdgeInsets.all(10),
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.my_location, size: 20, color: Colors.white),
                 ),
-                child: _isGettingLocation
-                    ? const Padding(
-                        padding: EdgeInsets.all(10),
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Icon(Icons.my_location, size: 20, color: Colors.white),
               ),
-            ),
           ],
         ),
         body: Stack(
@@ -706,13 +852,13 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
             // ── خلفية الخريطة (مع الإحداثيات والمسار) ──
             TaxiMapWidget(
               onMapCreated: (controller) => _mapController = controller,
-              pickupLocation: hideLocationFields ? null : _pickupCoord,
-              dropoffLocation: hideLocationFields ? null : _dropoffCoord,
-              routePoints: hideLocationFields ? null : _routePoints,
-              showCrosshair: !hideLocationFields && _pickupCoord == null,
-              onMapTap: hideLocationFields ? null : _onMapTapped,
-              onPickupDragEnd: hideLocationFields ? null : _onPickupDragEnd,
-              onDropoffDragEnd: hideLocationFields ? null : _onDropoffDragEnd,
+              pickupLocation: mapPickup,
+              dropoffLocation: mapDropoff,
+              routePoints: _routePoints,
+              showCrosshair: !tripLocked && _pickupCoord == null,
+              onMapTap: tripLocked ? null : _onMapTapped,
+              onPickupDragEnd: tripLocked ? null : _onPickupDragEnd,
+              onDropoffDragEnd: tripLocked ? null : _onDropoffDragEnd,
             ),
 
             if (showAcceptedBanner)
@@ -733,16 +879,50 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                 ),
               ),
 
-            if (showPendingBanner && !hideLocationFields)
+            if (showPendingBanner)
               Positioned(
                 top: 16,
                 left: 20,
                 right: 20,
                 child: _PendingTripBanner(
+                  request: activeRequest,
                   onOpenWaiting: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) => const TaxiWaitingScreen(),
+                        builder: (_) => TaxiWaitingScreen(
+                          createParams: TaxiTripCreateParams(
+                            pickupAddress: activeRequest.pickupAddress.isNotEmpty
+                                ? activeRequest.pickupAddress
+                                : _pickupController.text.trim(),
+                            dropoffAddress: activeRequest.dropoffAddress.isNotEmpty
+                                ? activeRequest.dropoffAddress
+                                : _dropoffController.text.trim(),
+                            pickupLat: activeRequest.pickupLat != 0
+                                ? activeRequest.pickupLat
+                                : (mapPickup?.latitude ?? 0),
+                            pickupLng: activeRequest.pickupLng != 0
+                                ? activeRequest.pickupLng
+                                : (mapPickup?.longitude ?? 0),
+                            dropoffLat: activeRequest.dropoffLat != 0
+                                ? activeRequest.dropoffLat
+                                : (mapDropoff?.latitude ?? 0),
+                            dropoffLng: activeRequest.dropoffLng != 0
+                                ? activeRequest.dropoffLng
+                                : (mapDropoff?.longitude ?? 0),
+                            distanceKm: activeRequest.distanceKm > 0
+                                ? activeRequest.distanceKm
+                                : _distanceKm,
+                            taxiType: activeRequest.taxiType.toApiName,
+                            confirmedFare: activeRequest.fare > 0
+                                ? activeRequest.fare
+                                : _selectedFare,
+                            waypoints: activeRequest.waypoints.isNotEmpty
+                                ? activeRequest.waypoints
+                                : _buildWaypoints(),
+                            isRoundTrip: activeRequest.isRoundTrip,
+                            waitingMinutes: activeRequest.waitingMinutes,
+                          ),
+                        ),
                       ),
                     );
                   },
@@ -750,7 +930,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
               ),
 
             // ── حقول البحث العائمة ──
-            if (!hideLocationFields)
+            if (!tripLocked)
             Positioned(
               top: 16, left: 20, right: 20,
               child: Column(
@@ -908,7 +1088,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
             ),
 
             // ── زر "اطلب رحلة" (يظهر بعد تحديد الوجهة) ──
-            if (!hideLocationFields && _hasBothLocations && !_showCarSelection)
+            if (!tripLocked && _hasBothLocations && !_showCarSelection)
               Positioned(
                 bottom: 0, left: 0, right: 0,
                 child: ClipRRect(
@@ -955,7 +1135,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
               ),
 
             // ── Bottom Sheet: اختيار السيارة (بعد الضغط على "اطلب رحلة") ──
-            if (!hideLocationFields && _showCarSelection)
+            if (!tripLocked && _showCarSelection)
               Positioned(
                 bottom: 0, left: 0, right: 0,
                 child: ClipRRect(
@@ -1134,10 +1314,10 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                               children: [
                                 Expanded(
                                   child: GestureDetector(
-                                    onTap: () => setState(() {
-                                      _isRoundTrip = false;
-                                      _calculateFares();
-                                    }),
+                                    onTap: () {
+                                      setState(() => _isRoundTrip = false);
+                                      unawaited(_calculateFares());
+                                    },
                                     child: AnimatedContainer(
                                       duration: const Duration(milliseconds: 200),
                                       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1164,10 +1344,10 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                                 ),
                                 Expanded(
                                   child: GestureDetector(
-                                    onTap: () => setState(() {
-                                      _isRoundTrip = true;
-                                      _calculateFares();
-                                    }),
+                                    onTap: () {
+                                      setState(() => _isRoundTrip = true);
+                                      unawaited(_calculateFares());
+                                    },
                                     child: AnimatedContainer(
                                       duration: const Duration(milliseconds: 200),
                                       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1358,6 +1538,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
           ],
         ),
       ),
+      ),
     );
   }
 
@@ -1451,14 +1632,18 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
       final latlng = LatLng(position.latitude, position.longitude);
       final address = await _reverseGeocode(latlng);
       if (mounted) {
+        final existingDropoff = _dropoffCoord;
         setState(() {
           _pickupController.text = address;
           _pickupCoord = latlng;
-          _dropoffCoord = null;
-          _routePoints = null;
-          _routeDurationSeconds = null;
-          _distanceKm = 0;
           _isSettingPickupByTap = false;
+          // لا تمسح الوجهة إن كانت محددة — فقط حدّث الانطلاق وأعد المسار.
+          if (existingDropoff == null) {
+            _dropoffCoord = null;
+            _routePoints = null;
+            _routeDurationSeconds = null;
+            _distanceKm = 0;
+          }
         });
         _mapController?.animateCamera(
           gmaps.CameraUpdate.newLatLngZoom(
@@ -1466,7 +1651,9 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
             15.0,
           ),
         );
-        if (focusDropoffOnSuccess) {
+        if (existingDropoff != null) {
+          unawaited(_fetchRoute(latlng, existingDropoff));
+        } else if (focusDropoffOnSuccess) {
           _dropoffFocus.requestFocus();
         }
       }
@@ -1678,9 +1865,13 @@ class _ActiveTripBanner extends StatelessWidget {
 }
 
 class _PendingTripBanner extends StatelessWidget {
+  final TaxiRequest request;
   final VoidCallback onOpenWaiting;
 
-  const _PendingTripBanner({required this.onOpenWaiting});
+  const _PendingTripBanner({
+    required this.request,
+    required this.onOpenWaiting,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1700,22 +1891,58 @@ class _PendingTripBanner extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.hourglass_top, color: AppColors.accent, size: 22),
-              SizedBox(width: 8),
+              const Icon(Icons.hourglass_top, color: AppColors.accent, size: 22),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'لديك طلب قيد البحث عن ${TaxiLabels.captain}',
-                  style: TextStyle(
+                  'جارٍ البحث عن ${TaxiLabels.captain}',
+                  style: const TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
+              if (request.fare > 0)
+                Text(
+                  '${request.fare} د.ع',
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.primary,
+                  ),
+                ),
             ],
           ),
+          if (request.pickupAddress.isNotEmpty ||
+              request.dropoffAddress.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            if (request.pickupAddress.isNotEmpty)
+              Text(
+                'من: ${request.pickupAddress}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  color: Colors.grey.shade700,
+                ),
+              ),
+            if (request.dropoffAddress.isNotEmpty)
+              Text(
+                'إلى: ${request.dropoffAddress}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  color: Colors.grey.shade700,
+                ),
+              ),
+          ],
           const SizedBox(height: 12),
           SizedBox(
             height: 44,
@@ -1745,14 +1972,16 @@ class _PendingTripBanner extends StatelessWidget {
 
 /// زر رجوع — بدون خلفية
 class _TaxiBackButton extends StatelessWidget {
-  const _TaxiBackButton();
+  const _TaxiBackButton({required this.onPressed});
+
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () => Navigator.of(context).maybePop(),
+        onTap: onPressed,
         borderRadius: BorderRadius.circular(14),
         child: Container(
           width: 54,

@@ -280,6 +280,41 @@ class MerchantProfileFields {
     return null;
   }
 
+  /// خريطة ساعات العمل من حقول المنتج/السلة.
+  static Map<String, dynamic> hoursMap({
+    String? openTime,
+    String? closeTime,
+    bool? isOpen,
+  }) {
+    return {
+      'openTime': openTime,
+      'closeTime': closeTime,
+      'open_time': openTime,
+      'close_time': closeTime,
+      'isOpen': isOpen ?? true,
+      'is_open': isOpen ?? true,
+    };
+  }
+
+  /// رسالة عند منع الطلب/الإضافة للسلة خارج الدوام — أو null إذا مسموح.
+  static String? ordersUnavailableMessageAr(
+    Map<String, dynamic>? map, {
+    DateTime? now,
+  }) {
+    if (map != null &&
+        !boolValue(map['isOpen'] ?? map['is_open'], fallback: true)) {
+      return 'المتجر مغلق حالياً — لا يمكن إضافة المنتجات إلى السلة.';
+    }
+    if (!isWithinWorkingHours(map, now: now)) {
+      final hours = workingHoursLabel(map);
+      if (hours == 'غير محدد') {
+        return 'انتهى وقت الدوام. لا يمكن الطلب خارج ساعات العمل.';
+      }
+      return 'انتهى وقت الدوام ($hours). لا يمكن الطلب خارج ساعات العمل.';
+    }
+    return null;
+  }
+
   /// حسابات المهنيين فقط تحتاج موافقة إدارية؛ باقي التجار تُفعَّل تلقائياً.
   static bool accountRequiresApproval(Map<String, dynamic>? store) {
     if (store == null) return false;

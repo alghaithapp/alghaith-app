@@ -137,7 +137,8 @@ app.use('/maps', createLimiter(300));
 app.use('/auth', createLimiter(60));
 
 // المسارات الأخرى (الطلبات، المتاجر، المستخدمين، إلخ)
-app.use('/db', createLimiter(300));
+// رُفع من 300 إلى 600 لدعم polling طلبات التجار (~20ث) مع هامش آمن.
+app.use('/db', createLimiter(600));
 
 // ── Session verification ────────────────────────────────────────────────
 // تستخدم دوال verifySessionToken من lib/session.js

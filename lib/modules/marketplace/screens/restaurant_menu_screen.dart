@@ -8,6 +8,7 @@ import '../../../providers/app_provider.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/guest_gate.dart';
 import '../../../utils/chat_navigation.dart';
+import '../../../utils/helpers.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
@@ -16,7 +17,9 @@ import '../../../widgets/product_image_preview.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 import '../../../utils/merchant_product_sections.dart';
 import '../../../utils/merchant_service_labels.dart';
+import '../../../utils/pizza_size.dart';
 import 'cart_screen.dart';
+import 'shopping_shared_widgets.dart';
 
 const _brandRed = AppColors.accent;
 const _brandRedDark = AppColors.accentDark;
@@ -40,7 +43,6 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
   final TextEditingController _searchController = TextEditingController();
   final GlobalKey _cartIconKey = GlobalKey();
   final GlobalKey _stackKey = GlobalKey();
-  String? _selectedSectionKey;
 
   @override
   void initState() {
@@ -76,45 +78,19 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
   }
 
   ListItem _listItemFromProfile(Map<String, dynamic> profile) {
-    final phone = profile['phone']?.toString() ?? '';
-    final id = profile['id']?.toString() ?? 'restaurant_$phone';
-    return ListItem(
-      id: id,
-      nameAr: profile['store_name']?.toString() ?? 'مطعم',
-      nameEn: profile['store_name_en']?.toString() ??
-          profile['store_name']?.toString() ??
-          '',
-      descriptionAr: profile['description']?.toString() ?? '',
-      descriptionEn: profile['description_en']?.toString() ?? '',
-      price: 0,
-      rating: (profile['rating'] as num?)?.toDouble() ?? 4.8,
-      category: 'restaurant',
-      categoryLabelAr: 'مطعم',
-      categoryLabelEn: 'Restaurant',
-      image: 'assets/images/cat_restaurant.png',
-      address: MerchantProfileFields.addressFromMap(profile),
-      merchantPhone: phone,
-      merchantStoreName: profile['store_name']?.toString(),
+    return storeListItemFromProfile(
+      Map<String, dynamic>.from(profile),
+      isRestaurant: true,
+    ).copyWith(
       merchantLatitude: _toDouble(
         profile['latitude'] ?? profile['lat'] ?? profile['merchant_latitude'],
       ),
       merchantLongitude: _toDouble(
         profile['longitude'] ?? profile['lng'] ?? profile['merchant_longitude'],
       ),
-      merchantOpenTime:
-          MerchantProfileFields.timeFromMap(profile, isOpen: true),
-      merchantCloseTime:
-          MerchantProfileFields.timeFromMap(profile, isOpen: false),
-      merchantIsOpen: profile['is_open'] is bool
-          ? profile['is_open'] as bool
-          : (profile['is_open']?.toString().toLowerCase() == 'true'),
       merchantIsFrozen: profile['is_frozen'] is bool
           ? profile['is_frozen'] as bool
           : (profile['is_frozen']?.toString().toLowerCase() == 'true'),
-      avgPriceLabelAr: '',
-      avgPriceLabelEn: '',
-      actionLabelAr: 'عرض المنيو',
-      actionLabelEn: 'View menu',
     );
   }
 
@@ -139,18 +115,8 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
       widget.storeProducts.cast<Map<String, dynamic>>();
 
   List<ListItem> _filterMenuItems(List<ListItem> items, String query) {
-    var filtered = items;
-    final sections = _storeSections;
-    if (sections.isNotEmpty && _selectedSectionKey != null) {
-      final allowedIds = MerchantProductSections.filterProducts(
-        products: _rawProducts,
-        sections: sections,
-        selectedKey: _selectedSectionKey,
-      ).map((row) => row['id']?.toString()).toSet();
-      filtered = filtered.where((item) => allowedIds.contains(item.id)).toList();
-    }
-    if (query.isEmpty) return filtered;
-    return filtered.where((item) {
+    if (query.isEmpty) return items;
+    return items.where((item) {
       final searchable = [
         item.nameAr,
         item.nameEn,
@@ -161,6 +127,49 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
       ].join(' ').toLowerCase();
       return searchable.contains(query);
     }).toList();
+  }
+
+  /// تجميع الوجبات حسب أقسام المطعم (بيتزا، شاورما، …).
+  List<({String label, List<ListItem> items})> _menuGroups(
+    List<ListItem> allItems,
+    String query,
+  ) {
+    final filtered = _filterMenuItems(allItems, query);
+    final sections = _storeSections;
+    if (sections.isEmpty || query.isNotEmpty) {
+      return [
+        (label: 'قائمة الطعام', items: filtered),
+      ];
+    }
+
+    final groups = <({String label, List<ListItem> items})>[];
+    for (final section in sections) {
+      final allowedIds = MerchantProductSections.filterProducts(
+        products: _rawProducts,
+        sections: sections,
+        selectedKey: section.id,
+      ).map((row) => row['id']?.toString()).toSet();
+      final items =
+          filtered.where((item) => allowedIds.contains(item.id)).toList();
+      if (items.isEmpty) continue;
+      groups.add((label: section.nameAr, items: items));
+    }
+
+    final otherIds = MerchantProductSections.filterProducts(
+      products: _rawProducts,
+      sections: sections,
+      selectedKey: MerchantProductSections.otherKey,
+    ).map((row) => row['id']?.toString()).toSet();
+    final otherItems =
+        filtered.where((item) => otherIds.contains(item.id)).toList();
+    if (otherItems.isNotEmpty) {
+      groups.add((label: 'أخرى', items: otherItems));
+    }
+
+    if (groups.isEmpty) {
+      return [(label: 'قائمة الطعام', items: filtered)];
+    }
+    return groups;
   }
 
   bool _cartBelongsToRestaurant(AppProvider provider) {
@@ -183,7 +192,7 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
     return match.first.count;
   }
 
-  Future<void> _showCartRestrictionDialog() async {
+  Future<void> _showCartRestrictionDialog([String? message]) async {
     final result = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -196,9 +205,11 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
             color: _brandRed,
           ),
         ),
-        content: const Text(
-          'لا يمكن الطلب من أكثر من مطعم في نفس الوقت.\n'
-          'يرجى إكمال الطلب الحالي أو إفراغ السلة أولاً.',
+        content: Text(
+          message?.trim().isNotEmpty == true
+              ? message!.trim()
+              : 'لا يمكن الطلب من أكثر من مطعم في نفس الوقت.\n'
+                  'يرجى إكمال الطلب الحالي أو إفراغ السلة أولاً.',
           style: TextStyle(fontFamily: 'Cairo', height: 1.5, fontSize: 14),
         ),
         actions: [
@@ -248,12 +259,36 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
     }
     final current = _countInCart(provider, item.id);
     if (current > 0) {
-      provider.incrementCartItem(item.id);
+      final ok = provider.incrementCartItem(item.id);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              provider.lastCartBlockReason ??
+                  'لا يمكن إضافة المنتج إلى السلة حالياً.',
+              style: const TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+      }
       return;
     }
     final added = provider.addToCart(item);
     if (!added) {
-      await _showCartRestrictionDialog();
+      final reason = provider.lastCartBlockReason?.trim() ?? '';
+      if (reason.contains('دوام') || reason.contains('مغلق')) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              reason,
+              style: const TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+        return;
+      }
+      await _showCartRestrictionDialog(reason.isEmpty ? null : reason);
       return;
     }
   }
@@ -277,19 +312,8 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
     final query = _searchController.text.trim().toLowerCase();
     final restaurant = _restaurant;
     final allItems = _allMenuItems(provider);
-    final sectionTabs = MerchantProductSections.tabsForStore(
-      sections: _storeSections,
-      products: _rawProducts,
-    );
-    final menuItems = _filterMenuItems(allItems, query);
     final isRestaurantFavorite = provider.isFavoriteId(restaurant.id);
-
-    final sortedItems = [...menuItems]..sort((a, b) {
-        final favoriteCompare =
-            (b.isFavorite ? 1 : 0).compareTo(a.isFavorite ? 1 : 0);
-        if (favoriteCompare != 0) return favoriteCompare;
-        return (b.rating ?? 0).compareTo(a.rating ?? 0);
-      });
+    final menuGroups = _menuGroups(allItems, query);
 
     final mostOrdered = [...allItems]
       ..sort((a, b) => (b.rating ?? 0).compareTo(a.rating ?? 0));
@@ -323,24 +347,40 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
                           ? restaurant.address!
                           : 'العنوان غير متوفر',
                       hours: _workingHoursLabel,
-                      chatLabel: merchantChatLabelAr('restaurant'),
-                      onMessage: _storeCustomerPhone == null
-                          ? null
-                          : () {
+                      description: restaurant.descriptionAr.trim(),
+                      chatLabel: 'مراسلة المطعم',
+                      onMessage: () {
                         if (!GuestGate.requireAccount(
                           context,
-                          message: 'سجّل دخولك للتواصل مع المتجر.',
+                          message: 'سجّل دخولك للتواصل مع المطعم.',
                         )) {
                           return;
                         }
-                        final phone = _storeCustomerPhone;
-                        if (phone == null || phone.isEmpty) return;
+                        final phone =
+                            MerchantProfileFields.merchantInternalContactPhone(
+                          widget.storeProfile,
+                        );
+                        if (phone.isEmpty) return;
                         ChatNavigation.openStoreChat(
                           context,
                           merchantPhone: phone,
                           storeName: restaurant.nameAr,
                           merchantProfile: widget.storeProfile,
                         );
+                      },
+                      onCall: () {
+                        if (!GuestGate.requireAccount(
+                          context,
+                          message: 'سجّل دخولك للاتصال بالمطعم.',
+                        )) {
+                          return;
+                        }
+                        final phone =
+                            MerchantProfileFields.merchantInternalContactPhone(
+                          widget.storeProfile,
+                        );
+                        if (phone.isEmpty) return;
+                        AppHelpers.makePhoneCall(phone);
                       },
                     ),
                   ),
@@ -355,63 +395,6 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
                   ),
                 ),
               ),
-              if (sectionTabs.length > 1)
-                SliverToBoxAdapter(
-                  child: SizedBox(
-                    height: 46,
-                    child: ListView.separated(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      scrollDirection: Axis.horizontal,
-                      itemCount: sectionTabs.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 10),
-                      itemBuilder: (context, index) {
-                        final tab = sectionTabs[index];
-                        final selected = _selectedSectionKey == tab.key;
-                        return GestureDetector(
-                          onTap: () => setState(
-                            () => _selectedSectionKey = tab.key,
-                          ),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 220),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 18,
-                              vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: selected ? _brandRed : Colors.white,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: selected
-                                    ? _brandRed
-                                    : const Color(0xFFE8E8E8),
-                              ),
-                              boxShadow: selected
-                                  ? [
-                                      BoxShadow(
-                                        color:
-                                            _brandRed.withValues(alpha: 0.28),
-                                        blurRadius: 12,
-                                        offset: const Offset(0, 4),
-                                      ),
-                                    ]
-                                  : null,
-                            ),
-                            child: Text(
-                              tab.label,
-                              style: TextStyle(
-                                fontFamily: 'Cairo',
-                                fontWeight: FontWeight.w800,
-                                fontSize: 13,
-                                color:
-                                    selected ? Colors.white : Colors.black87,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
               if (query.isEmpty && topOrdered.isNotEmpty) ...[
                 const SliverToBoxAdapter(
                   child: Padding(
@@ -448,47 +431,49 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
                   ),
                 ),
               ],
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(20, 24, 20, 12),
-                  child: Text(
-                    'قائمة الطعام',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontWeight: FontWeight.w900,
-                      fontSize: 18,
-                      color: Color(0xFF1A1A1A),
-                    ),
-                  ),
-                ),
-              ),
-              if (sortedItems.isEmpty)
+              if (menuGroups.every((group) => group.items.isEmpty))
                 SliverFillRemaining(
                   hasScrollBody: false,
                   child: _EmptySearchState(hasSearch: query.isNotEmpty),
                 )
               else
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    20,
-                    0,
-                    20,
-                    120,
-                  ),
-                  sliver: SliverList.separated(
-                    itemCount: sortedItems.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 14),
-                    itemBuilder: (context, index) {
-                      final item = sortedItems[index];
-                      return _MenuItemCard(
-                        item: item,
-                        onAdd: (ctx) => _handleAddItem(item, ctx),
-                        onDecrement: () => _handleDecrement(item),
-                        onFavorite: () => provider.toggleFavoriteItem(item),
-                      );
-                    },
-                  ),
-                ),
+                ...menuGroups.expand((group) {
+                  if (group.items.isEmpty) return <Widget>[];
+                  return [
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
+                        child: Text(
+                          group.label,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.w900,
+                            fontSize: 18,
+                            color: Color(0xFF1A1A1A),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      sliver: SliverList.separated(
+                        itemCount: group.items.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 14),
+                        itemBuilder: (context, index) {
+                          final item = group.items[index];
+                          return _MenuItemCard(
+                            item: item,
+                            onAdd: (ctx) => _handleAddItem(item, ctx),
+                            onDecrement: () => _handleDecrement(item),
+                            onFavorite: () =>
+                                provider.toggleFavoriteItem(item),
+                          );
+                        },
+                      ),
+                    ),
+                  ];
+                }),
+              const SliverToBoxAdapter(child: SizedBox(height: 120)),
             ],
           ),
           Positioned(
@@ -654,14 +639,18 @@ class _HeroSection extends StatelessWidget {
 class _RestaurantInfoCard extends StatelessWidget {
   final String address;
   final String hours;
+  final String description;
   final String chatLabel;
-  final VoidCallback? onMessage;
+  final VoidCallback onMessage;
+  final VoidCallback onCall;
 
   const _RestaurantInfoCard({
     required this.address,
     required this.hours,
+    required this.description,
     required this.chatLabel,
     required this.onMessage,
+    required this.onCall,
   });
 
   @override
@@ -682,6 +671,18 @@ class _RestaurantInfoCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (description.isNotEmpty) ...[
+            Text(
+              description,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 13,
+                height: 1.45,
+                color: Color(0xFF444444),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           _InfoRow(
             icon: Icons.location_on_rounded,
             label: address,
@@ -692,22 +693,63 @@ class _RestaurantInfoCard extends StatelessWidget {
             label: hours,
           ),
           const SizedBox(height: 16),
-          if (onMessage == null)
-            const Text(
-              'المتجر أخفى وسائل التواصل حالياً.',
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                color: Color(0xFF777777),
-                fontSize: 12,
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 52,
+                  child: ElevatedButton.icon(
+                    onPressed: onMessage,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _brandRed,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.chat_bubble_rounded, size: 20),
+                    label: Text(
+                      chatLabel,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            )
-          else
-            _ActionChip(
-              label: chatLabel,
-              icon: Icons.chat_bubble_outline_rounded,
-              color: _brandRed,
-              onTap: onMessage!,
-            ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SizedBox(
+                  height: 52,
+                  child: OutlinedButton.icon(
+                    onPressed: onCall,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF2E7D32),
+                      side: const BorderSide(
+                        color: Color(0xFF2E7D32),
+                        width: 1.4,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.phone_rounded, size: 20),
+                    label: const Text(
+                      'اتصال',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -989,6 +1031,28 @@ class _MenuItemCard extends StatelessWidget {
                           color: Color(0xFF1A1A1A),
                         ),
                       ),
+                  if (PizzaSize.labelAr(item.subCategory) != null) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF0E6),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        'الحجم: ${PizzaSize.labelAr(item.subCategory)}',
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFFC45F00),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   Text(
                     item.descriptionAr.trim().isNotEmpty

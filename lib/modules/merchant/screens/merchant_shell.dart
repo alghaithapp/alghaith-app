@@ -126,27 +126,43 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
       };
       _lastActiveServiceId = provider.merchantActiveServiceId;
       if (!_contactOnlyFor(provider)) {
-        provider.refreshMerchantIncomingOrders();
+        unawaited(provider.refreshMerchantIncomingOrders());
       }
       provider.syncMerchantCatalogToCloud().catchError((error) {
         debugPrint('MERCHANT_CLOUD_SYNC: $error');
       });
-      // استطلاع دوري كل 10 ثوانٍ (بدون Realtime — يوفر حصة Supabase)
-      _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-        if (_isInBackground) return;
-        _pollForNewOrders();
-      });
+      _startOrderPolling(immediate: true);
       RoleSwitchNotificationPresenter.showIfNeeded(context);
     });
   }
 
+  static const _orderPollInterval = Duration(seconds: 20);
+
+  void _startOrderPolling({bool immediate = false}) {
+    _refreshTimer?.cancel();
+    _refreshTimer = Timer.periodic(_orderPollInterval, (_) {
+      if (_isInBackground) return;
+      unawaited(_pollForNewOrders());
+    });
+    if (immediate) {
+      unawaited(_pollForNewOrders());
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _isInBackground = state == AppLifecycleState.paused || state == AppLifecycleState.inactive;
-    if (_isInBackground) {
+    // لا نوقف الاستطلاع عند inactive (إشعار النظام/شريط علوي)،
+    // فقط عند الخروج الحقيقي للخلفية.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _isInBackground = true;
       _refreshTimer?.cancel();
-    } else if (_refreshTimer == null || !_refreshTimer!.isActive) {
-      _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) => _pollForNewOrders());
+      _refreshTimer = null;
+      return;
+    }
+    if (state == AppLifecycleState.resumed) {
+      _isInBackground = false;
+      _startOrderPolling(immediate: true);
     }
   }
 
@@ -358,6 +374,10 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
             if (!_isTabEnabled(provider, value)) return;
             if (value == 0) {
               provider.resetHome();
+            }
+            // عند فتح تبويب الطلبات: جلب فوري حتى لا يبقى الطلب مخفياً.
+            if (value == 1 && !_contactOnlyFor(provider)) {
+              unawaited(provider.refreshMerchantIncomingOrders());
             }
             setState(() => _currentIndex = value);
           },

@@ -81,7 +81,19 @@ class _CatalogSearchScreenState extends State<CatalogSearchScreen> {
                             )) {
                               return;
                             }
-                            provider.addToCart(results[index]);
+                            final item = results[index];
+                            final added = provider.addToCart(item);
+                            if (!added && context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    provider.lastCartBlockReason ??
+                                        'لا يمكن إضافة المنتج إلى السلة حالياً.',
+                                    style: const TextStyle(fontFamily: 'Cairo'),
+                                  ),
+                                ),
+                              );
+                            }
                           },
                           onToggleFavorite: () =>
                               provider.toggleFavoriteItem(results[index]),

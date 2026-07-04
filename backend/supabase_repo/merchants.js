@@ -124,6 +124,18 @@ function merchantMatchesSubCategoryFilter(profile, subCategoryId) {
   const profileSubCat = resolveProfileSubCategory(profile);
   if (profileSubCat === target) return true;
 
+  // لوازم مكتبية ومدرسية: المتاجر المسجّلة في القسم أو فئاته القديمة.
+  if (target === 'school') {
+    if (
+      profileSubCat === 'school' ||
+      SCHOOL_SUPPLIES_SUB_CATEGORY_IDS.has(profileSubCat)
+    ) {
+      return true;
+    }
+    // إن لم يُضبط تصنيف الملف، نسمح بالمرور وتُصفّى عبر المنتجات لاحقاً.
+    if (!profileSubCat) return true;
+  }
+
   // تسجيل قديم: صيدلية كخدمة مستقلة (primary_service_id = pharmacy)
   if (target === 'صيدلية') {
     const primary = String(profile?.primary_service_id || '').trim();
@@ -515,6 +527,17 @@ function shoppingSubCategoryMatches(productSub, filterSub) {
   const product = normalizeShoppingSubCategoryId(productSub);
   if (product === filter) return true;
   const rawProduct = String(productSub || '').trim();
+  const rawFilter = String(filterSub || '').trim();
+  // قسم لوازم مكتبية ومدرسية: اعرض كل المنتجات/المتاجر ضمن هذا القسم
+  // بما فيها الفئات القديمة (كتب، أقلام، ملازم، ألوان، ممحات).
+  if (rawFilter === 'school' || filter === 'school') {
+    return (
+      product === 'school' ||
+      rawProduct === 'school' ||
+      SCHOOL_SUPPLIES_SUB_CATEGORY_IDS.has(product) ||
+      SCHOOL_SUPPLIES_SUB_CATEGORY_IDS.has(rawProduct)
+    );
+  }
   if (rawProduct === 'school' && filter.startsWith('school_')) return true;
   return false;
 }
@@ -565,7 +588,23 @@ function productMatchesStoreListing({
 
   if (channel === 'product' || channel === '') {
     if (GLOBAL_SHOPPING_SUB_CATEGORY_IDS.has(sub)) return false;
-    if (target) return shoppingSubCategoryMatches(sub, target);
+    if (target) {
+      if (shoppingSubCategoryMatches(sub, target)) return true;
+      // منتجات قديمة بلا sub_category: أظهرها مع المتجر إذا كان
+      // ملفه مسجّلاً في هذا القسم، أو بلا تصنيف قسم أصلاً.
+      if (!sub) {
+        const profileSub = resolveProfileSubCategory(profile);
+        if (!profileSub) return true;
+        if (profileSub === target) return true;
+        if (
+          target === 'school' &&
+          (profileSub === 'school' || SCHOOL_SUPPLIES_SUB_CATEGORY_IDS.has(profileSub))
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
     return true;
   }
 
@@ -1145,7 +1184,29 @@ async function getMerchantProducts(phone) {
 async function saveMerchantProduct(phone, data = {}, options = {}) {
   const phoneKey = await resolvePhoneKey(phone);
   const appUser = await ensureAppUser(phoneKey, data);
-  const merchantProfile = await getMerchantProfile(phoneKey);
+  const targetCategoryEarly = String(
+    data.category ?? data.service_id ?? data.serviceId ?? ''
+  ).trim();
+
+  const {
+    EDEN_PRINTING_CATEGORY,
+    EDEN_PRINTING_STORE_NAME,
+    isEdenPrintingCategory,
+    isEdenPrintingOwnerPhone,
+    assertCanPublishEdenPrinting,
+  } = require('../lib/eden_printing');
+
+  assertCanPublishEdenPrinting(phoneKey, targetCategoryEarly);
+
+  let merchantProfile = await getMerchantProfile(phoneKey);
+  if (!merchantProfile && isEdenPrintingCategory(targetCategoryEarly)) {
+    merchantProfile = await ensureMerchantProfileRecord(phoneKey, {
+      store_name: EDEN_PRINTING_STORE_NAME,
+      primary_service_id: EDEN_PRINTING_CATEGORY,
+      is_approved: true,
+      approval_status: 'approved',
+    });
+  }
   if (!merchantProfile) {
     throw new Error('Merchant profile not found.');
   }
@@ -1206,7 +1267,9 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
     'description_en',
     data.description_en ?? data.descriptionEn ?? ''
   );
-  if (data.price !== undefined) {
+  if (isEdenPrintingCategory(targetCategory)) {
+    payload.price = 0;
+  } else if (data.price !== undefined) {
     payload.price = Number.parseInt(data.price, 10) || 0;
   }
   if (data.rating !== undefined) {
@@ -1288,6 +1351,8 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
   }
 
   const adminSave = options.adminSave === true || data._adminModerationBypass === true;
+  const edenPrintingOwnerPublish =
+    isEdenPrintingCategory(targetCategory) && isEdenPrintingOwnerPhone(phoneKey);
   const explicitApproved =
     data.is_approved === true ||
     data.isApproved === true ||
@@ -1298,7 +1363,8 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
     String(data.approval_status ?? data.approvalStatus ?? '').trim() === 'rejected';
 
   if (await hasColumn('merchant_products', 'is_approved')) {
-    if (adminSave && explicitApproved) {
+    if (edenPrintingOwnerPublish || (adminSave && explicitApproved)) {
+      // نماذج مطبعة جنة عدن تظهر فوراً للزبائن بدون موافقة إدارية.
       payload.is_approved = true;
       payload.approval_status = 'approved';
       if (await hasColumn('merchant_products', 'rejection_message_ar')) {
@@ -1337,7 +1403,17 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
     }
   }
 
-  return saveRow('merchant_products', payload, 'id');
+  const saved = await saveRow('merchant_products', payload, 'id');
+  if (isEdenPrintingCategory(targetCategory)) {
+    try {
+      const { invalidateCache } = require('../lib/response_cache');
+      invalidateCache('marketplace:catalog-products:eden_printing:');
+      invalidateCache('marketplace:catalog-products::');
+    } catch (_) {
+      // ignore cache errors
+    }
+  }
+  return saved;
 }
 
 async function deleteMerchantProduct(id, phone) {
@@ -1449,8 +1525,14 @@ async function listMerchantStoresByService({
       continue;
     }
 
-    // تصفية حسب serviceSubCategory إذا كان محدداً
-    if (normalizedSubCategoryId) {
+    // تصفية حسب serviceSubCategory في الملف — لخدمات مثل الصحة/السياحة فقط.
+    // قسم التسوق (product): الاعتماد على منتجات المتجر في القسم المطلوب،
+    // لأن كثيراً من المتاجر لا تضبط service_sub_category على الملف.
+    const useProfileSubCategoryGate =
+      Boolean(normalizedSubCategoryId) &&
+      normalizedServiceId !== 'product' &&
+      channel !== 'product';
+    if (useProfileSubCategoryGate) {
       if (!merchantMatchesSubCategoryFilter(profile, normalizedSubCategoryId)) {
         continue;
       }
@@ -1814,6 +1896,11 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
     2500
   );
 
+  const {
+    isEdenPrintingCategory,
+    isEdenPrintingOwnerPhone,
+  } = require('../lib/eden_printing');
+
   return products
     .filter((row) => {
       if (row.is_available === false) return false;
@@ -1829,6 +1916,15 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
         return false;
       }
       const phone = String(row.phone || '').trim();
+
+      // مطبعة جنة عدن: نماذج صاحب التطبيق تظهر دائماً للزبائن.
+      if (
+        isEdenPrintingCategory(productService) &&
+        isEdenPrintingOwnerPhone(phone)
+      ) {
+        return true;
+      }
+
       const profile = findProfileForPhone(profileByPhone, phone);
       if (!profile) return false;
       if (!isMerchantApproved(profile)) return false;
@@ -1877,17 +1973,21 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
       const phone = String(row.phone || '').trim();
       const profile = findProfileForPhone(profileByPhone, phone);
       const profileContacts = withMerchantCustomerContacts(profile || {});
+      const productService = String(row.category || row.service_id || '').trim();
+      const edenOwner =
+        isEdenPrintingCategory(productService) && isEdenPrintingOwnerPhone(phone);
       return serializeProductRowForClient({
         ...row,
         merchant_phone: phone,
-        merchant_whatsapp: profileContacts.customer_whatsapp ?? '',
+        merchant_whatsapp: profileContacts.customer_whatsapp ?? (edenOwner ? phone : ''),
         merchant_customer_phone: profileContacts.customer_phone ?? '',
         merchant_customer_whatsapp: profileContacts.customer_whatsapp ?? '',
         merchant_show_phone_to_customers:
           profileContacts.show_phone_to_customers ?? true,
         merchant_show_whatsapp_to_customers:
           profileContacts.show_whatsapp_to_customers ?? true,
-        merchant_store_name: profile?.store_name ?? '',
+        merchant_store_name:
+          profile?.store_name ?? (edenOwner ? 'مطبعة جنة عدن' : ''),
         merchant_address: profile?.address ?? '',
         merchant_latitude:
           profile?.latitude ?? profile?.lat ?? null,

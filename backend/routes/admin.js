@@ -411,7 +411,9 @@ router.put('/admin/product-approval', async (req, res) => {
       ? 403
       : message.includes('not found')
         ? 404
-        : 500;
+        : message.includes('does not belong') || message.includes('required')
+          ? 400
+          : 500;
     return res.status(status).json({ message });
   }
 });

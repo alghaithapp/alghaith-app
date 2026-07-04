@@ -286,12 +286,19 @@ class _SubCategoryItemsScreenState extends State<SubCategoryItemsScreen>
                                                     final added =
                                                         appProvider.addToCart(item);
                                                     if (!added) {
+                                                      final reason = appProvider
+                                                          .lastCartBlockReason
+                                                          ?.trim();
                                                       showCupertinoDialog(
                                                         context: context,
                                                         builder: (dialogContext) =>
                                                             CupertinoAlertDialog(
-                                                          content: const Text(
-                                                            'السلة تحتوي منتجات من قسم آخر (مثل العقارات أو السيارات) لا يمكن دمجها. أكمل طلبك أو افرغ السلة أولاً.',
+                                                          content: Text(
+                                                            (reason != null &&
+                                                                    reason
+                                                                        .isNotEmpty)
+                                                                ? reason
+                                                                : 'السلة تحتوي منتجات من قسم آخر (مثل العقارات أو السيارات) لا يمكن دمجها. أكمل طلبك أو افرغ السلة أولاً.',
                                                           ),
                                                           actions: [
                                                             CupertinoDialogAction(

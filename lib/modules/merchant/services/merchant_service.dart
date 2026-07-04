@@ -949,10 +949,14 @@ class MerchantService extends ChangeNotifier {
     try {
       final phone = _normalizeStoredPhone(
           _authPhone ?? _customerPhone ?? merchantPhone);
-      if (phone.isEmpty) return;
+      if (phone.isEmpty) {
+        debugPrint('MERCHANT_INCOMING_ORDERS_SKIP: empty phone');
+        return;
+      }
       final orders =
           await SupabaseService.loadMerchantIncomingOrders(phone);
-      _merchantIncomingOrders = orders;
+      // قائمة جديدة دائماً حتى تُحدَّث الواجهة حتى لو تطابقت المحتويات.
+      _merchantIncomingOrders = List<ActiveOrder>.from(orders);
       notifyListeners();
     } catch (error) {
       debugPrint('MERCHANT_INCOMING_ORDERS_ERROR: $error');

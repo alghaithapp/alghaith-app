@@ -5,6 +5,37 @@ import { loadMyAdminRole } from '../../admin-api';
 
 const SESSION_KEY = 'alghaith-admin-session-v1';
 
+function readStoredToken(): string | null {
+  try {
+    const fromLocal = localStorage.getItem(SESSION_KEY);
+    if (fromLocal) return fromLocal;
+
+    // ترحيل جلسة قديمة من sessionStorage (كانت تُمسح عند إغلاق التبويب).
+    const fromSession = sessionStorage.getItem(SESSION_KEY);
+    if (fromSession) {
+      localStorage.setItem(SESSION_KEY, fromSession);
+      sessionStorage.removeItem(SESSION_KEY);
+      return fromSession;
+    }
+  } catch {
+    // private mode / storage blocked
+  }
+  return null;
+}
+
+function writeStoredToken(token: string | null) {
+  try {
+    if (token) {
+      localStorage.setItem(SESSION_KEY, token);
+    } else {
+      localStorage.removeItem(SESSION_KEY);
+    }
+    sessionStorage.removeItem(SESSION_KEY);
+  } catch {
+    // private mode / storage blocked
+  }
+}
+
 interface AuthState {
   token: string | null;
   role: string | null;
@@ -18,7 +49,7 @@ interface AuthState {
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [token, setTokenState] = useState<string | null>(() => sessionStorage.getItem(SESSION_KEY));
+  const [token, setTokenState] = useState<string | null>(() => readStoredToken());
   const [role, setRole] = useState<string | null>(null);
   const [permissions, setPermissions] = useState<AdminPermissions | null>(null);
   const [isLoading, setIsLoading] = useState(Boolean(token));
@@ -36,7 +67,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setRole(data.role || null);
       setPermissions(data.permissions || null);
     } catch {
-      sessionStorage.removeItem(SESSION_KEY);
+      writeStoredToken(null);
       setTokenState(null);
       setRole(null);
       setPermissions(null);
@@ -50,8 +81,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refreshRole]);
 
   const setToken = useCallback((next: string | null) => {
-    if (next) sessionStorage.setItem(SESSION_KEY, next);
-    else sessionStorage.removeItem(SESSION_KEY);
+    writeStoredToken(next);
     setTokenState(next);
   }, []);
 

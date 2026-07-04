@@ -1,10 +1,15 @@
 /**
- * عند الاقتراب من الوجهة (على الجانب الآخر من الشارع) قد يُطيل Mapbox المسار
- * لاستدارة قانونية. نُنهي المسار عند أول نقطة ضمن عتبة قريبة ولا نحسب الاستدارة.
+ * عند الاقتراب من الوجهة (على الجانب الآخر من الشارع) قد يُطيل الموجّه المسار
+ * لاستدارة قانونية. نقطع الذيل الطويل ونُنهي عند أقرب نقطة منطقية للوجهة.
  */
 
 const NEAR_DESTINATION_THRESHOLD_METERS = Number.parseInt(
-  process.env.ROUTE_NEAR_DESTINATION_METERS || '200',
+  process.env.ROUTE_NEAR_DESTINATION_METERS || '350',
+  10
+);
+
+const MIN_UTURN_SAVINGS_METERS = Number.parseInt(
+  process.env.ROUTE_UTURN_MIN_SAVINGS_METERS || '80',
   10
 );
 
@@ -40,26 +45,38 @@ function distanceAlongPolyline(points) {
   return total;
 }
 
-function findFirstNearPointOnRoute(points, destination, thresholdMeters) {
+/**
+ * يختار نقطة القطع التي تُقلّل (المسافة على المسار + المسافة المباشرة للوجهة)
+ * ضمن عتبة القرب — هذا يقطع حلقات الاستدارة الطويلة عند الوجهة.
+ */
+function findBestCutNearDestination(points, destination, thresholdMeters) {
   if (!Array.isArray(points) || points.length === 0) return null;
 
-  let accumulatedMeters = 0;
   const dest = {
     latitude: Number(destination.latitude),
     longitude: Number(destination.longitude),
   };
 
+  let accumulatedMeters = 0;
+  let best = null;
+  let bestCost = Number.POSITIVE_INFINITY;
+
+  const consider = (sample, cutIndex, alongMeters) => {
+    const toDest = haversineDistanceMeters(sample, dest);
+    if (toDest > thresholdMeters) return;
+    const cost = alongMeters + toDest;
+    if (cost >= bestCost) return;
+    bestCost = cost;
+    best = {
+      cutPoint: sample,
+      trimmedDistance: alongMeters + toDest,
+      cutIndex,
+    };
+  };
+
   for (let i = 0; i < points.length; i += 1) {
     const point = points[i];
-    const pointDistance = haversineDistanceMeters(point, dest);
-    if (pointDistance <= thresholdMeters) {
-      return {
-        cutPoint: point,
-        distanceAlongMeters: accumulatedMeters,
-        remainderMeters: pointDistance,
-        cutIndex: i,
-      };
-    }
+    consider(point, i, accumulatedMeters);
 
     if (i >= points.length - 1) continue;
 
@@ -71,21 +88,13 @@ function findFirstNearPointOnRoute(points, destination, thresholdMeters) {
     for (let step = 1; step <= steps; step += 1) {
       const t = step / steps;
       const sample = lerpPoint(point, next, t);
-      const sampleDistance = haversineDistanceMeters(sample, dest);
-      if (sampleDistance <= thresholdMeters) {
-        return {
-          cutPoint: sample,
-          distanceAlongMeters: accumulatedMeters + segmentMeters * t,
-          remainderMeters: sampleDistance,
-          cutIndex: i,
-        };
-      }
+      consider(sample, i, accumulatedMeters + segmentMeters * t);
     }
 
     accumulatedMeters += segmentMeters;
   }
 
-  return null;
+  return best;
 }
 
 function trimRouteNearDestination(
@@ -136,12 +145,12 @@ function trimRouteNearDestination(
     };
   }
 
-  const near = findFirstNearPointOnRoute(
+  const cut = findBestCutNearDestination(
     normalizedPoints,
     dest,
     thresholdMeters
   );
-  if (!near) {
+  if (!cut) {
     return {
       points: normalizedPoints,
       distanceMeters: originalDistance,
@@ -150,10 +159,8 @@ function trimRouteNearDestination(
     };
   }
 
-  const tailDistance = distanceAlongPolyline(
-    normalizedPoints.slice(near.cutIndex + 1)
-  );
-  if (tailDistance < 30) {
+  const savings = originalDistance - cut.trimmedDistance;
+  if (savings < MIN_UTURN_SAVINGS_METERS) {
     return {
       points: normalizedPoints,
       distanceMeters: originalDistance,
@@ -162,19 +169,23 @@ function trimRouteNearDestination(
     };
   }
 
-  const head = normalizedPoints.slice(0, near.cutIndex + 1);
-  const trimmedPoints = [...head, near.cutPoint, dest];
-  const trimmedDistance = near.distanceAlongMeters + near.remainderMeters;
+  const head = normalizedPoints.slice(0, cut.cutIndex + 1);
+  const lastHead = head[head.length - 1];
+  const needCutPoint =
+    haversineDistanceMeters(lastHead, cut.cutPoint) > 1;
+  const trimmedPoints = needCutPoint
+    ? [...head, cut.cutPoint, dest]
+    : [...head, dest];
 
   let trimmedDuration = originalDuration;
   if (originalDuration != null && originalDistance > 0) {
-    const ratio = Math.min(1, trimmedDistance / originalDistance);
+    const ratio = Math.min(1, cut.trimmedDistance / originalDistance);
     trimmedDuration = Math.max(30, Math.round(originalDuration * ratio));
   }
 
   return {
     points: trimmedPoints,
-    distanceMeters: trimmedDistance,
+    distanceMeters: cut.trimmedDistance,
     durationSeconds: trimmedDuration,
     trimmed: true,
   };
@@ -182,6 +193,7 @@ function trimRouteNearDestination(
 
 module.exports = {
   NEAR_DESTINATION_THRESHOLD_METERS,
+  MIN_UTURN_SAVINGS_METERS,
   haversineDistanceMeters,
   trimRouteNearDestination,
 };

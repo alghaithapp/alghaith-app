@@ -211,11 +211,24 @@ class TaxiPlacesService {
     final main = await _googleDirections(from, to, alternatives: true);
     if (main.points.length < 2) return [await fetchDrivingRoute(from, to)];
 
-    final routes = [main];
+    final rawRoutes = <TaxiDrivingRoute>[main];
     if (main.alternatives != null) {
-      routes.addAll(main.alternatives!);
+      rawRoutes.addAll(main.alternatives!);
     }
-    if (routes.length > 2) routes.removeRange(2, routes.length);
+
+    // قصّ ذيل الاستدارة عند الوجهة لكل بديل، ثم اختر الأقصر أولاً.
+    final routes = rawRoutes
+        .where((route) => route.points.length >= 2)
+        .map((route) => _finalizeDrivingRoute(route, to))
+        .toList()
+      ..sort((a, b) {
+        final da = a.distanceMeters ?? double.infinity;
+        final db = b.distanceMeters ?? double.infinity;
+        return da.compareTo(db);
+      });
+
+    if (routes.isEmpty) return [await fetchDrivingRoute(from, to)];
+    if (routes.length > 2) return routes.sublist(0, 2);
     return routes;
   }
 
@@ -385,7 +398,8 @@ class TaxiPlacesService {
         'https://api.mapbox.com/directions/v5/mapbox/driving/'
         '${from.longitude},${from.latitude};${to.longitude},${to.latitude}'
         '?geometries=geojson&access_token=$token'
-        '&language=ar&overview=full&approaches=unrestricted;curb',
+        // unrestricted على الطرفين يمنع فرض وصول من جهة الرصيف (استدارة طويلة).
+        '&language=ar&overview=full&approaches=unrestricted;unrestricted',
       );
       final response =
           await http.get(uri).timeout(const Duration(seconds: 10));

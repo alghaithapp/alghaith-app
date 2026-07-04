@@ -49,6 +49,15 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
   String _searchQuery = '';
   _OrdersSort _sort = _OrdersSort.newest;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<AppProvider>().refreshMerchantIncomingOrders();
+    });
+  }
+
   List<ActiveOrder> _ordersForTab(AppProvider provider) {
     final all = provider.merchantIncomingOrders;
     List<ActiveOrder> list;
@@ -122,7 +131,13 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
       textDirection: TextDirection.rtl,
       child: ColoredBox(
         color: _bg,
-        child: CustomScrollView(
+        child: RefreshIndicator(
+          color: _brand,
+          backgroundColor: Colors.white,
+          onRefresh: () async {
+            await context.read<AppProvider>().refreshMerchantIncomingOrders();
+          },
+          child: CustomScrollView(
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
@@ -254,6 +269,7 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
                 ),
               ),
           ],
+        ),
         ),
       ),
     );

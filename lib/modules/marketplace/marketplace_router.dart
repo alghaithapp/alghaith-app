@@ -16,6 +16,10 @@ class MarketplaceRouter {
   const MarketplaceRouter._();
 
   static Widget screenForCategory(MarketplaceCategoryDefinition def, {bool hideBack = true}) {
+    if (def.id == 'eden_printing') {
+      return EdenPrintingScreen(hideBack: hideBack);
+    }
+
     switch (def.entryMode) {
       case CategoryEntryMode.directStores:
         return ShoppingStoresScreen(
@@ -105,19 +109,6 @@ class MarketplaceRouter {
     }
 
     final mode = sub.browseMode;
-
-    if (mode == SubCategoryBrowseMode.schoolHub) {
-      Navigator.of(context).push(
-        CupertinoPageRoute(
-          builder: (_) => CategoryHubScreen(
-            category: category,
-            subCategories: MarketplaceCatalog.schoolSuppliesSubCategories,
-            hideBack: false,
-          ),
-        ),
-      );
-      return;
-    }
 
     if (mode == SubCategoryBrowseMode.stores) {
       Navigator.of(context).push(

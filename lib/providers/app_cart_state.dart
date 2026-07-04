@@ -1,6 +1,8 @@
 import '../../core/catalog/marketplace_catalog.dart';
 import '../../core/checkout/cart_promo.dart';
 import '../../models/app_models.dart';
+import '../../utils/merchant_profile_fields.dart';
+import '../../utils/pizza_size.dart';
 
 /// Shopping cart and promo state (extracted from [AppProvider]).
 class AppCartState {
@@ -10,6 +12,9 @@ class AppCartState {
   final Set<String> timerEmitted = <String>{};
   String selectedCategory = 'all';
   String? activeSubCategory;
+
+  /// سبب آخر رفض لإضافة منتج إلى السلة (للعرض في الواجهة).
+  String? lastBlockReason;
 
   void reset() {
     cart.clear();
@@ -42,12 +47,46 @@ class AppCartState {
     return merchants.length > 1;
   }
 
+  String? ordersBlockedReasonForItem(ListItem item) {
+    if (item.merchantIsFrozen == true) {
+      return 'هذا المتجر موقوف حالياً — لا يمكن إضافة منتجاته إلى السلة.';
+    }
+    return MerchantProfileFields.ordersUnavailableMessageAr(
+      MerchantProfileFields.hoursMap(
+        openTime: item.merchantOpenTime,
+        closeTime: item.merchantCloseTime,
+        isOpen: item.merchantIsOpen,
+      ),
+    );
+  }
+
+  String? ordersBlockedReasonForCartItem(CartItem item) {
+    if (item.merchantIsFrozen == true) {
+      return 'هذا المتجر موقوف حالياً — لا يمكن تعديل السلة.';
+    }
+    return MerchantProfileFields.ordersUnavailableMessageAr(
+      MerchantProfileFields.hoursMap(
+        openTime: item.merchantOpenTime,
+        closeTime: item.merchantCloseTime,
+        isOpen: item.merchantIsOpen,
+      ),
+    );
+  }
+
   bool canAddItem(ListItem item, {required bool fromStoreListing}) {
+    lastBlockReason = null;
+
     if (!fromStoreListing &&
         !MarketplaceCatalog.usesShoppingCart(item.category)) {
+      lastBlockReason = 'لا يمكن إضافة هذا المنتج إلى السلة.';
       return false;
     }
-    if (item.merchantIsFrozen == true) return false;
+
+    final hoursBlock = ordersBlockedReasonForItem(item);
+    if (hoursBlock != null) {
+      lastBlockReason = hoursBlock;
+      return false;
+    }
 
     final merchantPhone = item.merchantPhone?.trim();
     if (cart.isEmpty || merchantPhone == null || merchantPhone.isEmpty) {
@@ -67,7 +106,11 @@ class AppCartState {
         firstItem.originalCategory == 'product';
     if (isNewItemOrderable && isCartOrderable) return true;
     if (existingMerchant == null || existingMerchant.isEmpty) return true;
-    return existingMerchant == merchantPhone;
+    if (existingMerchant == merchantPhone) return true;
+
+    lastBlockReason =
+        'السلة تحتوي منتجات من قسم آخر لا يمكن دمجها. أكمل طلبك أو افرغ السلة أولاً.';
+    return false;
   }
 
   bool addItem(ListItem item) {
@@ -75,6 +118,7 @@ class AppCartState {
     if (index != -1) {
       cart[index].count++;
     } else {
+      final pizzaLabel = PizzaSize.labelAr(item.subCategory);
       cart.add(CartItem(
         id: item.id,
         nameAr: item.nameAr,
@@ -94,17 +138,27 @@ class AppCartState {
         merchantCloseTime: item.merchantCloseTime,
         merchantIsOpen: item.merchantIsOpen,
         merchantIsFrozen: item.merchantIsFrozen,
+        optionAr: pizzaLabel == null ? null : 'الحجم: $pizzaLabel',
+        optionEn: pizzaLabel == null ? null : 'Size: $pizzaLabel',
       ));
     }
+    lastBlockReason = null;
     touchActivity();
     return true;
   }
 
-  void incrementItem(String id) {
+  bool incrementItem(String id) {
     final index = cart.indexWhere((item) => item.id == id);
-    if (index == -1) return;
+    if (index == -1) return false;
+    final blocked = ordersBlockedReasonForCartItem(cart[index]);
+    if (blocked != null) {
+      lastBlockReason = blocked;
+      return false;
+    }
     cart[index].count++;
+    lastBlockReason = null;
     touchActivity();
+    return true;
   }
 
   void decrementItem(String id) {

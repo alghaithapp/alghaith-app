@@ -58,30 +58,36 @@ export function ModerationOverviewPage() {
       (m) => isHealthBeautyMerchant(m) && isMerchantAccountPending(m),
     ).length;
 
+    const accounts = countPendingMerchantAccounts(merchants, {
+      excludeServices: ['professionals', 'tourism', 'beauty', 'pharmacy'],
+    });
+    const tourism = countPendingMerchantAccounts(merchants, { serviceId: 'tourism' });
+    const professionalsPending = countPendingOperators(professionals);
+    const driversPending = countPendingOperators(drivers);
+    const couriersPending = countPendingOperators(couriers);
+
     return {
-      accounts: countPendingMerchantAccounts(merchants, {
-        excludeServices: ['professionals', 'tourism', 'beauty', 'pharmacy'],
-      }),
-      tourism: countPendingMerchantAccounts(merchants, { serviceId: 'tourism' }),
+      accounts,
+      tourism,
       healthBeauty: healthBeautyPending,
-      professionals: countPendingOperators(professionals),
+      professionals: professionalsPending,
       products: pendingCatalog,
       realEstate: pendingRealEstate,
       cars: pendingCars,
       used: pendingUsed,
-      drivers: countPendingOperators(drivers),
-      couriers: countPendingOperators(couriers),
+      drivers: driversPending,
+      couriers: couriersPending,
       total:
-        stats.accounts +
-        stats.tourism +
-        stats.healthBeauty +
-        stats.professionals +
-        stats.products +
-        stats.realEstate +
-        stats.cars +
-        stats.used +
-        stats.drivers +
-        stats.couriers,
+        accounts +
+        tourism +
+        healthBeautyPending +
+        professionalsPending +
+        pendingCatalog +
+        pendingRealEstate +
+        pendingCars +
+        pendingUsed +
+        driversPending +
+        couriersPending,
     };
   }, [pendingProducts, merchants, professionals, drivers, couriers]);
 
