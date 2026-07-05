@@ -3107,7 +3107,7 @@ async function getPendingProductsForAdmin(adminPhone, filters = {}) {
     3000
   );
 
-  const pending = products.filter((row) => !isProductApproved(row));
+  const pending = products.filter((row) => productApprovalStatus(row) === 'pending');
   const scoped = categoryFilter
     ? pending.filter((row) => String(row.category || '').trim() === categoryFilter)
     : pending;
@@ -3180,6 +3180,13 @@ async function toggleProductApprovalStatus(
   }
   if (await hasColumn('merchant_products', 'rejected_at')) {
     patch.rejected_at = approved ? null : nowIso();
+  }
+
+  if (
+    patch.is_approved === undefined &&
+    patch.approval_status === undefined
+  ) {
+    throw new Error('Product approval columns are missing in the database.');
   }
 
   const saved = await updateRow('merchant_products', 'id', id, patch);

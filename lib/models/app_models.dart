@@ -49,6 +49,8 @@ class ListItem {
   final int? prepMinutes;
   bool isAvailable;
   bool isApproved;
+  final String? approvalStatus;
+  final String? rejectionMessageAr;
   final int? carYear;
   final String? carColor;
   final String? paymentMethod;
@@ -97,6 +99,8 @@ class ListItem {
     this.prepMinutes,
     this.isAvailable = true,
     this.isApproved = true,
+    this.approvalStatus,
+    this.rejectionMessageAr,
     this.carYear,
     this.carColor,
     this.paymentMethod,
@@ -112,6 +116,14 @@ class ListItem {
     this.merchantShowPhoneToCustomers,
     this.merchantShowWhatsAppToCustomers,
   });
+
+  bool get isContentRejected =>
+      (approvalStatus?.trim() ?? '') == 'rejected';
+
+  bool get isContentPendingApproval => !isApproved && !isContentRejected;
+
+  String get contentRejectionMessage =>
+      rejectionMessageAr?.trim() ?? '';
 
   ListItem copyWith({
     String? id,
@@ -146,6 +158,8 @@ class ListItem {
     int? prepMinutes,
     bool? isAvailable,
     bool? isApproved,
+    String? approvalStatus,
+    String? rejectionMessageAr,
     int? carYear,
     String? carColor,
     String? paymentMethod,
@@ -194,6 +208,8 @@ class ListItem {
       prepMinutes: prepMinutes ?? this.prepMinutes,
       isAvailable: isAvailable ?? this.isAvailable,
       isApproved: isApproved ?? this.isApproved,
+      approvalStatus: approvalStatus ?? this.approvalStatus,
+      rejectionMessageAr: rejectionMessageAr ?? this.rejectionMessageAr,
       carYear: carYear ?? this.carYear,
       carColor: carColor ?? this.carColor,
       paymentMethod: paymentMethod ?? this.paymentMethod,
@@ -246,6 +262,8 @@ class ListItem {
       'prepMinutes': prepMinutes,
       'isAvailable': isAvailable,
       'isApproved': isApproved,
+      'approvalStatus': approvalStatus,
+      'rejectionMessageAr': rejectionMessageAr,
       'carYear': carYear,
       'carColor': carColor,
       'paymentMethod': paymentMethod,
@@ -338,6 +356,11 @@ class ListItem {
       isApproved: (map['isApproved'] as bool?) ??
           (map['is_approved'] as bool?) ??
           true,
+      approvalStatus: (map['approvalStatus'] ?? map['approval_status'])
+          ?.toString(),
+      rejectionMessageAr:
+          (map['rejectionMessageAr'] ?? map['rejection_message_ar'])
+              ?.toString(),
       carYear: (map['carYear'] as num?)?.toInt() ?? (map['car_year'] as num?)?.toInt(),
       carColor: map['carColor'] as String? ?? map['car_color'] as String?,
       paymentMethod: map['paymentMethod'] as String? ?? map['payment_method'] as String?,

@@ -391,7 +391,9 @@ router.put('/admin/product-approval', async (req, res) => {
     if (!adminRole) return;
     const merchantPhone = String(req.body?.merchantPhone ?? '').trim();
     const productId = String(req.body?.productId ?? req.body?.id ?? '').trim();
-    const isApproved = Boolean(req.body?.isApproved ?? req.body?.is_approved);
+    const rawApproved = req.body?.isApproved ?? req.body?.is_approved;
+    const isApproved =
+      rawApproved === true || rawApproved === 'true' || rawApproved === 1 || rawApproved === '1';
     const rejectionMessageAr = String(
       req.body?.rejectionMessageAr ?? req.body?.rejection_message_ar ?? ''
     ).trim();

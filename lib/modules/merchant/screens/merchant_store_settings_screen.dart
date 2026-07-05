@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/catalog/food_venue_types.dart';
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../providers/app_provider.dart';
@@ -47,6 +48,7 @@ class _MerchantStoreSettingsScreenState
   final List<String> _workSampleImagesBase64 = [];
   String? _selectedProfessionalCategoryId;
   String? _selectedRestaurantCategory;
+  String? _selectedRestaurantCuisine;
   double? _storeLatitude;
   double? _storeLongitude;
 
@@ -90,8 +92,16 @@ class _MerchantStoreSettingsScreenState
           provider.merchantProfileImageBase64,
         );
     _selectedProfessionalCategoryId ??= provider.merchantProfessionalCategoryId;
+    final parsedVenue = FoodVenueTypes.parseStoredVenue(
+      restaurantCategory:
+          provider.merchantStore?['restaurantCategory']?.toString(),
+      serviceSubCategory:
+          provider.merchantStore?['serviceSubCategory']?.toString(),
+    );
     _selectedRestaurantCategory ??=
-        provider.merchantStore?['restaurantCategory']?.toString();
+        parsedVenue.venue.isEmpty ? null : parsedVenue.venue;
+    _selectedRestaurantCuisine ??=
+        parsedVenue.cuisine.isEmpty ? null : parsedVenue.cuisine;
     _storeLatitude ??= provider.merchantLatitude;
     _storeLongitude ??= provider.merchantLongitude;
     if (_workSampleImagesBase64.isEmpty) {
@@ -360,7 +370,7 @@ class _MerchantStoreSettingsScreenState
           ),
           if (provider.merchantActiveServiceId == 'restaurant') ...[
             const SizedBox(height: 16),
-            const _SectionTitle(title: 'تخصص المطعم'),
+            const _SectionTitle(title: 'نوع المنشأة'),
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(12),
@@ -368,26 +378,66 @@ class _MerchantStoreSettingsScreenState
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: Row(
-                children: [
-                  Expanded(
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: FoodVenueTypes.merchantVenueOptions.map((option) {
+                  final selected = _selectedRestaurantCategory == option;
+                  return SizedBox(
+                    width: 108,
                     child: _CategoryChoiceButton(
-                      label: 'مشويات',
-                      selected: _selectedRestaurantCategory == 'مشويات',
-                      onTap: () => setState(() => _selectedRestaurantCategory = 'مشويات'),
+                      label: option,
+                      selected: selected,
+                      onTap: () => setState(() {
+                        _selectedRestaurantCategory = option;
+                        if (option != FoodVenueTypes.restaurants) {
+                          _selectedRestaurantCuisine = null;
+                        }
+                      }),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _CategoryChoiceButton(
-                      label: 'وجبات سريعة',
-                      selected: _selectedRestaurantCategory == 'وجبات سريعة',
-                      onTap: () => setState(() => _selectedRestaurantCategory = 'وجبات سريعة'),
-                    ),
-                  ),
-                ],
+                  );
+                }).toList(),
               ),
             ),
+            if (_selectedRestaurantCategory == FoodVenueTypes.restaurants) ...[
+              const SizedBox(height: 12),
+              const _SectionTitle(title: 'تخصص المطبخ'),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _CategoryChoiceButton(
+                        label: FoodVenueTypes.grills,
+                        selected: _selectedRestaurantCuisine ==
+                            FoodVenueTypes.grills,
+                        onTap: () => setState(
+                          () => _selectedRestaurantCuisine =
+                              FoodVenueTypes.grills,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _CategoryChoiceButton(
+                        label: FoodVenueTypes.fastFood,
+                        selected: _selectedRestaurantCuisine ==
+                            FoodVenueTypes.fastFood,
+                        onTap: () => setState(
+                          () => _selectedRestaurantCuisine =
+                              FoodVenueTypes.fastFood,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
           const SizedBox(height: 16),
           const _SectionTitle(title: 'معلومات أساسية'),
@@ -609,6 +659,10 @@ class _MerchantStoreSettingsScreenState
                 'coverImageBase64': _coverImageBase64,
                 'logoImageBase64': _logoImageBase64,
                 'restaurantCategory': _selectedRestaurantCategory,
+                'serviceSubCategory':
+                    _selectedRestaurantCategory == FoodVenueTypes.restaurants
+                        ? _selectedRestaurantCuisine
+                        : provider.merchantStore?['serviceSubCategory'],
                 'profileImageBase64': provider.merchantActiveServiceId ==
                         'restaurant'
                     ? _logoImageBase64

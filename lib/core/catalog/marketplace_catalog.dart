@@ -1,6 +1,7 @@
 import '../../services/app_config_service.dart';
 import '../../models/app_models.dart';
 import '../../models/home_category_platform_override.dart';
+import 'food_venue_types.dart';
 
 /// كيف يُتصفّح القسم الفرعي.
 enum SubCategoryBrowseMode {
@@ -114,16 +115,16 @@ class MarketplaceCatalog {
     ),
     MarketplaceCategoryDefinition(
       id: 'restaurant',
-      titleAr: '\u0627\u0644\u0645\u0637\u0627\u0639\u0645',
-      titleEn: 'Restaurants',
+      titleAr: FoodVenueTypes.sectionTitleAr,
+      titleEn: FoodVenueTypes.sectionTitleEn,
       image: 'assets/images/cat_restaurant.png',
       entryMode: CategoryEntryMode.directStores,
       apiServiceId: 'restaurant',
       apiProductCategory: 'restaurant',
-      hubTitleAr: 'المطاعم',
-      hubSubtitleAr: 'اختر مطعمك المفضل',
-      storeTitleAr: 'المطاعم',
-      storeSubtitleAr: 'اختر مطعمك المفضل واطلب',
+      hubTitleAr: FoodVenueTypes.sectionTitleAr,
+      hubSubtitleAr: FoodVenueTypes.sectionSubtitleAr,
+      storeTitleAr: FoodVenueTypes.sectionTitleAr,
+      storeSubtitleAr: FoodVenueTypes.sectionSubtitleAr,
       showCuisineFilters: true,
     ),
     MarketplaceCategoryDefinition(

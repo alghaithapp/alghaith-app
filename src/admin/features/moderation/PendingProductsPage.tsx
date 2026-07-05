@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { loadPendingProducts, toggleProductApproval } from '../../../admin-api';
+import { loadPendingProducts, toggleProductApproval, deleteAdminMerchantProduct } from '../../../admin-api';
 import type { PendingProductSummary } from '../../../admin-types';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { resolveProductPlacement } from '../../utils/productPlacement';
@@ -35,6 +35,8 @@ export function PendingProductsPage({
     refetchOnMount: 'always',
   });
 
+  const [actionError, setActionError] = useState<string | null>(null);
+
   const approveMut = useMutation({
     mutationFn: ({
       merchantPhone,
@@ -47,10 +49,40 @@ export function PendingProductsPage({
       isApproved: boolean;
       rejectionMessageAr?: string;
     }) => toggleProductApproval(token, merchantPhone, productId, isApproved, rejectionMessageAr),
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
+      setActionError(null);
+      if (!variables.isApproved) {
+        setRejectReason((prev) => {
+          const next = { ...prev };
+          delete next[variables.productId];
+          return next;
+        });
+      }
       qc.invalidateQueries({ queryKey: ['pending-products'] });
     },
+    onError: (error) => {
+      setActionError(error instanceof Error ? error.message : 'تعذّر تحديث حالة المنتج.');
+    },
   });
+
+  const deleteMut = useMutation({
+    mutationFn: ({
+      merchantPhone,
+      productId,
+    }: {
+      merchantPhone: string;
+      productId: string;
+    }) => deleteAdminMerchantProduct(token, merchantPhone, productId),
+    onSuccess: () => {
+      setActionError(null);
+      qc.invalidateQueries({ queryKey: ['pending-products'] });
+    },
+    onError: (error) => {
+      setActionError(error instanceof Error ? error.message : 'تعذّر حذف المحتوى.');
+    },
+  });
+
+  const actionBusy = approveMut.isPending || deleteMut.isPending;
 
   const filtered = useMemo(() => {
     let base = data;
@@ -77,6 +109,12 @@ export function PendingProductsPage({
         <h2 style={{ margin: 0 }}>{title}</h2>
         <span className="adm-badge adm-badge-warning">{filtered.length} معلق</span>
       </div>
+
+      {actionError ? (
+        <div className="adm-alert adm-alert-error" style={{ marginBottom: 16 }}>
+          {actionError}
+        </div>
+      ) : null}
 
       <div className="adm-card" style={{ marginBottom: 16 }}>
         <input
@@ -111,6 +149,7 @@ export function PendingProductsPage({
                   key={item.id}
                   item={item}
                   canApprove={hasPermission('canApprove')}
+                  canDelete={hasPermission('canApprove') || hasPermission('canDelete')}
                   rejectReason={rejectReason[item.id] ?? ''}
                   onRejectReasonChange={(value) =>
                     setRejectReason((prev) => ({ ...prev, [item.id]: value }))
@@ -131,7 +170,21 @@ export function PendingProductsPage({
                         rejectReason[item.id]?.trim() || 'تم رفض المحتوى من الإدارة.',
                     })
                   }
-                  busy={approveMut.isPending}
+                  onDelete={() => {
+                    const name = item.name_ar ?? item.nameAr ?? 'هذا المحتوى';
+                    if (
+                      !window.confirm(
+                        `حذف «${name}» نهائياً من قاعدة البيانات؟\nالرفض يبقي السجل عند التاجر؛ الحذف لا يمكن التراجع عنه.`,
+                      )
+                    ) {
+                      return;
+                    }
+                    deleteMut.mutate({
+                      merchantPhone: item.merchantPhone,
+                      productId: item.id,
+                    });
+                  }}
+                  busy={actionBusy}
                 />
               ))}
             </tbody>
@@ -145,18 +198,22 @@ export function PendingProductsPage({
 function PendingProductRow({
   item,
   canApprove,
+  canDelete,
   rejectReason,
   onRejectReasonChange,
   onApprove,
   onReject,
+  onDelete,
   busy,
 }: {
   item: PendingProductSummary;
   canApprove: boolean;
+  canDelete: boolean;
   rejectReason: string;
   onRejectReasonChange: (value: string) => void;
   onApprove: () => void;
   onReject: () => void;
+  onDelete: () => void;
   busy: boolean;
 }) {
   const name = item.name_ar ?? item.nameAr ?? '—';
@@ -217,20 +274,29 @@ function PendingProductRow({
       </td>
       <td>{item.price > 0 ? formatAdminMoney(item.price) : '—'}</td>
       <td>
-        {canApprove ? (
+        {canApprove || canDelete ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 180 }}>
-            <button type="button" className="adm-btn adm-btn-primary" onClick={onApprove} disabled={busy}>
-              موافقة
-            </button>
-            <input
-              className="adm-input"
-              placeholder="سبب الرفض (اختياري)"
-              value={rejectReason}
-              onChange={(e) => onRejectReasonChange(e.target.value)}
-            />
-            <button type="button" className="adm-btn adm-btn-danger" onClick={onReject} disabled={busy}>
-              رفض
-            </button>
+            {canApprove ? (
+              <>
+                <button type="button" className="adm-btn adm-btn-primary" onClick={onApprove} disabled={busy}>
+                  موافقة
+                </button>
+                <input
+                  className="adm-input"
+                  placeholder="سبب الرفض (اختياري)"
+                  value={rejectReason}
+                  onChange={(e) => onRejectReasonChange(e.target.value)}
+                />
+                <button type="button" className="adm-btn adm-btn-danger" onClick={onReject} disabled={busy}>
+                  رفض
+                </button>
+              </>
+            ) : null}
+            {canDelete ? (
+              <button type="button" className="adm-btn adm-btn-secondary" onClick={onDelete} disabled={busy}>
+                حذف نهائي
+              </button>
+            ) : null}
           </div>
         ) : (
           <span className="adm-badge adm-badge-muted">لا صلاحية</span>

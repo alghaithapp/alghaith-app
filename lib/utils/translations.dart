@@ -10,7 +10,7 @@ class AppTranslations {
       'search_placeholder': 'ابحث عن مطاعم، منتجات، عقارات...',
       'services': 'الخدمات المتوفرة',
       'all': 'الكل',
-      'restaurants': 'المطاعم',
+      'restaurants': 'مطاعم · كوفيات · مرطبات',
       'products': 'منتجات',
       'real_estate': 'العقارات',
       'add_to_cart': 'أضف للسلة',

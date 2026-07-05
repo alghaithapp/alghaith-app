@@ -37,7 +37,7 @@ export interface HomeCategoriesConfig {
 export const DEFAULT_HOME_CATEGORY_IDS = new Set(['restaurant', 'cars', 'product', 'gen_services', 'professionals', 'beauty', 'tourism', 'real_estate', 'offers', 'used', 'eden_printing', 'global_shopping']);
 
 export const TOGGLEABLE_HOME_CATEGORIES = [
-  { id: 'restaurant', titleAr: 'المطاعم' },
+  { id: 'restaurant', titleAr: 'مطاعم · كوفيات · مرطبات' },
   { id: 'product', titleAr: 'التسوق' },
   { id: 'cars', titleAr: 'السيارات' },
   { id: 'gen_services', titleAr: 'خدمات عامة' },

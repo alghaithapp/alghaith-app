@@ -1308,7 +1308,55 @@ class _PremiumProductCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (!item.isApproved)
+                if (item.isContentRejected)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFEBEE),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: const Color(0xFFE57373)),
+                        ),
+                        child: const Text(
+                          'مرفوض',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFFC62828),
+                          ),
+                        ),
+                      ),
+                      if (item.contentRejectionMessage.isNotEmpty)
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 6),
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFEBEE),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFFFCDD2)),
+                          ),
+                          child: Text(
+                            item.contentRejectionMessage,
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 11,
+                              height: 1.45,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFB71C1C),
+                            ),
+                          ),
+                        ),
+                    ],
+                  )
+                else if (item.isContentPendingApproval)
                   Container(
                     margin: const EdgeInsets.only(bottom: 6),
                     padding:
@@ -1403,30 +1451,6 @@ class _PremiumProductCard extends StatelessWidget {
                     fontFamily: 'Cairo',
                     fontSize: 11,
                     color: Color(0xFFAEAEB2),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: onEdit,
-                    icon: const Icon(Icons.edit_rounded, size: 16),
-                    label: const Text(
-                      'تعديل الصور والسعر والتفاصيل',
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFFF5A01D),
-                      side: const BorderSide(color: Color(0xFFF5A01D)),
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
                   ),
                 ),
               ],

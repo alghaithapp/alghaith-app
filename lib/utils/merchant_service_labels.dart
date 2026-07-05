@@ -88,7 +88,7 @@ class MerchantServiceLabels {
 String merchantChatLabelAr(String serviceId) {
   switch (normalizeMerchantServiceId(serviceId)) {
     case 'restaurant':
-      return 'مراسلة المطعم';
+      return 'مراسلة المنشأة';
     case 'cars':
       return 'مراسلة المعرض';
     case 'real_estate':
@@ -153,47 +153,47 @@ MerchantServiceLabels merchantServiceLabels(String categoryId) {
   switch (normalizeMerchantServiceId(categoryId)) {
     case 'restaurant':
       return const MerchantServiceLabels(
-        storeLabelAr: 'مطعم',
-        storeLabelEn: 'Restaurant',
-        accountTitleAr: 'حساب المطعم',
-        accountTitleEn: 'Restaurant Account',
-        dashboardGreetingAr: 'هذا مطعمك على الغيث',
-        dashboardGreetingEn: 'Your restaurant on Al-Ghaith',
+        storeLabelAr: 'منشأة',
+        storeLabelEn: 'Venue',
+        accountTitleAr: 'حساب المنشأة',
+        accountTitleEn: 'Venue Account',
+        dashboardGreetingAr: 'منشأتك على الغيث',
+        dashboardGreetingEn: 'Your venue on Al-Ghaith',
         dashboardIntroAr: 'أدر المنيو والطلبات والمبيعات وساعات العمل بسهولة.',
         dashboardIntroEn:
             'Manage menu, orders, sales and working hours easily.',
         productsTitleAr: 'المنيو',
         productsTitleEn: 'Menu',
-        addItemAr: 'إضافة طعام',
-        addItemEn: 'Add Food',
-        editItemAr: 'تعديل طعام',
-        editItemEn: 'Edit Meal',
-        itemSingularAr: 'وجبة',
-        itemSingularEn: 'Meal',
-        itemPluralAr: 'وجبات',
-        itemPluralEn: 'Meals',
+        addItemAr: 'إضافة صنف',
+        addItemEn: 'Add Item',
+        editItemAr: 'تعديل صنف',
+        editItemEn: 'Edit Item',
+        itemSingularAr: 'صنف',
+        itemSingularEn: 'Item',
+        itemPluralAr: 'أصناف',
+        itemPluralEn: 'Items',
         actionLabelAr: 'أضف للسلة',
         actionLabelEn: 'Add to Cart',
         searchPlaceholderAr: 'ابحث في المنيو',
         searchPlaceholderEn: 'Search menu',
-        storeSettingsTitleAr: 'إعدادات المطعم',
-        storeSettingsTitleEn: 'Restaurant Settings',
-        storeNameLabelAr: 'اسم المطعم',
-        storeNameLabelEn: 'Restaurant name',
-        descriptionLabelAr: 'وصف المطعم',
-        descriptionLabelEn: 'Restaurant description',
-        coverLabelAr: 'صورة المطعم',
-        coverLabelEn: 'Restaurant cover',
-        logoLabelAr: 'شعار المطعم',
-        logoLabelEn: 'Restaurant logo',
+        storeSettingsTitleAr: 'إعدادات المنشأة',
+        storeSettingsTitleEn: 'Venue Settings',
+        storeNameLabelAr: 'اسم المنشأة',
+        storeNameLabelEn: 'Venue name',
+        descriptionLabelAr: 'وصف المنشأة',
+        descriptionLabelEn: 'Venue description',
+        coverLabelAr: 'صورة الواجهة',
+        coverLabelEn: 'Venue cover',
+        logoLabelAr: 'شعار المنشأة',
+        logoLabelEn: 'Venue logo',
         workingHoursLabelAr: 'أوقات العمل',
         workingHoursLabelEn: 'Working hours',
         deliveryAreasLabelAr: 'مناطق التوصيل',
         deliveryAreasLabelEn: 'Delivery areas',
         deliveryFeeLabelAr: 'رسوم التوصيل',
         deliveryFeeLabelEn: 'Delivery fee',
-        businessDescriptionAr: 'مطعم',
-        businessDescriptionEn: 'Restaurant',
+        businessDescriptionAr: 'مطاعم وكوفيات ومرطبات',
+        businessDescriptionEn: 'Restaurants, cafés and beverages',
       );
     case 'cars':
       return const MerchantServiceLabels(

@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/catalog/food_venue_types.dart';
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../providers/app_provider.dart';
@@ -44,6 +45,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   final List<String> _workSampleImagesBase64 = [];
   String? _selectedProfessionalCategoryId;
   String? _selectedRestaurantCategory;
+  String? _selectedRestaurantCuisine;
   String? _selectedServiceSubCategory;
   String? _selectedDoctorSpecialty;
   double? _storeLatitude;
@@ -205,8 +207,16 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       }
       _selectedProfessionalCategoryId ??=
           provider.merchantProfessionalCategoryId;
+      final parsedVenue = FoodVenueTypes.parseStoredVenue(
+        restaurantCategory:
+            provider.merchantStore?['restaurantCategory']?.toString(),
+        serviceSubCategory:
+            provider.merchantStore?['serviceSubCategory']?.toString(),
+      );
       _selectedRestaurantCategory ??=
-          provider.merchantStore?['restaurantCategory']?.toString();
+          parsedVenue.venue.isEmpty ? null : parsedVenue.venue;
+      _selectedRestaurantCuisine ??=
+          parsedVenue.cuisine.isEmpty ? null : parsedVenue.cuisine;
       _selectedServiceSubCategory ??=
           provider.merchantStore?['serviceSubCategory']?.toString();
       _selectedDoctorSpecialty ??=
@@ -565,10 +575,10 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                             ),
                             if (_isRestaurantSetup) ...[
                               const SizedBox(height: 20),
-                              _sectionTitle('تصنيف المطعم'),
+                              _sectionTitle('نوع المنشأة'),
                               const SizedBox(height: 6),
                               const Text(
-                                'حدد التخصص الأساسي لمطعمك ليظهر في الفلتر الصحيح للزبائن.',
+                                'حدد نوع نشاطك (مطعم، كوفي، أو مرطبات) ليظهر في القسم والفلتر المناسب للزبائن.',
                                 style: TextStyle(
                                   color: Colors.grey,
                                   fontSize: 12,
@@ -576,33 +586,71 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                 ),
                               ),
                               const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: _ChoiceChip(
-                                      label: 'مشويات',
-                                      selected: _selectedRestaurantCategory ==
-                                          'مشويات',
-                                      onTap: () => setState(
-                                        () => _selectedRestaurantCategory =
-                                            'مشويات',
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 10,
+                                children: FoodVenueTypes.merchantVenueOptions
+                                    .map(
+                                      (option) => SizedBox(
+                                        width: 108,
+                                        child: _ChoiceChip(
+                                          label: option,
+                                          selected:
+                                              _selectedRestaurantCategory ==
+                                                  option,
+                                          onTap: () => setState(() {
+                                            _selectedRestaurantCategory =
+                                                option;
+                                            if (option !=
+                                                FoodVenueTypes.restaurants) {
+                                              _selectedRestaurantCuisine = null;
+                                            }
+                                          }),
+                                        ),
                                       ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: _ChoiceChip(
-                                      label: 'وجبات سريعة',
-                                      selected: _selectedRestaurantCategory ==
-                                          'وجبات سريعة',
-                                      onTap: () => setState(
-                                        () => _selectedRestaurantCategory =
-                                            'وجبات سريعة',
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                                    )
+                                    .toList(),
                               ),
+                              if (_selectedRestaurantCategory ==
+                                  FoodVenueTypes.restaurants) ...[
+                                const SizedBox(height: 16),
+                                const Text(
+                                  'تخصص المطبخ',
+                                  style: TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _ChoiceChip(
+                                        label: FoodVenueTypes.grills,
+                                        selected: _selectedRestaurantCuisine ==
+                                            FoodVenueTypes.grills,
+                                        onTap: () => setState(
+                                          () => _selectedRestaurantCuisine =
+                                              FoodVenueTypes.grills,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: _ChoiceChip(
+                                        label: FoodVenueTypes.fastFood,
+                                        selected: _selectedRestaurantCuisine ==
+                                            FoodVenueTypes.fastFood,
+                                        onTap: () => setState(
+                                          () => _selectedRestaurantCuisine =
+                                              FoodVenueTypes.fastFood,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ],
                             if (_hasServiceSubCategories) ...[
                               const SizedBox(height: 20),
@@ -879,9 +927,23 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                   }
                                 }
                                 if (_isRestaurantSetup) {
-                                  if (_selectedRestaurantCategory == null) {
+                                  if (_selectedRestaurantCategory == null ||
+                                      !FoodVenueTypes.merchantVenueOptions
+                                          .contains(_selectedRestaurantCategory)) {
                                     return failWith(
-                                        'يرجى اختيار تصنيف المطعم (مشويات أو وجبات سريعة)');
+                                      'يرجى اختيار نوع المنشأة (مطاعم، كوفيات، أو مرطبات)',
+                                    );
+                                  }
+                                  if (_selectedRestaurantCategory ==
+                                          FoodVenueTypes.restaurants &&
+                                      (_selectedRestaurantCuisine == null ||
+                                          !FoodVenueTypes
+                                              .restaurantCuisineOptions
+                                              .contains(
+                                                  _selectedRestaurantCuisine))) {
+                                    return failWith(
+                                      'يرجى اختيار تخصص المطبخ (مشويات أو وجبات سريعة)',
+                                    );
                                   }
                                 }
                                 if (_hasServiceSubCategories &&
@@ -956,7 +1018,10 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                     'restaurantCategory':
                                         _selectedRestaurantCategory,
                                     'serviceSubCategory':
-                                        _selectedServiceSubCategory,
+                                        _selectedRestaurantCategory ==
+                                                FoodVenueTypes.restaurants
+                                            ? _selectedRestaurantCuisine
+                                            : _selectedServiceSubCategory,
                                     if (_isDoctorSetup)
                                       'specialty': _selectedDoctorSpecialty,
                                     'profileImageBase64': _isRestaurantSetup

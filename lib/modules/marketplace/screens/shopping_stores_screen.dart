@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/catalog/food_venue_types.dart';
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../core/eden_printing.dart';
 import '../../../core/storage/catalog_cache.dart';
@@ -71,7 +72,8 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   List<Map<String, dynamic>> _stores = const [];
   Object? _storesLoadError;
   bool _isLoadingStores = true;
-  String _selectedFilter = 'الكل';
+  String _selectedFilter = FoodVenueTypes.filterAll;
+  String _selectedCuisineFilter = FoodVenueTypes.filterAll;
   String _selectedDoctorSpecialty = 'الكل';
   String _bazaarKindFilter = '';
   bool _openNowOnly = false;
@@ -79,11 +81,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   int _visibleCount = _initialPageSize;
   bool _isLoadingMore = false;
 
-  final List<String> _filters = [
-    'الكل',
-    'مشويات',
-    'وجبات سريعة',
-  ];
+  final List<String> _filters = FoodVenueTypes.venueFilterOptions;
 
   bool get _isEdenPrintingChannel {
     final serviceId = widget.serviceId?.trim() ?? '';
@@ -107,7 +105,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
   final List<Map<String, String>> _bazaarFilters = [
     {'label': 'الكل', 'key': 'all'},
-    {'label': '🍽 مطاعم', 'key': 'restaurant'},
+    {'label': '🍽 مطاعم وكوفيات', 'key': 'restaurant'},
     {'label': '🛍 متاجر', 'key': 'shopping'},
   ];
 
@@ -262,43 +260,72 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   String _restaurantCategoryFromProfile(Map profile) {
     final direct =
         profile['restaurantCategory'] ?? profile['restaurant_category'];
+    return FoodVenueTypes.parseStoredVenue(
+      restaurantCategory: direct?.toString(),
+      serviceSubCategory: _serviceSubCategoryFromProfile(profile),
+    ).venue;
+  }
+
+  String _serviceSubCategoryFromProfile(Map profile) {
+    final direct =
+        profile['serviceSubCategory'] ?? profile['service_sub_category'];
     final value = direct?.toString().trim() ?? '';
     if (value.isNotEmpty) return value;
 
     final storeData = profile['store_data'] ?? profile['storeData'];
     if (storeData is Map) {
-      final nested = storeData['restaurantCategory'] ??
-          storeData['restaurant_category'];
+      final nested = storeData['serviceSubCategory'] ??
+          storeData['service_sub_category'];
       return nested?.toString().trim() ?? '';
     }
     return '';
   }
 
+  String _restaurantCuisineFromProfile(Map profile) {
+    final direct =
+        profile['restaurantCategory'] ?? profile['restaurant_category'];
+    return FoodVenueTypes.parseStoredVenue(
+      restaurantCategory: direct?.toString(),
+      serviceSubCategory: _serviceSubCategoryFromProfile(profile),
+    ).cuisine;
+  }
+
   bool _storeMatchesCuisineFilter(Map profile) {
-    if (!widget.showCuisineFilters || _selectedFilter == 'الكل') {
-      return true;
+    if (!widget.showCuisineFilters) return true;
+
+    final rawCategory =
+        profile['restaurantCategory'] ?? profile['restaurant_category'];
+    if (!FoodVenueTypes.matchesVenueFilter(rawCategory?.toString(), _selectedFilter)) {
+      return false;
     }
-    // في البازار: متاجر المنتجات تبقى ظاهرة دائماً،
-    // وفلتر المطبخ يطبّق على المطاعم فقط.
+
     if (_isBazaarChannel && !_isRestaurantStore(profile)) {
       return true;
     }
-    return _restaurantCategoryFromProfile(profile) == _selectedFilter;
+
+    return FoodVenueTypes.matchesCuisineFilter(
+      restaurantCategory: rawCategory?.toString(),
+      serviceSubCategory: _serviceSubCategoryFromProfile(profile),
+      venueFilter: _selectedFilter,
+      cuisineFilter: _selectedCuisineFilter,
+    );
   }
 
-  /// بحث بالاسم أو الوصف أو نوع المطبخ/الأكل.
+  /// بحث بالاسم أو الوصف أو نوع المنشأة.
   bool _storeMatchesTextSearch(Map profile, String query) {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return true;
     final name = profile['store_name']?.toString().toLowerCase() ?? '';
     final desc = profile['description']?.toString().toLowerCase() ?? '';
-    final cuisine = _restaurantCategoryFromProfile(profile).toLowerCase();
+    final cuisine = _restaurantCuisineFromProfile(profile).toLowerCase();
+    final venue = _restaurantCategoryFromProfile(profile).toLowerCase();
     final specialty = MerchantProfileFields.specialty(
       Map<String, dynamic>.from(profile),
     ).toLowerCase();
     return name.contains(q) ||
         desc.contains(q) ||
         cuisine.contains(q) ||
+        venue.contains(q) ||
         specialty.contains(q);
   }
 
@@ -408,7 +435,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                               Expanded(
                                 child: Text(
                                   isRestaurant
-                                      ? 'بحث عن مطعم أو نوع أكل'
+                                      ? 'بحث عن مطعم أو كوفي أو مرطبات'
                                       : 'بحث عن متجر',
                                   style: const TextStyle(
                                     fontFamily: 'Cairo',
@@ -433,7 +460,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                             style: const TextStyle(fontFamily: 'Cairo'),
                             decoration: InputDecoration(
                               hintText: isRestaurant
-                                  ? 'اكتب اسم المطعم أو نوع الأكل (مثل مشويات)...'
+                                  ? 'اكتب اسم المنشأة أو النوع (مطاعم، كوفيات، مرطبات)...'
                                   : 'اكتب اسم المتجر...',
                               hintStyle: TextStyle(
                                 fontFamily: 'Cairo',
@@ -463,7 +490,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                               ? Center(
                                   child: Text(
                                     isRestaurant
-                                        ? 'ابدأ بالكتابة لعرض المطاعم المتوافقة'
+                                        ? 'ابدأ بالكتابة لعرض المنشآت المتوافقة'
                                         : 'ابدأ بالكتابة لعرض المتاجر المتوافقة',
                                     style: TextStyle(
                                       fontFamily: 'Cairo',
@@ -501,8 +528,15 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                         final name =
                                             MerchantProfileFields.name(profile);
                                         final cuisine =
-                                            _restaurantCategoryFromProfile(
-                                          profile,
+                                            FoodVenueTypes.displayVenueLabel(
+                                          restaurantCategory: profile[
+                                                  'restaurantCategory'] ??
+                                              profile['restaurant_category']
+                                                  ?.toString(),
+                                          serviceSubCategory: profile[
+                                                  'serviceSubCategory'] ??
+                                              profile['service_sub_category']
+                                                  ?.toString(),
                                         );
                                         final isOpen = _storeIsOpenNow(profile);
                                         return Material(
@@ -709,7 +743,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'حدّد موقعك أولاً من السلة أو الملف الشخصي لترتيب المطاعم حسب الأقرب.',
+              'حدّد موقعك أولاً من السلة أو الملف الشخصي لترتيب المنشآت حسب الأقرب.',
               style: TextStyle(fontFamily: 'Cairo'),
             ),
           ),
@@ -844,13 +878,13 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     final primaryRed = const Color(0xFFF5A01D);
     final headerTitle = widget.titleAr ??
         (widget.storeKind == MerchantStoreKind.restaurant
-            ? 'المطاعم'
+            ? FoodVenueTypes.sectionTitleAr
             : _isContactOnlyService
                 ? 'الخدمات'
                 : 'المتاجر');
     final headerSubtitle = (widget.subtitleAr ??
             (widget.storeKind == MerchantStoreKind.restaurant
-                ? 'اختر مطعمك المفضل واطلب'
+                ? FoodVenueTypes.sectionSubtitleAr
                 : _isContactOnlyService
                     ? 'اختر مزود الخدمة المناسب'
                     : 'اختر متجرك واطلب'))
@@ -880,7 +914,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontFamily: 'Cairo',
-                            fontSize: 24,
+                            fontSize: 20,
                             fontWeight: FontWeight.w900,
                             color: Color(0xFF1A1A1A),
                           ),
@@ -890,7 +924,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontFamily: 'Cairo',
-                            fontSize: 13,
+                            fontSize: 11,
                             color: Colors.grey.shade600,
                           ),
                         ),
@@ -1151,6 +1185,10 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                             return GestureDetector(
                               onTap: () => setState(() {
                                 _selectedFilter = filter;
+                                if (filter != FoodVenueTypes.restaurants) {
+                                  _selectedCuisineFilter =
+                                      FoodVenueTypes.filterAll;
+                                }
                                 _resetVisiblePage();
                               }),
                               child: AnimatedContainer(
@@ -1197,6 +1235,62 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                       ),
                     ),
 
+                  if (widget.showCuisineFilters &&
+                      !_isBazaarChannel &&
+                      _selectedFilter == FoodVenueTypes.restaurants)
+                    SliverToBoxAdapter(
+                      child: Container(
+                        height: 50,
+                        margin: const EdgeInsets.only(bottom: 6),
+                        child: ListView.builder(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount:
+                              FoodVenueTypes.restaurantCuisineFilterOptions
+                                  .length,
+                          itemBuilder: (context, index) {
+                            final filter = FoodVenueTypes
+                                .restaurantCuisineFilterOptions[index];
+                            final isSelected = _selectedCuisineFilter == filter;
+                            return GestureDetector(
+                              onTap: () => setState(() {
+                                _selectedCuisineFilter = filter;
+                                _resetVisiblePage();
+                              }),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 300),
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 4,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? const Color(0xFF1C1C1E)
+                                      : const Color(0xFFF5F5F5),
+                                  borderRadius: BorderRadius.circular(22),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  filter,
+                                  style: TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                    color: isSelected
+                                        ? Colors.white
+                                        : const Color(0xFF4A4A4A),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+
                   // قائمة المطاعم / المتاجر
                   if (_isLoadingStores && _stores.isEmpty)
                     const SliverFillRemaining(
@@ -1227,7 +1321,10 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                               hasStores: stores.isNotEmpty,
                               hasSearch: false,
                               hasCuisineFilter: (widget.showCuisineFilters &&
-                                      _selectedFilter != 'الكل') ||
+                                      (_selectedFilter !=
+                                              FoodVenueTypes.filterAll ||
+                                          _selectedCuisineFilter !=
+                                              FoodVenueTypes.filterAll)) ||
                                   _openNowOnly ||
                                   _sortMode != _StoreSortMode.defaults,
                               emptyMessage: _openNowOnly
