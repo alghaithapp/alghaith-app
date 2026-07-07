@@ -26,6 +26,7 @@ const {
   getMaintenancePolicy,
   saveAdminMaintenancePolicy,
   getPendingProductsForAdmin,
+  getModerationPendingSummary,
   toggleProductApprovalStatus,
   mapAdminProductRow,
   getHomeCategoriesConfig,
@@ -365,6 +366,22 @@ router.put('/admin/merchant-freeze', async (req, res) => {
 });
 
 const { getMerchantProducts, saveMerchantProduct, deleteMerchantProduct } = require('../supabase_repo/merchants');
+
+router.get('/admin/moderation-pending-summary', async (req, res) => {
+  try {
+    const adminPhone = requireOptionalAuthorizedPhone(req, res);
+    if (!adminPhone) return;
+    const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
+    if (!adminRole) return;
+    const summary = await getModerationPendingSummary(adminPhone);
+    return res.json(summary);
+  } catch (error) {
+    console.error('admin moderation-pending-summary error:', error);
+    const message = error?.message || 'Failed to load moderation summary.';
+    const status = message.includes('Admin access') ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
 
 router.get('/admin/pending-products', async (req, res) => {
   try {

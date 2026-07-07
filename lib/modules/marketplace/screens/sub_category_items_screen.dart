@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
 import '../../../providers/app_provider.dart';
+import '../providers/customer_checkout_context.dart';
+import '../providers/customer_provider_context.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/guest_gate.dart';
 import '../../../widgets/app_image.dart';
@@ -96,8 +98,9 @@ class _SubCategoryItemsScreenState extends State<SubCategoryItemsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = Provider.of<AppProvider>(context);
-    final filteredItems = _filteredItems(appProvider);
+    final app = context.watch<AppProvider>();
+    final checkout = context.watchCheckoutProvider();
+    final filteredItems = _filteredItems(app);
 
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF2F2F7),
@@ -105,7 +108,7 @@ class _SubCategoryItemsScreenState extends State<SubCategoryItemsScreen>
         title: widget.subCategory.titleAr,
         trailing: _CartNavButton(
           key: _cartIconKey,
-          count: appProvider.cartCount,
+          count: checkout.cartCount,
           pulseTick: _cartPulseTick,
           onTap: () {
             Navigator.of(context).push(
@@ -203,7 +206,8 @@ class _SubCategoryItemsScreenState extends State<SubCategoryItemsScreen>
                                             ),
                                             GestureDetector(
                                               onTap: () =>
-                                                  appProvider.toggleFavorite(item.id),
+                                                  context.customerProvider
+                                                      .toggleFavorite(item.id),
                                               child: Icon(
                                                 item.isFavorite
                                                     ? CupertinoIcons.heart_fill
@@ -284,9 +288,9 @@ class _SubCategoryItemsScreenState extends State<SubCategoryItemsScreen>
                                                       return;
                                                     }
                                                     final added =
-                                                        appProvider.addToCart(item);
+                                                        checkout.addToCart(item);
                                                     if (!added) {
-                                                      final reason = appProvider
+                                                      final reason = checkout
                                                           .lastCartBlockReason
                                                           ?.trim();
                                                       showCupertinoDialog(

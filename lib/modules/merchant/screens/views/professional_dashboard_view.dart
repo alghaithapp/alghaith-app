@@ -1,6 +1,7 @@
 ﻿import 'package:flutter/material.dart';
 
-import '../../../../providers/app_provider.dart';
+import '../../providers/merchant_provider_context.dart';
+import '../../services/merchant_service.dart';
 import '../../../../models/app_notification.dart';
 import '../merchant_notifications_screen.dart';
 import '../merchant_profile_screen.dart';
@@ -9,7 +10,7 @@ import '../widgets/shared_dashboard_widgets.dart';
 const _brand = Color(0xFFF5A01D);
 
 class ProfessionalDashboardView extends StatelessWidget {
-  final AppProvider provider;
+  final MerchantService merchant;
   final String storeName;
   final String description;
   final String address;
@@ -18,7 +19,7 @@ class ProfessionalDashboardView extends StatelessWidget {
 
   const ProfessionalDashboardView({
     super.key,
-    required this.provider,
+    required this.merchant,
     required this.storeName,
     required this.description,
     required this.address,
@@ -28,7 +29,7 @@ class ProfessionalDashboardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labels = provider.merchantActiveLabels;
+    final labels = merchant.merchantActiveLabels;
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -38,11 +39,11 @@ class ProfessionalDashboardView extends StatelessWidget {
               storeName: storeName,
               description: description,
               address: address,
-              isOpen: provider.isMerchantStoreOpen,
-              onToggleOpen: provider.toggleMerchantOpenStatus,
-              profileImage: provider.merchantProfileImageBase64,
-              coverImage: provider.merchantCoverImage,
-              productsCount: provider.merchantProductCount,
+              isOpen: merchant.isMerchantStoreOpen,
+              onToggleOpen: merchant.toggleMerchantOpenStatus,
+              profileImage: merchant.merchantProfileImageBase64,
+              coverImage: merchant.merchantCoverImage,
+              productsCount: merchant.merchantProductCount,
               ratingLabel: ratingLabel,
               itemLabel: labels.itemPluralAr,
             ),

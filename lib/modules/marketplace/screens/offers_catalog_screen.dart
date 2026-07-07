@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 
 import '../../../models/app_models.dart';
 import '../../../providers/app_provider.dart';
+import '../providers/customer_provider_context.dart';
+import '../services/customer_service.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/extensions.dart';
 import '../../../widgets/app_image.dart';
@@ -32,9 +34,9 @@ class _OffersCatalogScreenState extends State<OffersCatalogScreen> {
   Future<List<_OfferItem>> _loadOffers() async {
     final rows = await SupabaseService.loadOffersCatalog();
     if (!mounted) return const [];
-    final provider = context.read<AppProvider>();
+    final customer = context.read<CustomerService>();
     return rows.map((row) {
-      final item = provider.catalogItemFromRow(row);
+      final item = customer.catalogItemFromRow(row);
       final original = (row['original_price'] as num?)?.toInt() ?? item.price;
       final discounted =
           (row['discounted_price'] as num?)?.toInt() ?? item.price;
@@ -81,6 +83,7 @@ class _OffersCatalogScreenState extends State<OffersCatalogScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
+    final customer = context.watchCustomerProvider();
 
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF2F2F7),
@@ -171,7 +174,7 @@ class _OffersCatalogScreenState extends State<OffersCatalogScreen> {
                       return _OfferCard(
                         entry: entry,
                         onToggleFavorite: () =>
-                            provider.toggleFavoriteItem(entry.item),
+                            customer.toggleFavoriteItem(entry.item),
                       );
                     },
                   );

@@ -3,7 +3,8 @@ import 'package:provider/provider.dart';
 import 'package:latlong2/latlong.dart' as latlong2;
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../providers/app_provider.dart';
+import '../../../auth/providers/auth_provider_context.dart';
+import '../../../driver/providers/driver_provider_context.dart';
 import '../../../../widgets/app_image.dart';
 import '../../models/taxi_request.dart';
 import '../../providers/taxi_provider.dart';
@@ -35,10 +36,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
   Future<void> _goOfflineManually(
     BuildContext context,
-    AppProvider appProvider,
     TaxiProvider taxi,
   ) async {
-    final phone = appProvider.authPhone?.trim() ?? '';
+    final phone = context.authProvider.authPhone?.trim() ?? '';
     if (phone.isEmpty) return;
     await DriverPresenceService.instance.stop(
       phone: phone,
@@ -58,7 +58,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = context.watch<AppProvider>();
+    final driver = context.watchDriverProvider();
     final taxiProvider = context.watch<TaxiProvider>();
     final pendingRequests = taxiProvider.incomingRequests;
     final todayTrips = taxiProvider.requests
@@ -73,10 +73,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         .length;
     final todayEarnings = taxiProvider.todayEarnings;
     final todayDistance = taxiProvider.todayDistanceKm;
-    final driverProfile = appProvider.driverProfile ?? {};
+    final driverProfile = driver.driverProfile ?? {};
     final driverName = (driverProfile['name'] as String?)?.trim() ?? 'السائق';
-    final driverRating = appProvider.driverRating;
-    final driverRatingCount = appProvider.driverRatingCount;
+    final driverRating = driver.driverRating;
+    final driverRatingCount = driver.driverRatingCount;
 
     latlong2.LatLng? pickup;
     if (pendingRequests.isNotEmpty) {
@@ -101,7 +101,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   left: 0,
                   right: 0,
                   child: SafeArea(
-                    child: _buildAppBar(context, appProvider, driverName, driverRating, driverRatingCount, driverProfile),
+                    child: _buildAppBar(context, driverName, driverRating, driverRatingCount, driverProfile),
                   ),
                 ),
                 Positioned(
@@ -121,7 +121,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                 child: _buildNewRequestCard(
                   context,
-                  appProvider,
                   taxiProvider,
                   pendingRequests.first,
                 ),
@@ -132,7 +131,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     );
   }
 
-  Widget _buildAppBar(BuildContext context, AppProvider provider, String driverName, double driverRating, int driverRatingCount, Map<String, dynamic> driverProfile) {
+  Widget _buildAppBar(BuildContext context, String driverName, double driverRating, int driverRatingCount, Map<String, dynamic> driverProfile) {
     final taxi = context.watch<TaxiProvider>();
     final isOnline = taxi.isOnline;
     final onlineColor = isOnline ? AppColors.success : Colors.grey;
@@ -215,7 +214,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           // مؤشر الاتصال — اضغط للتبديل إلى غير متصل يدوياً
           InkWell(
             onTap: isOnline
-                ? () => _goOfflineManually(context, provider, taxi)
+                ? () => _goOfflineManually(context, taxi)
                 : null,
             borderRadius: BorderRadius.circular(20),
             child: Container(
@@ -435,7 +434,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
   Widget _buildNewRequestCard(
     BuildContext context,
-    AppProvider appProvider,
     TaxiProvider taxiProvider,
     TaxiRequest request,
   ) {

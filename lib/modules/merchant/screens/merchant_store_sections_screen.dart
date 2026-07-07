@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../models/merchant_product_section.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../providers/app_provider.dart';
+import '../providers/merchant_provider_context.dart';
 
 const _brand = Color(0xFFF5A01D);
 
@@ -28,7 +28,7 @@ class _MerchantStoreSectionsScreenState
   void initState() {
     super.initState();
     _sections = List<MerchantProductSection>.from(
-      context.read<AppProvider>().merchantProductSections,
+      context.merchantProvider.merchantProductSections,
     );
   }
 
@@ -47,7 +47,7 @@ class _MerchantStoreSectionsScreenState
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      await context.read<AppProvider>().setMerchantProductSections(_sections);
+      await context.merchantProvider.setMerchantProductSections(_sections);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -106,8 +106,8 @@ class _MerchantStoreSectionsScreenState
   }
 
   Future<void> _deleteSection(MerchantProductSection section) async {
-    final provider = context.read<AppProvider>();
-    final count = provider.merchantProductsInSection(section.id);
+    final merchant = context.merchantProvider;
+    final count = merchant.merchantProductsInSection(section.id);
     if (count > 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -164,8 +164,8 @@ class _MerchantStoreSectionsScreenState
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final isRestaurant = provider.merchantActiveServiceId == 'restaurant';
+    final merchant = context.watchMerchantProvider();
+    final isRestaurant = merchant.merchantActiveServiceId == 'restaurant';
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -301,7 +301,7 @@ class _MerchantStoreSectionsScreenState
               )
             else
               ..._sections.map((section) {
-                final count = provider.merchantProductsInSection(section.id);
+                final count = merchant.merchantProductsInSection(section.id);
                 return Container(
                   margin: const EdgeInsets.only(bottom: 10),
                   decoration: BoxDecoration(

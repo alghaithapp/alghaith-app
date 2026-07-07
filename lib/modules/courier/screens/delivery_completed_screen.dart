@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../models/app_models.dart';
-import '../../../providers/app_provider.dart';
+import '../../courier/providers/courier_provider_context.dart';
+import '../services/delivery_service.dart';
 import '../../../utils/extensions.dart';
 import 'delivery_earnings_screen.dart';
 import 'delivery_shared_widgets.dart';
@@ -13,8 +14,8 @@ class DeliveryCompletedScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = Provider.of<AppProvider>(context);
-    final orders = appProvider.deliveryCompletedOrders;
+    final courier = context.watchCourierProvider();
+    final orders = courier.deliveryCompletedOrders;
 
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF2F2F7),
@@ -27,7 +28,7 @@ class DeliveryCompletedScreen extends StatelessWidget {
         trailing: CupertinoButton(
           padding: EdgeInsets.zero,
           onPressed: () async {
-            await appProvider.refreshCourierOrders();
+            await courier.refreshCourierOrders();
           },
           child: const Icon(CupertinoIcons.refresh, size: 22),
         ),
@@ -39,7 +40,7 @@ class DeliveryCompletedScreen extends StatelessWidget {
                 text: 'لا توجد طلبات مكتملة بعد',
               )
             : RefreshIndicator(
-                onRefresh: () => appProvider.refreshCourierOrders(),
+                onRefresh: () => courier.refreshCourierOrders(),
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(16),
@@ -66,7 +67,7 @@ class DeliveryCompletedScreen extends StatelessWidget {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                'إجمالي الأرباح: ${appProvider.courierTotalEarnings.toPrice()} د.ع',
+                                'إجمالي الأرباح: ${courier.courierTotalEarnings.toPrice()} د.ع',
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontFamily: 'Cairo',

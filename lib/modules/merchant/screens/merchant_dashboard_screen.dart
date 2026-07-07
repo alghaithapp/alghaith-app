@@ -2,7 +2,9 @@
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../providers/app_provider.dart';
+import '../../marketplace/providers/customer_checkout_context.dart';
+import '../../../providers/app_shell_context.dart';
+import '../providers/merchant_provider_context.dart';
 import '../../../models/app_models.dart';
 import '../../../models/app_notification.dart';
 import '../../../utils/extensions.dart';
@@ -20,25 +22,27 @@ class MerchantDashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final labels = provider.merchantActiveLabels;
-    final recentOrders = provider.merchantIncomingOrders.take(3).toList();
-    final alerts = provider.notifications.take(3).toList();
-    final storeName = provider.merchantStoreName.trim().isNotEmpty
-        ? provider.merchantStoreName
+    final merchant = context.watchMerchantProvider();
+    final checkout = context.watchCheckoutProvider();
+    final shell = context.watchShellProvider();
+    final labels = merchant.merchantActiveLabels;
+    final recentOrders = merchant.merchantIncomingOrders.take(3).toList();
+    final alerts = shell.notifications.take(3).toList();
+    final storeName = merchant.merchantStoreName.trim().isNotEmpty
+        ? merchant.merchantStoreName
         : 'حساب التاجر';
-    final description = provider.merchantDescription.trim().isNotEmpty
-        ? provider.merchantDescription
+    final description = merchant.merchantDescription.trim().isNotEmpty
+        ? merchant.merchantDescription
         : labels.dashboardIntroAr;
-    final address = provider.merchantAddress.trim().isNotEmpty
-        ? provider.merchantAddress
+    final address = merchant.merchantAddress.trim().isNotEmpty
+        ? merchant.merchantAddress
         : '—';
-    final rating = provider.merchantRating;
+    final rating = merchant.merchantRating;
     final ratingLabel = rating > 0 ? rating.toStringAsFixed(1) : '—';
-    final todaySales = _todayCompletedSales(provider.merchantIncomingOrders);
-    final uniqueCustomersCount = _uniqueCustomersCount(provider.merchantIncomingOrders);
+    final todaySales = _todayCompletedSales(merchant.merchantIncomingOrders);
+    final uniqueCustomersCount = _uniqueCustomersCount(merchant.merchantIncomingOrders);
     final usesOrderFlow =
-        merchantServiceUsesOrderFlow(provider.merchantActiveServiceId);
+        merchantServiceUsesOrderFlow(merchant.merchantActiveServiceId);
 
     return ColoredBox(
       color: _bg,
@@ -51,12 +55,12 @@ class MerchantDashboardScreen extends StatelessWidget {
                 storeName: storeName,
                 description: description,
                 address: address,
-                isOpen: provider.isMerchantStoreOpen,
-                onToggleOpen: provider.toggleMerchantOpenStatus,
-                profileImage: provider.merchantProfileImageBase64,
-                coverImage: provider.merchantCoverImage,
-                productsCount: provider.merchantProductCount,
-                ordersCount: provider.merchantOrdersCount,
+                isOpen: merchant.isMerchantStoreOpen,
+                onToggleOpen: merchant.toggleMerchantOpenStatus,
+                profileImage: merchant.merchantProfileImageBase64,
+                coverImage: merchant.merchantCoverImage,
+                productsCount: merchant.merchantProductCount,
+                ordersCount: merchant.merchantOrdersCount,
                 customersCount: uniqueCustomersCount,
                 ratingLabel: ratingLabel,
                 itemLabel: labels.itemPluralAr,
@@ -77,14 +81,14 @@ class MerchantDashboardScreen extends StatelessWidget {
               ),
             ),
           ),
-          if (provider.merchantHasMultipleServices)
+          if (merchant.merchantHasMultipleServices)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                 child: _ActiveServiceChips(
-                  serviceIds: provider.merchantServiceIds,
-                  activeId: provider.merchantActiveServiceId,
-                  onSelected: provider.setMerchantActiveService,
+                  serviceIds: merchant.merchantServiceIds,
+                  activeId: merchant.merchantActiveServiceId,
+                  onSelected: merchant.setMerchantActiveService,
                 ),
               ),
             ),
@@ -108,7 +112,7 @@ class MerchantDashboardScreen extends StatelessWidget {
                       Expanded(
                         child: MerchantStatCard(
                           label: 'إجمالي ${labels.itemPluralAr}',
-                          value: '${provider.merchantProductCount}',
+                          value: '${merchant.merchantProductCount}',
                           icon: Icons.inventory_2_rounded,
                           color: Colors.blue,
                         ),
@@ -117,7 +121,7 @@ class MerchantDashboardScreen extends StatelessWidget {
                       Expanded(
                         child: MerchantStatCard(
                           label: 'طلبات جديدة',
-                          value: '${provider.merchantPendingOrdersCount}',
+                          value: '${merchant.merchantPendingOrdersCount}',
                           icon: Icons.notifications_active_rounded,
                           color: AppColors.accent,
                         ),
@@ -130,7 +134,7 @@ class MerchantDashboardScreen extends StatelessWidget {
                       Expanded(
                         child: MerchantStatCard(
                           label: 'طلبات مكتملة',
-                          value: '${provider.merchantCompletedOrdersCount}',
+                          value: '${merchant.merchantCompletedOrdersCount}',
                           icon: Icons.check_circle_rounded,
                           color: Colors.green,
                         ),
@@ -168,7 +172,7 @@ class MerchantDashboardScreen extends StatelessWidget {
                     Expanded(
                       child: MerchantStatCard(
                         label: 'إجمالي ${labels.itemPluralAr}',
-                        value: '${provider.merchantProductCount}',
+                        value: '${merchant.merchantProductCount}',
                         icon: Icons.home_work_rounded,
                         color: Colors.green,
                       ),
@@ -249,7 +253,7 @@ class MerchantDashboardScreen extends StatelessWidget {
                   ? const MerchantOrdersEmptyCard()
                   : MerchantOrdersListCard(
                       orders: recentOrders,
-                      displayOrderNumber: provider.displayOrderNumber,
+                      displayOrderNumber: checkout.displayOrderNumber,
                     ),
             ),
           ),

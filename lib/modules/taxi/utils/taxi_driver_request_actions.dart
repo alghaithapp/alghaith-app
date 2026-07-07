@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../providers/app_provider.dart';
+import '../../driver/providers/driver_provider_context.dart';
 import '../../../utils/driver_profile_fields.dart';
 import '../models/taxi_request.dart';
 import '../providers/taxi_provider.dart';
@@ -11,8 +11,7 @@ Future<bool> handleDriverAcceptRequest(
   TaxiRequest request,
 ) async {
   final taxi = context.read<TaxiProvider>();
-  final app = context.read<AppProvider>();
-  final profile = app.driverProfile ?? const {};
+  final profile = context.driverProvider.driverProfile ?? const {};
   if (DriverProfileFields.profileImage(profile).isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -40,7 +39,7 @@ Future<bool> handleDriverAcceptRequest(
   if (!context.mounted) return ok;
 
   if (ok) {
-    await app.refreshDriverTaxiRequests();
+    await taxi.refreshDriverTaxiRequests();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text(

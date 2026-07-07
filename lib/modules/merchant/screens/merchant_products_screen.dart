@@ -7,12 +7,15 @@ import '../../../core/storage/bazaar_approval_notice_store.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/app_models.dart';
 import '../../../providers/app_provider.dart';
+import '../../auth/providers/auth_provider_context.dart';
+import '../providers/merchant_provider_context.dart';
+import '../services/merchant_service.dart';
 import '../../../utils/dummy_data.dart';
 import '../../../utils/sync_error_message.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../widgets/app_image.dart';
-import '../../../screens/real_estate_form_screen.dart';
+import '../../real_estate/screens/real_estate_form_screen.dart';
 import 'merchant_store_sections_screen.dart';
 import 'merchant_store_settings_screen.dart';
 import 'merchant_profile_screen.dart';
@@ -45,8 +48,8 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
   bool? _lastBazaarApproved;
   bool _showSearch = false;
 
-  bool _ensureCanPublish(AppProvider provider, String serviceId) {
-    if (provider.canPublishForService(serviceId)) return true;
+  bool _ensureCanPublish(MerchantService merchant, String serviceId) {
+    if (merchant.canPublishForService(serviceId)) return true;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text(
@@ -58,11 +61,11 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
     return false;
   }
 
-  Future<void> _syncCatalogNow(AppProvider provider) async {
+  Future<void> _syncCatalogNow(MerchantService merchant) async {
     if (_isSyncingCatalog) return;
     setState(() => _isSyncingCatalog = true);
     try {
-      await provider.syncMerchantCatalogToCloud();
+      await merchant.syncMerchantCatalogToCloud();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -93,8 +96,8 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
     );
   }
 
-  void _openAddForm(AppProvider provider, String serviceId) {
-    if (!_ensureCanPublish(provider, serviceId)) return;
+  void _openAddForm(MerchantService merchant, String serviceId) {
+    if (!_ensureCanPublish(merchant, serviceId)) return;
     if (serviceId == 'professionals') {
       _openProfessionalProfileEditor();
       return;
@@ -117,7 +120,7 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
     );
   }
 
-  void _openEditForm(AppProvider provider, ListItem item, String serviceId) {
+  void _openEditForm(MerchantService merchant, ListItem item, String serviceId) {
     if (serviceId == 'professionals') {
       _openProfessionalProfileEditor();
       return;
@@ -139,7 +142,7 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
   }
 
   Future<void> _confirmDelete(
-    AppProvider provider,
+    MerchantService merchant,
     ListItem item,
   ) async {
     final ok = await showDialog<bool>(
@@ -174,7 +177,7 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
         ],
       ),
     );
-    if (ok == true) await provider.deleteProduct(item.id);
+    if (ok == true) await merchant.deleteProduct(item.id);
   }
 
   String _pageSubtitle(String serviceId, MerchantServiceLabels labels) {
@@ -226,23 +229,23 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
 
   Widget _buildProfessionalProfileTab(
     BuildContext context,
-    AppProvider provider,
+    MerchantService merchant,
     MerchantServiceLabels labels,
     List<String> serviceIds,
   ) {
-    final storeName = provider.merchantStoreName.trim().isNotEmpty
-        ? provider.merchantStoreName.trim()
+    final storeName = merchant.merchantStoreName.trim().isNotEmpty
+        ? merchant.merchantStoreName.trim()
         : 'اسم المهني';
-    final description = provider.merchantDescription.trim().isNotEmpty
-        ? provider.merchantDescription.trim()
+    final description = merchant.merchantDescription.trim().isNotEmpty
+        ? merchant.merchantDescription.trim()
         : 'أضف وصفاً مختصراً عن خبرتك وخدماتك.';
     final professionName =
-        _professionalCategoryName(provider.merchantProfessionalCategoryId) ??
+        _professionalCategoryName(merchant.merchantProfessionalCategoryId) ??
             'التخصص غير محدد';
-    final profileImage = provider.merchantProfileImageBase64 ??
-        provider.merchantProfileImageUrl ??
-        provider.merchantLogoImage;
-    final workSamples = provider.merchantWorkSampleImagesBase64
+    final profileImage = merchant.merchantProfileImageBase64 ??
+        merchant.merchantProfileImageUrl ??
+        merchant.merchantLogoImage;
+    final workSamples = merchant.merchantWorkSampleImagesBase64
         .where((sample) => sample.trim().isNotEmpty)
         .toList();
 
@@ -264,7 +267,7 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
               _ServiceChipsRow(
                 serviceIds: serviceIds,
                 activeId: 'professionals',
-                onSelected: provider.setMerchantActiveService,
+                onSelected: merchant.setMerchantActiveService,
               ),
             ],
             const SizedBox(height: 16),
@@ -347,17 +350,17 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
                   Row(
                     children: [
                       Icon(
-                        provider.isMerchantStoreOpen
+                        merchant.isMerchantStoreOpen
                             ? Icons.check_circle_rounded
                             : Icons.pause_circle_rounded,
                         size: 18,
-                        color: provider.isMerchantStoreOpen
+                        color: merchant.isMerchantStoreOpen
                             ? const Color(0xFF34C759)
                             : const Color(0xFFFF9500),
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        provider.isMerchantStoreOpen ? 'متاح للزبائن' : 'غير متاح حالياً',
+                        merchant.isMerchantStoreOpen ? 'متاح للزبائن' : 'غير متاح حالياً',
                         style: const TextStyle(
                           fontFamily: 'Cairo',
                           fontSize: 13,
@@ -468,11 +471,11 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
     );
   }
 
-  Future<void> _refreshProductsFromCloud(AppProvider provider) async {
+  Future<void> _refreshProductsFromCloud(MerchantService merchant) async {
     if (_isRefreshingProducts) return;
     setState(() => _isRefreshingProducts = true);
     try {
-      await provider.refreshMerchantProductsFromCloud();
+      await merchant.refreshMerchantProductsFromCloud();
     } catch (error) {
       debugPrint('REFRESH_MERCHANT_PRODUCTS_ERROR: $error');
     } finally {
@@ -485,7 +488,7 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _refreshProductsFromCloud(context.read<AppProvider>());
+      _refreshProductsFromCloud(context.merchantProvider);
     });
   }
 
@@ -497,14 +500,15 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
   }
 
   Future<void> _refreshBazaarNoticeState() async {
-    final provider = context.read<AppProvider>();
-    final phone = provider.authPhone?.trim() ?? '';
+    final app = context.read<AppProvider>();
+    final merchant = context.merchantProvider;
+    final phone = context.authProvider.authPhone?.trim() ?? '';
     if (phone.isEmpty) {
       if (mounted) setState(() => _showBazaarApprovedNotice = false);
       return;
     }
 
-    if (!provider.isBazaarApproved) {
+    if (!merchant.isBazaarApproved) {
       await BazaarApprovalNoticeStore.clearSeen(phone);
       if (mounted) setState(() => _showBazaarApprovedNotice = false);
       return;
@@ -516,18 +520,19 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    if (_lastBazaarApproved != provider.isBazaarApproved) {
-      _lastBazaarApproved = provider.isBazaarApproved;
+    final merchant = context.watchMerchantProvider();
+    final app = context.watch<AppProvider>();
+    if (_lastBazaarApproved != merchant.isBazaarApproved) {
+      _lastBazaarApproved = merchant.isBazaarApproved;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _refreshBazaarNoticeState();
       });
     }
-    final serviceId = provider.merchantActiveServiceId;
+    final serviceId = merchant.merchantActiveServiceId;
     final labels = merchantServiceLabels(serviceId);
-    final serviceIds = provider.merchantServiceIds;
+    final serviceIds = merchant.merchantServiceIds;
     final query = _searchController.text.trim().toLowerCase();
-    final allItems = provider.merchantItems;
+    final allItems = merchant.merchantItems;
     final items = allItems.where((item) {
       if (query.isEmpty) return true;
       return item.nameAr.toLowerCase().contains(query) ||
@@ -541,7 +546,7 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
     if (serviceId == 'professionals') {
       return _buildProfessionalProfileTab(
         context,
-        provider,
+        merchant,
         labels,
         serviceIds,
       );
@@ -575,7 +580,7 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
               _ServiceChipsRow(
                 serviceIds: serviceIds,
                 activeId: serviceId,
-                onSelected: provider.setMerchantActiveService,
+                onSelected: merchant.setMerchantActiveService,
               ),
             ],
             const SizedBox(height: 16),
@@ -588,16 +593,16 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
                 serviceId == 'restaurant' ||
                 serviceId == 'bazar_ghaith') ...[
               const SizedBox(height: 14),
-              if (provider.isBazaarApproved && _showBazaarApprovedNotice)
+              if (merchant.isBazaarApproved && _showBazaarApprovedNotice)
                 _BazaarApprovedBanner(
                   onDisplayed: () {
-                    final phone = provider.authPhone?.trim() ?? '';
+                    final phone = context.authProvider.authPhone?.trim() ?? '';
                     if (phone.isNotEmpty) {
                       BazaarApprovalNoticeStore.markSeen(phone);
                     }
                   },
                 )
-              else if (!provider.isBazaarApproved)
+              else if (!merchant.isBazaarApproved)
                 const _BazaarVisibilityBanner(),
             ],
             const SizedBox(height: 14),
@@ -606,7 +611,7 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
                 serviceId == 'bazar_ghaith') ...[
               _StoreSectionsBanner(
                 isRestaurant: serviceId == 'restaurant',
-                sectionCount: provider.merchantProductSections.length,
+                sectionCount: merchant.merchantProductSections.length,
                 onManage: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(
@@ -620,8 +625,8 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
             _ActionRow(
               addLabel: labels.addItemAr,
               isSyncing: _isSyncingCatalog,
-              onAdd: () => _openAddForm(provider, serviceId),
-              onSync: () => _syncCatalogNow(provider),
+              onAdd: () => _openAddForm(merchant, serviceId),
+              onSync: () => _syncCatalogNow(merchant),
             ),
             const SizedBox(height: 16),
             if (items.isEmpty)
@@ -635,12 +640,12 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
                     sectionLabel: (serviceId == 'product' ||
                             serviceId == 'restaurant' ||
                             serviceId == 'bazar_ghaith')
-                        ? provider.merchantProductSectionName(item.sectionId)
+                        ? merchant.merchantProductSectionName(item.sectionId)
                         : null,
                     onToggle: () async {
                       final newValue = !item.isAvailable;
                       try {
-                        await provider.updateProduct(
+                        await merchant.updateProduct(
                           item.copyWith(isAvailable: newValue),
                         );
                       } catch (error) {
@@ -655,8 +660,8 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
                         );
                       }
                     },
-                    onEdit: () => _openEditForm(provider, item, serviceId),
-                    onDelete: () => _confirmDelete(provider, item),
+                    onEdit: () => _openEditForm(merchant, item, serviceId),
+                    onDelete: () => _confirmDelete(merchant, item),
                   ),
                 ),
               ),

@@ -18,6 +18,7 @@ import type {
   MerchantPreRegisterPayload,
   MerchantPreRegisterResponse,
   MerchantSummary,
+  ModerationPendingSummary,
   PendingProductSummary,
   ProfessionalPreRegisterPayload,
   ProfessionalPreRegisterResponse,
@@ -303,6 +304,16 @@ export async function loadPendingProducts(token: string, category?: string): Pro
   if (category) q.set('category', category);
   const suffix = q.toString() ? `?${q.toString()}` : '';
   return request<PendingProductSummary[]>(DATABASE_API_BASE_URL, `/db/admin/pending-products${suffix}`, { token });
+}
+
+export async function loadModerationPendingSummary(
+  token: string,
+): Promise<ModerationPendingSummary> {
+  return request<ModerationPendingSummary>(
+    DATABASE_API_BASE_URL,
+    '/db/admin/moderation-pending-summary',
+    { token },
+  );
 }
 
 export async function toggleProductApproval(

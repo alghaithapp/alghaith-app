@@ -6,18 +6,24 @@ import 'package:provider/provider.dart';
 
 import 'package:alghaith_app/providers/app_provider.dart';
 import 'package:alghaith_app/modules/taxi/models/taxi_request.dart';
+import 'package:alghaith_app/modules/taxi/providers/taxi_provider.dart';
 import 'package:alghaith_app/modules/taxi/screens/driver/driver_home_screen.dart';
 import 'package:alghaith_app/modules/taxi/widgets/taxi_map_widget.dart';
 
 import '../mocks/app_provider.dart';
 
 // Platform channel mock for google_maps_flutter
-final _mockGoogleMapsChannel = MethodChannel('plugins.flutter.io/google_maps_android');
+final _mockGoogleMapsChannel =
+    MethodChannel('plugins.flutter.io/google_maps_android');
 
-Widget _buildTestWidget(AppProvider mock) {
+Widget _buildTestWidget({
+  required AppProvider app,
+  required TaxiProvider taxi,
+}) {
   return MultiProvider(
     providers: [
-      ChangeNotifierProvider<AppProvider>.value(value: mock),
+      ChangeNotifierProvider<AppProvider>.value(value: app),
+      ChangeNotifierProvider<TaxiProvider>.value(value: taxi),
     ],
     child: MaterialApp(
       home: const DriverHomeScreen(),
@@ -48,27 +54,31 @@ TaxiRequest _sampleRequest({int fare = 5000, String statusKey = 'pending'}) {
 }
 
 void main() {
-  late MockAppProvider mock;
+  late MockAppProvider mockApp;
+  late MockTaxiProvider mockTaxi;
 
   setUpAll(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_mockGoogleMapsChannel, (call) async {
-      // Return an empty map for any Google Maps platform call
       return <dynamic, dynamic>{};
     });
   });
 
   setUp(() {
-    mock = MockAppProvider();
-    when(() => mock.lang).thenReturn('ar');
-    when(() => mock.hasSelectedLanguage).thenReturn(true);
-    when(() => mock.isLoggingIn).thenReturn(false);
-    when(() => mock.setGuestMode()).thenReturn(null);
-    when(() => mock.visibleTaxiIncomingRequests).thenReturn([]);
-    when(() => mock.visibleTaxiCompletedRequests).thenReturn([]);
-    when(() => mock.driverProfile).thenReturn(const {'name': 'علي'});
-    when(() => mock.rejectTaxiRequest(any())).thenAnswer((_) async {});
-    when(() => mock.acceptTaxiRequest(any())).thenAnswer((_) async {});
+    mockApp = MockAppProvider();
+    mockTaxi = MockTaxiProvider();
+    when(() => mockApp.lang).thenReturn('ar');
+    when(() => mockApp.hasSelectedLanguage).thenReturn(true);
+    when(() => mockApp.isLoggingIn).thenReturn(false);
+    when(() => mockApp.setGuestMode()).thenReturn(null);
+    when(() => mockApp.driverProfile).thenReturn(const {'name': 'علي'});
+    when(() => mockApp.driverRating).thenReturn(0.0);
+    when(() => mockApp.driverRatingCount).thenReturn(0);
+    when(() => mockTaxi.incomingRequests).thenReturn([]);
+    when(() => mockTaxi.requests).thenReturn([]);
+    when(() => mockTaxi.todayEarnings).thenReturn(0);
+    when(() => mockTaxi.todayDistanceKm).thenReturn(0.0);
+    when(() => mockTaxi.loadDriverHistory()).thenAnswer((_) async {});
   });
 
   tearDownAll(() {
@@ -78,14 +88,18 @@ void main() {
 
   group('DriverHomeScreen', () {
     testWidgets('shows driver name in app bar', (tester) async {
-      await tester.pumpWidget(_buildTestWidget(mock));
+      await tester.pumpWidget(
+        _buildTestWidget(app: mockApp, taxi: mockTaxi),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('مرحباً، علي'), findsOneWidget);
     });
 
     testWidgets('shows stats card (trips + earnings)', (tester) async {
-      await tester.pumpWidget(_buildTestWidget(mock));
+      await tester.pumpWidget(
+        _buildTestWidget(app: mockApp, taxi: mockTaxi),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('رحلات اليوم'), findsOneWidget);
@@ -93,7 +107,9 @@ void main() {
     });
 
     testWidgets('shows map widget', (tester) async {
-      await tester.pumpWidget(_buildTestWidget(mock));
+      await tester.pumpWidget(
+        _buildTestWidget(app: mockApp, taxi: mockTaxi),
+      );
       await tester.pumpAndSettle();
 
       expect(find.byType(TaxiMapWidget), findsOneWidget);
@@ -102,10 +118,11 @@ void main() {
     testWidgets(
         'shows incoming request card when pending requests exist',
         (tester) async {
-      when(() => mock.visibleTaxiIncomingRequests)
-          .thenReturn([_sampleRequest()]);
+      when(() => mockTaxi.incomingRequests).thenReturn([_sampleRequest()]);
 
-      await tester.pumpWidget(_buildTestWidget(mock));
+      await tester.pumpWidget(
+        _buildTestWidget(app: mockApp, taxi: mockTaxi),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('طلب جديد'), findsOneWidget);
@@ -114,9 +131,11 @@ void main() {
     testWidgets(
         'does NOT show request card when no pending requests',
         (tester) async {
-      when(() => mock.visibleTaxiIncomingRequests).thenReturn([]);
+      when(() => mockTaxi.incomingRequests).thenReturn([]);
 
-      await tester.pumpWidget(_buildTestWidget(mock));
+      await tester.pumpWidget(
+        _buildTestWidget(app: mockApp, taxi: mockTaxi),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('طلب جديد'), findsNothing);

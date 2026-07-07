@@ -4,10 +4,13 @@ import 'package:provider/provider.dart';
 
 import '../../../models/app_models.dart';
 import '../../../models/merchant_product_section.dart';
-import '../../../providers/app_provider.dart';
+import '../providers/customer_checkout_context.dart';
+import '../services/customer_checkout_service.dart';
+import '../providers/customer_provider_context.dart';
+import '../services/customer_service.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/guest_gate.dart';
-import '../../../utils/chat_navigation.dart';
+import '../../chat/utils/chat_navigation.dart';
 import '../../../utils/helpers.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../core/theme/app_colors.dart';
@@ -100,11 +103,11 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
     return phone.isEmpty ? null : phone;
   }
 
-  List<ListItem> _allMenuItems(AppProvider provider) {
+  List<ListItem> _allMenuItems(CustomerService customer) {
     return widget.storeProducts
         .where((row) => row['is_available'] != false)
         .map((row) =>
-            provider.listItemFromStoreProduct(row, widget.storeProfile))
+            customer.listItemFromStoreProduct(row, widget.storeProfile))
         .toList();
   }
 
@@ -172,7 +175,7 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
     return groups;
   }
 
-  bool _cartBelongsToRestaurant(AppProvider provider) {
+  bool _cartBelongsToRestaurant(CustomerCheckoutService provider) {
     if (provider.cart.isEmpty) return false;
     final storePhone = _storePhoneDigits;
     final storeName = _restaurant.nameAr.trim();
@@ -186,7 +189,7 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
     });
   }
 
-  int _countInCart(AppProvider provider, String id) {
+  int _countInCart(CustomerCheckoutService provider, String id) {
     final match = provider.cart.where((item) => item.id == id);
     if (match.isEmpty) return 0;
     return match.first.count;
@@ -233,7 +236,7 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
       ),
     );
     if (result == true && mounted) {
-      context.read<AppProvider>().clearCart();
+      context.checkoutProvider.clearCart();
     }
   }
 
@@ -244,7 +247,7 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
     )) {
       return;
     }
-    final provider = context.read<AppProvider>();
+    final checkout = context.checkoutProvider;
     if (item.merchantIsFrozen == true) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -257,14 +260,14 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
       );
       return;
     }
-    final current = _countInCart(provider, item.id);
+    final current = _countInCart(checkout, item.id);
     if (current > 0) {
-      final ok = provider.incrementCartItem(item.id);
+      final ok = checkout.incrementCartItem(item.id);
       if (!ok && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              provider.lastCartBlockReason ??
+              checkout.lastCartBlockReason ??
                   'لا يمكن إضافة المنتج إلى السلة حالياً.',
               style: const TextStyle(fontFamily: 'Cairo'),
             ),
@@ -273,9 +276,9 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
       }
       return;
     }
-    final added = provider.addToCart(item);
+    final added = checkout.addToCart(item);
     if (!added) {
-      final reason = provider.lastCartBlockReason?.trim() ?? '';
+      final reason = checkout.lastCartBlockReason?.trim() ?? '';
       if (reason.contains('دوام') || reason.contains('مغلق')) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -294,9 +297,9 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
   }
 
   void _handleDecrement(ListItem item) {
-    final provider = context.read<AppProvider>();
-    if (_countInCart(provider, item.id) <= 0) return;
-    provider.decrementCartItem(item.id);
+    final checkout = context.checkoutProvider;
+    if (_countInCart(checkout, item.id) <= 0) return;
+    checkout.decrementCartItem(item.id);
   }
 
   String get _workingHoursLabel {
@@ -308,11 +311,12 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.read<AppProvider>();
+    final checkout = context.checkoutProvider;
+    final customer = context.watchCustomerProvider();
     final query = _searchController.text.trim().toLowerCase();
     final restaurant = _restaurant;
-    final allItems = _allMenuItems(provider);
-    final isRestaurantFavorite = provider.isFavoriteId(restaurant.id);
+    final allItems = _allMenuItems(customer);
+    final isRestaurantFavorite = customer.isFavoriteId(restaurant.id);
     final menuGroups = _menuGroups(allItems, query);
 
     final mostOrdered = [...allItems]
@@ -466,7 +470,7 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
                             onAdd: (ctx) => _handleAddItem(item, ctx),
                             onDecrement: () => _handleDecrement(item),
                             onFavorite: () =>
-                                provider.toggleFavoriteItem(item),
+                                customer.toggleFavoriteItem(item),
                           );
                         },
                       ),
@@ -489,13 +493,13 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
                       ? Icons.favorite_rounded
                       : Icons.favorite_border_rounded,
                   iconColor: isRestaurantFavorite ? _brandRed : Colors.black87,
-                  onTap: () => provider.toggleFavoriteItem(restaurant),
+                  onTap: () => customer.toggleFavoriteItem(restaurant),
                 ),
                 const SizedBox(width: 8),
                 _CartNavButton(
                   key: _cartIconKey,
-                  count: context.select<AppProvider, int>(
-                    (appProvider) => appProvider.cartCount,
+                  count: context.select<CustomerCheckoutService, int>(
+                    (checkout) => checkout.cartCount,
                   ),
                   pulseTick: 0,
                   onTap: () {
@@ -507,12 +511,12 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
               ],
             ),
           ),
-          Selector<AppProvider, _RestaurantStickyCartState>(
-            selector: (_, appProvider) => _RestaurantStickyCartState(
+          Selector<CustomerCheckoutService, _RestaurantStickyCartState>(
+            selector: (_, checkout) => _RestaurantStickyCartState(
               isVisible:
-                  appProvider.cart.isNotEmpty && _cartBelongsToRestaurant(appProvider),
-              total: appProvider.cartTotal,
-              itemCount: appProvider.cartCount,
+                  checkout.cart.isNotEmpty && _cartBelongsToRestaurant(checkout),
+              total: checkout.cartTotal,
+              itemCount: checkout.cartCount,
             ),
             builder: (context, stickyCart, _) {
               if (!stickyCart.isVisible) {
@@ -971,11 +975,11 @@ class _MenuItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isFavorite = context.select<AppProvider, bool>(
-      (appProvider) => appProvider.isFavoriteId(item.id),
+    final isFavorite = context.select<CustomerService, bool>(
+      (customer) => customer.isFavoriteId(item.id),
     );
-    final quantity = context.select<AppProvider, int>((appProvider) {
-      final match = appProvider.cart.where((cartItem) => cartItem.id == item.id);
+    final quantity = context.select<CustomerCheckoutService, int>((checkout) {
+      final match = checkout.cart.where((cartItem) => cartItem.id == item.id);
       if (match.isEmpty) return 0;
       return match.first.count;
     });

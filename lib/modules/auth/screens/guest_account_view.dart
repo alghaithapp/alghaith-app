@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/ui/account_ui.dart';
-import '../../../providers/app_provider.dart';
+import '../../../providers/app_shell_context.dart';
 import '../../../utils/guest_gate.dart';
-import '../../../widgets/account/account_page_header.dart';
+import '../../common/widgets/account/account_page_header.dart';
 
 /// واجهة حساب الزائر — تصميم iOS حديث يشجّع على تسجيل الدخول.
 class GuestAccountView extends StatelessWidget {
@@ -14,7 +14,7 @@ class GuestAccountView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final notificationCount =
-        context.watch<AppProvider>().unreadNotificationCount;
+        context.watchShellProvider().unreadNotificationCount;
 
     return Scaffold(
       backgroundColor: accountBackground,

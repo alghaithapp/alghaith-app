@@ -2,8 +2,8 @@
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import '../../../modules/taxi/services/driver_presence_service.dart';
-import '../../../core/notifications/push_notification_service.dart';
-import '../../../core/notifications/notification_hub.dart';
+import '../../notifications/services/push_notification_service.dart';
+import '../../notifications/services/notification_hub.dart';
 import '../../../core/utils/phone_utils.dart';
 import '../../../data/models/account_snapshot.dart';
 import '../../../data/repositories/account_repository.dart';
@@ -30,6 +30,7 @@ class AuthService extends ChangeNotifier {
 
   bool _hasLocalBackup = false;
   String? _userRole;
+  DateTime? _explicitRoleChosenAt;
   String? _accountType;
   Map<String, dynamic>? _appUserRecord;
 
@@ -85,6 +86,12 @@ class AuthService extends ChangeNotifier {
   bool get isDriver => _userRole == 'driver';
   bool get isCustomer => _userRole == 'customer';
   bool get hasSelectedRole => _userRole?.trim().isNotEmpty == true;
+
+  bool get _shouldPreserveExplicitRoleChoice {
+    final chosenAt = _explicitRoleChosenAt;
+    if (chosenAt == null) return false;
+    return DateTime.now().difference(chosenAt) < const Duration(seconds: 45);
+  }
   bool get hasLockedAccountType =>
       _accountType?.trim().isNotEmpty == true;
   bool get isMarketplaceAccount => _accountType == 'marketplace';
@@ -205,7 +212,7 @@ class AuthService extends ChangeNotifier {
       if (!hasPhoneSession) return;
       _resolveRoleAfterAuth();
       _hydrateCustomerIdentityFromRestoredData();
-      if ((_userRole == 'merchant' || appUserView.role == 'merchant') &&
+      if ((_userRole == 'merchant') &&
           _onEnsureMerchantProfileSynced != null) {
         await _onEnsureMerchantProfileSynced!();
         _resolveRoleAfterAuth();
@@ -268,12 +275,11 @@ class AuthService extends ChangeNotifier {
     switch (locked) {
       case 'marketplace':
       case 'delivery':
+      case 'driver':
         return role == 'customer' ||
             role == 'merchant' ||
             role == 'delivery' ||
             role == 'driver';
-      case 'driver':
-        return role == 'driver';
       default:
         return false;
     }
@@ -493,6 +499,7 @@ class AuthService extends ChangeNotifier {
     final previousRole = _userRole;
 
     _userRole = role;
+    _explicitRoleChosenAt = DateTime.now();
     if (role == 'driver') {
       _normalizeDriverProfileForRole();
     }
@@ -506,7 +513,7 @@ class AuthService extends ChangeNotifier {
     }
 
     notifyListeners();
-    unawaited(_persistLocalBackup());
+    await _persistLocalBackup();
 
     unawaited(
         _runRoleSwitchSideEffects(role: role, previousRole: previousRole));
@@ -527,11 +534,11 @@ class AuthService extends ChangeNotifier {
       }
 
       if (previousRole == 'merchant' && role != 'merchant') {
-        try {
-          await _syncMerchantDataBeforeLeavingMerchantMode();
-        } catch (error) {
-          debugPrint('MERCHANT_SYNC_BEFORE_ROLE_SWITCH: $error');
-        }
+        unawaited(
+          _syncMerchantDataBeforeLeavingMerchantMode().catchError((error) {
+            debugPrint('MERCHANT_SYNC_BEFORE_ROLE_SWITCH: $error');
+          }),
+        );
       }
 
       await _syncIdentityRecords();
@@ -618,7 +625,6 @@ class AuthService extends ChangeNotifier {
       _onAdminReportsRefresh = cb;
 
   Future<void> activateMerchantRole() async {
-    if (_accountType == 'driver') return;
     if (_accountType == null) _accountType = 'marketplace';
     _userRole = 'merchant';
     notifyListeners();
@@ -842,8 +848,8 @@ class AuthService extends ChangeNotifier {
         if (remoteRole == 'admin') {
           _userRole = 'customer';
           _hasAdminAccess = true;
-        } else {
-          _userRole = remoteRole ?? _userRole;
+        } else if (remoteRole != null && !_shouldPreserveExplicitRoleChoice) {
+          _userRole = remoteRole;
         }
 
         _accountType = _trimmedOrNull(

@@ -51,6 +51,14 @@ class DriverService extends ChangeNotifier {
     return 'Taxi Driver';
   }
 
+  double get driverRating =>
+      (_driverProfile?['rating'] as num?)?.toDouble() ?? 0.0;
+
+  int get driverRatingCount => (_driverProfile?['ratingCount'] as int?) ?? 0;
+
+  bool get isDriverProfileComplete =>
+      DriverProfileFields.isComplete(_driverProfile);
+
   // ── Cross-domain setters ──────────────────────────────────────
   void updateAuthPhone(String? phone) => _authPhone = phone;
   void updateUserRole(String? role) => _userRole = role;

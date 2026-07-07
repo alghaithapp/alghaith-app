@@ -8,7 +8,14 @@ import '../../../core/realtime/realtime_subscription_mixin.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../models/chat_message.dart';
-import '../../../providers/app_provider.dart';
+import '../../../modules/auth/providers/auth_provider_context.dart';
+import '../../../modules/auth/services/auth_service.dart';
+import '../../courier/providers/courier_provider_context.dart';
+import '../../courier/services/delivery_service.dart';
+import '../../marketplace/providers/customer_provider_context.dart';
+import '../../marketplace/services/customer_service.dart';
+import '../../merchant/providers/merchant_provider_context.dart';
+import '../../merchant/services/merchant_service.dart';
 import '../../../utils/call_navigation.dart';
 import '../../../utils/chat_thread_labels.dart';
 import '../../../utils/helpers.dart';
@@ -82,7 +89,7 @@ class _ChatScreenState extends State<ChatScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _sessionPhone = context.read<AppProvider>().sessionPhone;
+    _sessionPhone = context.authProvider.authPhone;
     if (_isSupportThread) {
       _isLoading = false;
       _isFetchingInitial = true;
@@ -406,16 +413,21 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
-  String _senderDisplayName(AppProvider provider) {
-    final merchantName = provider.merchantStoreName.trim();
-    if (provider.userRole == 'merchant' && merchantName.isNotEmpty) {
+  String _senderDisplayName(
+    AuthService auth,
+    DeliveryService courier,
+    CustomerService customer,
+    MerchantService merchant,
+  ) {
+    final merchantName = merchant.merchantStoreName.trim();
+    if (auth.userRole == 'merchant' && merchantName.isNotEmpty) {
       return merchantName;
     }
-    final courierName = provider.deliveryCourierName.trim();
-    if (provider.userRole == 'delivery' && courierName.isNotEmpty) {
+    final courierName = courier.deliveryCourierName.trim();
+    if (auth.userRole == 'delivery' && courierName.isNotEmpty) {
       return courierName;
     }
-    final customerName = provider.customerName.trim();
+    final customerName = customer.customerName.trim();
     if (customerName.isNotEmpty) return customerName;
     return 'مستخدم';
   }
@@ -424,9 +436,12 @@ class _ChatScreenState extends State<ChatScreen>
     final content = _textController.text.trim();
     if (content.isEmpty || _isSending) return;
 
-    final provider = context.read<AppProvider>();
-    final senderPhone = provider.sessionPhone ?? '';
-    final senderName = _senderDisplayName(provider);
+    final courier = context.courierProvider;
+    final auth = context.authProvider;
+    final merchant = context.merchantProvider;
+    final customer = context.customerProvider;
+    final senderPhone = auth.authPhone ?? '';
+    final senderName = _senderDisplayName(auth, courier, customer, merchant);
     final local = ChatMessage(
       id: 'local-${DateTime.now().millisecondsSinceEpoch}',
       threadType: widget.threadType,
@@ -493,7 +508,7 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   bool _isMine(ChatMessage msg) {
-    final mine = _sessionPhone ?? context.read<AppProvider>().sessionPhone ?? '';
+    final mine = _sessionPhone ?? context.authProvider.authPhone ?? '';
     if (mine.isEmpty) return false;
     final normalizedMine = mine.replaceAll(RegExp(r'\D'), '');
     final normalizedSender = msg.senderPhone.replaceAll(RegExp(r'\D'), '');
@@ -536,14 +551,17 @@ class _ChatScreenState extends State<ChatScreen>
       return;
     }
 
-    final provider = context.read<AppProvider>();
+    final courier = context.courierProvider;
+    final auth = context.authProvider;
+    final merchant = context.merchantProvider;
+    final customer = context.customerProvider;
     await CallNavigation.openOutgoing(
       context,
       threadType: widget.threadType,
       threadId: widget.threadId,
       otherPartyName: widget.otherPartyName,
       receiverPhone: phone,
-      callerName: _senderDisplayName(provider),
+      callerName: _senderDisplayName(auth, courier, customer, merchant),
       merchantProfile: widget.merchantProfile,
     );
     if (!mounted || _useVpsRealtime) return;
@@ -564,11 +582,14 @@ class _ChatScreenState extends State<ChatScreen>
     final picked = await AppHelpers.pickImage(context);
     if (picked == null || !mounted) return;
 
-    final provider = context.read<AppProvider>();
-    final senderPhone = provider.sessionPhone ?? '';
+    final courier = context.courierProvider;
+    final auth = context.authProvider;
+    final merchant = context.merchantProvider;
+    final customer = context.customerProvider;
+    final senderPhone = auth.authPhone ?? '';
     if (senderPhone.isEmpty) return;
 
-    final senderName = _senderDisplayName(provider);
+    final senderName = _senderDisplayName(auth, courier, customer, merchant);
     final localId = 'local-${DateTime.now().millisecondsSinceEpoch}';
     final local = ChatMessage(
       id: localId,
@@ -673,9 +694,12 @@ class _ChatScreenState extends State<ChatScreen>
     final content = sticker.trim();
     if (content.isEmpty || _isSending) return;
 
-    final provider = context.read<AppProvider>();
-    final senderPhone = provider.sessionPhone ?? '';
-    final senderName = _senderDisplayName(provider);
+    final courier = context.courierProvider;
+    final auth = context.authProvider;
+    final merchant = context.merchantProvider;
+    final customer = context.customerProvider;
+    final senderPhone = auth.authPhone ?? '';
+    final senderName = _senderDisplayName(auth, courier, customer, merchant);
     final local = ChatMessage(
       id: 'local-${DateTime.now().millisecondsSinceEpoch}',
       threadType: widget.threadType,
@@ -1024,7 +1048,7 @@ class _ChatScreenState extends State<ChatScreen>
       threadType: widget.threadType,
       threadId: widget.threadId,
       otherPartyName: widget.otherPartyName,
-      sessionPhone: _sessionPhone ?? context.read<AppProvider>().sessionPhone,
+      sessionPhone: _sessionPhone ?? context.authProvider.authPhone,
     );
   }
 

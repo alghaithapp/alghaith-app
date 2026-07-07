@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/phone_utils.dart';
 import '../../../core/utils/western_digits_input_formatter.dart';
 import '../../../providers/app_provider.dart';
+import '../providers/auth_provider_context.dart';
 import '../services/phone_auth_api.dart';
 import '../../../utils/apple_review_auth.dart';
 import '../../../utils/helpers.dart';
@@ -176,7 +177,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isRestoringAccount = context.watch<AppProvider>().isLoggingIn;
+    final isRestoringAccount = context.watchAuthProvider().isLoggingIn;
 
     return Scaffold(
       resizeToAvoidBottomInset: true,

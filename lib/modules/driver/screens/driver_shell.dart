@@ -17,7 +17,12 @@ import '../../taxi/services/driver_presence_service.dart';
 import '../../taxi/services/taxi_api_service.dart';
 import '../../taxi/utils/driver_readiness.dart';
 import '../../taxi/widgets/driver_readiness_banner.dart';
-import '../../../providers/app_provider.dart';
+import '../../auth/providers/auth_provider_context.dart';
+import '../../../providers/app_shell_context.dart';
+import '../providers/driver_provider_context.dart';
+import '../services/driver_service.dart';
+import '../../taxi/providers/taxi_provider.dart';
+import '../../taxi/providers/taxi_provider_context.dart';
 import '../../../utils/driver_profile_fields.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/role_notification_poller.dart';
@@ -50,23 +55,23 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
       RoleSwitchNotificationPresenter.showIfNeeded(context);
-      final provider = context.read<AppProvider>();
-      final phone = provider.authPhone;
+      final shell = context.shellProvider;
+      final phone = context.authProvider.authPhone;
 
       // التوجيه الفوري عند فتح التطبيق من إشعار
-      final pendingTab = provider.takePendingDriverTab();
+      final pendingTab = shell.takePendingDriverTab();
       if (pendingTab != null && pendingTab >= 0) {
         _currentIndex = pendingTab;
       }
-      final pendingOrderId = provider.takePendingOrderId('driver');
+      final pendingOrderId = shell.takePendingOrderId('driver');
       if (pendingOrderId != null && pendingOrderId.isNotEmpty) {
         context.read<TaxiProvider>().fetchIncomingRequests();
       }
 
       if (phone != null && phone.isNotEmpty) {
         unawaited(_ensurePushBinding(phone));
-        _initDriverLocation(provider, phone);
-        _startDriverLocationUpdates(provider);
+        _initDriverLocation(phone);
+        _startDriverLocationUpdates();
         context.read<TaxiProvider>().loadDriverActiveRequest();
         context.read<TaxiProvider>().loadDriverHistory();
 
@@ -93,18 +98,20 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
     }
   }
 
-  Future<void> _initDriverLocation(AppProvider provider, String phone) async {
+  Future<void> _initDriverLocation(String phone) async {
     if (!context.mounted) return;
     final taxi = context.read<TaxiProvider>();
 
     await bootstrapDriverReadiness(
-      appProvider: provider,
+      driver: context.read<DriverService>(),
       taxiProvider: taxi,
       phone: phone,
     );
     if (!context.mounted) return;
 
-    final profile = Map<String, dynamic>.from(provider.driverProfile ?? {});
+    final profile = Map<String, dynamic>.from(
+      context.read<DriverService>().driverProfile ?? {},
+    );
     final lat = (profile['latitude'] ?? profile['lat']) as num?;
     final lng = (profile['longitude'] ?? profile['lng']) as num?;
     final taxiType = DriverProfileFields.taxiTypeOrDefault(profile);
@@ -117,7 +124,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
     );
   }
 
-  void _startDriverLocationUpdates(AppProvider provider) {
+  void _startDriverLocationUpdates() {
     _locationTimer?.cancel();
     if (DriverPresenceService.instance.isRunning) return;
 
@@ -153,8 +160,9 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
           );
         }
 
+        final driver = context.read<DriverService>();
         final profile =
-            Map<String, dynamic>.from(provider.driverProfile ?? {});
+            Map<String, dynamic>.from(driver.driverProfile ?? {});
         final taxiType = DriverProfileFields.taxiTypeOrDefault(profile);
         await TaxiApiService.updateDriverPresenceLocation(
           lat: pos.latitude,
@@ -172,10 +180,10 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
           lng: pos.longitude,
         );
 
-        final phone = provider.authPhone;
+        final phone = context.authProvider.authPhone;
         if (phone != null && phone.isNotEmpty && !taxi.isOnline) {
           await DriverReadiness.syncDriverOnlineFromReadiness(
-            appProvider: provider,
+            driver: driver,
             taxiProvider: taxi,
             phone: phone,
             captureLocationIfMissing: false,
@@ -202,8 +210,8 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
 
     return RoleNotificationPoller(
       role: 'driver',
-      onRefresh: (provider) => provider.refreshDriverTaxiRequests(),
-      pollBanners: (provider) => provider.pollTaxiBanners(),
+      onRefresh: (context) => context.taxiProvider.refreshDriverTaxiRequests(),
+      pollBanners: (context) => context.taxiProvider.pollTaxiBanners(),
       child: Scaffold(
         backgroundColor:
             isDark ? const Color(0xFF111111) : const Color(0xFFF2F2F7),
@@ -249,13 +257,13 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
 
   /// التوجيه الفوري عند فتح التطبيق من إشعار (حتى لو كان التطبيق في الخلفية)
   void _resolvePendingNavigation() {
-    final provider = context.read<AppProvider>();
-    final pendingTab = provider.takePendingDriverTab();
+    final shell = context.shellProvider;
+    final pendingTab = shell.takePendingDriverTab();
     if (pendingTab != null && pendingTab >= 0 && pendingTab != _currentIndex) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         setState(() => _currentIndex = pendingTab);
-        final pendingOrderId = provider.takePendingOrderId('driver');
+        final pendingOrderId = shell.takePendingOrderId('driver');
         if (pendingOrderId != null && pendingOrderId.isNotEmpty) {
           context.read<TaxiProvider>().fetchIncomingRequests();
         }
@@ -264,8 +272,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
   }
 
   int _pendingCount(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    return provider.visibleTaxiIncomingRequests.length;
+    return context.watch<TaxiProvider>().visibleTaxiIncomingRequests.length;
   }
 
   Widget _navItem(int index, IconData icon, Color accentColor, String label,

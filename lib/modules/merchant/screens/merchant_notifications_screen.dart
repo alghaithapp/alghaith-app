@@ -2,7 +2,8 @@
 import 'package:provider/provider.dart';
 
 import '../../../models/app_notification.dart';
-import '../../../providers/app_provider.dart';
+import '../../../providers/app_shell_context.dart';
+import '../providers/merchant_provider_context.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../../../widgets/app_state_views.dart';
 
@@ -11,9 +12,10 @@ class MerchantNotificationsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final labels = provider.merchantLabels;
-    final items = provider.notifications;
+    final shell = context.watchShellProvider();
+    final merchant = context.watchMerchantProvider();
+    final labels = merchant.merchantLabels;
+    final items = shell.notifications;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF2F2F7),
@@ -33,7 +35,7 @@ class MerchantNotificationsScreen extends StatelessWidget {
             TextButton(
               onPressed: () {
                 for (final n in items.where((e) => !e.read)) {
-                  provider.markNotificationRead(n.id);
+                  shell.markNotificationRead(n.id);
                 }
               },
               child: const Text(
@@ -74,10 +76,10 @@ class _MerchantNotificationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.read<AppProvider>();
+    final shell = context.shellProvider;
     return GestureDetector(
       onTap: () {
-        if (!item.read) provider.markNotificationRead(item.id);
+        if (!item.read) shell.markNotificationRead(item.id);
       },
       child: Container(
         margin: const EdgeInsets.only(bottom: AppSpacing.md),

@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
-import '../../../providers/app_provider.dart';
+import '../../courier/providers/courier_provider_context.dart';
 import '../../../utils/extensions.dart';
 
 /// A pill-shaped chip for displaying service type selection.
@@ -226,7 +226,7 @@ class DrvDeliveryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.read<AppProvider>();
+    final courier = context.courierProvider;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -291,7 +291,7 @@ class DrvDeliveryCard extends StatelessWidget {
                     minimumSize: Size.zero,
                     onPressed: () async {
                       try {
-                        await provider.rejectDeliveryOrder(order.id);
+                        await courier.rejectDeliveryOrder(order.id);
                       } catch (e) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(content: Text('$e')),
@@ -311,7 +311,7 @@ class DrvDeliveryCard extends StatelessWidget {
                     minimumSize: Size.zero,
                     onPressed: () async {
                       try {
-                        await provider.acceptDeliveryOrder(order.id);
+                        await courier.acceptDeliveryOrder(order.id);
                       } catch (e) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(content: Text('$e')),
@@ -343,7 +343,7 @@ class DrvActiveDeliveryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.read<AppProvider>();
+    final courier = context.courierProvider;
     final delivered = order.deliveryStatusKey == 'delivered';
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -378,7 +378,7 @@ class DrvActiveDeliveryCard extends StatelessWidget {
                   minimumSize: Size.zero,
                   onPressed: () async {
                     try {
-                      await provider.markDeliveryPickedUp(order.id);
+                      await courier.markDeliveryPickedUp(order.id);
                     } catch (e) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(content: Text('$e')),
@@ -398,7 +398,7 @@ class DrvActiveDeliveryCard extends StatelessWidget {
                   minimumSize: Size.zero,
                   onPressed: () async {
                     try {
-                      await provider.markDeliveryCompleted(order.id);
+                      await courier.markDeliveryCompleted(order.id);
                     } catch (e) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(content: Text('$e')),

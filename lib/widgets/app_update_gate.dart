@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../models/app_update_policy.dart';
 import '../models/maintenance_policy.dart';
+import '../modules/auth/services/auth_service.dart';
 import '../providers/app_provider.dart';
 import '../modules/common/screens/force_update_screen.dart';
 import '../modules/common/screens/maintenance_screen.dart';
@@ -66,8 +67,7 @@ class _AppUpdateGateState extends State<AppUpdateGate>
       setState(() => _checkingUpdate = true);
     }
 
-    final provider = context.read<AppProvider>();
-    final isAdmin = provider.isAdmin;
+    final isAdmin = context.read<AuthService>().isAdmin;
 
     final results = await Future.wait([
       AppUpdateService.evaluate(),

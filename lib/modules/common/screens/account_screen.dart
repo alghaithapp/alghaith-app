@@ -8,6 +8,7 @@ import '../../../utils/account_role_switch.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/helpers.dart';
 import '../../../utils/merchant_service_labels.dart';
+import '../../merchant/providers/merchant_provider_context.dart';
 import '../../merchant/widgets/quick_publish_panel.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/app_logo.dart';
@@ -21,6 +22,7 @@ import '../../real_estate/screens/real_estate_form_screen.dart';
 import 'account_full_screen.dart';
 import 'account_deletion_screen.dart';
 import 'customer_account_view.dart';
+import '../../auth/providers/auth_provider_context.dart';
 import '../../auth/screens/guest_account_view.dart';
 
 class AccountScreen extends StatelessWidget {
@@ -29,12 +31,13 @@ class AccountScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appProvider = Provider.of<AppProvider>(context);
+    final auth = context.watchAuthProvider();
 
-    if (appProvider.isGuestMode) {
+    if (auth.isGuestMode) {
       return const GuestAccountView();
     }
 
-    if (appProvider.isMerchant) {
+    if (context.merchantProvider.isMerchant) {
       return const _MerchantAccountView();
     }
 
@@ -48,14 +51,15 @@ class _MerchantAccountView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appProvider = Provider.of<AppProvider>(context);
-    final storeName = appProvider.merchantStoreName;
-    final isOpen = appProvider.isMerchantStoreOpen;
-    final labels = appProvider.merchantActiveLabels;
-    final hideFee = appProvider.merchantActiveServiceId == 'professionals' ||
-        appProvider.merchantActiveServiceId == 'restaurant';
-    final profileImageBase64 = appProvider.merchantProfileImageBase64;
-    final workSamples = appProvider.merchantWorkSampleImagesBase64;
-    final showWorkSamples = appProvider.merchantActiveServiceId != 'restaurant';
+    final merchant = context.watchMerchantProvider();
+    final storeName = merchant.merchantStoreName;
+    final isOpen = merchant.isMerchantStoreOpen;
+    final labels = merchant.merchantActiveLabels;
+    final hideFee = merchant.merchantActiveServiceId == 'professionals' ||
+        merchant.merchantActiveServiceId == 'restaurant';
+    final profileImageBase64 = merchant.merchantProfileImageBase64;
+    final workSamples = merchant.merchantWorkSampleImagesBase64;
+    final showWorkSamples = merchant.merchantActiveServiceId != 'restaurant';
     final displayStoreName = storeName.trim().isNotEmpty
         ? storeName
         : 'حساب التاجر';
@@ -129,7 +133,7 @@ class _MerchantAccountView extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          showOrDash(appProvider.merchantDescription),
+                          showOrDash(merchant.merchantDescription),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -179,7 +183,7 @@ class _MerchantAccountView extends StatelessWidget {
                       Expanded(
                         child: _MetricTile(
                           label: 'المبيعات',
-                          value: '${appProvider.totalSales.toPrice()} د.ع',
+                          value: '${merchant.totalSales.toPrice()} د.ع',
                           color: Colors.green,
                         ),
                       ),
@@ -187,7 +191,7 @@ class _MerchantAccountView extends StatelessWidget {
                       Expanded(
                         child: _MetricTile(
                           label: 'الطلبات',
-                          value: '${appProvider.merchantOrdersCount}',
+                          value: '${merchant.merchantOrdersCount}',
                           color: AppColors.accent,
                         ),
                       ),
@@ -199,7 +203,7 @@ class _MerchantAccountView extends StatelessWidget {
                       Expanded(
                         child: _MetricTile(
                           label: labels.itemPluralAr,
-                          value: '${appProvider.merchantProductCount}',
+                          value: '${merchant.merchantProductCount}',
                           color: Colors.blue,
                         ),
                       ),
@@ -246,17 +250,17 @@ class _MerchantAccountView extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   _ServiceStatusPills(
-                    serviceIds: appProvider.merchantServiceIds,
-                    activeServiceId: appProvider.merchantActiveServiceId,
+                    serviceIds: merchant.merchantServiceIds,
+                    activeServiceId: merchant.merchantActiveServiceId,
                     onActivate: (serviceId) async {
-                      await appProvider.setMerchantActiveService(serviceId);
+                      await merchant.setMerchantActiveService(serviceId);
                     },
                   ),
                   const SizedBox(height: 12),
-                  ...appProvider.merchantServiceIds.map((serviceId) {
+                  ...merchant.merchantServiceIds.map((serviceId) {
                     final serviceLabels = merchantServiceLabels(serviceId);
                     final isActive =
-                        serviceId == appProvider.merchantActiveServiceId;
+                        serviceId == merchant.merchantActiveServiceId;
                     final actionLabel = _servicePublishLabel(serviceId);
                     final subtitle = _servicePublishSubtitle(serviceId);
                     return Padding(
@@ -269,11 +273,11 @@ class _MerchantAccountView extends StatelessWidget {
                         onActivate: isActive
                             ? null
                             : () async {
-                                await appProvider.setMerchantActiveService(
+                                await merchant.setMerchantActiveService(
                                     serviceId);
                               },
                         onPublish: () async {
-                          await appProvider.setMerchantActiveService(serviceId);
+                          await merchant.setMerchantActiveService(serviceId);
                           if (!context.mounted) return;
                           _openServicePublisher(context, serviceId);
                         },
@@ -319,7 +323,7 @@ class _MerchantAccountView extends StatelessWidget {
                         builder: (_) => const MerchantProductsScreen())),
                   ),
                   if (merchantServiceUsesOrderFlow(
-                      appProvider.merchantActiveServiceId))
+                      merchant.merchantActiveServiceId))
                     _MerchantActionTile(
                       icon: CupertinoIcons.list_bullet_below_rectangle,
                       title: 'الطلبات',
@@ -347,7 +351,7 @@ class _MerchantAccountView extends StatelessWidget {
                     title: 'فتح / إغلاق ${labels.storeLabelAr}',
                     subtitle: 'تبديل جاهزية الاستقبال',
                     color: isOpen ? Colors.red : Colors.green,
-                    onTap: appProvider.toggleMerchantOpenStatus,
+                    onTap: merchant.toggleMerchantOpenStatus,
                   ),
                 ],
               ),
@@ -372,22 +376,22 @@ class _MerchantAccountView extends StatelessWidget {
                   const SizedBox(height: 12),
                   _InfoRow(
                       label: 'رقم الهاتف',
-                      value: showOrDash(appProvider.merchantPhone)),
+                      value: showOrDash(merchant.merchantPhone)),
                   _InfoRow(
                       label: 'واتساب',
-                      value: showOrDash(appProvider.merchantWhatsApp)),
+                      value: showOrDash(merchant.merchantWhatsApp)),
                   _InfoRow(
                       label: 'العنوان',
-                      value: showOrDash(appProvider.merchantAddress)),
+                      value: showOrDash(merchant.merchantAddress)),
                   _InfoRow(
                       label: 'ساعات العمل',
                       value:
-                          '${showOrDash(appProvider.merchantOpenTime)} - ${showOrDash(appProvider.merchantCloseTime)}'),
+                          '${showOrDash(merchant.merchantOpenTime)} - ${showOrDash(merchant.merchantCloseTime)}'),
                   if (!hideFee)
                     _InfoRow(
                         label: 'رسوم التوصيل',
                         value:
-                            '${appProvider.merchantDeliveryFee.toPrice()} د.ع')
+                            '${merchant.merchantDeliveryFee.toPrice()} د.ع')
                   else
                     _InfoRow(
                         label: 'نوع الخدمة',

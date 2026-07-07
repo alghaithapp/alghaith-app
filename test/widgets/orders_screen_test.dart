@@ -5,11 +5,14 @@ import 'package:mocktail/mocktail.dart';
 
 import 'package:alghaith_app/models/app_models.dart';
 import 'package:alghaith_app/providers/app_provider.dart';
-import 'package:alghaith_app/screens/orders_screen.dart';
+import 'package:alghaith_app/modules/marketplace/services/customer_checkout_service.dart';
+import 'package:alghaith_app/modules/marketplace/screens/orders_screen.dart';
 import '../mocks/app_provider.dart';
+import '../mocks/customer_checkout_service.dart';
 
 void main() {
   late MockAppProvider mock;
+  late MockCustomerCheckoutService checkoutMock;
 
   setUpAll(() {
     registerFallbackValue(ActiveOrder(
@@ -29,12 +32,18 @@ void main() {
 
   setUp(() {
     mock = MockAppProvider();
+    checkoutMock = MockCustomerCheckoutService();
   });
 
   Widget buildWidget() {
     return MaterialApp(
-      home: ChangeNotifierProvider<AppProvider>.value(
-        value: mock,
+      home: MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AppProvider>.value(value: mock),
+          ChangeNotifierProvider<CustomerCheckoutService>.value(
+            value: checkoutMock,
+          ),
+        ],
         child: const OrdersScreen(),
       ),
     );
@@ -42,8 +51,8 @@ void main() {
 
   group('OrdersScreen', () {
     testWidgets('shows empty orders message when no orders', (tester) async {
-      when(() => mock.orders).thenReturn([]);
-      when(() => mock.refreshCustomerOrders()).thenAnswer((_) async {});
+      when(() => checkoutMock.orders).thenReturn([]);
+      when(() => checkoutMock.refreshOrders()).thenAnswer((_) async {});
 
       await tester.pumpWidget(buildWidget());
       await tester.pumpAndSettle();
@@ -66,10 +75,9 @@ void main() {
         itemsNameEn: 'Order Items',
       );
 
-      when(() => mock.orders).thenReturn([order]);
-      when(() => mock.refreshCustomerOrders()).thenAnswer((_) async {});
-      when(() => mock.orderElapsedLabelAr(any())).thenReturn('منذ 5 دقائق');
-      when(() => mock.goToCustomerHomeTab()).thenReturn(null);
+      when(() => checkoutMock.orders).thenReturn([order]);
+      when(() => checkoutMock.refreshOrders()).thenAnswer((_) async {});
+      when(() => checkoutMock.orderElapsedLabelAr(any())).thenReturn('منذ 5 دقائق');
 
       await tester.pumpWidget(buildWidget());
       await tester.pumpAndSettle();
@@ -93,10 +101,9 @@ void main() {
         itemsNameEn: 'Meals',
       );
 
-      when(() => mock.orders).thenReturn([order]);
-      when(() => mock.refreshCustomerOrders()).thenAnswer((_) async {});
-      when(() => mock.orderElapsedLabelAr(any())).thenReturn('منذ 10 دقائق');
-      when(() => mock.goToCustomerHomeTab()).thenReturn(null);
+      when(() => checkoutMock.orders).thenReturn([order]);
+      when(() => checkoutMock.refreshOrders()).thenAnswer((_) async {});
+      when(() => checkoutMock.orderElapsedLabelAr(any())).thenReturn('منذ 10 دقائق');
 
       await tester.pumpWidget(buildWidget());
       await tester.pumpAndSettle();

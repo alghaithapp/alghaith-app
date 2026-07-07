@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../utils/phone_utils.dart';
+
 class RealtimeService {
   final SupabaseClient _client;
 
@@ -80,25 +82,50 @@ class RealtimeService {
         .subscribe();
   }
 
+  bool _recordMatchesFilter(
+    String filterColumn,
+    String filterValue,
+    Map<String, dynamic> record,
+  ) {
+    final raw = record[filterColumn]?.toString() ?? '';
+    if (filterColumn == 'phone' || filterColumn == 'driver_phone') {
+      return PhoneUtils.overlap(raw, filterValue);
+    }
+    return raw == filterValue;
+  }
+
   RealtimeChannel subscribeToTable({
     required String table,
     required String filterColumn,
     required String filterValue,
     required void Function(Map<String, dynamic> payload) onData,
     PostgresChangeEvent event = PostgresChangeEvent.all,
+    bool serverSideFilter = true,
   }) {
-    final channelName = 'public:$table:$filterColumn:$filterValue:${event.name}';
+    final normalizedValue = filterValue.trim();
+    final channelName =
+        'public:$table:$filterColumn:$normalizedValue:${event.name}';
+    final useServerFilter = serverSideFilter &&
+        filterColumn != 'phone' &&
+        filterColumn != 'driver_phone';
     return _client
         .channel(channelName)
         .onPostgresChanges(
           event: event,
           schema: 'public',
           table: table,
+          filter: useServerFilter
+              ? PostgresChangeFilter(
+                  type: PostgresChangeFilterType.eq,
+                  column: filterColumn,
+                  value: normalizedValue,
+                )
+              : null,
           callback: (payload) {
             final record = payload.eventType == PostgresChangeEvent.delete
                 ? payload.oldRecord
                 : payload.newRecord;
-            if (record[filterColumn] == filterValue) {
+            if (_recordMatchesFilter(filterColumn, normalizedValue, record)) {
               onData(record);
             }
           },

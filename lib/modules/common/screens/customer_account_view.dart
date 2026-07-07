@@ -6,7 +6,11 @@ import 'package:provider/provider.dart';
 
 import '../../../core/ui/account_ui.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../auth/providers/auth_provider_context.dart';
 import '../../../providers/app_provider.dart';
+import '../../../providers/app_shell_context.dart';
+import '../../marketplace/services/customer_service.dart';
+import '../../marketplace/providers/customer_provider_context.dart';
 import '../../../utils/account_role_switch.dart';
 import '../../../utils/helpers.dart';
 import '../../chat/services/chat_service.dart';
@@ -20,7 +24,6 @@ import 'addresses_screen.dart';
 import 'app_settings_screen.dart';
 import '../../merchant/screens/merchant_chat_inbox_screen.dart';
 import '../../marketplace/screens/orders_screen.dart';
-import 'payment_methods_screen.dart';
 
 /// واجهة حساب الزبون — تصميم iOS حديث.
 class CustomerAccountView extends StatelessWidget {
@@ -29,7 +32,7 @@ class CustomerAccountView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
-    final notificationCount = provider.unreadNotificationCount;
+    final notificationCount = context.watchShellProvider().unreadNotificationCount;
     final isLoading = provider.isLoadingAccountFromServer;
 
     return Scaffold(
@@ -46,7 +49,10 @@ class CustomerAccountView extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 child: Column(
                   children: [
-                    _ProfileCard(provider: provider),
+                    _ProfileCard(
+                      provider: provider,
+                      customer: context.watchCustomerProvider(),
+                    ),
                     const SizedBox(height: 14),
                     _NavigationCard(
                       icon: Icons.swap_horiz_rounded,
@@ -92,8 +98,9 @@ class CustomerAccountView extends StatelessWidget {
 
 class _ProfileCard extends StatelessWidget {
   final AppProvider provider;
+  final CustomerService customer;
 
-  const _ProfileCard({required this.provider});
+  const _ProfileCard({required this.provider, required this.customer});
 
   @override
   Widget build(BuildContext context) {
@@ -102,15 +109,15 @@ class _ProfileCard extends StatelessWidget {
       decoration: AccountUi.cardDecoration(radius: 22),
       child: Row(
         children: [
-          _CustomerAvatar(avatarBase64: provider.customerAvatarBase64),
+          _CustomerAvatar(avatarBase64: customer.customerAvatarBase64),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  provider.customerName.trim().isNotEmpty
-                      ? provider.customerName
+                  customer.customerName.trim().isNotEmpty
+                      ? customer.customerName
                       : 'مستخدم الغيث',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -132,9 +139,9 @@ class _ProfileCard extends StatelessWidget {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        provider.customerPhone.trim().isNotEmpty
-                            ? provider.customerPhone
-                            : (provider.authPhone ?? '-'),
+                        customer.customerPhone.trim().isNotEmpty
+                            ? customer.customerPhone
+                            : (context.authProvider.authPhone ?? '-'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -152,7 +159,11 @@ class _ProfileCard extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           _EditProfileButton(
-            onTap: () => _showEditProfileDialog(context, provider),
+            onTap: () => _showEditProfileDialog(
+              context,
+              provider,
+              context.customerProvider,
+            ),
           ),
         ],
       ),
@@ -374,7 +385,7 @@ class _SettingsListCard extends StatelessWidget {
           CupertinoPageRoute(builder: (_) => const AppSettingsScreen()),
         ),
       ),
-      // تم إخفاء "عناويني" و "طرق الدفع" بناءً على طلب الإدارة
+      // تم إخفاء "عناويني" بناءً على طلب الإدارة
       _SettingsItemData(
         icon: Icons.headset_mic_rounded,
         color: Colors.green,
@@ -611,10 +622,11 @@ class _DeleteAccountCard extends StatelessWidget {
 Future<void> _showEditProfileDialog(
   BuildContext context,
   AppProvider provider,
+  CustomerService customer,
 ) async {
-  final nameController = TextEditingController(text: provider.customerName);
-  final phoneController = TextEditingController(text: provider.customerPhone);
-  String? selectedAvatarBase64 = provider.customerAvatarBase64;
+  final nameController = TextEditingController(text: customer.customerName);
+  final phoneController = TextEditingController(text: customer.customerPhone);
+  String? selectedAvatarBase64 = customer.customerAvatarBase64;
 
   await showDialog(
     context: context,
@@ -728,7 +740,7 @@ Future<void> _showEditProfileDialog(
                 ),
                 onPressed: () async {
                   try {
-                    await provider.updateCustomerProfile(
+                    await customer.updateCustomerProfile(
                       name: nameController.text,
                       phone: phoneController.text,
                       avatarBase64: selectedAvatarBase64,

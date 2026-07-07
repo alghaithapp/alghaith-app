@@ -1,14 +1,14 @@
 ﻿import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../providers/app_provider.dart';
+import '../../marketplace/providers/customer_checkout_context.dart';
 
 class AddressesScreen extends StatelessWidget {
   const AddressesScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = Provider.of<AppProvider>(context);
+    final checkout = context.watchCheckoutProvider();
 
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF2F2F7),
@@ -21,11 +21,11 @@ class AddressesScreen extends StatelessWidget {
         ),
       ),
       child: SafeArea(
-        child: appProvider.addresses.isEmpty
+        child: checkout.addresses.isEmpty
             ? Center(child: Text("لا توجد عناوين مضافة", style: const TextStyle(fontFamily: 'Cairo')))
             : ListView.builder(
                 padding: const EdgeInsets.all(16),
-                itemCount: appProvider.addresses.length,
+                itemCount: checkout.addresses.length,
                 itemBuilder: (context, index) {
                   return Container(
                     margin: const EdgeInsets.only(bottom: 12),
@@ -35,11 +35,11 @@ class AddressesScreen extends StatelessWidget {
                       children: [
                         const Icon(CupertinoIcons.location_solid, color: Colors.orange),
                         const SizedBox(width: 15),
-                        Expanded(child: Text(appProvider.addresses[index], style: const TextStyle(fontFamily: 'Cairo'))),
+                        Expanded(child: Text(checkout.addresses[index], style: const TextStyle(fontFamily: 'Cairo'))),
                         CupertinoButton(
                           padding: EdgeInsets.zero,
                           child: const Icon(CupertinoIcons.delete, color: Colors.red, size: 20),
-                          onPressed: () => appProvider.removeAddress(index),
+                          onPressed: () => checkout.removeAddress(index),
                         )
                       ],
                     ),
@@ -52,7 +52,7 @@ class AddressesScreen extends StatelessWidget {
 
   void _showAddAddressDialog(BuildContext context) {
     final controller = TextEditingController();
-    final appProvider = Provider.of<AppProvider>(context, listen: false);
+    final checkout = context.checkoutProvider;
     showCupertinoDialog(
       context: context,
       builder: (context) => CupertinoAlertDialog(
@@ -67,7 +67,7 @@ class AddressesScreen extends StatelessWidget {
             child: const Text("إضافة"),
             onPressed: () {
               if (controller.text.isNotEmpty) {
-                appProvider.addAddress(controller.text);
+                checkout.addAddress(controller.text);
               }
               Navigator.pop(context);
             },

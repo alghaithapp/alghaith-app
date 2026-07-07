@@ -2,8 +2,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/catalog/marketplace_catalog.dart';
-import '../../../screens/eden_printing_screen.dart';
-import '../../../screens/professionals_directory_screen.dart';
+import 'screens/eden_printing_screen.dart';
+import 'screens/professionals_directory_screen.dart';
 import '../real_estate/screens/real_estate_deal_hub_screen.dart';
 import '../taxi/screens/customer/taxi_customer_shell.dart';
 import 'screens/catalog_products_screen.dart';

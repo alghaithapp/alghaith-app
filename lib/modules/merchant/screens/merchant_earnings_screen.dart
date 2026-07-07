@@ -5,7 +5,10 @@ import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
 
 import '../../../models/app_models.dart';
-import '../../../providers/app_provider.dart';
+import '../../marketplace/providers/customer_checkout_context.dart';
+import '../../marketplace/services/customer_checkout_service.dart';
+import '../providers/merchant_provider_context.dart';
+import '../services/merchant_service.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/merchant_service_labels.dart';
 import 'widgets/shared_dashboard_widgets.dart';
@@ -76,13 +79,13 @@ class _MerchantEarningsScreenState extends State<MerchantEarningsScreen>
       ..forward();
   }
 
-  DateTime? _orderDate(AppProvider provider, ActiveOrder order) =>
-      provider.parseOrderCreatedAtForSort(order);
+  DateTime? _orderDate(CustomerCheckoutService checkout, ActiveOrder order) =>
+      checkout.parseOrderCreatedAt(order);
 
   /// ترشيح الطلبات حسب الفترة
   List<ActiveOrder> _ordersInPeriod(
     List<ActiveOrder> orders,
-    AppProvider provider,
+    CustomerCheckoutService checkout,
     int days,
   ) {
     if (days <= 0) {
@@ -92,7 +95,7 @@ class _MerchantEarningsScreenState extends State<MerchantEarningsScreen>
         final todayStart = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
         final tomorrow = todayStart.add(const Duration(days: 1));
         return orders.where((o) {
-          final created = _orderDate(provider, o);
+          final created = _orderDate(checkout, o);
           return created != null && !created.isBefore(todayStart) && created.isBefore(tomorrow);
         }).toList();
       }
@@ -101,7 +104,7 @@ class _MerchantEarningsScreenState extends State<MerchantEarningsScreen>
     }
     final cutoff = DateTime.now().subtract(Duration(days: days));
     return orders.where((o) {
-      final created = _orderDate(provider, o);
+      final created = _orderDate(checkout, o);
       return created != null && !created.isBefore(cutoff);
     }).toList();
   }
@@ -111,12 +114,12 @@ class _MerchantEarningsScreenState extends State<MerchantEarningsScreen>
 
   _PeriodStats _periodStats(
     List<ActiveOrder> all,
-    AppProvider provider,
+    CustomerCheckoutService checkout,
     DateTime start,
     DateTime end,
   ) {
     final inRange = all.where((o) {
-      final d = _orderDate(provider, o);
+      final d = _orderDate(checkout, o);
       return d != null && !d.isBefore(start) && d.isBefore(end);
     }).toList();
     return _PeriodStats(
@@ -137,7 +140,7 @@ class _MerchantEarningsScreenState extends State<MerchantEarningsScreen>
   /// تجميع الطلبات حسب اليوم لرسم بياني زمني
   List<_DayBucket> _buildDayBuckets(
     List<ActiveOrder> orders,
-    AppProvider provider,
+    CustomerCheckoutService checkout,
     int days,
   ) {
     if (orders.isEmpty) return [];
@@ -148,7 +151,7 @@ class _MerchantEarningsScreenState extends State<MerchantEarningsScreen>
     else if (days == -1) {
       // كل الوقت -> نأخذ أقدم طلب
       final oldest = orders.fold<DateTime?>(null, (prev, o) {
-        final d = _orderDate(provider, o);
+        final d = _orderDate(checkout, o);
         if (d == null) return prev;
         if (prev == null || d.isBefore(prev)) return d;
         return prev;
@@ -169,7 +172,7 @@ class _MerchantEarningsScreenState extends State<MerchantEarningsScreen>
       final end = DateTime(dayEnd.year, dayEnd.month, dayEnd.day).add(const Duration(days: 1));
 
       final inRange = orders.where((o) {
-        final d = _orderDate(provider, o);
+        final d = _orderDate(checkout, o);
         return d != null && !d.isBefore(start) && d.isBefore(end);
       }).toList();
 
@@ -195,25 +198,26 @@ class _MerchantEarningsScreenState extends State<MerchantEarningsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    if (!merchantServiceUsesOrderFlow(provider.merchantActiveServiceId)) {
+    final checkout = context.watchCheckoutProvider();
+    final merchant = context.watchMerchantProvider();
+    if (!merchantServiceUsesOrderFlow(merchant.merchantActiveServiceId)) {
       return const MerchantPurchaseFlowUnavailable(
         title: 'الأرباح غير متاحة',
         message:
             'الأرباح مخصّصة للمطاعم والتسوق وبازار ومطاعم الغيث فقط.\nخدمة العقارات تعتمد على النشر والتواصل داخل التطبيق.',
       );
     }
-    final allOrders = provider.merchantIncomingOrders;
-    final periodOrders = _ordersInPeriod(allOrders, provider, _selectedPeriodDays);
+    final allOrders = merchant.merchantIncomingOrders;
+    final periodOrders = _ordersInPeriod(allOrders, checkout, _selectedPeriodDays);
 
     final now = DateTime.now();
     final thisMonthStart = DateTime(now.year, now.month, 1);
     final lastMonthStart = DateTime(now.year, now.month - 1, 1);
 
-    final thisMonth = _periodStats(allOrders, provider, thisMonthStart, now);
+    final thisMonth = _periodStats(allOrders, checkout, thisMonthStart, now);
     final lastMonth = _periodStats(
       allOrders,
-      provider,
+      checkout,
       lastMonthStart,
       thisMonthStart,
     );
@@ -270,13 +274,13 @@ class _MerchantEarningsScreenState extends State<MerchantEarningsScreen>
     ];
 
     // الرسم البياني الزمني (حسب الأيام)
-    final dayBuckets = _buildDayBuckets(periodOrders, provider, _selectedPeriodDays);
+    final dayBuckets = _buildDayBuckets(periodOrders, checkout, _selectedPeriodDays);
     final maxDaySales = dayBuckets.fold<int>(0, (max, b) => math.max(max, b.sales));
 
     final recentOrders = [...allOrders]
       ..sort((a, b) {
-        final da = _orderDate(provider, a);
-        final db = _orderDate(provider, b);
+        final da = _orderDate(checkout, a);
+        final db = _orderDate(checkout, b);
         if (da == null && db == null) return 0;
         if (da == null) return 1;
         if (db == null) return -1;
@@ -365,8 +369,8 @@ class _MerchantEarningsScreenState extends State<MerchantEarningsScreen>
             const SizedBox(height: 16),
             _RecentTransactionsCard(
               orders: recentOrders.take(5).toList(),
-              displayOrderNumber: provider.displayOrderNumber,
-              elapsedLabel: provider.orderElapsedLabelAr,
+              displayOrderNumber: checkout.displayOrderNumber,
+              elapsedLabel: checkout.orderElapsedLabelAr,
               onViewAll: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(

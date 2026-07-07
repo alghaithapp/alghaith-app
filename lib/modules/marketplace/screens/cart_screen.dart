@@ -6,7 +6,10 @@ import 'package:geolocator/geolocator.dart' as geo;
 import 'package:http/http.dart' as http;
 
 import 'package:provider/provider.dart';
-import '../../../providers/app_provider.dart';
+import '../providers/customer_checkout_context.dart';
+import '../services/customer_checkout_service.dart';
+import '../providers/customer_provider_context.dart';
+import '../services/customer_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/navigation/customer_navigation.dart';
 import '../../../core/ui/app_bottom_nav_style.dart';
@@ -47,14 +50,15 @@ class _CartScreenState extends State<CartScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
-      final provider = context.read<AppProvider>();
-      final appliedPromo = provider.appliedCartPromo;
+      final checkout = context.checkoutProvider;
+      final customer = context.customerProvider;
+      final appliedPromo = checkout.appliedCartPromo;
       if (appliedPromo != null) {
         _promoController.text = appliedPromo.code;
       }
-      if (provider.cart.isNotEmpty &&
-          provider.customerAddress.trim().isNotEmpty) {
-        unawaited(_recalculateDeliveryFee(provider));
+      if (checkout.cart.isNotEmpty &&
+          customer.customerAddress.trim().isNotEmpty) {
+        unawaited(_recalculateDeliveryFee(checkout));
       }
     });
   }
@@ -67,7 +71,7 @@ class _CartScreenState extends State<CartScreen> {
     super.dispose();
   }
 
-  Future<void> _applyPromoCode(AppProvider provider) async {
+  Future<void> _applyPromoCode(CustomerCheckoutService provider) async {
     if (_isApplyingPromo) return;
     final code = _promoController.text.trim();
     if (provider.appliedCartPromo != null &&
@@ -103,7 +107,7 @@ class _CartScreenState extends State<CartScreen> {
     }
   }
 
-  void _onHeaderCartTap(AppProvider provider) {
+  void _onHeaderCartTap(CustomerCheckoutService provider) {
     if (_scrollController.hasClients && _scrollController.offset > 80) {
       unawaited(
         _scrollController.animateTo(
@@ -190,11 +194,12 @@ class _CartScreenState extends State<CartScreen> {
     return (meters / 1000) * AppConfig.straightLineRoadFactor;
   }
 
-  Future<void> _recalculateDeliveryFee(AppProvider appProvider) async {
-    final sig = _autoCalcSignature(appProvider);
+  Future<void> _recalculateDeliveryFee(CustomerCheckoutService checkout) async {
+    final customer = context.customerProvider;
+    final sig = _autoCalcSignature(checkout, customer);
     _lastAutoCalcSignature = sig;
 
-    if (appProvider.cart.isEmpty) {
+    if (checkout.cart.isEmpty) {
       setState(() {
         _deliveryFeeIqd = 0;
         _merchantDeliveryFees = {};
@@ -203,13 +208,13 @@ class _CartScreenState extends State<CartScreen> {
       return;
     }
 
-    final isBazarCart = appProvider.cart.first.category == 'bazar_ghaith';
+    final isBazarCart = checkout.cart.first.category == 'bazar_ghaith';
 
-    final customerAddress = appProvider.customerAddress.trim();
-    final customerLocation = (appProvider.customerLatitude != null &&
-            appProvider.customerLongitude != null)
+    final customerAddress = customer.customerAddress.trim();
+    final customerLocation = (customer.customerLatitude != null &&
+            customer.customerLongitude != null)
         ? CartGeoPoint(
-            appProvider.customerLatitude!, appProvider.customerLongitude!)
+            customer.customerLatitude!, customer.customerLongitude!)
         : null;
 
     if (customerAddress.isEmpty && customerLocation == null) {
@@ -226,7 +231,7 @@ class _CartScreenState extends State<CartScreen> {
     try {
       // تجميع المنتجات حسب المتجر
       final grouped = <String, List<CartItem>>{};
-      for (final item in appProvider.cart) {
+      for (final item in checkout.cart) {
         final phone = item.merchantPhone ?? 'unknown';
         grouped.putIfAbsent(phone, () => []).add(item);
       }
@@ -238,7 +243,7 @@ class _CartScreenState extends State<CartScreen> {
       // إذا كان بازار، نحسب كلفة واحدة للمجموعة كاملة (لأول متجر مثلاً أو الأبعد)
       if (isBazarCart) {
         // نأخذ أول متجر كممثل للمجموعة في البازار
-        final representative = appProvider.cart.first;
+        final representative = checkout.cart.first;
         final mLoc = (representative.merchantLatitude != null &&
                 representative.merchantLongitude != null)
             ? CartGeoPoint(representative.merchantLatitude!,
@@ -318,19 +323,19 @@ class _CartScreenState extends State<CartScreen> {
     return _straightLineDistanceKm(mLoc, cLoc);
   }
 
-  String? _autoCalcSignature(AppProvider appProvider) {
-    if (appProvider.cart.isEmpty) return null;
-    final merchantAddress = _merchantAddress(appProvider.cart).trim();
-    final merchantLocation = _merchantLocation(appProvider.cart);
-    final customerAddress = appProvider.customerAddress.trim();
-    final customerLat = appProvider.customerLatitude;
-    final customerLng = appProvider.customerLongitude;
+  String? _autoCalcSignature(CustomerCheckoutService checkout, CustomerService customer) {
+    if (checkout.cart.isEmpty) return null;
+    final merchantAddress = _merchantAddress(checkout.cart).trim();
+    final merchantLocation = _merchantLocation(checkout.cart);
+    final customerAddress = customer.customerAddress.trim();
+    final customerLat = customer.customerLatitude;
+    final customerLng = customer.customerLongitude;
     final hasMerchant = merchantLocation != null || merchantAddress.isNotEmpty;
     final hasCustomer = (customerLat != null && customerLng != null) ||
         customerAddress.isNotEmpty;
     if (!hasMerchant || !hasCustomer) return null;
     final cartSignature =
-        appProvider.cart.map((item) => '${item.id}:${item.count}').join('|');
+        checkout.cart.map((item) => '${item.id}:${item.count}').join('|');
     final merchantSig = merchantLocation == null
         ? merchantAddress
         : '${merchantLocation.latitude.toStringAsFixed(6)},${merchantLocation.longitude.toStringAsFixed(6)}';
@@ -340,8 +345,9 @@ class _CartScreenState extends State<CartScreen> {
     return '$cartSignature#$merchantSig#$customerSig';
   }
 
-  void _scheduleAutoFeeCalculation(AppProvider appProvider) {
-    final signature = _autoCalcSignature(appProvider);
+  void _scheduleAutoFeeCalculation(CustomerCheckoutService checkout) {
+    final customer = context.customerProvider;
+    final signature = _autoCalcSignature(checkout, customer);
     if (signature == null) {
       _lastAutoCalcSignature = null;
       if ((_deliveryFeeIqd > 0 || _deliveryDistanceKm != null) &&
@@ -361,17 +367,17 @@ class _CartScreenState extends State<CartScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       _autoCalcScheduled = false;
       if (!mounted) return;
-      final latestSignature = _autoCalcSignature(appProvider);
+      final latestSignature = _autoCalcSignature(checkout, customer);
       if (latestSignature == null ||
           latestSignature == _lastAutoCalcSignature) {
         return;
       }
       _lastAutoCalcSignature = latestSignature;
-      await _recalculateDeliveryFee(appProvider);
+      await _recalculateDeliveryFee(checkout);
     });
   }
 
-  Future<void> _detectCurrentLocation(AppProvider appProvider) async {
+  Future<void> _detectCurrentLocation(CustomerCheckoutService checkout) async {
     if (_isLocating) return;
     setState(() => _isLocating = true);
     try {
@@ -434,51 +440,53 @@ class _CartScreenState extends State<CartScreen> {
       }
 
       try {
-        await appProvider.updateCustomerProfile(
+        await context.customerProvider.updateCustomerProfile(
           address: addressText,
           latitude: current.latitude,
           longitude: current.longitude,
         );
       } catch (_) {}
       _lastAutoCalcSignature = null;
-      await _recalculateDeliveryFee(appProvider);
+      await _recalculateDeliveryFee(checkout);
     } finally {
       if (mounted) setState(() => _isLocating = false);
     }
   }
 
-  Future<void> _pickLocationFromMap(AppProvider appProvider) async {
+  Future<void> _pickLocationFromMap(CustomerCheckoutService checkout) async {
+    final customer = context.customerProvider;
     final result = await Navigator.of(context).push<PickedLocation>(
       CupertinoPageRoute(
         builder: (_) => LocationPickerScreen(
           title: 'تحديد موقع التوصيل',
-          initialLatitude: appProvider.customerLatitude,
-          initialLongitude: appProvider.customerLongitude,
+          initialLatitude: customer.customerLatitude,
+          initialLongitude: customer.customerLongitude,
         ),
       ),
     );
     if (result == null) return;
     try {
-      await appProvider.updateCustomerProfile(
+      await customer.updateCustomerProfile(
         address: result.address,
         latitude: result.latitude,
         longitude: result.longitude,
       );
     } catch (_) {}
     _lastAutoCalcSignature = null;
-    await _recalculateDeliveryFee(appProvider);
+    await _recalculateDeliveryFee(checkout);
   }
 
-  Future<void> _handleCheckout(AppProvider appProvider) async {
-    if (_isCheckingOut || appProvider.cart.isEmpty) return;
+  Future<void> _handleCheckout(CustomerCheckoutService checkout) async {
+    final customer = context.customerProvider;
+    if (_isCheckingOut || checkout.cart.isEmpty) return;
     if (!GuestGate.requireAccount(
       context,
       message: 'سجّل دخولك لإتمام الشراء ومتابعة طلبك.',
     )) {
       return;
     }
-    if (appProvider.customerLatitude == null ||
-        appProvider.customerLongitude == null) {
+    if (customer.customerLatitude == null ||
+        customer.customerLongitude == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('يرجى تحديد موقعك من الخريطة قبل إتمام الطلب.',
@@ -487,7 +495,7 @@ class _CartScreenState extends State<CartScreen> {
       );
       return;
     }
-    if (appProvider.customerAddress.trim().isEmpty) {
+    if (customer.customerAddress.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('يرجى تحديد موقعك أولاً لحساب رسوم التوصيل.',
@@ -497,7 +505,7 @@ class _CartScreenState extends State<CartScreen> {
       return;
     }
     if (_deliveryFeeIqd <= 0) {
-      await _recalculateDeliveryFee(appProvider);
+      await _recalculateDeliveryFee(checkout);
       if (!mounted) return;
       if (_deliveryFeeIqd <= 0) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -511,7 +519,7 @@ class _CartScreenState extends State<CartScreen> {
     }
     setState(() => _isCheckingOut = true);
     try {
-      final count = await appProvider.checkout(
+      final count = await checkout.checkout(
         deliveryFeeIqd:
             _deliveryOption == 2 ? (_deliveryFeeIqd + 2000) : _deliveryFeeIqd,
         merchantDeliveryFees: _merchantDeliveryFees,
@@ -553,16 +561,17 @@ class _CartScreenState extends State<CartScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = Provider.of<AppProvider>(context);
-    _scheduleAutoFeeCalculation(appProvider);
-    final cart = appProvider.cart;
+    final checkout = context.watchCheckoutProvider();
+    final customer = context.watchCustomerProvider();
+    _scheduleAutoFeeCalculation(checkout);
+    final cart = checkout.cart;
     final restaurantName =
         cart.isNotEmpty ? (cart.first.merchantStoreName ?? 'المطعم') : '';
 
     final finalDeliveryFee =
         _deliveryOption == 2 ? (_deliveryFeeIqd + 2000) : _deliveryFeeIqd;
-    final subtotal = appProvider.cartTotal;
-    final promoDiscount = appProvider.cartPromoDiscountIqd;
+    final subtotal = checkout.cartTotal;
+    final promoDiscount = checkout.cartPromoDiscountIqd;
     final totalAmount = subtotal - promoDiscount + finalDeliveryFee;
 
     return Directionality(
@@ -570,13 +579,13 @@ class _CartScreenState extends State<CartScreen> {
       child: Scaffold(
         backgroundColor: Colors.white,
         body: cart.isEmpty
-            ? _buildEmptyState(appProvider)
+            ? _buildEmptyState(checkout)
             : Stack(
                 children: [
                   Column(
                     children: [
                       _buildHeader(
-                          context, cart.length, restaurantName, appProvider),
+                          context, cart.length, restaurantName, checkout),
                       Expanded(
                         child: ListView(
                           controller: _scrollController,
@@ -584,16 +593,16 @@ class _CartScreenState extends State<CartScreen> {
                           children: [
                             ...cart.map((item) => CartItemCard(
                                   item: item,
-                                  isFavorite: appProvider.isFavoriteId(item.id),
+                                  isFavorite: customer.isFavoriteId(item.id),
                                   onIncrement: () {
                                     final ok =
-                                        appProvider.incrementCartItem(item.id);
+                                        checkout.incrementCartItem(item.id);
                                     if (!ok && context.mounted) {
                                       ScaffoldMessenger.of(context)
                                           .showSnackBar(
                                         SnackBar(
                                           content: Text(
-                                            appProvider.lastCartBlockReason ??
+                                            checkout.lastCartBlockReason ??
                                                 'لا يمكن زيادة الكمية حالياً.',
                                             style: const TextStyle(
                                                 fontFamily: 'Cairo'),
@@ -604,30 +613,30 @@ class _CartScreenState extends State<CartScreen> {
                                   },
                                   onDecrement: () {
                                     if (item.count > 1) {
-                                      appProvider.decrementCartItem(item.id);
+                                      checkout.decrementCartItem(item.id);
                                     } else {
-                                      appProvider.removeFromCart(item.id);
+                                      checkout.removeFromCart(item.id);
                                     }
                                   },
                                   onFavorite: () =>
-                                      appProvider.toggleFavorite(item.id),
+                                      customer.toggleFavorite(item.id),
                                 )),
                             const SizedBox(height: 12),
-                            _buildLocationSection(appProvider),
+                            _buildLocationSection(checkout, customer),
                             if (cart.isNotEmpty &&
                                 cart.first.category != 'bazar_ghaith') ...[
                               const SizedBox(height: 24),
                               _buildDeliveryOptions(),
                             ],
                             const SizedBox(height: 24),
-                            _buildPromoSection(appProvider),
+                            _buildPromoSection(checkout),
                             const SizedBox(height: 24),
                             _buildOrderSummary(
                               subtotal,
                               promoDiscount,
                               finalDeliveryFee,
                               totalAmount,
-                              appProvider.appliedCartPromo?.labelAr,
+                              checkout.appliedCartPromo?.labelAr,
                             ),
                             const SizedBox(height: 24),
                             _buildNotesSection(),
@@ -640,7 +649,7 @@ class _CartScreenState extends State<CartScreen> {
                     ],
                   ),
                   _buildStickyCheckoutBar(
-                      totalAmount, cart.length, appProvider),
+                      totalAmount, cart.length, checkout),
                 ],
               ),
       ),
@@ -651,7 +660,7 @@ class _CartScreenState extends State<CartScreen> {
     BuildContext context,
     int count,
     String restaurant,
-    AppProvider provider,
+    CustomerCheckoutService provider,
   ) {
     return Container(
       padding: EdgeInsets.only(
@@ -736,10 +745,13 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
-  Widget _buildLocationSection(AppProvider appProvider) {
-    final hasLocation = appProvider.customerLatitude != null &&
-        appProvider.customerLongitude != null;
-    final address = appProvider.customerAddress.trim();
+  Widget _buildLocationSection(
+    CustomerCheckoutService checkout,
+    CustomerService customer,
+  ) {
+    final hasLocation = customer.customerLatitude != null &&
+        customer.customerLongitude != null;
+    final address = customer.customerAddress.trim();
     final addressLines = _splitAddressLines(address);
 
     return Column(
@@ -854,13 +866,13 @@ class _CartScreenState extends State<CartScreen> {
                           label: 'تحديد موقعي',
                           filled: true,
                           isLoading: _isLocating,
-                          onTap: () => _detectCurrentLocation(appProvider),
+                          onTap: () => _detectCurrentLocation(checkout),
                         ),
                         const SizedBox(height: 8),
                         CartPillButton(
                           label: 'اختيار من الخريطة',
                           filled: false,
-                          onTap: () => _pickLocationFromMap(appProvider),
+                          onTap: () => _pickLocationFromMap(checkout),
                         ),
                       ],
                     ),
@@ -869,8 +881,8 @@ class _CartScreenState extends State<CartScreen> {
                 Expanded(
                   flex: 2,
                   child: CartMiniMapPreview(
-                    latitude: appProvider.customerLatitude,
-                    longitude: appProvider.customerLongitude,
+                    latitude: customer.customerLatitude,
+                    longitude: customer.customerLongitude,
                     distanceKm: _deliveryDistanceKm,
                     isCalculating: _isCalculatingDelivery,
                   ),
@@ -931,7 +943,7 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
-  Widget _buildPromoSection(AppProvider provider) {
+  Widget _buildPromoSection(CustomerCheckoutService provider) {
     final appliedPromo = provider.appliedCartPromo;
     final discount = provider.cartPromoDiscountIqd;
 
@@ -1157,7 +1169,7 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
-  Widget _buildStickyCheckoutBar(int total, int count, AppProvider provider) {
+  Widget _buildStickyCheckoutBar(int total, int count, CustomerCheckoutService provider) {
     return Positioned(
       bottom: 0,
       left: 0,
@@ -1264,7 +1276,7 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
-  Widget _buildEmptyState(AppProvider provider) {
+  Widget _buildEmptyState(CustomerCheckoutService provider) {
     return Column(
       children: [
         _buildHeader(context, 0, '', provider),

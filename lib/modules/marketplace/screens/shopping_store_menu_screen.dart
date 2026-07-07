@@ -4,10 +4,13 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
-import '../../../providers/app_provider.dart';
+import '../providers/customer_checkout_context.dart';
+import '../services/customer_checkout_service.dart';
+import '../providers/customer_provider_context.dart';
+import '../services/customer_service.dart';
 import '../../../services/image_storage_service.dart';
 import '../../../utils/extensions.dart';
-import '../../../utils/chat_navigation.dart';
+import '../../chat/utils/chat_navigation.dart';
 import '../../../utils/guest_gate.dart';
 import '../../../utils/helpers.dart';
 import '../../../utils/merchant_product_sections.dart';
@@ -132,7 +135,7 @@ class _ShoppingStoreMenuScreenState extends State<ShoppingStoreMenuScreen> {
   }
 
   void _handleAddProduct(
-    AppProvider provider,
+    CustomerCheckoutService checkout,
     Map<String, dynamic> item,
   ) {
     if (!GuestGate.requireAccount(
@@ -141,10 +144,10 @@ class _ShoppingStoreMenuScreenState extends State<ShoppingStoreMenuScreen> {
     )) {
       return;
     }
-    final added = provider.addStoreProductToCart(item, widget.profile);
+    final added = checkout.addStoreProductToCart(item, widget.profile);
     if (!added) {
       if (!mounted) return;
-      final reason = provider.lastCartBlockReason?.trim();
+      final reason = checkout.lastCartBlockReason?.trim();
       showCupertinoDialog(
         context: context,
         builder: (dialogContext) => CupertinoAlertDialog(
@@ -168,7 +171,7 @@ class _ShoppingStoreMenuScreenState extends State<ShoppingStoreMenuScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.read<AppProvider>();
+    final checkout = context.checkoutProvider;
     final allProducts =
         widget.products.map((row) => Map<String, dynamic>.from(row)).toList();
     final groups = _productGroups(allProducts);
@@ -191,8 +194,8 @@ class _ShoppingStoreMenuScreenState extends State<ShoppingStoreMenuScreen> {
         actions: [
           Padding(
             padding: const EdgeInsetsDirectional.only(end: 8),
-            child: Selector<AppProvider, int>(
-              selector: (_, appProvider) => appProvider.cartCount,
+            child: Selector<CustomerCheckoutService, int>(
+              selector: (_, checkout) => checkout.cartCount,
               builder: (context, cartCount, _) => ShopStoreCartNavButton(
                 key: _cartIconKey,
                 count: cartCount,
@@ -306,7 +309,7 @@ class _ShoppingStoreMenuScreenState extends State<ShoppingStoreMenuScreen> {
                           merchantProfile: widget.profile,
                         );
                       },
-                      onAdd: (_) => _handleAddProduct(provider, item),
+                      onAdd: (_) => _handleAddProduct(checkout, item),
                     );
                   }),
                 ];
@@ -478,10 +481,9 @@ class ShopProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.read<AppProvider>();
     final productId = item['id']?.toString() ?? '';
-    final isFavorite = context.select<AppProvider, bool>(
-      (appProvider) => appProvider.isFavoriteId(productId),
+    final isFavorite = context.select<CustomerService, bool>(
+      (customer) => customer.isFavoriteId(productId),
     );
     final price = parseProductPrice(item);
     final productImage = ImageStorageService.resolveDisplayImage(
@@ -601,7 +603,7 @@ class ShopProductCard extends StatelessWidget {
           left: 8,
           child: ProductFavoriteCornerButton(
             isFavorite: isFavorite,
-            onTap: () => provider.toggleFavoriteStoreProduct(item, profile),
+            onTap: () => context.customerProvider.toggleFavoriteStoreProduct(item, profile),
             activeColor: const Color(0xFFF5A01D),
           ),
         ),

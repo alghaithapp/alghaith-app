@@ -16,4 +16,5 @@ export 'widgets/quick_publish_panel.dart';
 export 'widgets/merchant_image_upload_slot.dart';
 export 'widgets/merchant_working_hours_picker.dart';
 export 'services/merchant_service.dart';
+export 'providers/merchant_provider_context.dart';
 export '../../models/merchant_models.dart';

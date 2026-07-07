@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
 import '../utils/call_navigation.dart';
-import '../utils/chat_navigation.dart';
+import '../modules/chat/utils/chat_navigation.dart';
 import '../utils/guest_gate.dart';
 import '../utils/merchant_profile_fields.dart';
 

@@ -91,7 +91,13 @@ class AppConfigService {
   Map<String, dynamic> get taxiConfig => _configs['taxiConfig'] as Map<String, dynamic>? ?? {};
   int get searchTimeoutSeconds => _i(taxiConfig, 'searchTimeoutSeconds', 300);
   int get maxStops => _i(taxiConfig, 'maxStops', 3);
-  int get pollingIntervalSeconds => _i(taxiConfig, 'pollingIntervalSeconds', 30);
+  int get pollingIntervalSeconds => _i(taxiConfig, 'pollingIntervalSeconds', 8);
+  int get pendingPollIntervalSeconds =>
+      _i(taxiConfig, 'pendingPollIntervalSeconds', 3);
+  int get activeTripPollIntervalSeconds =>
+      _i(taxiConfig, 'activeTripPollIntervalSeconds', 5);
+  int get driverIncomingPollIntervalSeconds =>
+      _i(taxiConfig, 'driverIncomingPollIntervalSeconds', 8);
 
   // ═══════════════ Map Defaults ═══════════════
   Map<String, dynamic> get mapDefaults => _configs['mapDefaults'] as Map<String, dynamic>? ?? {};

@@ -7,6 +7,9 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../providers/app_provider.dart';
+import '../../../providers/app_shell_context.dart';
+import '../providers/driver_provider_context.dart';
+import '../services/driver_service.dart';
 import '../../../utils/account_role_switch.dart';
 import '../../common/screens/notifications_screen.dart';
 import '../../merchant/screens/merchant_chat_inbox_screen.dart';
@@ -24,8 +27,10 @@ class DriverAccountScreen extends StatefulWidget {
 class _DriverAccountScreenState extends State<DriverAccountScreen> {
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final profile = provider.driverProfile ?? const {};
+    final driver = context.watchDriverProvider();
+    final app = context.watch<AppProvider>();
+    final shell = context.watchShellProvider();
+    final profile = driver.driverProfile ?? const {};
     const typeLabel = 'سائق';
     final isAvailable = profile['available'] as bool? ?? true;
 
@@ -123,7 +128,7 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
         const SizedBox(height: 16),
         SwitchListTile(
           value: isAvailable,
-          onChanged: (value) => provider.setDriverAvailability(value),
+          onChanged: (value) => driver.setDriverAvailability(value),
           activeThumbColor: AppColors.accent,
           tileColor: Colors.white,
           shape:
@@ -223,12 +228,12 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
               fontWeight: FontWeight.w800,
             ),
           ),
-          trailing: provider.unreadNotificationCount > 0
+          trailing: shell.unreadNotificationCount > 0
               ? CircleAvatar(
                   radius: 12,
                   backgroundColor: const Color(0xFFF5A01D),
                   child: Text(
-                    '${provider.unreadNotificationCount}',
+                    '${shell.unreadNotificationCount}',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 10,
@@ -272,7 +277,7 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
           child: CupertinoButton(
             color: const Color(0xFFE040FB),
             borderRadius: BorderRadius.circular(18),
-            onPressed: () => showRoleSwitcher(context, provider),
+            onPressed: () => showRoleSwitcher(context, app),
             child: const Text(
               'تبديل بين الحسابات',
               style: TextStyle(
@@ -286,7 +291,7 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
           child: CupertinoButton(
             color: Colors.black87,
             borderRadius: BorderRadius.circular(18),
-            onPressed: () => provider.resetAll(),
+            onPressed: () => app.resetAll(),
             child: const Text(
               'تسجيل الخروج',
               style: TextStyle(
@@ -299,8 +304,9 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
   }
 
   Future<void> _showEditProfileSheet(BuildContext context) async {
-    final provider = context.read<AppProvider>();
-    final profile = provider.driverProfile ?? const {};
+    final driver = context.read<DriverService>();
+    final app = context.read<AppProvider>();
+    final profile = driver.driverProfile ?? const {};
     final nameController =
         TextEditingController(text: '${profile['name'] ?? ''}');
     final phoneController =
@@ -323,7 +329,7 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
           await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
       if (picked == null) return null;
       if (!context.mounted) return null;
-      return provider.uploadImage(File(picked.path));
+      return app.uploadImage(File(picked.path));
     }
 
     await showModalBottomSheet<void>(
@@ -422,7 +428,7 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
                           borderRadius: BorderRadius.circular(18),
                           padding: const EdgeInsets.symmetric(vertical: 15),
                           onPressed: () async {
-                            await provider.setDriverProfile({
+                            await driver.setDriverProfile({
                               'type': 'taxi',
                               'services': {'taxi': true, 'delivery': false},
                               'name': nameController.text.trim(),

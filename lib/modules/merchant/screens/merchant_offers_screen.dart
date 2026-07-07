@@ -3,15 +3,17 @@ import 'package:provider/provider.dart';
 
 import '../../../models/merchant_models.dart';
 import '../../../providers/app_provider.dart';
+import '../providers/merchant_provider_context.dart';
+import '../services/merchant_service.dart';
 
 class MerchantOffersScreen extends StatelessWidget {
   const MerchantOffersScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final labels = provider.merchantLabels;
-    final offers = provider.merchantOffers;
+    final merchant = context.watchMerchantProvider();
+    final labels = merchant.merchantLabels;
+    final offers = merchant.merchantOffers;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4F4F6),
@@ -85,7 +87,7 @@ class MerchantOffersScreen extends StatelessWidget {
                 offer: offer,
                 onEdit: () => _showOfferDialog(context, offer: offer),
                 onToggle: () => context
-                    .read<AppProvider>()
+                    .merchantProvider
                     .toggleMerchantOfferActive(offer.id),
                 onDelete: () => _confirmDelete(context, offer),
               ),
@@ -99,9 +101,9 @@ class MerchantOffersScreen extends StatelessWidget {
     BuildContext context, {
     MerchantOffer? offer,
   }) async {
-    final provider = context.read<AppProvider>();
+    final merchant = context.merchantProvider;
     final isEdit = offer != null;
-    final availableProducts = provider.merchantItems;
+    final availableProducts = merchant.merchantItems;
 
     final formKey = GlobalKey<FormState>();
     final titleArController = TextEditingController(text: offer?.titleAr ?? '');
@@ -311,9 +313,9 @@ class MerchantOffersScreen extends StatelessWidget {
                     );
 
                     if (isEdit) {
-                      provider.updateMerchantOffer(payload);
+                      merchant.updateMerchantOffer(payload);
                     } else {
-                      provider.addMerchantOffer(payload);
+                      merchant.addMerchantOffer(payload);
                     }
 
                     Navigator.pop(dialogContext);
@@ -332,7 +334,7 @@ class MerchantOffersScreen extends StatelessWidget {
     BuildContext context,
     MerchantOffer offer,
   ) async {
-    final provider = context.read<AppProvider>();
+    final merchant = context.merchantProvider;
     final result = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -359,7 +361,7 @@ class MerchantOffersScreen extends StatelessWidget {
 
     if (result == true) {
       try {
-        await provider.deleteMerchantOffer(offer.id);
+        await merchant.deleteMerchantOffer(offer.id);
       } catch (e) {
         if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(

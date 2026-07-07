@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../screens/chat_screen.dart';
 import '../services/chat_thread_refresh.dart';
+import '../../auth/providers/auth_provider_context.dart';
 import '../../../providers/app_provider.dart';
 import '../../../utils/guest_gate.dart';
 import '../../../utils/helpers.dart';
@@ -108,7 +109,7 @@ class ChatNavigation {
     )) {
       return Future.value();
     }
-    final phone = context.read<AppProvider>().sessionPhone?.trim() ?? '';
+    final phone = context.authProvider.authPhone?.trim() ?? '';
     if (phone.isEmpty) {
       if (!context.mounted) return Future.value();
       ScaffoldMessenger.of(context).showSnackBar(

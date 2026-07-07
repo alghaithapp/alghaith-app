@@ -1,8 +1,7 @@
 ﻿import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
-import '../../../providers/app_provider.dart';
+import '../../../providers/app_shell_context.dart';
 import '../../../utils/app_update_checker.dart';
 import '../../../utils/helpers.dart';
 import '../../chat/utils/chat_navigation.dart';
@@ -18,9 +17,9 @@ class AppSettingsScreen extends StatefulWidget {
 class _AppSettingsScreenState extends State<AppSettingsScreen> {
   @override
   Widget build(BuildContext context) {
-    final appProvider = context.watch<AppProvider>();
-    final darkMode = appProvider.darkMode;
-    final inAppAlerts = appProvider.inAppAlertsEnabled;
+    final shell = context.watchShellProvider();
+    final darkMode = shell.darkMode;
+    final inAppAlerts = shell.inAppAlertsEnabled;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return CupertinoPageScaffold(
@@ -44,7 +43,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               subtitle:
                   'عند الإيقاف تختفي النوافذ والبانرات فقط، وتبقى الإشعارات في صفحة الإشعارات',
               value: inAppAlerts,
-              onChanged: appProvider.setInAppAlertsEnabled,
+              onChanged: shell.setInAppAlertsEnabled,
               icon: CupertinoIcons.bell_fill,
               color: Colors.orange,
             ),
@@ -52,7 +51,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
             _buildSwitchItem(
               title: 'الوضع الليلي',
               value: darkMode,
-              onChanged: (val) => appProvider.setDarkMode(val),
+              onChanged: (val) => shell.setDarkMode(val),
               icon: CupertinoIcons.moon_fill,
               color: Colors.indigo,
             ),

@@ -4,8 +4,10 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/notifications/push_notification_service.dart';
+import '../../notifications/services/push_notification_service.dart';
+import '../../auth/providers/auth_provider_context.dart';
 import '../../../providers/app_provider.dart';
+import '../providers/merchant_provider_context.dart';
 import '../../../utils/helpers.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import 'merchant_setup_screen.dart';
@@ -28,7 +30,7 @@ class _MerchantPendingApprovalScreenState
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final phone = context.read<AppProvider>().authPhone;
+      final phone = context.authProvider.authPhone;
       if (phone != null && phone.isNotEmpty) {
         unawaited(PushNotificationService.instance.bindToUser(phone));
       }
@@ -57,20 +59,21 @@ class _MerchantPendingApprovalScreenState
     if (_isRefreshing) return;
     setState(() => _isRefreshing = true);
     try {
-      final provider = context.read<AppProvider>();
-      final wasApproved = provider.isMerchantApproved;
-      await provider.refreshAccountFromCloud();
-      if (!provider.isMerchantApproved) {
-        await provider.refreshMerchantProfileServerStatus();
+      final app = context.read<AppProvider>();
+      final merchant = context.merchantProvider;
+      final wasApproved = merchant.isMerchantApproved;
+      await app.refreshAccountFromCloud();
+      if (!merchant.isMerchantApproved) {
+        await merchant.refreshMerchantProfileServerStatus();
       }
       if (!mounted) return;
-      final approved = context.read<AppProvider>().isMerchantApproved;
+      final approved = context.merchantProvider.isMerchantApproved;
       if (!wasApproved && approved) {
         final isProfessional = context
-                .read<AppProvider>()
+                .merchantProvider
                 .merchantServiceIds
                 .contains('professionals') ||
-            context.read<AppProvider>().merchantActiveServiceId ==
+            context.merchantProvider.merchantActiveServiceId ==
                 'professionals';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -91,12 +94,12 @@ class _MerchantPendingApprovalScreenState
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final store = provider.merchantStore;
-    final storeName = provider.merchantStoreName;
+    final merchant = context.watchMerchantProvider();
+    final store = merchant.merchantStore;
+    final storeName = merchant.merchantStoreName;
     final isProfessional =
-        provider.merchantServiceIds.contains('professionals') ||
-            provider.merchantActiveServiceId == 'professionals';
+        merchant.merchantServiceIds.contains('professionals') ||
+            merchant.merchantActiveServiceId == 'professionals';
     final isRejected = MerchantProfileFields.isRejected(store);
     final rejectionMessage = MerchantProfileFields.rejectionMessage(store);
     final accountLabel = isProfessional ? 'حساب المهني' : 'حساب التاجر';

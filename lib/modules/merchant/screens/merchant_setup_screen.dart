@@ -8,6 +8,7 @@ import '../../../core/catalog/food_venue_types.dart';
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../providers/app_provider.dart';
+import '../providers/merchant_provider_context.dart';
 import '../../../services/image_storage_service.dart';
 import '../../../utils/dummy_data.dart';
 import '../../../utils/helpers.dart';
@@ -161,74 +162,74 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final provider = context.read<AppProvider>();
+      final merchant = context.merchantProvider;
       if (_nameController.text.isEmpty)
-        _nameController.text = provider.merchantStoreName;
+        _nameController.text = merchant.merchantStoreName;
       if (_descController.text.isEmpty)
-        _descController.text = provider.merchantDescription;
+        _descController.text = merchant.merchantDescription;
       if (_phoneController.text.isEmpty)
-        _phoneController.text = provider.merchantPhone;
+        _phoneController.text = merchant.merchantPhone;
       if (_whatsappController.text.isEmpty) {
         _whatsappController.text =
-            (provider.merchantStore?['whatsapp'] as String?)?.trim() ?? '';
+            (merchant.merchantStore?['whatsapp'] as String?)?.trim() ?? '';
       }
       if (_addressController.text.isEmpty) {
-        _addressController.text = provider.merchantAddress;
+        _addressController.text = merchant.merchantAddress;
       }
       if (_openTime.isEmpty) {
-        setState(() => _openTime = provider.merchantOpenTime);
+        setState(() => _openTime = merchant.merchantOpenTime);
       }
       if (_closeTime.isEmpty) {
-        setState(() => _closeTime = provider.merchantCloseTime);
+        setState(() => _closeTime = merchant.merchantCloseTime);
       }
       if (_deliveryFeeController.text.isEmpty &&
-          provider.merchantDeliveryFee > 0) {
-        _deliveryFeeController.text = provider.merchantDeliveryFee.toString();
+          merchant.merchantDeliveryFee > 0) {
+        _deliveryFeeController.text = merchant.merchantDeliveryFee.toString();
       }
       _coverImageBase64 ??=
-          ImageStorageService.merchantUploadedImageRef(provider.merchantCoverImage);
+          ImageStorageService.merchantUploadedImageRef(merchant.merchantCoverImage);
       _logoImageBase64 ??=
-          ImageStorageService.merchantUploadedImageRef(provider.merchantLogoImage);
+          ImageStorageService.merchantUploadedImageRef(merchant.merchantLogoImage);
       _profileImageBase64 ??=
           ImageStorageService.merchantUploadedImageRef(
-            provider.merchantProfileImageBase64,
+            merchant.merchantProfileImageBase64,
           );
       // استعادة الأقسام من حساب مُسجَّل مسبقاً أو من إعداد موجود
       if (_selectedServiceIds.isEmpty) {
-        final existingServices = provider.merchantServiceIds;
+        final existingServices = merchant.merchantServiceIds;
         if (existingServices.isNotEmpty) {
           _selectedServiceIds.addAll(existingServices);
-        } else if (provider.hasCompletedMerchantProfile) {
-          final category = provider.merchantStore?['category']?.toString();
+        } else if (merchant.hasCompletedMerchantProfile) {
+          final category = merchant.merchantStore?['category']?.toString();
           if (category != null && category.isNotEmpty) {
             _selectedServiceIds.add(category);
           }
         }
       }
       _selectedProfessionalCategoryId ??=
-          provider.merchantProfessionalCategoryId;
+          merchant.merchantProfessionalCategoryId;
       final parsedVenue = FoodVenueTypes.parseStoredVenue(
         restaurantCategory:
-            provider.merchantStore?['restaurantCategory']?.toString(),
+            merchant.merchantStore?['restaurantCategory']?.toString(),
         serviceSubCategory:
-            provider.merchantStore?['serviceSubCategory']?.toString(),
+            merchant.merchantStore?['serviceSubCategory']?.toString(),
       );
       _selectedRestaurantCategory ??=
           parsedVenue.venue.isEmpty ? null : parsedVenue.venue;
       _selectedRestaurantCuisine ??=
           parsedVenue.cuisine.isEmpty ? null : parsedVenue.cuisine;
       _selectedServiceSubCategory ??=
-          provider.merchantStore?['serviceSubCategory']?.toString();
+          merchant.merchantStore?['serviceSubCategory']?.toString();
       _selectedDoctorSpecialty ??=
-          MerchantProfileFields.specialty(provider.merchantStore);
+          MerchantProfileFields.specialty(merchant.merchantStore);
       if ((_selectedDoctorSpecialty ?? '').isEmpty) {
         _selectedDoctorSpecialty = null;
       }
-      _storeLatitude ??= provider.merchantLatitude;
-      _storeLongitude ??= provider.merchantLongitude;
+      _storeLatitude ??= merchant.merchantLatitude;
+      _storeLongitude ??= merchant.merchantLongitude;
       if (_workSampleImagesBase64.isEmpty) {
         _workSampleImagesBase64.addAll(
-          provider.merchantWorkSampleImagesBase64.where(
+          merchant.merchantWorkSampleImagesBase64.where(
             ImageStorageService.isMerchantUploadedImage,
           ),
         );
@@ -1005,7 +1006,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                 }
 
                                 try {
-                                  await appProvider.setMerchantStore({
+                                  await context.merchantProvider.setMerchantStore({
                                     'name': name,
                                     'description': _descController.text.trim(),
                                     'category': _primaryServiceId,
@@ -1104,7 +1105,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                   await appProvider.activateMerchantRole();
                                   if (!context.mounted) return;
                                   _showMessage(
-                                    appProvider.isMerchantApproved
+                                    context.merchantProvider.isMerchantApproved
                                         ? (_isProfessionalSetup
                                             ? 'تم حفظ بياناتك بنجاح.'
                                             : 'تم حفظ بيانات المتجر بنجاح.')

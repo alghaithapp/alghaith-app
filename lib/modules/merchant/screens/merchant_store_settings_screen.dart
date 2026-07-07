@@ -10,6 +10,8 @@ import '../../../core/catalog/food_venue_types.dart';
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../providers/app_provider.dart';
+import '../providers/merchant_provider_context.dart';
+import '../services/merchant_service.dart';
 import '../../../utils/dummy_data.dart';
 import '../../../utils/helpers.dart';
 import '../../../utils/merchant_profile_fields.dart';
@@ -66,47 +68,47 @@ class _MerchantStoreSettingsScreenState
   }
 
   void _populateFromProvider() {
-    final provider = context.read<AppProvider>();
-    _nameController.text = provider.merchantStoreName;
-    _descController.text = provider.merchantDescription;
-    _phoneController.text = provider.merchantPhone;
+    final merchant = context.merchantProvider;
+    _nameController.text = merchant.merchantStoreName;
+    _descController.text = merchant.merchantDescription;
+    _phoneController.text = merchant.merchantPhone;
     _whatsappController.text =
-        (provider.merchantStore?['whatsapp'] as String?)?.trim() ?? '';
-    _addressController.text = provider.merchantAddress;
-    _openTime = provider.merchantOpenTime;
-    _closeTime = provider.merchantCloseTime;
-    _deliveryAreasController.text = provider.merchantDeliveryAreas;
-    _deliveryFeeController.text = provider.merchantDeliveryFee.toString();
-    _isOpen = provider.isMerchantStoreOpen;
+        (merchant.merchantStore?['whatsapp'] as String?)?.trim() ?? '';
+    _addressController.text = merchant.merchantAddress;
+    _openTime = merchant.merchantOpenTime;
+    _closeTime = merchant.merchantCloseTime;
+    _deliveryAreasController.text = merchant.merchantDeliveryAreas;
+    _deliveryFeeController.text = merchant.merchantDeliveryFee.toString();
+    _isOpen = merchant.isMerchantStoreOpen;
     if (!_contactVisibilityInitialized) {
-      _showPhoneToCustomers = provider.merchantShowPhoneToCustomers;
-      _showWhatsAppToCustomers = provider.merchantShowWhatsAppToCustomers;
+      _showPhoneToCustomers = merchant.merchantShowPhoneToCustomers;
+      _showWhatsAppToCustomers = merchant.merchantShowWhatsAppToCustomers;
       _contactVisibilityInitialized = true;
     }
     _coverImageBase64 ??=
-        ImageStorageService.merchantUploadedImageRef(provider.merchantCoverImage);
+        ImageStorageService.merchantUploadedImageRef(merchant.merchantCoverImage);
     _logoImageBase64 ??=
-        ImageStorageService.merchantUploadedImageRef(provider.merchantLogoImage);
+        ImageStorageService.merchantUploadedImageRef(merchant.merchantLogoImage);
     _profileImageBase64 ??=
         ImageStorageService.merchantUploadedImageRef(
-          provider.merchantProfileImageBase64,
+          merchant.merchantProfileImageBase64,
         );
-    _selectedProfessionalCategoryId ??= provider.merchantProfessionalCategoryId;
+    _selectedProfessionalCategoryId ??= merchant.merchantProfessionalCategoryId;
     final parsedVenue = FoodVenueTypes.parseStoredVenue(
       restaurantCategory:
-          provider.merchantStore?['restaurantCategory']?.toString(),
+          merchant.merchantStore?['restaurantCategory']?.toString(),
       serviceSubCategory:
-          provider.merchantStore?['serviceSubCategory']?.toString(),
+          merchant.merchantStore?['serviceSubCategory']?.toString(),
     );
     _selectedRestaurantCategory ??=
         parsedVenue.venue.isEmpty ? null : parsedVenue.venue;
     _selectedRestaurantCuisine ??=
         parsedVenue.cuisine.isEmpty ? null : parsedVenue.cuisine;
-    _storeLatitude ??= provider.merchantLatitude;
-    _storeLongitude ??= provider.merchantLongitude;
+    _storeLatitude ??= merchant.merchantLatitude;
+    _storeLongitude ??= merchant.merchantLongitude;
     if (_workSampleImagesBase64.isEmpty) {
       _workSampleImagesBase64.addAll(
-        provider.merchantWorkSampleImagesBase64.where(
+        merchant.merchantWorkSampleImagesBase64.where(
           ImageStorageService.isMerchantUploadedImage,
         ),
       );
@@ -133,13 +135,13 @@ class _MerchantStoreSettingsScreenState
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final labels = provider.merchantActiveLabels;
-    final serviceIds = provider.merchantServiceIds;
+    final merchant = context.watchMerchantProvider();
+    final labels = merchant.merchantActiveLabels;
+    final serviceIds = merchant.merchantServiceIds;
     final availableToAdd = MarketplaceCatalog.merchantAvailableCategories
         .where((category) => !serviceIds.contains(category.id))
         .toList();
-    final isProfessional = provider.merchantActiveServiceId == 'professionals';
+    final isProfessional = merchant.merchantActiveServiceId == 'professionals';
     final requiresStoreLocation =
         serviceIds.contains('restaurant') || serviceIds.contains('product');
 
@@ -190,8 +192,8 @@ class _MerchantStoreSettingsScreenState
                       orElse: () => DummyData.categories.first,
                     );
                     final selected =
-                        serviceId == provider.merchantActiveServiceId;
-                    final enabled = provider.isMerchantServiceEnabled(serviceId);
+                        serviceId == merchant.merchantActiveServiceId;
+                    final enabled = merchant.isMerchantServiceEnabled(serviceId);
                     return Container(
                       margin: const EdgeInsets.only(bottom: 10),
                       padding: const EdgeInsets.symmetric(
@@ -213,7 +215,7 @@ class _MerchantStoreSettingsScreenState
                             child: InkWell(
                               borderRadius: BorderRadius.circular(12),
                               onTap: () =>
-                                  provider.setMerchantActiveService(serviceId),
+                                  merchant.setMerchantActiveService(serviceId),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 4,
@@ -262,7 +264,7 @@ class _MerchantStoreSettingsScreenState
                                 value: enabled,
                                 activeColor: AppColors.accent,
                                 onChanged: (value) async {
-                                  await provider.setMerchantServiceEnabled(
+                                  await merchant.setMerchantServiceEnabled(
                                     serviceId,
                                     value,
                                   );
@@ -275,7 +277,7 @@ class _MerchantStoreSettingsScreenState
                               tooltip: 'حذف الخدمة',
                               onPressed: () => _confirmRemoveService(
                                 context,
-                                provider,
+                                merchant,
                                 serviceId,
                                 service.titleAr,
                               ),
@@ -323,7 +325,7 @@ class _MerchantStoreSettingsScreenState
                           ),
                         ),
                         onPressed: () async {
-                          await provider.addMerchantService(category.id);
+                          await merchant.addMerchantService(category.id);
                           if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
@@ -368,7 +370,7 @@ class _MerchantStoreSettingsScreenState
             style: MerchantImageUploadStyle.row,
             onTap: _pickLogoImage,
           ),
-          if (provider.merchantActiveServiceId == 'restaurant') ...[
+          if (merchant.merchantActiveServiceId == 'restaurant') ...[
             const SizedBox(height: 16),
             const _SectionTitle(title: 'نوع المنشأة'),
             const SizedBox(height: 8),
@@ -639,7 +641,7 @@ class _MerchantStoreSettingsScreenState
                       'contact_visibility': contactVisibility,
                       'contactVisibility': contactVisibility,
                     };
-              await provider.updateMerchantStore({
+              await merchant.updateMerchantStore({
                 'name': _nameController.text.trim(),
                 'description': _descController.text.trim(),
                 'phone': _phoneController.text.trim(),
@@ -654,7 +656,7 @@ class _MerchantStoreSettingsScreenState
                 'openTime': _openTime,
                 'closeTime': _closeTime,
                 'deliveryAreas': _deliveryAreasController.text.trim(),
-                'deliveryFee': provider.merchantDeliveryFee,
+                'deliveryFee': merchant.merchantDeliveryFee,
                 'isOpen': _isOpen,
                 'coverImageBase64': _coverImageBase64,
                 'logoImageBase64': _logoImageBase64,
@@ -662,13 +664,13 @@ class _MerchantStoreSettingsScreenState
                 'serviceSubCategory':
                     _selectedRestaurantCategory == FoodVenueTypes.restaurants
                         ? _selectedRestaurantCuisine
-                        : provider.merchantStore?['serviceSubCategory'],
-                'profileImageBase64': provider.merchantActiveServiceId ==
+                        : merchant.merchantStore?['serviceSubCategory'],
+                'profileImageBase64': merchant.merchantActiveServiceId ==
                         'restaurant'
                     ? _logoImageBase64
                     : _profileImageBase64,
                 'workSampleImagesBase64':
-                    provider.merchantActiveServiceId == 'restaurant'
+                    merchant.merchantActiveServiceId == 'restaurant'
                         ? const []
                         : List<String>.from(_workSampleImagesBase64),
                 'professionalCategoryId': _selectedProfessionalCategoryId,
@@ -694,7 +696,7 @@ class _MerchantStoreSettingsScreenState
 
   Future<void> _confirmRemoveService(
     BuildContext context,
-    AppProvider provider,
+    MerchantService merchant,
     String serviceId,
     String serviceTitleAr,
   ) async {
@@ -725,7 +727,7 @@ class _MerchantStoreSettingsScreenState
     );
     if (confirmed != true || !context.mounted) return;
     try {
-      await provider.removeMerchantService(serviceId);
+      await merchant.removeMerchantService(serviceId);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('تم حذف خدمة $serviceTitleAr')),

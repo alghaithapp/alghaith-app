@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 
 import '../../../models/app_models.dart';
 import '../../../providers/app_provider.dart';
+import '../../merchant/providers/merchant_provider_context.dart';
+import '../../merchant/services/merchant_service.dart';
 import '../../../utils/dummy_data.dart';
 import '../../../widgets/app_image.dart';
 import '../../merchant/widgets/merchant_image_upload_slot.dart';
@@ -93,7 +95,7 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
+    final merchant = context.watchMerchantProvider();
     final isEdit = widget.item != null;
     final subCategories = DummyData.realEstateSubCategories;
     final selectedSubCategory = subCategories.firstWhere(
@@ -101,7 +103,7 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
       orElse: () => subCategories.first,
     );
 
-    if (!provider.isMerchant) {
+    if (!merchant.isMerchant) {
       return CupertinoPageScaffold(
         backgroundColor: const Color(0xFFF2F2F7),
         navigationBar: const CupertinoNavigationBar(
@@ -370,7 +372,7 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
               ),
               onPressed: _isPublishing
                   ? null
-                  : () => _saveItem(context, provider, selectedSubCategory),
+                  : () => _saveItem(context, merchant, selectedSubCategory),
               child: _isPublishing
                   ? const SizedBox(
                       width: 22,
@@ -415,7 +417,7 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
 
   Future<void> _saveItem(
     BuildContext context,
-    AppProvider provider,
+    MerchantService merchant,
     ServiceCategory selectedSubCategory,
   ) async {
     if (_isPublishing) return;
@@ -474,9 +476,9 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
     setState(() => _isPublishing = true);
     try {
       if (widget.item != null) {
-        await provider.updateProduct(item);
+        await merchant.updateProduct(item);
       } else {
-        await provider.addProduct(item);
+        await merchant.addProduct(item);
       }
       if (!context.mounted) return;
       Navigator.pop(context);

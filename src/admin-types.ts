@@ -597,6 +597,32 @@ export interface PendingProductSummary {
   updated_at?: string;
 }
 
+export interface ModerationPendingItem {
+  key: string;
+  type: string;
+  label: string;
+  reviewPath: string;
+}
+
+export interface ModerationPendingSummary {
+  total: number;
+  counts: {
+    products: number;
+    realEstate: number;
+    cars: number;
+    used: number;
+    accounts: number;
+    tourism: number;
+    healthBeauty: number;
+    professionals: number;
+    drivers: number;
+    couriers: number;
+  };
+  signature: string;
+  items: ModerationPendingItem[];
+  checkedAt: string;
+}
+
 export const MERCHANT_REJECTION_REASONS: Array<{
   key: MerchantRejectionReasonKey;
   label: string;

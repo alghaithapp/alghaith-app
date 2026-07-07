@@ -359,6 +359,138 @@ function productApprovalStatus(row) {
   return 'pending';
 }
 
+function incomingProductField(data, snake, camel) {
+  if (data[snake] !== undefined) return data[snake];
+  if (data[camel] !== undefined) return data[camel];
+  return undefined;
+}
+
+function normalizeProductModerationScalar(value) {
+  if (value === undefined || value === null) return '';
+  return String(value).trim();
+}
+
+function normalizeProductModerationNumber(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function isProductImageResyncEquivalent(existing, data = {}) {
+  const incomingBase64 = incomingProductField(data, 'image_base64', 'imageBase64');
+  const existingRemote = pickRemoteImageUrl(
+    existing?.image_url,
+    existing?.imageUrl,
+    existing?.image
+  );
+  if (
+    incomingBase64 &&
+    isBase64Image(incomingBase64) &&
+    existingRemote &&
+    isRemoteImageUrl(existingRemote)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function merchantProductModerationContentChanged(existing, data = {}) {
+  if (!existing) return true;
+
+  const scalarFields = [
+    ['name_ar', 'nameAr'],
+    ['name_en', 'nameEn'],
+    ['description_ar', 'descriptionAr'],
+    ['description_en', 'descriptionEn'],
+    ['category', 'category'],
+    ['sub_category', 'subCategory'],
+    ['address', 'address'],
+    ['neighborhood', 'neighborhood'],
+    ['facade', 'facade'],
+    ['listing_mode', 'listingMode'],
+    ['section_id', 'sectionId'],
+  ];
+
+  for (const [snake, camel] of scalarFields) {
+    const incoming = incomingProductField(data, snake, camel);
+    if (incoming === undefined) continue;
+    const prev = existing[snake] ?? existing[camel];
+    if (
+      normalizeProductModerationScalar(incoming) !==
+      normalizeProductModerationScalar(prev)
+    ) {
+      return true;
+    }
+  }
+
+  const numericFields = [
+    ['price', 'price'],
+    ['bedrooms', 'bedrooms'],
+    ['bathrooms', 'bathrooms'],
+    ['area_square_meter', 'areaSquareMeter'],
+    ['floor_count', 'floorCount'],
+  ];
+  for (const [snake, camel] of numericFields) {
+    const incoming = incomingProductField(data, snake, camel);
+    if (incoming === undefined) continue;
+    const prev = existing[snake] ?? existing[camel];
+    if (
+      normalizeProductModerationNumber(incoming) !==
+      normalizeProductModerationNumber(prev)
+    ) {
+      return true;
+    }
+  }
+
+  const hasIncomingImage =
+    incomingProductField(data, 'image_base64', 'imageBase64') !== undefined ||
+    incomingProductField(data, 'image_url', 'imageUrl') !== undefined ||
+    data.image !== undefined;
+  if (hasIncomingImage && !isProductImageResyncEquivalent(existing, data)) {
+    const incomingRemote = pickRemoteImageUrl(
+      data.image_url,
+      data.imageUrl,
+      data.image,
+      data.image_base64,
+      data.imageBase64
+    );
+    const existingRemote = pickRemoteImageUrl(
+      existing.image_url,
+      existing.imageUrl,
+      existing.image
+    );
+    if (
+      normalizeProductModerationScalar(incomingRemote) !==
+      normalizeProductModerationScalar(existingRemote)
+    ) {
+      return true;
+    }
+  }
+
+  const rawGallery = data.gallery_images_base64 ?? data.galleryImagesBase64;
+  if (rawGallery !== undefined) {
+    const incomingGallery = Array.isArray(rawGallery)
+      ? rawGallery.map((entry) => String(entry || '').trim()).filter(Boolean)
+      : [];
+    const existingGallery = Array.isArray(
+      existing.gallery_images_base64 ?? existing.galleryImagesBase64
+    )
+      ? (existing.gallery_images_base64 ?? existing.galleryImagesBase64)
+          .map((entry) => String(entry || '').trim())
+          .filter(Boolean)
+      : [];
+    const incomingHasBase64 = incomingGallery.some((entry) => isBase64Image(entry));
+    if (incomingHasBase64 && existingGallery.length > 0) {
+      return false;
+    }
+    if (incomingGallery.join('|') !== existingGallery.join('|')) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 function isAdminPreRegisteredMerchant(profile) {
   if (!profile) return false;
   if (profile.admin_pre_registered === true || profile.adminPreRegistered === true) {
@@ -1394,13 +1526,32 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
         payload.rejected_at = nowIso();
       }
     } else if (!adminSave) {
-      payload.is_approved = false;
-      payload.approval_status = 'pending';
-      if (await hasColumn('merchant_products', 'rejection_message_ar')) {
-        payload.rejection_message_ar = null;
-      }
-      if (await hasColumn('merchant_products', 'rejected_at')) {
-        payload.rejected_at = null;
+      const contentChanged = merchantProductModerationContentChanged(
+        existingProduct,
+        data
+      );
+      if (!contentChanged && existingProduct) {
+        // مزامنة التطبيق بدون تعديل المحتوى — لا تُلغى موافقة الإدارة.
+        payload.is_approved = existingProduct.is_approved;
+        payload.approval_status =
+          existingProduct.approval_status ??
+          productApprovalStatus(existingProduct);
+        if (await hasColumn('merchant_products', 'rejection_message_ar')) {
+          payload.rejection_message_ar =
+            existingProduct.rejection_message_ar ?? null;
+        }
+        if (await hasColumn('merchant_products', 'rejected_at')) {
+          payload.rejected_at = existingProduct.rejected_at ?? null;
+        }
+      } else {
+        payload.is_approved = false;
+        payload.approval_status = 'pending';
+        if (await hasColumn('merchant_products', 'rejection_message_ar')) {
+          payload.rejection_message_ar = null;
+        }
+        if (await hasColumn('merchant_products', 'rejected_at')) {
+          payload.rejected_at = null;
+        }
       }
     } else if (existingProduct) {
       payload.is_approved = existingProduct.is_approved;

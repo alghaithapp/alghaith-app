@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme/app_colors.dart';
+import '../modules/auth/providers/auth_provider_context.dart';
 import '../providers/app_provider.dart';
 
 /// بوابة موحّدة تتطلب تسجيل الدخول للعمليات الحساسة (التسوق، الشراء، التواصل).
@@ -31,7 +32,7 @@ class GuestGate {
     String message = 'سجّل دخولك لإتمام هذه الخطوة.',
   }) {
     final provider = context.read<AppProvider>();
-    if (provider.hasPhoneSession) {
+    if (context.authProvider.hasPhoneSession) {
       return true;
     }
     _showLoginPrompt(context, provider, message);

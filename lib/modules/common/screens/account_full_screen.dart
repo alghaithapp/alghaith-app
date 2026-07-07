@@ -3,7 +3,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../auth/providers/auth_provider_context.dart';
 import '../../../providers/app_provider.dart';
+import '../../marketplace/providers/customer_provider_context.dart';
+import '../../merchant/providers/merchant_provider_context.dart';
 import '../../../utils/helpers.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../utils/merchant_service_labels.dart';
@@ -16,17 +19,20 @@ class AccountFullScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final appUser = provider.appUserRecord ?? const <String, dynamic>{};
-    final isMerchant = provider.isMerchant;
-    final workSamples = provider.merchantWorkSampleImagesBase64;
-    final services = provider.merchantServiceIds;
-    final showWorkSamples = provider.merchantActiveServiceId != 'restaurant';
+    final app = context.watch<AppProvider>();
+    final auth = context.watchAuthProvider();
+    final customer = context.watchCustomerProvider();
+    final merchant = context.watchMerchantProvider();
+    final appUser = app.appUserRecord ?? const <String, dynamic>{};
+    final isMerchant = merchant.isMerchant;
+    final workSamples = merchant.merchantWorkSampleImagesBase64;
+    final services = merchant.merchantServiceIds;
+    final showWorkSamples = merchant.merchantActiveServiceId != 'restaurant';
     final lastSeen = appUser['last_seen_at']?.toString();
     String showOrDash(String value) =>
         value.trim().isNotEmpty ? value.trim() : '-';
 
-    final isLoading = provider.isLoadingAccountFromServer;
+    final isLoading = app.isLoadingAccountFromServer;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF5F6FA),
@@ -60,7 +66,7 @@ class AccountFullScreen extends StatelessWidget {
             child: Row(
               children: [
                 _AvatarPreview(
-                  imageBase64: provider.customerAvatarBase64,
+                  imageBase64: customer.customerAvatarBase64,
                   fallbackIcon: Icons.person_rounded,
                 ),
                 const SizedBox(width: 14),
@@ -69,7 +75,7 @@ class AccountFullScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        provider.customerName,
+                        customer.customerName,
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 20,
@@ -79,7 +85,7 @@ class AccountFullScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'رقم الهاتف: ${provider.authPhone ?? '-'}',
+                        'رقم الهاتف: ${auth.authPhone ?? '-'}',
                         style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 12,
@@ -89,7 +95,7 @@ class AccountFullScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'الدور الحالي: ${provider.userRole ?? '-'}',
+                        'الدور الحالي: ${auth.userRole ?? '-'}',
                         style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 12,
@@ -107,11 +113,11 @@ class AccountFullScreen extends StatelessWidget {
           _SectionCard(
             title: 'app_users',
             children: [
-              _InfoRow(label: 'الاسم', value: provider.customerName),
+              _InfoRow(label: 'الاسم', value: customer.customerName),
               _InfoRow(
-                  label: 'رقم الهاتف', value: provider.authPhone ?? '-'),
+                  label: 'رقم الهاتف', value: auth.authPhone ?? '-'),
               _InfoRow(
-                  label: 'الدور', value: provider.userRole ?? '-'),
+                  label: 'الدور', value: auth.userRole ?? '-'),
               _InfoRow(
                 label: 'آخر دخول',
                 value: lastSeen ?? '-',
@@ -124,22 +130,22 @@ class AccountFullScreen extends StatelessWidget {
             children: [
               _InfoRow(
                 label: 'الاسم الظاهر',
-                value: provider.customerName,
+                value: customer.customerName,
               ),
               _InfoRow(
                 label: 'رقم الزبون',
-                value: provider.customerPhone,
+                value: customer.customerPhone,
               ),
               _InfoRow(
                 label: 'العنوان',
-                value: provider.customerAddress.isNotEmpty
-                    ? provider.customerAddress
+                value: customer.customerAddress.isNotEmpty
+                    ? customer.customerAddress
                     : '-',
               ),
               _InfoRow(
                 label: 'الصورة',
-                value: provider.customerAvatarBase64 != null &&
-                        provider.customerAvatarBase64!.isNotEmpty
+                value: customer.customerAvatarBase64 != null &&
+                        customer.customerAvatarBase64!.isNotEmpty
                     ? 'موجودة'
                     : 'غير موجودة',
               ),
@@ -151,21 +157,21 @@ class AccountFullScreen extends StatelessWidget {
             children: [
               _InfoRow(
                 label: 'اسم المتجر',
-                value: showOrDash(provider.merchantStoreName),
+                value: showOrDash(merchant.merchantStoreName),
               ),
               _InfoRow(
                 label: 'واتساب',
-                value: showOrDash(provider.merchantWhatsApp),
+                value: showOrDash(merchant.merchantWhatsApp),
               ),
               _InfoRow(
                 label: 'العنوان',
-                value: showOrDash(provider.merchantAddress),
+                value: showOrDash(merchant.merchantAddress),
               ),
               _InfoRow(
                 label: 'أوقات العمل',
                 value: MerchantProfileFields.workingHoursLabel({
-                  'open_time': provider.merchantOpenTime,
-                  'close_time': provider.merchantCloseTime,
+                  'open_time': merchant.merchantOpenTime,
+                  'close_time': merchant.merchantCloseTime,
                 }),
               ),
               const SizedBox(height: 8),

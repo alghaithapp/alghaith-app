@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
-import '../utils/chat_navigation.dart';
+import '../modules/chat/utils/chat_navigation.dart';
 import '../utils/guest_gate.dart';
 
 /// زر محادثة داخلية موحّد.

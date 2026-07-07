@@ -9,7 +9,10 @@ import '../../common/screens/notifications_screen.dart';
 import '../widgets/in_app_notification_banner.dart';
 import '../../taxi/providers/taxi_provider.dart';
 import '../../taxi/services/driver_presence_service.dart';
-import '../../../providers/app_provider.dart';
+import '../../auth/providers/auth_provider_context.dart';
+import '../../../providers/app_shell_context.dart';
+import '../../driver/providers/driver_provider_context.dart';
+import '../../courier/providers/courier_provider_context.dart';
 import '../../../services/incoming_call_watcher.dart';
 import '../../../services/incoming_call_coordinator.dart';
 
@@ -43,16 +46,16 @@ class _PushNotificationLifecycleScopeState
 
   Future<void> _handleTaxiIncomingPush() async {
     if (!mounted) return;
-    final provider = context.read<AppProvider>();
-    if (provider.userRole != 'driver') return;
+    final auth = context.authProvider;
+    if (auth.userRole != 'driver') return;
     await context.read<TaxiProvider>().fetchIncomingRequests();
   }
 
   Future<void> _handleTaxiStatusPush() async {
     if (!mounted) return;
-    final provider = context.read<AppProvider>();
+    final auth = context.authProvider;
     final taxi = context.read<TaxiProvider>();
-    if (provider.userRole == 'driver') {
+    if (auth.userRole == 'driver') {
       await taxi.loadDriverActiveRequest();
       await taxi.fetchIncomingRequests();
     } else {
@@ -62,9 +65,9 @@ class _PushNotificationLifecycleScopeState
 
   Future<void> _handleAdminMessage(RemoteMessage message) async {
     if (!mounted) return;
-    final provider = context.read<AppProvider>();
-    provider.ingestAdminBroadcastPush(Map<String, dynamic>.from(message.data));
-    if (!provider.inAppAlertsEnabled) return;
+    final shell = context.shellProvider;
+    shell.ingestAdminBroadcastPush(Map<String, dynamic>.from(message.data));
+    if (!shell.inAppAlertsEnabled) return;
 
     final title = message.data['title']?.toString().trim().isNotEmpty == true
         ? message.data['title'].toString().trim()
@@ -91,31 +94,32 @@ class _PushNotificationLifecycleScopeState
   Future<void> _onLifecycleRefresh() async {
     await PushNotificationService.instance.onAppResumed();
     if (!mounted) return;
-    final provider = context.read<AppProvider>();
-    await provider.syncUserNotificationsFromServer();
-    await provider.refreshCourierApprovalIfNeeded();
-    await _syncIncomingCallWatcher(provider);
+    await context.shellProvider.syncUserNotificationsFromServer();
+    await context.courierProvider.refreshCourierApprovalIfNeeded();
+    await _syncIncomingCallWatcher();
   }
 
-  Future<void> _syncIncomingCallWatcher(AppProvider provider) async {
-    final phone = provider.sessionPhone?.trim() ?? '';
-    if (!provider.hasPhoneSession || phone.isEmpty) {
+  Future<void> _syncIncomingCallWatcher() async {
+    final auth = context.authProvider;
+    final phone = auth.authPhone?.trim() ?? '';
+    if (!auth.hasPhoneSession || phone.isEmpty) {
       _watchedPhone = null;
       IncomingCallWatcher.instance.unbind();
       return;
     }
 
     await PushNotificationService.instance.ensureUserBinding(phone);
-    if (provider.userRole == 'driver') {
+    if (auth.userRole == 'driver') {
       final taxi = context.read<TaxiProvider>();
+      final driver = context.driverProvider;
       final presence = DriverPresenceService.instance;
       // لا نعيد بدء الخدمة إذا كانت تعمل بالفعل لتجنب قطع التدفق
       if (!presence.isRunning) {
         await presence.restoreIfNeeded(
           phone: phone,
           taxiProvider: taxi,
-          readProfile: () => provider.driverProfile,
-          writeProfile: provider.setDriverProfile,
+          readProfile: () => driver.driverProfile,
+          writeProfile: driver.setDriverProfile,
         );
       } else {
         // فقط نضمن أن الـ heartbeat سيعيد الاتصال إذا انقطع
@@ -167,10 +171,10 @@ class _PushNotificationLifecycleScopeState
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
+    context.watchShellProvider();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(_syncIncomingCallWatcher(provider));
+      unawaited(_syncIncomingCallWatcher());
     });
     return widget.child;
   }

@@ -9,14 +9,16 @@ import 'package:audioplayers/audioplayers.dart';
 import '../core/theme/app_colors.dart';
 import '../core/ui/app_bottom_nav_style.dart';
 import '../models/app_models.dart';
-import '../providers/app_provider.dart';
+import '../modules/marketplace/providers/customer_checkout_context.dart';
+import '../providers/app_shell_context.dart';
+import '../providers/app_shell_provider.dart';
 import '../modules/marketplace/screens/home_screen.dart';
 import '../modules/marketplace/screens/cart_screen.dart';
 import '../modules/marketplace/screens/orders_screen.dart';
 import '../modules/common/screens/account_screen.dart';
 import '../modules/marketplace/screens/favorites_screen.dart';
 import '../utils/role_switch_notifications.dart';
-import 'customer_order_notifications.dart';
+import '../modules/notifications/widgets/customer_order_notifications.dart';
 import 'safe_bottom_bar.dart';
 import 'order_tracking_sheet.dart';
 
@@ -34,26 +36,26 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   Map<String, CustomerOrderSnapshot> _lastOrderSnapshots = {};
   OverlayEntry? _notificationEntry;
   final List<CustomerBannerData> _pendingBanners = [];
-  late final AppProvider _appProvider;
+  late final AppShellProvider _shellProvider;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _appProvider = context.read<AppProvider>();
-    _appProvider.addListener(_onAppProviderChanged);
+    _shellProvider = context.shellProvider;
+    _shellProvider.addListener(_onShellProviderChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
-      final provider = context.read<AppProvider>();
+      final checkout = context.checkoutProvider;
       _lastOrderSnapshots = {
-        for (final order in provider.orders)
+        for (final order in checkout.orders)
           order.id: CustomerOrderSnapshot(
             statusKey: order.statusKey,
             deliveryStatusKey: order.deliveryStatusKey,
           ),
       };
-      provider.refreshCustomerOrders();
-      _orderRefreshTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+      checkout.refreshOrders();
+      _orderRefreshTimer = Timer.periodic(const Duration(seconds: 22), (_) {
         _pollCustomerOrders();
       });
       RoleSwitchNotificationPresenter.showIfNeeded(context);
@@ -63,16 +65,16 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    _appProvider.removeListener(_onAppProviderChanged);
+    _shellProvider.removeListener(_onShellProviderChanged);
     WidgetsBinding.instance.removeObserver(this);
     _orderRefreshTimer?.cancel();
     _notificationEntry?.remove();
     super.dispose();
   }
 
-  void _onAppProviderChanged() {
+  void _onShellProviderChanged() {
     if (!mounted) return;
-    final tab = _appProvider.takePendingMainTab();
+    final tab = _shellProvider.takePendingMainTab();
     if (tab == null) return;
     final clamped = tab.clamp(0, 4);
     if (_currentIndex != clamped) {
@@ -99,31 +101,31 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   Future<void> _pollCustomerOrders() async {
     if (!mounted) return;
-    final provider = context.read<AppProvider>();
-    await provider.refreshCustomerOrders();
+    final checkout = context.checkoutProvider;
+    await checkout.refreshOrders();
     if (!mounted) return;
-    provider.tickCustomerNotificationTimers();
+    checkout.tickNotificationTimers();
 
-    for (final order in provider.orders) {
+    for (final order in checkout.orders) {
       final previous = _lastOrderSnapshots[order.id];
       final banner = detectCustomerOrderBanner(
         order: order,
         previous: previous,
       );
-      if (banner != null && provider.inAppAlertsEnabled) {
+      if (banner != null && context.shellProvider.inAppAlertsEnabled) {
         _pendingBanners.add(banner);
       }
     }
 
     _lastOrderSnapshots = {
-      for (final order in provider.orders)
+      for (final order in checkout.orders)
         order.id: CustomerOrderSnapshot(
           statusKey: order.statusKey,
           deliveryStatusKey: order.deliveryStatusKey,
         ),
     };
 
-    if (provider.inAppAlertsEnabled) {
+    if (context.shellProvider.inAppAlertsEnabled) {
       _showNextCustomerBanner();
     } else {
       _pendingBanners.clear();
@@ -131,7 +133,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 
   void _showNextCustomerBanner() {
-    if (!context.read<AppProvider>().inAppAlertsEnabled) {
+    if (!context.shellProvider.inAppAlertsEnabled) {
       _pendingBanners.clear();
       return;
     }
@@ -148,7 +150,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 
   void _showCustomerBanner(CustomerBannerData data) {
-    if (!context.read<AppProvider>().inAppAlertsEnabled) return;
+    if (!context.shellProvider.inAppAlertsEnabled) return;
     _playBannerSound();
     _notificationEntry?.remove();
     _notificationEntry = null;
@@ -159,7 +161,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       builder: (_) => CustomerOrderNotificationBanner(
         data: data,
         onTap: () {
-          context.read<AppProvider>().markNotificationsReadForOrder(
+          context.shellProvider.markNotificationsReadForOrder(
                 data.orderNumber,
                 'customer',
               );
@@ -181,14 +183,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   void _openPendingOrderDetail() {
     if (!mounted) return;
-    final provider = context.read<AppProvider>();
-    final orderId = provider.takePendingOrderId('customer');
+    final orderId = context.shellProvider.takePendingOrderId('customer');
     if (orderId == null || orderId.isEmpty) return;
 
     Future.delayed(const Duration(milliseconds: 500), () {
       if (!mounted) return;
-      final updatedProvider = context.read<AppProvider>();
-      final order = updatedProvider.orders.where((o) => o.id == orderId).firstOrNull;
+      final order = context.checkoutProvider.orders
+          .where((o) => o.id == orderId)
+          .firstOrNull;
       if (order == null) return;
       showCupertinoModalPopup(
         context: context,
@@ -206,8 +208,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = Provider.of<AppProvider>(context);
-    final cartCount = appProvider.cartCount;
+    final checkout = context.watchCheckoutProvider();
+    final cartCount = checkout.cartCount;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final screens = [
@@ -337,7 +339,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                   _buildSpecialCartItemCompact(
                       2, CupertinoIcons.shopping_cart, cartCount),
                   _buildNavItem(3, CupertinoIcons.doc_text_fill, 'طلباتي',
-                      badgeCount: appProvider.customerActiveOrdersCount),
+                      badgeCount: checkout.customerActiveOrdersCount),
                   _buildNavItem(4, CupertinoIcons.person_fill, 'حسابي'),
                 ],
               ),
@@ -350,7 +352,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   Widget _buildNavItem(int index, IconData icon, String label,
       {int badgeCount = 0}) {
-    final appProvider = Provider.of<AppProvider>(context, listen: false);
+    final checkout = context.checkoutProvider;
     bool isActive = _currentIndex == index;
     final iconWidget = badgeCount > 0
         ? Badge(
@@ -369,7 +371,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     return GestureDetector(
       onTap: () {
         if (index == 0) {
-          appProvider.resetHome();
+          checkout.resetHomeCategory();
           _homeNavigatorKey.currentState?.popUntil((route) => route.isFirst);
         }
         setState(() => _currentIndex = index);

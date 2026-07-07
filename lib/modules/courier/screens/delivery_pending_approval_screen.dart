@@ -4,11 +4,13 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/notifications/push_notification_service.dart';
+import '../../notifications/services/push_notification_service.dart';
+import '../../auth/providers/auth_provider_context.dart';
 import '../../../providers/app_provider.dart';
+import '../../courier/providers/courier_provider_context.dart';
 import '../../../utils/courier_profile_fields.dart';
 import '../../../utils/helpers.dart';
-import '../../../screens/shared/operator_setup_screen.dart';
+import '../../common/screens/operator_setup_screen.dart';
 
 class DeliveryPendingApprovalScreen extends StatefulWidget {
   const DeliveryPendingApprovalScreen({super.key});
@@ -28,7 +30,7 @@ class _DeliveryPendingApprovalScreenState
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final phone = context.read<AppProvider>().authPhone;
+      final phone = context.authProvider.authPhone;
       if (phone != null && phone.isNotEmpty) {
         unawaited(PushNotificationService.instance.bindToUser(phone)
             .catchError((e) => debugPrint('bindToUser error: $e')));
@@ -58,11 +60,12 @@ class _DeliveryPendingApprovalScreenState
     if (_isRefreshing) return;
     setState(() => _isRefreshing = true);
     try {
-      final provider = context.read<AppProvider>();
-      final wasApproved = provider.isCourierApproved;
-      await provider.refreshAccountFromCloud();
+      final app = context.read<AppProvider>();
+      final courier = context.courierProvider;
+      final wasApproved = courier.isCourierApproved;
+      await app.refreshAccountFromCloud();
       if (!mounted) return;
-      final approved = context.read<AppProvider>().isCourierApproved;
+      final approved = context.courierProvider.isCourierApproved;
       if (!wasApproved && approved) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -81,8 +84,8 @@ class _DeliveryPendingApprovalScreenState
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final profile = provider.courierProfile;
+    final courier = context.watchCourierProvider();
+    final profile = courier.courierProfile;
     final name = CourierProfileFields.name(profile);
     final isRejected = CourierProfileFields.isRejected(profile);
     final rejectionMessage = CourierProfileFields.rejectionMessage(profile);

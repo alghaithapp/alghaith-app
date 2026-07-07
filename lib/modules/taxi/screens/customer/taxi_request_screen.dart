@@ -18,6 +18,7 @@ import 'taxi_waiting_screen.dart';
 import 'taxi_live_tracking_screen.dart';
 import '../../../../core/data/iraq_neighborhoods.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../auth/providers/auth_provider_context.dart';
 import '../../../../providers/app_provider.dart';
 import '../../../../utils/guest_gate.dart';
 import '../../services/taxi_places_service.dart';
@@ -127,7 +128,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     if (!mounted) return;
     final taxi = context.read<TaxiProvider>();
     taxi.addListener(_onTaxiProviderChanged);
-    final phone = context.read<AppProvider>().authPhone;
+    final phone = context.authProvider.authPhone;
     if (phone != null && phone.isNotEmpty) {
       taxi.startPolling(phone: phone);
     }

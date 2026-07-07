@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../utils/call_navigation.dart';
-import '../../../utils/chat_navigation.dart';
+import '../../chat/utils/chat_navigation.dart';
 import '../../../utils/guest_gate.dart';
 import '../../../utils/helpers.dart';
 import '../providers/taxi_provider.dart';

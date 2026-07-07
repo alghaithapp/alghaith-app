@@ -15,6 +15,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../services/app_config_service.dart';
 import '../../../../widgets/app_image.dart';
 import '../../widgets/taxi_cancel_dialog.dart';
+import '../../../auth/providers/auth_provider_context.dart';
 import '../../../../providers/app_provider.dart';
 import '../../../../utils/extensions.dart';
 
@@ -103,6 +104,12 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
     )..repeat();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      final phone = context.authProvider.authPhone;
+      if (phone != null && phone.trim().isNotEmpty) {
+        final taxi = context.read<TaxiProvider>();
+        taxi.startPolling(phone: phone);
+        taxi.boostCustomerTripPolling(phone: phone);
+      }
       if (widget.createParams != null && !_submitted) {
         _submitRequest();
       }
@@ -205,6 +212,9 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
         );
       }
       if (mounted) setState(() {});
+      provider.boostCustomerTripPolling(
+        phone: context.authProvider.authPhone,
+      );
       _startCountdown();
     } else {
       final errorMsg = provider.error?.replaceFirst('ApiException: ', '') ?? 'تعذّر إنشاء الطلب. حاول مجدداً.';
@@ -343,7 +353,7 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
             setState(() => _status = 'تم العثور على كابتن');
-            Future.delayed(const Duration(seconds: 2), () {
+            Future.delayed(const Duration(milliseconds: 350), () {
               if (!mounted) return;
               Navigator.of(context).pushReplacement(
                 MaterialPageRoute(

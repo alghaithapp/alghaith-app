@@ -4,24 +4,37 @@ import 'package:provider/provider.dart';
 import 'package:mocktail/mocktail.dart';
 
 import 'package:alghaith_app/providers/app_provider.dart';
-import 'package:alghaith_app/screens/account_screen.dart';
+import 'package:alghaith_app/providers/app_shell_provider.dart';
+import 'package:alghaith_app/modules/marketplace/services/customer_service.dart';
+import 'package:alghaith_app/modules/common/screens/account_screen.dart';
 import 'package:alghaith_app/modules/auth/screens/guest_account_view.dart';
-import 'package:alghaith_app/screens/customer_account_view.dart';
+import 'package:alghaith_app/modules/common/screens/customer_account_view.dart';
 import 'package:alghaith_app/utils/merchant_service_labels.dart';
+import '../mocks/app_shell_provider.dart';
 import '../mocks/app_provider.dart';
+import '../mocks/customer_service.dart';
 
 void main() {
   late MockAppProvider mock;
+  late MockCustomerService customerMock;
+  late MockAppShellProvider shellMock;
 
   setUp(() {
     mock = MockAppProvider();
+    customerMock = MockCustomerService();
+    shellMock = MockAppShellProvider();
+    when(() => shellMock.unreadNotificationCount).thenReturn(0);
   });
 
   Widget buildWidget() {
     return MaterialApp(
       home: Material(
-        child: ChangeNotifierProvider<AppProvider>.value(
-          value: mock,
+        child: MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AppProvider>.value(value: mock),
+            ChangeNotifierProvider<AppShellProvider>.value(value: shellMock),
+            ChangeNotifierProvider<CustomerService>.value(value: customerMock),
+          ],
           child: const AccountScreen(),
         ),
       ),
@@ -31,7 +44,6 @@ void main() {
   group('AccountScreen', () {
     testWidgets('shows login prompt for guest users', (tester) async {
       when(() => mock.isGuestMode).thenReturn(true);
-      when(() => mock.unreadNotificationCount).thenReturn(0);
 
       await tester.pumpWidget(buildWidget());
       await tester.pumpAndSettle();
@@ -43,13 +55,13 @@ void main() {
     testWidgets('shows account info for logged in customer', (tester) async {
       when(() => mock.isGuestMode).thenReturn(false);
       when(() => mock.isMerchant).thenReturn(false);
-      when(() => mock.unreadNotificationCount).thenReturn(0);
-      when(() => mock.customerName).thenReturn('مستخدم الغيث');
-      when(() => mock.customerPhone).thenReturn('07700000000');
       when(() => mock.authPhone).thenReturn('07700000000');
-      when(() => mock.customerAvatarBase64).thenReturn(null);
       when(() => mock.hasAdminAccess).thenReturn(false);
       when(() => mock.resetAll()).thenReturn(null);
+      when(() => mock.isLoadingAccountFromServer).thenReturn(false);
+      when(() => customerMock.customerName).thenReturn('مستخدم الغيث');
+      when(() => customerMock.customerPhone).thenReturn('07700000000');
+      when(() => customerMock.customerAvatarBase64).thenReturn(null);
 
       await tester.pumpWidget(buildWidget());
       await tester.pumpAndSettle();

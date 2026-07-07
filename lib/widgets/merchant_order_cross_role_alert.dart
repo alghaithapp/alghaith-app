@@ -3,9 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../modules/auth/providers/auth_provider_context.dart';
+import '../modules/auth/services/auth_service.dart';
 import '../providers/app_provider.dart';
+import '../providers/app_shell_context.dart';
+import '../modules/merchant/providers/merchant_provider_context.dart';
+import '../modules/merchant/services/merchant_service.dart';
 import '../utils/account_role_switch.dart';
-import 'in_app_notification_banner.dart';
+import '../modules/notifications/widgets/in_app_notification_banner.dart';
 
 /// يراقب طلبات حساب التاجر حتى عندما يكون المستخدم في واجهة أخرى
 /// (مثل واجهة الزبون)، ويعرض بانراً قابلاً للنقر ينقله لواجهة التاجر
@@ -14,7 +19,7 @@ class MerchantOrderCrossRoleAlert extends StatefulWidget {
   const MerchantOrderCrossRoleAlert({
     super.key,
     required this.child,
-    this.interval = const Duration(seconds: 30),
+    this.interval = const Duration(seconds: 15),
   });
 
   final Widget child;
@@ -34,8 +39,8 @@ class _MerchantOrderCrossRoleAlertState
   bool _showingBanner = false;
   bool _switching = false;
 
-  bool _isEligible(AppProvider provider) {
-    return provider.canUseMerchantAccount && provider.userRole != 'merchant';
+  bool _isEligible(AuthService auth, MerchantService merchant) {
+    return merchant.canUseMerchantAccount && auth.userRole != 'merchant';
   }
 
   @override
@@ -53,18 +58,20 @@ class _MerchantOrderCrossRoleAlertState
 
   Future<void> _poll() async {
     if (!mounted || _switching) return;
-    final provider = context.read<AppProvider>();
-    if (!_isEligible(provider)) {
+    final auth = context.authProvider;
+    final merchant = context.merchantProvider;
+    final shell = context.shellProvider;
+    if (!_isEligible(auth, merchant)) {
       // أعد ضبط الأساس حتى لا ننبّه فجأة عند العودة لواجهة الزبون.
       _baselineReady = false;
       _knownPendingIds = {};
       return;
     }
 
-    await provider.refreshMerchantIncomingOrders();
+    await merchant.refreshMerchantIncomingOrders();
     if (!mounted) return;
 
-    final pendingIds = provider.merchantIncomingOrders
+    final pendingIds = merchant.merchantIncomingOrders
         .where((order) => order.statusKey == 'pending')
         .map((order) => order.id)
         .toSet();
@@ -79,7 +86,7 @@ class _MerchantOrderCrossRoleAlertState
     _knownPendingIds = pendingIds;
 
     if (newIds.isEmpty) return;
-    if (!provider.inAppAlertsEnabled) return;
+    if (!shell.inAppAlertsEnabled) return;
 
     await _showBanner(newIds.length);
   }
@@ -108,13 +115,15 @@ class _MerchantOrderCrossRoleAlertState
 
   Future<void> _switchToMerchant() async {
     if (_switching || !mounted) return;
-    final provider = context.read<AppProvider>();
-    if (!_isEligible(provider)) return;
+    final app = context.read<AppProvider>();
+    final auth = context.authProvider;
+    final merchant = context.merchantProvider;
+    if (!_isEligible(auth, merchant)) return;
     _switching = true;
     try {
       await switchAccountRoleWithLoading(
         context,
-        provider,
+        app,
         'merchant',
         loadingMessage: 'جارٍ فتح حساب التاجر...',
         errorMessage: 'تعذّر فتح حساب التاجر، حاول مرة أخرى',

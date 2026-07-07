@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../models/app_models.dart';
-import '../../../providers/app_provider.dart';
+import '../../courier/providers/courier_provider_context.dart';
+import '../services/delivery_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../utils/extensions.dart';
 import 'delivery_shared_widgets.dart';
@@ -71,8 +72,8 @@ class DeliveryRequestsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = Provider.of<AppProvider>(context);
-    final grouped = appProvider.deliveryIncomingOrders.groupForCourier();
+    final courier = context.watchCourierProvider();
+    final grouped = courier.deliveryIncomingOrders.groupForCourier();
 
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF2F2F7),
@@ -86,7 +87,7 @@ class DeliveryRequestsScreen extends StatelessWidget {
           padding: EdgeInsets.zero,
           onPressed: () async {
             try {
-              await appProvider.refreshCourierOrders();
+              await courier.refreshCourierOrders();
             } catch (e) {
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -107,7 +108,7 @@ class DeliveryRequestsScreen extends StatelessWidget {
             : RefreshIndicator(
                 onRefresh: () async {
                   try {
-                    await appProvider.refreshCourierOrders();
+                    await courier.refreshCourierOrders();
                   } catch (e) {
                     // SnackBar skipped in RefreshIndicator context
                   }
@@ -135,7 +136,7 @@ class DeliveryGroupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = Provider.of<AppProvider>(context, listen: false);
+    final courier = context.courierProvider;
     final count = group.orders.length;
     final isGroup = !group.isSingle;
 
@@ -266,9 +267,9 @@ class DeliveryGroupCard extends StatelessWidget {
                   onPressed: () async {
                     try {
                       if (group.groupId != null) {
-                        await appProvider.rejectDeliveryGroup(group.groupId!);
+                        await courier.rejectDeliveryGroup(group.groupId!);
                       } else {
-                        await appProvider.rejectDeliveryOrder(group.orders.first.id);
+                        await courier.rejectDeliveryOrder(group.orders.first.id);
                       }
                     } catch (e) {
                       if (context.mounted) {
@@ -296,9 +297,9 @@ class DeliveryGroupCard extends StatelessWidget {
                   onPressed: () async {
                     try {
                       if (group.groupId != null) {
-                        await appProvider.acceptDeliveryGroup(group.groupId!);
+                        await courier.acceptDeliveryGroup(group.groupId!);
                       } else {
-                        await appProvider.acceptDeliveryOrder(group.orders.first.id);
+                        await courier.acceptDeliveryOrder(group.orders.first.id);
                       }
                     } catch (e) {
                       if (context.mounted) {

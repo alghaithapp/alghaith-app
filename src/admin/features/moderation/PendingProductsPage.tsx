@@ -59,6 +59,7 @@ export function PendingProductsPage({
         });
       }
       qc.invalidateQueries({ queryKey: ['pending-products'] });
+      qc.invalidateQueries({ queryKey: ['moderation-pending-summary'] });
     },
     onError: (error) => {
       setActionError(error instanceof Error ? error.message : 'تعذّر تحديث حالة المنتج.');
@@ -76,6 +77,7 @@ export function PendingProductsPage({
     onSuccess: () => {
       setActionError(null);
       qc.invalidateQueries({ queryKey: ['pending-products'] });
+      qc.invalidateQueries({ queryKey: ['moderation-pending-summary'] });
     },
     onError: (error) => {
       setActionError(error instanceof Error ? error.message : 'تعذّر حذف المحتوى.');

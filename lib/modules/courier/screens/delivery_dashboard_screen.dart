@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../models/app_models.dart';
-import '../../../providers/app_provider.dart';
+import '../../courier/providers/courier_provider_context.dart';
+import '../services/delivery_service.dart';
 import '../../../utils/extensions.dart';
 import '../../../core/theme/app_colors.dart';
 import 'delivery_earnings_screen.dart';
@@ -15,11 +16,11 @@ class DeliveryDashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = Provider.of<AppProvider>(context);
+    final courier = context.watchCourierProvider();
     final groupedIncoming =
-        appProvider.deliveryIncomingOrders.groupForCourier();
-    final active = appProvider.deliveryActiveOrders.length;
-    final done = appProvider.deliveryCompletedOrders.length;
+        courier.deliveryIncomingOrders.groupForCourier();
+    final active = courier.deliveryActiveOrders.length;
+    final done = courier.deliveryCompletedOrders.length;
 
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF2F2F7),
@@ -36,7 +37,7 @@ class DeliveryDashboardScreen extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           children: [
             DeliveryTopCard(
-              title: 'مرحبًا ${appProvider.deliveryCourierName}',
+              title: 'مرحبًا ${courier.deliveryCourierName}',
               subtitle:
                   'توصيل طلبات المطاعم والتسوق — استلام نقداً عند التسليم',
               icon: Icons.motorcycle,
@@ -80,7 +81,7 @@ class DeliveryDashboardScreen extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'عرض الأرباح — ${appProvider.courierTotalEarnings.toPrice()} د.ع',
+                        'عرض الأرباح — ${courier.courierTotalEarnings.toPrice()} د.ع',
                         style: const TextStyle(
                           color: Colors.white,
                           fontFamily: 'Cairo',

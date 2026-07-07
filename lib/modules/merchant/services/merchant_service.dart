@@ -9,7 +9,7 @@ import '../../../models/merchant_product_section.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../utils/merchant_product_sections.dart';
 import '../../../utils/merchant_service_labels.dart';
-import '../../../core/notifications/notification_hub.dart';
+import '../../notifications/services/notification_hub.dart';
 import '../../../core/orders/order_adjustment.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/phone_utils.dart';
@@ -971,6 +971,87 @@ class MerchantService extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> markIncomingOrderAsRead(String orderId) async {
+    final index =
+        _merchantIncomingOrders.indexWhere((item) => item.id == orderId);
+    if (index == -1) return;
+    final order = _merchantIncomingOrders[index];
+    if (order.merchantReadAt != null &&
+        order.merchantReadAt!.trim().isNotEmpty) {
+      return;
+    }
+    final nowIso = DateTime.now().toIso8601String();
+    final updated = ActiveOrder(
+      id: order.id,
+      orderNumber: order.orderNumber,
+      dateAr: order.dateAr,
+      dateEn: order.dateEn,
+      customerNameAr: order.customerNameAr,
+      customerNameEn: order.customerNameEn,
+      customerPhone: order.customerPhone,
+      addressAr: order.addressAr,
+      addressEn: order.addressEn,
+      noteAr: order.noteAr,
+      noteEn: order.noteEn,
+      paymentMethodAr: order.paymentMethodAr,
+      paymentMethodEn: order.paymentMethodEn,
+      statusKey: order.statusKey,
+      statusAr: order.statusAr,
+      statusEn: order.statusEn,
+      price: order.price,
+      itemsCount: order.itemsCount,
+      itemsNameAr: order.itemsNameAr,
+      itemsNameEn: order.itemsNameEn,
+      lineItems: order.lineItems,
+      image: order.image,
+      iconName: order.iconName,
+      deliveryStatusKey: order.deliveryStatusKey,
+      deliveryStatusAr: order.deliveryStatusAr,
+      deliveryStatusEn: order.deliveryStatusEn,
+      assignedCourierName: order.assignedCourierName,
+      isRestaurantOrder: order.isRestaurantOrder,
+      merchantPhone: order.merchantPhone,
+      merchantStoreName: order.merchantStoreName,
+      merchantLatitude: order.merchantLatitude,
+      merchantLongitude: order.merchantLongitude,
+      requiresDelivery: order.requiresDelivery,
+      codConfirmed: order.codConfirmed,
+      deliveredAt: order.deliveredAt,
+      estimatedArrivalMinutes: order.estimatedArrivalMinutes,
+      estimatedArrivalAt: order.estimatedArrivalAt,
+      courierPhone: order.courierPhone,
+      customerLatitude: order.customerLatitude,
+      customerLongitude: order.customerLongitude,
+      createdAt: order.createdAt,
+      merchantReadAt: nowIso,
+      merchantDecisionAt: order.merchantDecisionAt,
+      isPriceLocked: order.isPriceLocked,
+    );
+    replaceIncomingOrder(updated);
+    try {
+      await SupabaseService.saveCustomerOrder(order.customerPhone, updated);
+    } catch (error) {
+      debugPrint('MARK_ORDER_READ_ERROR: $error');
+    }
+  }
+
+  Future<bool> proposeOrderAdjustment(
+    String orderId,
+    List<OrderLineItem> adjustedLineItems,
+  ) async {
+    final index =
+        _merchantIncomingOrders.indexWhere((item) => item.id == orderId);
+    if (index == -1) return false;
+    final order = _merchantIncomingOrders[index];
+    if (order.statusKey != 'pending') return false;
+    if (adjustedLineItems.isEmpty) return false;
+    final availableCount =
+        adjustedLineItems.where((item) => item.isAvailable).length;
+    if (availableCount == 0) return false;
+    notifyListeners();
+    return true;
+  }
+
   // ── Persistence helpers ──────────────────────────────────────
   Map<String, dynamic> _productRowFromListItem(ListItem item) {
     return {
@@ -1325,6 +1406,7 @@ class MerchantService extends ChangeNotifier {
     try {
       await _ensureMerchantProfileSynced();
       if (_items.isNotEmpty) {
+        await _restoreMerchantItems();
         await _persistMerchantItems();
       }
     } catch (error) {

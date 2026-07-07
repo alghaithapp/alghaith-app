@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../providers/app_provider.dart';
+import '../providers/customer_provider_context.dart';
 import '../../../utils/extensions.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/app_state_views.dart';
@@ -12,6 +13,7 @@ class FavoritesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appProvider = Provider.of<AppProvider>(context);
+    final customer = context.watchCustomerProvider();
 
     // منتجات + مطاعم/متاجر مفضلة
     final favoriteItems =
@@ -100,7 +102,7 @@ class FavoritesScreen extends StatelessWidget {
                             CupertinoIcons.heart_fill,
                             color: Colors.red,
                           ),
-                          onPressed: () => appProvider.toggleFavorite(item.id),
+                          onPressed: () => customer.toggleFavorite(item.id),
                         ),
                         const SizedBox(width: 10),
                       ],

@@ -1,9 +1,11 @@
 ﻿import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../../../core/catalog/marketplace_catalog.dart';
-import '../../../providers/app_provider.dart';
+import '../../auth/providers/auth_provider_context.dart';
+import '../../admin/providers/admin_provider_context.dart';
+import '../providers/customer_checkout_context.dart';
+import '../providers/customer_provider_context.dart';
 import 'category_items_screen.dart';
 import 'catalog_search_screen.dart';
 import '../../../core/theme/app_colors.dart';
@@ -21,19 +23,20 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final provider = context.read<AppProvider>();
-      provider.refreshHomeCategoriesConfig();
-      if (provider.isCustomer || provider.isGuestMode) {
-        provider.refreshCustomerCatalog();
-        provider.refreshMarketplaceStats();
+      final customer = context.customerProvider;
+      context.adminProvider.refreshHomeCategoriesConfig();
+      if (customer.isCustomer || context.authProvider.isGuestMode) {
+        customer.refreshCustomerCatalog();
+        customer.refreshMarketplaceStats();
       }
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = Provider.of<AppProvider>(context);
-    final categories = appProvider.visibleHomeCategories;
+    final admin = context.watchAdminProvider();
+    final checkout = context.watchCheckoutProvider();
+    final categories = admin.visibleHomeCategories;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF2F2F7),
@@ -47,7 +50,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onTap: () {
                   final cat = MarketplaceCatalog.find('bazar_ghaith');
                   if (cat != null) {
-                    appProvider.setCategory(cat.id);
+                    checkout.setCategory(cat.id);
                     Navigator.of(context).push(
                       CupertinoPageRoute(
                         builder: (context) =>
@@ -110,10 +113,10 @@ class _HomeScreenState extends State<HomeScreen> {
               delegate: SliverChildBuilderDelegate(
                 (context, index) {
                   final cat = categories[index];
-                  final isActive = appProvider.selectedCategory == cat.id;
+                  final isActive = checkout.selectedCategory == cat.id;
                   return GestureDetector(
                     onTap: () {
-                      appProvider.setCategory(cat.id);
+                      checkout.setCategory(cat.id);
                       Navigator.of(context).push(
                         CupertinoPageRoute(
                           builder: (context) =>

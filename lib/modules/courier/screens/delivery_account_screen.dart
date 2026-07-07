@@ -5,15 +5,17 @@ import 'package:provider/provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/ui/account_ui.dart';
 import '../../../providers/app_provider.dart';
+import '../../../providers/app_shell_context.dart';
+import '../../courier/providers/courier_provider_context.dart';
 import '../../../utils/courier_profile_fields.dart';
 import '../../../utils/account_role_switch.dart';
 import '../../../utils/helpers.dart';
 import '../../../widgets/app_image.dart';
-import '../../../widgets/account/account_page_header.dart';
+import '../../common/widgets/account/account_page_header.dart';
 import '../../common/screens/notifications_screen.dart';
 import '../../merchant/screens/merchant_chat_inbox_screen.dart';
 import 'delivery_earnings_screen.dart';
-import '../../../screens/shared/operator_setup_screen.dart';
+import '../../common/screens/operator_setup_screen.dart';
 import 'delivery_shared_widgets.dart';
 
 class DeliveryAccountScreen extends StatelessWidget {
@@ -21,9 +23,11 @@ class DeliveryAccountScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = Provider.of<AppProvider>(context);
-    final profile = appProvider.courierProfile ?? const {};
-    final isAvailable = appProvider.isCourierAvailable;
+    final app = context.watch<AppProvider>();
+    final shell = context.watchShellProvider();
+    final courier = context.watchCourierProvider();
+    final profile = courier.courierProfile ?? const {};
+    final isAvailable = courier.isCourierAvailable;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF2F2F7),
@@ -31,7 +35,7 @@ class DeliveryAccountScreen extends StatelessWidget {
         child: Column(
           children: [
             AccountPageHeader(
-              notificationCount: appProvider.unreadNotificationCount,
+              notificationCount: shell.unreadNotificationCount,
               title: 'حساب المندوب',
             ),
             Expanded(
@@ -75,7 +79,7 @@ class DeliveryAccountScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                appProvider.deliveryCourierName,
+                                courier.deliveryCourierName,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -120,7 +124,7 @@ class DeliveryAccountScreen extends StatelessWidget {
                           value: isAvailable,
                           onChanged: (val) async {
                             try {
-                              await appProvider.setCourierAvailability(val);
+                              await courier.setCourierAvailability(val);
                             } catch (e) {
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
@@ -165,7 +169,7 @@ class DeliveryAccountScreen extends StatelessWidget {
                       Expanded(
                         child: DeliveryStatCard(
                           label: 'الجديدة',
-                          value: '${appProvider.deliveryIncomingOrders.length}',
+                          value: '${courier.deliveryIncomingOrders.length}',
                           color: AppColors.accent,
                         ),
                       ),
@@ -173,7 +177,7 @@ class DeliveryAccountScreen extends StatelessWidget {
                       Expanded(
                         child: DeliveryStatCard(
                           label: 'نشطة',
-                          value: '${appProvider.deliveryActiveOrders.length}',
+                          value: '${courier.deliveryActiveOrders.length}',
                           color: Colors.blue,
                         ),
                       ),
@@ -182,7 +186,7 @@ class DeliveryAccountScreen extends StatelessWidget {
                         child: DeliveryStatCard(
                           label: 'المكتملة',
                           value:
-                              '${appProvider.deliveryCompletedOrders.length}',
+                              '${courier.deliveryCompletedOrders.length}',
                           color: Colors.green,
                         ),
                       ),
@@ -222,7 +226,7 @@ class DeliveryAccountScreen extends StatelessWidget {
                     iconColor: const Color(0xFFE040FB),
                     title: 'تبديل بين الحسابات',
                     subtitle: 'الانتقال إلى واجهة الزبون أو التاجر أو المندوب',
-                    onTap: () => showRoleSwitcher(context, appProvider),
+                    onTap: () => showRoleSwitcher(context, app),
                   ),
                   const SizedBox(height: 24),
                   DeliverySectionTitle(title: 'بيانات السكن والوثائق'),
@@ -304,7 +308,7 @@ class DeliveryAccountScreen extends StatelessWidget {
                           TextButton(
                             onPressed: () {
                               Navigator.of(ctx).pop();
-                              appProvider.resetAll();
+                              app.resetAll();
                             },
                             child: const Text(
                               'تسجيل الخروج',

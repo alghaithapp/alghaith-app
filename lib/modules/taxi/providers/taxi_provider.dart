@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show PostgresChangeEvent
 
 import '../../../services/app_config_service.dart';
 import '../../../services/supabase_service.dart';
+import '../../../modules/notifications/services/notification_hub.dart';
 import '../models/taxi_request.dart';
 import '../models/taxi_favorite_place.dart';
 import '../models/taxi_saved_place_use.dart';
@@ -27,6 +28,10 @@ class TaxiProvider extends ChangeNotifier {
   String? _error;
   Timer? _pollTimer;
   Timer? _incomingPoolTimer;
+  final List<Timer> _boostTimers = [];
+  bool _activePollEnabled = false;
+  bool _pollIsDriver = false;
+  String? _pollPhone;
   List<TaxiFavoritePlace> _favoritePlaces = [];
   TaxiPendingSavedPlace? _pendingSavedPlace;
   TaxiRequest? _pendingTripReplay;
@@ -255,6 +260,14 @@ class TaxiProvider extends ChangeNotifier {
       );
       _currentRequest = request;
       _requests.insert(0, request);
+      if (_activePollEnabled && !_pollIsDriver) {
+        _restartActiveRealtime(
+          isDriver: false,
+          phone: _pollPhone,
+          requestId: request.id,
+        );
+        boostCustomerTripPolling(phone: _pollPhone);
+      }
       return request;
     } catch (e) {
       _error = e.toString();
@@ -517,6 +530,7 @@ class TaxiProvider extends ChangeNotifier {
       final previous = _currentRequest;
       final remote = await TaxiApiService.getActiveRequest();
       await _applyCustomerActiveRequest(previous: previous, remote: remote);
+      _reschedulePollIfNeeded();
       notifyListeners();
     } catch (e) {
       _error = e.toString();
@@ -646,23 +660,111 @@ class TaxiProvider extends ChangeNotifier {
 
   // ── Polling للطلبات النشطة ──
 
-  void startPolling({bool isDriver = false, String? phone}) {
-    stopPolling();
-    // Realtime هو المصدر الأساسي؛ الاستطلاع الاحتياطي من config.
-    final interval = AppConfigService.instance.pollingIntervalSeconds;
-    _pollTimer = Timer.periodic(Duration(seconds: interval), (_) async {
-      if (isDriver) {
+  int _pollIntervalSeconds({required bool isDriver}) {
+    final config = AppConfigService.instance;
+    if (isDriver) {
+      final request = _currentRequest;
+      if (request != null && !request.isCompleted && !request.isCancelled) {
+        return config.activeTripPollIntervalSeconds.clamp(3, 15);
+      }
+      return config.pollingIntervalSeconds.clamp(5, 30);
+    }
+
+    final request = _currentRequest;
+    if (request == null) {
+      return config.pollingIntervalSeconds.clamp(5, 30);
+    }
+    if (request.isPending || request.isCancelRequested) {
+      return config.pendingPollIntervalSeconds.clamp(2, 10);
+    }
+    if (request.hasAssignedDriver) {
+      return config.activeTripPollIntervalSeconds.clamp(3, 15);
+    }
+    return config.pollingIntervalSeconds.clamp(5, 30);
+  }
+
+  void _cancelBoostTimers() {
+    for (final timer in _boostTimers) {
+      timer.cancel();
+    }
+    _boostTimers.clear();
+  }
+
+  void _scheduleNextPoll() {
+    if (!_activePollEnabled) return;
+    _pollTimer?.cancel();
+    final seconds = _pollIntervalSeconds(isDriver: _pollIsDriver);
+    _pollTimer = Timer(Duration(seconds: seconds), () async {
+      if (!_activePollEnabled) return;
+      if (_pollIsDriver) {
         await loadDriverActiveRequest();
       } else {
         await loadActiveRequest();
       }
+      if (_activePollEnabled) {
+        _scheduleNextPoll();
+      }
     });
-    if (isDriver) {
-      loadDriverActiveRequest();
-    } else {
-      loadActiveRequest();
+  }
+
+  void _reschedulePollIfNeeded() {
+    if (!_activePollEnabled) return;
+    _scheduleNextPoll();
+    final requestId = _currentRequest?.id.trim();
+    if (!_pollIsDriver && requestId != null && requestId.isNotEmpty) {
+      _restartActiveRealtime(
+        isDriver: false,
+        phone: _pollPhone,
+        requestId: requestId,
+      );
     }
-    _startRealtime(isDriver: isDriver, phone: phone);
+  }
+
+  /// استطلاع سريع بعد إنشاء الطلب أو أثناء انتظار الكابتن.
+  void boostCustomerTripPolling({String? phone}) {
+    if (phone != null && phone.trim().isNotEmpty) {
+      _pollPhone = phone.trim();
+    }
+    _cancelBoostTimers();
+    unawaited(loadActiveRequest());
+    for (final delay in const [
+      Duration(seconds: 1),
+      Duration(seconds: 2),
+      Duration(seconds: 4),
+    ]) {
+      _boostTimers.add(Timer(delay, () {
+        if (!_activePollEnabled || _pollIsDriver) return;
+        unawaited(loadActiveRequest());
+      }));
+    }
+    if (!_activePollEnabled) {
+      startPolling(phone: _pollPhone);
+      return;
+    }
+    _restartActiveRealtime(
+      isDriver: false,
+      phone: _pollPhone,
+      requestId: _currentRequest?.id,
+    );
+    _scheduleNextPoll();
+  }
+
+  void startPolling({bool isDriver = false, String? phone}) {
+    stopActivePolling();
+    _activePollEnabled = true;
+    _pollIsDriver = isDriver;
+    _pollPhone = phone?.trim();
+    if (isDriver) {
+      unawaited(loadDriverActiveRequest());
+    } else {
+      unawaited(loadActiveRequest());
+    }
+    _scheduleNextPoll();
+    _restartActiveRealtime(
+      isDriver: isDriver,
+      phone: _pollPhone,
+      requestId: isDriver ? null : _currentRequest?.id,
+    );
   }
 
   void updateIncomingPollLocation({double? lat, double? lng}) {
@@ -704,42 +806,76 @@ class TaxiProvider extends ChangeNotifier {
     _incomingPollTaxiType = taxiType ?? 'economic';
     _incomingPoolTimer?.cancel();
     fetchIncomingRequests();
-    _incomingPoolTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
+    final incomingSeconds =
+        AppConfigService.instance.driverIncomingPollIntervalSeconds.clamp(5, 30);
+    _incomingPoolTimer = Timer.periodic(Duration(seconds: incomingSeconds), (_) async {
       await fetchIncomingRequests();
     });
     _startIncomingRealtime(phone: phone);
   }
 
-  void stopPolling() {
+  void stopActivePolling() {
+    _activePollEnabled = false;
     _pollTimer?.cancel();
     _pollTimer = null;
+    _cancelBoostTimers();
+    _activeRequestChannel?.unsubscribe();
+    _activeRequestChannel = null;
+  }
+
+  void stopIncomingPolling() {
     _incomingPoolTimer?.cancel();
     _incomingPoolTimer = null;
     _incomingRequests = [];
-    _stopRealtime();
+    _incomingRequestChannel?.unsubscribe();
+    _incomingRequestChannel = null;
+  }
+
+  void stopPolling() {
+    stopActivePolling();
+    stopIncomingPolling();
   }
 
   // ── Supabase Realtime ──
 
-  void _startRealtime({bool isDriver = false, String? phone}) {
+  void _restartActiveRealtime({
+    required bool isDriver,
+    String? phone,
+    String? requestId,
+  }) {
     _activeRequestChannel?.unsubscribe();
     _activeRequestChannel = null;
-    if (phone == null || phone.isEmpty) return;
-    final table = 'taxi_requests';
+
+    final trimmedRequestId = requestId?.trim() ?? '';
+    if (!isDriver && trimmedRequestId.isNotEmpty) {
+      _activeRequestChannel = SupabaseService.realtime.subscribeToTable(
+        table: 'taxi_requests',
+        filterColumn: 'id',
+        filterValue: trimmedRequestId,
+        event: PostgresChangeEvent.all,
+        onData: (_) => _onActiveRequestRealtime(isDriver: false),
+      );
+      return;
+    }
+
+    final trimmedPhone = phone?.trim() ?? '';
+    if (trimmedPhone.isEmpty) return;
     final column = isDriver ? 'driver_phone' : 'phone';
     _activeRequestChannel = SupabaseService.realtime.subscribeToTable(
-      table: table,
+      table: 'taxi_requests',
       filterColumn: column,
-      filterValue: phone,
-      event: PostgresChangeEvent.update,
-      onData: (_) {
-        if (isDriver) {
-          loadDriverActiveRequest();
-        } else {
-          loadActiveRequest();
-        }
-      },
+      filterValue: trimmedPhone,
+      event: PostgresChangeEvent.all,
+      onData: (_) => _onActiveRequestRealtime(isDriver: isDriver),
     );
+  }
+
+  void _onActiveRequestRealtime({required bool isDriver}) {
+    if (isDriver) {
+      unawaited(loadDriverActiveRequest());
+      return;
+    }
+    unawaited(loadActiveRequest());
   }
 
   void _startIncomingRealtime({String? phone}) {
@@ -768,7 +904,6 @@ class TaxiProvider extends ChangeNotifier {
   @override
   void dispose() {
     stopPolling();
-    _stopRealtime();
     super.dispose();
   }
 
@@ -795,6 +930,178 @@ class TaxiProvider extends ChangeNotifier {
     _pendingSavedPlace = null;
     _pendingTripReplay = null;
     notifyListeners();
+  }
+
+  List<TaxiRequest> _syncedCustomerRequests = [];
+  List<TaxiRequest> _syncedPoolRequests = [];
+  List<TaxiRequest> _syncedDriverAssignedRequests = [];
+  String? _authPhone;
+  String? _userRole;
+
+  bool get _isDriverRole => _userRole == 'driver';
+  bool get _isCustomerRole => _userRole == 'customer';
+
+  /// يُحدَّث من [AppProvider] عند تغيّر الجلسة/الدور.
+  void updateSession({String? authPhone, String? userRole}) {
+    _authPhone = authPhone?.trim();
+    _userRole = userRole?.trim();
+  }
+
+  List<TaxiRequest> get syncedCustomerRequests =>
+      List<TaxiRequest>.unmodifiable(_syncedCustomerRequests);
+
+  List<TaxiRequest> get visibleTaxiIncomingRequests {
+    if (_isDriverRole) {
+      return List<TaxiRequest>.unmodifiable(_syncedPoolRequests);
+    }
+    return List<TaxiRequest>.unmodifiable(
+      _syncedCustomerRequests.where(
+        (r) => r.statusKey == 'pending' || r.statusKey == 'new',
+      ),
+    );
+  }
+
+  List<TaxiRequest> get visibleTaxiActiveRequests {
+    final source =
+        _isDriverRole ? _syncedDriverAssignedRequests : _syncedCustomerRequests;
+    return List<TaxiRequest>.unmodifiable(_dedupeTaxiByStatusSource(source.where(
+      (r) => const {
+        'accepted',
+        'on_way',
+        'arrived',
+        'picked_up',
+        'in_progress',
+        'cancel_requested',
+      }.contains(r.statusKey),
+    )));
+  }
+
+  List<TaxiRequest> get visibleTaxiCompletedRequests {
+    final source =
+        _isDriverRole ? _syncedDriverAssignedRequests : _syncedCustomerRequests;
+    return List<TaxiRequest>.unmodifiable(_dedupeTaxiByStatusSource(source.where(
+      (r) => const {'completed', 'done', 'finished'}.contains(r.statusKey),
+    )));
+  }
+
+  List<TaxiRequest> get visibleTaxiCancelledRequests {
+    final source =
+        _isDriverRole ? _syncedDriverAssignedRequests : _syncedCustomerRequests;
+    return List<TaxiRequest>.unmodifiable(_dedupeTaxiByStatusSource(source.where(
+      (r) => const {
+        'cancelled',
+        'cancelled_by_driver',
+        'cancelled_by_customer',
+      }.contains(r.statusKey),
+    )));
+  }
+
+  List<TaxiRequest> _dedupeTaxiByStatusSource(Iterable<TaxiRequest> requests) {
+    final byId = <String, TaxiRequest>{};
+    for (final request in requests) {
+      final id = request.id.trim();
+      if (id.isEmpty) continue;
+      byId[id] = request;
+    }
+    return byId.values.toList();
+  }
+
+  Future<void> refreshTaxiRequests() async {
+    final phone = _trimmedOrNull(_authPhone);
+    if (phone == null || !SupabaseService.isConfigured) return;
+    try {
+      if (_isDriverRole) {
+        final results = await Future.wait([
+          SupabaseService.loadTaxiPool(phone),
+          SupabaseService.loadDriverTaxiOrders(phone),
+        ]);
+        _syncedPoolRequests = _dedupeTaxiByStatusSource(results[0]);
+        _syncedDriverAssignedRequests = _dedupeTaxiByStatusSource(results[1]);
+      } else if (_isCustomerRole) {
+        _syncedCustomerRequests =
+            await SupabaseService.loadCustomerTaxiRequests(phone);
+      }
+      notifyListeners();
+    } catch (error) {
+      debugPrint('TAXI_REQUESTS_LOAD_ERROR: $error');
+    }
+  }
+
+  Future<void> refreshDriverTaxiRequests() => refreshTaxiRequests();
+
+  List<RoleBannerData> pollTaxiBanners() => const [];
+
+  Future<void> markTaxiOnWay(String id) =>
+      _updateSyncedTaxiStatus(id, 'on_way', 'في الطريق', 'On the way');
+
+  Future<void> markTaxiArrived(String id) =>
+      _updateSyncedTaxiStatus(id, 'arrived', 'وصل السائق', 'Driver arrived');
+
+  Future<void> markTaxiPickedUp(String id) =>
+      _updateSyncedTaxiStatus(id, 'picked_up', 'تمت الركوب', 'Picked up');
+
+  Future<void> completeTaxiRequest(String id) =>
+      _updateSyncedTaxiStatus(id, 'completed', 'مكتمل', 'Completed');
+
+  Future<void> approveTaxiCancellationByDriver(String requestId) =>
+      _updateSyncedTaxiStatus(
+        requestId,
+        'cancelled',
+        'ملغي بموافقة السائق',
+        'Cancelled by driver',
+      );
+
+  Future<void> rejectTaxiCancellationByDriver(String requestId) =>
+      _updateSyncedTaxiStatus(requestId, 'accepted', 'مقبول', 'Accepted');
+
+  Future<String?> cancelTaxiRequestByCustomer(String requestId) async {
+    TaxiRequest? request;
+    for (final r in _syncedCustomerRequests) {
+      if (r.id == requestId) {
+        request = r;
+        break;
+      }
+    }
+    if (request == null) return 'الطلب غير موجود';
+    if (request.statusKey == 'completed' || request.statusKey == 'cancelled') {
+      return 'لا يمكن إلغاء هذا الطلب';
+    }
+    if (request.statusKey == 'picked_up') {
+      return 'لا يمكن الإلغاء بعد بدء الرحلة';
+    }
+    await _updateSyncedTaxiStatus(requestId, 'cancelled', 'ملغي', 'Cancelled');
+    return null;
+  }
+
+  Future<void> _updateSyncedTaxiStatus(
+    String requestId,
+    String statusKey,
+    String statusAr,
+    String statusEn,
+  ) async {
+    final phone = _trimmedOrNull(_authPhone);
+    if (phone == null) throw Exception('رقم الهاتف غير متوفر');
+    await SupabaseService.updateTaxiRequestStatus(
+      phone,
+      requestId,
+      statusKey: statusKey,
+      statusAr: statusAr,
+      statusEn: statusEn,
+    );
+    await refreshTaxiRequests();
+    if (_currentRequest?.id == requestId) {
+      if (_isDriverRole) {
+        await loadDriverActiveRequest();
+      } else if (_isCustomerRole) {
+        await loadActiveRequest();
+      }
+    }
+  }
+
+  String? _trimmedOrNull(String? value) {
+    final trimmed = value?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    return trimmed;
   }
 
   static bool _isSameDay(DateTime a) {

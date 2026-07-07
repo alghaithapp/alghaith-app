@@ -1,10 +1,9 @@
 ﻿import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:provider/provider.dart';
 
 import '../../../models/app_notification.dart';
-import '../../../providers/app_provider.dart';
+import '../../../providers/app_shell_context.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../../../widgets/app_state_views.dart';
 
@@ -13,8 +12,8 @@ class NotificationsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = context.watch<AppProvider>();
-    final items = appProvider.notifications;
+    final shell = context.watchShellProvider();
+    final items = shell.notifications;
 
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF2F2F7),
@@ -29,7 +28,7 @@ class NotificationsScreen extends StatelessWidget {
         trailing: items.any((n) => !n.read)
             ? CupertinoButton(
                 padding: EdgeInsets.zero,
-                onPressed: () => appProvider.markAllNotificationsRead(),
+                onPressed: () => shell.markAllNotificationsRead(),
                 child: const Text(
                   'قراءة الكل',
                   style: TextStyle(
@@ -116,11 +115,11 @@ class _NotificationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.read<AppProvider>();
+    final shell = context.shellProvider;
     final timeText = _formatNotificationTime(item.createdAtMs);
     return GestureDetector(
       onTap: () {
-        if (!item.read) provider.markNotificationRead(item.id);
+        if (!item.read) shell.markNotificationRead(item.id);
       },
       child: Container(
         margin: const EdgeInsets.only(bottom: AppSpacing.md),

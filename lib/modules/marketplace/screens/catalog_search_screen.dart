@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../models/app_models.dart';
-import '../../../providers/app_provider.dart';
+import '../providers/customer_checkout_context.dart';
+import '../providers/customer_provider_context.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/guest_gate.dart';
 import '../../../widgets/app_image.dart';
@@ -25,7 +26,7 @@ class _CatalogSearchScreenState extends State<CatalogSearchScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
-      context.read<AppProvider>().refreshCustomerCatalog();
+      context.customerProvider.refreshCustomerCatalog();
     });
   }
 
@@ -37,8 +38,9 @@ class _CatalogSearchScreenState extends State<CatalogSearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final results = provider.searchCatalogItems(_query);
+    final customer = context.watchCustomerProvider();
+    final checkout = context.watchCheckoutProvider();
+    final results = customer.searchCatalogItems(_query);
 
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF2F2F7),
@@ -82,12 +84,12 @@ class _CatalogSearchScreenState extends State<CatalogSearchScreen> {
                               return;
                             }
                             final item = results[index];
-                            final added = provider.addToCart(item);
+                            final added = checkout.addToCart(item);
                             if (!added && context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(
-                                    provider.lastCartBlockReason ??
+                                    checkout.lastCartBlockReason ??
                                         'لا يمكن إضافة المنتج إلى السلة حالياً.',
                                     style: const TextStyle(fontFamily: 'Cairo'),
                                   ),
@@ -96,7 +98,7 @@ class _CatalogSearchScreenState extends State<CatalogSearchScreen> {
                             }
                           },
                           onToggleFavorite: () =>
-                              provider.toggleFavoriteItem(results[index]),
+                              customer.toggleFavoriteItem(results[index]),
                         );
                       },
                     ),

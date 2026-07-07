@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../core/theme/app_colors.dart';
-import '../screens/incoming_call_screen.dart';
+import '../modules/notifications/screens/incoming_call_screen.dart';
 import '../services/incoming_call_ringtone.dart';
 import '../modules/notifications/services/push_notification_service.dart';
 import '../services/voice_call_service.dart';

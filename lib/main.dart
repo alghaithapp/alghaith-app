@@ -17,6 +17,17 @@ import 'services/feature_config.dart';
 import 'modules/notifications/services/push_notification_inbox.dart';
 import 'modules/taxi/providers/taxi_provider.dart';
 import 'providers/app_provider.dart';
+import 'modules/merchant/services/merchant_service.dart';
+import 'modules/marketplace/services/customer_service.dart';
+import 'modules/marketplace/services/customer_checkout_service.dart';
+import 'modules/driver/services/driver_service.dart';
+import 'modules/courier/services/delivery_service.dart';
+import 'modules/admin/services/admin_service.dart';
+import 'modules/auth/services/auth_service.dart';
+import 'providers/app_shell_provider.dart';
+import 'providers/app_shell_context.dart';
+import 'modules/driver/providers/driver_provider_context.dart';
+import 'modules/courier/providers/courier_provider_context.dart';
 import 'modules/auth/screens/phone_login_screen.dart';
 import 'modules/auth/screens/customer_setup_screen.dart';
 import 'modules/merchant/screens/merchant_setup_screen.dart';
@@ -26,7 +37,7 @@ import 'modules/merchant/screens/merchant_shell.dart';
 import 'modules/courier/screens/delivery_pending_approval_screen.dart';
 import 'modules/courier/screens/delivery_shell.dart';
 import 'modules/driver/screens/driver_pending_approval_screen.dart';
-import 'screens/shared/operator_setup_screen.dart';
+import 'modules/common/screens/operator_setup_screen.dart';
 import 'modules/driver/screens/driver_shell.dart';
 import 'utils/driver_profile_fields.dart';
 import 'services/supabase_service.dart';
@@ -62,11 +73,40 @@ Future<void> main() async {
         return true;
       };
 
+      final authService = AuthService();
+      final merchantService = MerchantService();
+      final customerService = CustomerService();
+      final taxiProvider = TaxiProvider();
+      final customerCheckoutService = CustomerCheckoutService();
+      final driverService = DriverService();
+      final deliveryService = DeliveryService();
+      final adminService = AdminService();
+      final appShellProvider = AppShellProvider(authService: authService);
       runApp(
         MultiProvider(
           providers: [
-            ChangeNotifierProvider(create: (_) => AppProvider()),
-            ChangeNotifierProvider(create: (_) => TaxiProvider()),
+            ChangeNotifierProvider.value(value: authService),
+            ChangeNotifierProvider.value(value: merchantService),
+            ChangeNotifierProvider.value(value: customerService),
+            ChangeNotifierProvider.value(value: taxiProvider),
+            ChangeNotifierProvider.value(value: customerCheckoutService),
+            ChangeNotifierProvider.value(value: driverService),
+            ChangeNotifierProvider.value(value: deliveryService),
+            ChangeNotifierProvider.value(value: adminService),
+            ChangeNotifierProvider.value(value: appShellProvider),
+            ChangeNotifierProvider(
+              create: (_) => AppProvider(
+                authService: authService,
+                merchantService: merchantService,
+                customerService: customerService,
+                taxiProvider: taxiProvider,
+                customerCheckoutService: customerCheckoutService,
+                driverService: driverService,
+                deliveryService: deliveryService,
+                adminService: adminService,
+                appShellProvider: appShellProvider,
+              ),
+            ),
           ],
           child: const AlGhaithApp(),
         ),
@@ -200,7 +240,7 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
     PushNotificationInbox.onTaxiNotificationTapped = (requestId) {
       final nav = _navigatorKey.currentState;
       if (nav == null || !nav.mounted) return;
-      nav.context.read<AppProvider>().handleNotificationOpen({
+      nav.context.read<AppShellProvider>().handleNotificationOpen({
         'eventKey': 'taxi:pool_new',
         'role': 'driver',
         'orderId': requestId,
@@ -242,14 +282,14 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
       if (eventKey.startsWith('admin:broadcast') ||
           eventKey == 'admin:manual_push' ||
           data['category']?.toString() == 'admin') {
-        context.read<AppProvider>().ingestAdminBroadcastPush(data);
+        context.read<AppShellProvider>().ingestAdminBroadcastPush(data);
         Navigator.of(context).push(
           MaterialPageRoute(builder: (_) => const NotificationsScreen()),
         );
         return;
       }
       try {
-        context.read<AppProvider>().handleNotificationOpen(data);
+        context.read<AppShellProvider>().handleNotificationOpen(data);
       } catch (_) {}
     });
   }
@@ -277,34 +317,40 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthService>();
     final appProvider = Provider.of<AppProvider>(context);
+    final shell = context.watchShellProvider();
+    final merchant = context.read<MerchantService>();
+    final customer = context.watch<CustomerService>();
+    final driver = context.watchDriverProvider();
+    final courier = context.watchCourierProvider();
 
     Widget getHome() {
-      if (!appProvider.hasPhoneSession && !appProvider.isGuestMode) {
+      if (!auth.hasPhoneSession && !auth.isGuestMode) {
         return const ExitConfirmScope(child: PhoneLoginScreen());
       }
 
-      if (appProvider.isGuestMode || (!appProvider.hasPhoneSession && !appProvider.hasSelectedRole)) {
+      if (auth.isGuestMode ||
+          (!auth.hasPhoneSession && !auth.hasSelectedRole)) {
         return const MainShell();
       }
 
-      // أثناء تحميل البيانات من السيرفر، اظهر شاشة تحميل بدلاً من الشاشات الفارغة
-      if (appProvider.isRestoring && !appProvider.isReady) {
+      if (auth.isRestoring && !appProvider.isReady) {
         return const ExitConfirmScope(child: _LoadingOverlay());
       }
 
-      if (appProvider.userRole == 'merchant') {
-        if (!appProvider.hasCompletedMerchantProfile) {
+      if (auth.userRole == 'merchant') {
+        if (!merchant.hasCompletedMerchantProfile) {
           return const ExitConfirmScope(child: MerchantSetupScreen());
         }
-        if (!appProvider.isMerchantApproved) {
-          if (appProvider.isCheckingMerchantServerProfile) {
+        if (!merchant.isMerchantApproved) {
+          if (merchant.isMerchantProfileServerCheckPending) {
             return const ExitConfirmScope(child: _LoadingOverlay());
           }
-          if (appProvider.needsMerchantProfileResubmit) {
+          if (merchant.needsMerchantProfileResubmit) {
             return const ExitConfirmScope(child: MerchantProfileSyncScreen());
           }
-          if (appProvider.shouldShowMerchantPendingApproval) {
+          if (merchant.shouldShowMerchantPendingApproval) {
             return const ExitConfirmScope(
               child: MerchantPendingApprovalScreen(),
             );
@@ -312,32 +358,32 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
           return const ExitConfirmScope(child: MerchantProfileSyncScreen());
         }
         return const ExitConfirmScope(child: MerchantShell());
-      } else if (appProvider.userRole == 'driver') {
-        if (!appProvider.isDriverProfileComplete) {
+      } else if (auth.userRole == 'driver') {
+        if (!driver.isDriverProfileComplete) {
           return const ExitConfirmScope(child: OperatorSetupScreen(role: 'driver'));
         }
-        if (appProvider.isDriverApproved) {
+        if (driver.isDriverApproved) {
           return const ExitConfirmScope(child: DriverShell());
         }
         return const ExitConfirmScope(child: DriverPendingApprovalScreen());
-      } else if (appProvider.userRole == 'delivery') {
-        if (!appProvider.hasCourierProfile) {
+      } else if (auth.userRole == 'delivery') {
+        if (!courier.hasCourierProfile) {
           return const ExitConfirmScope(child: OperatorSetupScreen(role: 'delivery'));
         }
-        if (!appProvider.isCourierApproved) {
+        if (!courier.isCourierApproved) {
           return const ExitConfirmScope(child: DeliveryPendingApprovalScreen());
         }
         return const ExitConfirmScope(child: DeliveryShell());
       }
 
-      if (appProvider.isCustomer &&
-          !appProvider.isGuestMode &&
+      if (customer.isCustomer &&
+          !auth.isGuestMode &&
           !appProvider.skippedCustomerSetup &&
-          !appProvider.hasCompletedCustomerProfile) {
+          !customer.hasCompletedCustomerProfile) {
         // إذا كان المستخدم لديه متجر/سائق/مندوب، لا تجبره على إكمال ملف الزبون
-        if (!appProvider.hasCompletedMerchantProfile &&
-            !appProvider.hasDriverProfile &&
-            !appProvider.hasCourierProfile) {
+        if (!merchant.hasCompletedMerchantProfile &&
+            !driver.hasDriverProfile &&
+            !courier.hasCourierProfile) {
           return const ExitConfirmScope(child: CustomerSetupScreen());
         }
       }
@@ -350,7 +396,7 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
         title: 'الغيث',
         navigatorKey: _navigatorKey,
         debugShowCheckedModeBanner: false,
-        themeMode: appProvider.themeMode,
+        themeMode: shell.themeMode,
         color: AppColors.scaffold,
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,

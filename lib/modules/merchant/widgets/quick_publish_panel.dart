@@ -2,7 +2,7 @@
 
 import '../screens/merchant_store_settings_screen.dart';
 import '../screens/product_form_screen.dart';
-import '../../../screens/real_estate_form_screen.dart';
+import '../../real_estate/screens/real_estate_form_screen.dart';
 import '../../../utils/merchant_service_labels.dart';
 
 /// يفتح شاشة النشر المناسبة حسب نوع الخدمة.

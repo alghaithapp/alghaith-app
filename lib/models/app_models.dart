@@ -353,9 +353,19 @@ class ListItem {
           (map['prep_minutes'] as num?)?.toInt(),
       isAvailable:
           parseOptionalBool(map['isAvailable'] ?? map['is_available']) ?? true,
-      isApproved: (map['isApproved'] as bool?) ??
-          (map['is_approved'] as bool?) ??
-          true,
+      isApproved: () {
+        final explicit = parseOptionalBool(
+          map['isApproved'] ?? map['is_approved'],
+        );
+        if (explicit != null) return explicit;
+        final status = (map['approvalStatus'] ?? map['approval_status'])
+            ?.toString()
+            .trim()
+            .toLowerCase();
+        if (status == 'approved') return true;
+        if (status == 'pending' || status == 'rejected') return false;
+        return true;
+      }(),
       approvalStatus: (map['approvalStatus'] ?? map['approval_status'])
           ?.toString(),
       rejectionMessageAr:

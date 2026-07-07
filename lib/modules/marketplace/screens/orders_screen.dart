@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/ui/app_bottom_nav_style.dart';
-import '../../../providers/app_provider.dart';
+import '../../marketplace/providers/customer_checkout_context.dart';
 import '../../../models/app_models.dart';
 import '../../../utils/extensions.dart';
 import '../../../widgets/app_image.dart';
@@ -27,14 +27,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
-      context.read<AppProvider>().refreshCustomerOrders();
+      context.checkoutProvider.refreshOrders();
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = Provider.of<AppProvider>(context);
-    final orders = appProvider.orders;
+    final checkout = context.watchCheckoutProvider();
+    final orders = checkout.orders;
     final currentOrders = orders
         .where((order) =>
             order.statusKey != 'completed' &&
@@ -120,7 +120,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     ActiveOrder order, {
     required int displayIndex,
   }) {
-    final appProvider = context.read<AppProvider>();
+    final checkout = context.checkoutProvider;
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(16),
@@ -147,7 +147,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                           color: CupertinoColors.systemGrey, fontSize: 11)),
                   const SizedBox(height: 2),
                   Text(
-                    appProvider.orderElapsedLabelAr(order),
+                    checkout.orderElapsedLabelAr(order),
                     style: const TextStyle(
                       color: CupertinoColors.systemGrey2,
                       fontSize: 11,
@@ -507,7 +507,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
     if (confirmed != true || !mounted) return;
     final ok = await context
-        .read<AppProvider>()
+        .checkoutProvider
         .respondToOrderAdjustment(order.id, approve: approve);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -547,7 +547,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
     if (confirmed != true || !mounted) return;
     final ok =
-        context.read<AppProvider>().requestCustomerOrderCancellation(order.id);
+        context.checkoutProvider.requestOrderCancellation(order.id);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -569,8 +569,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   Widget _buildPreviousOrders() {
-    final appProvider = Provider.of<AppProvider>(context);
-    final pastOrders = appProvider.orders
+    final checkout = context.watchCheckoutProvider();
+    final pastOrders = checkout.orders
         .where((o) =>
             o.statusKey == 'completed' ||
             o.statusKey == 'rejected' ||
@@ -604,7 +604,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   Widget _buildHistoryItem(ActiveOrder order) {
-    final appProvider = context.read<AppProvider>();
+    final checkout = context.checkoutProvider;
     final isRejected =
         order.statusKey == 'rejected' || order.statusKey == 'cancelled';
     final isCompleted = order.statusKey == 'completed';
@@ -646,7 +646,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      appProvider.displayOrderNumber(order),
+                      checkout.displayOrderNumber(order),
                       style: const TextStyle(
                           fontWeight: FontWeight.bold, fontSize: 15),
                     ),
@@ -802,7 +802,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               Expanded(
                 child: AppBottomNavStyle.primaryActionButton(
                   onPressed: () {
-                    final ok = appProvider.reorderFromPreviousOrder(order);
+                    final ok = checkout.reorderFromPreviousOrder(order);
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
@@ -960,7 +960,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   : () async {
                       setDialogState(() => isSubmitting = true);
                       try {
-                        await context.read<AppProvider>().submitMerchantReview(
+                        await context.checkoutProvider.submitMerchantReview(
                               orderId: order.id,
                               stars: selectedStars,
                               comment: commentController.text.trim(),
@@ -1022,7 +1022,7 @@ class _PendingApprovalCountdownState extends State<_PendingApprovalCountdown> {
   @override
   Widget build(BuildContext context) {
     final label = context
-        .read<AppProvider>()
+        .checkoutProvider
         .pendingApprovalRemainingLabelAr(widget.order);
     if (label == null) return const SizedBox.shrink();
     return Text(

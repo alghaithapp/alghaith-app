@@ -3215,6 +3215,188 @@ async function toggleProductApprovalStatus(
   };
 }
 
+const ACCOUNT_APPROVAL_SERVICES = new Set([
+  'professionals',
+  'tourism',
+  'beauty',
+  'pharmacy',
+]);
+
+function merchantAccountApprovalRequiredSummary(merchant) {
+  if (merchant?.accountApprovalRequired === false) return false;
+  if (merchant?.accountApprovalRequired === true) return true;
+  const primary = String(
+    merchant?.primaryServiceId || merchant?.primary_service_id || ''
+  ).trim();
+  if (ACCOUNT_APPROVAL_SERVICES.has(primary)) return true;
+  const serviceIds = merchant?.serviceIds || merchant?.service_ids || [];
+  if (!Array.isArray(serviceIds)) return false;
+  return serviceIds.some((id) =>
+    ACCOUNT_APPROVAL_SERVICES.has(String(id || '').trim())
+  );
+}
+
+function isMerchantAccountPendingSummary(merchant) {
+  if (!merchantAccountApprovalRequiredSummary(merchant)) return false;
+  const status = String(
+    merchant?.approvalStatus || merchant?.approval_status || ''
+  ).trim();
+  const approved =
+    merchant?.isApproved === true || merchant?.is_approved === true;
+  return status === 'pending' || (!approved && status !== 'rejected');
+}
+
+function isHealthBeautyMerchantSummary(merchant) {
+  const primary = String(
+    merchant?.primaryServiceId || merchant?.primary_service_id || ''
+  ).trim();
+  if (primary === 'beauty' || primary === 'pharmacy') return true;
+  const sub = String(
+    merchant?.serviceSubCategory || merchant?.service_sub_category || ''
+  ).trim();
+  return ['صيدلية', 'أطباء وعيادات', 'صالون رجالي', 'صالون نسائي'].includes(sub);
+}
+
+function isOperatorPendingSummary(row) {
+  const status = String(row?.approvalStatus || row?.approval_status || '').trim();
+  const approved = row?.isApproved === true || row?.is_approved === true;
+  return status === 'pending' || (!approved && status !== 'rejected');
+}
+
+async function getModerationPendingSummary(adminPhone) {
+  await assertAdminAccess(adminPhone);
+
+  const [pendingProducts, merchants, professionals, drivers, couriers] =
+    await Promise.all([
+      getPendingProductsForAdmin(adminPhone),
+      getAllMerchants(adminPhone),
+      getAllProfessionals(adminPhone),
+      getAllDrivers(adminPhone),
+      getAllCouriers(adminPhone),
+    ]);
+
+  const items = [];
+
+  for (const product of pendingProducts) {
+    const id = String(product.id || '').trim();
+    if (!id) continue;
+    const category = String(product.category || '').trim();
+    let reviewPath = '/admin/moderation/products';
+    if (category === 'real_estate') reviewPath = '/admin/moderation/real-estate';
+    else if (category === 'cars') reviewPath = '/admin/moderation/cars';
+    else if (category === 'used') reviewPath = '/admin/moderation/used';
+    const name = String(
+      product.name_ar || product.nameAr || product.name || 'محتوى جديد'
+    ).trim();
+    const store = String(
+      product.merchantStoreName || product.merchant_store_name || ''
+    ).trim();
+    items.push({
+      key: `product:${id}`,
+      type: 'product',
+      label: store ? `${name} — ${store}` : name,
+      reviewPath,
+    });
+  }
+
+  for (const merchant of merchants) {
+    if (!isMerchantAccountPendingSummary(merchant)) continue;
+    const phone = String(merchant.phone || '').trim();
+    if (!phone) continue;
+    const primary = String(merchant.primaryServiceId || '').trim();
+    let reviewPath = '/admin/moderation/accounts';
+    if (primary === 'tourism') reviewPath = '/admin/moderation/tourism';
+    else if (isHealthBeautyMerchantSummary(merchant)) reviewPath = '/admin/health-beauty';
+    const name = String(merchant.storeName || merchant.store_name || phone).trim();
+    items.push({
+      key: `merchant:${phone}`,
+      type: 'merchant_account',
+      label: `حساب تاجر: ${name}`,
+      reviewPath,
+    });
+  }
+
+  for (const professional of professionals) {
+    if (!isOperatorPendingSummary(professional)) continue;
+    const phone = String(professional.phone || '').trim();
+    if (!phone) continue;
+    const name = String(professional.storeName || professional.store_name || phone).trim();
+    items.push({
+      key: `professional:${phone}`,
+      type: 'professional',
+      label: `مهني: ${name}`,
+      reviewPath: `/admin/professionals/${encodeURIComponent(phone)}`,
+    });
+  }
+
+  for (const driver of drivers) {
+    if (!isOperatorPendingSummary(driver)) continue;
+    const phone = String(driver.phone || '').trim();
+    if (!phone) continue;
+    const name = String(driver.fullName || driver.full_name || phone).trim();
+    items.push({
+      key: `driver:${phone}`,
+      type: 'driver',
+      label: `سائق: ${name}`,
+      reviewPath: '/admin/moderation/drivers',
+    });
+  }
+
+  for (const courier of couriers) {
+    if (!isOperatorPendingSummary(courier)) continue;
+    const phone = String(courier.phone || '').trim();
+    if (!phone) continue;
+    const name = String(courier.fullName || courier.full_name || phone).trim();
+    items.push({
+      key: `courier:${phone}`,
+      type: 'courier',
+      label: `مندوب: ${name}`,
+      reviewPath: '/admin/moderation/couriers',
+    });
+  }
+
+  const counts = {
+    products: pendingProducts.filter(
+      (p) => !['real_estate', 'cars', 'used'].includes(String(p.category || '').trim())
+    ).length,
+    realEstate: pendingProducts.filter((p) => String(p.category || '').trim() === 'real_estate').length,
+    cars: pendingProducts.filter((p) => String(p.category || '').trim() === 'cars').length,
+    used: pendingProducts.filter((p) => String(p.category || '').trim() === 'used').length,
+    accounts: merchants.filter(
+      (m) =>
+        isMerchantAccountPendingSummary(m) &&
+        !['professionals', 'tourism', 'beauty', 'pharmacy'].includes(
+          String(m.primaryServiceId || '').trim()
+        ) &&
+        !isHealthBeautyMerchantSummary(m)
+    ).length,
+    tourism: merchants.filter(
+      (m) =>
+        isMerchantAccountPendingSummary(m) &&
+        String(m.primaryServiceId || '').trim() === 'tourism'
+    ).length,
+    healthBeauty: merchants.filter(
+      (m) => isHealthBeautyMerchantSummary(m) && isMerchantAccountPendingSummary(m)
+    ).length,
+    professionals: professionals.filter(isOperatorPendingSummary).length,
+    drivers: drivers.filter(isOperatorPendingSummary).length,
+    couriers: couriers.filter(isOperatorPendingSummary).length,
+  };
+
+  const signature = items
+    .map((item) => item.key)
+    .sort()
+    .join('|');
+
+  return {
+    total: items.length,
+    counts,
+    signature,
+    items,
+    checkedAt: nowIso(),
+  };
+}
+
 module.exports = {
   getAdminReports,
   getAllMerchants,
@@ -3262,6 +3444,7 @@ module.exports = {
   getMaintenancePolicy,
   saveAdminMaintenancePolicy,
   getPendingProductsForAdmin,
+  getModerationPendingSummary,
   toggleProductApprovalStatus,
   mapAdminProductRow,
 };

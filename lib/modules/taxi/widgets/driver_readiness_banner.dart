@@ -5,10 +5,13 @@ import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/notifications/push_notification_service.dart';
+import '../../notifications/services/push_notification_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../auth/providers/auth_provider_context.dart';
 import '../../../providers/app_provider.dart';
-import '../../../screens/shared/operator_setup_screen.dart';
+import '../../driver/providers/driver_provider_context.dart';
+import '../../driver/services/driver_service.dart';
+import '../../common/screens/operator_setup_screen.dart';
 import '../providers/taxi_provider.dart';
 import '../services/driver_presence_service.dart';
 import '../services/driver_presence_store.dart';
@@ -45,12 +48,12 @@ class _DriverReadinessBannerState extends State<DriverReadinessBanner> {
 
   Future<void> _refresh() async {
     if (!mounted) return;
-    final provider = context.read<AppProvider>();
-    final phone = provider.authPhone;
+    final driver = context.driverProvider;
+    final phone = context.authProvider.authPhone;
     if (phone == null || phone.isEmpty) return;
 
     final status = await DriverReadiness.syncDriverOnlineFromReadiness(
-      appProvider: provider,
+      driver: driver,
       taxiProvider: context.read<TaxiProvider>(),
       phone: phone,
     );
@@ -63,8 +66,8 @@ class _DriverReadinessBannerState extends State<DriverReadinessBanner> {
     if (_isFixing) return;
     setState(() => _isFixing = true);
     try {
-      final provider = context.read<AppProvider>();
-      final phone = provider.authPhone ?? '';
+      final driver = context.driverProvider;
+      final phone = context.authProvider.authPhone ?? '';
 
       switch (issue) {
         case DriverReadinessIssue.notificationsDenied:
@@ -88,12 +91,12 @@ class _DriverReadinessBannerState extends State<DriverReadinessBanner> {
           final pos = await DriverReadiness.captureCurrentPosition();
           if (pos != null) {
             final profile =
-                Map<String, dynamic>.from(provider.driverProfile ?? {});
+                Map<String, dynamic>.from(driver.driverProfile ?? {});
             profile['latitude'] = pos.latitude;
             profile['longitude'] = pos.longitude;
             profile['lat'] = pos.latitude;
             profile['lng'] = pos.longitude;
-            await provider.setDriverProfile(profile);
+            await driver.setDriverProfile(profile);
             if (mounted) {
               context.read<TaxiProvider>().updateIncomingPollLocation(
                     lat: pos.latitude,
@@ -113,7 +116,7 @@ class _DriverReadinessBannerState extends State<DriverReadinessBanner> {
           );
           break;
         case DriverReadinessIssue.taxiServiceDisabled:
-          await provider.setDriverServiceEnabled('taxi', true);
+          await driver.setDriverServiceEnabled('taxi', true);
           break;
       }
     } finally {
@@ -242,14 +245,14 @@ class _DriverReadinessBannerState extends State<DriverReadinessBanner> {
 
 /// تهيئة تلقائية لكل شروط استقبال الطلبات عند فتح واجهة السائق.
 Future<void> bootstrapDriverReadiness({
-  required AppProvider appProvider,
+  required DriverService driver,
   required TaxiProvider taxiProvider,
   required String phone,
 }) async {
   final push = PushNotificationService.instance;
   await push.initialize();
 
-  taxiProvider.hydrateOnlineFromProfile(appProvider.driverProfile);
+  taxiProvider.hydrateOnlineFromProfile(driver.driverProfile);
 
   final wantsOnline = await DriverPresenceStore.getWantsOnline(phone);
   if (wantsOnline) {
@@ -260,8 +263,8 @@ Future<void> bootstrapDriverReadiness({
       DriverPresenceService.instance.start(
         phone: phone,
         taxiProvider: taxiProvider,
-        readProfile: () => appProvider.driverProfile,
-        writeProfile: appProvider.setDriverProfile,
+        readProfile: () => driver.driverProfile,
+        writeProfile: driver.setDriverProfile,
         announceOnline: !taxiProvider.isOnline,
       ),
     );
@@ -274,14 +277,14 @@ Future<void> bootstrapDriverReadiness({
   ]);
 
   final normalized = DriverReadiness.ensureProfileDefaults(
-    appProvider.driverProfile,
+    driver.driverProfile,
   );
   if (normalized.changed) {
-    await appProvider.setDriverProfile(normalized.profile);
+    await driver.setDriverProfile(normalized.profile);
   }
 
   await DriverReadiness.syncDriverOnlineFromReadiness(
-    appProvider: appProvider,
+    driver: driver,
     taxiProvider: taxiProvider,
     phone: phone,
     captureLocationIfMissing: true,

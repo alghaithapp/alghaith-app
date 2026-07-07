@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../models/app_models.dart';
-import '../../../providers/app_provider.dart';
+import '../../courier/providers/courier_provider_context.dart';
+import '../services/delivery_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../utils/extensions.dart';
-import '../../../utils/chat_navigation.dart';
+import '../../chat/utils/chat_navigation.dart';
 import '../../../utils/helpers.dart';
 import 'delivery_shared_widgets.dart';
 import 'delivery_requests_screen.dart';
@@ -18,8 +19,8 @@ class DeliveryActiveScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = Provider.of<AppProvider>(context);
-    final grouped = appProvider.deliveryActiveOrders.groupForCourier();
+    final courier = context.watchCourierProvider();
+    final grouped = courier.deliveryActiveOrders.groupForCourier();
 
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF2F2F7),
@@ -31,7 +32,7 @@ class DeliveryActiveScreen extends StatelessWidget {
         ),
         trailing: CupertinoButton(
           padding: EdgeInsets.zero,
-          onPressed: () => appProvider.refreshCourierOrders(),
+          onPressed: () => courier.refreshCourierOrders(),
           child: const Icon(CupertinoIcons.refresh, size: 22),
         ),
         border: null,
@@ -42,7 +43,7 @@ class DeliveryActiveScreen extends StatelessWidget {
                 text: 'لا توجد طلبات نشطة حالياً',
               )
             : RefreshIndicator(
-                onRefresh: appProvider.refreshCourierOrders,
+                onRefresh: courier.refreshCourierOrders,
                 child: ListView.builder(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(16),
@@ -88,7 +89,7 @@ class DeliveryActiveGroupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = Provider.of<AppProvider>(context, listen: false);
+    final courier = context.courierProvider;
     final allPicked = group.allPickedUp;
 
     return Container(
@@ -120,9 +121,9 @@ class DeliveryActiveGroupCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             ...group.orders
-                .map((order) => _buildPickupStep(context, order, appProvider)),
+                .map((order) => _buildPickupStep(context, order, courier)),
           ] else ...[
-            _buildDeliveryToCustomerSection(context, appProvider),
+            _buildDeliveryToCustomerSection(context, courier),
           ],
           const Divider(height: 32),
           _buildFooterInfo(),
@@ -173,7 +174,7 @@ class DeliveryActiveGroupCard extends StatelessWidget {
   }
 
   Widget _buildPickupStep(
-      BuildContext context, ActiveOrder order, AppProvider provider) {
+      BuildContext context, ActiveOrder order, DeliveryService provider) {
     final picked = order.deliveryStatusKey == 'picked_up' ||
         order.deliveryStatusKey == 'on_way' ||
         order.deliveryStatusKey == 'delivered';
@@ -281,7 +282,7 @@ class DeliveryActiveGroupCard extends StatelessWidget {
   }
 
   Widget _buildDeliveryToCustomerSection(
-      BuildContext context, AppProvider provider) {
+      BuildContext context, DeliveryService provider) {
     final onWay = group.isOnWay;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

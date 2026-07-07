@@ -5,9 +5,14 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../providers/app_provider.dart';
+import '../../marketplace/providers/customer_checkout_context.dart';
+import '../../../providers/app_shell_context.dart';
+import '../../../providers/app_shell_provider.dart';
+import '../providers/merchant_provider_context.dart';
+import '../services/merchant_service.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../utils/role_switch_notifications.dart';
-import '../../../widgets/in_app_notification_banner.dart';
+import '../../notifications/widgets/in_app_notification_banner.dart';
 import '../../../widgets/safe_bottom_bar.dart';
 import 'merchant_dashboard_screen.dart';
 import 'merchant_earnings_screen.dart';
@@ -34,22 +39,22 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
   final List<_BannerData> _pendingBanners = [];
   String? _lastActiveServiceId;
 
-  bool _contactOnlyFor(AppProvider provider) =>
-      !merchantServiceUsesOrderFlow(provider.merchantActiveServiceId);
+  bool _contactOnlyFor(MerchantService merchant) =>
+      !merchantServiceUsesOrderFlow(merchant.merchantActiveServiceId);
 
-  bool _isTabEnabled(AppProvider provider, int index) {
-    if (!_contactOnlyFor(provider)) return true;
+  bool _isTabEnabled(MerchantService merchant, int index) {
+    if (!_contactOnlyFor(merchant)) return true;
     return index != 1 && index != 3;
   }
 
-  int _mapPendingTab(AppProvider provider, int tab) {
-    if (!_contactOnlyFor(provider)) return tab;
+  int _mapPendingTab(MerchantService merchant, int tab) {
+    if (!_contactOnlyFor(merchant)) return tab;
     if (tab == 1 || tab == 3) return 0;
     return tab;
   }
 
-  Widget _screenForIndex(AppProvider provider, int index) {
-    if (!_isTabEnabled(provider, index)) {
+  Widget _screenForIndex(MerchantService merchant, int index) {
+    if (!_isTabEnabled(merchant, index)) {
       return const MerchantDashboardScreen();
     }
     switch (index) {
@@ -73,10 +78,10 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
   static const _disabledNavColor = Color(0xFFBDBDBD);
 
   NavigationDestination _ordersDestination(
-    AppProvider provider, {
+    MerchantService merchant, {
     required bool enabled,
   }) {
-    final pending = provider.merchantPendingOrdersCount;
+    final pending = merchant.merchantPendingOrdersCount;
     final icon = Icon(
       Icons.receipt_long_outlined,
       color: enabled ? null : _disabledNavColor,
@@ -112,31 +117,34 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
     );
   }
 
+  late final AppShellProvider _shellProvider;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    context.read<AppProvider>().addListener(_onAppProviderChanged);
+    _shellProvider = context.shellProvider;
+    _shellProvider.addListener(_onShellProviderChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
-      final provider = context.read<AppProvider>();
+      final merchant = context.merchantProvider;
       // حفظ الحالات الأولية لجميع الطلبات
       _lastOrderStatuses = {
-        for (final o in provider.merchantIncomingOrders) o.id: o.statusKey,
+        for (final o in merchant.merchantIncomingOrders) o.id: o.statusKey,
       };
-      _lastActiveServiceId = provider.merchantActiveServiceId;
-      if (!_contactOnlyFor(provider)) {
-        unawaited(provider.refreshMerchantIncomingOrders());
+      _lastActiveServiceId = merchant.merchantActiveServiceId;
+      if (!_contactOnlyFor(merchant)) {
+        unawaited(merchant.refreshMerchantIncomingOrders());
       }
-      provider.syncMerchantCatalogToCloud().catchError((error) {
-        debugPrint('MERCHANT_CLOUD_SYNC: $error');
+      merchant.refreshMerchantProductsFromCloud().catchError((error) {
+        debugPrint('MERCHANT_PRODUCTS_REFRESH: $error');
       });
       _startOrderPolling(immediate: true);
       RoleSwitchNotificationPresenter.showIfNeeded(context);
     });
   }
 
-  static const _orderPollInterval = Duration(seconds: 20);
+  static const _orderPollInterval = Duration(seconds: 10);
 
   void _startOrderPolling({bool immediate = false}) {
     _refreshTimer?.cancel();
@@ -169,37 +177,37 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    context.read<AppProvider>().removeListener(_onAppProviderChanged);
+    _shellProvider.removeListener(_onShellProviderChanged);
     _refreshTimer?.cancel();
     super.dispose();
   }
 
-  void _onAppProviderChanged() {
+  void _onShellProviderChanged() {
     if (!mounted) return;
-    final provider = context.read<AppProvider>();
-    final activeId = provider.merchantActiveServiceId;
+    final merchant = context.merchantProvider;
+    final activeId = merchant.merchantActiveServiceId;
     if (_lastActiveServiceId != activeId) {
       _lastActiveServiceId = activeId;
-      if (_contactOnlyFor(provider) &&
+      if (_contactOnlyFor(merchant) &&
           (_currentIndex == 1 || _currentIndex == 3)) {
         setState(() => _currentIndex = 0);
       }
     }
-    final tab = provider.takePendingMerchantTab();
+    final tab = _shellProvider.takePendingMerchantTab();
     if (tab != null) {
-      final mapped = _mapPendingTab(provider, tab);
+      final mapped = _mapPendingTab(merchant, tab);
       final nextIndex = mapped.clamp(0, 4);
       if (nextIndex != _currentIndex) {
         setState(() => _currentIndex = nextIndex);
       }
     }
     // فتح تفاصيل الطلب إذا كان هناك orderId معلّق من الإشعار
-    final orderId = provider.takePendingOrderId('merchant');
-    if (orderId != null && orderId.isNotEmpty && !_contactOnlyFor(provider)) {
+    final orderId = _shellProvider.takePendingOrderId('merchant');
+    if (orderId != null && orderId.isNotEmpty && !_contactOnlyFor(merchant)) {
       Future.delayed(const Duration(milliseconds: 300), () {
         if (!mounted) return;
-        final updatedProvider = context.read<AppProvider>();
-        final order = updatedProvider.merchantIncomingOrders
+        final updatedMerchant = context.merchantProvider;
+        final order = updatedMerchant.merchantIncomingOrders
             .where((o) => o.id == orderId)
             .firstOrNull;
         if (order == null) return;
@@ -214,13 +222,13 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
 
   Future<void> _pollForNewOrders() async {
     if (!mounted) return;
-    final provider = context.read<AppProvider>();
-    if (_contactOnlyFor(provider)) return;
-    await provider.refreshMerchantIncomingOrders();
+    final merchant = context.merchantProvider;
+    if (_contactOnlyFor(merchant)) return;
+    await merchant.refreshMerchantIncomingOrders();
     if (!mounted) return;
-    provider.tickMerchantNotificationTimers();
+    context.read<AppProvider>().tickMerchantNotificationTimers();
 
-    final orders = provider.merchantIncomingOrders;
+    final orders = merchant.merchantIncomingOrders;
 
     for (final order in orders) {
       final prevStatus = _lastOrderStatuses[order.id];
@@ -265,7 +273,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
 
     _lastOrderStatuses = {for (final o in orders) o.id: o.statusKey};
 
-    if (provider.inAppAlertsEnabled) {
+    if (context.shellProvider.inAppAlertsEnabled) {
       _showNextBanner();
     } else {
       _pendingBanners.clear();
@@ -278,8 +286,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
 
   Future<void> _showNextBanner() async {
     if (_bannerShowing || !mounted) return;
-    final provider = context.read<AppProvider>();
-    if (!provider.inAppAlertsEnabled) {
+    if (!context.shellProvider.inAppAlertsEnabled) {
       _pendingBanners.clear();
       return;
     }
@@ -287,7 +294,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
 
     _bannerShowing = true;
     while (mounted && _pendingBanners.isNotEmpty) {
-      if (!context.read<AppProvider>().inAppAlertsEnabled) {
+      if (!context.shellProvider.inAppAlertsEnabled) {
         _pendingBanners.clear();
         break;
       }
@@ -302,9 +309,8 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
       );
       if (!mounted) break;
       if (tapped) {
-        context
-            .read<AppProvider>()
-            .markNotificationsReadForOrder(data.orderNumber, 'merchant');
+        context.shellProvider.markNotificationsReadForOrder(
+            data.orderNumber, 'merchant');
         setState(() => _currentIndex = 1);
       }
     }
@@ -335,9 +341,9 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final labels = provider.merchantActiveLabels;
-    final purchaseTabsEnabled = !_contactOnlyFor(provider);
+    final merchant = context.watchMerchantProvider();
+    final labels = merchant.merchantActiveLabels;
+    final purchaseTabsEnabled = !_contactOnlyFor(merchant);
     var safeIndex = _currentIndex.clamp(0, 4);
     if (!purchaseTabsEnabled && (safeIndex == 1 || safeIndex == 3)) {
       safeIndex = 0;
@@ -351,12 +357,12 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      key: ValueKey('merchant-shell-${provider.merchantActiveServiceId}'),
+      key: ValueKey('merchant-shell-${merchant.merchantActiveServiceId}'),
       backgroundColor:
           isDark ? const Color(0xFF101010) : const Color(0xFFF2F2F7),
       body: SafeArea(
         bottom: false,
-        child: _screenForIndex(provider, safeIndex),
+        child: _screenForIndex(merchant, safeIndex),
       ),
       bottomNavigationBar: SafeBottomBar(
         color: isDark ? const Color(0xFF171717) : Colors.white,
@@ -371,13 +377,13 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
         child: NavigationBar(
           selectedIndex: safeIndex,
           onDestinationSelected: (value) {
-            if (!_isTabEnabled(provider, value)) return;
+            if (!_isTabEnabled(merchant, value)) return;
             if (value == 0) {
-              provider.resetHome();
+              context.checkoutProvider.resetHomeCategory();
             }
             // عند فتح تبويب الطلبات: جلب فوري حتى لا يبقى الطلب مخفياً.
-            if (value == 1 && !_contactOnlyFor(provider)) {
-              unawaited(provider.refreshMerchantIncomingOrders());
+            if (value == 1 && !_contactOnlyFor(merchant)) {
+              unawaited(merchant.refreshMerchantIncomingOrders());
             }
             setState(() => _currentIndex = value);
           },
@@ -391,7 +397,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
                   Icon(Icons.dashboard_rounded, color: AppColors.accent),
               label: 'الرئيسية',
             ),
-            _ordersDestination(provider, enabled: purchaseTabsEnabled),
+            _ordersDestination(merchant, enabled: purchaseTabsEnabled),
             NavigationDestination(
               icon: const Icon(Icons.inventory_2_outlined),
               selectedIcon: const Icon(Icons.inventory_2_rounded,

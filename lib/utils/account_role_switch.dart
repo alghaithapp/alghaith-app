@@ -3,6 +3,11 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import 'package:provider/provider.dart';
+
+import '../modules/auth/providers/auth_provider_context.dart';
+import '../modules/courier/services/delivery_service.dart';
+import '../modules/driver/services/driver_service.dart';
 import '../providers/app_provider.dart';
 import 'role_switch_notifications.dart';
 
@@ -37,7 +42,7 @@ Future<void> switchAccountRoleWithLoading(
   }
 
   void onRoleUpdated() {
-    if (provider.userRole == role) {
+    if (context.authProvider.userRole == role) {
       closeLoadingDialog();
     }
   }
@@ -118,7 +123,7 @@ Future<void> switchAccountRoleWithLoading(
 
 /// يعرض نافذة منبثقة مميزة (Bottom Sheet) لاختيار الدور الجديد والانتقال إليه
 void showRoleSwitcher(BuildContext context, AppProvider provider) {
-  final currentRole = provider.userRole;
+  final currentRole = context.authProvider.userRole;
   final isDark = Theme.of(context).brightness == Brightness.dark;
 
   showModalBottomSheet<void>(
@@ -126,6 +131,8 @@ void showRoleSwitcher(BuildContext context, AppProvider provider) {
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
     builder: (ctx) {
+      final driver = ctx.read<DriverService>();
+      final courier = ctx.read<DeliveryService>();
       return Container(
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
@@ -209,7 +216,7 @@ void showRoleSwitcher(BuildContext context, AppProvider provider) {
                 ctx,
                 provider,
                 title: 'حساب مندوب التوصيل',
-                subtitle: provider.hasCourierRegistration
+                subtitle: courier.hasCourierRegistration
                     ? 'استلام طلبات التوصيل وتتبع الأرباح'
                     : 'سجّل بيانات المندوب أولاً لتفعيل الحساب',
                 roleKey: 'delivery',
@@ -226,7 +233,7 @@ void showRoleSwitcher(BuildContext context, AppProvider provider) {
                 ctx,
                 provider,
                 title: 'سائق تكسي',
-                subtitle: provider.hasDriverProfile
+                subtitle: driver.hasDriverProfile
                     ? 'استقبال طلبات التكسي وإدارة الرحلات'
                     : 'سجّل بيانات السائق أولاً لتفعيل الحساب',
                 roleKey: 'driver',

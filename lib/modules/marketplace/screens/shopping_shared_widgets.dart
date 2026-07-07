@@ -7,7 +7,7 @@ import '../../../services/image_storage_service.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../utils/extensions.dart';
-import '../../../utils/chat_navigation.dart';
+import '../../chat/utils/chat_navigation.dart';
 import '../../../utils/guest_gate.dart';
 import '../../../utils/helpers.dart';
 import '../../../widgets/app_image.dart';

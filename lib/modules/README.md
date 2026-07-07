@@ -36,12 +36,14 @@ modules/<name>/
 
 ## Import convention
 
-Prefer package imports for cross-module boundaries:
+**Use `lib/modules/<domain>/` only.** Legacy re-export stubs under `lib/screens/`, `lib/providers/services/`, and similar paths were removed.
 
 ```dart
 import 'package:alghaith_app/modules/taxi/taxi_module.dart';
-import 'package:alghaith_app/modules/taxi/models/taxi_request.dart';
+import 'package:alghaith_app/modules/marketplace/screens/home_screen.dart';
 ```
+
+Shared infrastructure that is not domain-specific stays in `lib/core/`, `lib/services/`, `lib/widgets/`, and `lib/providers/`.
 
 ## Migration order
 

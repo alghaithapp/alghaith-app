@@ -6,6 +6,9 @@ import 'package:provider/provider.dart';
 import '../../../core/orders/order_adjustment.dart';
 import '../../../models/app_models.dart';
 import '../../../providers/app_provider.dart';
+import '../../marketplace/providers/customer_checkout_context.dart';
+import '../providers/merchant_provider_context.dart';
+import '../services/merchant_service.dart';
 import '../../../utils/extensions.dart';
 
 class OrderDetailsScreen extends StatefulWidget {
@@ -30,14 +33,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(
-        context.read<AppProvider>().markMerchantOrderAsRead(widget.order.id),
+        context.merchantProvider.markIncomingOrderAsRead(widget.order.id),
       );
     });
   }
 
   ActiveOrder get _liveOrder {
-    final provider = context.watch<AppProvider>();
-    return provider.merchantIncomingOrders.firstWhere(
+    final merchant = context.watchMerchantProvider();
+    return merchant.merchantIncomingOrders.firstWhere(
       (order) => order.id == widget.order.id,
       orElse: () => widget.order,
     );
@@ -52,9 +55,11 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
+    final app = context.watch<AppProvider>();
+    final checkout = context.watchCheckoutProvider();
+    final merchant = context.watchMerchantProvider();
     final order = _liveOrder;
-    final labels = provider.merchantLabels;
+    final labels = merchant.merchantLabels;
     final canAdjust = order.statusKey == 'pending' && _lineItems.isNotEmpty;
     final waitingCustomer = order.statusKey == 'adjustment_pending';
 
@@ -72,7 +77,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           _InfoCard(
-            title: provider.displayOrderNumber(order),
+            title: checkout.displayOrderNumber(order),
             children: [
               _InfoRow(label: 'العميل', value: order.customerNameAr),
               _InfoRow(label: 'الهاتف', value: order.customerPhone),
@@ -233,7 +238,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                   color: Colors.blue,
                   onTap: _submitting
                       ? () {}
-                      : () => provider.updateOrderStatus(
+                      : () => app.updateOrderStatus(
                             order.id,
                             'accepted',
                             'تمت الموافقة',
@@ -244,7 +249,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                 _ActionButton(
                   label: 'إرسال التعديل للزبون',
                   color: Colors.deepOrange,
-                  onTap: _submitting ? () {} : () => _sendAdjustment(provider),
+                  onTap: _submitting ? () {} : () => _sendAdjustment(merchant),
                 ),
               if (canAdjust)
                 _ActionButton(
@@ -252,14 +257,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                   color: Colors.red,
                   onTap: _submitting
                       ? () {}
-                      : () => _rejectWithReason(context, provider, order.id),
+                      : () => _rejectWithReason(context, app, order.id),
                 ),
               if (order.statusKey == 'cancel_requested')
                 _ActionButton(
                   label: 'موافقة على الإلغاء',
                   color: Colors.red,
                   onTap: () =>
-                      provider.resolveCustomerCancellationRequestByMerchant(
+                      app.resolveCustomerCancellationRequestByMerchant(
                     order.id,
                     approve: true,
                   ),
@@ -269,7 +274,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                   label: 'رفض طلب الإلغاء',
                   color: Colors.blue,
                   onTap: () =>
-                      provider.resolveCustomerCancellationRequestByMerchant(
+                      app.resolveCustomerCancellationRequestByMerchant(
                     order.id,
                     approve: false,
                   ),
@@ -281,7 +286,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     );
   }
 
-  Future<void> _sendAdjustment(AppProvider provider) async {
+  Future<void> _sendAdjustment(MerchantService merchant) async {
     if (_availableCount == 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -315,7 +320,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     if (confirmed != true || !mounted) return;
 
     setState(() => _submitting = true);
-    final ok = await provider.proposeMerchantOrderAdjustment(
+    final ok = await merchant.proposeOrderAdjustment(
       widget.order.id,
       _lineItems,
     );
@@ -334,7 +339,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
 
   Future<void> _rejectWithReason(
     BuildContext context,
-    AppProvider provider,
+    AppProvider app,
     String orderId,
   ) async {
     final controller = TextEditingController();
@@ -364,7 +369,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     );
     controller.dispose();
     if (reason == null || reason.trim().isEmpty) return;
-    provider.updateOrderStatus(
+    app.updateOrderStatus(
       orderId,
       'cancelled',
       'تم رفض الطلب',

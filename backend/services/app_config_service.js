@@ -58,6 +58,10 @@ async function getTaxiConfig() {
     matchingRadiusKm: 10,
     matchingRadiusExpandKm: 25,
     maxDriversPerNotify: 40,
+    pollingIntervalSeconds: 8,
+    pendingPollIntervalSeconds: 3,
+    activeTripPollIntervalSeconds: 5,
+    driverIncomingPollIntervalSeconds: 8,
   });
 }
 

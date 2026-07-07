@@ -7,6 +7,10 @@ import 'package:provider/provider.dart';
 import '../../../models/app_models.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../providers/app_provider.dart';
+import '../../marketplace/providers/customer_checkout_context.dart';
+import '../../marketplace/services/customer_checkout_service.dart';
+import '../providers/merchant_provider_context.dart';
+import '../services/merchant_service.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../widgets/internal_contact_buttons.dart';
@@ -54,12 +58,12 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<AppProvider>().refreshMerchantIncomingOrders();
+      context.merchantProvider.refreshMerchantIncomingOrders();
     });
   }
 
-  List<ActiveOrder> _ordersForTab(AppProvider provider) {
-    final all = provider.merchantIncomingOrders;
+  List<ActiveOrder> _ordersForTab(CustomerCheckoutService checkout, MerchantService merchant) {
+    final all = merchant.merchantIncomingOrders;
     List<ActiveOrder> list;
     switch (_selectedTab) {
       case 0:
@@ -83,15 +87,15 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
     if (_searchQuery.trim().isNotEmpty) {
       final q = _searchQuery.trim().toLowerCase();
       list = list.where((o) {
-        final num = provider.displayOrderNumber(o).toLowerCase();
+        final num = checkout.displayOrderNumber(o).toLowerCase();
         final name = o.customerNameAr.toLowerCase();
         final items = o.itemsNameAr.toLowerCase();
         return num.contains(q) || name.contains(q) || items.contains(q);
       }).toList();
     }
     list.sort((a, b) {
-      final ta = provider.parseOrderCreatedAtForSort(a);
-      final tb = provider.parseOrderCreatedAtForSort(b);
+      final ta = checkout.parseOrderCreatedAt(a);
+      final tb = checkout.parseOrderCreatedAt(b);
       if (ta == null && tb == null) return 0;
       if (ta == null) return 1;
       if (tb == null) return -1;
@@ -102,27 +106,29 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    if (!merchantServiceUsesOrderFlow(provider.merchantActiveServiceId)) {
+    final app = context.watch<AppProvider>();
+    final checkout = context.watchCheckoutProvider();
+    final merchant = context.watchMerchantProvider();
+    if (!merchantServiceUsesOrderFlow(merchant.merchantActiveServiceId)) {
       return const MerchantPurchaseFlowUnavailable(
         title: 'الطلبات غير متاحة',
         message:
             'الطلبات مخصّصة للمطاعم والتسوق وبازار ومطاعم الغيث فقط.\nخدمة العقارات تعتمد على النشر والتواصل داخل التطبيق.',
       );
     }
-    final orders = _ordersForTab(provider);
-    final pendingCount = provider.merchantPendingOrdersCount;
-    final approvalCount = provider.merchantIncomingOrders
+    final orders = _ordersForTab(checkout, merchant);
+    final pendingCount = merchant.merchantPendingOrdersCount;
+    final approvalCount = merchant.merchantIncomingOrders
         .where((o) =>
             o.statusKey == 'accepted' ||
             o.statusKey == 'delivering' ||
             o.statusKey == 'cancel_requested' ||
             o.statusKey == 'adjustment_pending')
         .length;
-    final completedCount = provider.merchantIncomingOrders
+    final completedCount = merchant.merchantIncomingOrders
         .where((o) => o.statusKey == 'completed')
         .length;
-    final cancelledCount = provider.merchantIncomingOrders
+    final cancelledCount = merchant.merchantIncomingOrders
         .where((o) => o.statusKey == 'cancelled')
         .length;
     final canPop = Navigator.canPop(context);
@@ -135,7 +141,7 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
           color: _brand,
           backgroundColor: Colors.white,
           onRefresh: () async {
-            await context.read<AppProvider>().refreshMerchantIncomingOrders();
+            await context.merchantProvider.refreshMerchantIncomingOrders();
           },
           child: CustomScrollView(
           physics: const BouncingScrollPhysics(
@@ -226,25 +232,25 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
                     final order = orders[index];
                     return _PremiumOrderCard(
                       order: order,
-                      onDetails: () => _openDetails(context, provider, order),
-                      onAccept: () => provider.updateOrderStatus(
+                      onDetails: () => _openDetails(context, merchant, order),
+                      onAccept: () => app.updateOrderStatus(
                         order.id,
                         'accepted',
                         'تمت الموافقة',
                         'Approved',
                       ),
-                      onReject: () => _rejectOrder(context, provider, order),
+                      onReject: () => _rejectOrder(context, app, order),
                       onComplete: () {
                         if (order.statusKey != 'accepted') return;
                         if (order.requiresDelivery) {
-                          provider.updateOrderStatus(
+                          app.updateOrderStatus(
                             order.id,
                             'delivering',
                             'جاهز للتوصيل',
                             'Ready for Delivery',
                           );
                         } else {
-                          provider.updateOrderStatus(
+                          app.updateOrderStatus(
                             order.id,
                             'completed',
                             'مكتمل',
@@ -253,13 +259,13 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
                         }
                       },
                       onApproveCancelRequest: () {
-                        provider.resolveCustomerCancellationRequestByMerchant(
+                        app.resolveCustomerCancellationRequestByMerchant(
                           order.id,
                           approve: true,
                         );
                       },
                       onRejectCancelRequest: () {
-                        provider.resolveCustomerCancellationRequestByMerchant(
+                        app.resolveCustomerCancellationRequestByMerchant(
                           order.id,
                           approve: false,
                         );
@@ -277,10 +283,10 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
 
   Future<void> _openDetails(
     BuildContext context,
-    AppProvider provider,
+    MerchantService merchant,
     ActiveOrder order,
   ) async {
-    await provider.markMerchantOrderAsRead(order.id);
+    await merchant.markIncomingOrderAsRead(order.id);
     if (!context.mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => OrderDetailsScreen(order: order)),
@@ -289,13 +295,13 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
 
   Future<void> _rejectOrder(
     BuildContext context,
-    AppProvider provider,
+    AppProvider app,
     ActiveOrder order,
   ) async {
     final reason = await _showRejectReasonDialog(context);
     if (reason == null || reason.trim().isEmpty) return;
     try {
-      provider.updateOrderStatus(
+      app.updateOrderStatus(
         order.id,
         'cancelled',
         'تم رفض الطلب',
@@ -869,8 +875,8 @@ class _PremiumOrderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.read<AppProvider>();
-    final orderNumber = provider.displayOrderNumber(order);
+    final checkout = context.checkoutProvider;
+    final orderNumber = checkout.displayOrderNumber(order);
     final chips = _buildItemChips(order);
 
     return Container(
@@ -927,7 +933,7 @@ class _PremiumOrderCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            provider.orderElapsedLabelAr(order),
+            checkout.orderElapsedLabelAr(order),
             style: const TextStyle(
               fontFamily: 'Cairo',
               fontSize: 12,
@@ -1191,8 +1197,8 @@ class _PendingCountdownCardState extends State<_PendingCountdownCard> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.read<AppProvider>();
-    final remaining = provider.pendingApprovalRemainingSeconds(widget.order);
+    final checkout = context.checkoutProvider;
+    final remaining = checkout.pendingApprovalRemainingSeconds(widget.order);
     if (remaining == null) return const SizedBox.shrink();
 
     final urgent = remaining <= 120;

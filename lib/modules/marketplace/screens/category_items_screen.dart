@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../marketplace_router.dart';
 import '../../../models/app_models.dart';
-import '../../../providers/app_provider.dart';
+import '../../merchant/providers/merchant_provider_context.dart';
 
 class CategoryItemsScreen extends StatelessWidget {
   final ServiceCategory category;
@@ -18,14 +18,13 @@ class CategoryItemsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = context.watch<AppProvider>();
     final def = MarketplaceCatalog.find(category.id);
 
     if (def == null) {
       return const _UnsupportedCategoryScreen();
     }
 
-    if (def.id == 'real_estate' && appProvider.isMerchant) {
+    if (def.id == 'real_estate' && context.watchMerchantProvider().isMerchant) {
       return MarketplaceRouter.realEstateMerchantScreen();
     }
 

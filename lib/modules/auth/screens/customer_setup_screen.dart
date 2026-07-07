@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../../providers/app_provider.dart';
+import '../../marketplace/providers/customer_provider_context.dart';
 import '../../../services/image_storage_service.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/app_logo.dart';
@@ -36,18 +37,18 @@ class _CustomerSetupScreenState extends State<CustomerSetupScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final provider = context.read<AppProvider>();
-    if (_nameController.text.isEmpty && provider.customerName.isNotEmpty) {
-      _nameController.text = provider.customerName;
+    final customer = context.customerProvider;
+    if (_nameController.text.isEmpty && customer.customerName.isNotEmpty) {
+      _nameController.text = customer.customerName;
     }
-    if (_phoneController.text.isEmpty && provider.customerPhone.isNotEmpty) {
-      _phoneController.text = provider.customerPhone;
+    if (_phoneController.text.isEmpty && customer.customerPhone.isNotEmpty) {
+      _phoneController.text = customer.customerPhone;
     }
     if (_addressController.text.isEmpty &&
-        provider.customerAddress.isNotEmpty) {
-      _addressController.text = provider.customerAddress;
+        customer.customerAddress.isNotEmpty) {
+      _addressController.text = customer.customerAddress;
     }
-    _avatarBase64 ??= provider.customerAvatarBase64;
+    _avatarBase64 ??= customer.customerAvatarBase64;
   }
 
   Future<void> _pickAvatar() async {
@@ -110,9 +111,10 @@ class _CustomerSetupScreenState extends State<CustomerSetupScreen> {
     setState(() => _saving = true);
     try {
       final provider = context.read<AppProvider>();
+      final customer = context.customerProvider;
 
       await provider.setUserRole('customer');
-      await provider.updateCustomerProfile(
+      await customer.updateCustomerProfile(
         name: name,
         phone: phone,
         address: _addressController.text.trim(),

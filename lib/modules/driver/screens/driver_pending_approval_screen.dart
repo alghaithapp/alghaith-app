@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../notifications/services/push_notification_service.dart';
+import '../../auth/providers/auth_provider_context.dart';
 import '../../../providers/app_provider.dart';
+import '../providers/driver_provider_context.dart';
 import '../../taxi/utils/driver_readiness.dart';
 import '../../../utils/driver_profile_fields.dart';
 import '../../../utils/helpers.dart';
-import '../../../screens/shared/operator_setup_screen.dart';
+import '../../common/screens/operator_setup_screen.dart';
 
 class DriverPendingApprovalScreen extends StatefulWidget {
   const DriverPendingApprovalScreen({super.key});
@@ -29,7 +31,7 @@ class _DriverPendingApprovalScreenState
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final phone = context.read<AppProvider>().authPhone;
+      final phone = context.authProvider.authPhone;
       if (phone != null && phone.isNotEmpty) {
         unawaited(_ensurePushReady(phone));
       }
@@ -68,11 +70,12 @@ class _DriverPendingApprovalScreenState
     if (_isRefreshing) return;
     setState(() => _isRefreshing = true);
     try {
-      final provider = context.read<AppProvider>();
-      final wasApproved = provider.isDriverApproved;
-      await provider.refreshAccountFromCloud();
+      final app = context.read<AppProvider>();
+      final driver = context.driverProvider;
+      final wasApproved = driver.isDriverApproved;
+      await app.refreshAccountFromCloud();
       if (!mounted) return;
-      final approved = context.read<AppProvider>().isDriverApproved;
+      final approved = context.driverProvider.isDriverApproved;
       if (!wasApproved && approved) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -91,8 +94,8 @@ class _DriverPendingApprovalScreenState
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final profile = provider.driverProfile;
+    final driver = context.watchDriverProvider();
+    final profile = driver.driverProfile;
     final name = DriverProfileFields.name(profile);
     final isRejected = DriverProfileFields.isRejected(profile);
     final rejectionMessage = DriverProfileFields.rejectionMessage(profile);
@@ -227,7 +230,7 @@ class _DriverPendingApprovalScreenState
                     const SizedBox(height: 12),
                     FilledButton(
                       onPressed: () async {
-                        final phone = provider.authPhone;
+                        final phone = context.authProvider.authPhone;
                         if (phone == null || phone.isEmpty) return;
                         await DriverReadiness.requestNotifications();
                         await PushNotificationService.instance

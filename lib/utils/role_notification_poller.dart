@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../core/notifications/notification_hub.dart';
-import '../providers/app_provider.dart';
-import '../widgets/in_app_notification_banner.dart';
+import '../modules/notifications/services/notification_hub.dart';
+import '../providers/app_shell_context.dart';
+import '../modules/notifications/widgets/in_app_notification_banner.dart';
 
 /// استطلاع دوري + بانرات للمندوب أو السائق.
 class RoleNotificationPoller extends StatefulWidget {
@@ -20,8 +20,8 @@ class RoleNotificationPoller extends StatefulWidget {
 
   final Widget child;
   final String role;
-  final Future<void> Function(AppProvider provider) onRefresh;
-  final List<RoleBannerData> Function(AppProvider provider) pollBanners;
+  final Future<void> Function(BuildContext context) onRefresh;
+  final List<RoleBannerData> Function(BuildContext context) pollBanners;
   final Duration interval;
 
   @override
@@ -49,11 +49,11 @@ class _RoleNotificationPollerState extends State<RoleNotificationPoller> {
 
   Future<void> _poll() async {
     if (!mounted) return;
-    final provider = context.read<AppProvider>();
-    await widget.onRefresh(provider);
+    final shell = context.shellProvider;
+    await widget.onRefresh(context);
     if (!mounted) return;
-    if (provider.inAppAlertsEnabled) {
-      _pending.addAll(widget.pollBanners(provider));
+    if (shell.inAppAlertsEnabled) {
+      _pending.addAll(widget.pollBanners(context));
       await _showNextBanner();
     } else {
       _pending.clear();
@@ -62,7 +62,7 @@ class _RoleNotificationPollerState extends State<RoleNotificationPoller> {
 
   Future<void> _showNextBanner() async {
     if (!mounted || _pending.isEmpty) return;
-    if (!context.read<AppProvider>().inAppAlertsEnabled) {
+    if (!context.shellProvider.inAppAlertsEnabled) {
       _pending.clear();
       return;
     }
@@ -76,7 +76,7 @@ class _RoleNotificationPollerState extends State<RoleNotificationPoller> {
     );
     if (!mounted) return;
     if (tapped && data.orderNumber != null) {
-      context.read<AppProvider>().markNotificationsReadForOrder(
+      context.shellProvider.markNotificationsReadForOrder(
             data.orderNumber!,
             widget.role,
           );

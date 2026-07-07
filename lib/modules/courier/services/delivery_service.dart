@@ -1,6 +1,9 @@
 ﻿import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show DateUtils;
 import '../../../services/supabase_service.dart';
+import '../../../models/app_models.dart';
+import '../../../modules/notifications/services/notification_hub.dart';
 import '../../../utils/courier_profile_fields.dart';
 
 class DeliveryService extends ChangeNotifier {
@@ -39,6 +42,285 @@ class DeliveryService extends ChangeNotifier {
     final value = _courierProfile?['available'];
     if (value is bool) return value;
     return true;
+  }
+
+  double get courierRating =>
+      (_courierProfile?['rating'] as num?)?.toDouble() ?? 0.0;
+
+  int get courierRatingCount => (_courierProfile?['ratingCount'] as int?) ?? 0;
+
+  List<ActiveOrder> _courierPoolOrders = [];
+  List<ActiveOrder> _courierAssignedOrders = [];
+
+  List<ActiveOrder> get deliveryIncomingOrders =>
+      List<ActiveOrder>.unmodifiable(_courierPoolOrders);
+
+  List<ActiveOrder> get deliveryActiveOrders =>
+      List<ActiveOrder>.unmodifiable(_courierAssignedOrders.where((order) {
+        return const {
+          'accepted',
+          'picked_up',
+          'on_way',
+          'delivering',
+        }.contains(order.deliveryStatusKey);
+      }));
+
+  List<ActiveOrder> get deliveryCompletedOrders =>
+      List<ActiveOrder>.unmodifiable(_courierAssignedOrders.where((order) {
+        return const {'delivered', 'completed', 'done'}
+            .contains(order.deliveryStatusKey);
+      }));
+
+  List<ActiveOrder> get visibleDeliveryIncomingOrders => deliveryIncomingOrders;
+  List<ActiveOrder> get visibleDeliveryActiveOrders => deliveryActiveOrders;
+  List<ActiveOrder> get visibleDeliveryCompletedOrders =>
+      deliveryCompletedOrders;
+
+  List<RoleBannerData> pollCourierBanners() => const [];
+
+  void updateSession({String? authPhone, String? customerPhone, String? userRole}) {
+    _authPhone = authPhone?.trim();
+    _customerPhone = customerPhone?.trim();
+    _userRole = userRole?.trim();
+  }
+
+  Future<void> refreshCourierOrders() async {
+    final phone = _trimmedOrNull(_authPhone);
+    if (phone == null || !SupabaseService.isConfigured) return;
+    try {
+      final results = await Future.wait([
+        SupabaseService.loadDeliveryPool(phone),
+        SupabaseService.loadCourierOrders(phone),
+      ]);
+      _courierPoolOrders = results[0];
+      _courierAssignedOrders = results[1];
+      notifyListeners();
+    } catch (error) {
+      debugPrint('COURIER_ORDERS_LOAD_ERROR: $error');
+    }
+  }
+
+  int _deliveryFeeFromOrder(ActiveOrder order) {
+    final arMatch = RegExp(r'رسوم التوصيل:\s*(\d+)').firstMatch(order.noteAr);
+    if (arMatch != null) return int.tryParse(arMatch.group(1) ?? '') ?? 0;
+    final enMatch = RegExp(r'Delivery fee:\s*(\d+)').firstMatch(order.noteEn);
+    if (enMatch != null) return int.tryParse(enMatch.group(1) ?? '') ?? 0;
+    return 0;
+  }
+
+  int courierDeliveryFeeForOrder(ActiveOrder order) =>
+      _deliveryFeeFromOrder(order);
+
+  bool _isDeliveredWithinDays(ActiveOrder order, int days) {
+    final deliveredAt = order.deliveredAt;
+    if (deliveredAt == null || deliveredAt.trim().isEmpty) return false;
+    final parsed = DateTime.tryParse(deliveredAt.trim());
+    if (parsed == null) return false;
+    final now = DateTime.now();
+    if (days <= 1) {
+      return DateUtils.isSameDay(parsed.toLocal(), now);
+    }
+    final diff = now.difference(parsed.toLocal());
+    return !diff.isNegative && diff <= Duration(days: days);
+  }
+
+  int get courierTotalEarnings => deliveryCompletedOrders.fold<int>(
+      0, (sum, order) => sum + _deliveryFeeFromOrder(order));
+
+  int get courierTodayEarnings => deliveryCompletedOrders
+      .where((order) => _isDeliveredWithinDays(order, 1))
+      .fold<int>(0, (sum, order) => sum + _deliveryFeeFromOrder(order));
+
+  int get courierWeeklyEarnings => deliveryCompletedOrders
+      .where((order) => _isDeliveredWithinDays(order, 7))
+      .fold<int>(0, (sum, order) => sum + _deliveryFeeFromOrder(order));
+
+  int get courierMonthlyEarnings => deliveryCompletedOrders
+      .where((order) => _isDeliveredWithinDays(order, 30))
+      .fold<int>(0, (sum, order) => sum + _deliveryFeeFromOrder(order));
+
+  int get courierCompletedCount => deliveryCompletedOrders.length;
+
+  Future<void> acceptDeliveryOrder(String orderId) async {
+    final phone = _trimmedOrNull(_authPhone);
+    if (phone == null) return;
+
+    ActiveOrder? target;
+    for (final o in _courierPoolOrders) {
+      if (o.id == orderId) {
+        target = o;
+        break;
+      }
+    }
+    if (target != null && target.groupId != null) {
+      await acceptDeliveryGroup(target.groupId!);
+      return;
+    }
+
+    try {
+      await SupabaseService.acceptDeliveryOrder(
+        phone,
+        orderId,
+        courierName: deliveryCourierName,
+      );
+      await refreshCourierOrders();
+    } catch (error) {
+      debugPrint('ACCEPT_DELIVERY_ERROR: $error');
+    }
+  }
+
+  Future<void> acceptDeliveryGroup(String groupId) async {
+    final phone = _trimmedOrNull(_authPhone);
+    if (phone == null) return;
+    final related =
+        _courierPoolOrders.where((o) => o.groupId == groupId).toList();
+    if (related.isEmpty) return;
+    try {
+      for (final order in related) {
+        await SupabaseService.acceptDeliveryOrder(
+          phone,
+          order.id,
+          courierName: deliveryCourierName,
+        );
+      }
+      await refreshCourierOrders();
+    } catch (error) {
+      debugPrint('ACCEPT_GROUP_ERROR: $error');
+    }
+  }
+
+  Future<void> rejectDeliveryOrder(String orderId) async {
+    final phone = _trimmedOrNull(_authPhone);
+    if (phone == null) return;
+
+    ActiveOrder? target;
+    for (final o in _courierPoolOrders) {
+      if (o.id == orderId) {
+        target = o;
+        break;
+      }
+    }
+    if (target != null && target.groupId != null) {
+      await rejectDeliveryGroup(target.groupId!);
+      return;
+    }
+
+    try {
+      await SupabaseService.rejectDeliveryOrder(phone, orderId);
+      _courierPoolOrders.removeWhere((order) => order.id == orderId);
+      notifyListeners();
+      await refreshCourierOrders();
+    } catch (error) {
+      debugPrint('REJECT_DELIVERY_ERROR: $error');
+    }
+  }
+
+  Future<void> rejectDeliveryGroup(String groupId) async {
+    final phone = _trimmedOrNull(_authPhone);
+    if (phone == null) return;
+    final related =
+        _courierPoolOrders.where((o) => o.groupId == groupId).toList();
+    if (related.isEmpty) return;
+    try {
+      for (final order in related) {
+        await SupabaseService.rejectDeliveryOrder(phone, order.id);
+      }
+      _courierPoolOrders.removeWhere((o) => o.groupId == groupId);
+      notifyListeners();
+      await refreshCourierOrders();
+    } catch (error) {
+      debugPrint('REJECT_GROUP_ERROR: $error');
+    }
+  }
+
+  Future<void> _updateCourierDeliveryStatus(
+    String orderId,
+    String deliveryStatusKey,
+    String deliveryStatusAr,
+    String deliveryStatusEn,
+  ) async {
+    final phone = _trimmedOrNull(_authPhone);
+    if (phone == null) return;
+    try {
+      await SupabaseService.updateDeliveryOrderStatus(
+        phone,
+        orderId,
+        deliveryStatusKey: deliveryStatusKey,
+        deliveryStatusAr: deliveryStatusAr,
+        deliveryStatusEn: deliveryStatusEn,
+      );
+      await refreshCourierOrders();
+    } catch (error) {
+      debugPrint('UPDATE_DELIVERY_STATUS_ERROR: $error');
+    }
+  }
+
+  Future<void> markDeliveryPickedUp(String orderId) async =>
+      _updateCourierDeliveryStatus(
+        orderId,
+        'picked_up',
+        'تم استلام الطلب من المتجر',
+        'Order picked up from store',
+      );
+
+  Future<void> markDeliveryOnTheWay(String orderId) async {
+    ActiveOrder? target;
+    for (final o in _courierAssignedOrders) {
+      if (o.id == orderId) {
+        target = o;
+        break;
+      }
+    }
+    if (target != null && target.groupId != null) {
+      final related = _courierAssignedOrders
+          .where((o) => o.groupId == target!.groupId)
+          .toList();
+      for (final order in related) {
+        await _updateCourierDeliveryStatus(
+          order.id,
+          'on_way',
+          'في الطريق للزبون',
+          'On the way to customer',
+        );
+      }
+      return;
+    }
+    await _updateCourierDeliveryStatus(
+      orderId,
+      'on_way',
+      'في الطريق للزبون',
+      'On the way to customer',
+    );
+  }
+
+  Future<void> markDeliveryCompleted(String orderId) async {
+    ActiveOrder? target;
+    for (final o in _courierAssignedOrders) {
+      if (o.id == orderId) {
+        target = o;
+        break;
+      }
+    }
+    if (target != null && target.groupId != null) {
+      final related = _courierAssignedOrders
+          .where((o) => o.groupId == target!.groupId)
+          .toList();
+      for (final order in related) {
+        await _updateCourierDeliveryStatus(
+          order.id,
+          'delivered',
+          'تم التسليم — دفع نقداً',
+          'Delivered — cash collected',
+        );
+      }
+      return;
+    }
+    await _updateCourierDeliveryStatus(
+      orderId,
+      'delivered',
+      'تم التسليم — دفع نقداً',
+      'Delivered — cash collected',
+    );
   }
 
   // ── Cross-domain setters ──────────────────────────────────────

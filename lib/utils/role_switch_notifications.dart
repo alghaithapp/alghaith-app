@@ -1,26 +1,27 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
-import '../providers/app_provider.dart';
+import '../modules/auth/providers/auth_provider_context.dart';
+import '../providers/app_shell_context.dart';
+import '../modules/merchant/providers/merchant_provider_context.dart';
 import '../modules/merchant/screens/merchant_notifications_screen.dart';
 import '../modules/common/screens/notifications_screen.dart';
-import '../widgets/in_app_notification_banner.dart';
+import '../modules/notifications/widgets/in_app_notification_banner.dart';
 
 class RoleSwitchNotificationPresenter {
   static String? _lastPromptKey;
 
   static Future<void> showIfNeeded(BuildContext context) async {
-    final provider = context.read<AppProvider>();
-    if (!provider.inAppAlertsEnabled) {
-      provider.takePendingUnreadPromptRole();
+    final shell = context.shellProvider;
+    if (!shell.inAppAlertsEnabled) {
+      shell.takePendingUnreadPromptRole();
       return;
     }
 
-    final role = provider.takePendingUnreadPromptRole();
+    final role = shell.takePendingUnreadPromptRole();
     if (role == null || !context.mounted) return;
-    if (provider.userRole != role) return;
+    if (context.authProvider.userRole != role) return;
 
-    final unread = provider.unreadNotificationsForRole(role);
+    final unread = shell.unreadNotificationsForRole(role);
     if (unread.isEmpty || !context.mounted) return;
     final promptKey = '$role:${unread.length}:${unread.first.id}';
     if (_lastPromptKey == promptKey) return;
@@ -43,9 +44,8 @@ class RoleSwitchNotificationPresenter {
   }
 
   static void _openInbox(BuildContext context) {
-    final provider = context.read<AppProvider>();
     final Widget page;
-    if (provider.isMerchant) {
+    if (context.merchantProvider.isMerchant) {
       page = const MerchantNotificationsScreen();
     } else {
       page = const NotificationsScreen();

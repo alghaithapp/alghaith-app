@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 
 import '../../../models/app_models.dart';
 import '../../../providers/app_provider.dart';
+import '../providers/merchant_provider_context.dart';
+import '../services/merchant_service.dart';
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../utils/dummy_data.dart';
 import '../../../utils/helpers.dart';
@@ -114,9 +116,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     return _selectedSubCategoryId;
   }
 
-  bool _isPizzaMeal(AppProvider provider, String serviceId) {
+  bool _isPizzaMeal(MerchantService merchant, String serviceId) {
     if (serviceId != 'restaurant') return false;
-    final sectionName = provider.merchantProductSectionName(_selectedSectionId);
+    final sectionName = merchant.merchantProductSectionName(_selectedSectionId);
     return PizzaSize.looksLikePizza(
       name: _nameController.text,
       sectionName: sectionName,
@@ -125,18 +127,18 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = Provider.of<AppProvider>(context);
-    final availableServiceIds = appProvider.merchantServiceIds.isNotEmpty
-        ? appProvider.merchantServiceIds
+    final merchant = context.watchMerchantProvider();
+    final availableServiceIds = merchant.merchantServiceIds.isNotEmpty
+        ? merchant.merchantServiceIds
         : const ['restaurant'];
     final serviceId = availableServiceIds.contains(_selectedServiceId ??
             widget.serviceId ??
-            appProvider.merchantActiveServiceId)
+            merchant.merchantActiveServiceId)
         ? (_selectedServiceId ??
             widget.serviceId ??
-            appProvider.merchantActiveServiceId)
+            merchant.merchantActiveServiceId)
         : availableServiceIds.first;
-    final showServicePicker = appProvider.merchantHasMultipleServices;
+    final showServicePicker = merchant.merchantHasMultipleServices;
     final labels = merchantServiceLabels(serviceId);
     final isBazaarChannel = serviceId == 'bazar_ghaith';
     final showShoppingSubCategoryPicker =
@@ -166,7 +168,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         ? shoppingSubCategories
         : carsSubCategories;
     final storeSections = showStoreSectionPicker
-        ? appProvider.merchantProductSections
+        ? merchant.merchantProductSections
         : const [];
     final storeSectionLabel = showRestaurantSectionPicker
         ? 'قسم داخل مطعمك'
@@ -607,7 +609,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                           return null;
                         },
                       ),
-                      if (_isPizzaMeal(appProvider, serviceId)) ...[
+                      if (_isPizzaMeal(merchant, serviceId)) ...[
                         const SizedBox(height: 16),
                         const Text(
                           'حجم البيتزا',
@@ -735,7 +737,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                         borderRadius: BorderRadius.circular(16),
                         onPressed: _isPublishing
                             ? null
-                            : () => _saveItem(context, appProvider, serviceId),
+                            : () => _saveItem(context, merchant, serviceId),
                         child: _isPublishing
                             ? const SizedBox(
                                 width: 22,
@@ -812,8 +814,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     final picked = await AppHelpers.pickImage(context);
     if (picked == null) return;
 
-    final provider = context.read<AppProvider>();
-    final url = await provider.uploadImage(File(picked.path));
+    final app = context.read<AppProvider>();
+    final url = await app.uploadImage(File(picked.path));
     if (url != null && mounted) {
       setState(() => _extraImages.add(url));
     }
@@ -917,8 +919,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     final picked = await AppHelpers.pickImage(context);
     if (picked == null) return;
 
-    final provider = context.read<AppProvider>();
-    final url = await provider.uploadImage(File(picked.path));
+    final app = context.read<AppProvider>();
+    final url = await app.uploadImage(File(picked.path));
 
     if (url != null) {
       setState(() {
@@ -987,14 +989,14 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   Future<void> _saveItem(
     BuildContext context,
-    AppProvider provider,
+    MerchantService merchant,
     String serviceId,
   ) async {
     if (_isPublishing) return;
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
-    if (!provider.canPublishForService(serviceId)) {
+    if (!merchant.canPublishForService(serviceId)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('حدد موقع المتجر على الخريطة قبل نشر المنتج.'),
@@ -1005,7 +1007,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     if ((serviceId == 'product' ||
             serviceId == 'restaurant' ||
             serviceId == 'bazar_ghaith') &&
-        provider.merchantProductSections.isEmpty) {
+        merchant.merchantProductSections.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -1018,7 +1020,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       return;
     }
 
-    final isPizza = _isPizzaMeal(provider, serviceId);
+    final isPizza = _isPizzaMeal(merchant, serviceId);
     if (isPizza && (_pizzaSize == null || _pizzaSize!.isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1068,7 +1070,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   serviceId == 'bazar_ghaith') &&
               _selectedSectionId != null &&
               _selectedSectionId!.isNotEmpty
-          ? (provider.merchantProductSectionName(_selectedSectionId) ??
+          ? (merchant.merchantProductSectionName(_selectedSectionId) ??
               labels.productsTitleAr)
           : labels.productsTitleAr,
       categoryLabelEn: labels.productsTitleEn,
@@ -1091,7 +1093,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
     try {
       if (isEdit) {
-        await provider.updateProduct(item);
+        await merchant.updateProduct(item);
         if (!context.mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -1102,7 +1104,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           ),
         );
       } else {
-        await provider.addProduct(item);
+        await merchant.addProduct(item);
       }
       if (!context.mounted) return;
 

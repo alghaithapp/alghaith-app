@@ -2,15 +2,16 @@
 import 'package:provider/provider.dart';
 
 import '../../../models/merchant_models.dart';
-import '../../../providers/app_provider.dart';
+import '../providers/merchant_provider_context.dart';
+import '../services/merchant_service.dart';
 
 class MerchantReviewsScreen extends StatelessWidget {
   const MerchantReviewsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final reviews = provider.merchantReviews;
+    final merchant = context.watchMerchantProvider();
+    final reviews = merchant.merchantReviews;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4F4F6),
@@ -62,7 +63,7 @@ class MerchantReviewsScreen extends StatelessWidget {
     BuildContext context,
     MerchantReview review,
   ) async {
-    final provider = context.read<AppProvider>();
+    final merchant = context.merchantProvider;
     final controller = TextEditingController(text: review.reply ?? '');
 
     final submitted = await showDialog<String>(
@@ -98,7 +99,7 @@ class MerchantReviewsScreen extends StatelessWidget {
 
     if (submitted == null) return;
     try {
-      await provider.replyMerchantReview(review.id, submitted);
+      await merchant.replyMerchantReview(review.id, submitted);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: const Text('تم حفظ الرد')),

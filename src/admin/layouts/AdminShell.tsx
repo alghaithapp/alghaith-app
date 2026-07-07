@@ -21,10 +21,15 @@ import {
   Truck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import {
+  ModerationAlertsBanner,
+  ModerationAlertsProvider,
+  useModerationAlerts,
+} from '../context/ModerationAlertsContext';
 
 const mainNav = [
   { to: '/admin', end: true, label: 'الإحصائيات', icon: LayoutDashboard },
-  { to: '/admin/moderation', end: true, label: 'الموافقات', icon: ClipboardCheck },
+  { to: '/admin/moderation', end: true, label: 'الموافقات', icon: ClipboardCheck, showModerationBadge: true },
   { to: '/admin/support-chat', label: 'محادثات الدعم', icon: Headphones },
   { to: '/admin/notifications', label: 'رسائل المستخدمين', icon: Bell },
   { to: '/admin/accounts', label: 'الحسابات', icon: Users },
@@ -76,16 +81,12 @@ export function AdminShell() {
   };
 
   return (
-    <div className="admin-v2 adm-shell">
-      <aside className="adm-sidebar">
-        <div className="adm-sidebar-brand">الغيث — الإدارة</div>
-        <nav className="adm-nav">
-          {mainNav.map(({ to, end, label, icon: Icon }) => (
-            <NavLink key={to} to={to} end={end} className={({ isActive }) => (isActive ? 'active' : '')}>
-              <Icon size={18} />
-              {label}
-            </NavLink>
-          ))}
+    <ModerationAlertsProvider>
+      <div className="admin-v2 adm-shell">
+        <aside className="adm-sidebar">
+          <div className="adm-sidebar-brand">الغيث — الإدارة</div>
+          <nav className="adm-nav">
+            <ModerationNavItems />
 
           <div className="adm-nav-group">
             <button
@@ -159,12 +160,46 @@ export function AdminShell() {
       <div className="adm-main">
         <header className="adm-topbar">
           <span style={{ color: 'var(--adm-muted)', fontSize: '0.9rem' }}>لوحة التحكم</span>
-          {role && <span className="adm-badge adm-badge-muted">{role}</span>}
+          <div className="adm-topbar-actions">
+            <ModerationTopbarBadge />
+            {role && <span className="adm-badge adm-badge-muted">{role}</span>}
+          </div>
         </header>
         <main className="adm-content">
+          <ModerationAlertsBanner />
           <Outlet />
         </main>
       </div>
     </div>
+    </ModerationAlertsProvider>
+  );
+}
+
+function ModerationNavItems() {
+  const { total } = useModerationAlerts();
+
+  return (
+    <>
+      {mainNav.map(({ to, end, label, icon: Icon, showModerationBadge }) => (
+        <NavLink key={to} to={to} end={end} className={({ isActive }) => (isActive ? 'active' : '')}>
+          <Icon size={18} />
+          <span className="adm-nav-label">{label}</span>
+          {showModerationBadge && total > 0 ? (
+            <span className="adm-nav-badge">{total > 99 ? '99+' : total}</span>
+          ) : null}
+        </NavLink>
+      ))}
+    </>
+  );
+}
+
+function ModerationTopbarBadge() {
+  const { total, summaryLoading } = useModerationAlerts();
+  if (summaryLoading || total <= 0) return null;
+  return (
+    <NavLink to="/admin/moderation" className="adm-topbar-pending">
+      <ClipboardCheck size={16} />
+      {total} معلّق
+    </NavLink>
   );
 }

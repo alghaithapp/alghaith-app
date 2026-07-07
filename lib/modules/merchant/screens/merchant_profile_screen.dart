@@ -3,7 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../providers/app_provider.dart';
+import '../providers/merchant_provider_context.dart';
 import '../../../utils/helpers.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../widgets/app_image.dart';
@@ -13,15 +13,15 @@ class MerchantProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final labels = provider.merchantActiveLabels;
-    final workSamples = provider.merchantWorkSampleImagesBase64;
+    final merchant = context.watchMerchantProvider();
+    final labels = merchant.merchantActiveLabels;
+    final workSamples = merchant.merchantWorkSampleImagesBase64;
     final showWorkSamples =
-        provider.merchantActiveServiceId != 'restaurant' && workSamples.isNotEmpty;
-    final profileImageBase64 = provider.merchantProfileImageBase64;
-    final services = provider.merchantServiceIds;
-    final storeName = provider.merchantStoreName.trim().isNotEmpty
-        ? provider.merchantStoreName
+        merchant.merchantActiveServiceId != 'restaurant' && workSamples.isNotEmpty;
+    final profileImageBase64 = merchant.merchantProfileImageBase64;
+    final services = merchant.merchantServiceIds;
+    final storeName = merchant.merchantStoreName.trim().isNotEmpty
+        ? merchant.merchantStoreName
         : 'ملف التاجر';
 
     String showOrDash(String value) =>
@@ -79,7 +79,7 @@ class MerchantProfileScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        provider.merchantDescription,
+                        merchant.merchantDescription,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -101,20 +101,20 @@ class MerchantProfileScreen extends StatelessWidget {
             children: [
               _InfoRow(
                 label: 'الهاتف',
-                value: showOrDash(provider.merchantPhone),
+                value: showOrDash(merchant.merchantPhone),
               ),
               _InfoRow(
                 label: 'WhatsApp',
-                value: showOrDash(provider.merchantWhatsApp),
+                value: showOrDash(merchant.merchantWhatsApp),
               ),
               _InfoRow(
                 label: 'العنوان',
-                value: showOrDash(provider.merchantAddress),
+                value: showOrDash(merchant.merchantAddress),
               ),
               _InfoRow(
                 label: 'أوقات العمل',
                 value:
-                    '${showOrDash(provider.merchantOpenTime)} - ${showOrDash(provider.merchantCloseTime)}',
+                    '${showOrDash(merchant.merchantOpenTime)} - ${showOrDash(merchant.merchantCloseTime)}',
               ),
             ],
           ),

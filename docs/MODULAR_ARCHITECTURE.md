@@ -166,9 +166,9 @@ flowchart TB
 
 ## 4. قواعد للمطورين
 
-1. **كود جديد** يذهب إلى `modules/<domain>/` وليس `screens/` الجذر.
+1. **كود جديد** يذهب إلى `modules/<domain>/` — لا تُنشئ ملفات في `lib/screens/` أو `lib/providers/services/`.
 2. **API جديد** يُعرَّف في `domains/<name>/` ويُسجَّل في `registry.js`.
-3. لا تستورد وحدة من وحدة أخرى إلا عبر `*_module.dart` العام.
+3. لا تستورد وحدة من وحدة أخرى إلا عبر `*_module.dart` العام أو مسار `modules/<domain>/` مباشرة.
 4. `AppProvider` لا يكبر — أضف provider داخل الوحدة.
 5. لا تنشر من جذر المستودع على Railway — استخدم `scripts/deploy-backend-railway.ps1`.
 

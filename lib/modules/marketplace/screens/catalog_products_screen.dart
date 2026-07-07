@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../models/app_models.dart';
-import '../../../providers/app_provider.dart';
+import '../providers/customer_checkout_context.dart';
+import '../providers/customer_provider_context.dart';
+import '../services/customer_service.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/guest_gate.dart';
@@ -55,8 +57,8 @@ class _CatalogProductsScreenState extends State<CatalogProductsScreen> {
       subCategoryId: widget.subCategoryId,
     );
     if (!mounted) return const [];
-    final provider = context.read<AppProvider>();
-    return rows.map(provider.catalogItemFromRow).toList();
+    final customer = context.read<CustomerService>();
+    return rows.map(customer.catalogItemFromRow).toList();
   }
 
   void _reload() {
@@ -86,7 +88,8 @@ class _CatalogProductsScreenState extends State<CatalogProductsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
+    final customer = context.watchCustomerProvider();
+    final checkout = context.watchCheckoutProvider();
 
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF2F2F7),
@@ -174,12 +177,12 @@ class _CatalogProductsScreenState extends State<CatalogProductsScreen> {
                           )) {
                             return;
                           }
-                          final added = provider.addToCart(item);
+                          final added = checkout.addToCart(item);
                           if (!added && context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  provider.lastCartBlockReason ??
+                                  checkout.lastCartBlockReason ??
                                       'لا يمكن إضافة المنتج إلى السلة حالياً.',
                                   style: const TextStyle(fontFamily: 'Cairo'),
                                 ),
@@ -188,7 +191,7 @@ class _CatalogProductsScreenState extends State<CatalogProductsScreen> {
                           }
                         },
                         onToggleFavorite: () =>
-                            provider.toggleFavoriteItem(item),
+                            customer.toggleFavoriteItem(item),
                       );
                     },
                   );

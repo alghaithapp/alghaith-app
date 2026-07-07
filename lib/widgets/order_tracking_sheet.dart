@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/app_models.dart';
-import '../providers/app_provider.dart';
+import '../modules/marketplace/providers/customer_checkout_context.dart';
 
 class OrderTrackingSheet extends StatefulWidget {
   final ActiveOrder order;
@@ -28,19 +28,19 @@ class _OrderTrackingSheetState extends State<OrderTrackingSheet> {
     super.initState();
     _liveOrder = widget.order;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await context.read<AppProvider>().refreshCustomerOrders();
+      await context.checkoutProvider.refreshOrders();
       if (!mounted) return;
       _syncLiveOrder();
     });
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) async {
-      await context.read<AppProvider>().refreshCustomerOrders();
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) async {
+      await context.checkoutProvider.refreshOrders();
       if (!mounted) return;
       _syncLiveOrder();
     });
   }
 
   void _syncLiveOrder() {
-    final updated = context.read<AppProvider>().orders.firstWhere(
+    final updated = context.checkoutProvider.orders.firstWhere(
           (order) => order.id == widget.order.id,
           orElse: () => _liveOrder ?? widget.order,
         );
@@ -58,7 +58,7 @@ class _OrderTrackingSheetState extends State<OrderTrackingSheet> {
     final order = _liveOrder ?? widget.order;
     final steps = _buildSteps(order);
     final eta = _etaLabel(order);
-    final provider = context.read<AppProvider>();
+    final checkout = context.checkoutProvider;
 
     return CupertinoActionSheet(
       title: Text(
@@ -117,7 +117,7 @@ class _OrderTrackingSheetState extends State<OrderTrackingSheet> {
                   child: CupertinoButton.filled(
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     onPressed: () async {
-                      final ok = await provider.respondToOrderAdjustment(
+                      final ok = await checkout.respondToOrderAdjustment(
                         order.id,
                         approve: true,
                       );
@@ -140,7 +140,7 @@ class _OrderTrackingSheetState extends State<OrderTrackingSheet> {
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     color: CupertinoColors.systemRed,
                     onPressed: () async {
-                      final ok = await provider.respondToOrderAdjustment(
+                      final ok = await checkout.respondToOrderAdjustment(
                         order.id,
                         approve: false,
                       );

@@ -12,6 +12,8 @@ import '../../../core/storage/catalog_cache.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
 import '../../../providers/app_provider.dart';
+import '../providers/customer_provider_context.dart';
+import '../services/customer_service.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/guest_gate.dart';
@@ -27,7 +29,7 @@ import 'restaurant_menu_screen.dart';
 import 'shopping_shared_widgets.dart';
 import 'service_provider_detail_screen.dart';
 import 'shopping_store_menu_screen.dart';
-import '../../../../screens/eden_printing_screen.dart';
+import 'eden_printing_screen.dart';
 
 enum _StoreSortMode { defaults, nearest, rating, newest }
 
@@ -80,6 +82,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   _StoreSortMode _sortMode = _StoreSortMode.defaults;
   int _visibleCount = _initialPageSize;
   bool _isLoadingMore = false;
+  final ScrollController _scrollController = ScrollController();
 
   final List<String> _filters = FoodVenueTypes.venueFilterOptions;
 
@@ -171,12 +174,17 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     unawaited(_refreshStores(showLoading: cached == null || cached.isEmpty));
   }
 
-  Future<void> _refreshStores({bool showLoading = false}) async {
+  Future<void> _refreshStores({
+    bool showLoading = false,
+    bool resetPagination = false,
+  }) async {
     if (showLoading && mounted) {
       setState(() {
         _isLoadingStores = true;
         _storesLoadError = null;
-        _visibleCount = _initialPageSize;
+        if (resetPagination) {
+          _visibleCount = _initialPageSize;
+        }
       });
     }
     try {
@@ -187,7 +195,15 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
         _stores = _normalizeStoresForChannel(fresh);
         _storesLoadError = null;
         _isLoadingStores = false;
-        _visibleCount = _initialPageSize;
+        if (resetPagination) {
+          _visibleCount = _initialPageSize;
+        } else {
+          final filteredCount =
+              _visibleStores(context.customerProvider).length;
+          if (_visibleCount > filteredCount) {
+            _visibleCount = filteredCount;
+          }
+        }
       });
     } catch (error) {
       if (!mounted) return;
@@ -199,7 +215,12 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   }
 
   void _reloadStores() {
-    unawaited(_refreshStores(showLoading: _stores.isEmpty));
+    unawaited(
+      _refreshStores(
+        showLoading: _stores.isEmpty,
+        resetPagination: _stores.isEmpty,
+      ),
+    );
   }
 
   void _resetVisiblePage() {
@@ -330,7 +351,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   }
 
   List<Map<String, dynamic>> _visibleStores(
-    AppProvider appProvider, {
+    CustomerService customer, {
     String searchQuery = '',
     bool applyPracticalFilters = true,
   }) {
@@ -343,7 +364,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
           _storeMatchesDoctorSpecialty(p);
     }).toList();
     if (!applyPracticalFilters) return filteredBase;
-    return _applyPracticalFiltersAndSort(filteredBase, appProvider);
+    return _applyPracticalFiltersAndSort(filteredBase, customer);
   }
 
   void _openStore(Map<String, dynamic> store) {
@@ -385,7 +406,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   }
 
   Future<void> _openSearchSheet() async {
-    final appProvider = context.read<AppProvider>();
+    final customer = context.customerProvider;
     final isRestaurant = widget.storeKind == MerchantStoreKind.restaurant;
     await showModalBottomSheet<void>(
       context: context,
@@ -400,7 +421,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
           child: StatefulBuilder(
             builder: (context, setModalState) {
               final results = _visibleStores(
-                appProvider,
+                customer,
                 searchQuery: query,
                 applyPracticalFilters: false,
               );
@@ -737,9 +758,9 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
   void _selectSortMode(_StoreSortMode mode) {
     if (mode == _StoreSortMode.nearest) {
-      final provider = context.read<AppProvider>();
-      if (provider.customerLatitude == null ||
-          provider.customerLongitude == null) {
+      final customer = context.customerProvider;
+      if (customer.customerLatitude == null ||
+          customer.customerLongitude == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -759,7 +780,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
   List<Map<String, dynamic>> _applyPracticalFiltersAndSort(
     List<Map<String, dynamic>> stores,
-    AppProvider appProvider,
+    CustomerService customer,
   ) {
     var list = List<Map<String, dynamic>>.from(stores);
 
@@ -771,8 +792,8 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
       }).toList();
     }
 
-    final userLat = appProvider.customerLatitude;
-    final userLng = appProvider.customerLongitude;
+    final userLat = customer.customerLatitude;
+    final userLng = customer.customerLongitude;
 
     list.sort((a, b) {
       final profileA = Map<String, dynamic>.from(a['profile'] as Map);
@@ -869,12 +890,14 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
   @override
   void dispose() {
+    _scrollController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = context.watch<AppProvider>();
+    final appProvider = context.read<AppProvider>();
+    final customer = context.watchCustomerProvider();
     final primaryRed = const Color(0xFFF5A01D);
     final headerTitle = widget.titleAr ??
         (widget.storeKind == MerchantStoreKind.restaurant
@@ -965,12 +988,14 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
             Expanded(
               child: NotificationListener<ScrollNotification>(
                 onNotification: (notification) {
-                  final total = _visibleStores(appProvider).length;
+                  final total = _visibleStores(customer).length;
                   return _onScrollNotification(notification, total);
                 },
                 child: RefreshIndicator(
-                onRefresh: () => _refreshStores(showLoading: false),
+                onRefresh: () =>
+                    _refreshStores(showLoading: false, resetPagination: true),
                 child: CustomScrollView(
+                controller: _scrollController,
                 physics: const BouncingScrollPhysics(
                   parent: AlwaysScrollableScrollPhysics(),
                 ),
@@ -1308,7 +1333,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                       builder: (context) {
                         final stores =
                             _stores.where(_storeHasVisibleProducts).toList();
-                        final filtered = _visibleStores(appProvider);
+                        final filtered = _visibleStores(customer);
                         final visibleLimit =
                             _visibleCount.clamp(0, filtered.length);
                         final visible = filtered.take(visibleLimit).toList();
@@ -1396,7 +1421,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                           widget.titleAr,
                                   onTap: () => _openStore(store),
                                   isFavorite:
-                                      appProvider.isFavoriteId(favoriteId),
+                                      customer.isFavoriteId(favoriteId),
                                   onFavorite: _isContactOnlyService
                                       ? null
                                       : () {
@@ -1407,7 +1432,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                           )) {
                                             return;
                                           }
-                                          appProvider.toggleFavoriteItem(
+                                          customer.toggleFavoriteItem(
                                             storeListItemFromProfile(
                                               profile,
                                               isRestaurant: isRestaurant,

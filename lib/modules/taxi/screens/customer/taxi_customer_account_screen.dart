@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../providers/app_provider.dart';
+import '../../../marketplace/providers/customer_provider_context.dart';
 import '../../models/taxi_favorite_place.dart';
 import '../../models/taxi_saved_place_use.dart';
 import '../../providers/taxi_provider.dart';
@@ -36,6 +37,7 @@ class _TaxiCustomerAccountScreenState extends State<TaxiCustomerAccountScreen> {
   }
 
   Future<void> _pickAvatar(AppProvider app) async {
+    final customer = context.customerProvider;
     final picked = await ImagePicker().pickImage(
       source: ImageSource.gallery,
       imageQuality: 75,
@@ -47,7 +49,7 @@ class _TaxiCustomerAccountScreenState extends State<TaxiCustomerAccountScreen> {
     try {
       final url = await app.uploadImage(File(picked.path));
       if (url != null && url.isNotEmpty) {
-        await app.updateCustomerProfile(avatarBase64: url);
+        await customer.updateCustomerProfile(avatarBase64: url);
       }
     } finally {
       if (mounted) setState(() => _isUploadingPhoto = false);
@@ -70,13 +72,14 @@ class _TaxiCustomerAccountScreenState extends State<TaxiCustomerAccountScreen> {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppProvider>();
+    final customer = context.watchCustomerProvider();
     final places = context.watch<TaxiProvider>().favoritePlaces;
-    final name = app.customerName.trim().isNotEmpty
-        ? app.customerName.trim()
+    final name = customer.customerName.trim().isNotEmpty
+        ? customer.customerName.trim()
         : 'زبون التكسي';
-    final phone = app.customerPhone.trim();
+    final phone = customer.customerPhone.trim();
     final savedCount = places.length;
-    final avatar = app.customerAvatarBase64;
+    final avatar = customer.customerAvatarBase64;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),

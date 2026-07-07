@@ -6,7 +6,9 @@ import 'package:provider/provider.dart';
 
 import '../../../core/ui/app_bottom_nav_style.dart';
 import '../../../models/app_models.dart';
-import '../../../providers/app_provider.dart';
+import '../../../providers/app_shell_context.dart';
+import '../../../providers/app_shell_provider.dart';
+import '../../courier/providers/courier_provider_context.dart';
 import '../../../utils/role_notification_poller.dart';
 import '../../../utils/role_switch_notifications.dart';
 import '../../../widgets/safe_bottom_bar.dart';
@@ -26,6 +28,7 @@ class DeliveryShell extends StatefulWidget {
 
 class _DeliveryShellState extends State<DeliveryShell> {
   int _currentIndex = 0;
+  late final AppShellProvider _shellProvider;
 
   final List<Widget> _screens = const [
     DeliveryDashboardScreen(),
@@ -38,30 +41,51 @@ class _DeliveryShellState extends State<DeliveryShell> {
   @override
   void initState() {
     super.initState();
+    _shellProvider = context.shellProvider;
+    _shellProvider.addListener(_onShellProviderChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
       RoleSwitchNotificationPresenter.showIfNeeded(context);
-      final provider = context.read<AppProvider>();
-      final orderId = provider.takePendingOrderId('delivery');
-      if (orderId != null && orderId.isNotEmpty) {
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => DeliveryOrderDetailsScreen(orderId: orderId),
-          ),
-        );
-      }
+      _resolvePendingNavigation(openOrderDetail: true);
     });
   }
 
   @override
+  void dispose() {
+    _shellProvider.removeListener(_onShellProviderChanged);
+    super.dispose();
+  }
+
+  void _onShellProviderChanged() {
+    if (!mounted) return;
+    _resolvePendingNavigation(openOrderDetail: true);
+  }
+
+  void _resolvePendingNavigation({bool openOrderDetail = false}) {
+    final pendingTab = _shellProvider.takePendingDeliveryTab();
+    if (pendingTab != null && pendingTab >= 0 && pendingTab != _currentIndex) {
+      setState(() => _currentIndex = pendingTab);
+    }
+    if (!openOrderDetail) return;
+    final orderId = _shellProvider.takePendingOrderId('delivery');
+    if (orderId == null || orderId.isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => DeliveryOrderDetailsScreen(orderId: orderId),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    _resolvePendingNavigation();
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return RoleNotificationPoller(
       role: 'delivery',
-      interval: const Duration(seconds: 30),
-      onRefresh: (provider) => provider.refreshCourierOrders(),
-      pollBanners: (provider) => provider.pollCourierBanners(),
+      interval: const Duration(seconds: 15),
+      onRefresh: (context) => context.courierProvider.refreshCourierOrders(),
+      pollBanners: (context) => context.courierProvider.pollCourierBanners(),
       child: Scaffold(
         backgroundColor:
             isDark ? const Color(0xFF111111) : const Color(0xFFF2F2F7),
@@ -147,7 +171,7 @@ class DeliveryOrderDetailsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
+    final provider = context.watchCourierProvider();
     final incoming = _findOrder(provider.deliveryIncomingOrders, orderId);
     final active = _findOrder(provider.deliveryActiveOrders, orderId);
     final completed = _findOrder(provider.deliveryCompletedOrders, orderId);

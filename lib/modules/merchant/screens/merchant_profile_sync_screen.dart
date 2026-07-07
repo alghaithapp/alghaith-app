@@ -2,6 +2,7 @@
 import 'package:provider/provider.dart';
 
 import '../../../providers/app_provider.dart';
+import '../providers/merchant_provider_context.dart';
 import '../../../utils/helpers.dart';
 import 'merchant_setup_screen.dart';
 
@@ -22,7 +23,7 @@ class _MerchantProfileSyncScreenState extends State<MerchantProfileSyncScreen> {
     setState(() => _isSubmitting = true);
     try {
       final submitted =
-          await context.read<AppProvider>().resubmitMerchantProfileToServer();
+          await context.merchantProvider.resubmitMerchantProfileToServer();
       if (!mounted) return;
       if (submitted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -53,11 +54,11 @@ class _MerchantProfileSyncScreenState extends State<MerchantProfileSyncScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final storeName = provider.merchantStoreName;
+    final merchant = context.watchMerchantProvider();
+    final storeName = merchant.merchantStoreName;
     final isProfessional =
-        provider.merchantServiceIds.contains('professionals') ||
-            provider.merchantActiveServiceId == 'professionals';
+        merchant.merchantServiceIds.contains('professionals') ||
+            merchant.merchantActiveServiceId == 'professionals';
     final profileLabel = isProfessional ? 'ملف المهنة' : 'متجر';
 
     return Scaffold(

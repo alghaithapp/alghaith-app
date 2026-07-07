@@ -4,8 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../../../core/notifications/push_notification_service.dart';
-import '../../../providers/app_provider.dart';
+import '../../notifications/services/push_notification_service.dart';
+import '../../driver/services/driver_service.dart';
 import '../../../utils/driver_profile_fields.dart';
 import '../providers/taxi_provider.dart';
 import '../services/driver_presence_service.dart';
@@ -95,7 +95,7 @@ abstract final class DriverReadiness {
 
   /// تقييم الجاهزية مع محاولات إصلاح شائعة (توكن الإشعارات + الموقع).
   static Future<DriverReadinessStatus> evaluateReadiness({
-    required AppProvider appProvider,
+    required DriverService driver,
     required String phone,
     bool captureLocationIfMissing = true,
     bool retryPushToken = true,
@@ -112,7 +112,7 @@ abstract final class DriverReadiness {
     final locationPermissionOk = permission == LocationPermission.always ||
         permission == LocationPermission.whileInUse;
 
-    var profile = Map<String, dynamic>.from(appProvider.driverProfile ?? {});
+    var profile = Map<String, dynamic>.from(driver.driverProfile ?? {});
     if (captureLocationIfMissing &&
         locationPermissionOk &&
         !_hasSavedLocation(profile)) {
@@ -122,12 +122,12 @@ abstract final class DriverReadiness {
         profile['longitude'] = pos.longitude;
         profile['lat'] = pos.latitude;
         profile['lng'] = pos.longitude;
-        await appProvider.setDriverProfile(profile);
+        await driver.setDriverProfile(profile);
       }
     }
 
     return fromProfile(
-      profile: appProvider.driverProfile ?? profile,
+      profile: driver.driverProfile ?? profile,
       notificationsOk: notificationsOk,
       pushTokenOk: pushTokenOk,
       locationPermissionOk: locationPermissionOk,
@@ -136,19 +136,19 @@ abstract final class DriverReadiness {
 
   /// مصدر واحد لمزامنة «متصل / غير متصل» مع الخادم حسب الجاهزية الفعلية.
   static Future<DriverReadinessStatus> syncDriverOnlineFromReadiness({
-    required AppProvider appProvider,
+    required DriverService driver,
     required TaxiProvider taxiProvider,
     required String phone,
     bool captureLocationIfMissing = true,
   }) async {
     final status = await evaluateReadiness(
-      appProvider: appProvider,
+      driver: driver,
       phone: phone,
       captureLocationIfMissing: captureLocationIfMissing,
     );
     taxiProvider.setReadinessStatus(status);
 
-    final profile = appProvider.driverProfile;
+    final profile = driver.driverProfile;
     final lat = (profile?['latitude'] ?? profile?['lat']) as num?;
     final lng = (profile?['longitude'] ?? profile?['lng']) as num?;
     if (lat != null && lng != null && lat != 0 && lng != 0) {
@@ -165,8 +165,8 @@ abstract final class DriverReadiness {
       await DriverPresenceService.instance.start(
         phone: phone,
         taxiProvider: taxiProvider,
-        readProfile: () => appProvider.driverProfile,
-        writeProfile: appProvider.setDriverProfile,
+        readProfile: () => driver.driverProfile,
+        writeProfile: driver.setDriverProfile,
         announceOnline: (shouldBeOnline || wantsOnline) && !taxiProvider.isOnline,
       );
       return status;

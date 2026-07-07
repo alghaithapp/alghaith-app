@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../models/app_models.dart';
-import '../../../providers/app_provider.dart';
+import '../../courier/providers/courier_provider_context.dart';
+import '../services/delivery_service.dart';
 import '../../../utils/extensions.dart';
 
 class DeliveryEarningsScreen extends StatelessWidget {
@@ -11,7 +12,7 @@ class DeliveryEarningsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
+    final provider = context.watchCourierProvider();
     final completed = provider.deliveryCompletedOrders;
     final total = provider.courierTotalEarnings;
     final today = provider.courierTodayEarnings;

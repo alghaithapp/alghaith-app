@@ -82,6 +82,135 @@
   color: var(--adm-brand);
 }
 
+.adm-nav a {
+  position: relative;
+}
+
+.adm-nav-label {
+  flex: 1;
+}
+
+.adm-nav-badge {
+  margin-inline-start: auto;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--adm-warning);
+  color: #111;
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.adm-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.adm-topbar-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.adm-topbar-pending:hover {
+  background: rgba(245, 158, 11, 0.22);
+}
+
+.adm-moderation-permission,
+.adm-moderation-alert {
+  margin-bottom: 16px;
+  border-radius: var(--adm-radius);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-surface);
+  padding: 14px 16px;
+}
+
+.adm-moderation-permission {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-color: rgba(34, 197, 94, 0.35);
+  background: rgba(34, 197, 94, 0.08);
+}
+
+.adm-moderation-permission-muted {
+  border-color: var(--adm-border);
+  background: var(--adm-surface-2);
+  color: var(--adm-muted);
+}
+
+.adm-moderation-permission-text {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--adm-text);
+  font-size: 0.9rem;
+}
+
+.adm-moderation-alert {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.adm-moderation-alert-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.adm-moderation-alert-meta {
+  color: var(--adm-muted);
+  font-size: 0.82rem;
+}
+
+.adm-moderation-alert-close {
+  margin-inline-start: auto;
+  border: none;
+  background: transparent;
+  color: var(--adm-muted);
+  cursor: pointer;
+  padding: 4px;
+}
+
+.adm-moderation-alert-list {
+  margin: 0;
+  padding-inline-start: 18px;
+  color: var(--adm-text);
+  line-height: 1.7;
+}
+
+.adm-moderation-alert-list a {
+  color: #fbbf24;
+  text-decoration: underline;
+}
+
+.adm-moderation-alert-more {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--adm-brand);
+  font-weight: 700;
+}
+
+.adm-btn-sm {
+  padding: 6px 12px;
+  font-size: 0.82rem;
+}
+
 .adm-nav-group {
   margin-top: 8px;
 }

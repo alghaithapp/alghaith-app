@@ -1,14 +1,13 @@
 ﻿import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../../providers/app_provider.dart';
+import '../../../providers/app_shell_context.dart';
 
 class LanguageSelectionScreen extends StatelessWidget {
   const LanguageSelectionScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = Provider.of<AppProvider>(context);
+    final shell = context.watchShellProvider();
 
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFF1C1C1E),
@@ -53,7 +52,7 @@ class LanguageSelectionScreen extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: 18),
                         color: CupertinoColors.white.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(15),
-                        onPressed: () => appProvider.setLanguage('ar'),
+                        onPressed: () => shell.setLanguage('ar'),
                         child: const Text("العربية", style: TextStyle(color: CupertinoColors.white, fontWeight: FontWeight.bold)),
                       ),
                     ),
@@ -63,7 +62,7 @@ class LanguageSelectionScreen extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: 18),
                         color: CupertinoColors.white.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(15),
-                        onPressed: () => appProvider.setLanguage('en'),
+                        onPressed: () => shell.setLanguage('en'),
                         child: const Text("English", style: TextStyle(color: CupertinoColors.white, fontWeight: FontWeight.bold)),
                       ),
                     ),

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/ui/app_bottom_nav_style.dart';
+import '../../../auth/providers/auth_provider_context.dart';
 import '../../../../providers/app_provider.dart';
 import '../../../../widgets/safe_bottom_bar.dart';
 import '../../providers/taxi_provider.dart';
@@ -38,7 +39,7 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
   Future<void> _bootstrap() async {
     if (!mounted) return;
     final provider = context.read<TaxiProvider>();
-    final phone = context.read<AppProvider>().authPhone;
+    final phone = context.authProvider.authPhone;
     provider.startPolling(phone: phone);
     await provider.loadActiveRequest();
     await provider.loadHistory();

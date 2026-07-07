@@ -3,8 +3,9 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../auth/providers/auth_provider_context.dart';
 import '../../../../providers/app_provider.dart';
-import '../../../../utils/chat_navigation.dart';
+import '../../../chat/utils/chat_navigation.dart';
 import '../../providers/taxi_provider.dart';
 import '../../models/taxi_request.dart';
 import '../../services/taxi_places_service.dart';
@@ -36,7 +37,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final phone = context.read<AppProvider>().authPhone;
+      final phone = context.authProvider.authPhone;
       context.read<TaxiProvider>().startPolling(isDriver: false, phone: phone);
       _loadRoute();
     });

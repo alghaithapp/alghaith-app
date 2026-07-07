@@ -2,6 +2,7 @@
 import 'package:provider/provider.dart';
 
 import '../../../providers/app_provider.dart';
+import '../providers/merchant_provider_context.dart';
 import '../../../utils/helpers.dart';
 import '../../../utils/sync_error_message.dart';
 import '../../../utils/account_role_switch.dart';
@@ -21,14 +22,15 @@ class MerchantMoreScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final labels = provider.merchantActiveLabels;
-    final profileImage = provider.merchantProfileImageBase64;
-    final workSamples = provider.merchantWorkSampleImagesBase64;
-    final showWorkSamples = provider.merchantActiveServiceId != 'restaurant' &&
+    final merchant = context.watchMerchantProvider();
+    final app = context.watch<AppProvider>();
+    final labels = merchant.merchantActiveLabels;
+    final profileImage = merchant.merchantProfileImageBase64;
+    final workSamples = merchant.merchantWorkSampleImagesBase64;
+    final showWorkSamples = merchant.merchantActiveServiceId != 'restaurant' &&
         workSamples.isNotEmpty;
-    final storeName = provider.merchantStoreName.trim().isNotEmpty
-        ? provider.merchantStoreName
+    final storeName = merchant.merchantStoreName.trim().isNotEmpty
+        ? merchant.merchantStoreName
         : 'حساب التاجر';
     final cardColor = Theme.of(context).colorScheme.surface;
 
@@ -107,8 +109,8 @@ class MerchantMoreScreen extends StatelessWidget {
         const SizedBox(height: 12),
         _MiniProfileCard(
           cardColor: cardColor,
-          phone: provider.merchantPhone,
-          whatsapp: provider.merchantWhatsApp,
+          phone: merchant.merchantPhone,
+          whatsapp: merchant.merchantWhatsApp,
           showWorkSamples: showWorkSamples,
           workSamplesCount: workSamples.length,
           samples: workSamples,
@@ -216,7 +218,7 @@ class MerchantMoreScreen extends StatelessWidget {
           title: 'تبديل بين الحسابات',
           subtitle: 'الانتقال إلى واجهة الزبون أو المندوب أو التاجر',
           icon: Icons.swap_horiz_rounded,
-          onTap: () => showRoleSwitcher(context, provider),
+          onTap: () => showRoleSwitcher(context, app),
         ),
         _MoreTile(
           cardColor: cardColor,
@@ -240,7 +242,7 @@ class MerchantMoreScreen extends StatelessWidget {
               ),
             );
             if (confirmed == true) {
-              provider.resetAll();
+              app.resetAll();
             }
           },
         ),
@@ -500,7 +502,7 @@ class _SyncCatalogButtonState extends State<_SyncCatalogButton> {
     if (_isSyncing) return;
     setState(() => _isSyncing = true);
     try {
-      await context.read<AppProvider>().syncMerchantCatalogToCloud();
+      await context.merchantProvider.syncMerchantCatalogToCloud();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(

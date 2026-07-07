@@ -1,7 +1,10 @@
 ﻿import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../providers/app_provider.dart';
+import '../../../marketplace/providers/customer_checkout_context.dart';
+import '../../providers/merchant_provider_context.dart';
+import '../../services/merchant_service.dart';
 import '../../../../models/app_models.dart';
 import '../../../../models/app_notification.dart';
 import '../../../../utils/extensions.dart';
@@ -14,7 +17,7 @@ import '../widgets/shared_dashboard_widgets.dart';
 const _brand = Color(0xFFF5A01D);
 
 class StoreDashboardView extends StatelessWidget {
-  final AppProvider provider;
+  final MerchantService merchant;
   final String storeName;
   final String description;
   final String address;
@@ -25,7 +28,7 @@ class StoreDashboardView extends StatelessWidget {
 
   const StoreDashboardView({
     super.key,
-    required this.provider,
+    required this.merchant,
     required this.storeName,
     required this.description,
     required this.address,
@@ -37,7 +40,7 @@ class StoreDashboardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labels = provider.merchantActiveLabels;
+    final labels = merchant.merchantActiveLabels;
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -47,11 +50,11 @@ class StoreDashboardView extends StatelessWidget {
               storeName: storeName,
               description: description,
               address: address,
-              isOpen: provider.isMerchantStoreOpen,
-              onToggleOpen: provider.toggleMerchantOpenStatus,
-              profileImage: provider.merchantProfileImageBase64,
-              coverImage: provider.merchantCoverImage,
-              productsCount: provider.merchantProductCount,
+              isOpen: merchant.isMerchantStoreOpen,
+              onToggleOpen: merchant.toggleMerchantOpenStatus,
+              profileImage: merchant.merchantProfileImageBase64,
+              coverImage: merchant.merchantCoverImage,
+              productsCount: merchant.merchantProductCount,
               ratingLabel: ratingLabel,
               itemLabel: labels.itemPluralAr,
             ),
@@ -89,7 +92,7 @@ class StoreDashboardView extends StatelessWidget {
                     Expanded(
                       child: MerchantStatCard(
                         label: 'إجمالي ${labels.itemPluralAr}',
-                        value: '${provider.merchantProductCount}',
+                        value: '${merchant.merchantProductCount}',
                         icon: Icons.inventory_2_rounded,
                         color: Colors.blue,
                       ),
@@ -98,7 +101,7 @@ class StoreDashboardView extends StatelessWidget {
                     Expanded(
                       child: MerchantStatCard(
                         label: 'طلبات جديدة',
-                        value: '${provider.merchantPendingOrdersCount}',
+                        value: '${merchant.merchantPendingOrdersCount}',
                         icon: Icons.notifications_active_rounded,
                         color: AppColors.accent,
                       ),
@@ -111,7 +114,7 @@ class StoreDashboardView extends StatelessWidget {
                     Expanded(
                       child: MerchantStatCard(
                         label: 'طلبات مكتملة',
-                        value: '${provider.merchantCompletedOrdersCount}',
+                        value: '${merchant.merchantCompletedOrdersCount}',
                         icon: Icons.check_circle_rounded,
                         color: Colors.green,
                       ),
@@ -153,7 +156,7 @@ class StoreDashboardView extends StatelessWidget {
                 ? const MerchantOrdersEmptyCard()
                 : MerchantOrdersListCard(
                     orders: recentOrders,
-                    displayOrderNumber: provider.displayOrderNumber,
+                    displayOrderNumber: context.checkoutProvider.displayOrderNumber,
                   ),
           ),
         ),

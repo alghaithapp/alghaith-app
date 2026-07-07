@@ -3,22 +3,22 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../providers/app_provider.dart';
+import '../../providers/taxi_provider.dart';
 import '../../../../widgets/internal_contact_buttons.dart';
 import '../../models/taxi_request.dart';
 import '../../widgets/taxi_navigation_sheet.dart';
 import '../../widgets/taxi_party_avatar.dart';
 
-/// شاشة الرحلات النشطة للسائق — تقرأ من AppProvider مباشرة
+/// شاشة الرحلات النشطة للسائق — تقرأ من TaxiProvider
 class DriverTripScreen extends StatelessWidget {
   const DriverTripScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-    final active = provider.visibleTaxiActiveRequests;
-    final completed = provider.visibleTaxiCompletedRequests;
-    final cancelled = provider.visibleTaxiCancelledRequests;
+    final taxi = context.watch<TaxiProvider>();
+    final active = taxi.visibleTaxiActiveRequests;
+    final completed = taxi.visibleTaxiCompletedRequests;
+    final cancelled = taxi.visibleTaxiCancelledRequests;
 
     return DefaultTabController(
       length: 3,
@@ -152,7 +152,7 @@ class _ActiveTripCardState extends State<_ActiveTripCard> {
     await openTaxiNavigation(context, request: req);
   }
 
-  Future<void> _advance(AppProvider provider) async {
+  Future<void> _advance(TaxiProvider taxi) async {
     if (_isBusy) return;
 
     setState(() => _isBusy = true);
@@ -160,19 +160,19 @@ class _ActiveTripCardState extends State<_ActiveTripCard> {
       final id = widget.request.id;
       switch (widget.request.statusKey) {
         case 'accepted':
-          await provider.markTaxiOnWay(id);
+          await taxi.markTaxiOnWay(id);
           break;
         case 'on_way':
-          await provider.markTaxiArrived(id);
+          await taxi.markTaxiArrived(id);
           break;
         case 'arrived':
-          await provider.markTaxiPickedUp(id);
+          await taxi.markTaxiPickedUp(id);
           break;
         case 'picked_up':
-          await provider.completeTaxiRequest(id);
+          await taxi.completeTaxiRequest(id);
           break;
         case 'cancel_requested':
-          await provider.approveTaxiCancellationByDriver(id);
+          await taxi.approveTaxiCancellationByDriver(id);
           break;
       }
     } catch (error) {
@@ -289,7 +289,7 @@ class _ActiveTripCardState extends State<_ActiveTripCard> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.read<AppProvider>();
+    final taxi = context.read<TaxiProvider>();
     final req = widget.request;
     final isCancelRequested = req.statusKey == 'cancel_requested';
 
@@ -469,7 +469,7 @@ class _ActiveTripCardState extends State<_ActiveTripCard> {
                       label: 'موافقة الإلغاء',
                       color: Colors.red,
                       isLoading: _isBusy,
-                      onTap: () => _advance(provider),
+                      onTap: () => _advance(taxi),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -478,8 +478,7 @@ class _ActiveTripCardState extends State<_ActiveTripCard> {
                       label: 'رفض الإلغاء',
                       color: AppColors.success,
                       isLoading: false,
-                      onTap: () =>
-                          provider.rejectTaxiCancellationByDriver(req.id),
+                      onTap: () => taxi.rejectTaxiCancellationByDriver(req.id),
                     ),
                   ),
                 ],
@@ -511,7 +510,7 @@ class _ActiveTripCardState extends State<_ActiveTripCard> {
                     color: _statusColor,
                     isLoading: _isBusy,
                     widthFactor: req.statusKey == 'accepted' ? 0.3 : null,
-                    onTap: () => _advance(provider),
+                    onTap: () => _advance(taxi),
                   ),
                 ],
               ),
