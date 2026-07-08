@@ -1322,16 +1322,17 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
 
   const {
     EDEN_PRINTING_CATEGORY,
-    EDEN_PRINTING_STORE_NAME,
     isEdenPrintingCategory,
     isEdenPrintingOwnerPhone,
+    getEdenPrintingStoreNameForPhone,
     assertCanPublishEdenPrinting,
   } = require('../lib/eden_printing');
 
   let merchantProfile = await getMerchantProfile(phoneKey);
   if (!merchantProfile && isEdenPrintingCategory(targetCategoryEarly)) {
+    const pinnedStoreName = getEdenPrintingStoreNameForPhone(phoneKey);
     merchantProfile = await ensureMerchantProfileRecord(phoneKey, {
-      store_name: EDEN_PRINTING_STORE_NAME,
+      store_name: pinnedStoreName || 'مطبعة',
       primary_service_id: EDEN_PRINTING_CATEGORY,
       is_approved: true,
       approval_status: 'approved',
@@ -2065,6 +2066,7 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
   const {
     isEdenPrintingCategory,
     isEdenPrintingOwnerPhone,
+    getEdenPrintingStoreNameForPhone,
   } = require('../lib/eden_printing');
 
   return products
@@ -2153,7 +2155,8 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
         merchant_show_whatsapp_to_customers:
           profileContacts.show_whatsapp_to_customers ?? true,
         merchant_store_name:
-          profile?.store_name ?? (edenOwner ? 'مطبعة جنة عدن' : ''),
+          profile?.store_name ??
+          (edenOwner ? getEdenPrintingStoreNameForPhone(phone) : ''),
         merchant_address: profile?.address ?? '',
         merchant_latitude:
           profile?.latitude ?? profile?.lat ?? null,

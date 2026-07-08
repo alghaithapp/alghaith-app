@@ -97,13 +97,29 @@ class DummyData {
     ),
   ];
 
-  /// بيع وشراء — إيجار (المستوى الأول في العقارات).
+  /// بيع وشراء — إيجار (للتاجر في العقارات).
   static final List<ServiceCategory> realEstateDealOptions = [
     ServiceCategory(
       id: 'sale',
       titleAr: 'بيع وشراء العقارات',
       titleEn: 'Buy & Sell Property',
       image: 'assets/images/re_sell.png',
+    ),
+    ServiceCategory(
+      id: 'rent',
+      titleAr: 'إيجار عقار',
+      titleEn: 'Rent Property',
+      image: 'assets/images/re_rent.png',
+    ),
+  ];
+
+  /// شراء وإيجار فقط (للزبون — البيع من حساب التاجر).
+  static final List<ServiceCategory> realEstateCustomerDealOptions = [
+    ServiceCategory(
+      id: 'buy',
+      titleAr: 'شراء عقار',
+      titleEn: 'Buy Property',
+      image: 'assets/images/buy.png',
     ),
     ServiceCategory(
       id: 'rent',

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/catalog/marketplace_catalog.dart';
+import '../../../core/eden_printing.dart';
 import 'screens/eden_printing_screen.dart';
 import 'screens/professionals_directory_screen.dart';
 import '../real_estate/screens/real_estate_deal_hub_screen.dart';
@@ -55,7 +56,7 @@ class MarketplaceRouter {
   }
 
   static Widget realEstateMerchantScreen() {
-    return const RealEstateDealHubScreen();
+    return const RealEstateDealHubScreen(merchantMode: true);
   }
 
   static void openSubCategory(
@@ -70,6 +71,9 @@ class MarketplaceRouter {
             builder: (_) => const TaxiCustomerShell(),
           ),
         );
+        return;
+      }
+      if (sub.id == 'car_sell') {
         return;
       }
     }
@@ -95,13 +99,21 @@ class MarketplaceRouter {
       return;
     }
 
-    if (category.id == 'eden_printing' && sub.id == 'jannat_aden') {
-      Navigator.of(context).push(
-        CupertinoPageRoute(
-          builder: (_) => const EdenPrintingScreen(),
-        ),
-      );
-      return;
+    if (category.id == 'eden_printing') {
+      EdenPrintingStore? store;
+      if (sub.id == 'jannat_aden' || sub.id == 'printing') {
+        store = EdenPrinting.jannatAden;
+      } else if (sub.id == 'alghaith_ads') {
+        store = EdenPrinting.alghaithAds;
+      }
+      if (store != null) {
+        Navigator.of(context).push(
+          CupertinoPageRoute(
+            builder: (_) => EdenPrintingScreen(store: store),
+          ),
+        );
+        return;
+      }
     }
 
     final mode = sub.browseMode;

@@ -1,17 +1,44 @@
 const { phonesOverlap, getPhoneVariants } = require('../supabase_repo/common');
 
-/** مطبعة جنة عدن — قسم خاص بصاحب التطبيق. */
+/** مطابع مثبتة في قسم «مطابع وإعلانات». */
 const EDEN_PRINTING_CATEGORY = 'eden_printing';
-const EDEN_PRINTING_STORE_NAME = 'مطبعة جنة عدن';
-/** الرقم الوحيد المسموح له بالنشر (نفس رقم واتساب المطبعة). */
-const EDEN_PRINTING_OWNER_PHONE = '9647725053888';
+
+const EDEN_PRINTING_PINNED_STORES = [
+  {
+    id: 'jannat_aden',
+    storeName: 'مطبعة جنة عدن',
+    ownerPhone: '9647725053888',
+  },
+  {
+    id: 'alghaith_ads',
+    storeName: 'مطبعة الغيث للأعلانات',
+    ownerPhone: '9647705308114',
+  },
+];
+
+/** @deprecated — استخدم resolveEdenPrintingStoreForPhone */
+const EDEN_PRINTING_STORE_NAME = EDEN_PRINTING_PINNED_STORES[0].storeName;
+/** @deprecated — استخدم resolveEdenPrintingStoreForPhone */
+const EDEN_PRINTING_OWNER_PHONE = EDEN_PRINTING_PINNED_STORES[0].ownerPhone;
 
 function isEdenPrintingCategory(category) {
   return String(category || '').trim() === EDEN_PRINTING_CATEGORY;
 }
 
+function resolveEdenPrintingStoreForPhone(phone) {
+  return (
+    EDEN_PRINTING_PINNED_STORES.find((store) =>
+      phonesOverlap(phone, store.ownerPhone)
+    ) ?? null
+  );
+}
+
 function isEdenPrintingOwnerPhone(phone) {
-  return phonesOverlap(phone, EDEN_PRINTING_OWNER_PHONE);
+  return resolveEdenPrintingStoreForPhone(phone) != null;
+}
+
+function getEdenPrintingStoreNameForPhone(phone) {
+  return resolveEdenPrintingStoreForPhone(phone)?.storeName ?? '';
 }
 
 function profileHasEdenPrintingService(profile) {
@@ -49,8 +76,11 @@ module.exports = {
   EDEN_PRINTING_CATEGORY,
   EDEN_PRINTING_STORE_NAME,
   EDEN_PRINTING_OWNER_PHONE,
+  EDEN_PRINTING_PINNED_STORES,
   isEdenPrintingCategory,
   isEdenPrintingOwnerPhone,
+  resolveEdenPrintingStoreForPhone,
+  getEdenPrintingStoreNameForPhone,
   assertCanPublishEdenPrinting,
   getPhoneVariants,
 };

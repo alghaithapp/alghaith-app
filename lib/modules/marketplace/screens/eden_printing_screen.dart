@@ -20,13 +20,20 @@ import '../../../utils/helpers.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 
-/// معرض نماذج أعمال مطبعة جنة عدن.
+/// معرض نماذج أعمال مطابع مثبتة (جنة عدن، الغيث للإعلانات، …).
 /// الزبائن يتصفحون النماذج ويتواصلون عبر واتساب.
-/// رقم واحد فقط يستطيع النشر: [EdenPrinting.ownerPhone].
+/// كل مطبعة مثبتة تنشر من رقمها فقط.
 class EdenPrintingScreen extends StatefulWidget {
-  const EdenPrintingScreen({super.key, this.hideBack = false});
+  const EdenPrintingScreen({
+    super.key,
+    this.store,
+    this.hideBack = false,
+  });
 
+  final EdenPrintingStore? store;
   final bool hideBack;
+
+  EdenPrintingStore get resolvedStore => store ?? EdenPrinting.jannatAden;
 
   @override
   State<EdenPrintingScreen> createState() => _EdenPrintingScreenState();
@@ -47,7 +54,15 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
     );
     if (!mounted) return const [];
     final customer = context.read<CustomerService>();
-    return rows.map(customer.catalogItemFromRow).toList();
+    final store = widget.resolvedStore;
+    return rows
+        .where(
+          (row) => store.isOwnerPhone(
+            row['phone']?.toString() ?? row['merchant_phone']?.toString(),
+          ),
+        )
+        .map(customer.catalogItemFromRow)
+        .toList();
   }
 
   void _reload() {
@@ -57,9 +72,10 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
   }
 
   bool _isOwner(AuthService auth, CustomerService customer, MerchantService merchant) {
-    return EdenPrinting.isOwnerPhone(auth.authPhone) ||
-        EdenPrinting.isOwnerPhone(customer.customerPhone) ||
-        EdenPrinting.isOwnerPhone(merchant.merchantPhone);
+    final store = widget.resolvedStore;
+    return store.isOwnerPhone(auth.authPhone) ||
+        store.isOwnerPhone(customer.customerPhone) ||
+        store.isOwnerPhone(merchant.merchantPhone);
   }
 
   String? _ownerSessionPhone(
@@ -67,20 +83,23 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
     CustomerService customer,
     MerchantService merchant,
   ) {
+    final store = widget.resolvedStore;
     for (final phone in [
       auth.authPhone,
       customer.customerPhone,
       merchant.merchantPhone,
     ]) {
-      if (EdenPrinting.isOwnerPhone(phone)) return phone;
+      if (store.isOwnerPhone(phone)) return phone;
     }
     return null;
   }
 
   Future<void> _openWhatsAppForSample(ListItem sample) async {
+    final store = widget.resolvedStore;
     await AppHelpers.launchWhatsApp(
-      EdenPrinting.ownerPhone,
+      store.ownerPhone,
       EdenPrinting.whatsappMessageForSample(
+        storeName: store.storeName,
         name: sample.nameAr,
         description: sample.descriptionAr,
       ),
@@ -100,10 +119,10 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
     if (!_isOwner(auth, customer, merchant)) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'النشر في مطبعة جنة عدن مخصص لرقم المطبعة فقط.',
-            style: TextStyle(fontFamily: 'Cairo'),
+            'النشر في ${widget.resolvedStore.storeName} مخصص لرقم المطبعة فقط.',
+            style: const TextStyle(fontFamily: 'Cairo'),
           ),
         ),
       );
@@ -112,7 +131,10 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
 
     final changed = await Navigator.of(context).push<bool>(
       CupertinoPageRoute(
-        builder: (_) => _EdenSampleFormScreen(sample: sample),
+        builder: (_) => _EdenSampleFormScreen(
+          store: widget.resolvedStore,
+          sample: sample,
+        ),
       ),
     );
     if (changed == true && mounted) _reload();
@@ -166,12 +188,13 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
     final auth = context.watchAuthProvider();
     final merchant = context.watchMerchantProvider();
     final customer = context.watchCustomerProvider();
+    final store = widget.resolvedStore;
     final isOwner = _isOwner(auth, customer, merchant);
 
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF8F5F2),
       navigationBar: ServiceNavigationBar(
-        title: EdenPrinting.storeName,
+        title: store.storeName,
         hideBack: widget.hideBack,
         trailing: isOwner
             ? CupertinoButton(
@@ -215,7 +238,7 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
             return CustomScrollView(
               physics: const BouncingScrollPhysics(),
               slivers: [
-                SliverToBoxAdapter(child: _buildHeader(isOwner)),
+                SliverToBoxAdapter(child: _buildHeader(store, isOwner)),
                 if (samples.isEmpty)
                   SliverFillRemaining(
                     hasScrollBody: false,
@@ -251,7 +274,7 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
     );
   }
 
-  Widget _buildHeader(bool isOwner) {
+  Widget _buildHeader(EdenPrintingStore store, bool isOwner) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
       child: Column(
@@ -259,8 +282,8 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(20),
-            child: const AppImage(
-              imageData: 'assets/images/cat_eden_printing1.png',
+            child: AppImage(
+              imageData: store.headerImageAsset,
               width: double.infinity,
               height: 180,
               fit: BoxFit.contain,
@@ -322,9 +345,9 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  EdenPrinting.storeName,
-                  style: TextStyle(
+                Text(
+                  store.storeName,
+                  style: const TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 22,
                     fontWeight: FontWeight.w900,
@@ -332,33 +355,35 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
-                  'معرض نماذج أعمال — اختر نموذجاً وتواصل عبر واتساب للاتفاق على السعر.',
-                  style: TextStyle(
+                Text(
+                  store.description,
+                  style: const TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 13,
                     color: Color(0xFFE8D5C8),
                     height: 1.45,
                   ),
                 ),
-                const SizedBox(height: 12),
-                const Row(
-                  children: [
-                    Icon(CupertinoIcons.location_solid,
-                        size: 14, color: Color(0xFFFFCC80)),
-                    SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        'الصويرة - فلكة كسار - مجاور البريد',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          color: Color(0xFFD7C4B8),
+                if (store.address.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Icon(CupertinoIcons.location_solid,
+                          size: 14, color: Color(0xFFFFCC80)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          store.address,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            color: Color(0xFFD7C4B8),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -590,8 +615,12 @@ class _SampleCard extends StatelessWidget {
 }
 
 class _EdenSampleFormScreen extends StatefulWidget {
-  const _EdenSampleFormScreen({this.sample});
+  const _EdenSampleFormScreen({
+    required this.store,
+    this.sample,
+  });
 
+  final EdenPrintingStore store;
   final ListItem? sample;
 
   @override
@@ -670,7 +699,7 @@ class _EdenSampleFormScreenState extends State<_EdenSampleFormScreen> {
       customer.customerPhone,
       merchant.merchantPhone,
     ]) {
-      if (EdenPrinting.isOwnerPhone(candidate)) {
+      if (widget.store.isOwnerPhone(candidate)) {
         phone = candidate;
         break;
       }
@@ -693,7 +722,7 @@ class _EdenSampleFormScreenState extends State<_EdenSampleFormScreen> {
           DateTime.now().microsecondsSinceEpoch.toString();
       final imageFields = ImageStorageService.productImageFields(
         _imageUrl,
-        fallbackAsset: 'assets/images/cat_eden_printing1.png',
+        fallbackAsset: widget.store.headerImageAsset,
       );
       await SupabaseService.saveMerchantProduct(phone, {
         'id': id,

@@ -136,7 +136,7 @@ class MarketplaceCatalog {
       apiServiceId: 'cars',
       apiProductCategory: 'cars',
       hubTitleAr: 'قسم السيارات',
-      hubSubtitleAr: 'بيع، شراء، وخدمات السيارات',
+      hubSubtitleAr: 'شراء وخدمات السيارات',
       storeTitleAr: 'السيارات',
       storeSubtitleAr: 'تصفح إعلانات السيارات',
       defaultSubBrowseMode: SubCategoryBrowseMode.catalog,
@@ -210,7 +210,7 @@ class MarketplaceCatalog {
       apiServiceId: 'real_estate',
       apiProductCategory: 'real_estate',
       hubTitleAr: 'العقارات',
-      hubSubtitleAr: 'بيع، شراء، وإيجار',
+      hubSubtitleAr: 'شراء وإيجار',
       storeTitleAr: 'العقارات',
       storeSubtitleAr: 'تصفح العروض العقارية',
       subCategories: _realEstateSubCategories,
@@ -592,6 +592,10 @@ class MarketplaceCatalog {
     'car_bus',
     'car_starx11',
   };
+
+  /// أقسام السيارات للزبون (بدون بيع — النشر من حساب التاجر).
+  static List<MarketplaceSubCategory> get carsCustomerSubCategories =>
+      _carsSubCategories.where((sub) => sub.id != 'car_sell').toList(growable: false);
 
   /// أقسام السيارات التي ينشر فيها التاجر.
   static List<MarketplaceSubCategory> get carsPublishSubCategories => [

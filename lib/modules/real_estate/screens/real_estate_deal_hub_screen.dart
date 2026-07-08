@@ -9,14 +9,25 @@ import 'real_estate_listings_screen.dart';
 import 'real_estate_sale_intent_screen.dart';
 import 'real_estate_type_hub_screen.dart';
 
-/// المستوى الأول: بيع وشراء — إيجار.
+/// المستوى الأول: شراء وإيجار للزبون — بيع وشراء وإيجار للتاجر.
 class RealEstateDealHubScreen extends StatelessWidget {
   final bool hideBack;
-  const RealEstateDealHubScreen({super.key, this.hideBack = false});
+  final bool merchantMode;
+
+  const RealEstateDealHubScreen({
+    super.key,
+    this.hideBack = false,
+    this.merchantMode = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final deals = DummyData.realEstateDealOptions;
+    final deals = merchantMode
+        ? DummyData.realEstateDealOptions
+        : DummyData.realEstateCustomerDealOptions;
+    final subtitle = merchantMode
+        ? 'بيع وشراء العقارات — إيجار عقار'
+        : 'شراء وإيجار العقارات';
 
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF2F2F7),
@@ -28,14 +39,14 @@ class RealEstateDealHubScreen extends StatelessWidget {
         child: CustomScrollView(
           physics: const BouncingScrollPhysics(),
           slivers: [
-            const SliverToBoxAdapter(
+            SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.fromLTRB(20, 12, 20, 8),
-                  child: Align(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                child: Align(
                   alignment: Alignment.centerRight,
                   child: Text(
-                    'بيع وشراء العقارات — إيجار عقار',
-                    style: TextStyle(
+                    subtitle,
+                    style: const TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 14,
                       color: CupertinoColors.systemGrey,
@@ -58,35 +69,7 @@ class RealEstateDealHubScreen extends StatelessWidget {
                     final deal = deals[index];
                     return _DealCard(
                       deal: deal,
-                      onTap: () {
-                        if (deal.id == 'sale') {
-                          Navigator.of(context).push(
-                            CupertinoPageRoute(
-                              builder: (_) => const RealEstateSaleIntentScreen(),
-                            ),
-                          );
-                          return;
-                        }
-                        if (deal.id == 'rent') {
-                          Navigator.of(context).push(
-                            CupertinoPageRoute(
-                              builder: (_) => const RealEstateListingsScreen(
-                                listingMode: 'rent',
-                                titleAr: 'إيجار عقار',
-                              ),
-                            ),
-                          );
-                          return;
-                        }
-                        Navigator.of(context).push(
-                          CupertinoPageRoute(
-                            builder: (_) => RealEstateTypeHubScreen(
-                              dealId: deal.id,
-                              dealTitleAr: deal.titleAr,
-                            ),
-                          ),
-                        );
-                      },
+                      onTap: () => _openDeal(context, deal),
                     );
                   },
                   childCount: deals.length,
@@ -94,6 +77,47 @@ class RealEstateDealHubScreen extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  void _openDeal(BuildContext context, ServiceCategory deal) {
+    if (deal.id == 'sale') {
+      Navigator.of(context).push(
+        CupertinoPageRoute(
+          builder: (_) => const RealEstateSaleIntentScreen(),
+        ),
+      );
+      return;
+    }
+    if (deal.id == 'buy') {
+      Navigator.of(context).push(
+        CupertinoPageRoute(
+          builder: (_) => RealEstateTypeHubScreen(
+            dealId: 'buy',
+            dealTitleAr: deal.titleAr,
+          ),
+        ),
+      );
+      return;
+    }
+    if (deal.id == 'rent') {
+      Navigator.of(context).push(
+        CupertinoPageRoute(
+          builder: (_) => const RealEstateListingsScreen(
+            listingMode: 'rent',
+            titleAr: 'إيجار عقار',
+          ),
+        ),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      CupertinoPageRoute(
+        builder: (_) => RealEstateTypeHubScreen(
+          dealId: deal.id,
+          dealTitleAr: deal.titleAr,
         ),
       ),
     );

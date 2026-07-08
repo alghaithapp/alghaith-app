@@ -9,28 +9,35 @@ import '../../../widgets/service_navigation_buttons.dart';
 class CategoryHubScreen extends StatelessWidget {
   final MarketplaceCategoryDefinition category;
   final List<MarketplaceSubCategory>? subCategories;
+  final String? titleAr;
+  final String? subtitleAr;
   final bool hideBack;
 
   const CategoryHubScreen({
     super.key,
     required this.category,
     this.subCategories,
+    this.titleAr,
+    this.subtitleAr,
     this.hideBack = false,
   });
 
-  List<MarketplaceSubCategory> get _subs =>
-      subCategories ??
-      (category.id == 'product'
-          ? MarketplaceCatalog.shoppingSubCategories
-          : category.subCategories);
+  List<MarketplaceSubCategory> get _subs {
+    if (subCategories != null) return subCategories!;
+    if (category.id == 'product') {
+      return MarketplaceCatalog.shoppingSubCategories;
+    }
+    if (category.id == 'cars') {
+      return MarketplaceCatalog.carsCustomerSubCategories;
+    }
+    return category.subCategories;
+  }
 
   @override
   Widget build(BuildContext context) {
     final subs = _subs;
-    final hubTitle = subCategories != null ? 'لوازم مكتبية ومدرسية' : category.hubTitleAr;
-    final hubSubtitle = subCategories != null
-        ? 'اختر الفئة المناسبة'
-        : category.hubSubtitleAr;
+    final hubTitle = titleAr ?? category.hubTitleAr;
+    final hubSubtitle = subtitleAr ?? category.hubSubtitleAr;
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF2F2F7),
       navigationBar: ServiceNavigationBar(

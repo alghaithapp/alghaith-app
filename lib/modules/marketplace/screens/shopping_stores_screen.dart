@@ -97,7 +97,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     List<Map<String, dynamic>> stores,
   ) {
     if (!_isEdenPrintingChannel) return stores;
-    return EdenPrinting.pinStoreFirst(stores);
+    return EdenPrinting.pinStoresInOrder(stores);
   }
 
   bool get _showPracticalFilters =>
@@ -369,10 +369,11 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
   void _openStore(Map<String, dynamic> store) {
     final profile = Map<String, dynamic>.from(store['profile'] as Map);
-    if (EdenPrinting.isPinnedStore(profile)) {
+    final printingStore = EdenPrinting.storeForProfile(profile);
+    if (printingStore != null) {
       Navigator.of(context).push(
         CupertinoPageRoute(
-          builder: (_) => const EdenPrintingScreen(),
+          builder: (_) => EdenPrintingScreen(store: printingStore),
         ),
       );
       return;
@@ -838,7 +839,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     });
 
     if (_isEdenPrintingChannel) {
-      return EdenPrinting.pinStoreFirst(list);
+      return EdenPrinting.pinStoresInOrder(list);
     }
 
     return list;
