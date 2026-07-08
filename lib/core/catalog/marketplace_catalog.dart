@@ -552,9 +552,9 @@ class MarketplaceCatalog {
     MarketplaceSubCategory(id: 'loading_worker', titleAr: 'عامل تحميل وتنزيل', titleEn: 'Loading Worker', image: 'assets/images/prof_loading.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'gardener', titleAr: 'عامل حدائق', titleEn: 'Gardener', image: 'assets/images/prof_gardener.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'aluminum_glass', titleAr: 'فني ألمنيوم وزجاج', titleEn: 'Aluminum & Glass', image: 'assets/images/prof_aluminum_glass.png', browseMode: SubCategoryBrowseMode.catalog),
-    MarketplaceSubCategory(id: 'scaffolding', titleAr: 'سكلات - عدد - أليات', titleEn: 'Scaffolding, Tools & Machinery', image: 'assets/images/prof_builder.png', browseMode: SubCategoryBrowseMode.catalog),
-    MarketplaceSubCategory(id: 'car_services', titleAr: 'خدمات سيارات', titleEn: 'Car Services', image: 'assets/images/car_sell.png', browseMode: SubCategoryBrowseMode.catalog),
-    MarketplaceSubCategory(id: 'home_appliance_repair', titleAr: 'صيانة أجهزة المنزل والعدد اليدوي', titleEn: 'Home Appliance & Hand Tools Repair', image: 'assets/images/prof_ac.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'scaffolding', titleAr: 'سكلات - عدد - أليات', titleEn: 'Scaffolding, Tools & Machinery', image: 'assets/images/prof_scaffolding.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'car_services', titleAr: 'خدمات سيارات', titleEn: 'Car Services', image: 'assets/images/prof_car_services.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'home_appliance_repair', titleAr: 'صيانة أجهزة المنزل والعدد اليدوي', titleEn: 'Home Appliance & Hand Tools Repair', image: 'assets/images/prof_home_appliance_repair.png', browseMode: SubCategoryBrowseMode.catalog),
   ];
 
   static const List<MarketplaceSubCategory> _genServicesSubCategories = [
