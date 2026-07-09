@@ -149,6 +149,11 @@ class AppConfigService {
   String get genericErrorMessage => _s(_configs['errorMessages'], 'generic', 'تعذر إكمال الطلب حالياً. حاول مرة أخرى.');
 
   // ── Force refresh ──
+  Future<void> refreshNeighborhoods() async {
+    final result = await _fetch('neighborhoods');
+    if (result != null) _configs['neighborhoods'] = result;
+  }
+
   Future<void> refresh() async {
     _loaded = false;
     _configs.clear();

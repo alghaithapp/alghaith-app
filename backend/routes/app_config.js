@@ -129,4 +129,57 @@ router.put('/admin/configs', async (req, res) => {
   }
 });
 
+const {
+  listTaxiPlaces,
+  addTaxiPlaceFromMapsUrl,
+  deleteTaxiPlace,
+} = require('../services/taxi_places_config');
+
+router.get('/admin/taxi-places', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('./_middleware');
+    const { assertAdminPermission } = require('../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const data = await listTaxiPlaces();
+    return res.json(data);
+  } catch (error) {
+    return res.status(403).json({ message: error.message });
+  }
+});
+
+router.post('/admin/taxi-places/from-maps-url', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('./_middleware');
+    const { assertAdminPermission } = require('../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const { mapsUrl, name } = req.body || {};
+    const result = await addTaxiPlaceFromMapsUrl({ mapsUrl, name });
+    return res.json(result);
+  } catch (error) {
+    const message = error?.message || 'Failed to add taxi place.';
+    const status = message.includes('رابط') || message.includes('اسم') ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.delete('/admin/taxi-places/:id', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('./_middleware');
+    const { assertAdminPermission } = require('../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const result = await deleteTaxiPlace(req.params.id);
+    return res.json(result);
+  } catch (error) {
+    const message = error?.message || 'Failed to delete taxi place.';
+    const status = message.includes('غير موجود') ? 404 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
 module.exports = router;

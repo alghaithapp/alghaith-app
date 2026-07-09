@@ -19,6 +19,7 @@ import { ProfessionalsOverviewPage } from './features/professionals/Professional
 import { AllProfessionalsPage, PendingProfessionalsPage } from './features/professionals/pages';
 import { ProfessionalDetailPage } from './features/professionals/ProfessionalDetailPage';
 import { PushNotificationsPage } from './features/notifications/PushNotificationsPage';
+import { TaxiPlacesPage } from './features/taxi/TaxiPlacesPage';
 import { SupportChatPage } from './features/support-chat/SupportChatPage';
 import {
   OperatorsListPage,
@@ -74,6 +75,7 @@ function ProtectedRoutes() {
         <Route path="drivers" element={<OperatorsListPage kind="driver" />} />
         <Route path="drivers/new" element={<RegisterDriverPage />} />
         <Route path="drivers/:phone" element={<OperatorDetailPage kind="driver" />} />
+        <Route path="taxi-places" element={<TaxiPlacesPage />} />
         <Route path="couriers" element={<OperatorsListPage kind="courier" />} />
         <Route path="couriers/new" element={<RegisterCourierPage />} />
         <Route path="couriers/:phone" element={<OperatorDetailPage kind="courier" />} />

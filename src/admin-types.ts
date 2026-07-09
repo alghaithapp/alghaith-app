@@ -678,3 +678,19 @@ export interface ProfessionalCategoriesConfig {
   items: ProfessionalCategoryItem[];
   updatedAt?: string | null;
 }
+
+export interface TaxiSavedPlace {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  mapsUrl?: string;
+  resolvedUrl?: string;
+  addedAt?: string;
+  updatedAt?: string;
+}
+
+export interface TaxiPlacesListResponse {
+  places: TaxiSavedPlace[];
+  count: number;
+}

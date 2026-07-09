@@ -17,6 +17,7 @@ import '../../services/taxi_api_service.dart';
 import 'taxi_waiting_screen.dart';
 import 'taxi_live_tracking_screen.dart';
 import '../../../../core/data/iraq_neighborhoods.dart';
+import '../../../../services/app_config_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/providers/auth_provider_context.dart';
 import '../../../../providers/app_provider.dart';
@@ -121,6 +122,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     super.initState();
     _pickupController.addListener(() => _onTextChanged(true));
     _dropoffController.addListener(() => _onTextChanged(false));
+    unawaited(AppConfigService.instance.refreshNeighborhoods());
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrapActiveRequest());
   }
 
@@ -325,7 +327,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     _searchDebounce?.cancel();
 
     // لا تُخفِ لوحة المفاتيح أثناء الكتابة — فقط عند اختيار اقتراح.
-    if (query.length < 2) {
+    if (query.isEmpty) {
       if (_suggestions.isNotEmpty) setState(() => _suggestions = []);
       return;
     }
@@ -340,20 +342,28 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
 
     final bias = _pickupCoord ??
         const LatLng(IraqNeighborhoods.centerLat, IraqNeighborhoods.centerLng);
-    final googleResults =
-        await TaxiPlacesService.autocomplete(query, bias: bias);
-    final localResults = IraqNeighborhoods.search(query, maxResults: 6);
+
+    final localHits = IraqNeighborhoods.searchWithSources(
+      query,
+      from: bias,
+      maxResults: 10,
+      remoteNeighborhoods: AppConfigService.instance.neighborhoods,
+    );
+    final googleResults = query.length >= 2
+        ? await TaxiPlacesService.autocomplete(query, bias: bias)
+        : <TaxiPlaceSuggestion>[];
 
     final merged = <TaxiPlaceSuggestion>[];
     final seen = <String>{};
 
-    for (final local in localResults) {
-      final key = local.place.name.trim().toLowerCase();
+    for (final hit in localHits) {
+      final key = hit.place.name.trim().toLowerCase();
       if (key.isEmpty || !seen.add(key)) continue;
       merged.add(
         TaxiPlaceSuggestion(
-          displayName: local.place.name,
-          latLng: local.place.latlng,
+          displayName: hit.place.name,
+          latLng: hit.place.latlng,
+          source: hit.source,
         ),
       );
     }
@@ -366,7 +376,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
 
     if (!mounted) return;
     setState(() {
-      _suggestions = merged.take(12).toList();
+      _suggestions = merged.take(20).toList();
       _isSearching = false;
     });
   }
@@ -1046,7 +1056,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                           BoxShadow(color: Colors.black26, blurRadius: 8),
                         ],
                       ),
-                      constraints: const BoxConstraints(maxHeight: 280),
+                      constraints: const BoxConstraints(maxHeight: 340),
                       child: ListView.builder(
                         shrinkWrap: true,
                         itemCount: _suggestions.length,
@@ -1055,11 +1065,15 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                           return ListTile(
                             dense: true,
                             leading: Icon(
-                              item.googlePlaceId != null
+                              item.isGoogle
                                   ? Icons.place_outlined
-                                  : Icons.location_city_outlined,
+                                  : item.source == 'server'
+                                      ? Icons.bookmark_outline
+                                      : Icons.location_city_outlined,
                               size: 20,
-                              color: AppColors.primary,
+                              color: item.source == 'server'
+                                  ? Colors.teal.shade700
+                                  : AppColors.primary,
                             ),
                             title: Text(
                               item.displayName,
@@ -1069,16 +1083,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            subtitle: item.subtitle != null &&
-                                    item.subtitle!.isNotEmpty
-                                ? Text(
-                                    item.subtitle!,
-                                    style: const TextStyle(
-                                      fontFamily: 'Cairo',
-                                      fontSize: 11,
-                                    ),
-                                  )
-                                : null,
+                            subtitle: _buildSuggestionSubtitle(item),
                             onTap: () => _selectSuggestion(item),
                           );
                         },
@@ -1672,6 +1677,34 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
   /// تحويل الإحداثيات إلى عنوان نصي (Google Geocoding).
   Future<String> _reverseGeocode(LatLng latlng) =>
       TaxiPlacesService.reverseGeocode(latlng);
+
+  Widget? _buildSuggestionSubtitle(TaxiPlaceSuggestion item) {
+    final lines = <String>[];
+    final secondary = item.subtitle?.trim();
+    if (secondary != null && secondary.isNotEmpty) {
+      lines.add(secondary);
+    }
+    final badge = item.sourceLabelAr;
+    if (badge != null && badge.isNotEmpty) {
+      lines.add(badge);
+    }
+    if (lines.isEmpty) return null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < lines.length; i++)
+          Text(
+            lines[i],
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: i == 0 && lines.length > 1 ? 11 : 10,
+              color: i == 0 ? Colors.black87 : Colors.grey.shade600,
+            ),
+          ),
+      ],
+    );
+  }
 
   Widget _buildSearchField({
     required TextEditingController controller,

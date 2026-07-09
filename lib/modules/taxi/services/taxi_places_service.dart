@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
@@ -15,13 +16,33 @@ class TaxiPlaceSuggestion {
   final String? subtitle;
   final LatLng? latLng;
   final String? googlePlaceId;
+  /// مصدر الاقتراح: builtin | extra | server | google
+  final String? source;
 
   const TaxiPlaceSuggestion({
     required this.displayName,
     this.subtitle,
     this.latLng,
     this.googlePlaceId,
+    this.source,
   });
+
+  bool get isGoogle => source == 'google' || googlePlaceId != null;
+
+  String? get sourceLabelAr {
+    switch (source) {
+      case 'server':
+        return 'محفوظ — يُحدَّث بدون تحديث التطبيق';
+      case 'builtin':
+        return 'حي أو معلم محلي';
+      case 'extra':
+        return 'مكان مهم';
+      case 'google':
+        return 'خرائط Google';
+      default:
+        return null;
+    }
+  }
 }
 
 /// مسار قيادة مع مدة ومسافة من واجهة Directions.
@@ -52,6 +73,9 @@ class TaxiPlacesService {
   static const _biasLat = 32.9256;
   static const _biasLng = 44.7766;
 
+  static String? lastAutocompleteStatus;
+  static String? lastAutocompleteError;
+
   static String get _apiKey => AppConfig.googleMapsApiKey;
 
   static bool get isGoogleConfigured =>
@@ -61,9 +85,15 @@ class TaxiPlacesService {
   static Future<List<TaxiPlaceSuggestion>> autocomplete(
     String query, {
     LatLng? bias,
+    int maxResults = 15,
   }) async {
     final trimmed = query.trim();
-    if (trimmed.isEmpty || !isGoogleConfigured) return [];
+    if (trimmed.length < 2 || !isGoogleConfigured) {
+      if (kDebugMode && trimmed.length >= 2 && !isGoogleConfigured) {
+        debugPrint('[TaxiPlaces] Google API key not configured');
+      }
+      return [];
+    }
 
     final center = bias ?? const LatLng(_biasLat, _biasLng);
     try {
@@ -82,15 +112,35 @@ class TaxiPlacesService {
       );
       final response =
           await http.get(uri).timeout(const Duration(seconds: 10));
-      if (response.statusCode != 200) return [];
+      if (response.statusCode != 200) {
+        lastAutocompleteStatus = 'HTTP_${response.statusCode}';
+        lastAutocompleteError = response.body;
+        if (kDebugMode) {
+          debugPrint('[TaxiPlaces] Autocomplete HTTP ${response.statusCode}');
+        }
+        return [];
+      }
 
       final data = jsonDecode(response.body);
-      if (data is! Map || data['status'] != 'OK') return [];
+      if (data is! Map) return [];
+
+      final status = data['status']?.toString() ?? 'UNKNOWN';
+      lastAutocompleteStatus = status;
+      lastAutocompleteError = data['error_message']?.toString();
+
+      if (status != 'OK') {
+        if (kDebugMode && status != 'ZERO_RESULTS') {
+          debugPrint(
+            '[TaxiPlaces] Autocomplete $status: ${lastAutocompleteError ?? ''}',
+          );
+        }
+        return [];
+      }
 
       final predictions = data['predictions'];
       if (predictions is! List) return [];
 
-      return predictions.take(10).map((item) {
+      return predictions.take(maxResults).map((item) {
         if (item is! Map) {
           return const TaxiPlaceSuggestion(displayName: '');
         }
@@ -105,9 +155,15 @@ class TaxiPlacesService {
           displayName: (main?.isNotEmpty == true ? main! : description) ?? '',
           subtitle: secondary,
           googlePlaceId: item['place_id']?.toString(),
+          source: 'google',
         );
       }).where((s) => s.displayName.isNotEmpty).toList();
-    } catch (_) {
+    } catch (error) {
+      lastAutocompleteStatus = 'EXCEPTION';
+      lastAutocompleteError = error.toString();
+      if (kDebugMode) {
+        debugPrint('[TaxiPlaces] Autocomplete error: $error');
+      }
       return [];
     }
   }

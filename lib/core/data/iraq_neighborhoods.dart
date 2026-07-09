@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 
+import 'taxi_extra_places.dart';
+
 /// حي مع إحداثياته في الصويرة
 class SuwayraPlace {
   final String name;
@@ -384,6 +386,59 @@ class IraqNeighborhoods {
     'كوزمتك الرمال',
   ];
 
+  /// أماكن إضافية من الإعدادات الديناميكية (لوحة الأدمن).
+  static List<SuwayraPlace> placesFromRemoteConfig(
+    Map<String, dynamic>? config,
+  ) {
+    if (config == null || config.isEmpty) return const [];
+    final raw = config['places'];
+    if (raw is! List) return const [];
+
+    final places = <SuwayraPlace>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final name = (item['name'] ?? item['titleAr'] ?? '').toString().trim();
+      final lat = _asDouble(item['latitude'] ?? item['lat']);
+      final lng = _asDouble(item['longitude'] ?? item['lng']);
+      if (name.isEmpty || lat == null || lng == null) continue;
+      places.add(SuwayraPlace(name: name, latitude: lat, longitude: lng));
+    }
+    return places;
+  }
+
+  static double? _asDouble(Object? value) {
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is String) return double.tryParse(value.trim());
+    return null;
+  }
+
+  /// جميع الأماكن مع إحداثياتها (مدمج + إضافي + إعدادات سحابية).
+  static List<SuwayraPlace> allPlacesWith({
+    Map<String, dynamic>? remoteNeighborhoods,
+  }) {
+    final remote = placesFromRemoteConfig(remoteNeighborhoods);
+    final seen = <String>{};
+    final merged = <SuwayraPlace>[];
+
+    void addPlace(SuwayraPlace place) {
+      final key = place.name.trim().toLowerCase();
+      if (key.isEmpty || !seen.add(key)) return;
+      merged.add(place);
+    }
+
+    for (final place in allPlaces) {
+      addPlace(place);
+    }
+    for (final place in taxiExtraPlaces) {
+      addPlace(place);
+    }
+    for (final place in remote) {
+      addPlace(place);
+    }
+    return merged;
+  }
+
   /// جميع الأماكن مع إحداثياتها
   static List<SuwayraPlace> get allPlaces => [
         ...suwayraPlaces,
@@ -397,75 +452,108 @@ class IraqNeighborhoods {
       ];
 
   /// البحث عن أقرب الأماكن المطابقة للنص مع ترتيب حسب المسافة
-  /// [query] النص الذي يبحث عنه المستخدم
-  /// [from] موقع المستخدم (إن وجد) لحساب المسافة
-  /// [maxResults] أقصى عدد من النتائج
-  static List<_SearchResult> search(String query, {LatLng? from, int maxResults = 8}) {
+  static List<PlaceSearchHit> searchWithSources(
+    String query, {
+    LatLng? from,
+    int maxResults = 8,
+    Map<String, dynamic>? remoteNeighborhoods,
+  }) {
     final q = query.trim();
     if (q.isEmpty) return [];
 
-    // تقسيم الاستعلام إلى كلمات
+    final indexed = <PlaceSearchHit>[];
+    final seen = <String>{};
+
+    void add(SuwayraPlace place, String source) {
+      final key = place.name.trim().toLowerCase();
+      if (key.isEmpty || !seen.add(key)) return;
+      indexed.add(PlaceSearchHit(place: place, source: source));
+    }
+
+    for (final place in suwayraPlaces) {
+      add(place, 'builtin');
+    }
+    for (final place in suwayraLandmarkPlaces) {
+      add(place, 'builtin');
+    }
+    for (final place in taxiExtraPlaces) {
+      add(place, 'extra');
+    }
+    for (final place in placesFromRemoteConfig(remoteNeighborhoods)) {
+      add(place, 'server');
+    }
+
     final words = q.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
     if (words.isEmpty) return [];
 
-    // تقييم درجة المطابقة لكل مكان
-    final List<_Scored> scored = [];
-    for (final place in allPlaces) {
+    final List<({PlaceSearchHit hit, int score, double distanceKm})> scored = [];
+    for (final hit in indexed) {
+      final place = hit.place;
       int score = 0;
 
-      // 1. المطابقة التامة (البادئة)
       if (place.name.startsWith(q)) {
         score += 100;
       } else if (place.name.contains(q)) {
         score += 60;
       } else {
-        // 2. المطابقة الجزئية (كل كلمة من البحث توجد في الاسم)
         int matchCount = 0;
         for (final word in words) {
-          if (place.name.contains(word)) {
-            matchCount++;
-          }
+          if (place.name.contains(word)) matchCount++;
         }
-        if (matchCount == 0) continue; // لا يوجد تطابق → نتخطى
+        if (matchCount == 0) continue;
         score += matchCount * 25;
       }
 
-      // 3. أفضلية للكلمات الأقصر (الأحياء الأساسية أولاً)
       score += math.max(0, 10 - place.name.length);
-
-      // حساب المسافة
+      if (hit.source == 'server') score += 8;
       final dist = from != null ? place.distanceKm(from) : 0.0;
-
-      scored.add(_Scored(place: place, score: score, distanceKm: dist));
+      scored.add((hit: hit, score: score, distanceKm: dist));
     }
 
-    // ترتيب: الأعلى درجة أولاً، ثم الأقرب مسافة
     scored.sort((a, b) {
       final cmp = b.score.compareTo(a.score);
       if (cmp != 0) return cmp;
       return a.distanceKm.compareTo(b.distanceKm);
     });
 
-    return scored
-        .take(maxResults)
-        .map((s) => _SearchResult(
-              place: s.place,
-              distanceKm: s.distanceKm,
-              score: s.score,
-            ))
+    return scored.take(maxResults).map((s) => s.hit).toList();
+  }
+
+  /// البحث عن أقرب الأماكن المطابقة للنص مع ترتيب حسب المسافة
+  /// [query] النص الذي يبحث عنه المستخدم
+  /// [from] موقع المستخدم (إن وجد) لحساب المسافة
+  /// [maxResults] أقصى عدد من النتائج
+  static List<_SearchResult> search(
+    String query, {
+    LatLng? from,
+    int maxResults = 8,
+    Map<String, dynamic>? remoteNeighborhoods,
+  }) {
+    return searchWithSources(
+      query,
+      from: from,
+      maxResults: maxResults,
+      remoteNeighborhoods: remoteNeighborhoods,
+    )
+        .map(
+          (hit) => _SearchResult(
+            place: hit.place,
+            distanceKm: from != null ? hit.place.distanceKm(from) : 0.0,
+            score: 0,
+          ),
+        )
         .toList();
   }
 }
 
-/// نتيجة داخلية للتقييم
-class _Scored {
+/// نتيجة بحث مع مصدر المكان.
+class PlaceSearchHit {
   final SuwayraPlace place;
-  final int score;
-  final double distanceKm;
-  const _Scored({
+  final String source;
+
+  const PlaceSearchHit({
     required this.place,
-    required this.score,
-    required this.distanceKm,
+    required this.source,
   });
 }
 

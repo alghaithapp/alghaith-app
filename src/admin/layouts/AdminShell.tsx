@@ -19,6 +19,7 @@ import {
   Headphones,
   Car,
   Truck,
+  MapPin,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -35,6 +36,7 @@ const mainNav = [
   { to: '/admin/accounts', label: 'الحسابات', icon: Users },
   { to: '/admin/merchants', label: 'التجار', icon: Store },
   { to: '/admin/drivers', label: 'السائقون', icon: Car },
+  { to: '/admin/taxi-places', label: 'أماكن التكسي', icon: MapPin },
   { to: '/admin/couriers', label: 'المندوبون', icon: Truck },
   { to: '/admin/customers/new', label: 'تسجيل زبون', icon: UserPlus },
   { to: '/admin/merchants/new', label: 'تسجيل تاجر', icon: UserPlus },
