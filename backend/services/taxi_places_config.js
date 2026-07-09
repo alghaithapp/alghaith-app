@@ -12,6 +12,36 @@ function normalizeName(value) {
   return String(value || '').trim().toLowerCase();
 }
 
+function normalizeMapsUrl(value) {
+  return String(value || '').trim().toLowerCase().replace(/\/+$/, '');
+}
+
+function findDuplicatePlace(places, { name, mapsUrl }) {
+  const normalizedName = normalizeName(name);
+  const normalizedUrl = normalizeMapsUrl(mapsUrl);
+
+  for (const item of places) {
+    if (normalizeName(item?.name) === normalizedName) {
+      return { reason: 'name', place: item };
+    }
+
+    const itemUrl = normalizeMapsUrl(item?.mapsUrl);
+    if (normalizedUrl && itemUrl && normalizedUrl === itemUrl) {
+      return { reason: 'url', place: item };
+    }
+  }
+
+  return null;
+}
+
+function duplicateErrorMessage(duplicate) {
+  const existingName = String(duplicate.place?.name || 'مكان موجود').trim();
+  if (duplicate.reason === 'name') {
+    return `المكان «${existingName}» مسجّل مسبقاً بنفس الاسم.`;
+  }
+  return `هذا الرابط مسجّل مسبقاً باسم «${existingName}».`;
+}
+
 async function listTaxiPlaces() {
   const config = await getNeighborhoods();
   const places = normalizePlaces(config);
@@ -30,34 +60,31 @@ async function addTaxiPlaceFromMapsUrl({ mapsUrl, name }) {
 
   const config = await getNeighborhoods();
   const places = normalizePlaces(config);
-  const now = new Date().toISOString();
-  const normalized = normalizeName(displayName);
-  const existingIndex = places.findIndex(
-    (item) => normalizeName(item?.name) === normalized,
-  );
+  const duplicate = findDuplicatePlace(places, {
+    name: displayName,
+    mapsUrl,
+  });
+  if (duplicate) {
+    const error = new Error(duplicateErrorMessage(duplicate));
+    error.statusCode = 409;
+    throw error;
+  }
 
+  const now = new Date().toISOString();
   const entry = {
-    id:
-      existingIndex >= 0 && places[existingIndex]?.id
-        ? places[existingIndex].id
-        : crypto.randomUUID(),
+    id: crypto.randomUUID(),
     name: displayName,
     latitude: resolved.latitude,
     longitude: resolved.longitude,
     mapsUrl: String(mapsUrl || '').trim(),
     resolvedUrl: resolved.resolvedUrl,
     updatedAt: now,
-    addedAt: existingIndex >= 0 ? places[existingIndex]?.addedAt || now : now,
+    addedAt: now,
   };
 
-  if (existingIndex >= 0) {
-    places[existingIndex] = { ...places[existingIndex], ...entry };
-  } else {
-    places.push(entry);
-  }
-
+  places.push(entry);
   await updateConfig('neighborhoods', { ...config, places });
-  return { place: entry, places, updated: existingIndex >= 0 };
+  return { place: entry, places, updated: false };
 }
 
 async function deleteTaxiPlace(id) {
@@ -81,4 +108,6 @@ module.exports = {
   listTaxiPlaces,
   addTaxiPlaceFromMapsUrl,
   deleteTaxiPlace,
+  findDuplicatePlace,
+  duplicateErrorMessage,
 };

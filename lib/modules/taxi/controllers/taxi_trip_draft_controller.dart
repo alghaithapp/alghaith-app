@@ -1,0 +1,542 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../models/taxi_request.dart';
+import '../models/taxi_trip_draft_step.dart';
+import '../models/taxi_trip_stop_draft.dart';
+import '../services/taxi_api_service.dart';
+import '../services/taxi_place_search_service.dart';
+import '../services/taxi_places_service.dart';
+import '../utils/taxi_distance_calculator.dart';
+import '../utils/taxi_fare_calculator.dart';
+
+/// نتيجة تطبيق اقتراح — للشاشة لتنفيذ حركة الخريطة.
+class TaxiSuggestionApplyResult {
+  final LatLng? animateTo;
+  final bool fetchRoute;
+  final bool refreshStopsRoute;
+  final bool unfocusKeyboard;
+
+  const TaxiSuggestionApplyResult({
+    this.animateTo,
+    this.fetchRoute = false,
+    this.refreshStopsRoute = false,
+    this.unfocusKeyboard = true,
+  });
+}
+
+/// حالة مسودة طلب التكسي — مصدر حقيقة واحد للمنطق.
+class TaxiTripDraftController extends ChangeNotifier {
+  TaxiTripDraftController() {
+    pickupController.addListener(_onPickupTextChanged);
+    dropoffController.addListener(_onDropoffTextChanged);
+  }
+
+  final pickupController = TextEditingController();
+  final dropoffController = TextEditingController();
+
+  LatLng? pickupCoord;
+  LatLng? dropoffCoord;
+  List<LatLng>? routePoints;
+  int? routeDurationSeconds;
+  List<TaxiDrivingRoute> routeAlternatives = [];
+  int selectedRouteIndex = 0;
+
+  double distanceKm = 0;
+  int fareTuktuk = 0;
+  int fareWazz = 0;
+  int fareEconomic = 0;
+  int _fareEstimateToken = 0;
+
+  TaxiType selectedTaxiType = TaxiType.tuktuk;
+  bool showCarSelection = false;
+  bool isRoundTrip = false;
+  int waitingMinutes = 15;
+  static const List<int> waitingOptions = [5, 10, 15, 30, 60];
+
+  bool isSearching = false;
+  List<TaxiPlaceSuggestion> suggestions = [];
+  bool isPickupField = false;
+  bool isSettingPickupByTap = true;
+
+  final List<TaxiTripStopDraft> stops = [];
+  int? editingStopIndex;
+
+  Timer? _searchDebounce;
+  int _searchGeneration = 0;
+
+  bool get hasBothLocations =>
+      pickupController.text.trim().isNotEmpty &&
+      dropoffController.text.trim().isNotEmpty;
+
+  bool get hasTripDraft =>
+      pickupController.text.trim().isNotEmpty ||
+      dropoffController.text.trim().isNotEmpty ||
+      pickupCoord != null ||
+      dropoffCoord != null ||
+      showCarSelection ||
+      stops.isNotEmpty ||
+      isRoundTrip ||
+      (routePoints != null && routePoints!.isNotEmpty) ||
+      suggestions.isNotEmpty;
+
+  TaxiTripDraftStep get step {
+    if (showCarSelection) return TaxiTripDraftStep.selectingVehicle;
+    if (hasBothLocations) return TaxiTripDraftStep.reviewingRoute;
+    if (hasTripDraft) return TaxiTripDraftStep.editingLocations;
+    return TaxiTripDraftStep.idle;
+  }
+
+  int get tripDurationSeconds {
+    final routeDuration = routeDurationSeconds;
+    if (routeDuration != null && routeDuration > 0) return routeDuration;
+    if (distanceKm > 0) {
+      return TaxiDistanceCalculator.estimateDrivingDurationSeconds(distanceKm);
+    }
+    return 60;
+  }
+
+  String get tripEtaLabel =>
+      'وقت الوصول: ${TaxiDistanceCalculator.formatDrivingDurationAr(tripDurationSeconds)}';
+
+  int get selectedFare {
+    switch (selectedTaxiType) {
+      case TaxiType.tuktuk:
+        return fareTuktuk;
+      case TaxiType.wazz:
+        return fareWazz;
+      case TaxiType.economic:
+        return fareEconomic;
+    }
+  }
+
+  void setPickupFieldActive({int? stopIndex}) {
+    editingStopIndex = stopIndex;
+    isPickupField = stopIndex == null ? isPickupField : false;
+    notifyListeners();
+  }
+
+  void focusPickupSearch() {
+    editingStopIndex = null;
+    isPickupField = true;
+    notifyListeners();
+  }
+
+  void focusDropoffSearch() {
+    editingStopIndex = null;
+    isPickupField = false;
+    notifyListeners();
+  }
+
+  void focusStopSearch(int index) {
+    editingStopIndex = index;
+    isPickupField = false;
+    notifyListeners();
+  }
+
+  void reset() {
+    _searchDebounce?.cancel();
+    pickupController.clear();
+    dropoffController.clear();
+    for (final stop in stops) {
+      stop.dispose();
+    }
+    stops.clear();
+    editingStopIndex = null;
+    pickupCoord = null;
+    dropoffCoord = null;
+    routePoints = null;
+    routeDurationSeconds = null;
+    routeAlternatives = [];
+    selectedRouteIndex = 0;
+    showCarSelection = false;
+    suggestions = [];
+    isSearching = false;
+    distanceKm = 0;
+    fareTuktuk = 0;
+    fareWazz = 0;
+    fareEconomic = 0;
+    selectedTaxiType = TaxiType.tuktuk;
+    isRoundTrip = false;
+    waitingMinutes = 15;
+    isPickupField = false;
+    isSettingPickupByTap = true;
+    notifyListeners();
+  }
+
+  void dismissCarSelection() {
+    showCarSelection = false;
+    notifyListeners();
+  }
+
+  void setSelectedTaxiType(TaxiType type) {
+    selectedTaxiType = type;
+    notifyListeners();
+  }
+
+  void setRoundTrip(bool value) {
+    isRoundTrip = value;
+    if (!value) waitingMinutes = 15;
+    notifyListeners();
+    unawaited(calculateFares());
+  }
+
+  void setWaitingMinutes(int minutes) {
+    waitingMinutes = minutes;
+    notifyListeners();
+  }
+
+  void setSettingPickupByTap(bool value) {
+    isSettingPickupByTap = value;
+    notifyListeners();
+  }
+
+  void sync() => notifyListeners();
+
+  void hideCarSelectionForActiveTrip() {
+    if (showCarSelection) {
+      showCarSelection = false;
+      notifyListeners();
+    }
+  }
+
+  void _onPickupTextChanged() => _onLocationTextChanged(isPickup: true);
+  void _onDropoffTextChanged() => _onLocationTextChanged(isPickup: false);
+
+  void _onLocationTextChanged({required bool isPickup}) {
+    final controller = isPickup ? pickupController : dropoffController;
+    final query = controller.text.trim();
+    isPickupField = isPickup;
+    _searchDebounce?.cancel();
+
+    if (query.isEmpty) {
+      if (suggestions.isNotEmpty) {
+        suggestions = [];
+        notifyListeners();
+      }
+      return;
+    }
+
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      unawaited(fetchSuggestions(query));
+    });
+  }
+
+  Future<void> fetchSuggestions(String query) async {
+    final generation = ++_searchGeneration;
+    isSearching = true;
+    notifyListeners();
+
+    final bias = pickupCoord;
+    final results = await TaxiPlaceSearchService.search(
+      query: query,
+      bias: bias,
+    );
+
+    if (generation != _searchGeneration) return;
+    isSearching = false;
+    suggestions = results;
+    notifyListeners();
+  }
+
+  void clearSuggestions() {
+    suggestions = [];
+    isSearching = false;
+    notifyListeners();
+  }
+
+  Future<TaxiSuggestionApplyResult> applySuggestion(
+    TaxiPlaceSuggestion suggestion,
+  ) async {
+    final stopIndex = editingStopIndex;
+    final controller = stopIndex != null
+        ? stops[stopIndex].controller
+        : (isPickupField ? pickupController : dropoffController);
+
+    final resolved = await TaxiPlaceSearchService.resolve(suggestion);
+    final coord = resolved.coord;
+    final address = resolved.address;
+
+    showCarSelection = false;
+    suggestions = [];
+    editingStopIndex = null;
+
+    if (stopIndex != null) {
+      controller.text = address;
+      stops[stopIndex].coord = coord;
+      notifyListeners();
+      await refreshRouteWithStops();
+      return const TaxiSuggestionApplyResult(refreshStopsRoute: true);
+    }
+
+    if (isPickupField) {
+      controller.text = address;
+      pickupCoord = coord;
+      dropoffCoord = null;
+      routePoints = null;
+      routeDurationSeconds = null;
+      notifyListeners();
+      return TaxiSuggestionApplyResult(animateTo: coord);
+    }
+
+    controller.text = address;
+    dropoffCoord = coord;
+    notifyListeners();
+
+    final pickup = pickupCoord;
+    if (pickup != null && coord != null) {
+      await fetchRoute(pickup, coord);
+      return TaxiSuggestionApplyResult(fetchRoute: true);
+    }
+    return TaxiSuggestionApplyResult(animateTo: coord);
+  }
+
+  void addStopField() {
+    if (stops.length >= 3) return;
+    stops.add(TaxiTripStopDraft());
+    editingStopIndex = stops.length - 1;
+    isPickupField = false;
+    notifyListeners();
+  }
+
+  void removeStopField(int index) {
+    if (index < 0 || index >= stops.length) return;
+    stops[index].dispose();
+    stops.removeAt(index);
+    if (editingStopIndex == index) editingStopIndex = null;
+    notifyListeners();
+    unawaited(refreshRouteWithStops());
+  }
+
+  List<TaxiWaypoint> buildWaypoints() {
+    return stops
+        .where(
+          (stop) =>
+              stop.controller.text.trim().isNotEmpty &&
+              stop.coord != null &&
+              stop.coord!.latitude != 0,
+        )
+        .map(
+          (stop) => TaxiWaypoint(
+            address: stop.controller.text.trim(),
+            lat: stop.coord!.latitude,
+            lng: stop.coord!.longitude,
+          ),
+        )
+        .toList();
+  }
+
+  Future<void> fetchRoute(LatLng from, LatLng to) async {
+    final alternatives =
+        await TaxiPlacesService.fetchDrivingRouteAlternatives(from, to);
+    final primary =
+        alternatives.isNotEmpty ? alternatives[0] : const TaxiDrivingRoute();
+    final altList =
+        alternatives.length > 1 ? [alternatives[1]] : <TaxiDrivingRoute>[];
+
+    final routeDistanceKm = primary.distanceKm;
+    routePoints = primary.points.length >= 2 ? primary.points : null;
+    routeDurationSeconds = primary.durationSeconds;
+    routeAlternatives = altList;
+    selectedRouteIndex = 0;
+    if (routeDistanceKm != null && routeDistanceKm > 0) {
+      distanceKm = routeDistanceKm;
+    }
+    ensureDistanceReady();
+    notifyListeners();
+    unawaited(calculateFares());
+  }
+
+  Future<void> refreshRouteWithStops() async {
+    final pickup = pickupCoord;
+    final dropoff = dropoffCoord;
+    if (pickup == null || dropoff == null) return;
+
+    final hasStopCoords = stops.any((stop) => stop.coord != null);
+    if (!hasStopCoords) {
+      await fetchRoute(pickup, dropoff);
+      return;
+    }
+
+    final chain = <LatLng>[pickup];
+    for (final stop in stops) {
+      final coord = stop.coord;
+      if (coord != null) chain.add(coord);
+    }
+    chain.add(dropoff);
+
+    var totalKm = 0.0;
+    for (var i = 0; i < chain.length - 1; i++) {
+      totalKm += TaxiDistanceCalculator.calculateDistance(
+        chain[i].latitude,
+        chain[i].longitude,
+        chain[i + 1].latitude,
+        chain[i + 1].longitude,
+      );
+    }
+
+    await fetchRoute(pickup, dropoff);
+    if (totalKm > distanceKm) {
+      distanceKm = totalKm;
+      notifyListeners();
+      unawaited(calculateFares());
+    }
+  }
+
+  void selectRouteAlternative(int index) {
+    final routes = [
+      if (routePoints != null)
+        TaxiDrivingRoute(
+          points: routePoints!,
+          durationSeconds: routeDurationSeconds,
+          distanceMeters: distanceKm * 1000,
+        ),
+      ...routeAlternatives,
+    ];
+    if (index < 0 || index >= routes.length) return;
+
+    final selected = routes[index];
+    final routeDistanceKm = selected.distanceKm;
+    selectedRouteIndex = index;
+    routePoints =
+        selected.points.length >= 2 ? selected.points : routePoints;
+    routeDurationSeconds =
+        selected.durationSeconds ?? routeDurationSeconds;
+    if (routeDistanceKm != null && routeDistanceKm > 0) {
+      distanceKm = routeDistanceKm;
+    }
+    notifyListeners();
+    unawaited(calculateFares());
+  }
+
+  double straightLineDistanceKm() {
+    final pickup = pickupCoord;
+    final dropoff = dropoffCoord;
+    if (pickup == null || dropoff == null) return 0;
+
+    final chain = <LatLng>[pickup];
+    for (final stop in stops) {
+      final coord = stop.coord;
+      if (coord != null) chain.add(coord);
+    }
+    chain.add(dropoff);
+
+    var total = 0.0;
+    for (var i = 0; i < chain.length - 1; i++) {
+      total += TaxiDistanceCalculator.calculateDistance(
+        chain[i].latitude,
+        chain[i].longitude,
+        chain[i + 1].latitude,
+        chain[i + 1].longitude,
+      );
+    }
+    return total;
+  }
+
+  void ensureDistanceReady() {
+    if (distanceKm > 0) return;
+    final fallback = straightLineDistanceKm();
+    if (fallback > 0) distanceKm = fallback;
+  }
+
+  Future<void> calculateFares() async {
+    ensureDistanceReady();
+    final distance = distanceKm;
+    if (distance <= 0) return;
+
+    final roundTrip = isRoundTrip;
+    final token = ++_fareEstimateToken;
+
+    final localTuktuk = TaxiFareCalculator.fareForTypeWithRoundTrip(
+      distance,
+      TaxiType.tuktuk,
+      roundTrip,
+    );
+    final localWazz = TaxiFareCalculator.fareForTypeWithRoundTrip(
+      distance,
+      TaxiType.wazz,
+      roundTrip,
+    );
+    final localEconomic = TaxiFareCalculator.fareForTypeWithRoundTrip(
+      distance,
+      TaxiType.economic,
+      roundTrip,
+    );
+
+    if (token != _fareEstimateToken) return;
+    fareTuktuk = localTuktuk;
+    fareWazz = localWazz;
+    fareEconomic = localEconomic;
+    notifyListeners();
+
+    try {
+      final fares = await TaxiApiService.estimateFares(
+        distanceKm: distance,
+        isRoundTrip: roundTrip,
+      );
+      if (token != _fareEstimateToken || fares.isEmpty) return;
+      fareTuktuk = fares['tuktuk'] ?? fareTuktuk;
+      fareWazz = fares['wazz'] ?? fareWazz;
+      fareEconomic = fares['economic'] ?? fareEconomic;
+      notifyListeners();
+    } catch (_) {
+      // الإبقاء على السعر المحلي
+    }
+  }
+
+  Future<String?> prepareVehicleSelection() async {
+    if (pickupController.text.trim().isEmpty) {
+      return 'يرجى تحديد نقطة الانطلاق أولاً.';
+    }
+    if (dropoffController.text.trim().isEmpty) {
+      return 'يرجى تحديد الوجهة أولاً.';
+    }
+    final pickup = pickupCoord;
+    final dropoff = dropoffCoord;
+    if (pickup == null || dropoff == null) {
+      return 'يرجى تحديد موقعي الانطلاق والوصول على الخريطة.';
+    }
+    if (routePoints == null || routePoints!.length < 2) {
+      await fetchRoute(pickup, dropoff);
+    }
+    ensureDistanceReady();
+    if (distanceKm <= 0) {
+      return 'تعذّر حساب مسافة الرحلة. أعد تحديد المواقع.';
+    }
+    await calculateFares();
+    if (selectedFare <= 0) {
+      return 'تعذّر حساب الأجرة. حاول مجدداً.';
+    }
+    showCarSelection = true;
+    notifyListeners();
+    return null;
+  }
+
+  String? validateConfirmRequest() {
+    final pickup = pickupCoord;
+    final dropoff = dropoffCoord;
+    if (pickup == null || dropoff == null) {
+      return 'يرجى تحديد موقعي الانطلاق والوصول على الخريطة.';
+    }
+    ensureDistanceReady();
+    if (distanceKm <= 0 || selectedFare <= 0) {
+      return 'تعذّر تأكيد الأجرة. أعد حساب الرحلة.';
+    }
+    return null;
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    pickupController.removeListener(_onPickupTextChanged);
+    dropoffController.removeListener(_onDropoffTextChanged);
+    pickupController.dispose();
+    dropoffController.dispose();
+    for (final stop in stops) {
+      stop.dispose();
+    }
+    super.dispose();
+  }
+}

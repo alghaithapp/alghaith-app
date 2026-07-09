@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../models/taxi_favorite_place.dart';
+import '../services/taxi_place_search_service.dart';
 import '../services/taxi_places_service.dart';
 
 /// حوار إضافة/تعديل مكان مفضل.
@@ -76,7 +77,10 @@ class _TaxiFavoritePlaceSheetState extends State<_TaxiFavoritePlaceSheet> {
         if (mounted) setState(() => _suggestions = []);
         return;
       }
-      final results = await TaxiPlacesService.autocomplete(query, bias: _coord);
+      final results = await TaxiPlaceSearchService.search(
+        query: query,
+        bias: _coord,
+      );
       if (!mounted) return;
       setState(() => _suggestions = results);
     });
@@ -89,12 +93,9 @@ class _TaxiFavoritePlaceSheetState extends State<_TaxiFavoritePlaceSheet> {
     if (coord == null &&
         suggestion.googlePlaceId != null &&
         suggestion.googlePlaceId!.isNotEmpty) {
-      final details =
-          await TaxiPlacesService.placeDetails(suggestion.googlePlaceId!);
-      if (details != null) {
-        coord = details.latLng;
-        address = details.displayName;
-      }
+      final resolved = await TaxiPlaceSearchService.resolve(suggestion);
+      coord = resolved.coord;
+      address = resolved.address;
     }
 
     if (!mounted) return;

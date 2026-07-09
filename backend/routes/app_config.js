@@ -161,7 +161,10 @@ router.post('/admin/taxi-places/from-maps-url', async (req, res) => {
     return res.json(result);
   } catch (error) {
     const message = error?.message || 'Failed to add taxi place.';
-    const status = message.includes('رابط') || message.includes('اسم') ? 400 : 500;
+    const status =
+      error?.statusCode ||
+      (message.includes('مسجّل مسبقاً') ? 409 : null) ||
+      (message.includes('رابط') || message.includes('اسم') ? 400 : 500);
     return res.status(status).json({ message });
   }
 });

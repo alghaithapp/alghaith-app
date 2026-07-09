@@ -1,0 +1,70 @@
+import 'package:alghaith_app/core/data/iraq_neighborhoods.dart';
+import 'package:alghaith_app/modules/taxi/models/taxi_request.dart';
+import 'package:alghaith_app/modules/taxi/services/taxi_place_search_service.dart';
+import 'package:alghaith_app/modules/taxi/services/taxi_places_service.dart';
+import 'package:alghaith_app/modules/taxi/utils/taxi_fare_calculator.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+
+void main() {
+  group('TaxiPlaceSearchService.mergeSuggestions', () {
+    test('prefers local hits and deduplicates by display name', () {
+      final merged = TaxiPlaceSearchService.mergeSuggestions(
+        localHits: [
+          PlaceSearchHit(
+            place: const SuwayraPlace(
+              name: 'مجمع الكفيل',
+              latitude: 32.93,
+              longitude: 44.77,
+            ),
+            source: 'server',
+          ),
+        ],
+        googleResults: const [
+          TaxiPlaceSuggestion(
+            displayName: 'مجمع الكفيل',
+            source: 'google',
+            googlePlaceId: 'abc',
+          ),
+          TaxiPlaceSuggestion(
+            displayName: 'مستشفى الصويرة',
+            source: 'google',
+            googlePlaceId: 'def',
+          ),
+        ],
+        maxResults: 5,
+      );
+
+      expect(merged.length, 2);
+      expect(merged.first.source, 'server');
+      expect(merged.last.displayName, 'مستشفى الصويرة');
+    });
+  });
+
+  group('TaxiFareCalculator', () {
+    test('uses included distance before extra km pricing', () {
+      expect(
+        TaxiFareCalculator.fareForType(1.5, TaxiType.tuktuk),
+        TaxiFareCalculator.tuktukBase,
+      );
+      expect(
+        TaxiFareCalculator.fareForType(3.0, TaxiType.tuktuk),
+        greaterThan(TaxiFareCalculator.tuktukBase),
+      );
+    });
+
+    test('doubles effective distance for round trip fares', () {
+      final oneWay = TaxiFareCalculator.fareForTypeWithRoundTrip(
+        4,
+        TaxiType.economic,
+        false,
+      );
+      final roundTrip = TaxiFareCalculator.fareForTypeWithRoundTrip(
+        4,
+        TaxiType.economic,
+        true,
+      );
+      expect(roundTrip, greaterThan(oneWay));
+    });
+  });
+}

@@ -47,11 +47,11 @@ export function TaxiPlacesPage() {
         mapsUrl: url,
         name: name.trim() || undefined,
       });
-      setPlaces(result.place ? mergePlace(places, result.place) : places);
+      setPlaces(result.place ? [...places, result.place] : places);
       await refresh();
       setMapsUrl('');
       setName('');
-      setSuccess(result.updated ? 'تم تحديث المكان الموجود.' : 'تمت إضافة المكان — يظهر في التطبيق بدون تحديث.');
+      setSuccess('تمت إضافة المكان — يظهر في التطبيق بدون تحديث.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'فشلت إضافة المكان.');
     } finally {
@@ -96,7 +96,7 @@ export function TaxiPlacesPage() {
           <div>
             <h1 style={{ margin: 0 }}>أماكن التكسي</h1>
             <p style={{ margin: '4px 0 0', color: 'var(--adm-muted)', fontSize: '0.9rem' }}>
-              الصق رابط مشاركة من Google Maps لإضافة مكان جديد. يظهر في بحث التكسي فوراً بدون بناء تطبيق جديد.
+              الصق رابط مشاركة من Google Maps لإضافة مكان جديد. يُرفض فقط إذا كان نفس الاسم أو نفس الرابط مسجّلاً مسبقاً.
             </p>
           </div>
         </div>
@@ -205,14 +205,6 @@ export function TaxiPlacesPage() {
       </div>
     </div>
   );
-}
-
-function mergePlace(list: TaxiSavedPlace[], place: TaxiSavedPlace) {
-  const index = list.findIndex((item) => item.id === place.id);
-  if (index < 0) return [...list, place];
-  const next = [...list];
-  next[index] = place;
-  return next;
 }
 
 function formatDate(value: string) {
