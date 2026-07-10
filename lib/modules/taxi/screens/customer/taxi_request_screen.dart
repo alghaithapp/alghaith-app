@@ -813,21 +813,21 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
 
                           _FareOptionCard(
                             type: TaxiType.tuktuk,
-                            price: '$_draft.fareTuktuk د.ع',
+                            price: '${_draft.fareTuktuk} د.ع',
                             isSelected: _draft.selectedTaxiType == TaxiType.tuktuk,
                             onTap: () => _draft.setSelectedTaxiType(TaxiType.tuktuk),
                           ),
                           const SizedBox(height: 10),
                           _FareOptionCard(
                             type: TaxiType.wazz,
-                            price: '$_draft.fareWazz د.ع',
+                            price: '${_draft.fareWazz} د.ع',
                             isSelected: _draft.selectedTaxiType == TaxiType.wazz,
                             onTap: () => _draft.setSelectedTaxiType(TaxiType.wazz),
                           ),
                           const SizedBox(height: 10),
                           _FareOptionCard(
                             type: TaxiType.economic,
-                            price: '$_draft.fareEconomic د.ع',
+                            price: '${_draft.fareEconomic} د.ع',
                             isSelected: _draft.selectedTaxiType == TaxiType.economic,
                             onTap: () => _draft.setSelectedTaxiType(TaxiType.economic),
                           ),

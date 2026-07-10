@@ -50,6 +50,7 @@ class EdenPrinting {
     storeName: 'مطبعة الغيث للأعلانات',
     ownerPhone: '9647705308114',
     ownerPhoneCore: '7705308114',
+    description: 'للدعاية والاعلان',
   );
 
   /// ترتيب العرض الثابت: الأول ثم الثاني.
