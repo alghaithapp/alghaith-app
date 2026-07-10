@@ -2697,8 +2697,48 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
       throw new Error('التخصص الطبي غير صالح.');
     }
   }
-  const openTime = String(payload.openTime ?? payload.open_time ?? '').trim();
-  const closeTime = String(payload.closeTime ?? payload.close_time ?? '').trim();
+  const openTimeRaw = String(payload.openTime ?? payload.open_time ?? '').trim();
+  const closeTimeRaw = String(payload.closeTime ?? payload.close_time ?? '').trim();
+  const morningOpenTime = String(
+    payload.morningOpenTime ?? payload.morning_open_time ?? '',
+  ).trim();
+  const morningCloseTime = String(
+    payload.morningCloseTime ?? payload.morning_close_time ?? '',
+  ).trim();
+  const eveningOpenTime = String(
+    payload.eveningOpenTime ?? payload.evening_open_time ?? '',
+  ).trim();
+  const eveningCloseTime = String(
+    payload.eveningCloseTime ?? payload.evening_close_time ?? '',
+  ).trim();
+
+  const shiftRanges = [];
+  if (morningOpenTime && morningCloseTime) {
+    shiftRanges.push({ open: morningOpenTime, close: morningCloseTime });
+  }
+  if (eveningOpenTime && eveningCloseTime) {
+    shiftRanges.push({ open: eveningOpenTime, close: eveningCloseTime });
+  }
+  let openTime = openTimeRaw;
+  let closeTime = closeTimeRaw;
+  if (shiftRanges.length > 0) {
+    openTime = shiftRanges.reduce(
+      (best, range) => (range.open < best ? range.open : best),
+      shiftRanges[0].open,
+    );
+    closeTime = shiftRanges.reduce(
+      (best, range) => (range.close > best ? range.close : best),
+      shiftRanges[0].close,
+    );
+  }
+
+  const doctorShiftFields = {
+    ...(morningOpenTime ? { morningOpenTime, morning_open_time: morningOpenTime } : {}),
+    ...(morningCloseTime ? { morningCloseTime, morning_close_time: morningCloseTime } : {}),
+    ...(eveningOpenTime ? { eveningOpenTime, evening_open_time: eveningOpenTime } : {}),
+    ...(eveningCloseTime ? { eveningCloseTime, evening_close_time: eveningCloseTime } : {}),
+  };
+
   const profileImageUrl = String(payload.profileImageUrl ?? payload.profile_image_url ?? '').trim();
   const clinicImageUrl = String(payload.clinicImageUrl ?? payload.clinic_image_url ?? '').trim();
 
@@ -2764,6 +2804,7 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
         description: description || fullName,
         openTime: openTime || undefined,
         closeTime: closeTime || undefined,
+        ...doctorShiftFields,
       },
     } : {}),
   });
@@ -2814,6 +2855,7 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
         clinicImageUrl: clinicImageUrl || undefined,
         openTime: openTime || undefined,
         closeTime: closeTime || undefined,
+        ...doctorShiftFields,
         professionalInfo: {
           specialty,
           doctorPhone: doctorPhone || undefined,
@@ -2823,6 +2865,7 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
           description: description || fullName,
           openTime: openTime || undefined,
           closeTime: closeTime || undefined,
+          ...doctorShiftFields,
         },
       } : {
         phone: phone || undefined,

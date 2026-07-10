@@ -61,7 +61,63 @@ class MerchantProfileFields {
     return '';
   }
 
+  static String _fieldFromSources(
+    List<Map<String, dynamic>?> sources,
+    List<String> keys,
+  ) {
+    for (final source in sources) {
+      if (source == null) continue;
+      for (final key in keys) {
+        final formatted = formatTimeDisplay(source[key]);
+        if (formatted.isNotEmpty) return formatted;
+      }
+    }
+    return '';
+  }
+
+  static List<Map<String, dynamic>?> _hourSources(Map<String, dynamic>? map) {
+    if (map == null) return const [];
+    final info = map['professional_info'] ?? map['professionalInfo'];
+    final infoMap = info is Map
+        ? Map<String, dynamic>.from(info)
+        : null;
+    return [map, infoMap];
+  }
+
   static String workingHoursLabel(Map<String, dynamic>? map) {
+    final sources = _hourSources(map);
+    final morningOpen = _fieldFromSources(sources, [
+      'morningOpenTime',
+      'morning_open_time',
+    ]);
+    final morningClose = _fieldFromSources(sources, [
+      'morningCloseTime',
+      'morning_close_time',
+    ]);
+    final eveningOpen = _fieldFromSources(sources, [
+      'eveningOpenTime',
+      'evening_open_time',
+    ]);
+    final eveningClose = _fieldFromSources(sources, [
+      'eveningCloseTime',
+      'evening_close_time',
+    ]);
+
+    final hasMorning = morningOpen.isNotEmpty && morningClose.isNotEmpty;
+    final hasEvening = eveningOpen.isNotEmpty && eveningClose.isNotEmpty;
+
+    if (hasMorning || hasEvening) {
+      final morningLabel =
+          '${formatArabicWorkingPeriod(morningOpen)} — ${formatArabicWorkingPeriod(morningClose)}';
+      final eveningLabel =
+          '${formatArabicWorkingPeriod(eveningOpen)} — ${formatArabicWorkingPeriod(eveningClose)}';
+      if (hasMorning && hasEvening) {
+        return 'صباحاً $morningLabel · مساءً $eveningLabel';
+      }
+      if (hasMorning) return 'صباحاً فقط: $morningLabel';
+      return 'مساءً فقط: $eveningLabel';
+    }
+
     final open = formatArabicWorkingPeriod(timeFromMap(map, isOpen: true));
     final close = formatArabicWorkingPeriod(timeFromMap(map, isOpen: false));
     if (open.isEmpty && close.isEmpty) return 'غير محدد';

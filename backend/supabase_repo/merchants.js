@@ -1623,6 +1623,18 @@ function enrichProfessionalProfileRow(row) {
   const address = String(row.address || info.address || '').trim();
   const openTime = String(row.open_time || info.openTime || '').trim();
   const closeTime = String(row.close_time || info.closeTime || '').trim();
+  const morningOpenTime = String(
+    info.morningOpenTime || info.morning_open_time || '',
+  ).trim();
+  const morningCloseTime = String(
+    info.morningCloseTime || info.morning_close_time || '',
+  ).trim();
+  const eveningOpenTime = String(
+    info.eveningOpenTime || info.evening_open_time || '',
+  ).trim();
+  const eveningCloseTime = String(
+    info.eveningCloseTime || info.evening_close_time || '',
+  ).trim();
   return {
     ...row,
     phone: contactPhone,
@@ -1634,6 +1646,14 @@ function enrichProfessionalProfileRow(row) {
     address: address || row.address,
     open_time: openTime || row.open_time,
     close_time: closeTime || row.close_time,
+    morning_open_time: morningOpenTime || undefined,
+    morning_close_time: morningCloseTime || undefined,
+    evening_open_time: eveningOpenTime || undefined,
+    evening_close_time: eveningCloseTime || undefined,
+    morningOpenTime: morningOpenTime || undefined,
+    morningCloseTime: morningCloseTime || undefined,
+    eveningOpenTime: eveningOpenTime || undefined,
+    eveningCloseTime: eveningCloseTime || undefined,
     profile_image_base64:
       info.profileImageBase64 ||
       row.profile_image_base64 ||

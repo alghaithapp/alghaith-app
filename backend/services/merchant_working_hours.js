@@ -44,17 +44,67 @@ function workingHoursLabel(openTime, closeTime) {
   return `${open} — ${close}`;
 }
 
+function pickField(sources, keys) {
+  for (const source of sources) {
+    if (!source || typeof source !== 'object') continue;
+    for (const key of keys) {
+      const value = String(source[key] || '').trim();
+      if (value) return value;
+    }
+  }
+  return '';
+}
+
 function resolveMerchantHours(profile) {
   const info =
     profile?.professional_info && typeof profile.professional_info === 'object'
       ? profile.professional_info
       : {};
+  const store =
+    profile?.store_data && typeof profile.store_data === 'object'
+      ? profile.store_data
+      : {};
+  const sources = [profile, info, store, store.professionalInfo, store.professional_info];
+
+  const morningOpenTime = pickField(sources, [
+    'morningOpenTime',
+    'morning_open_time',
+  ]);
+  const morningCloseTime = pickField(sources, [
+    'morningCloseTime',
+    'morning_close_time',
+  ]);
+  const eveningOpenTime = pickField(sources, [
+    'eveningOpenTime',
+    'evening_open_time',
+  ]);
+  const eveningCloseTime = pickField(sources, [
+    'eveningCloseTime',
+    'evening_close_time',
+  ]);
+
+  const shifts = [];
+  if (morningOpenTime && morningCloseTime) {
+    shifts.push({ openTime: morningOpenTime, closeTime: morningCloseTime });
+  }
+  if (eveningOpenTime && eveningCloseTime) {
+    shifts.push({ openTime: eveningOpenTime, closeTime: eveningCloseTime });
+  }
+
   return {
     openTime: String(profile?.open_time || profile?.openTime || info.openTime || '').trim(),
     closeTime: String(
       profile?.close_time || profile?.closeTime || info.closeTime || ''
     ).trim(),
+    shifts,
   };
+}
+
+function isWithinAnyShift(shifts, referenceDate = nowInBaghdad()) {
+  if (!Array.isArray(shifts) || shifts.length === 0) return null;
+  return shifts.some((shift) =>
+    isWithinWorkingHours(shift.openTime, shift.closeTime, referenceDate),
+  );
 }
 
 function merchantAcceptsCustomerCalls(profile, referenceDate = nowInBaghdad()) {
@@ -69,7 +119,23 @@ function merchantAcceptsCustomerCalls(profile, referenceDate = nowInBaghdad()) {
     };
   }
 
-  const { openTime, closeTime } = resolveMerchantHours(profile);
+  const { openTime, closeTime, shifts } = resolveMerchantHours(profile);
+  const withinShifts = isWithinAnyShift(shifts, referenceDate);
+  if (withinShifts === true) {
+    return { allowed: true, messageAr: '' };
+  }
+  if (withinShifts === false) {
+    const labels = shifts
+      .map((shift) => workingHoursLabel(shift.openTime, shift.closeTime))
+      .filter(Boolean);
+    return {
+      allowed: false,
+      messageAr: labels.length
+        ? `انتهى وقت الدوام (${labels.join(' · ')}). الاتصال متاح خلال ساعات العمل فقط.`
+        : 'انتهى وقت الدوام. الاتصال متاح خلال ساعات العمل فقط.',
+    };
+  }
+
   if (isWithinWorkingHours(openTime, closeTime, referenceDate)) {
     return { allowed: true, messageAr: '' };
   }
@@ -88,5 +154,6 @@ module.exports = {
   nowInBaghdad,
   isWithinWorkingHours,
   workingHoursLabel,
+  resolveMerchantHours,
   merchantAcceptsCustomerCalls,
 };

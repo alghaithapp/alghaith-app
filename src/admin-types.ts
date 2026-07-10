@@ -185,6 +185,10 @@ export interface DoctorPharmacyPreRegisterPayload {
   clinicPhone?: string;
   openTime?: string;
   closeTime?: string;
+  morningOpenTime?: string;
+  morningCloseTime?: string;
+  eveningOpenTime?: string;
+  eveningCloseTime?: string;
   profileImageUrl?: string;
   clinicImageUrl?: string;
 }

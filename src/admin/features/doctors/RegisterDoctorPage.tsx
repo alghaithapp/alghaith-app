@@ -3,8 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { preRegisterDoctor } from '../../../admin-api';
 import { DOCTOR_SPECIALTIES } from '../../../admin-types';
+import {
+  DoctorWorkingHoursField,
+  defaultDoctorShiftHours,
+} from '../../components/DoctorWorkingHoursField';
 import { ImageUploadField } from '../../components/ImageUploadField';
 import { useAdminToken } from '../../context/AuthContext';
+import { deriveOpenCloseFromShifts, type DoctorShiftHours } from '../../utils/workingHours';
 
 export function RegisterDoctorPage() {
   const token = useAdminToken();
@@ -17,11 +22,10 @@ export function RegisterDoctorPage() {
     doctorPhone: '',
     clinicPhone: '',
     address: '',
-    openTime: '09:00',
-    closeTime: '17:00',
     profileImageUrl: '',
     clinicImageUrl: '',
   });
+  const [shifts, setShifts] = useState<DoctorShiftHours>(defaultDoctorShiftHours);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -33,6 +37,20 @@ export function RegisterDoctorPage() {
       setError('يرجى اختيار التخصص.');
       return;
     }
+    if (!shifts.morningEnabled && !shifts.eveningEnabled) {
+      setError('فعّل فترة صباحية أو مسائية على الأقل.');
+      return;
+    }
+    if (shifts.morningEnabled && (!shifts.morningOpenTime || !shifts.morningCloseTime)) {
+      setError('أكمل أوقات الفترة الصباحية.');
+      return;
+    }
+    if (shifts.eveningEnabled && (!shifts.eveningOpenTime || !shifts.eveningCloseTime)) {
+      setError('أكمل أوقات الفترة المسائية.');
+      return;
+    }
+
+    const { openTime, closeTime } = deriveOpenCloseFromShifts(shifts);
     setLoading(true);
     setError('');
     try {
@@ -43,8 +61,12 @@ export function RegisterDoctorPage() {
         doctorPhone: form.doctorPhone.trim(),
         clinicPhone: form.clinicPhone.trim(),
         address: form.address.trim(),
-        openTime: form.openTime,
-        closeTime: form.closeTime,
+        openTime,
+        closeTime,
+        morningOpenTime: shifts.morningEnabled ? shifts.morningOpenTime : '',
+        morningCloseTime: shifts.morningEnabled ? shifts.morningCloseTime : '',
+        eveningOpenTime: shifts.eveningEnabled ? shifts.eveningOpenTime : '',
+        eveningCloseTime: shifts.eveningEnabled ? shifts.eveningCloseTime : '',
         profileImageUrl: form.profileImageUrl || undefined,
         clinicImageUrl: form.clinicImageUrl || undefined,
       });
@@ -97,15 +119,8 @@ export function RegisterDoctorPage() {
             <label className="adm-label">رقم العيادة *</label>
             <input className="adm-input" dir="ltr" required value={form.clinicPhone} onChange={(e) => set('clinicPhone', e.target.value)} />
           </div>
-          <div className="adm-field">
-            <label className="adm-label">من</label>
-            <input className="adm-input" type="time" value={form.openTime} onChange={(e) => set('openTime', e.target.value)} />
-          </div>
-          <div className="adm-field">
-            <label className="adm-label">إلى</label>
-            <input className="adm-input" type="time" value={form.closeTime} onChange={(e) => set('closeTime', e.target.value)} />
-          </div>
         </div>
+        <DoctorWorkingHoursField value={shifts} onChange={setShifts} />
         <div className="adm-field">
           <label className="adm-label">عنوان العيادة *</label>
           <textarea className="adm-textarea" rows={2} required value={form.address} onChange={(e) => set('address', e.target.value)} />

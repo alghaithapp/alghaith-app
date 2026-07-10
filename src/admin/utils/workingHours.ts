@@ -58,6 +58,56 @@ export function workingHoursPreview(openTime: string, closeTime: string): string
   return `${open} — ${close}`;
 }
 
+export const DOCTOR_SHIFT_DEFAULTS = {
+  morningOpen: '09:00',
+  morningClose: '13:00',
+  eveningOpen: '16:00',
+  eveningClose: '21:00',
+} as const;
+
+export type DoctorShiftHours = {
+  morningEnabled: boolean;
+  morningOpenTime: string;
+  morningCloseTime: string;
+  eveningEnabled: boolean;
+  eveningOpenTime: string;
+  eveningCloseTime: string;
+};
+
+export function doctorShiftsPreview(shifts: DoctorShiftHours): string {
+  const parts: string[] = [];
+  if (shifts.morningEnabled && shifts.morningOpenTime && shifts.morningCloseTime) {
+    parts.push(`صباحاً ${workingHoursPreview(shifts.morningOpenTime, shifts.morningCloseTime)}`);
+  }
+  if (shifts.eveningEnabled && shifts.eveningOpenTime && shifts.eveningCloseTime) {
+    parts.push(`مساءً ${workingHoursPreview(shifts.eveningOpenTime, shifts.eveningCloseTime)}`);
+  }
+  if (parts.length === 0) return 'بدون تحديد';
+  if (parts.length === 1) {
+    if (shifts.morningEnabled && !shifts.eveningEnabled) return `صباحاً فقط: ${workingHoursPreview(shifts.morningOpenTime, shifts.morningCloseTime)}`;
+    if (shifts.eveningEnabled && !shifts.morningEnabled) return `مساءً فقط: ${workingHoursPreview(shifts.eveningOpenTime, shifts.eveningCloseTime)}`;
+  }
+  return parts.join(' · ');
+}
+
+/** Derive legacy open/close from enabled shifts (earliest open → latest close). */
+export function deriveOpenCloseFromShifts(shifts: DoctorShiftHours): {
+  openTime: string;
+  closeTime: string;
+} {
+  const ranges: Array<{ open: string; close: string }> = [];
+  if (shifts.morningEnabled && shifts.morningOpenTime && shifts.morningCloseTime) {
+    ranges.push({ open: shifts.morningOpenTime, close: shifts.morningCloseTime });
+  }
+  if (shifts.eveningEnabled && shifts.eveningOpenTime && shifts.eveningCloseTime) {
+    ranges.push({ open: shifts.eveningOpenTime, close: shifts.eveningCloseTime });
+  }
+  if (ranges.length === 0) return { openTime: '', closeTime: '' };
+  const openTime = ranges.reduce((best, r) => (r.open < best ? r.open : best), ranges[0].open);
+  const closeTime = ranges.reduce((best, r) => (r.close > best ? r.close : best), ranges[0].close);
+  return { openTime, closeTime };
+}
+
 export function defaultTimeParts(isOpening: boolean): TimeParts {
   return isOpening
     ? { hour12: 8, minute: 0, period: 'am' }
