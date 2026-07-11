@@ -12,8 +12,13 @@ import '../../services/salary_cashout_api.dart';
 
 class SalaryCashoutRequestScreen extends StatefulWidget {
   final bool hideBack;
+  final SalaryCashoutServiceKind serviceKind;
 
-  const SalaryCashoutRequestScreen({super.key, this.hideBack = false});
+  const SalaryCashoutRequestScreen({
+    super.key,
+    this.hideBack = false,
+    this.serviceKind = SalaryCashoutServiceKind.salaryCashout,
+  });
 
   @override
   State<SalaryCashoutRequestScreen> createState() =>
@@ -22,8 +27,10 @@ class SalaryCashoutRequestScreen extends StatefulWidget {
 
 class _SalaryCashoutRequestScreenState
     extends State<SalaryCashoutRequestScreen> {
+  final _phoneController = TextEditingController();
   final _nameController = TextEditingController();
   final _amountController = TextEditingController();
+  final _addressController = TextEditingController();
   final _landmarkController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
@@ -34,6 +41,9 @@ class _SalaryCashoutRequestScreenState
   bool _loadingHistory = true;
   List<SalaryCashoutRequest> _history = const [];
 
+  bool get _isCardTopup =>
+      widget.serviceKind == SalaryCashoutServiceKind.cardTopup;
+
   @override
   void initState() {
     super.initState();
@@ -42,15 +52,19 @@ class _SalaryCashoutRequestScreenState
 
   @override
   void dispose() {
+    _phoneController.dispose();
     _nameController.dispose();
     _amountController.dispose();
+    _addressController.dispose();
     _landmarkController.dispose();
     super.dispose();
   }
 
   Future<void> _loadHistory() async {
     try {
-      final rows = await SalaryCashoutApi.myRequests();
+      final rows = await SalaryCashoutApi.myRequests(
+        serviceKind: widget.serviceKind,
+      );
       if (!mounted) return;
       setState(() {
         _history = rows;
@@ -83,7 +97,9 @@ class _SalaryCashoutRequestScreenState
   Future<void> _submit() async {
     if (!GuestGate.requireAccount(
       context,
-      message: 'سجّل دخولك لطلب صرف الراتب المنزلي.',
+      message: _isCardTopup
+          ? 'سجّل دخولك لطلب شحن البطاقة.'
+          : 'سجّل دخولك لطلب صرف الراتب المنزلي.',
     )) {
       return;
     }
@@ -98,18 +114,27 @@ class _SalaryCashoutRequestScreenState
     setState(() => _submitting = true);
     try {
       await SalaryCashoutApi.createRequest(
+        serviceKind: widget.serviceKind,
         fullName: _nameController.text.trim(),
         amountIqd: int.parse(_amountController.text.trim()),
         customerLat: _lat!,
         customerLng: _lng!,
         landmark: _landmarkController.text.trim(),
+        addressText: _addressController.text.trim(),
+        contactPhone: _phoneController.text.trim(),
       );
       if (!mounted) return;
       _amountController.clear();
       _landmarkController.clear();
+      _addressController.clear();
+      if (_isCardTopup) _phoneController.clear();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تم إرسال الطلب إلى منفذ صرف الرواتب'),
+        SnackBar(
+          content: Text(
+            _isCardTopup
+                ? 'تم إرسال طلب شحن البطاقة إلى المنفذ'
+                : 'تم إرسال الطلب إلى منفذ صرف الرواتب',
+          ),
         ),
       );
       await _loadHistory();
@@ -128,7 +153,7 @@ class _SalaryCashoutRequestScreenState
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF2F2F7),
       navigationBar: ServiceNavigationBar(
-        title: 'صرف مستحقات الرواتب',
+        title: widget.serviceKind.titleAr,
         hideBack: widget.hideBack,
       ),
       child: SafeArea(
@@ -146,15 +171,44 @@ class _SalaryCashoutRequestScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
-                      'اطلب صرف راتبك منزلياً عبر جهاز POS عند بابك.',
-                      style: TextStyle(
+                    Text(
+                      _isCardTopup
+                          ? 'اطلب شحن بطاقتك منزلياً عبر مندوب الخدمة.'
+                          : 'اطلب صرف راتبك منزلياً عبر جهاز POS عند بابك.',
+                      style: const TextStyle(
                         fontFamily: 'Cairo',
                         height: 1.5,
                         color: Colors.black87,
                       ),
                     ),
                     const SizedBox(height: 16),
+                    if (_isCardTopup) ...[
+                      TextFormField(
+                        controller: _phoneController,
+                        keyboardType: TextInputType.phone,
+                        textInputAction: TextInputAction.next,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(11),
+                        ],
+                        decoration: const InputDecoration(
+                          labelText: 'رقم الهاتف',
+                          hintText: '07701234567',
+                          filled: true,
+                          fillColor: Color(0xFFF8FAFC),
+                          border: OutlineInputBorder(),
+                        ),
+                        style: const TextStyle(fontFamily: 'Cairo'),
+                        validator: (value) {
+                          final phone = (value ?? '').trim();
+                          if (!RegExp(r'^07\d{9}$').hasMatch(phone)) {
+                            return 'أدخل رقم هاتف عراقي صحيح (11 رقم)';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     TextFormField(
                       controller: _nameController,
                       textInputAction: TextInputAction.next,
@@ -184,11 +238,13 @@ class _SalaryCashoutRequestScreenState
                       inputFormatters: [
                         FilteringTextInputFormatter.digitsOnly,
                       ],
-                      decoration: const InputDecoration(
-                        labelText: 'المبلغ التقريبي المطلوب سحبه (د.ع)',
+                      decoration: InputDecoration(
+                        labelText: _isCardTopup
+                            ? 'المبلغ المطلوب شحنه (د.ع)'
+                            : 'المبلغ التقريبي المطلوب سحبه (د.ع)',
                         filled: true,
-                        fillColor: Color(0xFFF8FAFC),
-                        border: OutlineInputBorder(),
+                        fillColor: const Color(0xFFF8FAFC),
+                        border: const OutlineInputBorder(),
                       ),
                       style: const TextStyle(fontFamily: 'Cairo'),
                       validator: (value) {
@@ -199,13 +255,35 @@ class _SalaryCashoutRequestScreenState
                         return null;
                       },
                     ),
+                    if (_isCardTopup) ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _addressController,
+                        textInputAction: TextInputAction.next,
+                        maxLines: 2,
+                        decoration: const InputDecoration(
+                          labelText: 'العنوان كتابةً',
+                          hintText: 'المحلة / الزقاق / أقرب معلم...',
+                          filled: true,
+                          fillColor: Color(0xFFF8FAFC),
+                          border: OutlineInputBorder(),
+                        ),
+                        style: const TextStyle(fontFamily: 'Cairo'),
+                        validator: (value) {
+                          if ((value ?? '').trim().length < 5) {
+                            return 'أدخل العنوان كتابةً';
+                          }
+                          return null;
+                        },
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
                       onPressed: _pickLocation,
                       icon: const Icon(Icons.location_on_rounded),
                       label: Text(
                         _locationLabel.isEmpty
-                            ? 'تحديد موقعك على الخريطة (مطلوب)'
+                            ? 'تحديد الموقع على الخريطة (مطلوب)'
                             : 'تم تحديد الموقع — $_locationLabel',
                         style: const TextStyle(
                           fontFamily: 'Cairo',
@@ -220,18 +298,20 @@ class _SalaryCashoutRequestScreenState
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _landmarkController,
-                      decoration: const InputDecoration(
-                        labelText: 'أقرب نقطة دالة (اختياري)',
-                        hintText: 'مثال: قرب مول، إشارة، مدرسة...',
-                        filled: true,
-                        fillColor: Color(0xFFF8FAFC),
-                        border: OutlineInputBorder(),
+                    if (!_isCardTopup) ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _landmarkController,
+                        decoration: const InputDecoration(
+                          labelText: 'أقرب نقطة دالة (اختياري)',
+                          hintText: 'مثال: قرب مول، إشارة، مدرسة...',
+                          filled: true,
+                          fillColor: Color(0xFFF8FAFC),
+                          border: OutlineInputBorder(),
+                        ),
+                        style: const TextStyle(fontFamily: 'Cairo'),
                       ),
-                      style: const TextStyle(fontFamily: 'Cairo'),
-                    ),
+                    ],
                     const SizedBox(height: 18),
                     SizedBox(
                       height: 52,
@@ -316,6 +396,16 @@ class _HistoryCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
+            request.serviceKind.titleAr,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontWeight: FontWeight.w800,
+              fontSize: 12,
+              color: Colors.black54,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
             request.statusLabelAr,
             style: const TextStyle(
               fontFamily: 'Cairo',
@@ -332,6 +422,20 @@ class _HistoryCard extends StatelessWidget {
               fontSize: 16,
             ),
           ),
+          if (request.displayPhone.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'الهاتف: ${request.displayPhone}',
+              style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
+            ),
+          ],
+          if (request.addressText.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'العنوان: ${request.addressText}',
+              style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
+            ),
+          ],
           if (request.landmark.trim().isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(

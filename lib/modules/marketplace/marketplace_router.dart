@@ -7,6 +7,7 @@ import 'screens/eden_printing_screen.dart';
 import 'screens/professionals_directory_screen.dart';
 import '../real_estate/screens/real_estate_deal_hub_screen.dart';
 import '../taxi/screens/customer/taxi_customer_shell.dart';
+import '../salary_cashout/models/salary_cashout_request.dart';
 import '../salary_cashout/screens/customer/salary_cashout_request_screen.dart';
 import 'screens/catalog_products_screen.dart';
 import 'screens/category_hub_screen.dart';
@@ -42,7 +43,7 @@ class MarketplaceRouter {
       case CategoryEntryMode.cars:
         return CategoryHubScreen(category: def, hideBack: hideBack);
       case CategoryEntryMode.salaryCashout:
-        return SalaryCashoutRequestScreen(hideBack: hideBack);
+        return CategoryHubScreen(category: def, hideBack: hideBack);
       case CategoryEntryMode.subCategoryHub:
       case CategoryEntryMode.directCatalog:
         if (def.subCategories.isEmpty &&
@@ -67,6 +68,18 @@ class MarketplaceRouter {
     MarketplaceCategoryDefinition category,
     MarketplaceSubCategory sub,
   ) {
+    if (category.id == 'salary_cashout') {
+      final kind = sub.id == 'card_topup'
+          ? SalaryCashoutServiceKind.cardTopup
+          : SalaryCashoutServiceKind.salaryCashout;
+      Navigator.of(context).push(
+        CupertinoPageRoute(
+          builder: (_) => SalaryCashoutRequestScreen(serviceKind: kind),
+        ),
+      );
+      return;
+    }
+
     if (category.id == 'cars') {
       if (sub.id == 'taxi_request') {
         Navigator.of(context, rootNavigator: true).push(

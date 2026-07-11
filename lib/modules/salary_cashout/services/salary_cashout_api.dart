@@ -7,18 +7,24 @@ class SalaryCashoutApi {
   static const _base = '/db/salary-cashout';
 
   static Future<SalaryCashoutRequest> createRequest({
+    required SalaryCashoutServiceKind serviceKind,
     required String fullName,
     required int amountIqd,
     required double customerLat,
     required double customerLng,
     String landmark = '',
+    String addressText = '',
+    String contactPhone = '',
   }) async {
     final raw = await ApiClient.instance.post('$_base/requests', body: {
+      'requestType': serviceKind.apiValue,
       'fullName': fullName,
       'amountIqd': amountIqd,
       'customerLat': customerLat,
       'customerLng': customerLng,
       'landmark': landmark,
+      'addressText': addressText,
+      'contactPhone': contactPhone,
     });
     final map = Map<String, dynamic>.from(raw as Map);
     return SalaryCashoutRequest.fromMap(
@@ -26,9 +32,13 @@ class SalaryCashoutApi {
     );
   }
 
-  static Future<List<SalaryCashoutRequest>> myRequests() async {
+  static Future<List<SalaryCashoutRequest>> myRequests({
+    SalaryCashoutServiceKind? serviceKind,
+  }) async {
     final raw = await ApiClient.instance.get('$_base/my-requests');
-    return _parseList(raw);
+    final rows = _parseList(raw);
+    if (serviceKind == null) return rows;
+    return rows.where((e) => e.serviceKind == serviceKind).toList();
   }
 
   static Future<void> cancelRequest(String id) async {

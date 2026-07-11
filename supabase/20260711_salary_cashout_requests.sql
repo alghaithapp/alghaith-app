@@ -1,12 +1,16 @@
--- Salary cashout / card withdrawal home-service requests.
+-- Salary cashout / card top-up home-service requests.
 
 create table if not exists public.salary_cashout_requests (
   id uuid primary key default gen_random_uuid(),
   customer_phone text not null,
+  request_type text not null default 'salary_cashout'
+    check (request_type in ('salary_cashout', 'card_topup')),
+  contact_phone text,
   full_name text not null,
   amount_iqd integer not null check (amount_iqd > 0),
   customer_lat double precision not null,
   customer_lng double precision not null,
+  address_text text,
   landmark text,
   status_key text not null default 'pending_outlet',
   outlet_phone text,

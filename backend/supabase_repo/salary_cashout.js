@@ -23,11 +23,14 @@ function mapRequestRow(row) {
   if (!row) return null;
   return {
     id: String(row.id),
+    requestType: String(row.request_type || 'salary_cashout'),
     customerPhone: String(row.customer_phone || ''),
+    contactPhone: row.contact_phone ? String(row.contact_phone) : '',
     fullName: String(row.full_name || ''),
     amountIqd: Number(row.amount_iqd || 0),
     customerLat: Number(row.customer_lat),
     customerLng: Number(row.customer_lng),
+    addressText: row.address_text ? String(row.address_text) : '',
     landmark: row.landmark ? String(row.landmark) : '',
     statusKey: String(row.status_key || STATUS.PENDING_OUTLET),
     outletPhone: row.outlet_phone ? String(row.outlet_phone) : '',
@@ -42,8 +45,25 @@ function mapRequestRow(row) {
   };
 }
 
+function normalizeRequestType(raw) {
+  const value = String(raw || '').trim();
+  return value === 'card_topup' ? 'card_topup' : 'salary_cashout';
+}
+
+function normalizeContactPhone(raw) {
+  const digits = String(raw || '').replace(/\D+/g, '');
+  if (!digits) return '';
+  if (/^07\d{9}$/.test(digits)) return digits;
+  if (/^9647\d{9}$/.test(digits)) return `0${digits.slice(3)}`;
+  if (/^7\d{9}$/.test(digits)) return `0${digits}`;
+  return digits;
+}
+
 async function createSalaryCashoutRequest(customerPhone, payload = {}) {
   const phoneKey = await resolvePhoneKey(customerPhone);
+  const requestType = normalizeRequestType(
+    payload.requestType ?? payload.request_type,
+  );
   const fullName = String(payload.fullName ?? payload.full_name ?? '').trim();
   const amountIqd = Number.parseInt(
     String(payload.amountIqd ?? payload.amount_iqd ?? ''),
@@ -52,6 +72,12 @@ async function createSalaryCashoutRequest(customerPhone, payload = {}) {
   const customerLat = Number(payload.customerLat ?? payload.customer_lat);
   const customerLng = Number(payload.customerLng ?? payload.customer_lng);
   const landmark = String(payload.landmark ?? '').trim();
+  const addressText = String(
+    payload.addressText ?? payload.address_text ?? '',
+  ).trim();
+  const contactPhone = normalizeContactPhone(
+    payload.contactPhone ?? payload.contact_phone,
+  );
 
   if (!fullName || fullName.split(/\s+/).filter(Boolean).length < 3) {
     throw new Error('يرجى إدخال الاسم الثلاثي كاملاً.');
@@ -62,13 +88,24 @@ async function createSalaryCashoutRequest(customerPhone, payload = {}) {
   if (!Number.isFinite(customerLat) || !Number.isFinite(customerLng)) {
     throw new Error('يرجى تحديد موقعك على الخريطة.');
   }
+  if (requestType === 'card_topup') {
+    if (!/^07\d{9}$/.test(contactPhone)) {
+      throw new Error('يرجى إدخال رقم هاتف عراقي صحيح.');
+    }
+    if (addressText.length < 5) {
+      throw new Error('يرجى إدخال العنوان كتابةً.');
+    }
+  }
 
   const row = {
     customer_phone: phoneKey,
+    request_type: requestType,
+    contact_phone: contactPhone || null,
     full_name: fullName,
     amount_iqd: amountIqd,
     customer_lat: customerLat,
     customer_lng: customerLng,
+    address_text: addressText || null,
     landmark: landmark || null,
     status_key: STATUS.PENDING_OUTLET,
     created_at: nowIso(),

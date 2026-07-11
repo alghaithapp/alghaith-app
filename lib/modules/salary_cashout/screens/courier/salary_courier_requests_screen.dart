@@ -181,6 +181,16 @@ class _CourierCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
+            request.serviceKind.titleAr,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontWeight: FontWeight.w800,
+              fontSize: 12,
+              color: AppColors.accent,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
             request.fullName,
             style: const TextStyle(
               fontFamily: 'Cairo',
@@ -202,6 +212,20 @@ class _CourierCard extends StatelessWidget {
             request.statusLabelAr,
             style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
           ),
+          if (request.displayPhone.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'الهاتف: ${request.displayPhone}',
+              style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
+            ),
+          ],
+          if (request.addressText.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'العنوان: ${request.addressText}',
+              style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
+            ),
+          ],
           if (request.landmark.trim().isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
@@ -241,9 +265,11 @@ class _CourierCard extends StatelessWidget {
                     }
                   }
                 },
-                child: const Text(
-                  'استلام الطلب (جهاز POS + كاش)',
-                  style: TextStyle(
+                child: Text(
+                  request.serviceKind == SalaryCashoutServiceKind.cardTopup
+                      ? 'استلام طلب شحن البطاقة'
+                      : 'استلام الطلب (جهاز POS + كاش)',
+                  style: const TextStyle(
                     fontFamily: 'Cairo',
                     color: Colors.white,
                     fontWeight: FontWeight.bold,

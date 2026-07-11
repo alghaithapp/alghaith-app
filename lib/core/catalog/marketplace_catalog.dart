@@ -283,9 +283,10 @@ class MarketplaceCatalog {
       apiServiceId: 'salary_cashout',
       apiProductCategory: 'salary_cashout',
       hubTitleAr: 'صرف مستحقات الرواتب وشحن بطاقة',
-      hubSubtitleAr: 'اطلب صرف راتبك منزلياً عبر مندوب وجهاز POS',
+      hubSubtitleAr: 'اختر الخدمة المطلوبة',
       storeTitleAr: 'صرف مستحقات الرواتب',
       storeSubtitleAr: 'حدد موقعك والمبلغ التقريبي',
+      subCategories: _salaryCashoutSubCategories,
     ),
     MarketplaceCategoryDefinition(
       id: 'gen_services',
@@ -458,6 +459,23 @@ class MarketplaceCatalog {
     }
     return false;
   }
+
+  static const List<MarketplaceSubCategory> _salaryCashoutSubCategories = [
+    MarketplaceSubCategory(
+      id: 'salary_cashout',
+      titleAr: 'صرف مستحقات رواتب',
+      titleEn: 'Salary Cashout',
+      image: 'assets/images/cat_salary_cashout.png',
+      browseMode: SubCategoryBrowseMode.catalog,
+    ),
+    MarketplaceSubCategory(
+      id: 'card_topup',
+      titleAr: 'شحن بطاقات',
+      titleEn: 'Card Top-up',
+      image: 'assets/images/cat_salary_cashout.png',
+      browseMode: SubCategoryBrowseMode.catalog,
+    ),
+  ];
 
   static const List<MarketplaceSubCategory> _carsSubCategories = [
     MarketplaceSubCategory(id: 'taxi_request', titleAr: 'طلب تكسي', titleEn: 'Taxi Request', image: 'assets/images/car_taxi_request.png', browseMode: SubCategoryBrowseMode.catalog),
