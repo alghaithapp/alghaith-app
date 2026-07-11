@@ -264,7 +264,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
   const requestNumber = generateRequestNumber();
   const taxiType = normalizeTaxiType(data.taxiType);
   const tripType = String(data.tripType || 'one_way').trim();
-  const waitingMinutes = tripType === 'round_trip' ? (Number(data.waitingMinutes) || 15) : null;
+  const waitingMinutes = null;
   const waypoints = Array.isArray(data.waypoints)
     ? data.waypoints
         .map((wp) => ({

@@ -643,11 +643,6 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
                 ),
               ),
               const Spacer(),
-              if (p.isRoundTrip && p.waitingMinutes != null)
-                Text(
-                  'انتظار ${p.waitingMinutes} دقيقة',
-                  style: TextStyle(fontFamily: 'Cairo', fontSize: 11, color: isDark ? Colors.white38 : Colors.grey),
-                ),
             ],
           ),
           const SizedBox(height: 10),

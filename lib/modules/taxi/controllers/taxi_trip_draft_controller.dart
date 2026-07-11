@@ -53,8 +53,6 @@ class TaxiTripDraftController extends ChangeNotifier {
   TaxiType selectedTaxiType = TaxiType.tuktuk;
   bool showCarSelection = false;
   bool isRoundTrip = false;
-  int waitingMinutes = 15;
-  static const List<int> waitingOptions = [5, 10, 15, 30, 60];
 
   bool isSearching = false;
   List<TaxiPlaceSuggestion> suggestions = [];
@@ -160,7 +158,6 @@ class TaxiTripDraftController extends ChangeNotifier {
     fareEconomic = 0;
     selectedTaxiType = TaxiType.tuktuk;
     isRoundTrip = false;
-    waitingMinutes = 15;
     isPickupField = false;
     isSettingPickupByTap = true;
     notifyListeners();
@@ -178,14 +175,8 @@ class TaxiTripDraftController extends ChangeNotifier {
 
   void setRoundTrip(bool value) {
     isRoundTrip = value;
-    if (!value) waitingMinutes = 15;
     notifyListeners();
     unawaited(calculateFares());
-  }
-
-  void setWaitingMinutes(int minutes) {
-    waitingMinutes = minutes;
-    notifyListeners();
   }
 
   void setSettingPickupByTap(bool value) {
@@ -294,11 +285,7 @@ class TaxiTripDraftController extends ChangeNotifier {
   }
 
   void addStopField() {
-    if (stops.length >= 3) return;
-    stops.add(TaxiTripStopDraft());
-    editingStopIndex = stops.length - 1;
-    isPickupField = false;
-    notifyListeners();
+    // خاصية التوقفات معطّلة مؤقتاً.
   }
 
   void removeStopField(int index) {
@@ -311,21 +298,7 @@ class TaxiTripDraftController extends ChangeNotifier {
   }
 
   List<TaxiWaypoint> buildWaypoints() {
-    return stops
-        .where(
-          (stop) =>
-              stop.controller.text.trim().isNotEmpty &&
-              stop.coord != null &&
-              stop.coord!.latitude != 0,
-        )
-        .map(
-          (stop) => TaxiWaypoint(
-            address: stop.controller.text.trim(),
-            lat: stop.coord!.latitude,
-            lng: stop.coord!.longitude,
-          ),
-        )
-        .toList();
+    return const [];
   }
 
   Future<void> fetchRoute(LatLng from, LatLng to) async {

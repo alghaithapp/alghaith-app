@@ -13,7 +13,6 @@ import '../../providers/taxi_provider.dart';
 import 'taxi_waiting_screen.dart';
 import 'taxi_live_tracking_screen.dart';
 import '../../controllers/taxi_trip_draft_controller.dart';
-import '../../models/taxi_trip_stop_draft.dart';
 import '../../../../services/app_config_service.dart';
 import '../../widgets/taxi_place_suggestions_panel.dart';
 import '../../widgets/taxi_trip_search_field.dart';
@@ -108,16 +107,6 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     _draft.dropoffCoord = LatLng(request.dropoffLat, request.dropoffLng);
     _draft.selectedTaxiType = request.taxiType;
 
-    for (final wp in request.waypoints) {
-      if (wp.address.trim().isEmpty || wp.lat.abs() <= 0.001 || wp.lng.abs() <= 0.001) {
-        continue;
-      }
-      final draft = TaxiTripStopDraft();
-      draft.controller.text = wp.address;
-      draft.coord = LatLng(wp.lat, wp.lng);
-      _draft.stops.add(draft);
-    }
-
     _draft.isPickupField = false;
     _draft.isSettingPickupByTap = false;
     _draft.showCarSelection = true;
@@ -125,11 +114,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     _draft.editingStopIndex = null;
     FocusScope.of(context).unfocus();
 
-    if (_draft.stops.isEmpty) {
-      await _fetchRoute(_draft.pickupCoord!, _draft.dropoffCoord!);
-    } else {
-      await _refreshRouteWithStops();
-    }
+    await _fetchRoute(_draft.pickupCoord!, _draft.dropoffCoord!);
 
     if (mounted) setState(() {});
   }
@@ -251,14 +236,6 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     }
   }
 
-  Future<void> _refreshRouteWithStops() => _draft.refreshRouteWithStops();
-
-  void _addStopField() => _draft.addStopField();
-
-  void _removeStopField(int index) => _draft.removeStopField(index);
-
-  List<TaxiWaypoint> _buildWaypoints() => _draft.buildWaypoints();
-
   Future<void> _fetchRoute(LatLng from, LatLng to) async {
     await _draft.fetchRoute(from, to);
     if (!mounted) return;
@@ -355,9 +332,9 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
       distanceKm: _draft.distanceKm,
       taxiType: _draft.selectedTaxiType.toApiName,
       confirmedFare: fare,
-      waypoints: _buildWaypoints(),
+      waypoints: const [],
       isRoundTrip: _draft.isRoundTrip,
-      waitingMinutes: _draft.isRoundTrip ? _draft.waitingMinutes : null,
+      waitingMinutes: null,
     );
 
     Navigator.of(context).push(
@@ -508,9 +485,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                             confirmedFare: activeRequest.fare > 0
                                 ? activeRequest.fare
                                 : _selectedFare,
-                            waypoints: activeRequest.waypoints.isNotEmpty
-                                ? activeRequest.waypoints
-                                : _buildWaypoints(),
+                            waypoints: const [],
                             isRoundTrip: activeRequest.isRoundTrip,
                             waitingMinutes: activeRequest.waitingMinutes,
                           ),
@@ -549,69 +524,6 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                   TaxiFavoritePlacesRow(
                     onSelected: (place) => _promptAndApplySavedPlace(place),
                   ),
-                  // ── نقاط التوقف الوسيطة ──
-                  if (_draft.stops.isNotEmpty || _draft.stops.length < 3)
-                    Container(
-                      margin: const EdgeInsets.only(top: 4),
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                      decoration: BoxDecoration(
-                        color: AppColors.accent.withValues(alpha: 0.05),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.accent.withValues(alpha: 0.12)),
-                      ),
-                      child: Column(
-                        children: [
-                          for (var i = 0; i < _draft.stops.length; i++) ...[
-                            if (i > 0) const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                Container(
-                                  width: 22, height: 22,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.accent,
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Center(child: Text('${i + 1}', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800, fontFamily: 'Cairo'))),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: TaxiTripSearchField(
-                                    controller: _draft.stops[i].controller,
-                                    hint: 'نقطة توقف ${i + 1}',
-                                    icon: Icons.add_location_alt_outlined,
-                                    iconColor: AppColors.accent,
-                                    onTap: () => _draft.focusStopSearch(i),
-                                  ),
-                                ),
-                                GestureDetector(
-                                  onTap: () => _removeStopField(i),
-                                  child: Container(
-                                    width: 28, height: 28,
-                                    decoration: BoxDecoration(
-                                      color: Colors.red.withValues(alpha: 0.08),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: const Icon(Icons.close, size: 14, color: Colors.red),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                          if (_draft.stops.length < 3)
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton.icon(
-                                onPressed: _addStopField,
-                                icon: const Icon(Icons.add, size: 16, color: AppColors.accent),
-                                label: Text(
-                                  'إضافة توقف',
-                                  style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: AppColors.accent, fontWeight: FontWeight.w600),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
                   TaxiPlaceSuggestionsPanel(
                     suggestions: _draft.suggestions,
                     isSearching: _draft.isSearching,
@@ -904,44 +816,6 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                             ),
                           ),
                           const SizedBox(height: 12),
-
-                          // ── Waiting time selector (only for round trip) ──
-                          if (_draft.isRoundTrip) ...[
-                            SizedBox(
-                              height: 34,
-                              child: ListView.separated(
-                                scrollDirection: Axis.horizontal,
-                                padding: const EdgeInsets.symmetric(horizontal: 4),
-                                itemCount: TaxiTripDraftController.waitingOptions.length,
-                                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                                itemBuilder: (context, index) {
-                                  final min = TaxiTripDraftController.waitingOptions[index];
-                                  final selected = _draft.waitingMinutes == min;
-                                  return GestureDetector(
-                                    onTap: () => _draft.setWaitingMinutes(min),
-                                    child: AnimatedContainer(
-                                      duration: const Duration(milliseconds: 200),
-                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                                      decoration: BoxDecoration(
-                                        color: selected ? AppColors.primary : const Color(0xFFF2F2F7),
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Text(
-                                        '$min دقيقة',
-                                        style: TextStyle(
-                                          fontFamily: 'Cairo',
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: selected ? Colors.white : Colors.grey.shade600,
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                          ],
 
                           // ── Route alternatives ──
                           if (_draft.routeAlternatives.isNotEmpty) ...[
