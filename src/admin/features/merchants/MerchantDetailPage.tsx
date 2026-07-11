@@ -7,6 +7,7 @@ import {
   loadMerchantDetails,
   saveAdminMerchantProduct,
   toggleMerchantApproval,
+  toggleMerchantBazaar,
   toggleMerchantFreeze,
   updateMerchantCategory,
 } from '../../../admin-api';
@@ -52,6 +53,15 @@ export function MerchantDetailPage() {
   const freezeMut = useMutation({
     mutationFn: (frozen: boolean) => toggleMerchantFreeze(token, merchantPhone, frozen),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['merchant-details', merchantPhone] }),
+  });
+
+  const bazaarMut = useMutation({
+    mutationFn: (isBazaarMember: boolean) =>
+      toggleMerchantBazaar(token, merchantPhone, isBazaarMember),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['merchant-details', merchantPhone] });
+      qc.invalidateQueries({ queryKey: ['merchants'] });
+    },
   });
 
   const deleteProductMut = useMutation({
@@ -102,6 +112,11 @@ export function MerchantDetailPage() {
   const storeSections = (m.productSections ?? []) as AdminProductSection[];
   const serviceIds = normalizeMerchantServiceIds(m.serviceIds, m.primaryServiceId);
   const productRows = (products.length ? products : data.products) as AdminMerchantProductRow[];
+  const canAppearInBazaar =
+    serviceIds.includes('product') ||
+    serviceIds.includes('restaurant') ||
+    m.primaryServiceId === 'product' ||
+    m.primaryServiceId === 'restaurant';
 
   const productLabel = (p: { name?: string; nameAr?: string; title?: string; id: string }) =>
     p.name || p.nameAr || p.title || p.id;
@@ -160,6 +175,61 @@ export function MerchantDetailPage() {
               <span className="adm-stat-label">التجميد</span>
               <div>{m.isFrozen ? <span className="adm-badge adm-badge-danger">مجمد</span> : <span className="adm-badge adm-badge-success">نشط</span>}</div>
             </div>
+            <div>
+              <span className="adm-stat-label">بازار ومطاعم الغيث</span>
+              <div>
+                {m.isBazaarMember ? (
+                  <span className="adm-badge adm-badge-success">ظاهر في البازار</span>
+                ) : (
+                  <span className="adm-badge adm-badge-muted">غير مضاف</span>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="adm-services-card" style={{ marginBottom: 20 }}>
+            <div>
+              <h3 style={{ margin: 0 }}>بازار ومطاعم الغيث</h3>
+              <p style={{ margin: '4px 0 0', color: 'var(--adm-muted)', fontSize: '0.85rem' }}>
+                فعّل هذا الخيار ليظهر متجر التاجر في قسم «بازار ومطاعم الغيث» للزبائن.
+                يشترط أن يكون التاجر متجراً أو مطعماً ولديه منتجات معتمدة.
+              </p>
+            </div>
+            {hasPermission('canApprove') ? (
+              <div style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className={`adm-btn ${m.isBazaarMember ? 'adm-btn-danger' : 'adm-btn-primary'}`}
+                  disabled={bazaarMut.isPending || (!m.isBazaarMember && !canAppearInBazaar)}
+                  onClick={() => {
+                    const next = !m.isBazaarMember;
+                    const ok = confirm(
+                      next
+                        ? 'إظهار هذا المتجر في بازار ومطاعم الغيث؟'
+                        : 'إخفاء هذا المتجر من بازار ومطاعم الغيث؟',
+                    );
+                    if (ok) bazaarMut.mutate(next);
+                  }}
+                >
+                  {bazaarMut.isPending
+                    ? 'جاري الحفظ...'
+                    : m.isBazaarMember
+                      ? 'إخفاء من بازار ومطاعم الغيث'
+                      : 'إظهار المتجر في بازار ومطاعم الغيث'}
+                </button>
+                {!canAppearInBazaar && !m.isBazaarMember && (
+                  <span className="adm-stat-label">
+                    متاح فقط لتجار المتاجر أو المطاعم
+                  </span>
+                )}
+              </div>
+            ) : (
+              <p className="adm-stat-label" style={{ marginTop: 12 }}>لا صلاحية لتعديل البازار</p>
+            )}
+            {bazaarMut.error && (
+              <p className="adm-error">
+                {bazaarMut.error instanceof Error ? bazaarMut.error.message : 'فشل تحديث البازار'}
+              </p>
+            )}
           </div>
           <div className="adm-services-card" style={{ marginBottom: 20 }}>
             <div>

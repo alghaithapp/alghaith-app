@@ -584,6 +584,7 @@ class CustomerCheckoutService extends ChangeNotifier {
           final optionAr = item.optionAr?.trim();
           final optionEn = item.optionEn?.trim();
           return OrderLineItem(
+            productId: item.id,
             nameAr: (optionAr != null && optionAr.isNotEmpty)
                 ? '${item.nameAr} ($optionAr)'
                 : item.nameAr,

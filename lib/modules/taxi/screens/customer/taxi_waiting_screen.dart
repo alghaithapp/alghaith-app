@@ -485,82 +485,122 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
                   ),
                 ),
 
-                // ── Main content ──
-                Center(
+                // ── Content + cancel: cancel always visible, no scroll needed ──
+                Positioned.fill(
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      const SizedBox(height: 40),
-
-                      // ── Animated car icon (or driver photo when found) ──
-                      SizedBox(
-                        width: 200,
-                        height: 200,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            if (!_driverFound) _buildOrbitDots(const Size(200, 200)),
-                            if (_driverFound)
-                              _buildDriverPhoto(activeRequest?.driverPhoto)
-                            else
-                              _buildAnimatedCar(size),
-                          ],
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(0, 44, 0, 8),
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final animSize = (constraints.maxHeight * 0.32)
+                                  .clamp(110.0, 160.0);
+                              return FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.center,
+                                child: SizedBox(
+                                  width: constraints.maxWidth,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      SizedBox(
+                                        width: animSize,
+                                        height: animSize,
+                                        child: Stack(
+                                          alignment: Alignment.center,
+                                          children: [
+                                            if (!_driverFound)
+                                              _buildOrbitDots(
+                                                Size(animSize, animSize),
+                                              ),
+                                            if (_driverFound)
+                                              _buildDriverPhoto(
+                                                activeRequest?.driverPhoto,
+                                              )
+                                            else
+                                              _buildAnimatedCar(size),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: 16),
+                                      AnimatedBuilder(
+                                        animation: _dotController,
+                                        builder: (context, _) {
+                                          final dots =
+                                              (_dotController.value * 3)
+                                                      .floor() +
+                                                  1;
+                                          return Text(
+                                            '$_status${'.' * dots}',
+                                            style: TextStyle(
+                                              fontFamily: 'Cairo',
+                                              fontSize: 17,
+                                              fontWeight: FontWeight.w700,
+                                              color: isDark
+                                                  ? Colors.white
+                                                  : const Color(0xFF1E293B),
+                                            ),
+                                            textAlign: TextAlign.center,
+                                          );
+                                        },
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'نبحث عن كابتن قريب منك',
+                                        style: TextStyle(
+                                          fontFamily: 'Cairo',
+                                          fontSize: 12,
+                                          color: isDark
+                                              ? Colors.white38
+                                              : Colors.grey.shade500,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 16),
+                                      if (p != null) ...[
+                                        _buildTripInfoCard(isDark, p),
+                                        const SizedBox(height: 16),
+                                      ],
+                                      _buildTimer(isDark, p),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
                         ),
                       ),
-
-                      const SizedBox(height: 32),
-
-                      // ── Status text ──
-                      AnimatedBuilder(
-                        animation: _dotController,
-                        builder: (context, _) {
-                          final dots = (_dotController.value * 3).floor() + 1;
-                          return Text(
-                            '$_status${'.' * dots}',
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              color: isDark ? Colors.white : const Color(0xFF1E293B),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                        child: SizedBox(
+                          width: double.infinity,
+                          height: 52,
+                          child: OutlinedButton.icon(
+                            onPressed: () => _onBack(provider),
+                            icon: const Icon(Icons.close, size: 18),
+                            label: const Text(
+                              'إلغاء الطلب',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                            textAlign: TextAlign.center,
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'نبحث عن كابتن قريب منك',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 13,
-                          color: isDark ? Colors.white38 : Colors.grey.shade500,
-                        ),
-                      ),
-
-                      const SizedBox(height: 40),
-
-                      // ── Trip info card ──
-                      if (p != null) ...[
-                        _buildTripInfoCard(isDark, p),
-                        const SizedBox(height: 32),
-                      ],
-
-                      // ── Timer ──
-                      _buildTimer(isDark, p),
-
-                      const SizedBox(height: 24),
-
-                      // ── Cancel button ──
-                      TextButton.icon(
-                        onPressed: () => _onBack(provider),
-                        icon: const Icon(Icons.close, size: 18),
-                        label: const Text(
-                          'إلغاء الطلب',
-                          style: TextStyle(fontFamily: 'Cairo', fontSize: 14, fontWeight: FontWeight.w600),
-                        ),
-                        style: TextButton.styleFrom(
-                          foregroundColor: Colors.red.shade400,
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.red.shade600,
+                              side: BorderSide(
+                                color: Colors.red.shade300,
+                                width: 1.4,
+                              ),
+                              backgroundColor: isDark
+                                  ? const Color(0xFF1E293B)
+                                      .withValues(alpha: 0.92)
+                                  : Colors.white.withValues(alpha: 0.96),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ],

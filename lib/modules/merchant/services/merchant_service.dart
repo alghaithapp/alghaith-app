@@ -172,10 +172,15 @@ class MerchantService extends ChangeNotifier {
   bool requiresMerchantLocationForService(String serviceId) =>
       serviceId == 'restaurant' || serviceId == 'product';
 
+  bool get hasMerchantAddressAndLocation =>
+      merchantAddress.trim().isNotEmpty &&
+      merchantLatitude != null &&
+      merchantLongitude != null;
+
   bool canPublishForService(String serviceId) {
     if (!isMerchantServiceEnabled(serviceId)) return false;
-    return !requiresMerchantLocationForService(serviceId) ||
-        (merchantLatitude != null && merchantLongitude != null);
+    if (!requiresMerchantLocationForService(serviceId)) return true;
+    return hasMerchantAddressAndLocation;
   }
 
   void assertCanPublishForService(String serviceId) {
@@ -183,6 +188,11 @@ class MerchantService extends ChangeNotifier {
       throw StateError('هذه الخدمة موقوفة حالياً. فعّلها من إعدادات المتجر أولاً.');
     }
     if (canPublishForService(serviceId)) return;
+    if (merchantAddress.trim().isEmpty) {
+      throw StateError(
+        'يرجى إدخال العنوان النصي للمتجر قبل نشر المنتجات.',
+      );
+    }
     throw StateError(
       'يرجى تحديد موقع المتجر على الخريطة قبل نشر المنتجات.',
     );
@@ -1089,6 +1099,7 @@ class MerchantService extends ChangeNotifier {
       if (item.galleryImagesBase64.isNotEmpty)
         'gallery_images_base64': item.galleryImagesBase64,
       'prep_minutes': item.prepMinutes,
+      'stock_quantity': item.stockQuantity,
       'is_available': item.isAvailable,
       'is_approved': item.isApproved,
     };

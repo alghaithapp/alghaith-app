@@ -231,10 +231,14 @@ class AppProvider extends ChangeNotifier {
     }
     if (auth.hasPhoneSession && auth.authPhone != null &&
         auth.authPhone!.isNotEmpty) {
+      _propagateCrossDomainState();
       unawaited(PushNotificationService.instance.ensureUserBinding(auth.authPhone!));
       unawaited(_preloadAllOperatorProfiles());
       unawaited(_checkMerchantServerProfileIfNeeded());
       unawaited(shell.syncUserNotificationsFromServer());
+      if (auth.userRole == 'driver') {
+        unawaited(taxi.refreshDriverTaxiRequests());
+      }
     }
     notifyListeners();
   }
@@ -328,6 +332,9 @@ class AppProvider extends ChangeNotifier {
       final stored = await accountRepo.readStoredSession();
       if (stored != null) {
         await auth.setPhoneSession(stored.phone, sessionToken: stored.token);
+        // بعد استعادة الجلسة يجب مزامنة TaxiProvider (هاتف/دور)
+        // وإلا تبقى رحلات الكابتن فارغة بعد القبول رغم وجود طلب نشط في السيرفر.
+        _propagateCrossDomainState();
       }
     } catch (error) {
       debugPrint('CRITICAL: Initial load failed: $error');

@@ -85,6 +85,7 @@ class AuthService extends ChangeNotifier {
   bool get isDelivery => _userRole == 'delivery';
   bool get isDriver => _userRole == 'driver';
   bool get isCustomer => _userRole == 'customer';
+  bool get isSalaryOutlet => _userRole == 'salary_outlet';
   bool get hasSelectedRole => _userRole?.trim().isNotEmpty == true;
 
   bool get _shouldPreserveExplicitRoleChoice {
@@ -257,6 +258,8 @@ class AuthService extends ChangeNotifier {
         return 'delivery';
       case 'driver':
         return 'driver';
+      case 'salary_outlet':
+        return 'salary_outlet';
       default:
         return null;
     }
@@ -270,7 +273,8 @@ class AuthService extends ChangeNotifier {
       return role == 'customer' ||
           role == 'merchant' ||
           role == 'delivery' ||
-          role == 'driver';
+          role == 'driver' ||
+          role == 'salary_outlet';
     }
     switch (locked) {
       case 'marketplace':
@@ -280,6 +284,8 @@ class AuthService extends ChangeNotifier {
             role == 'merchant' ||
             role == 'delivery' ||
             role == 'driver';
+      case 'salary_outlet':
+        return role == 'salary_outlet' || role == 'customer';
       default:
         return false;
     }
@@ -293,6 +299,8 @@ class AuthService extends ChangeNotifier {
         return 'delivery';
       case 'driver':
         return 'driver';
+      case 'salary_outlet':
+        return 'salary_outlet';
       default:
         return null;
     }
@@ -391,6 +399,11 @@ class AuthService extends ChangeNotifier {
 
     if (_accountType == 'delivery' || hasCourierProfile) {
       _userRole = 'delivery';
+      return;
+    }
+
+    if (_accountType == 'salary_outlet') {
+      _userRole = 'salary_outlet';
       return;
     }
 
@@ -660,6 +673,8 @@ class AuthService extends ChangeNotifier {
         return 'مندوب التوصيل';
       case 'driver':
         return 'سائق التكسي';
+      case 'salary_outlet':
+        return 'منفذ صرف الرواتب';
       case 'admin':
         return 'الإدارة';
       default:

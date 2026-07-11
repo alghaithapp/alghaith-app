@@ -528,6 +528,30 @@ async function updateIncomingOrderStatus(merchantPhone, orderId, updates = {}) {
     nextOrder.deliveryStatusEn = 'Waiting for courier';
   }
 
+  const previousStatus = String(payload.statusKey || '').trim().toLowerCase();
+  const nextStatus = String(nextOrder.statusKey || '').trim().toLowerCase();
+  const shouldDecrementStock =
+    previousStatus === 'pending' &&
+    (nextStatus === 'accepted' ||
+      nextStatus === 'delivering' ||
+      nextStatus === 'completed') &&
+    nextOrder.stockDecremented !== true;
+
+  if (shouldDecrementStock) {
+    try {
+      const { decrementStockForAcceptedOrder } = require('./merchants');
+      const stockResult = await decrementStockForAcceptedOrder(nextOrder);
+      if (!stockResult?.skipped) {
+        nextOrder.stockDecremented = true;
+      }
+    } catch (stockError) {
+      console.error(
+        'decrementStockForAcceptedOrder error:',
+        stockError?.message || stockError,
+      );
+    }
+  }
+
   return saveCustomerOrder(row.phone, {
     order: nextOrder,
     merchant_phone: linkedMerchant,

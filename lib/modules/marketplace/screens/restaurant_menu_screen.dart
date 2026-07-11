@@ -16,6 +16,7 @@ import '../../../utils/merchant_profile_fields.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/merchant_store_location_block.dart';
 import '../../../widgets/product_image_preview.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 import '../../../utils/merchant_product_sections.dart';
@@ -350,6 +351,8 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
                       address: restaurant.address?.trim().isNotEmpty == true
                           ? restaurant.address!
                           : 'العنوان غير متوفر',
+                      latitude: restaurant.merchantLatitude,
+                      longitude: restaurant.merchantLongitude,
                       hours: _workingHoursLabel,
                       description: restaurant.descriptionAr.trim(),
                       chatLabel: 'مراسلة المطعم',
@@ -642,6 +645,8 @@ class _HeroSection extends StatelessWidget {
 
 class _RestaurantInfoCard extends StatelessWidget {
   final String address;
+  final double? latitude;
+  final double? longitude;
   final String hours;
   final String description;
   final String chatLabel;
@@ -650,6 +655,8 @@ class _RestaurantInfoCard extends StatelessWidget {
 
   const _RestaurantInfoCard({
     required this.address,
+    this.latitude,
+    this.longitude,
     required this.hours,
     required this.description,
     required this.chatLabel,
@@ -687,9 +694,11 @@ class _RestaurantInfoCard extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
-          _InfoRow(
-            icon: Icons.location_on_rounded,
-            label: address,
+          MerchantStoreLocationBlock(
+            address: address,
+            latitude: latitude,
+            longitude: longitude,
+            compact: true,
           ),
           const SizedBox(height: 12),
           _InfoRow(

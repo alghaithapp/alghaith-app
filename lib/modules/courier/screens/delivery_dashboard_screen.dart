@@ -10,6 +10,7 @@ import '../../../core/theme/app_colors.dart';
 import 'delivery_earnings_screen.dart';
 import 'delivery_shared_widgets.dart';
 import 'delivery_requests_screen.dart';
+import '../../salary_cashout/screens/courier/salary_courier_requests_screen.dart';
 
 class DeliveryDashboardScreen extends StatelessWidget {
   const DeliveryDashboardScreen({super.key});
@@ -91,6 +92,41 @@ class DeliveryDashboardScreen extends StatelessWidget {
                     ),
                     const Icon(CupertinoIcons.chevron_left,
                         color: Colors.white),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            GestureDetector(
+              onTap: () {
+                Navigator.of(context).push(
+                  CupertinoPageRoute(
+                    builder: (_) => const SalaryCourierRequestsScreen(),
+                  ),
+                );
+              },
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0F766E),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.account_balance_wallet_rounded,
+                        color: Colors.white),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'طلبات صرف الرواتب المنزلي',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    Icon(CupertinoIcons.chevron_left, color: Colors.white),
                   ],
                 ),
               ),

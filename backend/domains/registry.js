@@ -17,6 +17,7 @@ const voice = require('./voice');
 const notifications = require('./notifications');
 const media = require('./media');
 const admin = require('./admin');
+const salaryCashout = require('./salary_cashout');
 
 /** @type {import('./types').DomainService[]} */
 const domains = [
@@ -32,6 +33,7 @@ const domains = [
   notifications,
   media,
   admin,
+  salaryCashout,
 ];
 
 /**
@@ -79,4 +81,5 @@ module.exports = {
   notifications,
   media,
   admin,
+  salaryCashout,
 };

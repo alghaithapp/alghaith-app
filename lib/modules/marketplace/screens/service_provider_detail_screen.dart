@@ -7,6 +7,7 @@ import '../../../utils/helpers.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/internal_contact_buttons.dart';
+import '../../../widgets/merchant_store_location_block.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 import '../../../widgets/whatsapp_icon.dart';
 
@@ -26,8 +27,6 @@ class ServiceProviderDetailScreen extends StatelessWidget {
   String get _phone => MerchantProfileFields.customerVisiblePhone(profile);
 
   String get _whatsapp => MerchantProfileFields.customerVisibleWhatsApp(profile);
-
-  String get _address => MerchantProfileFields.addressFromMap(profile);
 
   String get _hours => MerchantProfileFields.workingHoursLabel(profile);
 
@@ -172,7 +171,10 @@ class ServiceProviderDetailScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                  _infoTile(Icons.location_on_outlined, 'العنوان', _address),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: MerchantStoreLocationBlock.fromProfile(profile),
+                  ),
                   if (_specialty.isNotEmpty)
                     _infoTile(Icons.medical_information_outlined, 'التخصص', _specialty),
                   _infoTile(Icons.access_time, 'الدوام', _hours),

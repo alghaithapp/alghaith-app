@@ -6,6 +6,7 @@ import '../../../utils/helpers.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/internal_contact_buttons.dart';
+import '../../../widgets/merchant_store_location_block.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 import '../../../widgets/whatsapp_icon.dart';
 
@@ -345,11 +346,13 @@ class _ProfessionalCard extends StatelessWidget {
               ),
             ],
           ),
-          if (address.trim().isNotEmpty) ...[
+          if (address.trim().isNotEmpty ||
+              MerchantProfileFields.hasMapLocation(profile)) ...[
             const SizedBox(height: 12),
-            Text(
-              'العنوان: $address',
-              style: const TextStyle(fontFamily: 'Cairo'),
+            MerchantStoreLocationBlock.fromProfile(
+              profile,
+              compact: true,
+              emptyAddressLabel: 'العنوان غير متوفر',
             ),
           ],
           if (hours != 'غير محدد') ...[

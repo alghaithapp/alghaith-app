@@ -509,7 +509,18 @@ export async function loadMaintenancePolicy(token: string): Promise<MaintenanceP
 }
 
 export async function saveMaintenancePolicy(token: string, policy: Record<string, unknown>) {
-  return request<{ success: boolean; policy: MaintenancePolicy }>(DATABASE_API_BASE_URL, '/db/admin/maintenance', {
+  return request<{
+    success: boolean;
+    policy: MaintenancePolicy;
+    enabledChanged?: boolean;
+    notification?: {
+      sent?: number;
+      failed?: number;
+      inAppCount?: number;
+      message?: string;
+      error?: string;
+    } | null;
+  }>(DATABASE_API_BASE_URL, '/db/admin/maintenance', {
     method: 'PUT', token, body: JSON.stringify(policy),
   });
 }

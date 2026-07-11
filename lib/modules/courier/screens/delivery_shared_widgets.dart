@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../utils/extensions.dart';
 
 class DeliveryTopCard extends StatelessWidget {
   final String title;
@@ -186,6 +187,98 @@ class DeliveryMapInfoLine extends StatelessWidget {
           child: Text(
             '$label: $value',
             style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// تفصيل مبالغ الطلب للمندوب: سعر المنتجات + أجور التوصيل + إجمالي التحصيل.
+class CourierOrderAmountsBreakdown extends StatelessWidget {
+  final int itemsPrice;
+  final int deliveryFee;
+  final int collectTotal;
+  final bool emphasizeDeliveryFee;
+
+  const CourierOrderAmountsBreakdown({
+    super.key,
+    required this.itemsPrice,
+    required this.deliveryFee,
+    required this.collectTotal,
+    this.emphasizeDeliveryFee = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        children: [
+          _amountRow(
+            label: 'سعر الطلب (المنتجات)',
+            value: itemsPrice,
+            valueColor: Colors.black87,
+          ),
+          const SizedBox(height: 8),
+          _amountRow(
+            label: 'أجور التوصيل',
+            value: deliveryFee,
+            valueColor: emphasizeDeliveryFee
+                ? AppColors.accent
+                : Colors.black87,
+            valueWeight: FontWeight.w900,
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Divider(height: 1, color: Colors.grey.shade300),
+          ),
+          _amountRow(
+            label: 'إجمالي التحصيل من الزبون',
+            value: collectTotal,
+            valueColor: Colors.green.shade700,
+            valueWeight: FontWeight.w900,
+            labelWeight: FontWeight.w800,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _amountRow({
+    required String label,
+    required int value,
+    required Color valueColor,
+    FontWeight valueWeight = FontWeight.w800,
+    FontWeight labelWeight = FontWeight.w600,
+  }) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 13,
+              color: Colors.grey.shade700,
+              fontWeight: labelWeight,
+            ),
+          ),
+        ),
+        Text(
+          '${value.toPrice()} د.ع',
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 15,
+            fontWeight: valueWeight,
+            color: valueColor,
           ),
         ),
       ],

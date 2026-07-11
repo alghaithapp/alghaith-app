@@ -416,23 +416,10 @@ class DeliveryActiveGroupCard extends StatelessWidget {
   }
 
   Widget _buildFooterInfo() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        const Text(
-          'المبلغ الإجمالي للتحصيل:',
-          style:
-              TextStyle(fontFamily: 'Cairo', fontSize: 14, color: Colors.grey),
-        ),
-        Text(
-          '${group.totalPrice.toPrice()} د.ع',
-          style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontWeight: FontWeight.w900,
-              fontSize: 20,
-              color: Colors.green),
-        ),
-      ],
+    return CourierOrderAmountsBreakdown(
+      itemsPrice: group.totalItemsPrice,
+      deliveryFee: group.totalDeliveryFee,
+      collectTotal: group.totalCollectAmount,
     );
   }
 }

@@ -7,6 +7,7 @@ import 'screens/eden_printing_screen.dart';
 import 'screens/professionals_directory_screen.dart';
 import '../real_estate/screens/real_estate_deal_hub_screen.dart';
 import '../taxi/screens/customer/taxi_customer_shell.dart';
+import '../salary_cashout/screens/customer/salary_cashout_request_screen.dart';
 import 'screens/catalog_products_screen.dart';
 import 'screens/category_hub_screen.dart';
 import 'screens/offers_catalog_screen.dart';
@@ -40,6 +41,8 @@ class MarketplaceRouter {
         return CategoryHubScreen(category: def, hideBack: hideBack);
       case CategoryEntryMode.cars:
         return CategoryHubScreen(category: def, hideBack: hideBack);
+      case CategoryEntryMode.salaryCashout:
+        return SalaryCashoutRequestScreen(hideBack: hideBack);
       case CategoryEntryMode.subCategoryHub:
       case CategoryEntryMode.directCatalog:
         if (def.subCategories.isEmpty &&

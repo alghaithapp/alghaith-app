@@ -142,8 +142,6 @@ class _MerchantStoreSettingsScreenState
         .where((category) => !serviceIds.contains(category.id))
         .toList();
     final isProfessional = merchant.merchantActiveServiceId == 'professionals';
-    final requiresStoreLocation =
-        serviceIds.contains('restaurant') || serviceIds.contains('product');
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4F4F6),
@@ -465,29 +463,25 @@ class _MerchantStoreSettingsScreenState
             keyboardType: TextInputType.phone,
           ),
           const SizedBox(height: 12),
-          if (isProfessional) ...[
-            const _SectionTitle(title: 'العنوان والموقع'),
-            const SizedBox(height: 6),
-            const Text(
-              'اكتب عنوانك نصاً وحدّد موقعك على الخريطة — كلاهما يظهر للزبائن.',
-              style: TextStyle(
-                color: Colors.grey,
-                fontSize: 12,
-                height: 1.5,
-                fontFamily: 'Cairo',
-              ),
+          const _SectionTitle(title: 'العنوان والموقع'),
+          const SizedBox(height: 6),
+          const Text(
+            'اكتب العنوان نصاً وحدّد الموقع على الخريطة — الاثنان مطلوبان ويظهران للزبائن.',
+            style: TextStyle(
+              color: Colors.grey,
+              fontSize: 12,
+              height: 1.5,
+              fontFamily: 'Cairo',
             ),
-            const SizedBox(height: 10),
-          ],
-          _Field(
-            label: isProfessional ? 'العنوان النصي' : 'العنوان',
-            controller: _addressController,
-            maxLines: isProfessional ? 2 : 1,
-            hintText: isProfessional
-                ? 'مثال: بغداد، الكرادة، شارع ...'
-                : null,
           ),
-          _buildStoreLocationCard(isProfessional: isProfessional),
+          const SizedBox(height: 10),
+          _Field(
+            label: 'العنوان النصي (مطلوب)',
+            controller: _addressController,
+            maxLines: 2,
+            hintText: 'مثال: بغداد، الكرادة، شارع ...',
+          ),
+          _buildStoreLocationCard(),
           const SizedBox(height: 6),
           _SectionTitle(
             title: isProfessional
@@ -583,8 +577,15 @@ class _MerchantStoreSettingsScreenState
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
             onPressed: () async {
-              if (requiresStoreLocation &&
-                  (_storeLatitude == null || _storeLongitude == null)) {
+              if (_addressController.text.trim().isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('يرجى إدخال العنوان النصي'),
+                  ),
+                );
+                return;
+              }
+              if (_storeLatitude == null || _storeLongitude == null) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text('حدد موقع المتجر على الخريطة أولاً'),
@@ -760,7 +761,7 @@ class _MerchantStoreSettingsScreenState
     });
   }
 
-  Widget _buildStoreLocationCard({bool isProfessional = false}) {
+  Widget _buildStoreLocationCard() {
     final hasLocation = _storeLatitude != null && _storeLongitude != null;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -774,7 +775,7 @@ class _MerchantStoreSettingsScreenState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'موقع على الخريطة',
+            'موقع على الخريطة (مطلوب)',
             style: TextStyle(
               fontFamily: 'Cairo',
               fontWeight: FontWeight.w900,
@@ -784,9 +785,7 @@ class _MerchantStoreSettingsScreenState
           Text(
             hasLocation
                 ? 'تم تحديد الموقع — ${MerchantProfileFields.locationSummary(address: '', latitude: _storeLatitude, longitude: _storeLongitude)}'
-                : (isProfessional
-                    ? 'حدّد موقعك على الخريطة بجانب العنوان النصي أعلاه.'
-                    : 'حدد الموقع على الخريطة وأدخل العنوان النصي في حقل «العنوان» أعلاه.'),
+                : 'حدّد موقعك على الخريطة بجانب العنوان النصي أعلاه.',
             style: const TextStyle(
               fontFamily: 'Cairo',
               color: Colors.black87,

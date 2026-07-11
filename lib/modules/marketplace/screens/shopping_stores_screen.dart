@@ -370,7 +370,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   void _openStore(Map<String, dynamic> store) {
     final profile = Map<String, dynamic>.from(store['profile'] as Map);
     final printingStore = EdenPrinting.storeForProfile(profile);
-    if (printingStore != null) {
+    if (_isEdenPrintingChannel && printingStore != null) {
       Navigator.of(context).push(
         CupertinoPageRoute(
           builder: (_) => EdenPrintingScreen(store: printingStore),
@@ -672,7 +672,10 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   bool _storeHasVisibleProducts(Map<String, dynamic> store) {
     if (_isContactOnlyService) return true;
     final profile = store['profile'];
-    if (profile is Map && EdenPrinting.isPinnedStore(Map<String, dynamic>.from(profile))) {
+    // المتاجر المثبتة للمطابع تظهر فقط داخل قناة مطابع وإعلانات.
+    if (_isEdenPrintingChannel &&
+        profile is Map &&
+        EdenPrinting.isPinnedStore(Map<String, dynamic>.from(profile))) {
       return true;
     }
     final products = store['products'];
@@ -682,6 +685,13 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     return products.any((entry) {
       if (entry is! Map) return false;
       final map = Map<String, dynamic>.from(entry);
+      final productCategory =
+          (map['category'] ?? map['service_id'] ?? map['serviceId'])
+              ?.toString()
+              .trim() ??
+          '';
+      // لا تحسب نماذج المطابع ضمن أقسام التسوق.
+      if (productCategory == 'eden_printing') return false;
       final raw = map['sub_category'] ?? map['subCategory'];
       return MarketplaceCatalog.shoppingSubCategoryMatches(
         raw?.toString().trim(),

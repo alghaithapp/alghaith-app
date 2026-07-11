@@ -34,7 +34,36 @@ int resolveOrderItemsSubtotal(ActiveOrder order) {
 }
 
 int resolveOrderDeliveryFee(ActiveOrder order) {
-  return order.deliveryFeeIqd ?? 0;
+  final fromField = order.deliveryFeeIqd;
+  if (fromField != null && fromField > 0) return fromField;
+
+  final arMatch =
+      RegExp(r'رسوم التوصيل:\s*(\d+)').firstMatch(order.noteAr);
+  if (arMatch != null) {
+    return int.tryParse(arMatch.group(1) ?? '') ?? 0;
+  }
+  final enMatch =
+      RegExp(r'Delivery fee:\s*(\d+)', caseSensitive: false)
+          .firstMatch(order.noteEn);
+  if (enMatch != null) {
+    return int.tryParse(enMatch.group(1) ?? '') ?? 0;
+  }
+  return fromField ?? 0;
+}
+
+/// مبلغ المنتجات للتحصيل (بدون أجور التوصيل).
+int resolveOrderItemsCollectAmount(ActiveOrder order) {
+  final subtotal = resolveOrderItemsSubtotal(order);
+  if (subtotal > 0) return subtotal;
+  return order.price;
+}
+
+/// إجمالي ما يُحصَّل من الزبون = منتجات + توصيل − خصم.
+int resolveOrderCodCollectAmount(ActiveOrder order) {
+  final items = resolveOrderItemsCollectAmount(order);
+  final delivery = resolveOrderDeliveryFee(order);
+  final promo = resolveOrderPromoDiscount(order).clamp(0, items);
+  return items + delivery - promo;
 }
 
 int resolveOrderPromoDiscount(ActiveOrder order) {

@@ -13,3 +13,4 @@ export 'notifications/notifications_module.dart';
 export 'real_estate/real_estate_module.dart';
 export 'restaurants/restaurants_module.dart';
 export 'taxi/taxi_module.dart';
+export 'salary_cashout/salary_cashout_module.dart';

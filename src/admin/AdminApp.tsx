@@ -19,6 +19,7 @@ import { ProfessionalsOverviewPage } from './features/professionals/Professional
 import { AllProfessionalsPage, PendingProfessionalsPage } from './features/professionals/pages';
 import { ProfessionalDetailPage } from './features/professionals/ProfessionalDetailPage';
 import { PushNotificationsPage } from './features/notifications/PushNotificationsPage';
+import { MaintenancePage } from './features/settings/MaintenancePage';
 import { TaxiPlacesPage } from './features/taxi/TaxiPlacesPage';
 import { SupportChatPage } from './features/support-chat/SupportChatPage';
 import {
@@ -71,6 +72,7 @@ function ProtectedRoutes() {
         <Route path="merchants/:phone" element={<MerchantDetailPage />} />
         <Route path="admins" element={<AdminsPage />} />
         <Route path="notifications" element={<PushNotificationsPage />} />
+        <Route path="maintenance" element={<MaintenancePage />} />
         <Route path="support-chat" element={<SupportChatPage />} />
         <Route path="drivers" element={<OperatorsListPage kind="driver" />} />
         <Route path="drivers/new" element={<RegisterDriverPage />} />

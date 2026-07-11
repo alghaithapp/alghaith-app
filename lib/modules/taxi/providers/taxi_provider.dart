@@ -306,6 +306,12 @@ class TaxiProvider extends ChangeNotifier {
       );
       _currentRequest = accepted;
       _incomingRequests.removeWhere((r) => r.id == trimmedId);
+      // أضف الرحلة فوراً لقائمة الكابتن حتى تظهر في تبويب الرحلات
+      // دون الاعتماد فقط على مزامنة لاحقة قد تفشل إن لم تُحدَّث الجلسة.
+      _syncedDriverAssignedRequests = _dedupeTaxiByStatusSource([
+        ..._syncedDriverAssignedRequests.where((r) => r.id != accepted.id),
+        accepted,
+      ]);
       return true;
     } catch (e) {
       _error = e.toString().replaceFirst('ApiException: ', '');
@@ -943,8 +949,17 @@ class TaxiProvider extends ChangeNotifier {
 
   /// يُحدَّث من [AppProvider] عند تغيّر الجلسة/الدور.
   void updateSession({String? authPhone, String? userRole}) {
-    _authPhone = authPhone?.trim();
-    _userRole = userRole?.trim();
+    final nextPhone = authPhone?.trim();
+    final nextRole = userRole?.trim();
+    final changed = _authPhone != nextPhone || _userRole != nextRole;
+    _authPhone = nextPhone;
+    _userRole = nextRole;
+    if (changed &&
+        _trimmedOrNull(_authPhone) != null &&
+        _isDriverRole &&
+        SupabaseService.isConfigured) {
+      unawaited(refreshDriverTaxiRequests());
+    }
   }
 
   List<TaxiRequest> get syncedCustomerRequests =>
@@ -961,18 +976,27 @@ class TaxiProvider extends ChangeNotifier {
     );
   }
 
+  static const _activeTaxiStatusKeys = {
+    'accepted',
+    'on_way',
+    'arrived',
+    'picked_up',
+    'in_progress',
+    'cancel_requested',
+  };
+
   List<TaxiRequest> get visibleTaxiActiveRequests {
     final source =
         _isDriverRole ? _syncedDriverAssignedRequests : _syncedCustomerRequests;
-    return List<TaxiRequest>.unmodifiable(_dedupeTaxiByStatusSource(source.where(
-      (r) => const {
-        'accepted',
-        'on_way',
-        'arrived',
-        'picked_up',
-        'in_progress',
-        'cancel_requested',
-      }.contains(r.statusKey),
+    final merged = <TaxiRequest>[
+      ...source,
+      if (_isDriverRole &&
+          _currentRequest != null &&
+          _activeTaxiStatusKeys.contains(_currentRequest!.statusKey))
+        _currentRequest!,
+    ];
+    return List<TaxiRequest>.unmodifiable(_dedupeTaxiByStatusSource(merged.where(
+      (r) => _activeTaxiStatusKeys.contains(r.statusKey),
     )));
   }
 

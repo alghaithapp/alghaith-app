@@ -17,6 +17,7 @@ import '../../../utils/merchant_product_sections.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/merchant_store_location_block.dart';
 import '../../../widgets/product_image_preview.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 import 'cart_screen.dart';
@@ -343,7 +344,6 @@ class ShopStoreHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final address = MerchantProfileFields.addressFromMap(profile);
     final description = profile['description']?.toString().trim() ?? '';
     final contactPhone = merchantPhone.trim();
     return Container(
@@ -375,14 +375,12 @@ class ShopStoreHeader extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 12),
+          MerchantStoreLocationBlock.fromProfile(profile),
+          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              ShopStoreInfoChip(
-                icon: CupertinoIcons.location_solid,
-                label: address.isNotEmpty ? address : 'بدون عنوان',
-              ),
               ShopStoreInfoChip(
                 icon: CupertinoIcons.time,
                 label: MerchantProfileFields.workingHoursLabel(profile),

@@ -8,8 +8,8 @@ import '../providers/customer_checkout_context.dart';
 import '../providers/customer_provider_context.dart';
 import 'category_items_screen.dart';
 import 'catalog_search_screen.dart';
+import '../widgets/marketplace_category_tile.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../widgets/app_image.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -101,60 +101,27 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 100),
+            padding: MarketplaceCategoryTileGrid.homePadding,
             sliver: SliverGrid(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 7,
-                mainAxisSpacing: 7,
-                // مربّع ليتوافق مع صور الأقسام (768×768) دون قصّ
-                childAspectRatio: 1,
-              ),
+              gridDelegate: MarketplaceCategoryTileGrid.gridDelegate,
               delegate: SliverChildBuilderDelegate(
                 (context, index) {
                   final cat = categories[index];
                   final isActive = checkout.selectedCategory == cat.id;
-                  return GestureDetector(
+                  return MarketplaceCategoryTile(
+                    imageData: cat.image,
+                    highlighted: isActive,
                     onTap: () {
                       checkout.setCategory(cat.id);
                       Navigator.of(context).push(
                         CupertinoPageRoute(
-                          builder: (context) =>
-                              CategoryItemsScreen(
+                          builder: (context) => CategoryItemsScreen(
                             category: cat,
                             hideBack: false,
                           ),
                         ),
                       );
                     },
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(15),
-                        border: Border.all(
-                          color: isActive
-                              ? AppColors.accent
-                              : Colors.transparent,
-                          width: 2,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.05),
-                            blurRadius: 8,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(15),
-                        child: AppImage(
-                          imageData: cat.image,
-                          width: double.infinity,
-                          height: double.infinity,
-                          fit: BoxFit.contain,
-                        ),
-                      ),
-                    ),
                   );
                 },
                 childCount: categories.length,

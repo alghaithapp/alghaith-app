@@ -40,6 +40,9 @@ enum CategoryEntryMode {
 
   /// سيارات (مع استثناءات تكسي/طلب سيارة)
   cars,
+
+  /// صرف مستحقات الرواتب وشحن بطاقة
+  salaryCashout,
 }
 
 class MarketplaceSubCategory extends ServiceCategory {
@@ -272,6 +275,19 @@ class MarketplaceCatalog {
       subCategories: _globalShoppingSubCategories,
     ),
     MarketplaceCategoryDefinition(
+      id: 'salary_cashout',
+      titleAr: 'صرف مستحقات الرواتب وشحن بطاقة',
+      titleEn: 'Salary Cashout & Card Top-up',
+      image: 'assets/images/cat_salary_cashout.png',
+      entryMode: CategoryEntryMode.salaryCashout,
+      apiServiceId: 'salary_cashout',
+      apiProductCategory: 'salary_cashout',
+      hubTitleAr: 'صرف مستحقات الرواتب وشحن بطاقة',
+      hubSubtitleAr: 'اطلب صرف راتبك منزلياً عبر مندوب وجهاز POS',
+      storeTitleAr: 'صرف مستحقات الرواتب',
+      storeSubtitleAr: 'حدد موقعك والمبلغ التقريبي',
+    ),
+    MarketplaceCategoryDefinition(
       id: 'gen_services',
       titleAr: 'خدمات عامة',
       titleEn: 'General Services',
@@ -309,6 +325,7 @@ class MarketplaceCatalog {
     'eden_printing',
     'global_shopping',
     'gen_services',
+    'salary_cashout',
   };
 
   /// الأقسام القابلة للتحكّم من لوحة الأدمن (تُستثنى البازار لأنه بانر علوي).
@@ -443,7 +460,7 @@ class MarketplaceCatalog {
   }
 
   static const List<MarketplaceSubCategory> _carsSubCategories = [
-    MarketplaceSubCategory(id: 'taxi_request', titleAr: 'طلب تكسي', titleEn: 'Taxi Request', image: 'assets/images/taxi_economy.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'taxi_request', titleAr: 'طلب تكسي', titleEn: 'Taxi Request', image: 'assets/images/car_taxi_request.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'car_request', titleAr: 'طلب سيارة', titleEn: 'Request Car', image: 'assets/images/car_request.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'car_buy', titleAr: 'شراء سيارة', titleEn: 'Buy Car', image: 'assets/images/car_buy.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'car_sell', titleAr: 'بيع سيارة', titleEn: 'Sell Car', image: 'assets/images/car_sell.png', browseMode: SubCategoryBrowseMode.catalog),
@@ -463,10 +480,10 @@ class MarketplaceCatalog {
   ];
 
   static const List<MarketplaceSubCategory> _healthSubCategories = [
-    MarketplaceSubCategory(id: 'صالون رجالي', titleAr: 'صالون رجالي', titleEn: 'Male Salon', image: 'assets/images/cat_pharmacy.png', browseMode: SubCategoryBrowseMode.stores),
-    MarketplaceSubCategory(id: 'صالون نسائي', titleAr: 'صالون نسائي', titleEn: 'Female Salon', image: 'assets/images/health_salon.png', browseMode: SubCategoryBrowseMode.stores),
     MarketplaceSubCategory(id: 'أطباء وعيادات', titleAr: 'أطباء وعيادات', titleEn: 'Doctors & Clinics', image: 'assets/images/health_doctors.png', browseMode: SubCategoryBrowseMode.stores),
     MarketplaceSubCategory(id: 'صيدلية', titleAr: 'صيدلية', titleEn: 'Pharmacy', image: 'assets/images/health_pharmacies.png', browseMode: SubCategoryBrowseMode.stores),
+    MarketplaceSubCategory(id: 'صالون نسائي', titleAr: 'صالون نسائي', titleEn: 'Female Salon', image: 'assets/images/health_salon.png', browseMode: SubCategoryBrowseMode.stores),
+    MarketplaceSubCategory(id: 'صالون رجالي', titleAr: 'صالون رجالي', titleEn: 'Male Salon', image: 'assets/images/cat_pharmacy.png', browseMode: SubCategoryBrowseMode.stores),
   ];
 
   static const List<String> doctorSpecialties = [

@@ -499,6 +499,8 @@ class CustomerService extends ChangeNotifier {
       floorCount: (row['floor_count'] as num?)?.toInt(),
       listingMode: row['listing_mode']?.toString(),
       prepMinutes: (row['prep_minutes'] as num?)?.toInt(),
+      stockQuantity: (row['stock_quantity'] as num?)?.toInt() ??
+          (row['stockQuantity'] as num?)?.toInt(),
       isAvailable: row['is_available'] as bool? ?? true,
       isApproved: (row['is_approved'] as bool?) ??
           (row['isApproved'] as bool?) ??

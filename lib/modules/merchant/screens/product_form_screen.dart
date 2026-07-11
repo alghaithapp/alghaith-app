@@ -37,6 +37,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   final _nameController = TextEditingController();
   final _priceController = TextEditingController();
   final _descController = TextEditingController();
+  final _stockController = TextEditingController();
   final _carYearController = TextEditingController();
   final _carColorController = TextEditingController();
   final _carLocationController = TextEditingController();
@@ -61,6 +62,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _nameController.text = item?.nameAr ?? '';
     _priceController.text = item?.price.toString() ?? '';
     _descController.text = item?.descriptionAr ?? '';
+    _stockController.text = item?.stockQuantity?.toString() ?? '';
     _carYearController.text = item?.carYear?.toString() ?? '';
     _carColorController.text = item?.carColor ?? '';
     _carLocationController.text = item?.address ?? '';
@@ -91,6 +93,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _nameController.dispose();
     _priceController.dispose();
     _descController.dispose();
+    _stockController.dispose();
     _carYearController.dispose();
     _carColorController.dispose();
     _carLocationController.dispose();
@@ -712,6 +715,35 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       ),
                     ],
                     const SizedBox(height: 4),
+                    if (serviceId == 'product' || serviceId == 'bazar_ghaith') ...[
+                      _buildField(
+                        label: 'الكمية المتوفرة حالياً',
+                        controller: _stockController,
+                        keyboardType: TextInputType.number,
+                        validator: (value) {
+                          final trimmed = value?.trim() ?? '';
+                          if (trimmed.isEmpty) {
+                            return 'أدخل الكمية المتوفرة';
+                          }
+                          final parsed = int.tryParse(trimmed);
+                          if (parsed == null || parsed < 0) {
+                            return 'أدخل عدداً صحيحاً (0 أو أكثر)';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'عند شراء الزبائن واكتمال الكمية يختفي المنتج من المتجر ويظهر لك أنه انتهت الكمية.',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          color: Colors.grey.shade600,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       value: _isAvailable,
@@ -997,9 +1029,14 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       return;
     }
     if (!merchant.canPublishForService(serviceId)) {
+      final missingAddress = merchant.merchantAddress.trim().isEmpty;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('حدد موقع المتجر على الخريطة قبل نشر المنتج.'),
+        SnackBar(
+          content: Text(
+            missingAddress
+                ? 'أدخل العنوان النصي وحدد الموقع على الخريطة قبل نشر المنتج.'
+                : 'حدد موقع المتجر على الخريطة قبل نشر المنتج.',
+          ),
         ),
       );
       return;
@@ -1042,6 +1079,15 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     final price = int.parse(_priceController.text.trim());
     final name = _nameController.text.trim();
     final description = _descController.text.trim();
+    final tracksStock =
+        serviceId == 'product' || serviceId == 'bazar_ghaith';
+    final stockQuantity = tracksStock
+        ? int.tryParse(_stockController.text.trim())
+        : widget.item?.stockQuantity;
+    final resolvedAvailable =
+        tracksStock && stockQuantity != null && stockQuantity <= 0
+            ? false
+            : _isAvailable;
     final resolvedSubCategory = isPizza
         ? _pizzaSize
         : (serviceId == 'product' ||
@@ -1080,7 +1126,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       imageBase64: _imageBase64,
       galleryImagesBase64: List<String>.from(_extraImages),
       prepMinutes: widget.item?.prepMinutes,
-      isAvailable: _isAvailable,
+      stockQuantity: stockQuantity,
+      isAvailable: resolvedAvailable,
       avgPriceLabelAr: isCarService ? 'سعر البيع' : 'السعر',
       avgPriceLabelEn: isCarService ? 'Selling Price' : 'Price',
       actionLabelAr: labels.actionLabelAr,
@@ -1129,8 +1176,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         message = 'القسم المختار غير موجود. أعد اختيار القسم.';
       } else if (raw.contains('SUB_CATEGORY_REQUIRED')) {
         message = 'اختر قسماً من أقسام التسوق قبل الحفظ.';
-      } else if (raw.contains('يرجى تحديد موقع المتجر على الخريطة')) {
-        message = 'حدد موقع المتجر على الخريطة أولاً، ثم أعد نشر المنتج.';
+      } else if (raw.contains('يرجى تحديد موقع المتجر على الخريطة') ||
+          raw.contains('يرجى إدخال العنوان النصي')) {
+        message = merchant.merchantAddress.trim().isEmpty
+            ? 'أدخل العنوان النصي وحدد الموقع على الخريطة أولاً، ثم أعد نشر المنتج.'
+            : 'حدد موقع المتجر على الخريطة أولاً، ثم أعد نشر المنتج.';
       } else if (raw.contains('Network error')) {
         message = 'فشل الاتصال بالإنترنت أو بالخادم. حاول مرة أخرى.';
       } else {

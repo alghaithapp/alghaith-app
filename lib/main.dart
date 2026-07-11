@@ -37,6 +37,7 @@ import 'modules/merchant/screens/merchant_profile_sync_screen.dart';
 import 'modules/merchant/screens/merchant_shell.dart';
 import 'modules/courier/screens/delivery_pending_approval_screen.dart';
 import 'modules/courier/screens/delivery_shell.dart';
+import 'modules/salary_cashout/screens/outlet/salary_outlet_shell.dart';
 import 'modules/driver/screens/driver_pending_approval_screen.dart';
 import 'modules/common/screens/operator_setup_screen.dart';
 import 'modules/driver/screens/driver_shell.dart';
@@ -376,6 +377,8 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
           return const ExitConfirmScope(child: DeliveryPendingApprovalScreen());
         }
         return const ExitConfirmScope(child: DeliveryShell());
+      } else if (auth.userRole == 'salary_outlet') {
+        return const ExitConfirmScope(child: SalaryOutletShell());
       }
 
       if (customer.isCustomer &&

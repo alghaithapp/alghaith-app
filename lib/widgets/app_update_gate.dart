@@ -35,6 +35,7 @@ class _AppUpdateGateState extends State<AppUpdateGate>
   int _currentBuildNumber = 0;
   String _currentVersionName = '';
   Timer? _bootstrapWatchdog;
+  Timer? _maintenancePollTimer;
 
   @override
   void initState() {
@@ -45,12 +46,17 @@ class _AppUpdateGateState extends State<AppUpdateGate>
       debugPrint('APP_UPDATE_GATE: forcing content after bootstrap timeout');
       setState(() => _forceShowContent = true);
     });
+    _maintenancePollTimer = Timer.periodic(const Duration(seconds: 90), (_) {
+      if (!mounted) return;
+      unawaited(_evaluate(silent: true));
+    });
     unawaited(_evaluate());
   }
 
   @override
   void dispose() {
     _bootstrapWatchdog?.cancel();
+    _maintenancePollTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

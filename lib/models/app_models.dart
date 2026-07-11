@@ -47,6 +47,8 @@ class ListItem {
   final int? floorCount;
   final String? listingMode;
   final int? prepMinutes;
+  /// الكمية المتوفرة للمنتجات (تسوق). null = غير محدودة.
+  final int? stockQuantity;
   bool isAvailable;
   bool isApproved;
   final String? approvalStatus;
@@ -97,6 +99,7 @@ class ListItem {
     this.floorCount,
     this.listingMode,
     this.prepMinutes,
+    this.stockQuantity,
     this.isAvailable = true,
     this.isApproved = true,
     this.approvalStatus,
@@ -124,6 +127,9 @@ class ListItem {
 
   String get contentRejectionMessage =>
       rejectionMessageAr?.trim() ?? '';
+
+  bool get isOutOfStock =>
+      stockQuantity != null && stockQuantity! <= 0;
 
   ListItem copyWith({
     String? id,
@@ -156,6 +162,7 @@ class ListItem {
     int? floorCount,
     String? listingMode,
     int? prepMinutes,
+    int? stockQuantity,
     bool? isAvailable,
     bool? isApproved,
     String? approvalStatus,
@@ -206,6 +213,7 @@ class ListItem {
       floorCount: floorCount ?? this.floorCount,
       listingMode: listingMode ?? this.listingMode,
       prepMinutes: prepMinutes ?? this.prepMinutes,
+      stockQuantity: stockQuantity ?? this.stockQuantity,
       isAvailable: isAvailable ?? this.isAvailable,
       isApproved: isApproved ?? this.isApproved,
       approvalStatus: approvalStatus ?? this.approvalStatus,
@@ -260,6 +268,7 @@ class ListItem {
       'floorCount': floorCount,
       'listingMode': listingMode,
       'prepMinutes': prepMinutes,
+      'stockQuantity': stockQuantity,
       'isAvailable': isAvailable,
       'isApproved': isApproved,
       'approvalStatus': approvalStatus,
@@ -351,6 +360,8 @@ class ListItem {
       listingMode: (map['listingMode'] ?? map['listing_mode'])?.toString(),
       prepMinutes: (map['prepMinutes'] as num?)?.toInt() ??
           (map['prep_minutes'] as num?)?.toInt(),
+      stockQuantity: (map['stockQuantity'] as num?)?.toInt() ??
+          (map['stock_quantity'] as num?)?.toInt(),
       isAvailable:
           parseOptionalBool(map['isAvailable'] ?? map['is_available']) ?? true,
       isApproved: () {
@@ -400,6 +411,7 @@ class ListItem {
 }
 
 class OrderLineItem {
+  final String? productId;
   final String nameAr;
   final String nameEn;
   final int quantity;
@@ -408,6 +420,7 @@ class OrderLineItem {
   final bool isAvailable;
 
   const OrderLineItem({
+    this.productId,
     required this.nameAr,
     required this.nameEn,
     required this.quantity,
@@ -417,6 +430,7 @@ class OrderLineItem {
   });
 
   OrderLineItem copyWith({
+    String? productId,
     String? nameAr,
     String? nameEn,
     int? quantity,
@@ -425,6 +439,7 @@ class OrderLineItem {
     bool? isAvailable,
   }) {
     return OrderLineItem(
+      productId: productId ?? this.productId,
       nameAr: nameAr ?? this.nameAr,
       nameEn: nameEn ?? this.nameEn,
       quantity: quantity ?? this.quantity,
@@ -436,6 +451,7 @@ class OrderLineItem {
 
   Map<String, dynamic> toMap() {
     return {
+      if (productId != null && productId!.isNotEmpty) 'productId': productId,
       'nameAr': nameAr,
       'nameEn': nameEn,
       'quantity': quantity,
@@ -447,6 +463,9 @@ class OrderLineItem {
 
   factory OrderLineItem.fromMap(Map<String, dynamic> map) {
     return OrderLineItem(
+      productId: (map['productId'] ?? map['product_id'] ?? map['id'])
+          ?.toString()
+          .trim(),
       nameAr: (map['nameAr'] as String?) ?? '',
       nameEn: (map['nameEn'] as String?) ?? '',
       quantity: (map['quantity'] as num?)?.toInt() ?? 1,
@@ -856,9 +875,12 @@ class ActiveOrder {
       isPriceLocked: (map['isPriceLocked'] as bool?) ?? false,
       isRated: (map['isRated'] as bool?) ?? false,
       originalPrice: (map['originalPrice'] as num?)?.toInt(),
-      itemsSubtotalIqd: (map['itemsSubtotalIqd'] as num?)?.toInt(),
-      deliveryFeeIqd: (map['deliveryFeeIqd'] as num?)?.toInt(),
-      promoDiscountIqd: (map['promoDiscountIqd'] as num?)?.toInt(),
+      itemsSubtotalIqd: (map['itemsSubtotalIqd'] as num?)?.toInt() ??
+          (map['items_subtotal_iqd'] as num?)?.toInt(),
+      deliveryFeeIqd: (map['deliveryFeeIqd'] as num?)?.toInt() ??
+          (map['delivery_fee_iqd'] as num?)?.toInt(),
+      promoDiscountIqd: (map['promoDiscountIqd'] as num?)?.toInt() ??
+          (map['promo_discount_iqd'] as num?)?.toInt(),
     );
   }
 }

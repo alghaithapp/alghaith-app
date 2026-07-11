@@ -1,4 +1,5 @@
 import React from 'react';
+import { ClickableImageThumb } from './ImageLightbox';
 
 type Props = {
   src?: string | null;
@@ -53,7 +54,12 @@ export function AdminMediaGallery({ items }: { items: MediaItem[] }) {
     <div className="adm-media-grid">
       {visible.map((item) => (
         <figure key={item.label} className="adm-media-card">
-          <img src={item.url!} alt={item.label} className="adm-media-preview" loading="lazy" />
+          <ClickableImageThumb
+            src={item.url!}
+            alt={item.label}
+            className="adm-media-preview"
+            buttonClassName="adm-media-open-btn"
+          />
           <figcaption>{item.label}</figcaption>
         </figure>
       ))}

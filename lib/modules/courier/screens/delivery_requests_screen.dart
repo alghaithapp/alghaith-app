@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../models/app_models.dart';
 import '../../courier/providers/courier_provider_context.dart';
 import '../services/delivery_service.dart';
+import '../../../core/orders/order_adjustment.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../utils/extensions.dart';
 import 'delivery_shared_widgets.dart';
@@ -18,6 +19,12 @@ class CourierGroupedOrder {
 
   String get orderNumber => orders.first.orderNumber;
   int get totalPrice => orders.fold(0, (sum, o) => sum + o.price);
+  int get totalItemsPrice =>
+      orders.fold(0, (sum, o) => sum + resolveOrderItemsCollectAmount(o));
+  int get totalDeliveryFee =>
+      orders.fold(0, (sum, o) => sum + resolveOrderDeliveryFee(o));
+  int get totalCollectAmount =>
+      orders.fold(0, (sum, o) => sum + resolveOrderCodCollectAmount(o));
   String get customerName => orders.first.customerNameAr;
   String get customerPhone => orders.first.customerPhone;
   String get customerAddress => orders.first.addressAr;
@@ -234,27 +241,10 @@ class DeliveryGroupCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'إجمالي المطلوب تحصيله:',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 15,
-                  color: Colors.grey,
-                ),
-              ),
-              Text(
-                '${group.totalPrice.toPrice()} د.ع',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontFamily: 'Cairo',
-                  fontSize: 18,
-                  color: AppColors.accent,
-                ),
-              ),
-            ],
+          CourierOrderAmountsBreakdown(
+            itemsPrice: group.totalItemsPrice,
+            deliveryFee: group.totalDeliveryFee,
+            collectTotal: group.totalCollectAmount,
           ),
           const SizedBox(height: 16),
           Row(

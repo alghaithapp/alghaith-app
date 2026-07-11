@@ -20,6 +20,7 @@ import {
   Car,
   Truck,
   MapPin,
+  Construction,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -33,6 +34,7 @@ const mainNav = [
   { to: '/admin/moderation', end: true, label: 'الموافقات', icon: ClipboardCheck, showModerationBadge: true },
   { to: '/admin/support-chat', label: 'محادثات الدعم', icon: Headphones },
   { to: '/admin/notifications', label: 'رسائل المستخدمين', icon: Bell },
+  { to: '/admin/maintenance', label: 'وضع الصيانة', icon: Construction },
   { to: '/admin/accounts', label: 'الحسابات', icon: Users },
   { to: '/admin/merchants', label: 'التجار', icon: Store },
   { to: '/admin/drivers', label: 'السائقون', icon: Car },

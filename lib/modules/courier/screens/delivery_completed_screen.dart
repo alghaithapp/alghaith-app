@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../models/app_models.dart';
 import '../../courier/providers/courier_provider_context.dart';
 import '../services/delivery_service.dart';
+import '../../../core/orders/order_adjustment.dart';
 import '../../../utils/extensions.dart';
 import 'delivery_earnings_screen.dart';
 import 'delivery_shared_widgets.dart';
@@ -99,6 +100,8 @@ class DeliveryCompletedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final itemsPrice = resolveOrderItemsCollectAmount(order);
+    final deliveryFee = resolveOrderDeliveryFee(order);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -123,18 +126,16 @@ class DeliveryCompletedCard extends StatelessWidget {
                   ),
                 ),
               ),
-              Text(
-                '${order.price.toPrice()} د.ع',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontFamily: 'Cairo',
-                  color: Colors.green,
-                ),
-              ),
             ],
           ),
+          const SizedBox(height: 10),
+          CourierOrderAmountsBreakdown(
+            itemsPrice: itemsPrice,
+            deliveryFee: deliveryFee,
+            collectTotal: resolveOrderCodCollectAmount(order),
+          ),
           if ((order.merchantStoreName ?? '').isNotEmpty) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
               'المتجر: ${order.merchantStoreName}',
               style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),

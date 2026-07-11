@@ -22,7 +22,61 @@ class MerchantProfileFields {
         return raw;
       }
     }
+    final professionalInfo = map['professionalInfo'] ?? map['professional_info'];
+    if (professionalInfo is Map) {
+      final nested = professionalInfo['address']?.toString().trim() ?? '';
+      if (nested.isNotEmpty && !looksLikeCoordinates(nested)) {
+        return nested;
+      }
+    }
     return '';
+  }
+
+  static double? latitudeFromMap(Map<String, dynamic>? map) {
+    if (map == null) return null;
+    for (final key in [
+      'latitude',
+      'lat',
+      'merchant_latitude',
+      'merchantLatitude',
+    ]) {
+      final value = _doubleFromDynamic(map[key]);
+      if (value != null) return value;
+    }
+    final professionalInfo = map['professionalInfo'] ?? map['professional_info'];
+    if (professionalInfo is Map) {
+      return _doubleFromDynamic(professionalInfo['latitude']) ??
+          _doubleFromDynamic(professionalInfo['lat']);
+    }
+    return null;
+  }
+
+  static double? longitudeFromMap(Map<String, dynamic>? map) {
+    if (map == null) return null;
+    for (final key in [
+      'longitude',
+      'lng',
+      'merchant_longitude',
+      'merchantLongitude',
+    ]) {
+      final value = _doubleFromDynamic(map[key]);
+      if (value != null) return value;
+    }
+    final professionalInfo = map['professionalInfo'] ?? map['professional_info'];
+    if (professionalInfo is Map) {
+      return _doubleFromDynamic(professionalInfo['longitude']) ??
+          _doubleFromDynamic(professionalInfo['lng']);
+    }
+    return null;
+  }
+
+  static bool hasMapLocation(Map<String, dynamic>? map) =>
+      latitudeFromMap(map) != null && longitudeFromMap(map) != null;
+
+  static double? _doubleFromDynamic(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    return double.tryParse(value.toString().trim());
   }
 
   static String name(Map<String, dynamic>? map) {

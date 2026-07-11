@@ -1234,7 +1234,7 @@ async function updateAccountRole(adminPhone, targetPhone, newRole) {
   }
 
   const normalizedRole = String(newRole || '').trim().toLowerCase();
-  const validRoles = ['customer', 'merchant', 'delivery', 'driver', 'admin'];
+  const validRoles = ['customer', 'merchant', 'delivery', 'driver', 'admin', 'salary_outlet'];
   if (!validRoles.includes(normalizedRole)) {
     throw new Error(`Invalid role. Must be one of: ${validRoles.join(', ')}`);
   }
@@ -3126,6 +3126,7 @@ async function getMaintenancePolicy() {
 async function saveAdminMaintenancePolicy(phone, patch = {}) {
   await assertAdminAccess(phone);
   const current = await getMaintenancePolicy();
+  const wasEnabled = current.enabled === true;
   const { updatedAt: _ignored, ...currentPolicy } = current;
   const policy = normalizeMaintenancePolicy({ ...currentPolicy, ...patch });
   const updatedAt = nowIso();
@@ -3136,7 +3137,50 @@ async function saveAdminMaintenancePolicy(phone, patch = {}) {
     },
     maintenancePolicyUpdatedAt: updatedAt,
   });
-  return { ...policy, updatedAt };
+
+  try {
+    const { invalidateCache } = require('../lib/response_cache');
+    if (typeof invalidateCache === 'function') {
+      invalidateCache('app:maintenance-policy');
+    }
+  } catch (_) {
+    /* ignore cache errors */
+  }
+
+  let notification = null;
+  const enabledChanged = wasEnabled !== policy.enabled;
+  if (enabledChanged) {
+    try {
+      const { broadcastAdminUserMessage } = require('./user_notifications');
+      if (policy.enabled) {
+        notification = await broadcastAdminUserMessage(phone, {
+          title: 'الغيث — صيانة مؤقتة',
+          body:
+            String(policy.messageAr || '').trim() ||
+            'التطبيق قيد الصيانة حالياً. نعمل على حل المشكلة ونعود قريباً.',
+          audience: 'all',
+          platform: 'all',
+        });
+      } else {
+        notification = await broadcastAdminUserMessage(phone, {
+          title: 'الغيث — عودة الخدمة',
+          body: 'التطبيق عاد للخدمة ويمكنكم استخدامه الآن. شكراً لصبركم.',
+          audience: 'all',
+          platform: 'all',
+        });
+      }
+    } catch (notifyError) {
+      console.error(
+        'maintenance notify broadcast error:',
+        notifyError?.message || notifyError,
+      );
+      notification = {
+        error: String(notifyError?.message || notifyError || 'notify_failed'),
+      };
+    }
+  }
+
+  return { ...policy, updatedAt, notification, enabledChanged };
 }
 
 async function getPendingProductsForAdmin(adminPhone, filters = {}) {

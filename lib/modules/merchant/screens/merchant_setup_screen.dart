@@ -117,19 +117,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     }
   }
 
-  bool _isLocationRequiredFor(String serviceId) {
-    return const {
-      'restaurant',
-      'product',
-      'beauty',
-      'professionals',
-      'real_estate',
-      'offers'
-    }.contains(serviceId);
-  }
-
-  bool get _requiresStoreLocation => _isLocationRequiredFor(_primaryServiceId);
-
   String _locationTitleFor(String serviceId) {
     switch (serviceId) {
       case 'bazar_ghaith':
@@ -524,33 +511,26 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                             ),
                             const SizedBox(height: 14),
                           ],
-                          if (_isProfessionalSetup) ...[
-                            _sectionTitle('العنوان والموقع'),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'أدخل عنوانك وحدده على الخريطة — مطلوب لظهور ملفك للزبائن.',
-                              style: TextStyle(
-                                color: Colors.grey,
-                                fontSize: 12,
-                                height: 1.5,
-                                fontFamily: 'Cairo',
-                              ),
+                          _sectionTitle('العنوان والموقع'),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'أدخل العنوان كتابةً وحدّد الموقع على الخريطة — الاثنان مطلوبان.',
+                            style: TextStyle(
+                              color: Colors.grey,
+                              fontSize: 12,
+                              height: 1.5,
+                              fontFamily: 'Cairo',
                             ),
-                            const SizedBox(height: 12),
-                            _buildField(
-                              'العنوان (مطلوب)',
-                              _addressController,
-                              maxLines: 2,
-                              hintText:
-                                  'مثال: بغداد، الكرادة، شارع ...',
-                            ),
-                            const SizedBox(height: 12),
-                            _buildLocationCard(required: true),
-                          ] else ...[
-                            _buildField('العنوان', _addressController),
-                            const SizedBox(height: 12),
-                            _buildLocationCard(),
-                          ],
+                          ),
+                          const SizedBox(height: 12),
+                          _buildField(
+                            'العنوان النصي (مطلوب)',
+                            _addressController,
+                            maxLines: 2,
+                            hintText: 'مثال: بغداد، الكرادة، شارع ...',
+                          ),
+                          const SizedBox(height: 12),
+                          _buildLocationCard(required: true),
                           const SizedBox(height: 20),
                           _sectionTitle(
                             _showsStoreBrandingImages
@@ -959,9 +939,18 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                   return failWith('يرجى اختيار التخصص الطبي');
                                 }
 
+                                final address =
+                                    _addressController.text.trim();
+                                if (address.isEmpty) {
+                                  return failWith(
+                                      'يرجى إدخال العنوان النصي');
+                                }
+                                if (_storeLatitude == null ||
+                                    _storeLongitude == null) {
+                                  return failWith(
+                                      'يرجى تحديد الموقع على الخريطة');
+                                }
                                 if (_isProfessionalSetup) {
-                                  final address =
-                                      _addressController.text.trim();
                                   final phone = _phoneController.text.trim();
                                   final openTime = _openTime.trim();
                                   final closeTime = _closeTime.trim();
@@ -970,14 +959,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                   if (professionId == null ||
                                       professionId.isEmpty) {
                                     return failWith('يرجى اختيار تخصص المهنة');
-                                  }
-                                  if (address.isEmpty) {
-                                    return failWith('يرجى إدخال عنوانك');
-                                  }
-                                  if (_storeLatitude == null ||
-                                      _storeLongitude == null) {
-                                    return failWith(
-                                        'يرجى تحديد موقعك على الخريطة');
                                   }
                                   if (phone.isEmpty) {
                                     return failWith('يرجى إدخال رقم الهاتف');
@@ -991,13 +972,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                           _profileImageBase64)) {
                                     return failWith('يرجى رفع صورتك الشخصية');
                                   }
-                                }
-                                if (!_isProfessionalSetup &&
-                                    _requiresStoreLocation &&
-                                    (_storeLatitude == null ||
-                                        _storeLongitude == null)) {
-                                  return failWith(
-                                      'حدد ${_locationTitleFor(_primaryServiceId)} أولاً');
                                 }
                                 if (_openTime.trim().isEmpty ||
                                     _closeTime.trim().isEmpty) {

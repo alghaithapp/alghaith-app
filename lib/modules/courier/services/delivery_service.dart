@@ -1,6 +1,7 @@
 ﻿import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show DateUtils;
+import '../../../core/orders/order_adjustment.dart';
 import '../../../services/supabase_service.dart';
 import '../../../models/app_models.dart';
 import '../../../modules/notifications/services/notification_hub.dart';
@@ -100,13 +101,8 @@ class DeliveryService extends ChangeNotifier {
     }
   }
 
-  int _deliveryFeeFromOrder(ActiveOrder order) {
-    final arMatch = RegExp(r'رسوم التوصيل:\s*(\d+)').firstMatch(order.noteAr);
-    if (arMatch != null) return int.tryParse(arMatch.group(1) ?? '') ?? 0;
-    final enMatch = RegExp(r'Delivery fee:\s*(\d+)').firstMatch(order.noteEn);
-    if (enMatch != null) return int.tryParse(enMatch.group(1) ?? '') ?? 0;
-    return 0;
-  }
+  int _deliveryFeeFromOrder(ActiveOrder order) =>
+      resolveOrderDeliveryFee(order);
 
   int courierDeliveryFeeForOrder(ActiveOrder order) =>
       _deliveryFeeFromOrder(order);

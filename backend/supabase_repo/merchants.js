@@ -688,11 +688,24 @@ function productMatchesStoreListing({
   marketplaceCategory = '',
 }) {
   if (row.is_available === false) return false;
+  if (
+    row.stock_quantity !== null &&
+    row.stock_quantity !== undefined &&
+    Number(row.stock_quantity) <= 0
+  ) {
+    return false;
+  }
   if (!isProductApproved(row)) return false;
 
-  const productService = resolveListingProductService(row, profile);
+  const rawCategory = String(row.category || row.service_id || '').trim();
   const requestedCategory = String(productCategory || '').trim();
   const channel = String(marketplaceCategory || '').trim();
+  // نماذج المطابع تظهر فقط في قناة مطابع وإعلانات — لا في زهور/هدايا وباقي التسوق.
+  if (rawCategory === 'eden_printing') {
+    return channel === 'eden_printing' || requestedCategory === 'eden_printing';
+  }
+
+  const productService = resolveListingProductService(row, profile);
   const isBazaarChannel = channel === 'bazar_ghaith';
 
   if (isBazaarChannel) {
@@ -722,12 +735,10 @@ function productMatchesStoreListing({
     if (GLOBAL_SHOPPING_SUB_CATEGORY_IDS.has(sub)) return false;
     if (target) {
       if (shoppingSubCategoryMatches(sub, target)) return true;
-      // منتجات قديمة بلا sub_category: أظهرها مع المتجر إذا كان
-      // ملفه مسجّلاً في هذا القسم، أو بلا تصنيف قسم أصلاً.
+      // منتجات قديمة بلا sub_category: فقط إن كان ملف المتجر مربوطاً بنفس القسم.
       if (!sub) {
         const profileSub = resolveProfileSubCategory(profile);
-        if (!profileSub) return true;
-        if (profileSub === target) return true;
+        if (profileSub && profileSub === target) return true;
         if (
           target === 'school' &&
           (profileSub === 'school' || SCHOOL_SUPPLIES_SUB_CATEGORY_IDS.has(profileSub))
@@ -807,6 +818,8 @@ function isBazaarEligibleProductCategory(value) {
 
 function resolveListingProductService(row, profile) {
   const raw = String(row.category || row.service_id || '').trim();
+  // مطابع وإعلانات: لا تُعاد كمنتجات تسوق حتى لو كان الحساب فيه خدمة product.
+  if (raw === 'eden_printing') return raw;
   if (isBazaarEligibleProductCategory(raw)) return raw;
   if (!profile) return raw;
   const services = profileServiceIds(profile);
@@ -892,6 +905,13 @@ function mapStateItemToProductPayload(item = {}) {
     address: item.address ?? '',
     prep_minutes: item.prepMinutes ?? item.prep_minutes ?? null,
     is_available: isAvailable,
+    stock_quantity:
+      item.stockQuantity !== undefined || item.stock_quantity !== undefined
+        ? Number.parseInt(
+            String(item.stockQuantity ?? item.stock_quantity),
+            10,
+          )
+        : undefined,
   };
 }
 
@@ -970,6 +990,13 @@ async function syncMerchantProductsForBazaar(merchantPhone) {
     const category = String(row.category || row.service_id || '').trim();
     if (!isBazaarEligibleProductCategory(category)) return false;
     if (row.is_available === false) return false;
+  if (
+    row.stock_quantity !== null &&
+    row.stock_quantity !== undefined &&
+    Number(row.stock_quantity) <= 0
+  ) {
+    return false;
+  }
     const sub = String(row.sub_category || '').trim();
     if (category === 'product' && GLOBAL_SHOPPING_SUB_CATEGORY_IDS.has(sub)) {
       return false;
@@ -1490,6 +1517,23 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
   }
   if (data.is_available !== undefined) {
     payload.is_available = Boolean(data.is_available);
+  }
+  if (
+    (data.stock_quantity !== undefined || data.stockQuantity !== undefined) &&
+    (await hasColumn('merchant_products', 'stock_quantity'))
+  ) {
+    const raw = data.stock_quantity ?? data.stockQuantity;
+    if (raw === null || raw === '') {
+      payload.stock_quantity = null;
+    } else {
+      const parsed = Number.parseInt(String(raw), 10);
+      payload.stock_quantity = Number.isFinite(parsed)
+        ? Math.max(0, parsed)
+        : null;
+      if (payload.stock_quantity === 0) {
+        payload.is_available = false;
+      }
+    }
   }
 
   const adminSave = options.adminSave === true || data._adminModerationBypass === true;
@@ -2092,6 +2136,13 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
   return products
     .filter((row) => {
       if (row.is_available === false) return false;
+  if (
+    row.stock_quantity !== null &&
+    row.stock_quantity !== undefined &&
+    Number(row.stock_quantity) <= 0
+  ) {
+    return false;
+  }
       if (!isProductApproved(row)) return false;
       const productService = String(
         row.category || row.service_id || ''
@@ -2105,12 +2156,12 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
       }
       const phone = String(row.phone || '').trim();
 
-      // مطبعة جنة عدن: نماذج صاحب التطبيق تظهر دائماً للزبائن.
+      // مطبعة جنة عدن / الغيث: نماذج المطابع فقط ضمن كتالوج المطابع — لا في تسوق/زهور.
       if (
         isEdenPrintingCategory(productService) &&
         isEdenPrintingOwnerPhone(phone)
       ) {
-        return true;
+        return !categoryFilter || categoryFilter === 'eden_printing';
       }
 
       const profile = findProfileForPhone(profileByPhone, phone);
@@ -2207,6 +2258,13 @@ async function listRealEstateListings(
 
   const filteredProducts = products.filter((row) => {
     if (row.is_available === false) return false;
+  if (
+    row.stock_quantity !== null &&
+    row.stock_quantity !== undefined &&
+    Number(row.stock_quantity) <= 0
+  ) {
+    return false;
+  }
     if (!isProductApproved(row)) return false;
     if (target && String(row.sub_category || '').trim() !== target) {
       return false;
@@ -2500,6 +2558,59 @@ async function syncMissingMerchantProfilesFromAppState() {
   return synced;
 }
 
+/**
+ * Decrement product stock when a merchant accepts an order.
+ * When stock hits 0, marks the product unavailable so it disappears from the store.
+ */
+async function decrementStockForAcceptedOrder(orderPayload = {}) {
+  if (!(await hasColumn('merchant_products', 'stock_quantity'))) {
+    return { skipped: true, reason: 'no_stock_column' };
+  }
+  if (orderPayload.stockDecremented === true) {
+    return { skipped: true, reason: 'already_decremented' };
+  }
+
+  const lines = Array.isArray(orderPayload.lineItems)
+    ? orderPayload.lineItems
+    : Array.isArray(orderPayload.items)
+      ? orderPayload.items
+      : [];
+
+  const updates = [];
+  for (const line of lines) {
+    if (!line || line.isAvailable === false) continue;
+    const productId = String(
+      line.productId ?? line.product_id ?? line.id ?? '',
+    ).trim();
+    if (!productId) continue;
+    const qty = Math.max(
+      1,
+      Number.parseInt(String(line.quantity ?? line.count ?? 1), 10) || 1,
+    );
+
+    const row = await selectSingle('merchant_products', 'id', productId);
+    if (!row) continue;
+    if (row.stock_quantity === null || row.stock_quantity === undefined) {
+      continue; // unlimited / not tracked
+    }
+
+    const current = Math.max(0, Number.parseInt(String(row.stock_quantity), 10) || 0);
+    const next = Math.max(0, current - qty);
+    const patch = {
+      id: productId,
+      stock_quantity: next,
+      updated_at: nowIso(),
+    };
+    if (next <= 0) {
+      patch.is_available = false;
+    }
+    await saveRow('merchant_products', patch, 'id');
+    updates.push({ productId, from: current, to: next, qty });
+  }
+
+  return { skipped: false, updates };
+}
+
 module.exports = {
   resolveMerchantContactVisibility,
   withMerchantCustomerContacts,
@@ -2538,6 +2649,7 @@ module.exports = {
   getMerchantProducts,
   saveMerchantProduct,
   deleteMerchantProduct,
+  decrementStockForAcceptedOrder,
   listProfessionalProfiles,
   listMerchantStoresByService,
   listShoppingStores,

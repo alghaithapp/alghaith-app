@@ -948,14 +948,20 @@ router.put('/admin/maintenance', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const policy = await saveAdminMaintenancePolicy(phone, {
+    const result = await saveAdminMaintenancePolicy(phone, {
       enabled: req.body?.enabled,
       messageAr: req.body?.messageAr ?? req.body?.message_ar,
       messageEn: req.body?.messageEn ?? req.body?.message_en,
       allowAdminBypass:
         req.body?.allowAdminBypass ?? req.body?.allow_admin_bypass,
     });
-    return res.json({ success: true, policy });
+    const { notification, enabledChanged, ...policy } = result;
+    return res.json({
+      success: true,
+      policy,
+      enabledChanged: Boolean(enabledChanged),
+      notification: notification || null,
+    });
   } catch (error) {
     console.error('admin maintenance save error:', error);
     const message = error?.message || 'Failed to save maintenance policy.';

@@ -50,11 +50,14 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
 
   bool _ensureCanPublish(MerchantService merchant, String serviceId) {
     if (merchant.canPublishForService(serviceId)) return true;
+    final missingAddress = merchant.merchantAddress.trim().isEmpty;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      SnackBar(
         content: Text(
-          'حدد موقع المتجر على الخريطة قبل نشر المنتجات.',
-          style: TextStyle(fontFamily: 'Cairo'),
+          missingAddress
+              ? 'أدخل العنوان النصي وحدد الموقع على الخريطة قبل نشر المنتجات.'
+              : 'حدد موقع المتجر على الخريطة قبل نشر المنتجات.',
+          style: const TextStyle(fontFamily: 'Cairo'),
         ),
       ),
     );
@@ -1279,9 +1282,22 @@ class _PremiumProductCard extends StatelessWidget {
                     fit: StackFit.expand,
                     children: [
                       imageWidget,
-                      if (!item.isAvailable)
+                      if (!item.isAvailable || item.isOutOfStock)
                         Container(
                           color: Colors.black.withValues(alpha: 0.35),
+                          alignment: Alignment.center,
+                          child: item.isOutOfStock
+                              ? const Text(
+                                  'انتهت الكمية',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: 'Cairo',
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 11,
+                                  ),
+                                )
+                              : null,
                         ),
                     ],
                   ),
@@ -1466,23 +1482,31 @@ class _PremiumProductCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                item.isAvailable ? 'متاح' : 'غير متاح',
+                item.isOutOfStock
+                    ? 'انتهت الكمية'
+                    : item.isAvailable
+                        ? (item.stockQuantity != null
+                            ? 'متاح (${item.stockQuantity})'
+                            : 'متاح')
+                        : 'غير متاح',
                 style: TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
-                  color: item.isAvailable
-                      ? const Color(0xFF34C759)
-                      : const Color(0xFFFF3B30),
+                  color: item.isOutOfStock
+                      ? const Color(0xFFFF9500)
+                      : item.isAvailable
+                          ? const Color(0xFF34C759)
+                          : const Color(0xFFFF3B30),
                 ),
               ),
               const SizedBox(height: 6),
               Transform.scale(
                 scale: 0.85,
                 child: CupertinoSwitch(
-                  value: item.isAvailable,
+                  value: item.isAvailable && !item.isOutOfStock,
                   activeTrackColor: const Color(0xFF34C759),
-                  onChanged: (_) => onToggle(),
+                  onChanged: item.isOutOfStock ? null : (_) => onToggle(),
                 ),
               ),
             ],

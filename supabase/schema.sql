@@ -77,6 +77,7 @@ create table if not exists public.merchant_products (
   listing_mode text,
   prep_minutes integer,
   is_available boolean not null default true,
+  stock_quantity integer,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
