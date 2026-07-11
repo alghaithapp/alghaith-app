@@ -1,5 +1,5 @@
 import '../../../core/network/api_client.dart';
-import 'salary_cashout_request.dart';
+import '../models/salary_cashout_request.dart';
 
 class SalaryCashoutApi {
   SalaryCashoutApi._();

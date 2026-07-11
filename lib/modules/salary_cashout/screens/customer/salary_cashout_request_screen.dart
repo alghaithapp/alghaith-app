@@ -7,8 +7,8 @@ import '../../../../utils/extensions.dart';
 import '../../../../utils/guest_gate.dart';
 import '../../../../widgets/location_picker_screen.dart';
 import '../../../../widgets/service_navigation_buttons.dart';
-import '../models/salary_cashout_request.dart';
-import '../services/salary_cashout_api.dart';
+import '../../models/salary_cashout_request.dart';
+import '../../services/salary_cashout_api.dart';
 
 class SalaryCashoutRequestScreen extends StatefulWidget {
   final bool hideBack;
