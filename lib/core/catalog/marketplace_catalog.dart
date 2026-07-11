@@ -465,14 +465,14 @@ class MarketplaceCatalog {
       id: 'salary_cashout',
       titleAr: 'صرف مستحقات رواتب',
       titleEn: 'Salary Cashout',
-      image: 'assets/images/cat_salary_cashout.png',
+      image: 'assets/images/cat_salary_cashout_inner.png',
       browseMode: SubCategoryBrowseMode.catalog,
     ),
     MarketplaceSubCategory(
       id: 'card_topup',
       titleAr: 'شحن بطاقات',
       titleEn: 'Card Top-up',
-      image: 'assets/images/cat_salary_cashout.png',
+      image: 'assets/images/cat_card_topup.png',
       browseMode: SubCategoryBrowseMode.catalog,
     ),
   ];
