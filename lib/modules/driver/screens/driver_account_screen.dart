@@ -146,6 +146,20 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
           ),
         ),
         const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: CupertinoButton(
+            color: AppColors.primary,
+            borderRadius: BorderRadius.circular(18),
+            onPressed: () => showRoleSwitcher(context, app),
+            child: const Text(
+              'تبديل بين الحسابات',
+              style: TextStyle(
+                  fontFamily: 'Cairo', fontWeight: FontWeight.w900, color: Colors.white),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         // ── المحادثات والإشعارات (أسفل بطاقة التوفر وفوق الاسم) ──
         ListTile(
           tileColor: Colors.white,
@@ -267,19 +281,6 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
             onPressed: () => _showEditProfileSheet(context),
             child: const Text(
               'تعديل الحساب',
-              style: TextStyle(
-                  fontFamily: 'Cairo', fontWeight: FontWeight.w900, color: Colors.white),
-            ),
-          ),
-        ),
-        SizedBox(
-          width: double.infinity,
-          child: CupertinoButton(
-            color: const Color(0xFFE040FB),
-            borderRadius: BorderRadius.circular(18),
-            onPressed: () => showRoleSwitcher(context, app),
-            child: const Text(
-              'تبديل بين الحسابات',
               style: TextStyle(
                   fontFamily: 'Cairo', fontWeight: FontWeight.w900, color: Colors.white),
             ),

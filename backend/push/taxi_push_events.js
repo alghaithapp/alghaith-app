@@ -414,6 +414,19 @@ async function notifyDriverLate(customerPhone, minutesLate) {
   await sendPushToPhone(customerPhone, payload);
 }
 
+/**
+ * إشعار الزبون أن السائق أعاد الطلب / حوّل الرحلة لكابتن آخر.
+ */
+async function notifyTripTransferredToPool(customerPhone) {
+  if (!customerPhone) return;
+  const payload = buildPushPayload({
+    title: 'تم تحويل الرحلة لكابتن آخر',
+    body: 'تم تحويل رحلتك إلى كابتن آخر — نبحث عن أقرب سائق متاح الآن',
+    data: { eventKey: 'taxi:trip_transferred' },
+  });
+  await sendPushToPhone(customerPhone, payload, { showSystemBanner: true, immediate: true });
+}
+
 module.exports = {
   notifyNewTaxiRequest,
   notifySingleDriver,
@@ -427,6 +440,7 @@ module.exports = {
   notifyTripCancelled,
   notifyDriverApproaching,
   notifyDriverLate,
+  notifyTripTransferredToPool,
   notifyReturnWaiting,
   notifyReturnOnWay,
   notifyReturnArrived,

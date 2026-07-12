@@ -349,6 +349,39 @@ class TaxiProvider extends ChangeNotifier {
     }
   }
 
+  /// تحويل الرحلة بعد القبول إلى كباتن آخرين (إعادة للـ pool).
+  Future<bool> transferRequest(String requestId, {String? reason}) async {
+    final trimmedId = requestId.trim();
+    if (trimmedId.isEmpty) {
+      _error = 'معرّف الطلب غير صالح';
+      notifyListeners();
+      return false;
+    }
+
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+
+    try {
+      await TaxiApiService.transferRequest(trimmedId, reason: reason);
+      if (_currentRequest?.id == trimmedId) {
+        _currentRequest = null;
+      }
+      _syncedDriverAssignedRequests = _syncedDriverAssignedRequests
+          .where((r) => r.id != trimmedId)
+          .toList(growable: false);
+      _incomingRequests.removeWhere((r) => r.id == trimmedId);
+      unawaited(fetchIncomingRequests());
+      return true;
+    } catch (e) {
+      _error = e.toString().replaceFirst('ApiException: ', '');
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
   bool _isActiveCustomerTrip(TaxiRequest? request) {
     if (request == null) return false;
     return !request.isCompleted && !request.isCancelled;

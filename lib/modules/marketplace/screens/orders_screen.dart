@@ -407,9 +407,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       borderRadius: BorderRadius.circular(10),
                       minimumSize: const Size(0, 35),
                       onPressed: () => _confirmCancelRequest(order),
-                      child: Text(
-                        _isPendingApproval(order) ? 'إلغاء فوري' : 'طلب إلغاء',
-                        style: const TextStyle(
+                      child: const Text(
+                        'إلغاء الطلب',
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                           color: Colors.white,
@@ -476,9 +476,6 @@ class _OrdersScreenState extends State<OrdersScreen> {
         order.statusKey != 'cancel_requested';
   }
 
-  bool _isPendingApproval(ActiveOrder order) =>
-      order.statusKey == 'pending' || order.statusKey == 'adjustment_pending';
-
   Future<void> _confirmAdjustmentResponse(
     ActiveOrder order,
     bool approve,
@@ -522,15 +519,27 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   Future<void> _confirmCancelRequest(ActiveOrder order) async {
-    final isPendingApproval = _isPendingApproval(order);
+    final reasonController = TextEditingController();
     final confirmed = await showCupertinoDialog<bool>(
       context: context,
       builder: (dialogContext) => CupertinoAlertDialog(
-        title: Text(isPendingApproval ? 'إلغاء الطلب' : 'طلب إلغاء الطلب'),
-        content: Text(
-          isPendingApproval
-              ? 'الطلب ما زال بانتظار موافقة التاجر، وسيتم إلغاؤه فورًا بدون انتظار موافقة.'
-              : 'سيتم إرسال طلب الإلغاء إلى التاجر للموافقة عليه.',
+        title: const Text('إلغاء الطلب'),
+        content: Column(
+          children: [
+            const SizedBox(height: 8),
+            const Text(
+              'سيتم إلغاء الطلب مباشرة بدون موافقة التاجر. اكتب سبب الإلغاء (3 كلمات على الأقل).',
+              style: TextStyle(fontFamily: 'Cairo', fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            CupertinoTextField(
+              controller: reasonController,
+              placeholder: 'سبب الإلغاء',
+              maxLines: 3,
+              padding: const EdgeInsets.all(10),
+              style: const TextStyle(fontFamily: 'Cairo', fontSize: 14),
+            ),
+          ],
         ),
         actions: [
           CupertinoDialogAction(
@@ -540,22 +549,42 @@ class _OrdersScreenState extends State<OrdersScreen> {
           CupertinoDialogAction(
             isDestructiveAction: true,
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(isPendingApproval ? 'تأكيد الإلغاء' : 'إرسال الطلب'),
+            child: const Text('تأكيد الإلغاء'),
           ),
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
-    final ok =
-        context.checkoutProvider.requestOrderCancellation(order.id);
+    if (confirmed != true || !mounted) {
+      reasonController.dispose();
+      return;
+    }
+    final reason = reasonController.text.trim();
+    reasonController.dispose();
+    final words =
+        reason.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (words.length < 3) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'سبب الإلغاء مطلوب ويجب أن يكون 3 كلمات على الأقل.',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+      return;
+    }
+    final ok = context.checkoutProvider.requestOrderCancellation(
+      order.id,
+      reason: reason,
+    );
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           ok
-              ? (isPendingApproval
-                  ? 'تم إلغاء الطلب مباشرة.'
-                  : 'تم إرسال طلب الإلغاء إلى التاجر.')
-              : 'لا يمكن إرسال طلب إلغاء لهذه الحالة.',
+              ? 'تم إلغاء الطلب.'
+              : 'لا يمكن إلغاء هذا الطلب حالياً.',
+          style: const TextStyle(fontFamily: 'Cairo'),
         ),
       ),
     );

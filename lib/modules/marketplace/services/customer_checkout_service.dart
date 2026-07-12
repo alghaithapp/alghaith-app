@@ -303,35 +303,29 @@ class CustomerCheckoutService extends ChangeNotifier {
     });
   }
 
-  bool requestOrderCancellation(String orderId) {
+  bool requestOrderCancellation(String orderId, {String? reason}) {
     final index = ordersState.indexOf(orderId);
     if (index == null) return false;
     final order = ordersState.orders[index];
     if (order.statusKey == 'completed' ||
         order.statusKey == 'cancelled' ||
-        order.statusKey == 'rejected' ||
-        order.statusKey == 'cancel_requested') {
+        order.statusKey == 'rejected') {
       return false;
     }
-    if (order.statusKey == 'pending' ||
-        order.statusKey == 'adjustment_pending') {
-      updateOrderStatus(
-        orderId,
-        'cancelled',
-        'ملغي',
-        'Cancelled',
-        noteAr: 'تم إلغاء الطلب من الزبون قبل موافقة التاجر.',
-        noteEn: 'Cancelled by customer before merchant approval.',
-      );
-      return true;
-    }
+    final cleanedReason = (reason ?? '').trim();
+    final words = cleanedReason
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    if (words.length < 3) return false;
+
     updateOrderStatus(
       orderId,
-      'cancel_requested',
-      'طلب إلغاء بانتظار موافقة التاجر',
-      'Cancellation requested',
-      noteAr: 'تم إرسال طلب الإلغاء إلى التاجر بانتظار الموافقة.',
-      noteEn: '__cancel_prev:${order.statusKey}__',
+      'cancelled',
+      'ملغي',
+      'Cancelled',
+      noteAr: 'ألغى الزبون الطلب. السبب: $cleanedReason',
+      noteEn: 'Cancelled by customer. Reason: $cleanedReason',
     );
     return true;
   }

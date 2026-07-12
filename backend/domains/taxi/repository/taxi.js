@@ -576,6 +576,119 @@ async function rejectTaxiRequest(driverPhone, requestId) {
   }
 }
 
+const TRANSFERABLE_STATUSES = new Set(['accepted', 'on_way', 'arrived']);
+
+/**
+ * تحويل الرحلة بعد القبول: إعادة الطلب للـ pool مع استبعاد السائق الحالي.
+ */
+async function transferTaxiRequest(driverPhone, requestId, data = {}) {
+  const normalizedDriver = await resolvePhoneKey(driverPhone);
+  const id = String(requestId || '').trim();
+  if (!id) throw new Error('Request id is required.');
+
+  const lockToken = await acquireLock(`taxi:transfer:${id}`, 10_000);
+  if (!lockToken) {
+    throw new Error('Request is being processed. Try again.');
+  }
+
+  try {
+    const row = await selectSingle('taxi_requests', 'id', id);
+    if (!row) throw new Error('Request not found.');
+
+    const meta = readTaxiMeta(row);
+    if (!phonesOverlap(normalizedDriver, meta.driverPhone)) {
+      throw new Error('هذه الرحلة غير معيّنة لك.');
+    }
+    if (!TRANSFERABLE_STATUSES.has(meta.statusKey)) {
+      throw new Error('لا يمكن تحويل الرحلة في حالتها الحالية.');
+    }
+
+    const rejectedIds = Array.isArray(meta.payload.rejectedByDriverIds)
+      ? [...meta.payload.rejectedByDriverIds]
+      : [];
+    const variants = getPhoneVariants(normalizedDriver);
+    const alreadyExcluded = variants.some((v) => rejectedIds.includes(v));
+    if (!alreadyExcluded) {
+      rejectedIds.push(normalizedDriver);
+    }
+
+    const transferredAt = nowIso();
+    const reason = String(data.reason || '').trim();
+    const nextPayload = {
+      ...meta.payload,
+      statusKey: 'pending',
+      statusAr: 'بانتظار سائق',
+      rejectedByDriverIds: rejectedIds,
+      driverId: null,
+      driverName: null,
+      driverPhone: null,
+      driverVehicleInfo: null,
+      vehicleModel: null,
+      plateNumber: null,
+      driverLat: null,
+      driverLng: null,
+      driverLocationUpdatedAt: null,
+      driverLatAtAccept: null,
+      driverLngAtAccept: null,
+      initialPickupEtaSeconds: null,
+      acceptedAt: null,
+      onWayAt: null,
+      arrivedAt: null,
+      transferredAt,
+      transferredByDriverPhone: normalizedDriver,
+      transferReason: reason || null,
+      transferCount: Number(meta.payload.transferCount || 0) + 1,
+      updatedAt: transferredAt,
+    };
+
+    const supabase = assertSupabaseAdmin();
+    const { data: updated, error } = await supabase
+      .from('taxi_requests')
+      .update({
+        driver_phone: null,
+        driver_name: null,
+        vehicle_info: null,
+        status_key: 'pending',
+        request_payload: nextPayload,
+        accepted_at: null,
+        updated_at: transferredAt,
+      })
+      .eq('id', id)
+      .eq('driver_phone', row.driver_phone)
+      .in('status_key', [...TRANSFERABLE_STATUSES])
+      .select()
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    if (!updated) {
+      throw new Error('تعذّر تحويل الرحلة. حدّث الحالة وحاول مجدداً.');
+    }
+
+    const formatted = formatTaxiRequestForClient(updated);
+
+    try {
+      const { notifyTripTransferredToPool } = require('../../../push/taxi_push_events');
+      notifyTripTransferredToPool(meta.customerPhone).catch((e) => {
+        console.error('taxi transfer customer push error:', e?.message || e);
+      });
+    } catch (e) {
+      console.error('taxi transfer customer push error:', e?.message || e);
+    }
+
+    try {
+      notifyDriversForNewRequest(formatted, nextPayload, meta.taxiType).catch((e) => {
+        console.error('taxi transfer rebroadcast error:', e?.message || e);
+      });
+    } catch (e) {
+      console.error('taxi transfer rebroadcast error:', e?.message || e);
+    }
+
+    return formatted;
+  } finally {
+    await releaseLock(`taxi:transfer:${id}`, lockToken);
+  }
+}
+
 // ── تحديث حالة الرحلة ────────────────────────────────────────────
 
 async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
@@ -1516,6 +1629,7 @@ module.exports = {
   createTaxiRequest,
   acceptTaxiRequest,
   rejectTaxiRequest,
+  transferTaxiRequest,
   updateTaxiRequestStatus,
   cancelTaxiRequest,
   requestTripCancellation,

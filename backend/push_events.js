@@ -29,7 +29,9 @@ function isCustomerCancelledBeforeApproval(meta) {
   const { ar, en } = noteText(meta);
   return (
     en.includes('Cancelled by customer before merchant') ||
-    ar.includes('ألغى الطلب من الزبون قبل موافقة')
+    ar.includes('ألغى الطلب من الزبون قبل موافقة') ||
+    en.includes('Cancelled by customer') ||
+    ar.includes('ألغى الزبون الطلب')
   );
 }
 
@@ -246,19 +248,23 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
     }
 
     if (
-      previousStatus === 'pending' &&
       nextStatus === 'cancelled' &&
+      previousStatus !== 'cancelled' &&
       isCustomerCancelledBeforeApproval(nextMeta) &&
       nextMeta.merchantPhone
     ) {
+      const beforeApproval = previousStatus === 'pending' ||
+        previousStatus === 'adjustment_pending';
       await sendPushToPhone(
         nextMeta.merchantPhone,
         buildPushPayload({
           title: 'ألغى الزبون الطلب',
-          body: `الزبون ألغى الطلب ${orderNumber} قبل القبول`,
+          body: beforeApproval
+            ? `الزبون ألغى الطلب ${orderNumber} قبل القبول`
+            : `الزبون ألغى الطلب ${orderNumber}`,
           audience: 'merchant',
           orderId,
-          eventKey: `merchant:${orderId}:customer_cancelled_pending`,
+          eventKey: `merchant:${orderId}:customer_cancelled`,
         })
       );
     }

@@ -127,7 +127,14 @@ class MerchantMoreScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         _SyncCatalogButton(cardColor: cardColor),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
+        _MoreTile(
+          cardColor: cardColor,
+          title: 'تبديل بين الحسابات',
+          subtitle: 'الانتقال إلى واجهة الزبون أو المندوب أو التاجر',
+          icon: Icons.swap_horiz_rounded,
+          onTap: () => showRoleSwitcher(context, app),
+        ),
         _MoreTile(
           cardColor: cardColor,
           title: 'العروض والخصومات',
@@ -212,13 +219,6 @@ class MerchantMoreScreen extends StatelessWidget {
           icon: Icons.support_agent_rounded,
           onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const MerchantSupportScreen())),
-        ),
-        _MoreTile(
-          cardColor: cardColor,
-          title: 'تبديل بين الحسابات',
-          subtitle: 'الانتقال إلى واجهة الزبون أو المندوب أو التاجر',
-          icon: Icons.swap_horiz_rounded,
-          onTap: () => showRoleSwitcher(context, app),
         ),
         _MoreTile(
           cardColor: cardColor,

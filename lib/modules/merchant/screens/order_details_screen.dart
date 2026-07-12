@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/orders/order_adjustment.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
 import '../../../providers/app_provider.dart';
+import '../../../utils/extensions.dart';
+import '../../../utils/helpers.dart';
+import '../../../widgets/internal_contact_buttons.dart';
 import '../../marketplace/providers/customer_checkout_context.dart';
 import '../providers/merchant_provider_context.dart';
 import '../services/merchant_service.dart';
-import '../../../utils/extensions.dart';
 
 class OrderDetailsScreen extends StatefulWidget {
   final ActiveOrder order;
@@ -23,6 +26,7 @@ class OrderDetailsScreen extends StatefulWidget {
 class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   late List<OrderLineItem> _lineItems;
   bool _submitting = false;
+  Timer? _countdownTicker;
 
   @override
   void initState() {
@@ -30,12 +34,21 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     _lineItems = widget.order.lineItems
         .map((item) => item.copyWith(isAvailable: true))
         .toList();
+    _countdownTicker = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted) setState(() {});
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(
         context.merchantProvider.markIncomingOrderAsRead(widget.order.id),
       );
     });
+  }
+
+  @override
+  void dispose() {
+    _countdownTicker?.cancel();
+    super.dispose();
   }
 
   ActiveOrder get _liveOrder {
@@ -53,6 +66,15 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   int get _availableCount =>
       _lineItems.where((item) => item.isAvailable).length;
 
+  bool get _hasCustomerLocation {
+    final lat = _liveOrder.customerLatitude;
+    final lng = _liveOrder.customerLongitude;
+    return lat != null &&
+        lng != null &&
+        lat.abs() > 0.001 &&
+        lng.abs() > 0.001;
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppProvider>();
@@ -62,226 +84,289 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     final labels = merchant.merchantLabels;
     final canAdjust = order.statusKey == 'pending' && _lineItems.isNotEmpty;
     final waitingCustomer = order.statusKey == 'adjustment_pending';
+    final itemsSubtotal = resolveOrderItemsSubtotal(order);
+    final deliveryFee = resolveOrderDeliveryFee(order);
+    final promo = resolveOrderPromoDiscount(order);
+    final remaining = checkout.pendingApprovalRemainingSeconds(order);
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF4F4F6),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        title: const Text(
-          'تفاصيل الطلب',
-          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: AppColors.scaffold,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.white,
+          foregroundColor: AppColors.accent,
+          iconTheme: const IconThemeData(color: AppColors.accent),
+          title: const Text(
+            'تفاصيل الطلب',
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontWeight: FontWeight.w900,
+              color: AppColors.textPrimary,
+            ),
+          ),
         ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _InfoCard(
-            title: checkout.displayOrderNumber(order),
-            children: [
-              _InfoRow(label: 'العميل', value: order.customerNameAr),
-              _InfoRow(label: 'الهاتف', value: order.customerPhone),
-              _InfoRow(label: 'العنوان', value: order.addressAr),
-              _InfoRow(label: 'طريقة الدفع', value: order.paymentMethodAr),
-              if (order.noteAr.isNotEmpty)
-                _InfoRow(label: 'ملاحظات', value: order.noteAr),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _InfoCard(
-            title: '${labels.itemPluralAr} المطلوبة',
-            children: _lineItems.isEmpty
-                ? [
-                    const Text(
-                      'لا توجد عناصر مفصلة.',
-                      style: TextStyle(color: Colors.grey, fontFamily: 'Cairo'),
-                    ),
-                  ]
-                : _lineItems.asMap().entries.map((entry) {
-                    final index = entry.key;
-                    final item = entry.value;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: item.isAvailable
-                                  ? Colors.deepOrange.withValues(alpha: 0.10)
-                                  : Colors.grey.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Icon(
-                              item.isAvailable
-                                  ? Icons.fastfood_rounded
-                                  : Icons.block_rounded,
-                              color: item.isAvailable
-                                  ? Colors.deepOrange
-                                  : Colors.grey,
-                              size: 22,
-                            ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          children: [
+            _SectionCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          checkout.displayOrderNumber(order),
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.w900,
+                            fontSize: 18,
+                            color: AppColors.primary,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  item.nameAr,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontFamily: 'Cairo',
-                                    decoration: item.isAvailable
-                                        ? null
-                                        : TextDecoration.lineThrough,
-                                    color: item.isAvailable
-                                        ? Colors.black
-                                        : Colors.grey,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '${item.quantity} × ${item.price.toPrice()} د.ع',
-                                  style: const TextStyle(
-                                    color: Colors.grey,
-                                    fontSize: 12,
-                                    fontFamily: 'Cairo',
-                                  ),
-                                ),
-                                if (!item.isAvailable)
-                                  const Text(
-                                    'غير متوفر',
-                                    style: TextStyle(
-                                      color: Colors.red,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                      fontFamily: 'Cairo',
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          if (canAdjust)
-                            Switch(
-                              value: item.isAvailable,
-                              activeThumbColor: Colors.green,
-                              onChanged: _submitting
-                                  ? null
-                                  : (value) {
-                                      setState(() {
-                                        _lineItems[index] =
-                                            item.copyWith(isAvailable: value);
-                                      });
-                                    },
-                            ),
-                        ],
+                        ),
                       ),
-                    );
-                  }).toList(),
-          ),
-          const SizedBox(height: 12),
-          _InfoCard(
-            title: 'الإجمالي',
-            children: [
-              if (_hasUnavailable && canAdjust) ...[
-                _InfoRow(
-                  label: 'السعر الأصلي',
-                  value: '${order.price.toPrice()} د.ع',
-                ),
-                _InfoRow(
-                  label: 'بعد التعديل',
-                  value: '${_adjustedTotal.toPrice()} د.ع',
-                ),
-              ] else
-                _InfoRow(
-                  label: 'المبلغ',
-                  value: '${order.price.toPrice()} د.ع',
-                ),
-              _InfoRow(label: 'الحالة', value: order.statusAr),
-              if (order.deliveryStatusKey != null)
-                _InfoRow(
-                  label: 'التوصيل',
-                  value: order.deliveryStatusAr ?? '-',
-                ),
-            ],
-          ),
-          if (waitingCustomer) ...[
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.orange.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.orange.withValues(alpha: 0.25)),
-              ),
-              child: const Text(
-                'أُرسل التعديل للزبون وبانتظار موافقته أو رفضه.',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFFE65100),
-                ),
+                      _StatusPill(label: order.statusAr, statusKey: order.statusKey),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    checkout.orderElapsedLabelAr(order).isNotEmpty
+                        ? checkout.orderElapsedLabelAr(order)
+                        : order.dateAr,
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    '${order.price.toPrice()} د.ع',
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.w900,
+                      fontSize: 22,
+                      color: AppColors.accentDark,
+                    ),
+                  ),
+                  if (order.statusKey == 'pending' && remaining != null) ...[
+                    const SizedBox(height: 12),
+                    _CountdownBanner(seconds: remaining),
+                  ],
+                  if (waitingCustomer) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        'أُرسل التعديل للزبون وبانتظار موافقته أو رفضه.',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFE65100),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-          ],
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              if (canAdjust && !_hasUnavailable)
-                _ActionButton(
-                  label: 'قبول الطلب كاملاً',
-                  color: Colors.blue,
-                  onTap: _submitting
-                      ? () {}
-                      : () => app.updateOrderStatus(
-                            order.id,
-                            'accepted',
-                            'تمت الموافقة',
-                            'Approved',
+            const SizedBox(height: 12),
+            _SectionCard(
+              title: 'بيانات الزبون',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _KV('الاسم', order.customerNameAr),
+                  _KV('الهاتف', order.customerPhone),
+                  if (order.customerPhone.trim().isNotEmpty &&
+                      order.customerPhone != '07700000000') ...[
+                    const SizedBox(height: 8),
+                    InternalContactButtons.order(
+                      orderId: order.id,
+                      otherPartyName: order.customerNameAr,
+                      receiverPhone: order.customerPhone,
+                      chatLabel: 'مراسلة الزبون',
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            _SectionCard(
+              title: 'موقع التوصيل',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    order.addressAr.trim().isEmpty
+                        ? 'لا يوجد عنوان مكتوب'
+                        : order.addressAr,
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.w700,
+                      height: 1.45,
+                    ),
+                  ),
+                  if (_hasCustomerLocation) ...[
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: () => AppHelpers.openExternalMapNavigation(
+                        latitude: order.customerLatitude!,
+                        longitude: order.customerLongitude!,
+                        context: context,
+                      ),
+                      icon: const Icon(Icons.map_outlined),
+                      label: const Text(
+                        'فتح الموقع على الخريطة',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        side: BorderSide(
+                          color: AppColors.primary.withValues(alpha: 0.35),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            _SectionCard(
+              title: '${labels.itemPluralAr} المطلوبة',
+              child: _lineItems.isEmpty
+                  ? const Text(
+                      'لا توجد عناصر مفصلة.',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        color: AppColors.textSecondary,
+                      ),
+                    )
+                  : Column(
+                      children: [
+                        for (var i = 0; i < _lineItems.length; i++) ...[
+                          if (i > 0) const Divider(height: 18),
+                          _ItemRow(
+                            item: _lineItems[i],
+                            canAdjust: canAdjust,
+                            enabled: !_submitting,
+                            onChanged: (value) {
+                              setState(() {
+                                _lineItems[i] =
+                                    _lineItems[i].copyWith(isAvailable: value);
+                              });
+                            },
                           ),
-                ),
-              if (canAdjust && _hasUnavailable && _availableCount > 0)
-                _ActionButton(
-                  label: 'إرسال التعديل للزبون',
-                  color: Colors.deepOrange,
-                  onTap: _submitting ? () {} : () => _sendAdjustment(merchant),
-                ),
-              if (canAdjust)
-                _ActionButton(
-                  label: 'رفض الطلب',
-                  color: Colors.red,
-                  onTap: _submitting
-                      ? () {}
-                      : () => _rejectWithReason(context, app, order.id),
-                ),
-              if (order.statusKey == 'cancel_requested')
-                _ActionButton(
-                  label: 'موافقة على الإلغاء',
-                  color: Colors.red,
-                  onTap: () =>
-                      app.resolveCustomerCancellationRequestByMerchant(
-                    order.id,
-                    approve: true,
+                        ],
+                      ],
+                    ),
+            ),
+            const SizedBox(height: 12),
+            _SectionCard(
+              title: 'الملخص المالي',
+              child: Column(
+                children: [
+                  _KV(
+                    'مجموع الأصناف',
+                    '${(_hasUnavailable && canAdjust ? orderLineItemsSubtotal(_lineItems, onlyAvailable: true) : (itemsSubtotal > 0 ? itemsSubtotal : order.price)).toPrice()} د.ع',
+                  ),
+                  if (deliveryFee > 0)
+                    _KV('أجور التوصيل', '${deliveryFee.toPrice()} د.ع'),
+                  if (promo > 0)
+                    _KV('الخصم', '- ${promo.toPrice()} د.ع'),
+                  if (_hasUnavailable && canAdjust)
+                    _KV(
+                      'بعد التعديل',
+                      '${_adjustedTotal.toPrice()} د.ع',
+                      emphasize: true,
+                    )
+                  else
+                    _KV(
+                      'الإجمالي',
+                      '${order.price.toPrice()} د.ع',
+                      emphasize: true,
+                    ),
+                  _KV('طريقة الدفع', order.paymentMethodAr),
+                  if (order.deliveryStatusAr != null &&
+                      order.deliveryStatusAr!.trim().isNotEmpty)
+                    _KV('حالة التوصيل', order.deliveryStatusAr!),
+                  if (order.assignedCourierName != null &&
+                      order.assignedCourierName!.trim().isNotEmpty)
+                    _KV('المندوب', order.assignedCourierName!),
+                ],
+              ),
+            ),
+            if (order.noteAr.trim().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _SectionCard(
+                title: 'ملاحظات الزبون',
+                child: Text(
+                  order.noteAr,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    height: 1.5,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              if (order.statusKey == 'cancel_requested')
-                _ActionButton(
-                  label: 'رفض طلب الإلغاء',
-                  color: Colors.blue,
-                  onTap: () =>
-                      app.resolveCustomerCancellationRequestByMerchant(
-                    order.id,
-                    approve: false,
-                  ),
-                ),
+              ),
             ],
+            const SizedBox(height: 80),
+          ],
+        ),
+        bottomNavigationBar: _BottomActions(
+          order: order,
+          canAdjust: canAdjust,
+          hasUnavailable: _hasUnavailable,
+          availableCount: _availableCount,
+          submitting: _submitting,
+          onAccept: () => app.updateOrderStatus(
+            order.id,
+            'accepted',
+            'تمت الموافقة',
+            'Approved',
           ),
-        ],
+          onSendAdjustment: () => _sendAdjustment(merchant),
+          onReject: () => _rejectWithReason(context, app, order.id),
+          onReadyOrComplete: () {
+            if (order.statusKey != 'accepted') return;
+            if (order.requiresDelivery) {
+              app.updateOrderStatus(
+                order.id,
+                'delivering',
+                'جاهز للتوصيل',
+                'Ready for Delivery',
+              );
+            } else {
+              app.updateOrderStatus(
+                order.id,
+                'completed',
+                'مكتمل',
+                'Completed',
+              );
+            }
+          },
+          onApproveCancel: () =>
+              app.resolveCustomerCancellationRequestByMerchant(
+            order.id,
+            approve: true,
+          ),
+          onRejectCancel: () =>
+              app.resolveCustomerCancellationRequestByMerchant(
+            order.id,
+            approve: false,
+          ),
+        ),
       ),
     );
   }
@@ -290,7 +375,10 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     if (_availableCount == 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('يجب أن يبقى منتج واحد متوفراً على الأقل.'),
+          content: Text(
+            'يجب أن يبقى منتج واحد متوفراً على الأقل.',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
         ),
       );
       return;
@@ -299,7 +387,10 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('إرسال التعديل للزبون'),
+        title: const Text(
+          'إرسال التعديل للزبون',
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
+        ),
         content: Text(
           'سيتم إرسال الطلب المعدّل بمبلغ ${_adjustedTotal.toPrice()} د.ع '
           'وبانتظار موافقة الزبون.',
@@ -308,11 +399,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('تراجع'),
+            child: const Text('تراجع', style: TextStyle(fontFamily: 'Cairo')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('تأكيد الإرسال'),
+            child: const Text(
+              'تأكيد الإرسال',
+              style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
+            ),
           ),
         ],
       ),
@@ -329,9 +423,8 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          ok
-              ? 'تم إرسال التعديل للزبون.'
-              : 'تعذر إرسال التعديل. حاول مجدداً.',
+          ok ? 'تم إرسال التعديل للزبون.' : 'تعذر إرسال التعديل. حاول مجدداً.',
+          style: const TextStyle(fontFamily: 'Cairo'),
         ),
       ),
     );
@@ -346,7 +439,10 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     final reason = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('سبب رفض الطلب'),
+        title: const Text(
+          'سبب رفض الطلب',
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
+        ),
         content: TextField(
           controller: controller,
           maxLines: 3,
@@ -354,15 +450,19 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
             hintText: 'اكتب سبب الرفض ليظهر للزبون',
             border: OutlineInputBorder(),
           ),
+          style: const TextStyle(fontFamily: 'Cairo'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('إلغاء'),
+            child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('تأكيد الرفض'),
+            child: const Text(
+              'تأكيد الرفض',
+              style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
+            ),
           ),
         ],
       ),
@@ -380,69 +480,83 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   }
 }
 
-class _InfoCard extends StatelessWidget {
-  final String title;
-  final List<Widget> children;
+class _SectionCard extends StatelessWidget {
+  final String? title;
+  final Widget child;
 
-  const _InfoCard({required this.title, required this.children});
+  const _SectionCard({this.title, required this.child});
 
   @override
   Widget build(BuildContext context) {
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-              fontFamily: 'Cairo',
+          if (title != null) ...[
+            Text(
+              title!,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w900,
+                fontSize: 15,
+                color: AppColors.primary,
+              ),
             ),
-          ),
-          const SizedBox(height: 14),
-          ...children,
+            const SizedBox(height: 12),
+          ],
+          child,
         ],
       ),
     );
   }
 }
 
-class _InfoRow extends StatelessWidget {
+class _KV extends StatelessWidget {
   final String label;
   final String value;
+  final bool emphasize;
 
-  const _InfoRow({required this.label, required this.value});
+  const _KV(this.label, this.value, {this.emphasize = false});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 96,
+            width: 110,
             child: Text(
               label,
               style: const TextStyle(
-                color: Colors.grey,
-                fontSize: 12,
                 fontFamily: 'Cairo',
+                fontSize: 12,
+                color: AppColors.textSecondary,
               ),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
+              style: TextStyle(
                 fontFamily: 'Cairo',
+                fontWeight: emphasize ? FontWeight.w900 : FontWeight.w700,
+                fontSize: emphasize ? 15 : 13,
+                color: emphasize ? AppColors.primary : AppColors.textPrimary,
               ),
             ),
           ),
@@ -452,34 +566,318 @@ class _InfoRow extends StatelessWidget {
   }
 }
 
-class _ActionButton extends StatelessWidget {
+class _StatusPill extends StatelessWidget {
   final String label;
-  final Color color;
-  final VoidCallback onTap;
+  final String statusKey;
 
-  const _ActionButton({
-    required this.label,
-    required this.color,
-    required this.onTap,
+  const _StatusPill({required this.label, required this.statusKey});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (statusKey) {
+      'pending' => AppColors.accent,
+      'accepted' || 'delivering' || 'adjustment_pending' => AppColors.primary,
+      'completed' => AppColors.success,
+      'cancelled' => AppColors.error,
+      'cancel_requested' => Colors.orange,
+      _ => AppColors.textSecondary,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          color: color,
+        ),
+      ),
+    );
+  }
+}
+
+class _CountdownBanner extends StatelessWidget {
+  final int seconds;
+
+  const _CountdownBanner({required this.seconds});
+
+  @override
+  Widget build(BuildContext context) {
+    final urgent = seconds <= 120;
+    final minutes = (seconds ~/ 60).toString().padLeft(2, '0');
+    final secs = (seconds % 60).toString().padLeft(2, '0');
+    final color = urgent ? AppColors.error : AppColors.accent;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.timer_outlined, color: color, size: 18),
+          const SizedBox(width: 8),
+          Text(
+            'متبقي للقبول $minutes:$secs',
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ItemRow extends StatelessWidget {
+  final OrderLineItem item;
+  final bool canAdjust;
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  const _ItemRow({
+    required this.item,
+    required this.canAdjust,
+    required this.enabled,
+    required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: item.isAvailable
+                ? AppColors.accent.withValues(alpha: 0.12)
+                : Colors.grey.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(
+            item.isAvailable ? Icons.shopping_bag_outlined : Icons.block_rounded,
+            color: item.isAvailable ? AppColors.accentDark : Colors.grey,
+            size: 20,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.nameAr,
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w800,
+                  decoration:
+                      item.isAvailable ? null : TextDecoration.lineThrough,
+                  color: item.isAvailable ? Colors.black : Colors.grey,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '${item.quantity} × ${item.price.toPrice()} د.ع',
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              if (!item.isAvailable)
+                const Text(
+                  'غير متوفر',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.error,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (canAdjust)
+          Switch(
+            value: item.isAvailable,
+            activeThumbColor: Colors.green,
+            onChanged: enabled ? onChanged : null,
+          ),
+      ],
+    );
+  }
+}
+
+class _BottomActions extends StatelessWidget {
+  final ActiveOrder order;
+  final bool canAdjust;
+  final bool hasUnavailable;
+  final int availableCount;
+  final bool submitting;
+  final VoidCallback onAccept;
+  final VoidCallback onSendAdjustment;
+  final VoidCallback onReject;
+  final VoidCallback onReadyOrComplete;
+  final VoidCallback onApproveCancel;
+  final VoidCallback onRejectCancel;
+
+  const _BottomActions({
+    required this.order,
+    required this.canAdjust,
+    required this.hasUnavailable,
+    required this.availableCount,
+    required this.submitting,
+    required this.onAccept,
+    required this.onSendAdjustment,
+    required this.onReject,
+    required this.onReadyOrComplete,
+    required this.onApproveCancel,
+    required this.onRejectCancel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final buttons = <Widget>[];
+
+    if (canAdjust && !hasUnavailable) {
+      buttons.add(
+        _BottomBtn(
+          label: 'قبول الطلب كاملاً',
+          color: AppColors.accent,
+          onTap: submitting ? null : onAccept,
+        ),
+      );
+    }
+    if (canAdjust && hasUnavailable && availableCount > 0) {
+      buttons.add(
+        _BottomBtn(
+          label: 'إرسال التعديل للزبون',
+          color: AppColors.primary,
+          onTap: submitting ? null : onSendAdjustment,
+        ),
+      );
+    }
+    if (canAdjust) {
+      buttons.add(
+        _BottomBtn(
+          label: 'رفض الطلب',
+          color: AppColors.error,
+          outlined: true,
+          onTap: submitting ? null : onReject,
+        ),
+      );
+    }
+    if (order.statusKey == 'accepted') {
+      buttons.add(
+        _BottomBtn(
+          label: order.requiresDelivery ? 'جاهز للتوصيل' : 'إكمال الطلب',
+          color: AppColors.primary,
+          onTap: onReadyOrComplete,
+        ),
+      );
+    }
+    if (order.statusKey == 'cancel_requested') {
+      buttons.add(
+        _BottomBtn(
+          label: 'موافقة على الإلغاء',
+          color: AppColors.error,
+          onTap: onApproveCancel,
+        ),
+      );
+      buttons.add(
+        _BottomBtn(
+          label: 'رفض طلب الإلغاء',
+          color: AppColors.primary,
+          outlined: true,
+          onTap: onRejectCancel,
+        ),
+      );
+    }
+
+    if (buttons.isEmpty) return const SizedBox.shrink();
+
+    return Material(
+      elevation: 10,
+      color: Colors.white,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < buttons.length; i++) ...[
+                if (i > 0) const SizedBox(height: 8),
+                buttons[i],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomBtn extends StatelessWidget {
+  final String label;
+  final Color color;
+  final bool outlined;
+  final VoidCallback? onTap;
+
+  const _BottomBtn({
+    required this.label,
+    required this.color,
+    this.outlined = false,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (outlined) {
+      return SizedBox(
+        width: double.infinity,
+        child: OutlinedButton(
+          onPressed: onTap,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: color,
+            side: BorderSide(color: color),
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      );
+    }
     return SizedBox(
-      width: (MediaQuery.of(context).size.width - 42) / 2,
-      child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
+      width: double.infinity,
+      child: FilledButton(
+        onPressed: onTap,
+        style: FilledButton.styleFrom(
           backgroundColor: color,
           foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
           padding: const EdgeInsets.symmetric(vertical: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
-        onPressed: onTap,
         child: Text(
           label,
-          textAlign: TextAlign.center,
           style: const TextStyle(
             fontFamily: 'Cairo',
             fontWeight: FontWeight.w800,

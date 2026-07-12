@@ -512,12 +512,91 @@ class _ActiveTripCardState extends State<_ActiveTripCard> {
                     widthFactor: req.statusKey == 'accepted' ? 0.3 : null,
                     onTap: () => _advance(taxi),
                   ),
+                  if (req.statusKey == 'accepted' ||
+                      req.statusKey == 'on_way' ||
+                      req.statusKey == 'arrived') ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _isBusy
+                            ? null
+                            : () => _confirmTransfer(taxi, req),
+                        icon: const Icon(Icons.swap_horiz_rounded),
+                        label: const Text(
+                          'تحويل الرحلة لكباتن آخرين',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.deepOrange,
+                          side: const BorderSide(color: Colors.deepOrange),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _confirmTransfer(TaxiProvider taxi, TaxiRequest req) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'تحويل الرحلة؟',
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
+        ),
+        content: const Text(
+          'سيتم إرجاع الطلب لكباتن التكسي الآخرين مع إشعارهم بوجود رحلة جديدة، ولن تظهر لك هذه الرحلة مرة أخرى.',
+          style: TextStyle(fontFamily: 'Cairo', height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'تحويل',
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w800,
+                color: Colors.deepOrange,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isBusy = true);
+    try {
+      final ok = await taxi.transferRequest(req.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? 'تم تحويل الرحلة إلى كباتن آخرين'
+                : (taxi.error ?? 'تعذر تحويل الرحلة'),
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+          backgroundColor: ok ? Colors.green : Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
   }
 }
 

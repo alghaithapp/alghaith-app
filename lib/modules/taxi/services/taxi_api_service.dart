@@ -63,6 +63,18 @@ class TaxiApiService {
     });
   }
 
+  /// تحويل الرحلة بعد القبول إلى كباتن آخرين
+  static Future<TaxiRequest> transferRequest(
+    String requestId, {
+    String? reason,
+  }) async {
+    final result = await ApiClient.instance.post('$_basePath/transfer', body: {
+      'requestId': requestId,
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+    });
+    return TaxiRequest.fromMap(Map<String, dynamic>.from(result as Map));
+  }
+
   /// تحديث حالة الطلب (arrived, picked_up, completed)
   static Future<void> updateStatus(
     String requestId,

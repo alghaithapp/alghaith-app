@@ -94,6 +94,22 @@ router.post('/reject', async (req, res) => {
   }
 });
 
+// POST /db/taxi/transfer - تحويل الرحلة بعد القبول إلى كباتن آخرين
+router.post('/transfer', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { requestId, reason } = req.body || {};
+    const result = await repo.transferTaxiRequest(phone, requestId, { reason });
+    return res.json(hideCustomerPhone(result));
+  } catch (error) {
+    console.error('taxi transfer error:', error);
+    const message = error?.message || 'Failed to transfer taxi request.';
+    const status = /غير معيّنة|حالتها الحالية|تعذّر تحويل/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
 // POST /db/taxi/cancel - إلغاء من الزبون
 router.post('/cancel', async (req, res) => {
   try {
