@@ -3,9 +3,11 @@
 class NotificationSound {
   NotificationSound._();
 
-  static const String channelId = 'alghaith_orders_v5';
+  static const String channelId = 'alghaith_orders_v7';
   static const String channelName = 'طلبات الغيث';
 
+  // ملاحظة: لا نحدد sound هنا عمداً حتى يستخدم أندرويد صوت الإشعارات
+  // الافتراضي للنظام على الجهاز بدل صوت مخصص.
   static const AndroidNotificationChannel androidChannel =
       AndroidNotificationChannel(
     channelId,
@@ -30,7 +32,7 @@ class NotificationSound {
     threadIdentifier: 'alghaith_unread',
   );
 
-  static const String incomingCallChannelId = 'alghaith_incoming_calls_v3';
+  static const String incomingCallChannelId = 'alghaith_incoming_calls_v4';
   static const String incomingCallChannelName = 'المكالمات الواردة';
 
   static const AndroidNotificationChannel incomingCallAndroidChannel =
@@ -40,6 +42,7 @@ class NotificationSound {
     description: 'رنين المكالمات الصوتية داخل التطبيق',
     importance: Importance.max,
     playSound: true,
+    sound: RawResourceAndroidNotificationSound('alghaith_incoming_call'),
   );
 
   static const AndroidNotificationDetails incomingCallAndroidDetails =
@@ -50,7 +53,9 @@ class NotificationSound {
     importance: Importance.max,
     priority: Priority.high,
     playSound: true,
+    sound: RawResourceAndroidNotificationSound('alghaith_incoming_call'),
     category: AndroidNotificationCategory.call,
+    fullScreenIntent: true,
     ongoing: true,
     autoCancel: false,
   );
@@ -60,6 +65,7 @@ class NotificationSound {
     presentSound: true,
     presentAlert: true,
     presentBadge: true,
+    sound: 'alghaith_incoming_call.wav',
     interruptionLevel: InterruptionLevel.timeSensitive,
   );
 

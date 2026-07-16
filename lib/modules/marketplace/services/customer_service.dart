@@ -309,7 +309,10 @@ class CustomerService extends ChangeNotifier {
       if (rows.isNotEmpty) {
         final newItems = rows
             .map(_listItemFromCatalogRow)
-            .where((item) => item.isApproved)
+            .where(
+              (item) =>
+                  item.isApproved && (item.merchantIsOpen ?? true),
+            )
             .toList();
 
         _catalogItems = newItems;

@@ -294,10 +294,13 @@ function mapChatDbError(error) {
 
   const schemaOutdated =
     code === '42703' ||
-    (message.includes('chat_messages') && message.includes('does not exist'));
+    code === 'PGRST204' ||
+    (message.includes('chat_messages') && message.includes('does not exist')) ||
+    (message.toLowerCase().includes('schema cache') &&
+      message.includes('chat_messages'));
 
   if (schemaOutdated) {
-    return 'جدول المحادثات يحتاج تحديثاً. نفّذ ملف supabase/chat_messages.sql ثم أعد المحاولة.';
+    return 'جدول المحادثات يحتاج تحديثاً. نفّذ في Supabase SQL Editor ملف supabase/chat_messages.sql ثم أعد المحاولة.';
   }
 
   return message || 'Failed to save chat message.';
@@ -452,7 +455,15 @@ const INBOX_COLUMNS_BASE =
 
 function isMissingColumnError(error, column) {
   const message = String(error?.message || '');
-  return String(error?.code || '') === '42703' && message.includes(column);
+  const code = String(error?.code || '');
+  const mentionsColumn = message.includes(column);
+  if (!mentionsColumn) return false;
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    message.toLowerCase().includes('schema cache') ||
+    message.toLowerCase().includes('could not find')
+  );
 }
 
 async function fetchInboxSide(supabase, phoneColumn, variants) {
@@ -462,7 +473,7 @@ async function fetchInboxSide(supabase, phoneColumn, variants) {
       .select(select)
       .in(phoneColumn, variants)
       .order('created_at', { ascending: false })
-      .limit(80);
+      .limit(500);
 
   let result = await run(`${INBOX_COLUMNS_BASE}, read_at`);
   if (result.error && isMissingColumnError(result.error, 'read_at')) {
@@ -811,8 +822,17 @@ async function markAllThreadsAsRead(requestPhone) {
     .is('read_at', null)
     .select('id');
 
-  if (error) throw new Error(mapChatDbError(error));
-  return { success: true, updated: data ? data.length : 0 };
+  if (error) {
+    if (isMissingColumnError(error, 'read_at')) {
+      return { success: true, updated: 0, read_at_supported: false };
+    }
+    throw new Error(mapChatDbError(error));
+  }
+  return {
+    success: true,
+    updated: data ? data.length : 0,
+    read_at_supported: true,
+  };
 }
 
 function formatSupportThreadForAdmin(row, allRows) {
@@ -934,8 +954,13 @@ async function getUnreadCount(requestPhone) {
     .in('receiver_phone', receiverVariants)
     .is('read_at', null);
 
-  if (error) throw new Error(mapChatDbError(error));
-  return { totalUnread: count ?? 0 };
+  if (error) {
+    if (isMissingColumnError(error, 'read_at')) {
+      return { totalUnread: 0, read_at_supported: false };
+    }
+    throw new Error(mapChatDbError(error));
+  }
+  return { totalUnread: count ?? 0, read_at_supported: true };
 }
 
 module.exports = {

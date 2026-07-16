@@ -143,15 +143,20 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _showCustomerBanner(data);
   }
 
-  void _playBannerSound() {
+  Future<void> _playBannerSound() async {
+    final player = AudioPlayer();
     try {
-      unawaited(AudioPlayer().play(AssetSource('sounds/alghaith_notify.wav')));
-    } catch (_) {}
+      await player.play(AssetSource('sounds/alghaith_notify.wav'));
+    } catch (_) {
+      // إشعار النظام يبقى مسار الصوت الأساسي.
+    } finally {
+      await player.dispose();
+    }
   }
 
   void _showCustomerBanner(CustomerBannerData data) {
     if (!context.shellProvider.inAppAlertsEnabled) return;
-    _playBannerSound();
+    unawaited(_playBannerSound());
     _notificationEntry?.remove();
     _notificationEntry = null;
 
@@ -186,15 +191,22 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     final orderId = context.shellProvider.takePendingOrderId('customer');
     if (orderId == null || orderId.isEmpty) return;
 
-    Future.delayed(const Duration(milliseconds: 500), () {
+    Future.delayed(const Duration(milliseconds: 500), () async {
       if (!mounted) return;
-      final order = context.checkoutProvider.orders
+      var order = context.checkoutProvider.orders
           .where((o) => o.id == orderId)
           .firstOrNull;
-      if (order == null) return;
+      if (order == null) {
+        await context.checkoutProvider.refreshOrders();
+        if (!mounted) return;
+        order = context.checkoutProvider.orders
+            .where((o) => o.id == orderId)
+            .firstOrNull;
+      }
+      if (order == null || !mounted) return;
       showCupertinoModalPopup(
         context: context,
-        builder: (context) => OrderTrackingSheet(order: order),
+        builder: (context) => OrderTrackingSheet(order: order!),
       );
     });
   }

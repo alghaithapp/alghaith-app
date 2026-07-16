@@ -147,11 +147,13 @@ class ChatNavigation {
         ? 'دعم الغيث'
         : (senderName?.isNotEmpty == true ? senderName! : 'مراسل');
 
+    final inboxIsOpen = ChatInboxRefreshHub.instance.hasListeners;
+    ChatInboxRefreshHub.instance.notify();
     final refreshed = ChatThreadRefreshHub.instance.notifyIfActive(
       threadType: threadType,
       threadId: threadId,
     );
-    if (refreshed) {
+    if (refreshed || inboxIsOpen) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

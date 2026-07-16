@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../models/app_models.dart';
 import '../../../providers/app_provider.dart';
 import '../../marketplace/providers/customer_checkout_context.dart';
 import '../../../providers/app_shell_context.dart';
@@ -204,20 +205,33 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
     // فتح تفاصيل الطلب إذا كان هناك orderId معلّق من الإشعار
     final orderId = _shellProvider.takePendingOrderId('merchant');
     if (orderId != null && orderId.isNotEmpty && !_contactOnlyFor(merchant)) {
-      Future.delayed(const Duration(milliseconds: 300), () {
-        if (!mounted) return;
-        final updatedMerchant = context.merchantProvider;
-        final order = updatedMerchant.merchantIncomingOrders
-            .where((o) => o.id == orderId)
-            .firstOrNull;
-        if (order == null) return;
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => OrderDetailsScreen(order: order),
-          ),
-        );
-      });
+      unawaited(_openOrderFromNotification(orderId));
     }
+  }
+
+  Future<void> _openOrderFromNotification(String orderId) async {
+    await Future.delayed(const Duration(milliseconds: 300));
+    if (!mounted) return;
+
+    final merchant = context.merchantProvider;
+    ActiveOrder? order = merchant.merchantIncomingOrders
+        .where((o) => o.id == orderId)
+        .firstOrNull;
+
+    if (order == null) {
+      await merchant.refreshMerchantIncomingOrders();
+      if (!mounted) return;
+      order = context.merchantProvider.merchantIncomingOrders
+          .where((o) => o.id == orderId)
+          .firstOrNull;
+    }
+
+    if (order == null || !mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => OrderDetailsScreen(order: order!),
+      ),
+    );
   }
 
   Future<void> _pollForNewOrders() async {
@@ -242,6 +256,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
               ? order.itemsNameAr
               : 'اضغط لمراجعة الطلب',
           orderNumber: order.orderNumber,
+          orderId: order.id,
         ));
       }
 
@@ -254,6 +269,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
           title: 'طلب إلغاء ${order.orderNumber}',
           body: 'الزبون يطلب إلغاء طلبه — اتخذ قراراً',
           orderNumber: order.orderNumber,
+          orderId: order.id,
         ));
       }
 
@@ -267,6 +283,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
           title: 'انتهت مهلة الطلب ${order.orderNumber}',
           body: 'لم يُقبل الطلب خلال 20 دقيقة وأُلغي تلقائياً',
           orderNumber: order.orderNumber,
+          orderId: order.id,
         ));
       }
     }
@@ -312,6 +329,9 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
         context.shellProvider.markNotificationsReadForOrder(
             data.orderNumber, 'merchant');
         setState(() => _currentIndex = 1);
+        if (data.orderId.isNotEmpty) {
+          unawaited(_openOrderFromNotification(data.orderId));
+        }
       }
     }
     _bannerShowing = false;
@@ -428,11 +448,13 @@ class _BannerData {
   final String title;
   final String body;
   final String orderNumber;
+  final String orderId;
 
   const _BannerData({
     required this.type,
     required this.title,
     required this.body,
     required this.orderNumber,
+    required this.orderId,
   });
 }

@@ -270,7 +270,7 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
       if (nav == null || !nav.mounted) return;
       final context = nav.context;
       final eventKey = data['eventKey']?.toString() ?? '';
-      if (eventKey == 'call:incoming') {
+      if (eventKey == 'call:incoming' || eventKey == 'call:cancelled') {
         _handleIncomingCallPush(data);
         return;
       }

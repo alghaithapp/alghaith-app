@@ -235,9 +235,28 @@ class AppShellProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// فتح إشعار من صندوق الإشعارات داخل التطبيق.
+  void openNotificationItem(AppNotificationItem item) {
+    final eventKey = item.eventKey?.trim() ?? '';
+    final orderId = _extractOrderIdFromEventKey(eventKey);
+    handleNotificationOpen({
+      'eventKey': eventKey,
+      'audience': item.audience,
+      'role': _normalizeNotificationRole(item.audience),
+      if (orderId != null && orderId.isNotEmpty) 'orderId': orderId,
+      if (item.orderNumber != null && item.orderNumber!.trim().isNotEmpty)
+        'orderNumber': item.orderNumber!.trim(),
+    });
+  }
+
   void handleNotificationOpen(Map<String, dynamic> data) {
     final eventKey = data['eventKey']?.toString() ?? '';
-    final role = data['role']?.toString() ?? auth.userRole ?? 'customer';
+    final role = _normalizeNotificationRole(
+      data['role']?.toString() ??
+          data['audience']?.toString() ??
+          auth.userRole ??
+          'customer',
+    );
     final orderId = data['orderId']?.toString().trim() ??
         _extractOrderIdFromEventKey(eventKey);
     final hasOrderId = orderId != null && orderId.isNotEmpty;
@@ -246,7 +265,7 @@ class AppShellProvider extends ChangeNotifier {
       'Push: handleNotificationOpen event=$eventKey targetRole=$role orderId=$orderId',
     );
 
-    if (eventKey == 'call:incoming') {
+    if (eventKey == 'call:incoming' || eventKey == 'chat:new') {
       return;
     }
 
@@ -254,15 +273,38 @@ class AppShellProvider extends ChangeNotifier {
       setPendingOrderId(role, orderId);
     }
 
-    if (eventKey.contains('order:new') || eventKey.contains('request:new')) {
+    final isNewOrder = eventKey.endsWith(':new') ||
+        eventKey.contains('order:new') ||
+        eventKey.contains('request:new') ||
+        eventKey.contains(':pool_new') ||
+        eventKey.contains(':pool_returned');
+    final isCancelledOrUpdated = eventKey.contains('order:cancelled') ||
+        eventKey.contains('order:updated') ||
+        eventKey.contains(':cancel') ||
+        eventKey.contains(':cancelled') ||
+        eventKey.contains(':rejected') ||
+        eventKey.contains(':accepted') ||
+        eventKey.contains(':completed') ||
+        eventKey.contains(':delivering') ||
+        eventKey.contains(':preparing') ||
+        eventKey.contains(':adjustment') ||
+        eventKey.contains(':picked_up') ||
+        eventKey.contains(':on_way') ||
+        eventKey.contains(':delivered') ||
+        eventKey.contains(':timeout');
+
+    if (isNewOrder) {
       if (role == 'merchant') requestTabForRole('merchant', 1);
       if (role == 'delivery') requestTabForRole('delivery', 1);
       if (role == 'driver') requestTabForRole('driver', 1);
-    } else if (eventKey.contains('order:cancelled') ||
-        eventKey.contains('order:updated')) {
+      if (role == 'customer') requestTabForRole('customer', 3);
+    } else if (isCancelledOrUpdated) {
       if (role == 'customer') requestTabForRole('customer', 3);
       if (role == 'merchant') requestTabForRole('merchant', 1);
-    } else if (eventKey.contains('approval:approved')) {
+      if (role == 'delivery') requestTabForRole('delivery', 1);
+      if (role == 'driver') requestTabForRole('driver', 1);
+    } else if (eventKey.contains('approval:approved') ||
+        eventKey.endsWith(':approved')) {
       if (role == 'merchant') requestTabForRole('merchant', 0);
       if (role == 'delivery') requestTabForRole('delivery', 0);
       if (role == 'driver') requestTabForRole('driver', 0);
@@ -275,6 +317,19 @@ class AppShellProvider extends ChangeNotifier {
       if (role == 'delivery') requestTabForRole('delivery', 1);
       if (role == 'driver') requestTabForRole('driver', 1);
     }
+  }
+
+  String _normalizeNotificationRole(String? raw) {
+    final role = (raw ?? '').trim().toLowerCase();
+    if (role == 'courier') return 'delivery';
+    if (role == 'merchant' ||
+        role == 'customer' ||
+        role == 'delivery' ||
+        role == 'driver' ||
+        role == 'admin') {
+      return role;
+    }
+    return auth.userRole ?? 'customer';
   }
 
   void reset() {
@@ -305,12 +360,43 @@ class AppShellProvider extends ChangeNotifier {
     return id;
   }
 
+  static const _orderEventActions = {
+    'new',
+    'cancel_requested',
+    'customer_cancelled',
+    'adjustment_pending',
+    'accepted',
+    'preparing',
+    'cancel_rejected',
+    'cancel_approved',
+    'timeout',
+    'rejected',
+    'adjustment_rejected',
+    'adjustment_accepted',
+    'cancelled',
+    'delivering',
+    'completed',
+    'picked_up',
+    'on_way',
+    'delivered',
+    'pool_new',
+    'pool_returned',
+    'courier_accepted',
+  };
+
   String? _extractOrderIdFromEventKey(String eventKey) {
     if (eventKey.isEmpty) return null;
     final parts = eventKey.split(':');
-    if (parts.length >= 3) {
-      final candidate = parts[1].trim();
-      if (candidate.isNotEmpty && !candidate.contains(' ')) return candidate;
+    if (parts.length < 3) return null;
+    final candidate = parts[1].trim();
+    final action = parts[2].trim();
+    if (candidate.isEmpty || candidate.contains(' ')) return null;
+    // تجاهل مفاتيح الحساب مثل merchant:07xx:approved
+    if (!_orderEventActions.contains(action) && !candidate.contains('-')) {
+      return null;
+    }
+    if (_orderEventActions.contains(action) || candidate.contains('-')) {
+      return candidate;
     }
     return null;
   }

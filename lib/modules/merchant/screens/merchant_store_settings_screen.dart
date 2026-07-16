@@ -53,6 +53,7 @@ class _MerchantStoreSettingsScreenState
   String? _selectedRestaurantCuisine;
   double? _storeLatitude;
   double? _storeLongitude;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -576,7 +577,7 @@ class _MerchantStoreSettingsScreenState
                   borderRadius: BorderRadius.circular(18)),
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
-            onPressed: () async {
+            onPressed: _isSaving ? null : () async {
               if (_addressController.text.trim().isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
@@ -642,7 +643,9 @@ class _MerchantStoreSettingsScreenState
                       'contact_visibility': contactVisibility,
                       'contactVisibility': contactVisibility,
                     };
-              await merchant.updateMerchantStore({
+              setState(() => _isSaving = true);
+              try {
+                await merchant.updateMerchantStore({
                 'name': _nameController.text.trim(),
                 'description': _descController.text.trim(),
                 'phone': _phoneController.text.trim(),
@@ -676,19 +679,45 @@ class _MerchantStoreSettingsScreenState
                         : List<String>.from(_workSampleImagesBase64),
                 'professionalCategoryId': _selectedProfessionalCategoryId,
                 'professionalInfo': professionalInfoPayload,
-              });
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('تم حفظ التغييرات بنجاح'),
-                ),
-              );
+                });
+                if (!context.mounted) return;
+                setState(() => _isSaving = false);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('تم حفظ التغييرات بنجاح'),
+                  ),
+                );
+                Navigator.of(context).pop(true);
+              } catch (error) {
+                if (!context.mounted) return;
+                setState(() => _isSaving = false);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'تعذر حفظ التغييرات: ${error.toString().replaceFirst('Exception: ', '')}',
+                      style: const TextStyle(fontFamily: 'Cairo'),
+                    ),
+                  ),
+                );
+              }
             },
-            child: Text(
-              'حفظ التغييرات',
-              style: const TextStyle(
-                  fontFamily: 'Cairo', fontWeight: FontWeight.w900, color: Colors.white),
-            ),
+            child: _isSaving
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Text(
+                    'حفظ التغييرات',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.w900,
+                      color: Colors.white,
+                    ),
+                  ),
           ),
         ],
       ),

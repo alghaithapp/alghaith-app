@@ -111,6 +111,7 @@ class VoiceCallService {
     required String threadType,
     required String threadId,
     String? channelName,
+    String? callLogId,
   }) async {
     final data = await ApiClient.instance.post(
       '$_basePath/token',
@@ -119,6 +120,8 @@ class VoiceCallService {
         'threadId': threadId,
         if (channelName != null && channelName.trim().isNotEmpty)
           'channelName': channelName.trim(),
+        if (callLogId != null && callLogId.trim().isNotEmpty)
+          'callLogId': callLogId.trim(),
       },
     );
     if (data is! Map) {
@@ -165,6 +168,25 @@ class VoiceCallService {
     );
     if (data is! Map) return null;
     return Map<String, dynamic>.from(data);
+  }
+
+  static Future<void> markConnected({
+    String? callLogId,
+    required String threadType,
+    required String threadId,
+    String? channelName,
+  }) async {
+    await ApiClient.instance.post(
+      '$_basePath/call/connect',
+      body: {
+        if (callLogId != null && callLogId.trim().isNotEmpty)
+          'callLogId': callLogId.trim(),
+        'threadType': threadType,
+        'threadId': threadId,
+        if (channelName != null && channelName.trim().isNotEmpty)
+          'channelName': channelName.trim(),
+      },
+    );
   }
 
   static Future<void> rejectCall({

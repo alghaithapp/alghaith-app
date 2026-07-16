@@ -34,6 +34,7 @@ class IncomingCallScreen extends StatefulWidget {
 class _IncomingCallScreenState extends State<IncomingCallScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulseController;
+  Timer? _ringTimeout;
   bool _resolved = false;
 
   @override
@@ -43,6 +44,11 @@ class _IncomingCallScreenState extends State<IncomingCallScreen>
       vsync: this,
       duration: const Duration(milliseconds: 1800),
     )..repeat();
+    _ringTimeout = Timer(const Duration(seconds: 45), () {
+      if (mounted && !_resolved) {
+        unawaited(_onTimeout());
+      }
+    });
     unawaited(_startRinging());
   }
 
@@ -51,6 +57,8 @@ class _IncomingCallScreenState extends State<IncomingCallScreen>
     if (!mounted || _resolved) return;
     await PushNotificationInbox.dismissIncomingCallNotification(
       threadId: widget.threadId,
+      channelName: widget.channelName,
+      callLogId: widget.callLogId,
     );
   }
 
@@ -61,6 +69,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen>
   Future<void> _onAccept() async {
     if (_resolved) return;
     _resolved = true;
+    _ringTimeout?.cancel();
     await _stopRinging();
     if (!mounted) return;
     Navigator.of(context).pop(true);
@@ -69,8 +78,30 @@ class _IncomingCallScreenState extends State<IncomingCallScreen>
   Future<void> _onDecline() async {
     if (_resolved) return;
     _resolved = true;
+    _ringTimeout?.cancel();
     await _stopRinging();
     unawaited(_logMissedCall());
+    if (!mounted) return;
+    Navigator.of(context).pop(false);
+  }
+
+  Future<void> _onTimeout() async {
+    if (_resolved) return;
+    _resolved = true;
+    _ringTimeout?.cancel();
+    await _stopRinging();
+    try {
+      await VoiceCallService.completeCall(
+        callLogId: widget.callLogId,
+        threadType: widget.threadType,
+        threadId: widget.threadId,
+        otherPartyPhone: widget.callerPhone,
+        direction: 'incoming',
+        status: 'no_answer',
+        durationSeconds: 0,
+        channelName: widget.channelName,
+      );
+    } catch (_) {}
     if (!mounted) return;
     Navigator.of(context).pop(false);
   }
@@ -101,6 +132,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen>
 
   @override
   void dispose() {
+    _ringTimeout?.cancel();
     unawaited(_stopRinging());
     _pulseController.dispose();
     super.dispose();

@@ -100,6 +100,42 @@ async function resolveRingingCallLog({
   return null;
 }
 
+async function resolveActiveCallLog({
+  callLogId,
+  channelName,
+  requestPhone,
+  threadType,
+  threadId,
+}) {
+  const ringing = await resolveRingingCallLog({
+    callLogId,
+    channelName,
+    requestPhone,
+    threadType,
+    threadId,
+  });
+  if (ringing) return ringing;
+
+  const phone = await resolvePhoneKey(requestPhone);
+  const channel = String(channelName || '').trim();
+  if (!channel) return null;
+
+  const supabase = assertSupabaseAdmin();
+  const { data: rows, error } = await supabase
+    .from('voice_call_logs')
+    .select('*')
+    .eq('channel_name', channel)
+    .in('status', ['connected', 'ringing'])
+    .order('started_at', { ascending: false })
+    .limit(5);
+  if (error) throw new Error(mapCallDbError(error));
+  return (rows || []).find(
+    (item) =>
+      phonesOverlap(phone, item.receiver_phone) ||
+      phonesOverlap(phone, item.caller_phone),
+  ) || null;
+}
+
 async function rejectCallLog({
   callLogId,
   channelName,
@@ -202,7 +238,7 @@ async function completeCallLog({
     if (readError) throw new Error(mapCallDbError(readError));
     existing = data;
   } else {
-    existing = await resolveRingingCallLog({
+    existing = await resolveActiveCallLog({
       callLogId,
       channelName,
       requestPhone: phone,
@@ -216,6 +252,14 @@ async function completeCallLog({
       phonesOverlap(phone, existing.caller_phone) ||
       phonesOverlap(phone, existing.receiver_phone);
     if (!allowed) throw new Error('Unauthorized call log access.');
+    if (
+      existing.ended_at &&
+      ['ended', 'missed', 'no_answer', 'failed'].includes(
+        String(existing.status || ''),
+      )
+    ) {
+      return formatCallLog(existing);
+    }
 
     const { data, error } = await supabase
       .from('voice_call_logs')
@@ -225,9 +269,20 @@ async function completeCallLog({
         ended_at: endedAt,
       })
       .eq('id', existing.id)
+      .eq('status', existing.status)
+      .is('ended_at', null)
       .select()
-      .single();
+      .maybeSingle();
     if (error) throw new Error(mapCallDbError(error));
+    if (!data) {
+      const { data: latest, error: latestError } = await supabase
+        .from('voice_call_logs')
+        .select('*')
+        .eq('id', existing.id)
+        .maybeSingle();
+      if (latestError) throw new Error(mapCallDbError(latestError));
+      return latest ? formatCallLog(latest) : null;
+    }
     const saved = formatCallLog(data);
     try {
       await appendCallChatEvent(data);
@@ -237,33 +292,35 @@ async function completeCallLog({
     return saved;
   }
 
-  const other = await resolvePhoneKey(otherPartyPhone);
-  const isIncoming = String(direction || '').trim() === 'incoming';
-  const payload = {
-    thread_type: String(threadType || 'order').trim(),
-    thread_id: String(threadId || '').trim(),
-    caller_phone: isIncoming ? other : phone,
-    receiver_phone: isIncoming ? phone : other,
-    channel_name: String(channelName || '').trim() || null,
-    direction: isIncoming ? 'incoming' : 'outgoing',
-    status: normalizedStatus,
-    duration_seconds: duration,
-    ended_at: endedAt,
-  };
+  // لا تنشئ سجلاً من طلب complete؛ السجل يجب أن يُنشأ حصراً عند بدء المكالمة.
+  // هذا يمنع تزوير سجلات بأرقام عشوائية عند غياب callLogId.
+  throw new Error('Call log not found.');
+}
 
+async function expireStaleRingingCallLogs({ olderThanSeconds = 45 } = {}) {
+  const seconds = Math.max(30, Number.parseInt(String(olderThanSeconds), 10) || 45);
+  const cutoff = new Date(Date.now() - seconds * 1000).toISOString();
+  const supabase = assertSupabaseAdmin();
   const { data, error } = await supabase
     .from('voice_call_logs')
-    .insert(payload)
-    .select()
-    .single();
+    .update({
+      status: 'no_answer',
+      duration_seconds: 0,
+      ended_at: new Date().toISOString(),
+    })
+    .eq('status', 'ringing')
+    .lt('started_at', cutoff)
+    .select();
   if (error) throw new Error(mapCallDbError(error));
-  const saved = formatCallLog(data);
-  try {
-    await appendCallChatEvent(data);
-  } catch (eventError) {
-    console.warn('call chat event:', eventError?.message || eventError);
+
+  for (const row of data || []) {
+    try {
+      await appendCallChatEvent(row);
+    } catch (eventError) {
+      console.warn('expired call chat event:', eventError?.message || eventError);
+    }
   }
-  return saved;
+  return (data || []).map(formatCallLog);
 }
 
 async function getCallLogStatus({ callLogId, requestPhone }) {
@@ -390,5 +447,6 @@ module.exports = {
   getCallLogStatus,
   markCallConnected,
   rejectCallLog,
+  expireStaleRingingCallLogs,
   getCallHistory,
 };

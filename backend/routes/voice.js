@@ -15,12 +15,59 @@ const {
   getCallLogStatus,
   markCallConnected,
   rejectCallLog,
+  expireStaleRingingCallLogs,
 } = require('../supabase_repo');
 const { getMerchantProfile } = require('../supabase_repo/merchants');
 const { merchantAcceptsCustomerCalls } = require('../services/merchant_working_hours');
-const { notifyIncomingCall } = require('../push_events');
+const { notifyIncomingCall, notifyCallCancelled } = require('../push_events');
 const { resolveReceiverPhone, assertCanAccessThread } = require('../supabase_repo/chat');
-const { getPhoneVariants, assertSupabaseAdmin, resolvePhoneKey } = require('../supabase_repo/common');
+const {
+  getPhoneVariants,
+  assertSupabaseAdmin,
+  resolvePhoneKey,
+  phonesOverlap,
+} = require('../supabase_repo/common');
+
+async function assertValidCallReceiver({
+  threadType,
+  threadId,
+  callerPhone,
+  receiverPhone,
+}) {
+  const caller = await resolvePhoneKey(callerPhone);
+  const receiver = await resolvePhoneKey(receiverPhone);
+  if (!receiver || phonesOverlap(caller, receiver)) {
+    throw new Error('Invalid call receiver.');
+  }
+
+  const expected = await resolveReceiverPhone(threadType, threadId, caller, '');
+  if (expected && phonesOverlap(expected, receiver)) return receiver;
+
+  // اسمح بطرف آخر مشروع في نفس المحادثة (مثلاً تاجر يتصل بزبون متجر)
+  // فقط إذا كان الطرفان شاركا فعلياً في خيط المحادثة.
+  const supabase = assertSupabaseAdmin();
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .select('sender_phone, receiver_phone')
+    .eq('thread_type', threadType)
+    .eq('thread_id', threadId)
+    .order('created_at', { ascending: false })
+    .limit(200);
+  if (error) throw new Error(error.message);
+  const knownPair = (data || []).some((row) => {
+    const direct =
+      phonesOverlap(row.sender_phone, caller) &&
+      phonesOverlap(row.receiver_phone, receiver);
+    const reverse =
+      phonesOverlap(row.sender_phone, receiver) &&
+      phonesOverlap(row.receiver_phone, caller);
+    return direct || reverse;
+  });
+  if (!knownPair) {
+    throw new Error('Unauthorized call receiver.');
+  }
+  return receiver;
+}
 
 router.get('/config', async (req, res) => {
   try {
@@ -41,6 +88,17 @@ router.get('/pending', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
+
+    const expiredCalls = await expireStaleRingingCallLogs({ olderThanSeconds: 45 });
+    for (const expired of expiredCalls) {
+      if (!expired.receiver_phone) continue;
+      notifyCallCancelled(expired.receiver_phone, {
+        threadType: expired.thread_type,
+        threadId: expired.thread_id,
+        channelName: expired.channel_name,
+        callLogId: expired.id,
+      }).catch(() => {});
+    }
 
     const phoneKey = await resolvePhoneKey(phone);
     const variants = getPhoneVariants(phoneKey);
@@ -110,6 +168,16 @@ router.get('/call/status', async (req, res) => {
     if (!callLogId) {
       return res.status(400).json({ message: 'callLogId is required.' });
     }
+    const expiredCalls = await expireStaleRingingCallLogs({ olderThanSeconds: 45 });
+    for (const expired of expiredCalls) {
+      if (!expired.receiver_phone) continue;
+      notifyCallCancelled(expired.receiver_phone, {
+        threadType: expired.thread_type,
+        threadId: expired.thread_id,
+        channelName: expired.channel_name,
+        callLogId: expired.id,
+      }).catch(() => {});
+    }
     const status = await getCallLogStatus({ callLogId, requestPhone: phone });
     return res.json(status);
   } catch (error) {
@@ -146,6 +214,31 @@ router.post('/call/reject', async (req, res) => {
   }
 });
 
+router.post('/call/connect', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const threadType = String(req.body?.threadType || '').trim();
+    const threadId = String(req.body?.threadId || '').trim();
+    if (threadType && threadId) {
+      await assertCanAccessThread(threadType, threadId, phone);
+    }
+    const saved = await markCallConnected({
+      callLogId: req.body?.callLogId,
+      channelName: req.body?.channelName,
+      requestPhone: phone,
+    });
+    if (!saved) {
+      return res.status(409).json({ message: 'المكالمة لم تعد قيد الرنين.' });
+    }
+    return res.json(saved);
+  } catch (error) {
+    console.error('voice call connect error:', error);
+    const status = String(error?.message || '').includes('Unauthorized') ? 403 : 500;
+    return res.status(status).json({ message: error?.message || 'Failed to connect call.' });
+  }
+});
+
 router.post('/call/complete', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
@@ -166,6 +259,21 @@ router.post('/call/complete', async (req, res) => {
       durationSeconds: req.body?.durationSeconds,
       channelName: req.body?.channelName,
     });
+    if (
+      saved &&
+      phonesOverlap(phone, saved.caller_phone) &&
+      ['no_answer', 'failed'].includes(String(saved.status || '')) &&
+      saved.receiver_phone
+    ) {
+      notifyCallCancelled(saved.receiver_phone, {
+        threadType: saved.thread_type,
+        threadId: saved.thread_id,
+        channelName: saved.channel_name,
+        callLogId: saved.id,
+      }).catch((pushError) => {
+        console.warn('call cancelled push:', pushError?.message || pushError);
+      });
+    }
     return res.json(saved);
   } catch (error) {
     console.error('voice call complete error:', error);
@@ -190,22 +298,15 @@ router.post('/token', async (req, res) => {
     const roomId =
       String(req.body?.channelName || req.body?.roomId || '').trim() ||
       buildRoomId(threadType, threadId);
+    const callLogId = String(req.body?.callLogId || '').trim();
     const userId = userIdFromPhone(phone);
     const session = buildRtcToken(roomId, userId);
-
-    try {
-      await markCallConnected({
-        channelName: roomId,
-        requestPhone: phone,
-      });
-    } catch (markError) {
-      console.warn('mark call connected:', markError?.message || markError);
-    }
 
     return res.json({
       ...session,
       threadType,
       threadId,
+      callLogId: callLogId || null,
     });
   } catch (error) {
     console.error('voice token error:', error);
@@ -243,7 +344,12 @@ router.post('/call', async (req, res) => {
       return res.status(400).json({ message: 'receiverPhone is required.' });
     }
 
-    receiverPhone = await resolvePhoneKey(receiverPhone);
+    receiverPhone = await assertValidCallReceiver({
+      threadType,
+      threadId,
+      callerPhone: phone,
+      receiverPhone,
+    });
 
     const merchantProfile = await getMerchantProfile(receiverPhone);
     if (merchantProfile) {
@@ -255,8 +361,7 @@ router.post('/call', async (req, res) => {
 
     const session = buildCallSession(threadType, threadId, phone);
 
-    let callLog = null;
-    let callLogError = null;
+    let callLog;
     try {
       callLog = await createOutgoingCallLog({
         threadType,
@@ -267,8 +372,9 @@ router.post('/call', async (req, res) => {
         channelName: session.channelName,
       });
     } catch (logError) {
-      callLogError = String(logError?.message || logError || 'call_log_failed');
-      console.error('call log create error:', callLogError);
+      const reason = String(logError?.message || logError || 'call_log_failed');
+      console.error('call log create error:', reason);
+      throw new Error(`Call logging unavailable: ${reason}`);
     }
 
     let pushResult = { sent: 0, reason: 'not_sent' };
@@ -297,9 +403,9 @@ router.post('/call', async (req, res) => {
       ...session,
       receiverPhone,
       callerName,
-      callLogId: callLog?.id || null,
-      callLogCreated: Boolean(callLog?.id),
-      callLogError: callLog?.id ? null : callLogError,
+      callLogId: callLog.id,
+      callLogCreated: true,
+      callLogError: null,
       pushDelivered: (pushResult?.sent || 0) > 0,
       pushReason: pushResult?.sent ? null : pushResult?.reason || 'no_tokens',
       pushTokenCount: pushResult?.sent || 0,
@@ -309,6 +415,10 @@ router.post('/call', async (req, res) => {
     const message = String(error?.message || 'Failed to start call.');
     const status = message.includes('Unauthorized')
       ? 403
+      : message.includes('Invalid call receiver')
+        ? 400
+      : message.includes('Call logging unavailable')
+        ? 503
       : message.includes('not configured')
         ? 503
         : 500;

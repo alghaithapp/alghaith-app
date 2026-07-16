@@ -1322,7 +1322,20 @@ async function saveMerchantProfile(phone, data = {}) {
         `تاجر ${phoneKey.slice(-4)}`;
     }
   }
-  return saveRow('merchant_profiles', { ...basePayload, phone: phoneKey }, 'phone');
+  const saved = await saveRow(
+    'merchant_profiles',
+    { ...basePayload, phone: phoneKey },
+    'phone',
+  );
+  const { invalidateCache, invalidateCachePrefix } = require('../lib/response_cache');
+  await Promise.all([
+    invalidateCachePrefix('marketplace:shopping-stores:'),
+    invalidateCachePrefix('marketplace:restaurant-stores:'),
+    invalidateCachePrefix('marketplace:catalog-products:'),
+  ]);
+  invalidateCache('marketplace:offer-catalog-products');
+  invalidateCache('marketplace:stats');
+  return saved;
 }
 
 async function deleteMerchantProfile(phone) {
@@ -1377,6 +1390,39 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
   if (productId) {
     existingProduct = await selectSingle('merchant_products', 'id', productId);
   }
+  const availabilityOnlyKeys = new Set([
+    'id',
+    'phone',
+    'is_available',
+    'isAvailable',
+  ]);
+  const isAvailabilityOnlyUpdate =
+    Boolean(existingProduct) &&
+    Object.keys(data || {}).every((key) => availabilityOnlyKeys.has(key)) &&
+    (data.is_available !== undefined || data.isAvailable !== undefined);
+  if (isAvailabilityOnlyUpdate) {
+    if (!phonesOverlap(existingProduct.phone, phoneKey)) {
+      throw new Error('Unauthorized product update.');
+    }
+    const isAvailable = Boolean(
+      data.is_available !== undefined ? data.is_available : data.isAvailable,
+    );
+    const supabase = assertSupabaseAdmin();
+    const { data: saved, error } = await supabase
+      .from('merchant_products')
+      .update({
+        is_available: isAvailable,
+        updated_at: nowIso(),
+      })
+      .eq('id', productId)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    const { invalidateCache, invalidateCachePrefix } = require('../lib/response_cache');
+    await invalidateCachePrefix('marketplace:catalog-products:');
+    invalidateCache('marketplace:offer-catalog-products');
+    return saved;
+  }
   const resolvedSectionId = String(
     data.section_id ??
       data.sectionId ??
@@ -1410,13 +1456,18 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
     const sections = merchantProfileSections(merchantProfile);
     if (sections.length > 0) {
       if (!resolvedSectionId) {
-        throw new Error('SECTION_REQUIRED');
-      }
-      const known = sections.some(
-        (section) => String(section?.id ?? '').trim() === resolvedSectionId
-      );
-      if (!known) {
-        throw new Error('SECTION_NOT_FOUND');
+        // منتجات قديمة بلا قسم: اسمح بالتحديث (إيقاف/تشغيل/تعديل) ولا ترفض الحفظ.
+        // القسم إلزامي فقط عند إنشاء منتج جديد.
+        if (!existingProduct) {
+          throw new Error('SECTION_REQUIRED');
+        }
+      } else {
+        const known = sections.some(
+          (section) => String(section?.id ?? '').trim() === resolvedSectionId
+        );
+        if (!known) {
+          throw new Error('SECTION_NOT_FOUND');
+        }
       }
     }
   }
@@ -1515,8 +1566,12 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
   if (data.prep_minutes !== undefined && data.prep_minutes !== null) {
     payload.prep_minutes = Number.parseInt(data.prep_minutes, 10);
   }
-  if (data.is_available !== undefined) {
-    payload.is_available = Boolean(data.is_available);
+  if (data.is_available !== undefined || data.isAvailable !== undefined) {
+    if (await hasColumn('merchant_products', 'is_available')) {
+      payload.is_available = Boolean(
+        data.is_available !== undefined ? data.is_available : data.isAvailable
+      );
+    }
   }
   if (
     (data.stock_quantity !== undefined || data.stockQuantity !== undefined) &&
@@ -1530,7 +1585,15 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
       payload.stock_quantity = Number.isFinite(parsed)
         ? Math.max(0, parsed)
         : null;
-      if (payload.stock_quantity === 0) {
+      // لا تُجبر is_available=false عند إرسال 0 إلا إذا كان التاجر يحدّث المخزون صراحةً
+      // وليس مجرد مزامنة حقل فارغ/قديم — فقط عندما القيمة 0 والمخزون مُرسل كعدد.
+      if (
+        payload.stock_quantity === 0 &&
+        (data.stock_quantity !== undefined || data.stockQuantity !== undefined) &&
+        raw !== null &&
+        raw !== ''
+      ) {
+        // إذا أرسل التاجر is_available=true صراحة مع مخزون 0، احترم المخزون (غير متاح).
         payload.is_available = false;
       }
     }
@@ -1609,14 +1672,12 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
   }
 
   const saved = await saveRow('merchant_products', payload, 'id');
-  if (isEdenPrintingCategory(targetCategory)) {
-    try {
-      const { invalidateCache } = require('../lib/response_cache');
-      invalidateCache('marketplace:catalog-products:eden_printing:');
-      invalidateCache('marketplace:catalog-products::');
-    } catch (_) {
-      // ignore cache errors
-    }
+  try {
+    const { invalidateCache, invalidateCachePrefix } = require('../lib/response_cache');
+    await invalidateCachePrefix('marketplace:catalog-products:');
+    invalidateCache('marketplace:offer-catalog-products');
+  } catch (_) {
+    // ignore cache errors
   }
   return saved;
 }
@@ -1629,16 +1690,39 @@ async function deleteMerchantProduct(id, phone) {
 
   const supabase = assertSupabaseAdmin();
   const phoneKey = phone ? await resolvePhoneKey(phone) : null;
-  let query = supabase.from('merchant_products').delete().eq('id', productId);
-  if (phoneKey) {
-    query = query.eq('phone', phoneKey);
+
+  const existing = await selectSingle('merchant_products', 'id', productId);
+  if (!existing) {
+    return { success: true, deleted: 0 };
   }
-  const { error } = await query;
+
+  if (phoneKey) {
+    const ownerPhone = String(existing.phone || '').trim();
+    if (ownerPhone && !phonesOverlap(ownerPhone, phoneKey)) {
+      throw new Error('Unauthorized to delete this product.');
+    }
+  }
+
+  // احذف بالمعرّف بعد التحقق من الملكية — تجنّب فشل صامت بسبب اختلاف صيغة رقم الهاتف.
+  const { data, error } = await supabase
+    .from('merchant_products')
+    .delete()
+    .eq('id', productId)
+    .select('id');
   if (error) throw new Error(error.message);
+
+  const deletedCount = Array.isArray(data) ? data.length : 0;
+  if (deletedCount === 0) {
+    throw new Error('Failed to delete product.');
+  }
 
   if (phoneKey) {
     await removeMerchantProductFromUserState(phoneKey, productId);
   }
+  const { invalidateCache, invalidateCachePrefix } = require('../lib/response_cache');
+  await invalidateCachePrefix('marketplace:catalog-products:');
+  invalidateCache('marketplace:offer-catalog-products');
+  return { success: true, deleted: deletedCount };
 }
 
 async function removeMerchantProductFromUserState(_phoneKey, _productId) {

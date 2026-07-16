@@ -87,11 +87,21 @@ router.put('/merchant-product', async (req, res) => {
     const status =
       message === 'BAZAAR_APPROVAL_REQUIRED'
         ? 409
-        : error?.code === 'EDEN_PRINTING_FORBIDDEN' ||
-            message.includes('غير مصرح بالنشر في مطبعة جنة عدن')
-          ? 403
-          : 500;
-    return res.status(status).json({ message });
+        : message === 'SECTION_REQUIRED' || message === 'SECTION_NOT_FOUND'
+          ? 400
+          : error?.code === 'EDEN_PRINTING_FORBIDDEN' ||
+              message.includes('غير مصرح بالنشر في مطبعة جنة عدن')
+            ? 403
+            : message.includes('Unauthorized')
+              ? 403
+              : 500;
+    const arabicMessage =
+      message === 'SECTION_REQUIRED'
+        ? 'يجب اختيار قسم للمنتج قبل الحفظ.'
+        : message === 'SECTION_NOT_FOUND'
+          ? 'القسم المحدد غير موجود. حدّث الأقسام ثم أعد المحاولة.'
+          : message;
+    return res.status(status).json({ message: arabicMessage });
   }
 });
 

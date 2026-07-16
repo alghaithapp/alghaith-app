@@ -43,3 +43,29 @@ class ChatThreadRefreshHub {
     return true;
   }
 }
+
+/// يحدّث صندوق المحادثات المفتوح عند وصول رسالة لأي خيط،
+/// لكي تنتقل المحادثة الأحدث إلى أعلى القائمة فوراً.
+class ChatInboxRefreshHub {
+  ChatInboxRefreshHub._();
+
+  static final ChatInboxRefreshHub instance = ChatInboxRefreshHub._();
+
+  final Set<ChatThreadRefreshCallback> _listeners = {};
+
+  void register(ChatThreadRefreshCallback onRefresh) {
+    _listeners.add(onRefresh);
+  }
+
+  void unregister(ChatThreadRefreshCallback onRefresh) {
+    _listeners.remove(onRefresh);
+  }
+
+  bool get hasListeners => _listeners.isNotEmpty;
+
+  void notify() {
+    for (final listener in List<ChatThreadRefreshCallback>.from(_listeners)) {
+      listener();
+    }
+  }
+}

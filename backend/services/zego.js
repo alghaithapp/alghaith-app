@@ -1,4 +1,5 @@
 const { generateToken04 } = require('./zego_token04');
+const { randomBytes } = require('crypto');
 
 const TOKEN_TTL_SECONDS = 3600;
 
@@ -13,15 +14,19 @@ function getZegoConfig() {
   };
 }
 
-function buildRoomId(threadType, threadId) {
+function buildRoomId(threadType, threadId, callNonce = '') {
   const safeType = String(threadType || 'order')
     .replace(/[^a-z0-9]/gi, '')
     .slice(0, 12)
     .toLowerCase();
   const safeId = String(threadId || '')
     .replace(/[^a-zA-Z0-9_-]/g, '_')
-    .slice(0, 40);
-  return `zg_${safeType || 'thread'}_${safeId || 'x'}`.slice(0, 64);
+    .slice(0, 28);
+  const safeNonce = String(callNonce || '')
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, 12);
+  const suffix = safeNonce || randomBytes(6).toString('hex');
+  return `zg_${safeType || 'thread'}_${safeId || 'x'}_${suffix}`.slice(0, 64);
 }
 
 function userIdFromPhone(phone) {
@@ -70,6 +75,7 @@ function buildRtcToken(roomId, userId) {
 }
 
 function buildCallSession(threadType, threadId, callerPhone) {
+  // غرفة مستقلة لكل محاولة اتصال لمنع تداخل مكالمتين على نفس الطلب/المتجر.
   const roomId = buildRoomId(threadType, threadId);
   const userId = userIdFromPhone(callerPhone);
   const session = buildRtcToken(roomId, userId);

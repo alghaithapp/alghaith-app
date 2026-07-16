@@ -116,6 +116,7 @@ class MerchantOffersScreen extends StatelessWidget {
     DateTime endDate = _parseDate(offer?.endDate) ??
         DateTime.now().add(const Duration(days: 7));
     bool isActive = offer?.isActive ?? true;
+    bool isSaving = false;
 
     await showDialog<void>(
       context: context,
@@ -285,7 +286,7 @@ class MerchantOffersScreen extends StatelessWidget {
                   child: const Text('إلغاء'),
                 ),
                 FilledButton(
-                  onPressed: () {
+                  onPressed: isSaving ? null : () async {
                     if (!(formKey.currentState?.validate() ?? false)) return;
                     if (selectedProducts.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -312,15 +313,38 @@ class MerchantOffersScreen extends StatelessWidget {
                       isActive: isActive,
                     );
 
-                    if (isEdit) {
-                      merchant.updateMerchantOffer(payload);
-                    } else {
-                      merchant.addMerchantOffer(payload);
+                    setDialogState(() => isSaving = true);
+                    try {
+                      if (isEdit) {
+                        await merchant.updateMerchantOffer(payload);
+                      } else {
+                        await merchant.addMerchantOffer(payload);
+                      }
+                      if (!dialogContext.mounted) return;
+                      Navigator.pop(dialogContext);
+                    } catch (error) {
+                      if (!dialogContext.mounted) return;
+                      setDialogState(() => isSaving = false);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'تعذر حفظ العرض: $error',
+                            style: const TextStyle(fontFamily: 'Cairo'),
+                          ),
+                        ),
+                      );
                     }
-
-                    Navigator.pop(dialogContext);
                   },
-                  child: const Text('حفظ'),
+                  child: isSaving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('حفظ'),
                 ),
               ],
             );

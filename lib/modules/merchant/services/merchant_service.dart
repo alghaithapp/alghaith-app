@@ -511,10 +511,20 @@ class MerchantService extends ChangeNotifier {
 
   Future<void> toggleMerchantOpenStatus() async {
     if (_merchantStore == null) return;
-    _merchantStore!['isOpen'] = !isMerchantStoreOpen;
+    final previous = isMerchantStoreOpen;
+    final next = !previous;
+    _merchantStore!['isOpen'] = next;
+    _merchantStore!['is_open'] = next;
     _notificationHub.onMerchantStoreOpenChanged(isMerchantStoreOpen);
     notifyListeners();
-    await _persistMerchantStoreAndState();
+    try {
+      await _persistMerchantStoreAndState();
+    } catch (_) {
+      _merchantStore!['isOpen'] = previous;
+      _merchantStore!['is_open'] = previous;
+      notifyListeners();
+      rethrow;
+    }
   }
 
   Future<void> setMerchantActiveService(String serviceId) async {
@@ -674,7 +684,30 @@ class MerchantService extends ChangeNotifier {
     if (index == -1) return;
     final previous = _items[index];
     final wasAvailable = previous.isAvailable;
-    final finalItem = updatedItem.copyWith(isApproved: false);
+
+    // لا تُلغَ موافقة الإدارة عند مجرد إيقاف/تشغيل أو تعديل غير جوهري.
+    final availabilityOnly =
+        previous.nameAr == updatedItem.nameAr &&
+        previous.nameEn == updatedItem.nameEn &&
+        previous.descriptionAr == updatedItem.descriptionAr &&
+        previous.descriptionEn == updatedItem.descriptionEn &&
+        previous.price == updatedItem.price &&
+        previous.category == updatedItem.category &&
+        previous.subCategory == updatedItem.subCategory &&
+        previous.sectionId == updatedItem.sectionId &&
+        previous.image == updatedItem.image &&
+        previous.imageBase64 == updatedItem.imageBase64 &&
+        previous.stockQuantity == updatedItem.stockQuantity &&
+        previous.isAvailable != updatedItem.isAvailable;
+
+    final finalItem = availabilityOnly
+        ? updatedItem.copyWith(
+            isApproved: previous.isApproved,
+            approvalStatus: previous.approvalStatus,
+            rejectionMessageAr: previous.rejectionMessageAr,
+          )
+        : updatedItem.copyWith(isApproved: false);
+
     _items[index] = finalItem;
     if (wasAvailable && !finalItem.isAvailable) {
       _notificationHub.onProductUnavailable(finalItem.nameAr);
@@ -684,10 +717,26 @@ class MerchantService extends ChangeNotifier {
     try {
       final phone = _normalizeStoredPhone(_authPhone ?? merchantPhone);
       if (phone.isNotEmpty) {
-        await SupabaseService.saveMerchantProduct(
-          phone,
-          _productRowFromListItem(finalItem),
-        );
+        if (availabilityOnly) {
+          await SupabaseService.saveMerchantProduct(
+            phone,
+            {
+              'id': finalItem.id,
+              'category': finalItem.category,
+              'service_id': finalItem.category,
+              if (finalItem.sectionId != null &&
+                  finalItem.sectionId!.trim().isNotEmpty)
+                'section_id': finalItem.sectionId!.trim(),
+              'is_available': finalItem.isAvailable,
+              'is_approved': finalItem.isApproved,
+            },
+          );
+        } else {
+          await SupabaseService.saveMerchantProduct(
+            phone,
+            _productRowFromListItem(finalItem),
+          );
+        }
       }
       await _persistLocalBackup();
     } catch (error) {
@@ -698,18 +747,61 @@ class MerchantService extends ChangeNotifier {
     }
   }
 
+  Future<void> updateProductAvailability(String id, bool isAvailable) async {
+    final index = _items.indexWhere((item) => item.id == id);
+    if (index == -1) return;
+    final previous = _items[index];
+    final updated = previous.copyWith(
+      isAvailable: isAvailable,
+      isApproved: previous.isApproved,
+      approvalStatus: previous.approvalStatus,
+      rejectionMessageAr: previous.rejectionMessageAr,
+    );
+    _items[index] = updated;
+    if (previous.isAvailable && !isAvailable) {
+      _notificationHub.onProductUnavailable(updated.nameAr);
+    }
+    notifyListeners();
+
+    try {
+      final phone = _normalizeStoredPhone(_authPhone ?? merchantPhone);
+      if (phone.isNotEmpty) {
+        await SupabaseService.saveMerchantProduct(
+          phone,
+          {
+            'id': id,
+            'is_available': isAvailable,
+          },
+        );
+      }
+      await _persistLocalBackup();
+    } catch (error) {
+      debugPrint('UPDATE_PRODUCT_AVAILABILITY_ERROR: $error');
+      _items[index] = previous;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
   Future<void> deleteProduct(String id) async {
     final phone = _merchantSessionPhone();
+    final removed = _items.where((item) => item.id == id).toList();
+    // إزالة محلية فورية لتجربة أفضل، مع استرجاع عند فشل الحذف البعيد.
+    _items.removeWhere((item) => item.id == id);
+    notifyListeners();
+
     if (phone != null && phone.isNotEmpty) {
       try {
         await SupabaseService.deleteMerchantProduct(id, phone: phone);
       } catch (error) {
         debugPrint('DELETE_PRODUCT_REMOTE_ERROR: $error');
+        if (removed.isNotEmpty) {
+          _items = _dedupeMerchantItemsById([...removed, ..._items]);
+          notifyListeners();
+        }
         rethrow;
       }
     }
-    _items.removeWhere((item) => item.id == id);
-    notifyListeners();
     await _persistMerchantCatalogState();
   }
 
@@ -729,7 +821,9 @@ class MerchantService extends ChangeNotifier {
           'جلسة الدخول منتهية أو غير متاحة. أعد تسجيل الدخول.');
     }
     try {
-      await _syncMerchantDataBeforeLeavingMerchantMode();
+      await _ensureMerchantProfileSynced();
+      // ارفع الحالة المحلية الحالية فقط (بعد الحذف/التعديل) بدون سحب ثم إعادة رفع.
+      await _persistMerchantItems();
       _notificationHub.onMerchantCatalogSynced();
     } catch (error) {
       _notificationHub.onMerchantCatalogSyncFailed(error.toString());
@@ -1416,9 +1510,10 @@ class MerchantService extends ChangeNotifier {
     if (_merchantStore == null && _items.isEmpty) return;
     try {
       await _ensureMerchantProfileSynced();
+      // اسحب أحدث المنتجات من السيرفر فقط — لا تُعد رفع الكل تلقائياً
+      // حتى لا تُعاد منتجات محذوفة بسبب سباق أو نسخة محلية قديمة.
       if (_items.isNotEmpty) {
         await _restoreMerchantItems();
-        await _persistMerchantItems();
       }
     } catch (error) {
       debugPrint('MERCHANT_SYNC_BEFORE_SWITCH_ERROR: $error');
@@ -1530,7 +1625,6 @@ class MerchantService extends ChangeNotifier {
     if (phone == null || phone.isEmpty) return;
     try {
       final rows = await SupabaseService.loadMerchantProducts(phone);
-      if (rows.isEmpty) return;
       _items = _dedupeMerchantItemsById(
         rows.map((row) => ListItem.fromMap(row)).toList(),
       );

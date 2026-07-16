@@ -50,8 +50,10 @@ async function sendPushToTokensDirect(
   const wantsBanner = !dataOnly && (showSystemBanner || isIncomingCall || isTaxiRequest);
 
   function buildBatchMessage(batchTokens) {
+    const ttlSeconds = isTaxiRequest ? 300 : 45;
     const apnsHeaders = {
-      'apns-expiration': isTaxiRequest ? '300' : '45',
+      // APNs expects an absolute Unix timestamp, not a relative TTL.
+      'apns-expiration': String(Math.floor(Date.now() / 1000) + ttlSeconds),
     };
     const apnsAps = {
       'content-available': 1,

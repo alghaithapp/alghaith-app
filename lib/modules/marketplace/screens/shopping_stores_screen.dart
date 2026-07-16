@@ -96,8 +96,17 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   List<Map<String, dynamic>> _normalizeStoresForChannel(
     List<Map<String, dynamic>> stores,
   ) {
-    if (!_isEdenPrintingChannel) return stores;
-    return EdenPrinting.pinStoresInOrder(stores);
+    final openStores = stores.where((store) {
+      final profile = store['profile'] is Map
+          ? Map<String, dynamic>.from(store['profile'] as Map)
+          : store;
+      final raw = profile['is_open'] ?? profile['isOpen'];
+      if (raw is bool) return raw;
+      final normalized = raw?.toString().trim().toLowerCase();
+      return normalized != 'false' && normalized != '0';
+    }).toList();
+    if (!_isEdenPrintingChannel) return openStores;
+    return EdenPrinting.pinStoresInOrder(openStores);
   }
 
   bool get _showPracticalFilters =>

@@ -1,8 +1,11 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'dart:async';
+
+import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../models/chat_thread_summary.dart';
 import '../../chat/services/chat_service.dart';
+import '../../chat/services/chat_thread_refresh.dart';
 import '../../chat/utils/chat_navigation.dart';
 import '../../../utils/chat_thread_labels.dart';
 
@@ -96,10 +99,12 @@ class ChatInboxScreen extends StatefulWidget {
 
 typedef MerchantChatInboxScreen = ChatInboxScreen;
 
-class _ChatInboxScreenState extends State<ChatInboxScreen> {
+class _ChatInboxScreenState extends State<ChatInboxScreen>
+    with WidgetsBindingObserver {
   List<ChatThreadSummary> _threads = [];
   bool _isLoading = true;
   bool _isMarkingAll = false;
+  bool _isRefreshing = false;
   String? _error;
   _ThreadFilter _selectedFilter = _ThreadFilter.all;
 
@@ -110,30 +115,59 @@ class _ChatInboxScreenState extends State<ChatInboxScreen> {
   @override
   void initState() {
     super.initState();
-    _loadInbox();
+    WidgetsBinding.instance.addObserver(this);
+    ChatInboxRefreshHub.instance.register(_refreshInboxSilently);
+    unawaited(_loadInbox());
+  }
+
+  @override
+  void dispose() {
+    ChatInboxRefreshHub.instance.unregister(_refreshInboxSilently);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshInboxSilently();
+    }
+  }
+
+  void _refreshInboxSilently() {
+    unawaited(_loadInbox(silent: true));
   }
 
   int get _totalUnread =>
       _threads.fold(0, (sum, t) => sum + t.unreadCount);
 
-  Future<void> _loadInbox() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+  Future<void> _loadInbox({bool silent = false}) async {
+    if (_isRefreshing) return;
+    _isRefreshing = true;
+    if (!silent && mounted) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
     try {
       final threads = await ChatService.fetchInbox();
       if (!mounted) return;
       setState(() {
         _threads = threads;
         _isLoading = false;
+        _error = null;
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-        _error = error.toString().replaceFirst('ApiException: ', '');
-      });
+      if (!silent) {
+        setState(() {
+          _isLoading = false;
+          _error = error.toString().replaceFirst('ApiException: ', '');
+        });
+      }
+    } finally {
+      _isRefreshing = false;
     }
   }
 

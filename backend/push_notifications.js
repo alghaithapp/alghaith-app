@@ -1,9 +1,10 @@
 const admin = require('firebase-admin');
 
-const ANDROID_NOTIFICATION_CHANNEL_ID = 'alghaith_orders_v4';
+const ANDROID_NOTIFICATION_CHANNEL_ID = 'alghaith_orders_v7';
 const ANDROID_TAXI_REQUEST_CHANNEL_ID = ANDROID_NOTIFICATION_CHANNEL_ID;
-const ANDROID_INCOMING_CALL_CHANNEL_ID = 'alghaith_incoming_calls_v2';
-const ANDROID_NOTIFICATION_SOUND = 'alghaith_notify';
+const ANDROID_INCOMING_CALL_CHANNEL_ID = 'alghaith_incoming_calls_v4';
+// 'default' يجعل أندرويد يستخدم صوت إشعارات النظام الافتراضي بدل صوت مخصص.
+const ANDROID_NOTIFICATION_SOUND = 'default';
 const ANDROID_INCOMING_CALL_SOUND = 'alghaith_incoming_call';
 const IOS_NOTIFICATION_SOUND = 'alghaith_notify.wav';
 const IOS_INCOMING_CALL_SOUND = 'alghaith_incoming_call.wav';

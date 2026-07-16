@@ -9,6 +9,7 @@ import '../../../models/app_models.dart';
 import '../../../providers/app_provider.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/helpers.dart';
+import '../../../widgets/app_image.dart';
 import '../../../widgets/internal_contact_buttons.dart';
 import '../../marketplace/providers/customer_checkout_context.dart';
 import '../providers/merchant_provider_context.dart';
@@ -651,21 +652,49 @@ class _ItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasImage = (item.image ?? '').trim().isNotEmpty;
     return Row(
       children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: item.isAvailable
-                ? AppColors.accent.withValues(alpha: 0.12)
-                : Colors.grey.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(
-            item.isAvailable ? Icons.shopping_bag_outlined : Icons.block_rounded,
-            color: item.isAvailable ? AppColors.accentDark : Colors.grey,
-            size: 20,
+        GestureDetector(
+          onTap: hasImage ? () => _showImage(context) : null,
+          child: Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: item.isAvailable
+                  ? AppColors.accent.withValues(alpha: 0.12)
+                  : Colors.grey.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: hasImage
+                ? Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      AppImage(
+                        imageData: item.image,
+                        width: 52,
+                        height: 52,
+                        fit: BoxFit.cover,
+                      ),
+                      if (!item.isAvailable)
+                        Container(
+                          color: Colors.white.withValues(alpha: 0.55),
+                          child: const Icon(
+                            Icons.block_rounded,
+                            color: Colors.grey,
+                            size: 22,
+                          ),
+                        ),
+                    ],
+                  )
+                : Icon(
+                    item.isAvailable
+                        ? Icons.shopping_bag_outlined
+                        : Icons.block_rounded,
+                    color: item.isAvailable ? AppColors.accentDark : Colors.grey,
+                    size: 22,
+                  ),
           ),
         ),
         const SizedBox(width: 12),
@@ -712,6 +741,41 @@ class _ItemRow extends StatelessWidget {
             onChanged: enabled ? onChanged : null,
           ),
       ],
+    );
+  }
+
+  void _showImage(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.85),
+      builder: (context) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(16),
+        child: Stack(
+          alignment: Alignment.topLeft,
+          children: [
+            InteractiveViewer(
+              child: AppImage(
+                imageData: item.image,
+                fit: BoxFit.contain,
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: Material(
+                color: Colors.black54,
+                shape: const CircleBorder(),
+                child: IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -137,10 +137,42 @@ function invalidateCache(key) {
   }
 }
 
+async function invalidateCachePrefix(prefix) {
+  const normalized = String(prefix || '');
+  if (!normalized) return;
+  for (const key of memoryStore.keys()) {
+    if (key.startsWith(normalized)) {
+      memoryStore.delete(key);
+    }
+  }
+
+  const client = getRedisClient();
+  if (!client) return;
+  try {
+    let cursor = '0';
+    do {
+      const [nextCursor, keys] = await client.scan(
+        cursor,
+        'MATCH',
+        `rc:${normalized}*`,
+        'COUNT',
+        100,
+      );
+      cursor = nextCursor;
+      if (keys.length) {
+        await client.del(...keys);
+      }
+    } while (cursor !== '0');
+  } catch (_) {
+    // ignore Redis invalidation errors — memory cache is already cleared
+  }
+}
+
 module.exports = {
   DEFAULT_TTLS,
   remember,
   cacheStats,
   setCacheHeader,
   invalidateCache,
+  invalidateCachePrefix,
 };

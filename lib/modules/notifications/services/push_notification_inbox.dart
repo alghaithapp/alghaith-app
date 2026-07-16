@@ -18,6 +18,8 @@ class PushNotificationInbox {
   static const int summaryNotificationId = 900001;
   static const String unreadCountKey = 'push_unread_count';
   static const String inboxItemsKey = 'push_inbox_items';
+  static const String _fullScreenPermissionRequestedKey =
+      'incoming_call_full_screen_permission_requested_v1';
   static const int maxStoredItems = 40;
 
   static final FlutterLocalNotificationsPlugin _localNotifications =
@@ -48,13 +50,33 @@ class PushNotificationInbox {
       await androidPlugin?.createNotificationChannel(
         NotificationSound.incomingCallAndroidChannel,
       );
-      await androidPlugin?.requestNotificationsPermission();
       await androidPlugin?.createNotificationChannel(
         NotificationSound.taxiRequestAndroidChannel,
       );
     }
 
     _pluginReady = true;
+  }
+
+  /// تُطلب من الـ main isolate فقط؛ لا تستدعَ داخل FCM background isolate.
+  static Future<void> requestAndroidCallPermissions() async {
+    if (!Platform.isAndroid) return;
+    await ensureInitialized();
+    final androidPlugin = _localNotifications
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+    try {
+      await androidPlugin?.requestNotificationsPermission();
+      final prefs = await SharedPreferences.getInstance();
+      final alreadyRequested =
+          prefs.getBool(_fullScreenPermissionRequestedKey) == true;
+      if (!alreadyRequested) {
+        await androidPlugin?.requestFullScreenIntentPermission();
+        await prefs.setBool(_fullScreenPermissionRequestedKey, true);
+      }
+    } catch (error) {
+      debugPrint('Push: Android call permission request failed: $error');
+    }
   }
 
   static int _notificationCounter = 0;
@@ -74,6 +96,7 @@ class PushNotificationInbox {
     final audience = message.data['audience']?.toString() ?? '';
     final requestId = message.data['orderId']?.toString() ?? '';
     final isIncomingCall = eventKey == 'call:incoming';
+    final isCancelledCall = eventKey == 'call:cancelled';
     final isTaxiForDriver =
         category == 'taxi' &&
         audience == 'driver' &&
@@ -101,7 +124,16 @@ class PushNotificationInbox {
         body: body,
         payload: requestId,
       );
-      _saveToInbox(title, body, requestId, eventKey);
+      await _saveToInbox(title, body, requestId, eventKey);
+      return;
+    }
+
+    if (isCancelledCall) {
+      await dismissIncomingCallNotification(
+        threadId: message.data['threadId']?.toString() ?? requestId,
+        channelName: message.data['channelName']?.toString(),
+        callLogId: message.data['callLogId']?.toString(),
+      );
       return;
     }
 
@@ -109,7 +141,7 @@ class PushNotificationInbox {
       if (message.notification == null) {
         await _showIncomingCallNotification(
           id: incomingCallNotificationId(
-            message.data['threadId']?.toString() ?? requestId,
+            _incomingCallNotificationKey(message.data),
           ),
           title: title,
           body: body,
@@ -139,7 +171,7 @@ class PushNotificationInbox {
       body: body,
       payload: message.data['orderId'],
     );
-    _saveToInbox(title, body, requestId, eventKey);
+    await _saveToInbox(title, body, requestId, eventKey);
   }
 
   static Future<void> _saveToInbox(String title, String body, String orderId, String eventKey) async {
@@ -251,6 +283,7 @@ class PushNotificationInbox {
       'channelName': data['channelName'] ?? '',
       'callerName': data['callerName'] ?? '',
       'callerPhone': data['callerPhone'] ?? '',
+      'callLogId': data['callLogId'] ?? '',
     })}';
   }
 
@@ -282,15 +315,31 @@ class PushNotificationInbox {
     );
   }
 
-  static int incomingCallNotificationId(String threadId) {
-    return 'call:$threadId'.hashCode;
+  static String _incomingCallNotificationKey(Map<String, dynamic> data) {
+    final callLogId = data['callLogId']?.toString().trim() ?? '';
+    if (callLogId.isNotEmpty) return 'id:$callLogId';
+    final channelName = data['channelName']?.toString().trim() ?? '';
+    if (channelName.isNotEmpty) return 'channel:$channelName';
+    return 'thread:${data['threadId']?.toString().trim() ?? ''}';
   }
 
-  static Future<void> dismissIncomingCallNotification({String? threadId}) async {
+  static int incomingCallNotificationId(String key) {
+    return 'call:$key'.hashCode;
+  }
+
+  static Future<void> dismissIncomingCallNotification({
+    String? threadId,
+    String? channelName,
+    String? callLogId,
+  }) async {
     if (!_pluginReady) return;
-    final id = threadId?.trim();
-    if (id == null || id.isEmpty) return;
-    await _localNotifications.cancel(incomingCallNotificationId(id));
+    final key = _incomingCallNotificationKey({
+      'threadId': threadId,
+      'channelName': channelName,
+      'callLogId': callLogId,
+    });
+    if (key.endsWith(':')) return;
+    await _localNotifications.cancel(incomingCallNotificationId(key));
   }
 
   static Future<void> _showIncomingCallNotification({
@@ -321,7 +370,10 @@ class PushNotificationInbox {
           importance: Importance.max,
           priority: Priority.high,
           playSound: true,
+          sound:
+              const RawResourceAndroidNotificationSound('alghaith_incoming_call'),
           category: AndroidNotificationCategory.call,
+          fullScreenIntent: true,
           ongoing: true,
           autoCancel: false,
           ticker: 'مكالمة واردة',

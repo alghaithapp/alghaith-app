@@ -7,6 +7,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../core/theme/app_colors.dart';
 import '../modules/notifications/screens/incoming_call_screen.dart';
+import '../modules/notifications/services/push_notification_inbox.dart';
 import '../services/incoming_call_ringtone.dart';
 import '../modules/notifications/services/push_notification_service.dart';
 import '../services/voice_call_service.dart';
@@ -20,6 +21,9 @@ class CallNavigation {
   CallNavigation._();
 
   static bool _incomingCallVisible = false;
+  static String? _visibleCallLogId;
+  static String? _visibleChannelName;
+  static String? _visibleThreadId;
 
   static Future<void> openOutgoing(
     BuildContext context, {
@@ -76,6 +80,7 @@ class CallNavigation {
     required String otherPartyName,
     String? channelName,
     String? otherPartyPhone,
+    String? callLogId,
   }) async {
     if (!GuestGate.requireAccount(
       context,
@@ -96,6 +101,7 @@ class CallNavigation {
           otherPartyName: otherPartyName,
           channelName: channelName,
           otherPartyPhone: otherPartyPhone,
+          callLogId: callLogId,
           isIncoming: true,
         ),
       ),
@@ -114,7 +120,26 @@ class CallNavigation {
   ) async {
     final eventKey = data['eventKey']?.toString() ?? '';
     if (eventKey == 'call:cancelled') {
-      if (_incomingCallVisible) {
+      final threadId = data['threadId']?.toString().trim();
+      final callLogId = data['callLogId']?.toString().trim();
+      final channelName = data['channelName']?.toString().trim();
+      await PushNotificationInbox.dismissIncomingCallNotification(
+        threadId: threadId,
+        channelName: channelName,
+        callLogId: callLogId,
+      );
+      final bool matchesVisibleCall;
+      if (!_incomingCallVisible) {
+        matchesVisibleCall = false;
+      } else if (callLogId?.isNotEmpty == true) {
+        matchesVisibleCall = callLogId == _visibleCallLogId;
+      } else if (channelName?.isNotEmpty == true) {
+        matchesVisibleCall = channelName == _visibleChannelName;
+      } else {
+        matchesVisibleCall =
+            threadId?.isNotEmpty == true && threadId == _visibleThreadId;
+      }
+      if (matchesVisibleCall) {
         _incomingCallVisible = false;
         await IncomingCallRingtone.instance.stop();
         _dismissIncomingCall();
@@ -132,8 +157,27 @@ class CallNavigation {
     final channelName = data['channelName']?.toString().trim();
     final callerPhone = data['callerPhone']?.toString().trim();
     final callLogId = data['callLogId']?.toString().trim();
+    if (callLogId?.isNotEmpty == true) {
+      try {
+        final status =
+            await VoiceCallService.fetchCallStatus(callLogId: callLogId!);
+        if (status?['status']?.toString() != 'ringing') {
+          await PushNotificationInbox.dismissIncomingCallNotification(
+            threadId: threadId,
+            channelName: channelName,
+            callLogId: callLogId,
+          );
+          return;
+        }
+      } catch (_) {
+        // عند تعذر التحقق مؤقتاً، اسمح بمسار الرنين بدلاً من إسقاط مكالمة صحيحة.
+      }
+    }
 
     _incomingCallVisible = true;
+    _visibleCallLogId = callLogId;
+    _visibleChannelName = channelName;
+    _visibleThreadId = threadId;
     bool accepted = false;
     try {
       await IncomingCallRingtone.instance.start();
@@ -157,6 +201,9 @@ class CallNavigation {
       accepted = result == true;
     } finally {
       _incomingCallVisible = false;
+      _visibleCallLogId = null;
+      _visibleChannelName = null;
+      _visibleThreadId = null;
       await IncomingCallRingtone.instance.stop();
     }
 
@@ -168,6 +215,7 @@ class CallNavigation {
       otherPartyName: callerName?.isNotEmpty == true ? callerName! : 'متصل',
       channelName: channelName,
       otherPartyPhone: callerPhone,
+      callLogId: callLogId,
     );
   }
 
@@ -272,6 +320,7 @@ class VoiceCallScreen extends StatefulWidget {
   final String? callerName;
   final String? channelName;
   final String? otherPartyPhone;
+  final String? callLogId;
   final bool isIncoming;
 
   const VoiceCallScreen({
@@ -283,6 +332,7 @@ class VoiceCallScreen extends StatefulWidget {
     this.callerName,
     this.channelName,
     this.otherPartyPhone,
+    this.callLogId,
     this.isIncoming = false,
   });
 
@@ -313,6 +363,7 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
   void initState() {
     super.initState();
     _startedAt = DateTime.now();
+    _callLogId = widget.callLogId;
     _voice.onStateChanged = _onCallStateChanged;
     _voice.onRemoteUserJoined = (_) => _markRemoteAnswered();
     _voice.onRemoteUserLeft = () {
@@ -373,7 +424,9 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
           threadType: widget.threadType,
           threadId: widget.threadId,
           channelName: widget.channelName,
+          callLogId: widget.callLogId,
         );
+        _callLogId = session.callLogId ?? widget.callLogId;
       } else {
         final receiver = widget.receiverPhone?.trim() ?? '';
         if (receiver.isEmpty && widget.threadType != 'taxi') {
@@ -404,9 +457,19 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
         streamId: session.streamId,
       );
       if (!mounted || _disposing) return;
+      if (widget.isIncoming) {
+        await VoiceCallService.markConnected(
+          callLogId: _callLogId,
+          threadType: widget.threadType,
+          threadId: widget.threadId,
+          channelName: session.channelName,
+        );
+      }
+      if (!mounted || _disposing) return;
       await _voice.setSpeakerphone(_speaker);
     } catch (error, stack) {
       debugPrint('VOICE_CALL_START_ERROR: $error\n$stack');
+      await _voice.leave();
       if (!mounted || _disposing) return;
       setState(() {
         _errorText = _friendlyCallError(error);
@@ -432,6 +495,16 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
     _statusPollTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
       final logId = _callLogId;
       if (logId == null || _remoteAnswered || _disposing) return;
+      final startedAt = _startedAt;
+      if (startedAt != null &&
+          DateTime.now().difference(startedAt) >= const Duration(seconds: 45)) {
+        _statusPollTimer?.cancel();
+        if (mounted) {
+          setState(() => _statusText = 'لم يتم الرد');
+        }
+        await _endCall(popRoute: true, statusOverride: 'no_answer');
+        return;
+      }
       try {
         final status = await VoiceCallService.fetchCallStatus(callLogId: logId);
         final value = status?['status']?.toString() ?? '';
@@ -592,6 +665,14 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
   }
 
   Future<void> _endCall({bool popRoute = false, String? statusOverride}) async {
+    if (_disposing) return;
+    _disposing = true;
+    final pendingStart = _startCallFuture;
+    if (pendingStart != null) {
+      try {
+        await pendingStart;
+      } catch (_) {}
+    }
     await _finalizeCallLog(status: statusOverride ?? 'ended');
     await _voice.leave();
     if (!mounted) return;

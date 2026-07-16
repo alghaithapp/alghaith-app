@@ -180,7 +180,21 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
         ],
       ),
     );
-    if (ok == true) await merchant.deleteProduct(item.id);
+    if (ok == true) {
+      try {
+        await merchant.deleteProduct(item.id);
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'تعذّر حذف المنتج. تحقق من الاتصال وحاول مجدداً.',
+              style: const TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+      }
+    }
   }
 
   String _pageSubtitle(String serviceId, MerchantServiceLabels labels) {
@@ -648,15 +662,22 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
                     onToggle: () async {
                       final newValue = !item.isAvailable;
                       try {
-                        await merchant.updateProduct(
-                          item.copyWith(isAvailable: newValue),
+                        await merchant.updateProductAvailability(
+                          item.id,
+                          newValue,
                         );
                       } catch (error) {
                         if (!context.mounted) return;
+                        final raw = error.toString();
+                        final message = raw.contains('SECTION_REQUIRED')
+                            ? 'أضف المنتج إلى قسم أولاً من إدارة الأقسام، ثم أعد المحاولة.'
+                            : raw.contains('BAZAAR_APPROVAL_REQUIRED')
+                                ? 'يلزم موافقة الإدارة قبل تعديل منتجات البازار.'
+                                : 'تعذّر تحديث حالة المنتج. تحقق من الاتصال وحاول مجدداً.';
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              'تعذّر تحديث حالة المنتج. تحقق من الاتصال وحاول مجدداً.',
+                              message,
                               style: const TextStyle(fontFamily: 'Cairo'),
                             ),
                           ),

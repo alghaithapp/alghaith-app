@@ -859,34 +859,81 @@ async function notifyIncomingCall(receiverPhone, callInfo) {
     },
   };
 
-  // رسالة بيانات فقط — تصل للتطبيق المفتوح عبر onMessage دون الاعتماد على شريط النظام.
-  let result = await sendPushToPhone(receiverPhone, payload, {
+  const phoneKey = await resolvePhoneKey(receiverPhone);
+  const rows = await getDeviceTokensForPhone(phoneKey);
+  if (!rows.length) {
+    return { sent: 0, failed: 0, invalidTokens: [], reason: 'no_tokens' };
+  }
+
+  const androidTokens = [];
+  const iosTokens = [];
+  const unknownTokens = [];
+  for (const row of rows) {
+    const token = String(row?.token || '').trim();
+    if (!token) continue;
+    const platform = String(row?.platform || '').trim().toLowerCase();
+    if (platform === 'android') androidTokens.push(token);
+    else if (platform === 'ios' || platform === 'iphone') iosTokens.push(token);
+    else unknownTokens.push(token);
+  }
+
+  const results = await Promise.all([
+    // Android data-only: التطبيق ينشئ إشعاراً محلياً قابلاً للإلغاء وFull Screen.
+    sendPushToTokensDirect(androidTokens, {
+      ...payload,
+      dataOnly: true,
+    }),
+    // iOS يحتاج alert push لضمان الظهور في الخلفية/الإغلاق.
+    sendPushToTokensDirect(iosTokens, {
+      ...payload,
+      showSystemBanner: true,
+    }),
+    sendPushToTokensDirect(unknownTokens, {
+      ...payload,
+      showSystemBanner: true,
+    }),
+  ]);
+
+  const invalidTokens = results.flatMap((item) => item.invalidTokens || []);
+  if (invalidTokens.length) {
+    await removeDeviceTokens(invalidTokens);
+  }
+  return {
+    sent: results.reduce((sum, item) => sum + Number(item.sent || 0), 0),
+    failed: results.reduce((sum, item) => sum + Number(item.failed || 0), 0),
+    invalidTokens,
+    phoneKey,
     immediate: true,
-    skipInboxTracking: true,
-    dataOnly: true,
-  });
+  };
+}
 
-  if ((result?.sent || 0) === 0) {
-    result = await sendPushToPhone(receiverPhone, payload, {
+async function notifyCallCancelled(receiverPhone, callInfo) {
+  const threadType = String(callInfo?.threadType || 'order').trim();
+  const threadId = String(callInfo?.threadId || '').trim();
+  const channelName = String(callInfo?.channelName || '').trim();
+  const callLogId = String(callInfo?.callLogId || '').trim();
+
+  return sendPushToPhone(
+    receiverPhone,
+    {
+      title: 'انتهت المكالمة',
+      body: 'ألغى المتصل المكالمة',
+      data: {
+        eventKey: 'call:cancelled',
+        threadType,
+        threadId,
+        channelName,
+        callLogId,
+        orderId: threadType === 'order' ? threadId : '',
+        category: 'call',
+      },
+    },
+    {
       immediate: true,
       skipInboxTracking: true,
-    });
-  } else {
-    await sendPushToPhone(receiverPhone, payload, {
-      immediate: true,
-      skipInboxTracking: true,
-    }).catch(() => {});
-  }
-
-  if ((result?.sent || 0) === 0 && result?.reason !== 'no_tokens' && result?.reason !== 'no_phone') {
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    result = await sendPushToPhone(receiverPhone, payload, {
-      immediate: true,
-      skipInboxTracking: true,
-    });
-  }
-
-  return result;
+      dataOnly: true,
+    },
+  );
 }
 
 module.exports = {
@@ -904,6 +951,7 @@ module.exports = {
   notifyChatMessage,
   notifyAdminsSupportMessage,
   notifyIncomingCall,
+  notifyCallCancelled,
   notifyActiveCouriers,
   notifyActiveDrivers,
   buildPushPayload,

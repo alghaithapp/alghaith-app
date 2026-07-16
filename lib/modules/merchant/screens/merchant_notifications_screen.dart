@@ -80,6 +80,10 @@ class _MerchantNotificationTile extends StatelessWidget {
     return GestureDetector(
       onTap: () {
         if (!item.read) shell.markNotificationRead(item.id);
+        Navigator.of(context).pop();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          shell.openNotificationItem(item);
+        });
       },
       child: Container(
         margin: const EdgeInsets.only(bottom: AppSpacing.md),
