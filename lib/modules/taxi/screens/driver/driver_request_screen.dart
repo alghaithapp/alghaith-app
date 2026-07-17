@@ -8,6 +8,8 @@ import '../../providers/taxi_provider.dart';
 import '../../widgets/taxi_type_image.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import '../../utils/taxi_driver_request_actions.dart';
+import '../../../courier/providers/courier_provider_context.dart';
+import '../../../courier/screens/delivery_requests_screen.dart';
 
 /// شاشة طلبات السائق الواردة — تقرأ من TaxiProvider
 class DriverRequestScreen extends StatelessWidget {
@@ -17,32 +19,84 @@ class DriverRequestScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final taxiProvider = context.watch<TaxiProvider>();
     final pending = taxiProvider.incomingRequests;
+    final deliveryGroups =
+        context.watchCourierProvider().deliveryIncomingOrders.groupForCourier();
 
-    return Scaffold(
-      backgroundColor: AppColors.scaffold,
-      appBar: AppBar(
-        title: const Text(
-          'الطلبات الواردة',
-          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
-        ),
-        centerTitle: true,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        elevation: 0,
-        actions: const [],
-      ),
-      body: pending.isEmpty
-          ? _buildEmptyState()
-          : RefreshIndicator(
-              onRefresh: () => context.read<TaxiProvider>().fetchIncomingRequests(),
-              child: ListView.builder(
-                padding: const EdgeInsets.all(16),
-                itemCount: pending.length,
-                itemBuilder: (context, i) =>
-                  _RequestCard(request: pending[i]),
-            ),
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        backgroundColor: AppColors.scaffold,
+        appBar: AppBar(
+          title: const Text(
+            'الطلبات الواردة',
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
           ),
+          centerTitle: true,
+          backgroundColor: Colors.white,
+          foregroundColor: Colors.black,
+          elevation: 0,
+          bottom: TabBar(
+            indicatorColor: AppColors.accent,
+            labelColor: AppColors.accent,
+            unselectedLabelColor: Colors.grey,
+            labelStyle: const TextStyle(
+              fontFamily: 'Cairo',
+              fontWeight: FontWeight.w700,
+            ),
+            tabs: [
+              Tab(text: 'تكسي (${pending.length})'),
+              Tab(text: 'توصيل متاجر (${deliveryGroups.length})'),
+            ],
+          ),
+        ),
+        body: TabBarView(
+          children: [
+            _buildTaxiRequests(context, pending),
+            _buildDeliveryRequests(context, deliveryGroups),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTaxiRequests(
+    BuildContext context,
+    List<TaxiRequest> pending,
+  ) {
+    if (pending.isEmpty) return _buildEmptyState();
+    return RefreshIndicator(
+      onRefresh: () => context.read<TaxiProvider>().fetchIncomingRequests(),
+      child: ListView.builder(
+        padding: const EdgeInsets.all(16),
+        itemCount: pending.length,
+        itemBuilder: (context, i) => _RequestCard(request: pending[i]),
+      ),
+    );
+  }
+
+  Widget _buildDeliveryRequests(
+    BuildContext context,
+    List<CourierGroupedOrder> groups,
+  ) {
+    if (groups.isEmpty) {
+      return const Center(
+        child: Text(
+          'لا توجد طلبات توصيل بأجرة 2,000 د.ع أو أكثر',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontFamily: 'Cairo', color: Colors.grey),
+        ),
       );
+    }
+    return RefreshIndicator(
+      onRefresh: () => context.courierProvider.refreshCourierOrders(),
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        itemCount: groups.length,
+        itemBuilder: (context, index) =>
+            DeliveryGroupCard(group: groups[index]),
+      ),
+    );
   }
 
   Widget _buildEmptyState() {

@@ -26,6 +26,68 @@ const {
   buildMerchantReviewUpsertPayload,
   getMerchantReviewOwnerFilter,
 } = require('./merchant_offers');
+const {
+  getDriverProfile,
+  getCourierProfile,
+} = require('./operator_profiles');
+const {
+  isDriverDeliveryEligible,
+} = require('../lib/delivery_eligibility');
+
+async function resolveDeliveryActor(phone) {
+  const normalizedPhone = await resolvePhoneKey(phone);
+  const appUser = await getAppUser(normalizedPhone);
+  const role = String(appUser?.role ?? '').trim();
+
+  if (role === 'delivery') {
+    const profile = await getCourierProfile(normalizedPhone);
+    const approved =
+      profile?.isApproved === true ||
+      profile?.is_approved === true ||
+      String(profile?.approvalStatus ?? profile?.approval_status ?? '') === 'approved';
+    const active =
+      approved &&
+      profile?.available !== false &&
+      profile?.isSuspended !== true &&
+      profile?.is_suspended !== true;
+    return {
+      phone: normalizedPhone,
+      role,
+      active,
+      name: String(profile?.name ?? profile?.displayName ?? '').trim(),
+    };
+  }
+
+  if (role === 'driver') {
+    const profile = await getDriverProfile(normalizedPhone);
+    const approved =
+      profile?.isApproved === true ||
+      profile?.is_approved === true ||
+      String(profile?.approvalStatus ?? profile?.approval_status ?? '') === 'approved';
+    const active =
+      approved &&
+      profile?.available !== false &&
+      profile?.isSuspended !== true &&
+      profile?.is_suspended !== true;
+    return {
+      phone: normalizedPhone,
+      role,
+      active,
+      name: String(profile?.name ?? profile?.displayName ?? '').trim(),
+    };
+  }
+
+  return { phone: normalizedPhone, role, active: false, name: '' };
+}
+
+function canActorTakeDeliveryOrder(actor, meta) {
+  if (!actor?.active) return false;
+  if (actor.role === 'delivery') return true;
+  return (
+    actor.role === 'driver' &&
+    isDriverDeliveryEligible(meta)
+  );
+}
 
 async function listAllCustomerOrders() {
   return selectMany('customer_orders', [], { column: 'updated_at', ascending: false });
@@ -240,6 +302,9 @@ function isDeliveryPoolOrder(meta) {
 }
 
 async function getDeliveryPoolOrders(courierPhone = '') {
+  const actor = await resolveDeliveryActor(courierPhone);
+  if (!actor.active) return [];
+
   const rows = await selectMany(
     'customer_orders',
     [],
@@ -253,6 +318,7 @@ async function getDeliveryPoolOrders(courierPhone = '') {
   return rows.filter((row) => {
     const meta = readOrderMeta(row);
     if (!isDeliveryPoolOrder(meta)) return false;
+    if (!canActorTakeDeliveryOrder(actor, meta)) return false;
     if (!courierVariants.length) return true;
     const rejected = Array.isArray(meta.payload.rejectedByCouriers)
       ? meta.payload.rejectedByCouriers.map((item) => String(item).trim())
@@ -283,7 +349,8 @@ async function getCourierAssignedOrders(courierPhone) {
 }
 
 async function acceptDeliveryOrder(courierPhone, orderId, data = {}) {
-  const normalizedCourier = await resolvePhoneKey(courierPhone);
+  const actor = await resolveDeliveryActor(courierPhone);
+  const normalizedCourier = actor.phone;
   const id = String(orderId || '').trim();
   if (!id) {
     throw new Error('Order id is required.');
@@ -298,25 +365,71 @@ async function acceptDeliveryOrder(courierPhone, orderId, data = {}) {
   if (!isDeliveryPoolOrder(meta)) {
     throw new Error('Order is not available for delivery.');
   }
+  if (!canActorTakeDeliveryOrder(actor, meta)) {
+    throw new Error('You are not eligible to accept this delivery order.');
+  }
 
+  const requestedName =
+    String(data.courierName ?? data.courier_name ?? '').trim();
   const courierName =
-    String(data.courierName ?? data.courier_name ?? '').trim() || 'مندوب الغيث';
+    actor.name ||
+    requestedName ||
+    (actor.role === 'driver' ? 'كابتن الغيث' : 'مندوب الغيث');
 
   const nextOrder = {
     ...meta.payload,
     deliveryStatusKey: 'accepted',
-    deliveryStatusAr: 'المندوب في الطريق للمتجر',
-    deliveryStatusEn: 'Courier heading to store',
+    deliveryStatusAr:
+      actor.role === 'driver'
+        ? 'الكابتن في الطريق للمتجر'
+        : 'المندوب في الطريق للمتجر',
+    deliveryStatusEn:
+      actor.role === 'driver'
+        ? 'Captain heading to store'
+        : 'Courier heading to store',
     assignedCourierName: courierName,
     courierPhone: normalizedCourier,
     courierAcceptedAt: nowIso(),
+    deliveryAssigneeRole: actor.role,
   };
 
-  return saveCustomerOrder(meta.customerPhone, {
-    order: nextOrder,
-    merchant_phone: meta.merchantPhone || null,
+  // The conditional update is the acceptance lock: only one courier/driver can
+  // move a waiting, unassigned order to accepted.
+  const supabase = assertSupabaseAdmin();
+  const updatePayload = {
+    status_key: meta.statusKey,
+    delivery_status_key: 'accepted',
+    order_payload: nextOrder,
     courier_phone: normalizedCourier,
-  });
+    updated_at: nowIso(),
+  };
+  const { data: acceptedRows, error } = await supabase
+    .from('customer_orders')
+    .update(updatePayload)
+    .eq('id', id)
+    .eq('status_key', 'delivering')
+    .eq('delivery_status_key', 'waiting')
+    .or('courier_phone.is.null,courier_phone.eq.')
+    .select();
+
+  if (error) throw new Error(error.message);
+  const acceptedRow = Array.isArray(acceptedRows) ? acceptedRows[0] : acceptedRows;
+  if (!acceptedRow) {
+    throw new Error('Order is not available for delivery.');
+  }
+
+  try {
+    const { onOrderSaved } = require('../push_events');
+    await onOrderSaved({
+      previousMeta: meta,
+      nextMeta: readOrderMeta(acceptedRow),
+      isNew: false,
+    });
+  } catch (pushError) {
+    console.error('push delivery acceptance error:', pushError?.message || pushError);
+  }
+
+  return acceptedRow;
 }
 
 async function updateCourierDeliveryStatus(courierPhone, orderId, updates = {}) {
@@ -339,6 +452,9 @@ async function updateCourierDeliveryStatus(courierPhone, orderId, updates = {}) 
   const deliveryStatusKey = String(
     updates.deliveryStatusKey ?? meta.deliveryStatusKey ?? ''
   ).trim();
+  const isDriverDelivery =
+    String(meta.payload.deliveryAssigneeRole ?? '').trim() === 'driver';
+  const assigneeAr = isDriverDelivery ? 'الكابتن' : 'المندوب';
 
   const nextOrder = {
     ...meta.payload,
@@ -357,8 +473,10 @@ async function updateCourierDeliveryStatus(courierPhone, orderId, updates = {}) 
   }
 
   if (deliveryStatusKey === 'on_way') {
-    nextOrder.deliveryStatusAr = 'المندوب في الطريق للزبون';
-    nextOrder.deliveryStatusEn = 'Courier on the way';
+    nextOrder.deliveryStatusAr = `${assigneeAr} في الطريق للزبون`;
+    nextOrder.deliveryStatusEn = isDriverDelivery
+      ? 'Captain on the way'
+      : 'Courier on the way';
     nextOrder.estimatedArrivalMinutes = 20;
     nextOrder.estimatedArrivalAt = new Date(Date.now() + 20 * 60 * 1000).toISOString();
   }
@@ -382,7 +500,8 @@ async function updateCourierDeliveryStatus(courierPhone, orderId, updates = {}) 
 }
 
 async function rejectDeliveryOrder(courierPhone, orderId) {
-  const normalizedCourier = await resolvePhoneKey(courierPhone);
+  const actor = await resolveDeliveryActor(courierPhone);
+  const normalizedCourier = actor.phone;
   const id = String(orderId || '').trim();
   if (!id) {
     throw new Error('Order id is required.');
@@ -396,6 +515,9 @@ async function rejectDeliveryOrder(courierPhone, orderId) {
   const meta = readOrderMeta(row);
   if (!isDeliveryPoolOrder(meta)) {
     throw new Error('Order is not available for delivery.');
+  }
+  if (!canActorTakeDeliveryOrder(actor, meta)) {
+    throw new Error('You are not eligible to reject this delivery order.');
   }
 
   const rejected = Array.isArray(meta.payload.rejectedByCouriers)
@@ -412,11 +534,29 @@ async function rejectDeliveryOrder(courierPhone, orderId) {
     rejectedByCouriers: rejected,
   };
 
-  return saveCustomerOrder(meta.customerPhone, {
-    order: nextOrder,
-    merchant_phone: meta.merchantPhone || null,
-    courier_phone: null,
-  });
+  // Conditional reject: never overwrite an order that was already claimed.
+  const supabase = assertSupabaseAdmin();
+  const { data: rejectedRows, error } = await supabase
+    .from('customer_orders')
+    .update({
+      status_key: meta.statusKey,
+      delivery_status_key: 'waiting',
+      order_payload: nextOrder,
+      courier_phone: null,
+      updated_at: nowIso(),
+    })
+    .eq('id', id)
+    .eq('status_key', 'delivering')
+    .eq('delivery_status_key', 'waiting')
+    .or('courier_phone.is.null,courier_phone.eq.')
+    .select();
+
+  if (error) throw new Error(error.message);
+  const rejectedRow = Array.isArray(rejectedRows) ? rejectedRows[0] : rejectedRows;
+  if (!rejectedRow) {
+    throw new Error('Order is not available for delivery.');
+  }
+  return rejectedRow;
 }
 
 async function getMerchantIncomingOrders(merchantPhone) {

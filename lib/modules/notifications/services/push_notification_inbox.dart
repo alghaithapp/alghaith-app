@@ -18,8 +18,6 @@ class PushNotificationInbox {
   static const int summaryNotificationId = 900001;
   static const String unreadCountKey = 'push_unread_count';
   static const String inboxItemsKey = 'push_inbox_items';
-  static const String _fullScreenPermissionRequestedKey =
-      'incoming_call_full_screen_permission_requested_v1';
   static const int maxStoredItems = 40;
 
   static final FlutterLocalNotificationsPlugin _localNotifications =
@@ -66,16 +64,10 @@ class PushNotificationInbox {
         .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
     try {
+      // إشعارات عادية فقط — بدون USE_FULL_SCREEN_INTENT (سياسة Google Play).
       await androidPlugin?.requestNotificationsPermission();
-      final prefs = await SharedPreferences.getInstance();
-      final alreadyRequested =
-          prefs.getBool(_fullScreenPermissionRequestedKey) == true;
-      if (!alreadyRequested) {
-        await androidPlugin?.requestFullScreenIntentPermission();
-        await prefs.setBool(_fullScreenPermissionRequestedKey, true);
-      }
     } catch (error) {
-      debugPrint('Push: Android call permission request failed: $error');
+      debugPrint('Push: Android notification permission request failed: $error');
     }
   }
 
@@ -164,12 +156,23 @@ class PushNotificationInbox {
 
     if (body.isEmpty && title == 'الغيث') return;
 
+    final isDeliveryPool =
+        category == 'delivery' &&
+        requestId.isNotEmpty &&
+        (eventKey.contains(':pool_new') || eventKey.contains(':pool_returned'));
     final notifId = _nextNotificationId();
     await _showNotificationWithSound(
       id: notifId,
       title: title,
       body: body,
-      payload: message.data['orderId'],
+      payload: isDeliveryPool
+          ? 'delivery_order:${jsonEncode({
+              'eventKey': eventKey,
+              'orderId': requestId,
+              'audience': audience,
+              'category': 'delivery',
+            })}'
+          : message.data['orderId'],
     );
     await _saveToInbox(title, body, requestId, eventKey);
   }
@@ -266,6 +269,18 @@ class PushNotificationInbox {
       } catch (error) {
         debugPrint('PushAction: failed to decode chat payload: $error');
       }
+      return;
+    }
+    if (payload.startsWith('delivery_order:')) {
+      try {
+        final raw = payload.replaceFirst('delivery_order:', '');
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          onDeliveryNotificationTapped?.call(Map<String, dynamic>.from(decoded));
+        }
+      } catch (error) {
+        debugPrint('PushAction: failed to decode delivery payload: $error');
+      }
     }
   }
 
@@ -274,6 +289,7 @@ class PushNotificationInbox {
   /// Callback عندما يضغط السائق على الإشعار لفتح نافذة الطلب
   static void Function(String requestId)? onTaxiNotificationTapped;
   static void Function(Map<String, dynamic> data)? onIncomingCallTapped;
+  static void Function(Map<String, dynamic> data)? onDeliveryNotificationTapped;
 
   static String _encodeCallPayload(Map<String, dynamic> data) {
     return 'call:${jsonEncode({
@@ -373,7 +389,6 @@ class PushNotificationInbox {
           sound:
               const RawResourceAndroidNotificationSound('alghaith_incoming_call'),
           category: AndroidNotificationCategory.call,
-          fullScreenIntent: true,
           ongoing: true,
           autoCancel: false,
           ticker: 'مكالمة واردة',

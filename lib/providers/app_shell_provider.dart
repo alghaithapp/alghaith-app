@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/storage/app_state_policy.dart';
@@ -259,6 +258,7 @@ class AppShellProvider extends ChangeNotifier {
     );
     final orderId = data['orderId']?.toString().trim() ??
         _extractOrderIdFromEventKey(eventKey);
+    final category = data['category']?.toString().trim().toLowerCase() ?? '';
     final hasOrderId = orderId != null && orderId.isNotEmpty;
 
     debugPrint(
@@ -271,6 +271,17 @@ class AppShellProvider extends ChangeNotifier {
 
     if (hasOrderId) {
       setPendingOrderId(role, orderId);
+    }
+
+    if (role == 'driver' &&
+        (category == 'delivery' || eventKey.startsWith('driver:')) &&
+        (eventKey.contains(':accepted') ||
+            eventKey.contains(':picked_up') ||
+            eventKey.contains(':on_way') ||
+            eventKey.contains(':delivered') ||
+            eventKey.contains(':cancelled'))) {
+      requestTabForRole('driver', 2);
+      return;
     }
 
     final isNewOrder = eventKey.endsWith(':new') ||

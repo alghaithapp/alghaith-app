@@ -8,6 +8,10 @@ const {
 const { resolvePhoneKey } = require('./supabase_repo/common');
 const { enqueuePushNotification } = require('./services/notification_queue');
 const { sendPushToTokensDirect } = require('./services/notification_delivery');
+const {
+  readDeliveryFeeIqd,
+  isDriverDeliveryEligible,
+} = require('./lib/delivery_eligibility');
 
 function displayOrderNumber(meta) {
   const raw = String(meta?.payload?.orderNumber ?? meta?.row?.order_number ?? '').trim();
@@ -207,6 +211,14 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
   const nextDelivery = nextMeta.deliveryStatusKey || '';
   const previousCourier = previousMeta?.courierPhone || '';
   const nextCourier = nextMeta.courierPhone || '';
+  const deliveryAssigneeRole = String(
+    nextMeta.payload?.deliveryAssigneeRole ??
+      previousMeta?.payload?.deliveryAssigneeRole ??
+      'delivery'
+  ).trim();
+  const isDriverDelivery = deliveryAssigneeRole === 'driver';
+  const assigneeAr = isDriverDelivery ? 'الكابتن' : 'المندوب';
+  const assigneeAudience = isDriverDelivery ? 'driver' : 'courier';
 
   if (isNew && nextStatus === 'pending' && nextMeta.merchantPhone) {
     // إرسال فوري مثل إشعارات التكسي — لا يعتمد على طابور الإشعارات فقط.
@@ -459,9 +471,10 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
         buildPushPayload({
           title: 'تم إلغاء الطلب',
           body: `الطلب ${orderNumber} أُلغي بعد تعيينك`,
-          audience: 'courier',
+          audience: assigneeAudience,
           orderId,
-          eventKey: `courier:${orderId}:cancelled`,
+          eventKey: `${assigneeAudience}:${orderId}:cancelled`,
+          category: 'delivery',
         })
       );
     }
@@ -472,8 +485,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
       await notifyPhones(
         [nextMeta.customerPhone, nextMeta.merchantPhone],
         buildPushPayload({
-          title: 'مندوب في الطريق',
-          body: `تم تعيين مندوب لطلب ${orderNumber}`,
+          title: `${assigneeAr} في الطريق`,
+          body: `تم تعيين ${assigneeAr} لطلب ${orderNumber}`,
           audience: 'customer',
           orderId,
           eventKey: `shared:${orderId}:courier_accepted`,
@@ -485,10 +498,11 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
           nextCourier,
           buildPushPayload({
             title: 'تم قبول طلب التوصيل',
-            body: `أنت المندوب المعيّن لطلب ${orderNumber}`,
-            audience: 'courier',
+            body: `أنت ${assigneeAr} المعيّن لطلب ${orderNumber}`,
+            audience: assigneeAudience,
             orderId,
-            eventKey: `courier:${orderId}:accepted`,
+            eventKey: `${assigneeAudience}:${orderId}:accepted`,
+            category: 'delivery',
           })
         );
       }
@@ -497,7 +511,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
         nextMeta.customerPhone,
         buildPushPayload({
           title: 'تم استلام الطلب',
-          body: `المندوب استلم طلبك ${orderNumber} من المتجر`,
+          body: `${assigneeAr} استلم طلبك ${orderNumber} من المتجر`,
           audience: 'customer',
           orderId,
           eventKey: `customer:${orderId}:picked_up`,
@@ -508,8 +522,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
         await sendPushToPhone(
           nextMeta.merchantPhone,
           buildPushPayload({
-            title: 'استلم المندوب الطلب',
-            body: `المندوب استلم الطلب ${orderNumber} من متجرك`,
+            title: `استلم ${assigneeAr} الطلب`,
+            body: `${assigneeAr} استلم الطلب ${orderNumber} من متجرك`,
             audience: 'merchant',
             orderId,
             eventKey: `merchant:${orderId}:picked_up`,
@@ -520,7 +534,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
       await sendPushToPhone(
         nextMeta.customerPhone,
         buildPushPayload({
-          title: 'المندوب في الطريق إليك',
+          title: `${assigneeAr} في الطريق إليك`,
           body: `طلبك ${orderNumber} في الطريق`,
           audience: 'customer',
           orderId,
@@ -558,16 +572,33 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
 
   const enteredPool = isDeliveryPool(nextMeta) && !isDeliveryPool(previousMeta);
   if (enteredPool) {
-    await notifyActiveCouriers(
-      buildPushPayload({
-        title: 'طلب توصيل جديد',
-        body: `طلب ${orderNumber} متاح للتوصيل الآن`,
-        audience: 'courier',
-        orderId,
-        eventKey: `courier:${orderId}:pool_new`,
-      }),
-      nextMeta.payload?.rejectedByCouriers || []
-    );
+    const rejectedPhones = nextMeta.payload?.rejectedByCouriers || [];
+    await Promise.all([
+      notifyActiveCouriers(
+        buildPushPayload({
+          title: 'طلب توصيل جديد',
+          body: `طلب ${orderNumber} متاح للتوصيل الآن`,
+          audience: 'courier',
+          orderId,
+          eventKey: `courier:${orderId}:pool_new`,
+          category: 'delivery',
+        }),
+        rejectedPhones
+      ),
+      isDriverDeliveryEligible(nextMeta)
+        ? notifyActiveDrivers(
+            buildPushPayload({
+              title: 'طلب توصيل متجر جديد',
+              body: `طلب ${orderNumber} بأجرة توصيل ${readDeliveryFeeIqd(nextMeta)} د.ع`,
+              audience: 'driver',
+              orderId,
+              eventKey: `driver:${orderId}:pool_new`,
+              category: 'delivery',
+            }),
+            rejectedPhones
+          )
+        : Promise.resolve(),
+    ]);
   }
 
   const returnedToPool =
@@ -576,16 +607,33 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
     previousCourier &&
     !nextCourier;
   if (returnedToPool) {
-    await notifyActiveCouriers(
-      buildPushPayload({
-        title: 'طلب عاد لقائمة التوصيل',
-        body: `الطلب ${orderNumber} متاح مجدداً للمندوبين`,
-        audience: 'courier',
-        orderId,
-        eventKey: `courier:${orderId}:pool_returned`,
-      }),
-      nextMeta.payload?.rejectedByCouriers || []
-    );
+    const rejectedPhones = nextMeta.payload?.rejectedByCouriers || [];
+    await Promise.all([
+      notifyActiveCouriers(
+        buildPushPayload({
+          title: 'طلب عاد لقائمة التوصيل',
+          body: `الطلب ${orderNumber} متاح مجدداً للمندوبين`,
+          audience: 'courier',
+          orderId,
+          eventKey: `courier:${orderId}:pool_returned`,
+          category: 'delivery',
+        }),
+        rejectedPhones
+      ),
+      isDriverDeliveryEligible(nextMeta)
+        ? notifyActiveDrivers(
+            buildPushPayload({
+              title: 'طلب توصيل متاح مجدداً',
+              body: `الطلب ${orderNumber} متاح للكباتن بأجرة ${readDeliveryFeeIqd(nextMeta)} د.ع`,
+              audience: 'driver',
+              orderId,
+              eventKey: `driver:${orderId}:pool_returned`,
+              category: 'delivery',
+            }),
+            rejectedPhones
+          )
+        : Promise.resolve(),
+    ]);
   }
 }
 

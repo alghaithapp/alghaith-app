@@ -277,6 +277,9 @@ class PushNotificationService {
     if (eventKey.contains(':approved') || eventKey.contains(':rejected')) {
       await PushNotificationInbox.onCourierStatusPush?.call();
     }
+    if (category == 'delivery') {
+      await PushNotificationInbox.onCourierStatusPush?.call();
+    }
     if (category == 'taxi') {
       await PushNotificationInbox.onTaxiStatusPush?.call();
       if (eventKey == 'taxi:pool_new') {
@@ -292,8 +295,6 @@ class PushNotificationService {
     if (audience == 'driver' &&
         (eventKey.contains(':pool_new') || eventKey.contains(':pool_returned')) &&
         requestId.isNotEmpty) {
-      final title = message.data['title']?.toString() ?? '🚕 طلب تكسي جديد';
-      final body = message.data['body']?.toString() ?? '';
       // سيتم معالجة طلب التكسي الجديد من خلال الـ Provider
       debugPrint('Push: taxi request $requestId — handled via provider');
     }

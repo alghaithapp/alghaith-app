@@ -251,6 +251,20 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
       });
       unawaited(nav.context.read<TaxiProvider>().fetchIncomingRequests());
     };
+    PushNotificationInbox.onDeliveryNotificationTapped = (data) {
+      final nav = _navigatorKey.currentState;
+      if (nav == null || !nav.mounted) return;
+      final audience = data['audience']?.toString() ?? 'courier';
+      final role = audience == 'driver' ? 'driver' : 'delivery';
+      nav.context.read<AppShellProvider>().handleNotificationOpen({
+        'eventKey': data['eventKey']?.toString() ?? '$audience:pool_new',
+        'role': role,
+        'audience': audience,
+        'orderId': data['orderId']?.toString() ?? '',
+        'category': 'delivery',
+      });
+      unawaited(nav.context.read<DeliveryService>().refreshCourierOrders());
+    };
     PushNotificationService.instance.onIncomingCall = _handleIncomingCallPush;
     PushNotificationService.instance.onChatMessage = _handleChatPush;
     PushNotificationInbox.onIncomingCallTapped = (data) {

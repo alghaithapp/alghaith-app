@@ -32,7 +32,8 @@ class NotificationSound {
     threadIdentifier: 'alghaith_unread',
   );
 
-  static const String incomingCallChannelId = 'alghaith_incoming_calls_v4';
+  // v5: بدون fullScreenIntent للتوافق مع سياسة Google Play.
+  static const String incomingCallChannelId = 'alghaith_incoming_calls_v5';
   static const String incomingCallChannelName = 'المكالمات الواردة';
 
   static const AndroidNotificationChannel incomingCallAndroidChannel =
@@ -51,11 +52,10 @@ class NotificationSound {
     incomingCallChannelName,
     channelDescription: 'رنين المكالمات الصوتية داخل التطبيق',
     importance: Importance.max,
-    priority: Priority.high,
+    priority: Priority.max,
     playSound: true,
     sound: RawResourceAndroidNotificationSound('alghaith_incoming_call'),
     category: AndroidNotificationCategory.call,
-    fullScreenIntent: true,
     ongoing: true,
     autoCancel: false,
   );

@@ -1,5 +1,6 @@
 const {
   selectSingleByPhone,
+  selectMany,
   resolvePhoneKey,
   saveRow,
   nowIso,
@@ -196,6 +197,52 @@ async function deleteCourierProfile(phone) {
   }
 }
 
+async function getActiveOperatorPhones(table, role) {
+  const profiles = await selectMany(
+    table,
+    [
+      { method: 'eq', column: 'is_approved', value: true },
+      { method: 'eq', column: 'available', value: true },
+      { method: 'eq', column: 'is_suspended', value: false },
+    ],
+    { column: 'updated_at', ascending: false },
+  );
+  const profilePhones = [
+    ...new Set(
+      profiles
+        .map((row) => String(row?.phone ?? '').trim())
+        .filter(Boolean),
+    ),
+  ];
+  if (!profilePhones.length) return [];
+
+  // Only notify operators who are currently using that account role. This
+  // avoids duplicate courier + driver alerts on multi-role phone numbers.
+  const users = await selectMany(
+    'app_users',
+    [
+      { method: 'in', column: 'phone', value: profilePhones },
+      { method: 'eq', column: 'role', value: role },
+    ],
+    { column: 'updated_at', ascending: false },
+  );
+  return [
+    ...new Set(
+      users
+        .map((row) => String(row?.phone ?? '').trim())
+        .filter(Boolean),
+    ),
+  ];
+}
+
+async function getActiveCourierPhones() {
+  return getActiveOperatorPhones('courier_profiles', 'delivery');
+}
+
+async function getActiveDriverPhones() {
+  return getActiveOperatorPhones('driver_profiles', 'driver');
+}
+
 module.exports = {
   getDriverProfile,
   saveDriverProfile,
@@ -205,4 +252,6 @@ module.exports = {
   deleteCourierProfile,
   rowToDriverProfileMap,
   rowToCourierProfileMap,
+  getActiveCourierPhones,
+  getActiveDriverPhones,
 };

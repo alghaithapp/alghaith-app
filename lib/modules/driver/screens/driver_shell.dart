@@ -11,17 +11,15 @@ import '../../notifications/services/push_notification_service.dart';
 import '../../taxi/providers/taxi_provider.dart';
 import '../../taxi/screens/driver/driver_home_screen.dart';
 import '../../taxi/screens/driver/driver_request_screen.dart';
-import '../../taxi/screens/driver/driver_trip_screen.dart';
 import '../../taxi/screens/driver/driver_earnings_screen.dart';
 import '../../taxi/services/driver_presence_service.dart';
 import '../../taxi/services/taxi_api_service.dart';
 import '../../taxi/utils/driver_readiness.dart';
 import '../../taxi/widgets/driver_readiness_banner.dart';
 import '../../auth/providers/auth_provider_context.dart';
+import '../../courier/providers/courier_provider_context.dart';
 import '../../../providers/app_shell_context.dart';
-import '../providers/driver_provider_context.dart';
 import '../services/driver_service.dart';
-import '../../taxi/providers/taxi_provider.dart';
 import '../../taxi/providers/taxi_provider_context.dart';
 import '../../../utils/driver_profile_fields.dart';
 import '../../../services/supabase_service.dart';
@@ -29,6 +27,7 @@ import '../../../utils/role_notification_poller.dart';
 import '../../../utils/role_switch_notifications.dart';
 import '../../../widgets/safe_bottom_bar.dart';
 import 'driver_account_screen.dart';
+import 'driver_jobs_screen.dart';
 
 class DriverShell extends StatefulWidget {
   const DriverShell({super.key});
@@ -44,7 +43,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
   final List<Widget> _screens = const [
     DriverHomeScreen(),
     DriverRequestScreen(),
-    DriverTripScreen(),
+    DriverJobsScreen(),
     DriverEarningsScreen(),
     DriverAccountScreen(),
   ];
@@ -65,7 +64,8 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
       }
       final pendingOrderId = shell.takePendingOrderId('driver');
       if (pendingOrderId != null && pendingOrderId.isNotEmpty) {
-        context.read<TaxiProvider>().fetchIncomingRequests();
+        unawaited(context.read<TaxiProvider>().fetchIncomingRequests());
+        unawaited(context.courierProvider.refreshCourierOrders());
       }
 
       if (phone != null && phone.isNotEmpty) {
@@ -74,6 +74,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         _startDriverLocationUpdates();
         context.read<TaxiProvider>().loadDriverActiveRequest();
         context.read<TaxiProvider>().loadDriverHistory();
+        unawaited(context.courierProvider.refreshCourierOrders());
 
         final sub = SupabaseService.realtime.subscribeToTable(
           table: 'taxi_requests',
@@ -99,7 +100,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
   }
 
   Future<void> _initDriverLocation(String phone) async {
-    if (!context.mounted) return;
+    if (!mounted) return;
     final taxi = context.read<TaxiProvider>();
 
     await bootstrapDriverReadiness(
@@ -107,7 +108,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
       taxiProvider: taxi,
       phone: phone,
     );
-    if (!context.mounted) return;
+    if (!mounted) return;
 
     final profile = Map<String, dynamic>.from(
       context.read<DriverService>().driverProfile ?? {},
@@ -160,6 +161,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
           );
         }
 
+        if (!mounted) return;
         final driver = context.read<DriverService>();
         final profile =
             Map<String, dynamic>.from(driver.driverProfile ?? {});
@@ -210,7 +212,12 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
 
     return RoleNotificationPoller(
       role: 'driver',
-      onRefresh: (context) => context.taxiProvider.refreshDriverTaxiRequests(),
+      onRefresh: (context) async {
+        await Future.wait([
+          context.taxiProvider.refreshDriverTaxiRequests(),
+          context.courierProvider.refreshCourierOrders(),
+        ]);
+      },
       pollBanners: (context) => context.taxiProvider.pollTaxiBanners(),
       child: Scaffold(
         backgroundColor:
@@ -243,7 +250,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
                 _navItem(0, CupertinoIcons.house_fill, accentColor, 'الرئيسية'),
                 _navItem(1, CupertinoIcons.bell_fill, accentColor, 'الطلبات',
                     badge: _pendingCount(context)),
-                _navItem(2, Icons.route_rounded, accentColor, 'الرحلات'),
+                _navItem(2, Icons.route_rounded, accentColor, 'المهام'),
                 _navItem(3, CupertinoIcons.money_dollar_circle_fill,
                     accentColor, 'الأرباح'),
                 _navItem(4, CupertinoIcons.person_fill, accentColor, 'الحساب'),
@@ -265,14 +272,19 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         setState(() => _currentIndex = pendingTab);
         final pendingOrderId = shell.takePendingOrderId('driver');
         if (pendingOrderId != null && pendingOrderId.isNotEmpty) {
-          context.read<TaxiProvider>().fetchIncomingRequests();
+          unawaited(context.read<TaxiProvider>().fetchIncomingRequests());
+          unawaited(context.courierProvider.refreshCourierOrders());
         }
       });
     }
   }
 
   int _pendingCount(BuildContext context) {
-    return context.watch<TaxiProvider>().visibleTaxiIncomingRequests.length;
+    final taxiCount =
+        context.watch<TaxiProvider>().visibleTaxiIncomingRequests.length;
+    final deliveryCount =
+        context.watchCourierProvider().deliveryIncomingOrders.length;
+    return taxiCount + deliveryCount;
   }
 
   Widget _navItem(int index, IconData icon, Color accentColor, String label,

@@ -28,6 +28,7 @@ class DeliveryService extends ChangeNotifier {
   bool get isDelivery => _userRole == 'delivery';
 
   String get deliveryCourierName {
+    if (_userRole == 'driver') return 'كابتن الغيث';
     final name = _courierProfile?['name']?.toString().trim();
     if (name != null && name.isNotEmpty) return name;
     return 'مندوب التوصيل';
@@ -162,6 +163,8 @@ class DeliveryService extends ChangeNotifier {
       await refreshCourierOrders();
     } catch (error) {
       debugPrint('ACCEPT_DELIVERY_ERROR: $error');
+      await refreshCourierOrders();
+      rethrow;
     }
   }
 
@@ -182,6 +185,8 @@ class DeliveryService extends ChangeNotifier {
       await refreshCourierOrders();
     } catch (error) {
       debugPrint('ACCEPT_GROUP_ERROR: $error');
+      await refreshCourierOrders();
+      rethrow;
     }
   }
 
@@ -414,10 +419,15 @@ class DeliveryService extends ChangeNotifier {
   }
 
   Future<void> handleCourierStatusPush() async {
+    if (_userRole == 'driver') {
+      await refreshCourierOrders();
+      return;
+    }
     if (_userRole != 'delivery' || !hasCourierProfile) return;
     if (_onRefreshAccountFromCloud != null) {
       await _onRefreshAccountFromCloud!();
     }
+    await refreshCourierOrders();
   }
 
   // ── Callbacks (set by AppProvider) ────────────────────────────
@@ -425,9 +435,6 @@ class DeliveryService extends ChangeNotifier {
 
   void setOnRefreshAccountFromCloud(Future<void> Function() cb) =>
       _onRefreshAccountFromCloud = cb;
-
-  // ── Internal helpers ──────────────────────────────────────────
-  Map<String, dynamic> _buildRemoteState() => const {};
 
   Future<void> _persistLocalBackup() async {}
 
