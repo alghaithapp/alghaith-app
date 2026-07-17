@@ -1,81 +1,90 @@
 # VPS Socket.io Server
 
-خادم WebSocket فوري للدردشة والإشعارات الداخلية، يستبدل HTTP polling.
+خادم WebSocket فوري للدردشة والإشعارات الداخلية.
 
-## البنية
+## البنية (إنتاج)
 
 ```
-Internet → NAT (10035) → Nginx (80) → Socket.io (3001) → Redis
+Clients / Railway
+    → https://socket.alghaithst.com  (DNS + TLS)
+    → Nginx :443
+    → Socket.io 127.0.0.1:3001
+    → Redis
+```
+
+لا تستخدم IP خام ولا HTTP بدون TLS في الإنتاج.
+
+## متغيرات البيئة
+
+| المتغير | إلزامي؟ | الشرح |
+|---------|---------|--------|
+| `BROADCAST_KEY` | نعم | مفتاح ≥ 24 حرفاً لـ `POST /api/broadcast` — **بدون قيمة افتراضية** |
+| `PORT` | لا | افتراضي `3001` (localhost فقط) |
+| `REDIS_URL` | لا | افتراضي `redis://127.0.0.1:6379` |
+
+على Railway يجب ضبط نفس السر:
+
+| Railway | VPS |
+|---------|-----|
+| `SOCKET_BROADCAST_KEY` | `BROADCAST_KEY` |
+| `SOCKET_BROADCAST_URL=https://socket.alghaithst.com` | — |
+
+## إعداد DNS + HTTPS
+
+```bash
+# 1) DNS: سجل A
+#    socket.alghaithst.com  →  <عنوان_الـ_VPS_العام>
+
+# 2) على الـ VPS
+apt update && apt install -y nginx certbot python3-certbot-nginx
+cp alghaith-socket-nginx.conf /etc/nginx/sites-available/alghaith-socket
+ln -sf /etc/nginx/sites-available/alghaith-socket /etc/nginx/sites-enabled/
+certbot --nginx -d socket.alghaithst.com
+nginx -t && systemctl reload nginx
 ```
 
 ## التشغيل
 
 ```bash
-cd vps-socket
+cd /opt/alghaith-socket   # أو مسار المشروع
+cp .env.example .env
+# عدّل BROADCAST_KEY إلى سر قوي جديد (لا تستخدم المفتاح القديم المعروف)
 npm install
-node server.js
-
-# أو عبر PM2
 pm2 start server.js --name alghaith-socket
+pm2 save
 ```
 
-## متغيرات البيئة
-
-| المتغير | القيمة الافتراضية | الشرح |
-|---------|-------------------|-------|
-| PORT | 3001 | منفذ الاستماع |
-| REDIS_URL | redis://127.0.0.1:6379 | اتصال Redis |
-| BROADCAST_KEY | (مفتاح سري) | مفتاح أمان لـ API |
+بدون `BROADCAST_KEY` صالح لن يعمل الخادم (يخرج فوراً).
 
 ## الـ API
 
 | المسار | الطريقة | الاستخدام |
 |--------|---------|-----------|
 | `/health` | GET | فحص الصحة |
-| `/socket.io/` | WebSocket | اتصال Socket.io |
-| `/api/broadcast` | POST | بث رسالة إلى غرفة |
-
-### `/api/broadcast`
+| `/socket.io/` | WebSocket | اتصال العملاء |
+| `/api/broadcast` | POST | بث من Railway فقط (يتطلب المفتاح) |
 
 ```json
-POST /api/broadcast
+POST https://socket.alghaithst.com/api/broadcast
 {
-  "key": "المفتاح السري",
+  "key": "<SOCKET_BROADCAST_KEY>",
   "room": "store:9647...",
   "event": "message",
   "payload": { "id": "...", "content": "مرحبا" }
 }
 ```
 
-## الاتصال من Flutter
+## Flutter
 
 ```dart
-final socket = io.io('http://IP:PORT/socket.io/', OptionBuilder()
-    .setTransports(['websocket'])
-    .build());
-
-socket.emit('join', 'roomId');
-socket.on('message', (data) => print(data));
+// الافتراضي في AppConfig:
+// https://socket.alghaithst.com
+// أو عبر --dart-define=VPS_SOCKET_URL=https://socket.alghaithst.com
 ```
 
-## الإعداد من الصفر
+## تدوير المفتاح
 
-```bash
-# VPS جديد (Ubuntu 24.04)
-apt update && apt upgrade -y
-apt install -y nginx nodejs redis-server
-npm install -g pm2
-
-cd /opt/alghaith-socket
-npm init -y
-npm install socket.io redis
-
-# انسخ server.js
-# انسخ nginx.conf إلى /etc/nginx/sites-available/
-# ln -sf /etc/nginx/sites-available/alghaith-socket /etc/nginx/sites-enabled/
-# systemctl reload nginx
-
-pm2 start server.js --name alghaith-socket
-pm2 save
-pm2 startup
-```
+1. ولّد سراً جديداً: `openssl rand -hex 32`
+2. حدّث `BROADCAST_KEY` على الـ VPS وأعد تشغيل PM2
+3. حدّث `SOCKET_BROADCAST_KEY` على Railway
+4. لا تُبقِ المفتاح الافتراضي القديم (`alghaith-socket-broadcast-key`) في أي بيئة
