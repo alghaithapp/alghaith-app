@@ -2,12 +2,17 @@ import React from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { deleteAdminAccount, toggleMerchantFreeze } from '../../admin-api';
 import { useAdminToken, useAuth } from '../context/AuthContext';
+import { WhatsAppButton } from './WhatsAppButton';
+import type { WhatsAppContactRole } from '../utils/whatsapp';
 
 type Props = {
   phone: string;
   label: string;
   isFrozen?: boolean;
   invalidateKeys?: string[];
+  /** أرقام إضافية لواتساب (مثل whatsapp / contactPhone) */
+  whatsappPhones?: Array<string | null | undefined>;
+  whatsappRole?: WhatsAppContactRole;
 };
 
 export function MerchantQuickActions({
@@ -15,6 +20,8 @@ export function MerchantQuickActions({
   label,
   isFrozen = false,
   invalidateKeys = ['merchants', 'professionals'],
+  whatsappPhones,
+  whatsappRole = 'merchant',
 }: Props) {
   const token = useAdminToken();
   const { hasPermission, role } = useAuth();
@@ -44,12 +51,14 @@ export function MerchantQuickActions({
     onSuccess: invalidate,
   });
 
-  if (!canHide && !canDeleteMerchant) {
-    return <span style={{ color: 'var(--adm-muted)', fontSize: 12 }}>—</span>;
-  }
-
   return (
-    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+    <div className="adm-contact-actions">
+      <WhatsAppButton
+        phones={whatsappPhones?.length ? whatsappPhones : [phone]}
+        role={whatsappRole}
+        displayName={label}
+        label="واتساب"
+      />
       {canHide && (
         <button
           type="button"

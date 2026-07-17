@@ -8,36 +8,48 @@ class ChatThreadRefreshHub {
 
   final Map<String, ChatThreadRefreshCallback> _listeners = {};
 
-  String _key(String threadType, String threadId) =>
-      '${threadType.trim()}:${threadId.trim()}';
+  String _key(
+    String threadType,
+    String threadId, [
+    String? otherPartyPhone,
+  ]) {
+    final base = '${threadType.trim()}:${threadId.trim()}';
+    final other = otherPartyPhone?.trim() ?? '';
+    if (other.isEmpty) return base;
+    return '$base:$other';
+  }
 
   void register({
     required String threadType,
     required String threadId,
+    String? otherPartyPhone,
     required ChatThreadRefreshCallback onRefresh,
   }) {
-    _listeners[_key(threadType, threadId)] = onRefresh;
+    _listeners[_key(threadType, threadId, otherPartyPhone)] = onRefresh;
   }
 
   void unregister({
     required String threadType,
     required String threadId,
+    String? otherPartyPhone,
   }) {
-    _listeners.remove(_key(threadType, threadId));
+    _listeners.remove(_key(threadType, threadId, otherPartyPhone));
   }
 
   bool isActive({
     required String threadType,
     required String threadId,
+    String? otherPartyPhone,
   }) {
-    return _listeners.containsKey(_key(threadType, threadId));
+    return _listeners.containsKey(_key(threadType, threadId, otherPartyPhone));
   }
 
   bool notifyIfActive({
     required String threadType,
     required String threadId,
+    String? otherPartyPhone,
   }) {
-    final callback = _listeners[_key(threadType, threadId)];
+    final callback = _listeners[_key(threadType, threadId, otherPartyPhone)];
     if (callback == null) return false;
     callback();
     return true;

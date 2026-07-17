@@ -607,6 +607,9 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
       ChatThreadRefreshHub.instance.notifyIfActive(
         threadType: widget.threadType,
         threadId: widget.threadId,
+        otherPartyPhone: widget.isIncoming
+            ? widget.otherPartyPhone
+            : widget.receiverPhone,
       );
     } catch (_) {}
   }

@@ -85,6 +85,11 @@ class _ChatScreenState extends State<ChatScreen>
 
   bool get _isSupportThread => widget.threadType == 'support';
 
+  String? get _otherPartyPhone {
+    final phone = widget.receiverPhone?.trim() ?? '';
+    return phone.isEmpty ? null : phone;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -97,6 +102,7 @@ class _ChatScreenState extends State<ChatScreen>
     ChatThreadRefreshHub.instance.register(
       threadType: widget.threadType,
       threadId: widget.threadId,
+      otherPartyPhone: _otherPartyPhone,
       onRefresh: _refreshFromExternalEvent,
     );
     _subscribeToRealtime();
@@ -115,6 +121,7 @@ class _ChatScreenState extends State<ChatScreen>
     ChatThreadRefreshHub.instance.unregister(
       threadType: widget.threadType,
       threadId: widget.threadId,
+      otherPartyPhone: _otherPartyPhone,
     );
     WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
@@ -131,18 +138,23 @@ class _ChatScreenState extends State<ChatScreen>
   @override
   void didUpdateWidget(covariant ChatScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final oldOther = oldWidget.receiverPhone?.trim() ?? '';
+    final newOther = widget.receiverPhone?.trim() ?? '';
     if (oldWidget.threadType == widget.threadType &&
-        oldWidget.threadId == widget.threadId) {
+        oldWidget.threadId == widget.threadId &&
+        oldOther == newOther) {
       return;
     }
 
     ChatThreadRefreshHub.instance.unregister(
       threadType: oldWidget.threadType,
       threadId: oldWidget.threadId,
+      otherPartyPhone: oldOther.isEmpty ? null : oldOther,
     );
     ChatThreadRefreshHub.instance.register(
       threadType: widget.threadType,
       threadId: widget.threadId,
+      otherPartyPhone: _otherPartyPhone,
       onRefresh: _refreshFromExternalEvent,
     );
 
@@ -182,11 +194,19 @@ class _ChatScreenState extends State<ChatScreen>
 
   void _appendIncomingMessage(ChatMessage msg) {
     if (_messages.any((m) => m.id == msg.id)) return;
+    if (!_messageBelongsToOpenThread(msg)) return;
     setState(() {
       _messages = [..._messages, msg];
     });
     _scrollToBottom();
     _markThreadRead();
+  }
+
+  bool _messageBelongsToOpenThread(ChatMessage msg) {
+    final other = _otherPartyPhone;
+    if (widget.threadType != 'store' || other == null) return true;
+    return _phonesMatch(msg.senderPhone, other) ||
+        _phonesMatch(msg.receiverPhone ?? '', other);
   }
 
   void _replaceLocalMessage(String localId, ChatMessage saved) {
@@ -316,6 +336,7 @@ class _ChatScreenState extends State<ChatScreen>
         threadId: widget.threadId,
         limit: _initialLimit,
         offset: 0,
+        otherPartyPhone: _otherPartyPhone,
       );
       if (!mounted) return;
 
@@ -351,6 +372,7 @@ class _ChatScreenState extends State<ChatScreen>
         threadId: widget.threadId,
         limit: _loadMoreLimit,
         offset: offset,
+        otherPartyPhone: _otherPartyPhone,
       );
       if (!mounted) return;
 
@@ -385,6 +407,7 @@ class _ChatScreenState extends State<ChatScreen>
         threadId: widget.threadId,
         limit: _initialLimit,
         after: afterTimestamp,
+        otherPartyPhone: _otherPartyPhone,
       );
       if (!mounted || messages.isEmpty) return;
 
@@ -507,21 +530,20 @@ class _ChatScreenState extends State<ChatScreen>
     });
   }
 
+  bool _phonesMatch(String left, String right) {
+    final a = left.replaceAll(RegExp(r'\D'), '');
+    final b = right.replaceAll(RegExp(r'\D'), '');
+    if (a.isEmpty || b.isEmpty) return left.trim() == right.trim();
+    if (a == b) return true;
+    final aCore = a.length >= 10 ? a.substring(a.length - 10) : a;
+    final bCore = b.length >= 10 ? b.substring(b.length - 10) : b;
+    return aCore == bCore || a.endsWith(bCore) || b.endsWith(aCore);
+  }
+
   bool _isMine(ChatMessage msg) {
     final mine = _sessionPhone ?? context.authProvider.authPhone ?? '';
     if (mine.isEmpty) return false;
-    final normalizedMine = mine.replaceAll(RegExp(r'\D'), '');
-    final normalizedSender = msg.senderPhone.replaceAll(RegExp(r'\D'), '');
-    if (normalizedMine.isEmpty || normalizedSender.isEmpty) {
-      return msg.senderPhone == mine;
-    }
-    return normalizedMine.endsWith(normalizedSender.substring(
-          normalizedSender.length >= 9 ? normalizedSender.length - 9 : 0,
-        )) ||
-        normalizedSender.endsWith(normalizedMine.substring(
-          normalizedMine.length >= 9 ? normalizedMine.length - 9 : 0,
-        )) ||
-        normalizedMine == normalizedSender;
+    return _phonesMatch(mine, msg.senderPhone);
   }
 
   bool get _canCall {

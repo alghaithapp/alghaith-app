@@ -7,8 +7,6 @@ import 'screens/eden_printing_screen.dart';
 import 'screens/professionals_directory_screen.dart';
 import '../real_estate/screens/real_estate_deal_hub_screen.dart';
 import '../taxi/screens/customer/taxi_customer_shell.dart';
-import '../salary_cashout/models/salary_cashout_request.dart';
-import '../salary_cashout/screens/customer/salary_cashout_request_screen.dart';
 import 'screens/catalog_products_screen.dart';
 import 'screens/category_hub_screen.dart';
 import 'screens/offers_catalog_screen.dart';
@@ -69,12 +67,14 @@ class MarketplaceRouter {
     MarketplaceSubCategory sub,
   ) {
     if (category.id == 'salary_cashout') {
-      final kind = sub.id == 'card_topup'
-          ? SalaryCashoutServiceKind.cardTopup
-          : SalaryCashoutServiceKind.salaryCashout;
+      // صرف مستحقات الرواتب + شحن البطاقات: الكود والشاشات موجودة،
+      // لكن واجهة الزبون تعرض «قريباً» حتى إعادة التفعيل.
       Navigator.of(context).push(
         CupertinoPageRoute(
-          builder: (_) => SalaryCashoutRequestScreen(serviceKind: kind),
+          builder: (_) => _ComingSoonFeatureScreen(
+            title: sub.titleAr,
+            subtitle: 'خدمة ${sub.titleAr} قيد التطوير وستكون متاحة قريباً.',
+          ),
         ),
       );
       return;
@@ -207,24 +207,54 @@ class _ComingSoonFeatureScreen extends StatelessWidget {
         ),
       ),
       child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              CupertinoIcons.time,
-              size: 64,
-              color: CupertinoColors.systemGrey3,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              subtitle,
-              style: const TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 16,
-                color: CupertinoColors.systemGrey,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 88,
+                height: 88,
+                decoration: BoxDecoration(
+                  color: CupertinoColors.white,
+                  borderRadius: BorderRadius.circular(24),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.06),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  CupertinoIcons.time,
+                  size: 40,
+                  color: Color(0xFF25D366),
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 20),
+              const Text(
+                'قريباً',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF1C1C1E),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 15,
+                  height: 1.6,
+                  color: CupertinoColors.systemGrey,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

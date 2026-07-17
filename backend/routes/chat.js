@@ -115,6 +115,12 @@ async function handleGet(req, res, threadType, threadId) {
     limit: Number(req.query.limit) || undefined,
     offset: Number(req.query.offset) || undefined,
     after: String(req.query.after || '').trim() || undefined,
+    otherPartyPhone:
+      String(
+        req.query?.otherPartyPhone ??
+          req.query?.other_party_phone ??
+          '',
+      ).trim() || undefined,
   });
   return res.json(messages);
 }

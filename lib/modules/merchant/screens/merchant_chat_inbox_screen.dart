@@ -105,6 +105,7 @@ class _ChatInboxScreenState extends State<ChatInboxScreen>
   bool _isLoading = true;
   bool _isMarkingAll = false;
   bool _isRefreshing = false;
+  bool _pendingReload = false;
   String? _error;
   _ThreadFilter _selectedFilter = _ThreadFilter.all;
 
@@ -142,7 +143,10 @@ class _ChatInboxScreenState extends State<ChatInboxScreen>
       _threads.fold(0, (sum, t) => sum + t.unreadCount);
 
   Future<void> _loadInbox({bool silent = false}) async {
-    if (_isRefreshing) return;
+    if (_isRefreshing) {
+      _pendingReload = true;
+      return;
+    }
     _isRefreshing = true;
     if (!silent && mounted) {
       setState(() {
@@ -168,6 +172,10 @@ class _ChatInboxScreenState extends State<ChatInboxScreen>
       }
     } finally {
       _isRefreshing = false;
+      if (_pendingReload) {
+        _pendingReload = false;
+        unawaited(_loadInbox(silent: true));
+      }
     }
   }
 

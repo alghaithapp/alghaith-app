@@ -134,12 +134,14 @@ function ProfessionalsTable({ rows }: { rows: ProfessionalSummary[] }) {
                   label={p.storeName || p.fullName || p.phone}
                   isFrozen={p.isFrozen}
                   invalidateKeys={['professionals']}
+                  whatsappPhones={[p.phone]}
+                  whatsappRole="professional"
                 />
               </td>
               <td>
                 <Link
                   to={`/admin/professionals/${encodeURIComponent(p.phone)}`}
-                  className="adm-btn adm-btn-secondary"
+                  className="adm-btn adm-btn-secondary adm-btn-sm"
                 >
                   إدارة
                 </Link>

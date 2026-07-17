@@ -7,6 +7,8 @@ import {
   suspendAdminAccount,
 } from '../../../admin-api';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
+import { WhatsAppButton } from '../../components/WhatsAppButton';
+import { accountKindWhatsAppRole } from '../../utils/whatsapp';
 
 export function AccountsPage() {
   const token = useAdminToken();
@@ -85,32 +87,58 @@ export function AccountsPage() {
                       <span className="adm-badge adm-badge-success">نشط</span>
                     )}
                   </td>
-                  <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {a.kind === 'merchant' && (
-                      <Link to={`/admin/merchants/${encodeURIComponent(a.phone)}`} className="adm-btn adm-btn-secondary">
-                        التفاصيل
-                      </Link>
-                    )}
-                    {hasPermission('canSuspend') && (
-                      <button
-                        type="button"
-                        className="adm-btn adm-btn-secondary"
-                        onClick={() => suspendMut.mutate({ phone: a.phone, suspended: !a.isSuspended })}
-                      >
-                        {a.isSuspended ? 'إلغاء التعليق' : 'تعليق'}
-                      </button>
-                    )}
-                    {hasPermission('canDelete') && a.kind !== 'admin' && (
-                      <button
-                        type="button"
-                        className="adm-btn adm-btn-danger"
-                        onClick={() => {
-                          if (confirm('حذف الحساب نهائياً؟')) deleteMut.mutate(a.phone);
-                        }}
-                      >
-                        حذف
-                      </button>
-                    )}
+                  <td>
+                    <div className="adm-contact-actions">
+                      <WhatsAppButton
+                        phone={a.phone}
+                        role={accountKindWhatsAppRole(a.kind)}
+                        displayName={a.fullName || a.displayName}
+                      />
+                      {a.kind === 'merchant' && (
+                        <Link
+                          to={`/admin/merchants/${encodeURIComponent(a.phone)}`}
+                          className="adm-btn adm-btn-secondary adm-btn-sm"
+                        >
+                          التفاصيل
+                        </Link>
+                      )}
+                      {a.kind === 'courier' && (
+                        <Link
+                          to={`/admin/couriers/${encodeURIComponent(a.phone)}`}
+                          className="adm-btn adm-btn-secondary adm-btn-sm"
+                        >
+                          التفاصيل
+                        </Link>
+                      )}
+                      {a.kind === 'driver' && (
+                        <Link
+                          to={`/admin/drivers/${encodeURIComponent(a.phone)}`}
+                          className="adm-btn adm-btn-secondary adm-btn-sm"
+                        >
+                          التفاصيل
+                        </Link>
+                      )}
+                      {hasPermission('canSuspend') && (
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-secondary adm-btn-sm"
+                          onClick={() => suspendMut.mutate({ phone: a.phone, suspended: !a.isSuspended })}
+                        >
+                          {a.isSuspended ? 'إلغاء التعليق' : 'تعليق'}
+                        </button>
+                      )}
+                      {hasPermission('canDelete') && a.kind !== 'admin' && (
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-danger adm-btn-sm"
+                          onClick={() => {
+                            if (confirm('حذف الحساب نهائياً؟')) deleteMut.mutate(a.phone);
+                          }}
+                        >
+                          حذف
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

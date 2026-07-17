@@ -4,21 +4,28 @@ import '../../../models/chat_message.dart';
 import '../../../models/chat_thread_summary.dart';
 
 class ChatService {
+  static String _threadPath(String threadType, String threadId) {
+    return '/db/chat/${Uri.encodeComponent(threadType)}/${Uri.encodeComponent(threadId)}';
+  }
+
   static Future<List<ChatMessage>> fetchMessages({
     required String threadType,
     required String threadId,
     int limit = 30,
     int offset = 0,
     String? after,
+    String? otherPartyPhone,
   }) async {
     final params = <String, String>{
       'limit': limit.toString(),
     };
     if (offset > 0) params['offset'] = offset.toString();
     if (after != null && after.isNotEmpty) params['after'] = after;
+    final other = otherPartyPhone?.trim() ?? '';
+    if (other.isNotEmpty) params['otherPartyPhone'] = other;
 
     final data = await ApiClient.instance.get(
-      '/db/chat/$threadType/$threadId',
+      _threadPath(threadType, threadId),
       queryParameters: params.isEmpty ? null : params,
     );
     if (data is! List) return const [];
@@ -43,7 +50,7 @@ class ChatService {
     String? otherPartyPhone,
   }) async {
     await ApiClient.instance.delete(
-      '/db/chat/$threadType/$threadId',
+      _threadPath(threadType, threadId),
       queryParameters: {
         if (otherPartyPhone != null && otherPartyPhone.trim().isNotEmpty)
           'otherPartyPhone': otherPartyPhone.trim(),
@@ -69,7 +76,7 @@ class ChatService {
     String? otherPartyPhone,
   }) async {
     await ApiClient.instance.post(
-      '/db/chat/$threadType/$threadId/read',
+      '${_threadPath(threadType, threadId)}/read',
       body: {
         if (otherPartyPhone != null && otherPartyPhone.trim().isNotEmpty)
           'otherPartyPhone': otherPartyPhone.trim(),
@@ -86,7 +93,7 @@ class ChatService {
     String messageType = 'text',
   }) async {
     final data = await ApiClient.instance.post(
-      '/db/chat/$threadType/$threadId',
+      _threadPath(threadType, threadId),
       body: {
         'content': content,
         if (receiverPhone != null && receiverPhone.trim().isNotEmpty)

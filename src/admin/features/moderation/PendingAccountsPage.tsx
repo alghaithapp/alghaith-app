@@ -8,7 +8,9 @@ import {
   merchantModerationReviewPath,
 } from '../../utils/moderation';
 import { AdminAvatar, pickMerchantAvatarUrl } from '../../components/AdminAvatar';
+import { WhatsAppButton } from '../../components/WhatsAppButton';
 import { formatPrimaryServiceLabel } from '../../utils/serviceLabels';
+import { merchantWhatsAppRole } from '../../utils/whatsapp';
 
 type Props = {
   title?: string;
@@ -78,6 +80,7 @@ export function PendingAccountsPage({
                 <th>الحساب</th>
                 <th>الهاتف</th>
                 <th>القسم</th>
+                <th>تواصل</th>
                 <th></th>
               </tr>
             </thead>
@@ -93,12 +96,21 @@ export function PendingAccountsPage({
                     {formatPrimaryServiceLabel(m.primaryServiceId)}
                   </td>
                   <td>
-                    <Link
-                      to={merchantModerationReviewPath(m)}
-                      className="adm-btn adm-btn-secondary"
-                    >
-                      مراجعة
-                    </Link>
+                    <WhatsAppButton
+                      phone={m.phone}
+                      role={merchantWhatsAppRole(m.primaryServiceId)}
+                      displayName={m.storeName || m.fullName}
+                    />
+                  </td>
+                  <td>
+                    <div className="adm-contact-actions">
+                      <Link
+                        to={merchantModerationReviewPath(m)}
+                        className="adm-btn adm-btn-secondary adm-btn-sm"
+                      >
+                        مراجعة
+                      </Link>
+                    </div>
                   </td>
                 </tr>
               ))}

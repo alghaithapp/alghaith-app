@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { loadCouriers, loadDrivers } from '../../../admin-api';
 import type { CourierSummary, DriverSummary } from '../../../admin-types';
 import { useAdminToken } from '../../context/AuthContext';
+import { WhatsAppButton } from '../../components/WhatsAppButton';
 import {
   ApprovalStatusBadge,
   OperatorAvatar,
@@ -108,6 +109,7 @@ export function OperatorsListPage({ kind }: Props) {
                 <th>الهاتف</th>
                 <th>{isDriver ? 'المركبة / اللوحة' : 'العنوان'}</th>
                 <th>الحالة</th>
+                <th>تواصل</th>
                 <th></th>
               </tr>
             </thead>
@@ -132,9 +134,16 @@ export function OperatorsListPage({ kind }: Props) {
                     <ApprovalStatusBadge row={row} />
                   </td>
                   <td>
+                    <WhatsAppButton
+                      phones={[row.contactPhone, row.phone]}
+                      role={isDriver ? 'driver' : 'courier'}
+                      displayName={row.name}
+                    />
+                  </td>
+                  <td>
                     <Link
                       to={`${basePath}/${encodeURIComponent(row.phone)}`}
-                      className="adm-btn adm-btn-secondary"
+                      className="adm-btn adm-btn-secondary adm-btn-sm"
                     >
                       التفاصيل
                     </Link>

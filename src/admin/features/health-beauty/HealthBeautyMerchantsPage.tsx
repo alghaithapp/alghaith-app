@@ -12,6 +12,7 @@ import {
   isPharmacyMerchant,
   matchesHealthBeautySubCategory,
 } from './constants';
+import type { WhatsAppContactRole } from '../../utils/whatsapp';
 
 type Props = {
   title: string;
@@ -98,7 +99,11 @@ export function HealthBeautyMerchantsPage({
           </Link>
         </div>
       ) : (
-        <MerchantsTable rows={filtered} showSpecialty={isDoctorsPage} />
+        <MerchantsTable
+          rows={filtered}
+          showSpecialty={isDoctorsPage}
+          whatsappRole={subCategoryId === 'صيدلية' ? 'pharmacy' : 'doctor'}
+        />
       )}
     </div>
   );
@@ -107,9 +112,11 @@ export function HealthBeautyMerchantsPage({
 function MerchantsTable({
   rows,
   showSpecialty,
+  whatsappRole,
 }: {
   rows: MerchantSummary[];
   showSpecialty: boolean;
+  whatsappRole: WhatsAppContactRole;
 }) {
   return (
     <div className="adm-table-wrap">
@@ -159,12 +166,14 @@ function MerchantsTable({
                   label={m.storeName || m.fullName || m.phone}
                   isFrozen={m.isFrozen}
                   invalidateKeys={['merchants']}
+                  whatsappPhones={[m.phone]}
+                  whatsappRole={whatsappRole}
                 />
               </td>
               <td>
                 <Link
                   to={`/admin/merchants/${encodeURIComponent(m.phone)}`}
-                  className="adm-btn adm-btn-secondary"
+                  className="adm-btn adm-btn-secondary adm-btn-sm"
                 >
                   إدارة
                 </Link>

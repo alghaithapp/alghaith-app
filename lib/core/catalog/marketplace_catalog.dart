@@ -283,7 +283,7 @@ class MarketplaceCatalog {
       apiServiceId: 'salary_cashout',
       apiProductCategory: 'salary_cashout',
       hubTitleAr: 'صرف مستحقات الرواتب وشحن بطاقة',
-      hubSubtitleAr: 'اختر الخدمة المطلوبة',
+      hubSubtitleAr: 'الخدمتان قريباً — اختر لمعرفة التفاصيل',
       storeTitleAr: 'صرف مستحقات الرواتب',
       storeSubtitleAr: 'حدد موقعك والمبلغ التقريبي',
       subCategories: _salaryCashoutSubCategories,

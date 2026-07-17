@@ -397,6 +397,29 @@
   color: #fca5a5;
 }
 
+.adm-btn-whatsapp {
+  background: rgba(37, 211, 102, 0.16);
+  border-color: #25d366;
+  color: #86efac;
+  text-decoration: none;
+}
+
+.adm-btn-whatsapp:hover:not(:disabled) {
+  background: rgba(37, 211, 102, 0.28);
+  opacity: 1;
+}
+
+a.adm-btn-whatsapp {
+  text-decoration: none;
+}
+
+.adm-contact-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 .adm-input,
 .adm-select,
 .adm-textarea {

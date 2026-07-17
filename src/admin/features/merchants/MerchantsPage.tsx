@@ -11,7 +11,9 @@ import {
   merchantModerationReviewPath,
 } from '../../utils/moderation';
 import { AdminAvatar, pickMerchantAvatarUrl } from '../../components/AdminAvatar';
+import { WhatsAppButton } from '../../components/WhatsAppButton';
 import { formatPrimaryServiceLabel } from '../../utils/serviceLabels';
+import { merchantWhatsAppRole } from '../../utils/whatsapp';
 
 function AccountStatusCell({ m }: { m: MerchantSummary }) {
   if (!merchantAccountApprovalRequired(m)) {
@@ -105,6 +107,7 @@ export function MerchantsPage() {
                 <th>الحساب</th>
                 <th>منتجات معلقة</th>
                 <th>الطلبات</th>
+                <th>تواصل</th>
                 <th></th>
               </tr>
             </thead>
@@ -135,7 +138,14 @@ export function MerchantsPage() {
                   </td>
                   <td>{m.totalOrders ?? 0}</td>
                   <td>
-                    <Link to={`/admin/merchants/${encodeURIComponent(m.phone)}`} className="adm-btn adm-btn-secondary">
+                    <WhatsAppButton
+                      phone={m.phone}
+                      role={merchantWhatsAppRole(m.primaryServiceId)}
+                      displayName={m.storeName || m.fullName}
+                    />
+                  </td>
+                  <td>
+                    <Link to={`/admin/merchants/${encodeURIComponent(m.phone)}`} className="adm-btn adm-btn-secondary adm-btn-sm">
                       إدارة
                     </Link>
                   </td>

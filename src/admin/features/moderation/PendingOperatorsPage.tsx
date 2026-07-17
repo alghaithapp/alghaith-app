@@ -11,6 +11,7 @@ import {
 } from '../../../admin-api';
 import type { CourierSummary, DriverSummary } from '../../../admin-types';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
+import { WhatsAppButton } from '../../components/WhatsAppButton';
 import { OperatorAvatar } from '../operators/operatorUtils';
 
 type OperatorKind = 'driver' | 'courier';
@@ -168,9 +169,16 @@ function OperatorRow({
       <td dir="ltr">{row.phone}</td>
       <td style={{ fontSize: '0.85rem', color: 'var(--adm-muted)' }}>{details}</td>
       <td>
-        <Link to={detailPath} className="adm-btn adm-btn-secondary" style={{ marginBottom: 8, display: 'inline-flex' }}>
-          فتح الملف
-        </Link>
+        <div className="adm-contact-actions" style={{ marginBottom: 8 }}>
+          <WhatsAppButton
+            phones={[row.contactPhone, row.phone]}
+            role={kind === 'driver' ? 'driver' : 'courier'}
+            displayName={row.name}
+          />
+          <Link to={detailPath} className="adm-btn adm-btn-secondary adm-btn-sm">
+            فتح الملف
+          </Link>
+        </div>
         {canApprove ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 180 }}>
             <button type="button" className="adm-btn adm-btn-primary" onClick={onApprove} disabled={busy}>

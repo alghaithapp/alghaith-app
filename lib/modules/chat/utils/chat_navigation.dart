@@ -28,14 +28,17 @@ class ChatNavigation {
     }
     if (!context.mounted) return;
     final trimmedThreadId = threadId.trim();
+    final trimmedReceiver = receiverPhone?.trim() ?? '';
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ChatScreen(
-          key: ValueKey('chat:$threadType:$trimmedThreadId'),
+          key: ValueKey(
+            'chat:$threadType:$trimmedThreadId:$trimmedReceiver',
+          ),
           threadType: threadType,
           threadId: trimmedThreadId,
           otherPartyName: otherPartyName,
-          receiverPhone: receiverPhone,
+          receiverPhone: trimmedReceiver.isEmpty ? null : trimmedReceiver,
           merchantProfile: merchantProfile,
         ),
       ),
@@ -146,12 +149,15 @@ class ChatNavigation {
     final displayName = threadType == 'support'
         ? 'دعم الغيث'
         : (senderName?.isNotEmpty == true ? senderName! : 'مراسل');
+    final otherPartyPhone =
+        senderPhone != null && senderPhone.isNotEmpty ? senderPhone : null;
 
     final inboxIsOpen = ChatInboxRefreshHub.instance.hasListeners;
     ChatInboxRefreshHub.instance.notify();
     final refreshed = ChatThreadRefreshHub.instance.notifyIfActive(
       threadType: threadType,
       threadId: threadId,
+      otherPartyPhone: otherPartyPhone,
     );
     if (refreshed || inboxIsOpen) {
       if (!context.mounted) return;
@@ -172,7 +178,7 @@ class ChatNavigation {
       threadType: threadType,
       threadId: threadId,
       otherPartyName: displayName,
-      receiverPhone: senderPhone?.isNotEmpty == true ? senderPhone : null,
+      receiverPhone: otherPartyPhone,
     );
   }
 }

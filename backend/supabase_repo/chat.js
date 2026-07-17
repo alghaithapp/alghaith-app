@@ -6,9 +6,18 @@ const {
   resolvePhoneKey,
   getPhoneVariants,
   phonesOverlap,
+  canonicalPhone,
   normalizeObject,
   PLATFORM_ADMIN_PHONES,
 } = require('./common');
+
+function phoneIdentityKey(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length >= 10) return digits.slice(-10);
+  const canonical = canonicalPhone(phone);
+  if (canonical) return canonical;
+  return String(phone || '').trim();
+}
 const { readTaxiMeta } = require('./taxi');
 const { deleteChatImageByUrl, purgeExpiredChatImages } = require('../services/chat_media_cleanup');
 const { assertAdminAccess } = require('./users');
@@ -104,7 +113,7 @@ async function buildThreadContext(threadType, threadId, myPhone, otherPartyPhone
       const row = await selectSingle('customer_orders', 'id', trimmedId);
       const orderNo = row ? orderDisplayNumber(row) : shortThreadId(trimmedId);
       contextLabel = row ? `طلب #${orderNo}` : `طلب #${shortThreadId(trimmedId)}`;
-      const payload = normalizeObject(row?.payload);
+      const payload = normalizeObject(row?.order_payload ?? row?.payload);
       const customerPhone =
         row?.customer_phone || payload.customerPhone || payload.customer_phone || '';
       const merchantPhone =
@@ -148,10 +157,22 @@ async function buildThreadContext(threadType, threadId, myPhone, otherPartyPhone
     }
     case 'store': {
       const merchant = await selectSingleByPhone('merchant_profiles', trimmedId);
-      threadTitle = merchant?.store_name
+      const storeName = merchant?.store_name
         ? String(merchant.store_name).trim()
         : 'متجر';
       contextLabel = 'محادثة متجر';
+      if (phonesOverlap(myPhone, trimmedId)) {
+        const customer = otherPartyPhone
+          ? await selectSingleByPhone('app_users', otherPartyPhone)
+          : null;
+        threadTitle =
+          (customer?.full_name && String(customer.full_name).trim()) ||
+          String(fallbackName || '').trim() ||
+          String(otherPartyPhone || '').trim() ||
+          'زبون';
+      } else {
+        threadTitle = storeName;
+      }
       break;
     }
     case 'support': {
@@ -221,7 +242,8 @@ function inboxThreadKey(row, myPhone) {
     const other = phonesOverlap(row.sender_phone, myPhone)
       ? String(row.receiver_phone || '').trim()
       : String(row.sender_phone || '').trim();
-    if (other) return `${type}:${id}:${other}`;
+    const otherKey = phoneIdentityKey(other);
+    if (otherKey) return `${type}:${phoneIdentityKey(id)}:${otherKey}`;
   }
   return `${type}:${id}`;
 }
@@ -231,7 +253,8 @@ function summaryThreadKey(summary, myPhone) {
   const id = String(summary.thread_id || '').trim();
   if (type === 'store' && phonesOverlap(id, myPhone)) {
     const other = String(summary.other_party_phone || '').trim();
-    if (other) return `${type}:${id}:${other}`;
+    const otherKey = phoneIdentityKey(other);
+    if (otherKey) return `${type}:${phoneIdentityKey(id)}:${otherKey}`;
   }
   return `${type}:${id}`;
 }
@@ -267,6 +290,9 @@ function mapChatAccessError(message) {
   }
   if (text === 'Unauthorized chat access.') {
     return 'غير مصرّح لك بفتح هذه المحادثة.';
+  }
+  if (text === 'Receiver phone is required for store chat.') {
+    return 'تعذّر إرسال الرسالة — رقم المستلم مطلوب لمحادثة المتجر.';
   }
   return text;
 }
@@ -367,7 +393,7 @@ async function resolveReceiverPhone(threadType, threadId, senderPhone, explicitR
     case 'order': {
       const row = await selectSingle('customer_orders', 'id', trimmedId);
       if (!row) return null;
-      const payload = normalizeObject(row.payload);
+      const payload = normalizeObject(row.order_payload ?? row.payload);
       const customerPhone =
         row.customer_phone || payload.customerPhone || payload.customer_phone || '';
       const merchantPhone =
@@ -391,8 +417,14 @@ async function resolveReceiverPhone(threadType, threadId, senderPhone, explicitR
       if (phonesOverlap(sender, driverPhone)) return customerPhone || null;
       return driverPhone || customerPhone || null;
     }
-    case 'store':
+    case 'store': {
+      // Customer → store: receiver is the merchant phone (thread id).
+      // Merchant → customer: explicit receiver is required (handled above).
+      if (phonesOverlap(sender, trimmedId)) {
+        throw new Error('Receiver phone is required for store chat.');
+      }
       return trimmedId;
+    }
     case 'support': {
       if (await isAdminChatPhone(sender)) {
         return await resolvePhoneKey(trimmedId);
@@ -414,8 +446,16 @@ async function getChatMessages(threadType, threadId, requestPhone, options = {})
   const limitNum = Math.min(Math.max(Number(options.limit) || 30, 1), 100);
   const offsetNum = Math.max(Number(options.offset) || 0, 0);
   const afterTimestamp = String(options.after || '').trim();
+  const otherPartyPhone = String(options.otherPartyPhone || '').trim();
 
   const supabase = assertSupabaseAdmin();
+
+  // Store merchant inboxes share one thread_id (merchant phone). Fetch a wider
+  // window then filter to the requested customer pair.
+  const fetchLimit =
+    trimmedType === 'store' && phonesOverlap(phone, trimmedId) && otherPartyPhone
+      ? Math.min(Math.max(limitNum * 8, 80), 400)
+      : limitNum;
 
   let query = supabase
     .from('chat_messages')
@@ -423,9 +463,9 @@ async function getChatMessages(threadType, threadId, requestPhone, options = {})
     .eq('thread_type', trimmedType)
     .eq('thread_id', trimmedId)
     .order('created_at', { ascending: false })
-    .limit(limitNum);
+    .limit(fetchLimit);
 
-  if (offsetNum > 0) {
+  if (offsetNum > 0 && !(trimmedType === 'store' && phonesOverlap(phone, trimmedId))) {
     query = query.range(offsetNum, offsetNum + limitNum - 1);
   }
 
@@ -436,16 +476,32 @@ async function getChatMessages(threadType, threadId, requestPhone, options = {})
   const { data, error } = await query;
   if (error) throw new Error(error.message);
 
-  const rows = data || [];
+  let rows = data || [];
 
-  if (trimmedType === 'store' && !phonesOverlap(phone, trimmedId)) {
-    return rows
-      .filter(
+  if (trimmedType === 'store') {
+    if (phonesOverlap(phone, trimmedId)) {
+      if (otherPartyPhone) {
+        const otherKey = await resolvePhoneKey(otherPartyPhone);
+        rows = rows.filter(
+          (row) =>
+            (phonesOverlap(phone, row.sender_phone) &&
+              phonesOverlap(otherKey, row.receiver_phone)) ||
+            (phonesOverlap(phone, row.receiver_phone) &&
+              phonesOverlap(otherKey, row.sender_phone))
+        );
+        if (offsetNum > 0) {
+          rows = rows.slice(offsetNum, offsetNum + limitNum);
+        } else if (rows.length > limitNum) {
+          rows = rows.slice(0, limitNum);
+        }
+      }
+    } else {
+      rows = rows.filter(
         (row) =>
           phonesOverlap(phone, row.sender_phone) ||
           phonesOverlap(phone, row.receiver_phone)
-      )
-      .map(formatMessage);
+      );
+    }
   }
   return rows.map(formatMessage);
 }

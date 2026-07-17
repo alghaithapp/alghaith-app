@@ -13,8 +13,10 @@ import {
 } from '../../../admin-api';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { AdminAvatar, AdminMediaGallery, pickMerchantAvatarUrl } from '../../components/AdminAvatar';
+import { WhatsAppButton } from '../../components/WhatsAppButton';
 import { formatPrimaryServiceLabel } from '../../utils/serviceLabels';
 import { formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
+import { merchantWhatsAppRole } from '../../utils/whatsapp';
 import { ClickableImageThumb } from '../../components/ImageLightbox';
 import {
   AdminMerchantProductEditModal,
@@ -132,9 +134,18 @@ export function MerchantDetailPage() {
           />
           <h1 style={{ margin: 0 }}>{m.storeName || m.fullName || merchantPhone}</h1>
         </div>
-        <button type="button" className="adm-btn adm-btn-secondary" onClick={() => navigate('/admin/merchants')}>
-          رجوع
-        </button>
+        <div className="adm-contact-actions">
+          <WhatsAppButton
+            phone={m.phone}
+            role={merchantWhatsAppRole(m.primaryServiceId)}
+            displayName={m.storeName || m.fullName}
+            size="md"
+            label="تواصل واتساب"
+          />
+          <button type="button" className="adm-btn adm-btn-secondary" onClick={() => navigate('/admin/merchants')}>
+            رجوع
+          </button>
+        </div>
       </div>
 
       <div className="adm-tabs">
@@ -162,7 +173,17 @@ export function MerchantDetailPage() {
             ]}
           />
           <div className="adm-grid adm-grid-2" style={{ marginBottom: 20, marginTop: 24 }}>
-            <div><span className="adm-stat-label">الهاتف</span><div dir="ltr">{m.phone}</div></div>
+            <div>
+              <span className="adm-stat-label">الهاتف</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span dir="ltr">{m.phone}</span>
+                <WhatsAppButton
+                  phone={m.phone}
+                  role={merchantWhatsAppRole(m.primaryServiceId)}
+                  displayName={m.storeName || m.fullName}
+                />
+              </div>
+            </div>
             <div><span className="adm-stat-label">القسم</span><div>{formatPrimaryServiceLabel(m.primaryServiceId)}</div></div>
             <div><span className="adm-stat-label">عدد الخدمات</span><div>{serviceIds.length}</div></div>
             <div><span className="adm-stat-label">العنوان</span><div>{m.address || '—'}</div></div>

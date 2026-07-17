@@ -9,6 +9,7 @@ import {
   toggleMerchantFreeze,
 } from '../../../admin-api';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
+import { WhatsAppButton } from '../../components/WhatsAppButton';
 
 export function ProfessionalDetailPage() {
   const { phone = '' } = useParams();
@@ -91,9 +92,18 @@ export function ProfessionalDetailPage() {
             <p style={{ margin: '4px 0 0', color: 'var(--adm-muted)' }}>{p.categoryLabel}</p>
           </div>
         </div>
-        <button type="button" className="adm-btn adm-btn-secondary" onClick={() => navigate(-1)}>
-          رجوع
-        </button>
+        <div className="adm-contact-actions">
+          <WhatsAppButton
+            phones={[p.whatsapp, p.contactPhone, m.phone]}
+            role="professional"
+            displayName={m.storeName || m.fullName}
+            size="md"
+            label="تواصل واتساب"
+          />
+          <button type="button" className="adm-btn adm-btn-secondary" onClick={() => navigate(-1)}>
+            رجوع
+          </button>
+        </div>
       </div>
 
       <div className="adm-tabs">
@@ -111,9 +121,31 @@ export function ProfessionalDetailPage() {
       {tab === 'info' && (
         <div className="adm-card">
           <div className="adm-grid adm-grid-2" style={{ marginBottom: 20 }}>
-            <div><span className="adm-stat-label">الهاتف</span><div dir="ltr">{m.phone}</div></div>
-            <div><span className="adm-stat-label">هاتف التواصل</span><div dir="ltr">{p.contactPhone || '—'}</div></div>
-            <div><span className="adm-stat-label">واتساب</span><div dir="ltr">{p.whatsapp || '—'}</div></div>
+            <div>
+              <span className="adm-stat-label">الهاتف</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span dir="ltr">{m.phone}</span>
+                <WhatsAppButton phones={[m.phone]} role="professional" displayName={m.storeName || m.fullName} />
+              </div>
+            </div>
+            <div>
+              <span className="adm-stat-label">هاتف التواصل</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span dir="ltr">{p.contactPhone || '—'}</span>
+                {p.contactPhone ? (
+                  <WhatsAppButton phones={[p.contactPhone]} role="professional" displayName={m.storeName || m.fullName} />
+                ) : null}
+              </div>
+            </div>
+            <div>
+              <span className="adm-stat-label">واتساب</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span dir="ltr">{p.whatsapp || '—'}</span>
+                {p.whatsapp ? (
+                  <WhatsAppButton phones={[p.whatsapp]} role="professional" displayName={m.storeName || m.fullName} />
+                ) : null}
+              </div>
+            </div>
             <div><span className="adm-stat-label">التخصص</span><div>{p.categoryLabel}</div></div>
             <div><span className="adm-stat-label">العنوان</span><div>{m.address || '—'}</div></div>
             <div><span className="adm-stat-label">الدوام</span><div>{p.openTime && p.closeTime ? `${p.openTime} — ${p.closeTime}` : '—'}</div></div>

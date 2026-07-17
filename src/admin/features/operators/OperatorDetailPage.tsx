@@ -14,6 +14,7 @@ import {
 } from '../../../admin-api';
 import type { CourierSummary, DriverSummary } from '../../../admin-types';
 import { AdminMediaGallery } from '../../components/AdminAvatar';
+import { WhatsAppButton } from '../../components/WhatsAppButton';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
 import {
   ApprovalStatusBadge,
@@ -107,9 +108,18 @@ export function OperatorDetailPage({ kind }: Props) {
             </div>
           </div>
         </div>
-        <Link to={basePath} className="adm-btn adm-btn-secondary">
-          رجوع
-        </Link>
+        <div className="adm-contact-actions">
+          <WhatsAppButton
+            phones={[row.contactPhone, row.phone]}
+            role={isDriver ? 'driver' : 'courier'}
+            displayName={row.name}
+            size="md"
+            label="تواصل واتساب"
+          />
+          <Link to={basePath} className="adm-btn adm-btn-secondary">
+            رجوع
+          </Link>
+        </div>
       </div>
 
       <div className="adm-card" style={{ marginBottom: 16 }}>
@@ -117,11 +127,27 @@ export function OperatorDetailPage({ kind }: Props) {
         <div className="adm-grid adm-grid-2">
           <div>
             <span className="adm-stat-label">الهاتف</span>
-            <div dir="ltr">{row.phone}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span dir="ltr">{row.phone}</span>
+              <WhatsAppButton
+                phones={[row.phone]}
+                role={isDriver ? 'driver' : 'courier'}
+                displayName={row.name}
+              />
+            </div>
           </div>
           <div>
             <span className="adm-stat-label">هاتف التواصل</span>
-            <div dir="ltr">{row.contactPhone || '—'}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span dir="ltr">{row.contactPhone || '—'}</span>
+              {row.contactPhone ? (
+                <WhatsAppButton
+                  phones={[row.contactPhone]}
+                  role={isDriver ? 'driver' : 'courier'}
+                  displayName={row.name}
+                />
+              ) : null}
+            </div>
           </div>
           {isDriver ? (
             <>
