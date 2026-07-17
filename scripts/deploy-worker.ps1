@@ -37,6 +37,17 @@ $secrets = @{
     SUPABASE_SERVICE_ROLE_KEY  = Read-DotEnvValue $envFile "SUPABASE_SERVICE_ROLE_KEY"
 }
 
+# اختياري — تجاوز OTP للإدارة (يُرفع فقط إن وُجد في backend/.env)
+$optionalSecrets = @{
+    ADMIN_LOGIN_BYPASS_SECRET = Read-DotEnvValue $envFile "ADMIN_LOGIN_BYPASS_SECRET"
+    ADMIN_LOGIN_BYPASS_PHONES = Read-DotEnvValue $envFile "ADMIN_LOGIN_BYPASS_PHONES"
+}
+foreach ($key in @($optionalSecrets.Keys)) {
+    if (-not [string]::IsNullOrWhiteSpace($optionalSecrets[$key])) {
+        $secrets[$key] = $optionalSecrets[$key]
+    }
+}
+
 $missing = @($secrets.Keys | Where-Object { [string]::IsNullOrWhiteSpace($secrets[$_]) })
 if ($missing.Count -gt 0) {
     Write-Host "Missing in backend/.env: $($missing -join ', ')" -ForegroundColor Red

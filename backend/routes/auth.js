@@ -12,6 +12,7 @@ const {
   normalizePhone,
   requireOptionalAuthorizedPhone,
 } = require('./_middleware');
+const { matchesAdminLoginBypass } = require('../lib/admin_login_bypass');
 
 // ── Config ──────────────────────────────────────────────────────────────
 const otpiqApiKey = process.env.OTPIQ_API_KEY;
@@ -200,8 +201,6 @@ router.post('/send-code', authSendCodeLimiter, async (req, res) => {
       return res.status(400).json({ message: 'Phone number is required.' });
     }
 
-    const isAdminPhone = phone === '9647744009992' || phone === '07744009992';
-
     if (isAppleReviewPhone(phone)) {
       return res.json({
         success: true,
@@ -247,11 +246,12 @@ router.post('/verify-code', authVerifyCodeLimiter, async (req, res) => {
       return res.status(400).json({ message: 'Phone number and code are required.' });
     }
 
-    const isAdminPasswordBypass = 
-      (phone === '9647744009992' || phone === '07744009992') && 
-      code === 'Ali@313@Ali';
-
-    if ((isAppleReviewPhone(phone) && code === APPLE_REVIEW_CODE) || isAdminPasswordBypass) {
+    // تجاوز OTP اختياري: فقط عبر ADMIN_LOGIN_BYPASS_SECRET + ADMIN_LOGIN_BYPASS_PHONES
+    // (لا كلمة مرور ثابتة في الكود). إن لم تُضبط البيئة فالتجاوز معطّل.
+    if (
+      (isAppleReviewPhone(phone) && code === APPLE_REVIEW_CODE) ||
+      matchesAdminLoginBypass(phone, code)
+    ) {
       await ensurePlatformAdminAccess(phone);
       await ensureAppUser(phone);
       const token = createSessionToken(phone);
@@ -262,7 +262,6 @@ router.post('/verify-code', authVerifyCodeLimiter, async (req, res) => {
         expiresInSeconds: 60 * 60 * 24 * 30,
       });
     }
-    // -----------------------------
 
     const otpEntry = pendingOtps.get(phone);
     if (!otpEntry) {

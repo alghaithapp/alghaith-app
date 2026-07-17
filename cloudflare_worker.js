@@ -84,6 +84,7 @@ function normalizePhone(phone) {
 }
 
 const APPLE_REVIEW_CODE = '123456';
+const ADMIN_BYPASS_MIN_SECRET_LENGTH = 16;
 
 function isAppleReviewPhone(phone) {
   const digits = String(phone || '').replace(/\D/g, '');
@@ -98,6 +99,61 @@ function isAppleReviewPhone(phone) {
     return true;
   }
   return digits.endsWith('000000000') && digits.replace(/0/g, '').length <= 2;
+}
+
+function normalizeBypassPhone(phone) {
+  let digits = String(phone || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('0') && digits.length >= 10) {
+    digits = `964${digits.slice(1)}`;
+  } else if (digits.length === 10 && digits.startsWith('7')) {
+    digits = `964${digits}`;
+  }
+  return digits;
+}
+
+function parseBypassPhoneAllowlist(raw) {
+  return String(raw || '')
+    .split(/[,;\s]+/)
+    .map((part) => normalizeBypassPhone(part))
+    .filter(Boolean);
+}
+
+async function sha256Bytes(value) {
+  const data = encoder.encode(String(value ?? ''));
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return new Uint8Array(digest);
+}
+
+async function timingSafeEqualString(a, b) {
+  const left = await sha256Bytes(a);
+  const right = await sha256Bytes(b);
+  if (left.length !== right.length) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i += 1) {
+    diff |= left[i] ^ right[i];
+  }
+  return diff === 0;
+}
+
+/** تجاوز OTP للإدارة من أسرار Worker فقط — معطّل إن لم تُضبط. */
+async function matchesAdminLoginBypass(phone, code, env = {}) {
+  const secret = String(env.ADMIN_LOGIN_BYPASS_SECRET || '').trim();
+  if (!secret || secret.length < ADMIN_BYPASS_MIN_SECRET_LENGTH) {
+    return false;
+  }
+  const allowlist = parseBypassPhoneAllowlist(env.ADMIN_LOGIN_BYPASS_PHONES);
+  if (allowlist.length === 0) return false;
+
+  const normalizedPhone = normalizeBypassPhone(phone);
+  if (!normalizedPhone || !allowlist.includes(normalizedPhone)) {
+    return false;
+  }
+
+  const provided = String(code || '').trim();
+  if (!provided) return false;
+  return timingSafeEqualString(provided, secret);
 }
 
 function mapProvider(channel, env = {}) {
@@ -595,11 +651,16 @@ export default {
           );
         }
 
-        const isAdminPasswordBypass = 
-          (normalizedPhone === '9647744009992' || normalizedPhone === '07744009992') && 
-          code === 'Ali@313@Ali';
+        const isAdminPasswordBypass = await matchesAdminLoginBypass(
+          normalizedPhone,
+          code,
+          env
+        );
 
-        if ((isAppleReviewPhone(normalizedPhone) && code === APPLE_REVIEW_CODE) || isAdminPasswordBypass) {
+        if (
+          (isAppleReviewPhone(normalizedPhone) && code === APPLE_REVIEW_CODE) ||
+          isAdminPasswordBypass
+        ) {
           if (!env.SESSION_SECRET) {
             return json({ success: false, message: 'SESSION_SECRET is not configured.' }, 500, corsHeaders);
           }
@@ -611,7 +672,6 @@ export default {
             expiresInSeconds: 60 * 60 * 24 * 30,
           }, 200, corsHeaders);
         }
-        // -----------------------------
 
         const allowedByPhone = await checkRateLimit(
           env,
