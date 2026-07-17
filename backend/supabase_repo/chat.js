@@ -333,6 +333,7 @@ function mapChatDbError(error) {
 }
 
 async function assertCanAccessThread(threadType, threadId, requestPhone) {
+  const { evaluateThreadAccess } = require('../lib/db_auth_policy');
   const phone = await resolvePhoneKey(requestPhone);
   const trimmedId = String(threadId || '').trim();
   if (!trimmedId) {
@@ -344,38 +345,59 @@ async function assertCanAccessThread(threadType, threadId, requestPhone) {
       const row = await selectSingle('customer_orders', 'id', trimmedId);
       if (!row) throw new Error('Order not found.');
       const payload = normalizeObject(row.order_payload || row.payload);
-      const customerPhone =
-        row.phone || row.customer_phone || payload.customerPhone || payload.customer_phone || '';
-      const merchantPhone =
-        row.merchant_phone || payload.merchantPhone || payload.merchant_phone || '';
-      const courierPhone =
-        row.courier_phone || payload.courierPhone || payload.courier_phone || '';
-      const allowed = [customerPhone, merchantPhone, courierPhone].some((candidate) =>
-        phonesOverlap(phone, candidate)
-      );
-      if (!allowed) throw new Error('Unauthorized chat access.');
+      const decision = evaluateThreadAccess({
+        threadType: 'order',
+        actorPhone: phone,
+        threadId: trimmedId,
+        parties: {
+          customerPhone:
+            row.phone || row.customer_phone || payload.customerPhone || payload.customer_phone || '',
+          merchantPhone:
+            row.merchant_phone || payload.merchantPhone || payload.merchant_phone || '',
+          courierPhone:
+            row.courier_phone || payload.courierPhone || payload.courier_phone || '',
+        },
+      });
+      if (!decision.allowed) throw new Error(decision.reason || 'Unauthorized chat access.');
       return;
     }
     case 'taxi': {
       const row = await selectSingle('taxi_requests', 'id', trimmedId);
       if (!row) throw new Error('Taxi request not found.');
       const meta = readTaxiMeta(row);
-      const customerPhone = meta.customerPhone || row.customer_phone || '';
-      const driverPhone = meta.driverPhone || row.driver_phone || '';
-      const allowed = phonesOverlap(phone, customerPhone) || phonesOverlap(phone, driverPhone);
-      if (!allowed) throw new Error('Unauthorized chat access.');
+      const decision = evaluateThreadAccess({
+        threadType: 'taxi',
+        actorPhone: phone,
+        threadId: trimmedId,
+        parties: {
+          customerPhone: meta.customerPhone || row.customer_phone || '',
+          driverPhone: meta.driverPhone || row.driver_phone || '',
+        },
+      });
+      if (!decision.allowed) throw new Error(decision.reason || 'Unauthorized chat access.');
       return;
     }
     case 'store': {
       const contact = await resolveStoreContact(trimmedId);
       if (!contact) throw new Error('Store not found.');
-      if (phonesOverlap(phone, trimmedId)) return;
+      const decision = evaluateThreadAccess({
+        threadType: 'store',
+        actorPhone: phone,
+        threadId: trimmedId,
+        parties: { merchantPhone: trimmedId },
+      });
+      if (!decision.allowed) throw new Error(decision.reason || 'Unauthorized chat access.');
       return;
     }
     case 'support': {
-      if (phonesOverlap(phone, trimmedId)) return;
-      if (await isAdminChatPhone(phone)) return;
-      throw new Error('Unauthorized chat access.');
+      const decision = evaluateThreadAccess({
+        threadType: 'support',
+        actorPhone: phone,
+        threadId: trimmedId,
+        isAdmin: await isAdminChatPhone(phone),
+      });
+      if (!decision.allowed) throw new Error(decision.reason || 'Unauthorized chat access.');
+      return;
     }
     default:
       throw new Error('Invalid thread type.');

@@ -51,6 +51,7 @@ const logger = require('../lib/logger');
 const {
   requireAuthorizedPhone,
   requireOptionalAuthorizedPhone,
+  requireAdminAccess,
   parseQueryValue,
 } = require('./_middleware');
 
@@ -1238,10 +1239,10 @@ router.get('/admin/support-threads', async (req, res) => {
 /// إرسال إشعار يدوي من لوحة الأدمن (يتضمن حفظ داخل التطبيق + push)
 router.post('/admin/push/send', handleAdminBroadcast);
 
-/// إشعارات لوحة الأدمن
+/// إشعارات لوحة الأدمن — أدمن فقط
 router.get('/admin/notifications', async (req, res) => {
   try {
-    const phone = requireOptionalAuthorizedPhone(req, res);
+    const phone = await requireAdminAccess(req, res);
     if (!phone) return;
 
     const { assertSupabaseAdmin } = require('../supabase_repo/common');
@@ -1263,13 +1264,15 @@ router.get('/admin/notifications', async (req, res) => {
     return res.json(data || []);
   } catch (error) {
     console.error('admin notifications fetch error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to fetch notifications.' });
+    const message = error?.message || 'Failed to fetch notifications.';
+    const status = message.includes('Admin access') ? 403 : 500;
+    return res.status(status).json({ message });
   }
 });
 
 router.put('/admin/notifications/read', async (req, res) => {
   try {
-    const phone = requireOptionalAuthorizedPhone(req, res);
+    const phone = await requireAdminAccess(req, res);
     if (!phone) return;
 
     const { assertSupabaseAdmin } = require('../supabase_repo/common');
@@ -1285,7 +1288,9 @@ router.put('/admin/notifications/read', async (req, res) => {
     return res.json({ success: true });
   } catch (error) {
     console.error('admin notifications mark read error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to mark notifications as read.' });
+    const message = error?.message || 'Failed to mark notifications as read.';
+    const status = message.includes('Admin access') ? 403 : 500;
+    return res.status(status).json({ message });
   }
 });
 

@@ -169,19 +169,8 @@ app.use(require('./routes/emergency'));
 // ── DB auth middleware ─────────────────────────────────────────────────
 
 app.use('/db', (req, res, next) => {
-  const publicPaths = new Set([
-    '/professionals',
-    '/shopping-stores',
-    '/restaurant-stores',
-    '/service-stores',
-    '/catalog-products',
-    '/offer-catalog-products',
-    '/marketplace-stats',
-    '/validate-promo',
-    '/real-estate-listings',
-  ]);
-
-  if (publicPaths.has(req.path)) {
+  const { isPublicDbPath } = require('./lib/db_auth_policy');
+  if (isPublicDbPath(req.path)) {
     return next();
   }
 

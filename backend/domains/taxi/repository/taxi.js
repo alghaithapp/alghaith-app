@@ -732,6 +732,12 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
     throw new Error(`Invalid status key: ${statusKey}.`);
   }
 
+  const { canActorSetTaxiStatus } = require('../../../lib/db_auth_policy');
+  const actorRole = isDriver ? 'driver' : 'customer';
+  if (!canActorSetTaxiStatus(statusKey, actorRole)) {
+    throw new Error(`Role ${actorRole} cannot set status ${statusKey}.`);
+  }
+
   const currentStatus = meta.statusKey;
   const isRoundTrip = meta.payload?.tripType === 'round_trip';
 

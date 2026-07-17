@@ -208,17 +208,36 @@ router.put('/merchant-review/reply', async (req, res) => {
 
 router.post('/merchant-review', async (req, res) => {
   try {
-    const { merchantPhone, customerPhone, customerName, orderId, stars, comment } = req.body;
-    if (!merchantPhone || !customerPhone || !orderId || !stars) {
+    // التقييم يُنسب دائماً لرقم الجلسة — لا يُقبل انتحال customerPhone من الـ body
+    const sessionPhone = requireAuthorizedPhone(req, res, { allowMissing: true });
+    if (!sessionPhone) return;
+
+    const merchantPhone = String(req.body?.merchantPhone || '').trim();
+    const orderId = String(req.body?.orderId || '').trim();
+    const stars = req.body?.stars;
+    const customerName = req.body?.customerName;
+    const comment = req.body?.comment;
+    const spoofedCustomer = String(req.body?.customerPhone || '').trim();
+
+    if (spoofedCustomer) {
+      const { phonesOverlap } = require('../supabase_repo/common');
+      if (!phonesOverlap(sessionPhone, spoofedCustomer)) {
+        return res.status(403).json({
+          message: 'You are not allowed to submit a review as another customer.',
+        });
+      }
+    }
+
+    if (!merchantPhone || !orderId || !stars) {
       return res.status(400).json({ message: 'Missing required review fields.' });
     }
     const result = await saveMerchantReview({
       merchantPhone,
-      customerPhone,
+      customerPhone: sessionPhone,
       customerName,
       orderId,
       stars,
-      comment
+      comment,
     });
     return res.json(result);
   } catch (error) {

@@ -75,6 +75,25 @@ function requireOptionalAuthorizedPhone(req, res) {
 }
 
 /**
+ * جلسة مصادَقة + صلاحية أدمن (assertAdminAccess).
+ * استخدمه لمسارات /admin/* بدل الاعتماد على الفحص داخل الـ repo فقط.
+ * @returns {Promise<string|null>}
+ */
+async function requireAdminAccess(req, res) {
+  const phone = requireOptionalAuthorizedPhone(req, res);
+  if (!phone) return null;
+  try {
+    const { assertAdminAccess } = require('../supabase_repo/users');
+    await assertAdminAccess(phone);
+    return phone;
+  } catch (error) {
+    const message = error?.message || 'Admin access required.';
+    res.status(403).json({ message });
+    return null;
+  }
+}
+
+/**
  * Verify Bearer session token and set req.authPhone (for routes outside /db).
  * @returns {string|null}
  */
@@ -110,5 +129,6 @@ module.exports = {
   readRequestedPhone,
   requireAuthorizedPhone,
   requireOptionalAuthorizedPhone,
+  requireAdminAccess,
   authenticateBearerSession,
 };
