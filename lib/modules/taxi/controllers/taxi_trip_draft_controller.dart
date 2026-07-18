@@ -99,6 +99,9 @@ class TaxiTripDraftController extends ChangeNotifier {
   String get tripEtaLabel =>
       'وقت الوصول: ${TaxiDistanceCalculator.formatDrivingDurationAr(tripDurationSeconds)}';
 
+  bool get isEconomicOnlyTrip =>
+      TaxiFareCalculator.isEconomicOnlyDistance(distanceKm);
+
   int get selectedFare {
     switch (selectedTaxiType) {
       case TaxiType.tuktuk:
@@ -169,7 +172,8 @@ class TaxiTripDraftController extends ChangeNotifier {
   }
 
   void setSelectedTaxiType(TaxiType type) {
-    selectedTaxiType = type;
+    selectedTaxiType =
+        isEconomicOnlyTrip ? TaxiType.economic : type;
     notifyListeners();
   }
 
@@ -419,6 +423,10 @@ class TaxiTripDraftController extends ChangeNotifier {
     final distance = distanceKm;
     if (distance <= 0) return;
 
+    if (isEconomicOnlyTrip && selectedTaxiType != TaxiType.economic) {
+      selectedTaxiType = TaxiType.economic;
+    }
+
     final roundTrip = isRoundTrip;
     final token = ++_fareEstimateToken;
 
@@ -478,6 +486,9 @@ class TaxiTripDraftController extends ChangeNotifier {
     if (distanceKm <= 0) {
       return 'تعذّر حساب مسافة الرحلة. أعد تحديد المواقع.';
     }
+    if (isEconomicOnlyTrip) {
+      selectedTaxiType = TaxiType.economic;
+    }
     await calculateFares();
     if (selectedFare <= 0) {
       return 'تعذّر حساب الأجرة. حاول مجدداً.';
@@ -494,6 +505,9 @@ class TaxiTripDraftController extends ChangeNotifier {
       return 'يرجى تحديد موقعي الانطلاق والوصول على الخريطة.';
     }
     ensureDistanceReady();
+    if (isEconomicOnlyTrip && selectedTaxiType != TaxiType.economic) {
+      selectedTaxiType = TaxiType.economic;
+    }
     if (distanceKm <= 0 || selectedFare <= 0) {
       return 'تعذّر تأكيد الأجرة. أعد حساب الرحلة.';
     }

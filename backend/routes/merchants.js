@@ -100,8 +100,13 @@ router.put('/merchant-product', async (req, res) => {
         ? 'يجب اختيار قسم للمنتج قبل الحفظ.'
         : message === 'SECTION_NOT_FOUND'
           ? 'القسم المحدد غير موجود. حدّث الأقسام ثم أعد المحاولة.'
-          : message;
-    return res.status(status).json({ message: arabicMessage });
+          : message === 'BAZAAR_APPROVAL_REQUIRED'
+            ? 'يلزم موافقة الإدارة قبل النشر في بازار ومطاعم الغيث.'
+            : message;
+    return res.status(status).json({
+      message: arabicMessage,
+      code: message,
+    });
   }
 });
 

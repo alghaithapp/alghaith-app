@@ -52,6 +52,10 @@ class TaxiProvider extends ChangeNotifier {
 
   List<TaxiRequest> get incomingRequests => List.unmodifiable(_incomingRequests);
 
+  /// آخر موقع معروف للكابتن أثناء استطلاع الطلبات الواردة.
+  double? get incomingPollLat => _incomingPollLat;
+  double? get incomingPollLng => _incomingPollLng;
+
   List<TaxiRequest> get activeRequests =>
       _requests.where((r) => !r.isCompleted && !r.isCancelled).toList();
 
@@ -807,8 +811,16 @@ class TaxiProvider extends ChangeNotifier {
   }
 
   void updateIncomingPollLocation({double? lat, double? lng}) {
-    if (lat != null) _incomingPollLat = lat;
-    if (lng != null) _incomingPollLng = lng;
+    var changed = false;
+    if (lat != null && lat != _incomingPollLat) {
+      _incomingPollLat = lat;
+      changed = true;
+    }
+    if (lng != null && lng != _incomingPollLng) {
+      _incomingPollLng = lng;
+      changed = true;
+    }
+    if (changed) notifyListeners();
   }
 
   List<TaxiRequest> _dedupeTaxiRequestsList(List<TaxiRequest> requests) {

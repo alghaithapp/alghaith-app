@@ -1,4 +1,4 @@
-﻿import 'package:flutter/cupertino.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../providers/app_provider.dart';
@@ -6,6 +6,7 @@ import '../providers/customer_provider_context.dart';
 import '../../../utils/extensions.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/app_state_views.dart';
+import 'product_details_screen.dart';
 
 class FavoritesScreen extends StatelessWidget {
   const FavoritesScreen({super.key});
@@ -22,7 +23,9 @@ class FavoritesScreen extends StatelessWidget {
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF2F2F7),
       navigationBar: CupertinoNavigationBar(
-        middle: Text("المفضلة", style: const TextStyle(fontWeight: FontWeight.bold, fontFamily: 'Cairo')),
+        middle: Text("المفضلة",
+            style: const TextStyle(
+                fontWeight: FontWeight.bold, fontFamily: 'Cairo')),
       ),
       child: SafeArea(
         child: favoriteItems.isEmpty
@@ -47,6 +50,15 @@ class FavoritesScreen extends StatelessWidget {
                           ? 'مطعم'
                           : 'متجر')
                       : '${item.price.toLocaleString()} د.ع';
+                  void openProduct() {
+                    if (isStore) return;
+                    Navigator.of(context).push(
+                      CupertinoPageRoute(
+                        builder: (_) => ProductDetailsScreen(item: item),
+                      ),
+                    );
+                  }
+
                   return Container(
                     margin: const EdgeInsets.only(bottom: 16),
                     decoration: BoxDecoration(
@@ -61,12 +73,15 @@ class FavoritesScreen extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        AppImage(
-                          imageData: item.imageBase64 ?? item.image,
-                          width: 100,
-                          height: 100,
-                          borderRadius: const BorderRadius.horizontal(
-                            right: Radius.circular(20),
+                        GestureDetector(
+                          onTap: isStore ? null : openProduct,
+                          child: AppImage(
+                            imageData: item.imageBase64 ?? item.image,
+                            width: 100,
+                            height: 100,
+                            borderRadius: const BorderRadius.horizontal(
+                              right: Radius.circular(20),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 15),
@@ -74,12 +89,15 @@ class FavoritesScreen extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                item.nameAr,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                  fontFamily: 'Cairo',
+                              GestureDetector(
+                                onTap: isStore ? null : openProduct,
+                                child: Text(
+                                  item.nameAr,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
+                                    fontFamily: 'Cairo',
+                                  ),
                                 ),
                               ),
                               Text(

@@ -226,7 +226,12 @@ export function buildAdminMerchantProductPayload(
   return {
     id: product.id,
     nameAr: draft.nameAr.trim(),
+    name_ar: draft.nameAr.trim(),
+    // عمود name_en إلزامي في قاعدة البيانات — انسخ الاسم العربي إن لم يوجد إنجليزي.
+    nameEn: draft.nameAr.trim(),
+    name_en: draft.nameAr.trim(),
     descriptionAr: draft.descriptionAr.trim(),
+    description_ar: draft.descriptionAr.trim(),
     price: Number.parseInt(draft.price, 10) || 0,
     category,
     subCategory,

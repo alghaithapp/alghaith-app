@@ -10,17 +10,34 @@ import '../../widgets/taxi_party_avatar.dart';
 import '../../utils/taxi_driver_request_actions.dart';
 import '../../../courier/providers/courier_provider_context.dart';
 import '../../../courier/screens/delivery_requests_screen.dart';
+import '../../../driver/services/driver_service.dart';
 
 /// شاشة طلبات السائق الواردة — تقرأ من TaxiProvider
 class DriverRequestScreen extends StatelessWidget {
   const DriverRequestScreen({super.key});
 
+  (double?, double?) _resolveActorLocation(BuildContext context) {
+    final taxi = context.watch<TaxiProvider>();
+    var lat = taxi.incomingPollLat;
+    var lng = taxi.incomingPollLng;
+    if (lat != null && lng != null) return (lat, lng);
+
+    final profile = context.watch<DriverService>().driverProfile;
+    lat = ((profile?['latitude'] ?? profile?['lat']) as num?)?.toDouble();
+    lng = ((profile?['longitude'] ?? profile?['lng']) as num?)?.toDouble();
+    return (lat, lng);
+  }
+
   @override
   Widget build(BuildContext context) {
     final taxiProvider = context.watch<TaxiProvider>();
     final pending = taxiProvider.incomingRequests;
+    final (actorLat, actorLng) = _resolveActorLocation(context);
     final deliveryGroups =
-        context.watchCourierProvider().deliveryIncomingOrders.groupForCourier();
+        context.watchCourierProvider().deliveryIncomingOrders.groupForCourier(
+              sortByActorLat: actorLat,
+              sortByActorLng: actorLng,
+            );
 
     return DefaultTabController(
       length: 2,
@@ -52,7 +69,12 @@ class DriverRequestScreen extends StatelessWidget {
         body: TabBarView(
           children: [
             _buildTaxiRequests(context, pending),
-            _buildDeliveryRequests(context, deliveryGroups),
+            _buildDeliveryRequests(
+              context,
+              deliveryGroups,
+              actorLat: actorLat,
+              actorLng: actorLng,
+            ),
           ],
         ),
       ),
@@ -76,8 +98,10 @@ class DriverRequestScreen extends StatelessWidget {
 
   Widget _buildDeliveryRequests(
     BuildContext context,
-    List<CourierGroupedOrder> groups,
-  ) {
+    List<CourierGroupedOrder> groups, {
+    double? actorLat,
+    double? actorLng,
+  }) {
     if (groups.isEmpty) {
       return const Center(
         child: Text(
@@ -93,8 +117,11 @@ class DriverRequestScreen extends StatelessWidget {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         itemCount: groups.length,
-        itemBuilder: (context, index) =>
-            DeliveryGroupCard(group: groups[index]),
+        itemBuilder: (context, index) => DeliveryGroupCard(
+          group: groups[index],
+          actorLat: actorLat,
+          actorLng: actorLng,
+        ),
       ),
     );
   }

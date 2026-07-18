@@ -18,11 +18,10 @@ import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/merchant_store_location_block.dart';
 import '../../../widgets/product_image_preview.dart';
-import '../../../widgets/service_navigation_buttons.dart';
 import '../../../utils/merchant_product_sections.dart';
-import '../../../utils/merchant_service_labels.dart';
 import '../../../utils/pizza_size.dart';
 import 'cart_screen.dart';
+import 'product_details_screen.dart';
 import 'shopping_shared_widgets.dart';
 
 const _brandRed = AppColors.accent;
@@ -70,7 +69,8 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
 
   String? get _storeCustomerPhone {
     final phone =
-        MerchantProfileFields.merchantInternalContactPhone(widget.storeProfile).trim();
+        MerchantProfileFields.merchantInternalContactPhone(widget.storeProfile)
+            .trim();
     if (phone.isEmpty) return null;
     return phone;
   }
@@ -312,7 +312,6 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
 
   @override
   Widget build(BuildContext context) {
-    final checkout = context.checkoutProvider;
     final customer = context.watchCustomerProvider();
     final query = _searchController.text.trim().toLowerCase();
     final restaurant = _restaurant;
@@ -430,7 +429,17 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
                         return Builder(
                           builder: (cardContext) => _MostOrderedCard(
                             item: item,
-                            onTap: () => _handleAddItem(item, cardContext),
+                            onOpen: () => Navigator.of(context).push(
+                              CupertinoPageRoute(
+                                builder: (_) => ProductDetailsScreen(
+                                  item: item,
+                                  onPrimaryAction: (detailsContext) =>
+                                      _handleAddItem(item, detailsContext),
+                                  primaryActionLabel: item.actionLabelAr,
+                                ),
+                              ),
+                            ),
+                            onAdd: () => _handleAddItem(item, cardContext),
                           ),
                         );
                       },
@@ -472,8 +481,7 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
                             item: item,
                             onAdd: (ctx) => _handleAddItem(item, ctx),
                             onDecrement: () => _handleDecrement(item),
-                            onFavorite: () =>
-                                customer.toggleFavoriteItem(item),
+                            onFavorite: () => customer.toggleFavoriteItem(item),
                           );
                         },
                       ),
@@ -516,8 +524,8 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
           ),
           Selector<CustomerCheckoutService, _RestaurantStickyCartState>(
             selector: (_, checkout) => _RestaurantStickyCartState(
-              isVisible:
-                  checkout.cart.isNotEmpty && _cartBelongsToRestaurant(checkout),
+              isVisible: checkout.cart.isNotEmpty &&
+                  _cartBelongsToRestaurant(checkout),
               total: checkout.cartTotal,
               itemCount: checkout.cartCount,
             ),
@@ -895,11 +903,13 @@ class _SearchBar extends StatelessWidget {
 
 class _MostOrderedCard extends StatelessWidget {
   final ListItem item;
-  final VoidCallback onTap;
+  final VoidCallback onOpen;
+  final VoidCallback onAdd;
 
   const _MostOrderedCard({
     required this.item,
-    required this.onTap,
+    required this.onOpen,
+    required this.onAdd,
   });
 
   @override
@@ -907,25 +917,25 @@ class _MostOrderedCard extends StatelessWidget {
     final image =
         item.imageBase64?.isNotEmpty == true ? item.imageBase64 : item.image;
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 160,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(22),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.07),
-              blurRadius: 18,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
+    return Container(
+      width: 160,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.07),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            onTap: onOpen,
+            child: ClipRRect(
               borderRadius:
                   const BorderRadius.vertical(top: Radius.circular(22)),
               child: SizedBox(
@@ -934,12 +944,15 @@ class _MostOrderedCard extends StatelessWidget {
                 child: AppImage(imageData: image),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                GestureDetector(
+                  onTap: onOpen,
+                  child: Text(
                     item.nameAr,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -949,21 +962,37 @@ class _MostOrderedCard extends StatelessWidget {
                       fontSize: 14,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${item.price.toPrice()} د.ع',
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontWeight: FontWeight.w900,
-                      fontSize: 14,
-                      color: _brandRed,
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${item.price.toPrice()} د.ع',
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w900,
+                          fontSize: 14,
+                          color: _brandRed,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                    GestureDetector(
+                      onTap: item.isAvailable ? onAdd : null,
+                      child: Icon(
+                        CupertinoIcons.add_circled_solid,
+                        size: 25,
+                        color: item.isAvailable
+                            ? _brandRed
+                            : CupertinoColors.systemGrey3,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -994,6 +1023,17 @@ class _MenuItemCard extends StatelessWidget {
     });
     final image =
         item.imageBase64?.isNotEmpty == true ? item.imageBase64 : item.image;
+    void openDetails() {
+      Navigator.of(context).push(
+        CupertinoPageRoute(
+          builder: (_) => ProductDetailsScreen(
+            item: item,
+            onPrimaryAction: onAdd,
+            primaryActionLabel: item.actionLabelAr,
+          ),
+        ),
+      );
+    }
 
     return Stack(
       clipBehavior: Clip.none,
@@ -1020,11 +1060,7 @@ class _MenuItemCard extends StatelessWidget {
                   width: 118,
                   height: 132,
                   child: GestureDetector(
-                    onTap: () => showProductImagePreview(
-                      context,
-                      imageData: image,
-                      title: item.nameAr,
-                    ),
+                    onTap: openDetails,
                     child: AppImage(imageData: image),
                   ),
                 ),
@@ -1035,13 +1071,16 @@ class _MenuItemCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        item.nameAr,
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontWeight: FontWeight.w900,
-                          fontSize: 16,
-                          color: Color(0xFF1A1A1A),
+                      GestureDetector(
+                        onTap: openDetails,
+                        child: Text(
+                          item.nameAr,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.w900,
+                            fontSize: 16,
+                            color: Color(0xFF1A1A1A),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -1058,67 +1097,67 @@ class _MenuItemCard extends StatelessWidget {
                               : const Color(0xFF999999),
                         ),
                       ),
-                  if (PizzaSize.labelAr(item.subCategory) != null) ...[
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFF0E6),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        'الحجم: ${PizzaSize.labelAr(item.subCategory)}',
+                      if (PizzaSize.labelAr(item.subCategory) != null) ...[
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF0E6),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            'الحجم: ${PizzaSize.labelAr(item.subCategory)}',
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFFC45F00),
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      Text(
+                        item.descriptionAr.trim().isNotEmpty
+                            ? item.descriptionAr
+                            : 'طبق شهي من ${item.merchantStoreName ?? 'المطعم'}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontFamily: 'Cairo',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFFC45F00),
+                          fontSize: 12.5,
+                          height: 1.45,
+                          color: Color(0xFF777777),
                         ),
                       ),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  Text(
-                    item.descriptionAr.trim().isNotEmpty
-                        ? item.descriptionAr
-                        : 'طبق شهي من ${item.merchantStoreName ?? 'المطعم'}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 12.5,
-                      height: 1.45,
-                      color: Color(0xFF777777),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      SizedBox(
-                        width: 116,
-                        child: Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: quantity == 0
-                              ? Builder(
-                                  builder: (buttonContext) => _AddButton(
-                                    onTap: item.isAvailable
-                                        ? () => onAdd(buttonContext)
-                                        : null,
-                                  ),
-                                )
-                              : _QuantityControls(
-                                  quantity: quantity,
-                                  onAdd: () => onAdd(context),
-                                  onRemove: onDecrement,
-                                ),
-                        ),
+                      const SizedBox(height: 14),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          SizedBox(
+                            width: 116,
+                            child: Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: quantity == 0
+                                  ? Builder(
+                                      builder: (buttonContext) => _AddButton(
+                                        onTap: item.isAvailable
+                                            ? () => onAdd(buttonContext)
+                                            : null,
+                                      ),
+                                    )
+                                  : _QuantityControls(
+                                      quantity: quantity,
+                                      onAdd: () => onAdd(context),
+                                      onRemove: onDecrement,
+                                    ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
                     ],
                   ),
                 ),

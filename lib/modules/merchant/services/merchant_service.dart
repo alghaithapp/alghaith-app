@@ -491,6 +491,14 @@ class MerchantService extends ChangeNotifier {
       normalized['closeTime'] = close;
       normalized['close_time'] = close;
     }
+    if (normalized.containsKey('isOpen') || normalized.containsKey('is_open')) {
+      final openFlag = MerchantProfileFields.boolValue(
+        normalized['isOpen'] ?? normalized['is_open'],
+        fallback: true,
+      );
+      normalized['isOpen'] = openFlag;
+      normalized['is_open'] = openFlag;
+    }
     _merchantStore = {
       ..._merchantStore!,
       ...normalized,
@@ -718,23 +726,19 @@ class MerchantService extends ChangeNotifier {
       final phone = _normalizeStoredPhone(_authPhone ?? merchantPhone);
       if (phone.isNotEmpty) {
         if (availabilityOnly) {
+          // Send only id + availability so the backend hits the
+          // availability-only fast path and never touches description.
           await SupabaseService.saveMerchantProduct(
             phone,
             {
               'id': finalItem.id,
-              'category': finalItem.category,
-              'service_id': finalItem.category,
-              if (finalItem.sectionId != null &&
-                  finalItem.sectionId!.trim().isNotEmpty)
-                'section_id': finalItem.sectionId!.trim(),
               'is_available': finalItem.isAvailable,
-              'is_approved': finalItem.isApproved,
             },
           );
         } else {
           await SupabaseService.saveMerchantProduct(
             phone,
-            _productRowFromListItem(finalItem),
+            _productRowFromListItem(finalItem, previous: previous),
           );
         }
       }
@@ -1157,7 +1161,16 @@ class MerchantService extends ChangeNotifier {
   }
 
   // ── Persistence helpers ──────────────────────────────────────
-  Map<String, dynamic> _productRowFromListItem(ListItem item) {
+  Map<String, dynamic> _productRowFromListItem(
+    ListItem item, {
+    ListItem? previous,
+  }) {
+    final imageChanged = previous == null ||
+        previous.image != item.image ||
+        previous.imageBase64 != item.imageBase64;
+    final galleryChanged = previous == null ||
+        !_sameStringList(previous.galleryImagesBase64, item.galleryImagesBase64);
+
     return {
       'id': item.id,
       'name_ar': item.nameAr,
@@ -1173,10 +1186,11 @@ class MerchantService extends ChangeNotifier {
         'section_id': item.sectionId!.trim(),
       'category_label_ar': item.categoryLabelAr,
       'category_label_en': item.categoryLabelEn,
-      ...ImageStorageService.productImageFields(
-        item.imageBase64,
-        fallbackAsset: item.image,
-      ),
+      if (imageChanged)
+        ...ImageStorageService.productImageFields(
+          item.imageBase64,
+          fallbackAsset: item.image,
+        ),
       'is_favorite': item.isFavorite,
       'avg_price_label_ar': item.avgPriceLabelAr,
       'avg_price_label_en': item.avgPriceLabelEn,
@@ -1190,13 +1204,22 @@ class MerchantService extends ChangeNotifier {
       'area_square_meter': item.areaSquareMeter,
       'floor_count': item.floorCount,
       'listing_mode': item.listingMode,
-      if (item.galleryImagesBase64.isNotEmpty)
+      if (galleryChanged && item.galleryImagesBase64.isNotEmpty)
         'gallery_images_base64': item.galleryImagesBase64,
       'prep_minutes': item.prepMinutes,
       'stock_quantity': item.stockQuantity,
       'is_available': item.isAvailable,
-      'is_approved': item.isApproved,
+      // لا ترسل is_approved: قرار الموافقة يبقى عند السيرفر/الأدمن.
     };
+  }
+
+  bool _sameStringList(List<String> a, List<String> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   Future<void> _persistMerchantStore() async {

@@ -166,9 +166,10 @@ class ImageStorageService {
 
   static Map<String, dynamic> productImageFields(String? imageRef, {String? fallbackAsset}) {
     final value = imageRef?.trim();
+    final fallback = fallbackAsset?.trim();
     if (value == null || value.isEmpty) {
       return {
-        if (fallbackAsset != null && fallbackAsset.isNotEmpty) 'image': fallbackAsset,
+        if (fallback != null && fallback.isNotEmpty) 'image': fallback,
       };
     }
     if (isRemoteUrl(value)) {
@@ -177,8 +178,20 @@ class ImageStorageService {
         'image_url': value,
       };
     }
+    // إن وُجد رابط مرفوع مسبقاً لا تُعد إرسال Base64 الضخم (يسبب فشل الشبكة).
+    if (fallback != null && isRemoteUrl(fallback)) {
+      return {
+        'image': fallback,
+        'image_url': fallback,
+      };
+    }
+    if (fallback != null && fallback.isNotEmpty && !isBase64Image(fallback)) {
+      return {
+        'image': fallback,
+      };
+    }
     return {
-      'image': fallbackAsset ?? '',
+      'image': fallback ?? '',
       'image_base64': value,
     };
   }

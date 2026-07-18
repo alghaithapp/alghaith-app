@@ -52,9 +52,18 @@ router.get('/estimate-fare', async (req, res) => {
     if (!phone) return;
     const distance = Number(req.query.distance) || 0;
     if (distance <= 0) return res.status(400).json({ message: 'Invalid distance.' });
-    const types = String(req.query.types || 'economic').split(',').filter(Boolean).map((t) => t.trim().toLowerCase());
+    const requestedTypes = String(req.query.types || 'economic')
+      .split(',')
+      .filter(Boolean)
+      .map((t) => t.trim().toLowerCase());
     const tripType = String(req.query.tripType || 'one_way').trim();
-    const { calculateFare } = require('../../services/taxi_pricing_service');
+    const {
+      calculateFare,
+      isEconomicOnlyDistance,
+    } = require('../../services/taxi_pricing_service');
+    const types = isEconomicOnlyDistance(distance)
+      ? ['economic']
+      : requestedTypes;
     const results = {};
     for (const type of types) {
       const { fare, fareEconomic, fareSuper } = await calculateFare(distance, type, tripType);

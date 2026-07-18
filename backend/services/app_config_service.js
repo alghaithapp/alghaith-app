@@ -44,8 +44,9 @@ async function getTaxiPricing() {
     tuktuk: { base: 1000, extraKm: 250, min: 1000 },
     wazz: { base: 1500, extraKm: 300, min: 1500 },
     economic: { base: 1500, extraKm: 500, min: 1500 },
-    maxFare: 50000,
     includedKm: 2.0,
+    longDistanceThresholdKm: 15.0,
+    longDistanceExtraKm: 400,
     roundingStep: 250,
   });
 }

@@ -314,6 +314,7 @@ const DEFAULT_RAILWAY_ORIGIN = 'https://alghaith-app-production.up.railway.app';
 const EDGE_CACHEABLE_PATHS = new Set([
   '/db/shopping-stores',
   '/db/restaurant-stores',
+  '/db/service-stores',
   '/db/catalog-products',
   '/db/offer-catalog-products',
   '/db/marketplace-stats',
@@ -324,10 +325,27 @@ const EDGE_CACHEABLE_PATHS = new Set([
   '/health',
 ]);
 
+/** مسارات عامة غير مخصصة للمستخدم — يُسمح بكاش الحافة حتى مع Bearer. */
+const EDGE_CACHE_IGNORE_AUTH_PATHS = new Set([
+  '/db/shopping-stores',
+  '/db/restaurant-stores',
+  '/db/service-stores',
+  '/db/catalog-products',
+  '/db/offer-catalog-products',
+  '/db/marketplace-stats',
+  '/db/professionals',
+  '/db/real-estate-listings',
+  '/app/home-categories',
+  '/app/update-policy',
+  '/app/maintenance',
+  '/app/edge-manifest',
+  '/health',
+]);
+
 const SNAPSHOT_BY_PATH = {
   '/app/home-categories': 'snapshots/v1/home-categories.json',
-  '/db/shopping-stores': 'snapshots/v1/shopping-stores.json',
-  '/db/restaurant-stores': 'snapshots/v1/restaurant-stores.json',
+  // قوائم المتاجر/المطاعم لا تُخدم من اللقطة: حالة is_open يجب أن تظهر فوراً
+  // بعد إغلاق التاجر لمتجره، واللقطات كانت تبقى تعرض المتجر كأنه مفتوح.
   '/db/catalog-products': 'snapshots/v1/catalog-products.json',
   '/db/offer-catalog-products': 'snapshots/v1/offer-catalog-products.json',
   '/db/marketplace-stats': 'snapshots/v1/marketplace-stats.json',
@@ -350,9 +368,6 @@ function matchesDefaultSnapshotQuery(upstreamPath, searchParams) {
   if (!SNAPSHOT_BY_PATH[upstreamPath]) return false;
   if (upstreamPath === '/app/home-categories' || upstreamPath === '/db/offer-catalog-products') {
     return !searchParams.toString();
-  }
-  if (upstreamPath === '/db/shopping-stores' || upstreamPath === '/db/restaurant-stores') {
-    return !String(searchParams.get('subCategoryId') || '').trim();
   }
   if (upstreamPath === '/db/catalog-products') {
     const category = String(searchParams.get('category') || '').trim();
@@ -442,10 +457,11 @@ async function handleRailwayProxy(request, env, corsHeaders, upstreamPath, searc
   if (snapshotResponse) return snapshotResponse;
 
   const hasAuth = Boolean(String(request.headers.get('Authorization') || '').trim());
+  const ignoreAuthForCache = EDGE_CACHE_IGNORE_AUTH_PATHS.has(upstreamPath);
   const cacheable =
     request.method === 'GET' &&
-    !hasAuth &&
-    EDGE_CACHEABLE_PATHS.has(upstreamPath);
+    EDGE_CACHEABLE_PATHS.has(upstreamPath) &&
+    (!hasAuth || ignoreAuthForCache);
 
   const cache = caches.default;
   const cacheUrl = new URL(request.url);

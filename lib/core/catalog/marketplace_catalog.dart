@@ -398,7 +398,29 @@ class MarketplaceCatalog {
     MarketplaceSubCategory(id: 'men_clothing', titleAr: 'ملابس رجالية', titleEn: 'Men Clothing', image: 'assets/images/shop_men_clothing.png'),
     MarketplaceSubCategory(id: 'cosmetics', titleAr: 'كوزمتك', titleEn: 'Cosmetics', image: 'assets/images/shop_cosmetics.png'),
     MarketplaceSubCategory(id: 'gifts', titleAr: 'زهور وهدايا', titleEn: 'Flowers & Gifts', image: 'assets/images/shop_gifts.png'),
+    MarketplaceSubCategory(
+      id: 'accessories',
+      titleAr: 'اكسسوارات',
+      titleEn: 'Accessories',
+      image: 'assets/images/shop_accessories.png',
+    ),
+    MarketplaceSubCategory(
+      id: 'hookah_cigarettes',
+      titleAr: 'الأراكيل والسجائر',
+      titleEn: 'Hookahs & Cigarettes',
+      image: 'assets/images/shop_hookah_cigarettes.png',
+    ),
   ];
+
+  /// أقسام تتطلب تأكيد عمر +18 قبل الفتح.
+  static const Set<String> adultOnlyShoppingSubCategoryIds = {
+    'hookah_cigarettes',
+  };
+
+  static bool isAdultOnlyShoppingSubCategory(String? id) {
+    final value = id?.trim() ?? '';
+    return value.isNotEmpty && adultOnlyShoppingSubCategoryIds.contains(value);
+  }
 
   /// معرّفات قديمة لفئات اللوازم (للتوافق مع منتجات منشورة سابقاً).
   static const Set<String> schoolSuppliesSubCategoryIds = {

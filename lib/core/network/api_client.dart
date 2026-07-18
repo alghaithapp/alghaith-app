@@ -26,8 +26,14 @@ class ApiClient {
   Future<dynamic> get(
     String path, {
     Map<String, String>? queryParameters,
+    bool authenticated = true,
   }) {
-    return _request('GET', path, queryParameters: queryParameters);
+    return _request(
+      'GET',
+      path,
+      queryParameters: queryParameters,
+      authenticated: authenticated,
+    );
   }
 
   Future<dynamic> put(String path, {Object? body}) {
@@ -50,6 +56,7 @@ class ApiClient {
     String path, {
     Map<String, String>? queryParameters,
     Object? body,
+    bool authenticated = true,
   }) async {
     final baseUrl = AppConfig.normalizedDatabaseUrl;
     if (baseUrl.isEmpty) {
@@ -60,7 +67,7 @@ class ApiClient {
         .replace(queryParameters: queryParameters);
     final headers = <String, String>{'Content-Type': 'application/json'};
     final token = _sessionToken;
-    if (token != null && token.isNotEmpty) {
+    if (authenticated && token != null && token.isNotEmpty) {
       headers['Authorization'] = 'Bearer $token';
     }
 
@@ -122,14 +129,19 @@ class ApiClient {
     }
 
     var message = AppConfigService.instance.genericErrorMessage;
+    String? code;
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is Map && decoded['message'] is String) {
         final backendMessage = (decoded['message'] as String).trim();
         if (backendMessage.isNotEmpty) message = backendMessage;
       }
+      if (decoded is Map && decoded['code'] is String) {
+        final backendCode = (decoded['code'] as String).trim();
+        if (backendCode.isNotEmpty) code = backendCode;
+      }
     } catch (_) {}
 
-    throw ApiException(message, statusCode: response.statusCode);
+    throw ApiException(message, statusCode: response.statusCode, code: code);
   }
 }

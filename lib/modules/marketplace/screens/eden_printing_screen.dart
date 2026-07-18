@@ -19,6 +19,7 @@ import '../../../utils/guest_gate.dart';
 import '../../../utils/helpers.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/service_navigation_buttons.dart';
+import 'product_details_screen.dart';
 
 /// معرض نماذج أعمال مطابع مثبتة (جنة عدن، الغيث للإعلانات، …).
 /// الزبائن يتصفحون النماذج ويتواصلون عبر واتساب.
@@ -71,7 +72,8 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
     });
   }
 
-  bool _isOwner(AuthService auth, CustomerService customer, MerchantService merchant) {
+  bool _isOwner(
+      AuthService auth, CustomerService customer, MerchantService merchant) {
     final store = widget.resolvedStore;
     return store.isOwnerPhone(auth.authPhone) ||
         store.isOwnerPhone(customer.customerPhone) ||
@@ -488,6 +490,31 @@ class _SampleCard extends StatelessWidget {
     final image = (sample.imageBase64?.trim().isNotEmpty == true)
         ? sample.imageBase64!
         : sample.image;
+    void openDetails() {
+      Navigator.of(context).push(
+        CupertinoPageRoute(
+          builder: (_) => ProductDetailsScreen(
+            item: sample,
+            footer: SizedBox(
+              width: double.infinity,
+              child: CupertinoButton(
+                color: const Color(0xFF25D366),
+                borderRadius: BorderRadius.circular(12),
+                onPressed: onWhatsApp,
+                child: const Text(
+                  'تواصل عبر واتساب',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Container(
       decoration: BoxDecoration(
@@ -507,11 +534,14 @@ class _SampleCard extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: 16 / 11,
-            child: AppImage(
-              imageData: image,
-              fit: BoxFit.cover,
-              width: double.infinity,
-              height: double.infinity,
+            child: GestureDetector(
+              onTap: openDetails,
+              child: AppImage(
+                imageData: image,
+                fit: BoxFit.cover,
+                width: double.infinity,
+                height: double.infinity,
+              ),
             ),
           ),
           Padding(
@@ -519,19 +549,24 @@ class _SampleCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  sample.nameAr,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                    color: Color(0xFF2A1A17),
+                GestureDetector(
+                  onTap: openDetails,
+                  child: Text(
+                    sample.nameAr,
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFF2A1A17),
+                    ),
                   ),
                 ),
                 if (sample.descriptionAr.trim().isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Text(
                     sample.descriptionAr,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 13,
@@ -718,8 +753,8 @@ class _EdenSampleFormScreenState extends State<_EdenSampleFormScreen> {
 
     setState(() => _saving = true);
     try {
-      final id = widget.sample?.id ??
-          DateTime.now().microsecondsSinceEpoch.toString();
+      final id =
+          widget.sample?.id ?? DateTime.now().microsecondsSinceEpoch.toString();
       final imageFields = ImageStorageService.productImageFields(
         _imageUrl,
         fallbackAsset: widget.store.headerImageAsset,

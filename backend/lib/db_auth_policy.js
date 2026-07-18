@@ -83,7 +83,8 @@ const TAXI_STATUS_ACTORS = Object.freeze({
   on_way: ['driver'],
   arrived: ['driver'],
   picked_up: ['driver'],
-  completed: ['driver'],
+  // الزبون يستطيع إنهاء رحلة عالقة إذا نسي الكابتن الضغط على الإكمال.
+  completed: ['driver', 'customer'],
   cancelled: ['customer', 'driver'],
   cancel_requested: ['customer'],
   return_waiting: ['driver'],

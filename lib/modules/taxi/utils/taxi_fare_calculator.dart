@@ -20,8 +20,14 @@ class FareResult {
 /// القيم الافتراضية:
 ///   تكتك: حتى 2 كم = 1,000 د.ع، ثم +250 لكل كم إضافي
 ///   واز: حتى 2 كم = 1,500 د.ع، ثم +300 لكل كم إضافي
-///   تكسي اقتصادي: حتى 2 كم = 1,500 د.ع (حتى لو 1 كم)، ثم +500 لكل كم إضافي
+///   تكسي اقتصادي: حتى 2 كم = 1,500 د.ع، ثم +500 لكل كم حتى 15 كم،
+///   وبعد 15 كم تصبح الزيادة +400 لكل كم. لا يوجد سقف أعلى للأجرة.
 class TaxiFareCalculator {
+  static const double economicOnlyThresholdKm = 10.0;
+
+  static bool isEconomicOnlyDistance(double distanceKm) =>
+      distanceKm.isFinite && distanceKm > economicOnlyThresholdKm;
+
   static int _getInt(Map<String, dynamic> pricing, String key, int fallback) {
     final v = pricing[key];
     if (v is int) return v;
@@ -44,8 +50,11 @@ class TaxiFareCalculator {
     return (config[key] as Map<String, dynamic>?) ?? {};
   }
 
-  static int get maxFare => _getInt(AppConfigService.instance.taxiPricing, 'maxFare', 50000);
   static double get includedKm => _getDouble(AppConfigService.instance.taxiPricing, 'includedKm', 2.0);
+  static double get longDistanceThresholdKm =>
+      _getDouble(AppConfigService.instance.taxiPricing, 'longDistanceThresholdKm', 15.0);
+  static int get longDistanceExtraKm =>
+      _getInt(AppConfigService.instance.taxiPricing, 'longDistanceExtraKm', 400);
   static int get fareRoundingStep => _getInt(AppConfigService.instance.taxiPricing, 'roundingStep', 250);
 
   static int get tuktukBase => _getInt(_pricingForType(TaxiType.tuktuk), 'base', 1000);
@@ -83,25 +92,48 @@ class TaxiFareCalculator {
   static int fareForType(double distanceKm, TaxiType type) {
     final safeDistance = distanceKm.isFinite && distanceKm > 0 ? distanceKm : 0.0;
     final incKm = includedKm;
-    final max = maxFare;
 
     late final int raw;
     late final int minFare;
+    late final int extraKmPrice;
 
     switch (type) {
       case TaxiType.tuktuk:
-        raw = safeDistance <= incKm ? tuktukBase : tuktukBase + ((safeDistance - incKm) * tuktukExtraKm).round();
+        extraKmPrice = tuktukExtraKm;
+        raw = _rawTieredFare(safeDistance, tuktukBase, extraKmPrice);
         minFare = tuktukMin;
       case TaxiType.wazz:
-        raw = safeDistance <= incKm ? wazzBase : wazzBase + ((safeDistance - incKm) * wazzExtraKm).round();
+        extraKmPrice = wazzExtraKm;
+        raw = _rawTieredFare(safeDistance, wazzBase, extraKmPrice);
         minFare = wazzMin;
       case TaxiType.economic:
-        raw = safeDistance <= incKm ? economicBase : economicBase + ((safeDistance - incKm) * economicExtraKm).round();
+        extraKmPrice = economicExtraKm;
+        raw = _rawTieredFare(safeDistance, economicBase, extraKmPrice);
         minFare = economicMin;
     }
 
     final bounded = raw < minFare ? minFare : raw;
-    final capped = bounded > max ? max : bounded;
-    return roundFareToNearestStep(capped);
+    return roundFareToNearestStep(bounded);
+  }
+
+  static int _rawTieredFare(
+    double distanceKm,
+    int base,
+    int regularExtraKm,
+  ) {
+    final included = includedKm;
+    if (distanceKm <= included) return base;
+
+    final threshold = longDistanceThresholdKm < included
+        ? included
+        : longDistanceThresholdKm;
+    final regularDistance =
+        (distanceKm < threshold ? distanceKm : threshold) - included;
+    final longDistance =
+        distanceKm > threshold ? distanceKm - threshold : 0.0;
+
+    return base +
+        (regularDistance * regularExtraKm).round() +
+        (longDistance * longDistanceExtraKm).round();
   }
 }

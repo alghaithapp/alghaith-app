@@ -61,11 +61,17 @@ class MarketplaceRouter {
     return const RealEstateDealHubScreen(merchantMode: true);
   }
 
-  static void openSubCategory(
+  static Future<void> openSubCategory(
     BuildContext context,
     MarketplaceCategoryDefinition category,
     MarketplaceSubCategory sub,
-  ) {
+  ) async {
+    if (category.id == 'product' &&
+        MarketplaceCatalog.isAdultOnlyShoppingSubCategory(sub.id)) {
+      final confirmed = await _confirmAdultAccess(context, sub.titleAr);
+      if (!confirmed || !context.mounted) return;
+    }
+
     if (category.id == 'salary_cashout') {
       // صرف مستحقات الرواتب + شحن البطاقات: الكود والشاشات موجودة،
       // لكن واجهة الزبون تعرض «قريباً» حتى إعادة التفعيل.
@@ -181,6 +187,46 @@ class MarketplaceRouter {
     Navigator.of(context).push(
       CupertinoPageRoute(builder: (_) => realEstateMerchantScreen()),
     );
+  }
+
+  static Future<bool> _confirmAdultAccess(
+    BuildContext context,
+    String sectionTitle,
+  ) async {
+    final result = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        title: const Text(
+          'تنبيه +18',
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          'قسم «$sectionTitle» مخصص لمن أتمّ 18 عاماً فأكثر.\nهل تؤكد أنك تبلغ 18 سنة أو أكثر؟',
+          style: const TextStyle(fontFamily: 'Cairo', height: 1.45),
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text(
+              'إلغاء',
+              style: TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text(
+              'نعم، أبلغ 18+',
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return result == true;
   }
 }
 

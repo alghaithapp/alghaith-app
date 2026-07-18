@@ -82,8 +82,10 @@ class AppConfigService {
 
   // ═══════════════ Taxi Pricing ═══════════════
   Map<String, dynamic> get taxiPricing => _configs['taxiPricing'] as Map<String, dynamic>? ?? {};
-  int get maxFare => _i(taxiPricing, 'maxFare', 50000);
   double get includedKm => _d(taxiPricing, 'includedKm', 2.0);
+  double get longDistanceThresholdKm =>
+      _d(taxiPricing, 'longDistanceThresholdKm', 15.0);
+  int get longDistanceExtraKm => _i(taxiPricing, 'longDistanceExtraKm', 400);
   int get fareRoundingStep => _i(taxiPricing, 'roundingStep', 250);
   Map<String, dynamic> pricingForType(String type) => taxiPricing[type] as Map<String, dynamic>? ?? {};
 

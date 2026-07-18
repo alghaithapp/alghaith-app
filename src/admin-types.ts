@@ -100,6 +100,8 @@ export const SHOPPING_PRODUCT_SUBCATEGORIES = [
   { id: 'women_clothing', labelAr: 'ملابس نسائية' },
   { id: 'men_clothing', labelAr: 'ملابس رجالية' },
   { id: 'gifts', labelAr: 'زهور وهدايا' },
+  { id: 'accessories', labelAr: 'اكسسوارات' },
+  { id: 'hookah_cigarettes', labelAr: 'الأراكيل والسجائر' },
 ] as const;
 
 /** فئات فرعية لقسم الصحة والجمال */

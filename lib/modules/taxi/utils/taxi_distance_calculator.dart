@@ -38,4 +38,11 @@ class TaxiDistanceCalculator {
     if (minutes <= 10) return '$minutes دقائق';
     return '$minutes دقيقة';
   }
+
+  /// تنسيق المسافة بالعربية: منزلة واحدة تحت 10 كم، وبدون كسور فوقها.
+  static String formatDistanceKm(double km) {
+    if (!km.isFinite || km < 0) return '—';
+    if (km < 10) return '${km.toStringAsFixed(1)} كم';
+    return '${km.round()} كم';
+  }
 }

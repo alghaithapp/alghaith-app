@@ -13,7 +13,11 @@ const {
   assertSupabaseAdmin,
 } = require('../../../supabase_repo/common');
 const { ensureAppUser, getUserState } = require('../../../supabase_repo/users');
-const { calculateFare, normalizeTaxiType } = require('../../../services/taxi_pricing_service');
+const {
+  calculateFare,
+  normalizeTaxiType,
+  isEconomicOnlyDistance,
+} = require('../../../services/taxi_pricing_service');
 const driverLocations = require('./driver_locations');
 const { acquireLock, releaseLock } = require('../../../lib/redis_client');
 
@@ -24,13 +28,16 @@ const { acquireLock, releaseLock } = require('../../../lib/redis_client');
  */
 function readTaxiMeta(row) {
   const payload = normalizeObject(row.request_payload);
+  let statusKey = String(row.status_key ?? payload.statusKey ?? 'pending').trim();
+  // تطبيع حالة قديمة كانت تترك الرحلة عالقة بلا زر إكمال.
+  if (statusKey === 'in_progress') statusKey = 'picked_up';
   return {
     row,
     payload,
     id: String(row.id ?? payload.id ?? '').trim(),
     customerPhone: String(row.phone ?? payload.customerPhone ?? '').trim(),
     driverPhone: String(row.driver_phone ?? payload.driverPhone ?? '').trim(),
-    statusKey: String(row.status_key ?? payload.statusKey ?? 'pending').trim(),
+    statusKey,
     taxiType: String(payload.taxiType ?? 'economic').trim(),
     pickupAddress: String(payload.pickupAddress ?? '').trim(),
     dropoffAddress: String(payload.dropoffAddress ?? '').trim(),
@@ -262,7 +269,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
 
   const requestId = uuidv4();
   const requestNumber = generateRequestNumber();
-  const taxiType = normalizeTaxiType(data.taxiType);
+  let taxiType = normalizeTaxiType(data.taxiType);
   const tripType = String(data.tripType || 'one_way').trim();
   const waitingMinutes = null;
   const waypoints = Array.isArray(data.waypoints)
@@ -296,20 +303,25 @@ async function createTaxiRequest(customerPhone, data = {}) {
     clientDistanceKm > 0 ? clientDistanceKm : haversineDistanceKm,
     0
   );
+  const economicOnlyTrip = isEconomicOnlyDistance(distanceKm);
+  if (economicOnlyTrip) {
+    taxiType = 'economic';
+  }
 
   // ── الحل الجذري: نستخدم السعر الذي رآه المستخدم وأكده (confirmedFare) ──
   // هذا يضمن أن السعر المعروض = السعر المخزّن في قاعدة البيانات تماماً.
   // في حال عدم إرسال confirmedFare (طلبات قديمة/API خارجي)، نحسبه من الـ Backend.
   const clientFare = Number(data.confirmedFare) || 0;
   let fareEconomic, fareSuper, fare;
-  if (clientFare > 0) {
+  if (clientFare > 0 && !economicOnlyTrip) {
     // السعر المؤكد من Flutter — يُستخدم مباشرة (هو ما رآه المستخدم وأكده)
     fare = clientFare;
     fareSuper = clientFare;
     const ecoCalc = await calculateFare(distanceKm, 'economic', tripType);
     fareEconomic = ecoCalc.fare;
   } else {
-    // حساب السعر من الـ Backend (للحالات القديمة أو API مباشر)
+    // الرحلات فوق 10 كم تُفرض كاقتصادي بسعر السيرفر، حتى لو أرسل
+    // عميل قديم سعراً مؤكداً خاصاً بالتكتك أو الواز.
     const calculated = await calculateFare(distanceKm, taxiType, tripType);
     fare = calculated.fare;
     fareEconomic = calculated.fareEconomic;
@@ -738,13 +750,19 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
     throw new Error(`Role ${actorRole} cannot set status ${statusKey}.`);
   }
 
-  const currentStatus = meta.statusKey;
+  const currentStatusRaw = String(row.status_key || meta.statusKey || '').trim();
+  // رحلات قديمة عالقة بحالة in_progress تُعامل كـ picked_up لاسترداد الإكمال/الإلغاء.
+  const currentStatus =
+    currentStatusRaw === 'in_progress' ? 'picked_up' : currentStatusRaw;
   const isRoundTrip = meta.payload?.tripType === 'round_trip';
 
   const validTransitions = {
     accepted: ['on_way', 'arrived', 'cancelled', 'cancel_requested'],
     arrived: ['picked_up', 'cancelled', 'cancel_requested'],
-    picked_up: isRoundTrip ? ['completed', 'return_waiting'] : ['completed'],
+    // بعد الاستلام: إكمال، أو إلغاء استرداد إن تعطّل الكابتن.
+    picked_up: isRoundTrip
+      ? ['completed', 'return_waiting', 'cancelled']
+      : ['completed', 'cancelled'],
     pending: ['cancelled'],
     cancel_requested: ['cancelled', 'accepted'],
     on_way: ['arrived', 'cancelled', 'cancel_requested'],
@@ -755,7 +773,15 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
   const allowedNext = validTransitions[currentStatus] || [];
 
   if (!allowedNext.includes(statusKey)) {
-    throw new Error(`Cannot transition from ${currentStatus} to ${statusKey}.`);
+    throw new Error(`Cannot transition from ${currentStatusRaw} to ${statusKey}.`);
+  }
+
+  // الزبون لا يُنهي إلا من مرحلة الاستلام (أو العودة المكتملة).
+  if (isCustomer && !isDriver && statusKey === 'completed') {
+    const customerCompletable = new Set(['picked_up', 'return_arrived', 'in_progress']);
+    if (!customerCompletable.has(currentStatusRaw) && currentStatus !== 'picked_up') {
+      throw new Error('لا يمكن إنهاء الرحلة إلا بعد استلام الزبون.');
+    }
   }
 
   const nextPayload = {
@@ -813,7 +839,23 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
 
   dbUpdate.request_payload = nextPayload;
 
-  const updatedRow = await updateRow('taxi_requests', 'id', id, dbUpdate);
+  // تحديث شرطي على الحالة الحالية لتفادي السباقات التي تترك الرحلة عالقة.
+  const supabase = assertSupabaseAdmin();
+  let statusQuery = supabase
+    .from('taxi_requests')
+    .update(dbUpdate)
+    .eq('id', id);
+  if (currentStatusRaw === 'in_progress') {
+    statusQuery = statusQuery.in('status_key', ['in_progress', 'picked_up']);
+  } else if (currentStatusRaw) {
+    statusQuery = statusQuery.eq('status_key', currentStatusRaw);
+  }
+  const { data: updatedRows, error: statusUpdateError } = await statusQuery.select();
+  if (statusUpdateError) throw new Error(statusUpdateError.message);
+  const updatedRow = Array.isArray(updatedRows) ? updatedRows[0] : updatedRows;
+  if (!updatedRow) {
+    throw new Error('تعذر تحديث حالة الرحلة لأنها تغيّرت. حدّث الصفحة وحاول مجدداً.');
+  }
 
   // إشعارات
   try {
@@ -861,13 +903,25 @@ async function cancelTaxiRequest(customerPhone, requestId, reason) {
     throw new Error('You are not authorized to cancel this request.');
   }
 
-  const currentStatus = meta.statusKey;
+  const currentStatus = String(meta.statusKey || row.status_key || '').trim();
 
   if (currentStatus === 'completed' || currentStatus === 'cancelled') {
     throw new Error('لا يمكن إلغاء هذا الطلب.');
   }
 
-  const allowedStatuses = ['pending', 'accepted', 'on_way', 'arrived', 'cancel_requested'];
+  // يشمل picked_up و in_progress لاسترداد الرحلات العالقة بعد الركوب.
+  const allowedStatuses = [
+    'pending',
+    'accepted',
+    'on_way',
+    'arrived',
+    'picked_up',
+    'in_progress',
+    'cancel_requested',
+    'return_waiting',
+    'return_on_way',
+    'return_arrived',
+  ];
 
   const cancelledAt = nowIso();
   const nextPayload = {
@@ -885,7 +939,7 @@ async function cancelTaxiRequest(customerPhone, requestId, reason) {
     .update({
       status_key: 'cancelled',
       request_payload: nextPayload,
-      cancellation_reason: null,
+      cancellation_reason: reason || 'ألغى الزبون الطلب',
       updated_at: cancelledAt,
     })
     .eq('id', id)

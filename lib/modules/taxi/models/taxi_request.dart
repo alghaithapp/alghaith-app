@@ -227,7 +227,7 @@ class TaxiRequest {
   bool get isAccepted => statusKey == 'accepted';
   bool get isOnWay => statusKey == 'on_way';
   bool get isArrived => statusKey == 'arrived';
-  bool get isPickedUp => statusKey == 'picked_up';
+  bool get isPickedUp => statusKey == 'picked_up' || statusKey == 'in_progress';
   bool get isCompleted => statusKey == 'completed';
   bool get isCancelled => statusKey == 'cancelled';
   bool get isCancelRequested => statusKey == 'cancel_requested';
@@ -242,7 +242,7 @@ class TaxiRequest {
       isAccepted || isOnWay || isArrived;
 
   /// يمكن للزبون إنهاء الرحلة إذا نسي الكابتن (بعد الاستلام فقط).
-  bool get canCustomerCompleteTrip => isPickedUp;
+  bool get canCustomerCompleteTrip => isPickedUp || isReturnArrived;
 
   bool get hasAssignedDriver =>
       isAccepted || isOnWay || isArrived || isPickedUp || isCancelRequested;

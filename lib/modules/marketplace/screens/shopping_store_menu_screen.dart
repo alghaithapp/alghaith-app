@@ -15,12 +15,12 @@ import '../../../utils/guest_gate.dart';
 import '../../../utils/helpers.dart';
 import '../../../utils/merchant_product_sections.dart';
 import '../../../utils/merchant_profile_fields.dart';
-import '../../../utils/merchant_service_labels.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/merchant_store_location_block.dart';
 import '../../../widgets/product_image_preview.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 import 'cart_screen.dart';
+import 'product_details_screen.dart';
 import 'shopping_shared_widgets.dart';
 
 // ── Store Menu Screen ──────────────────────────────────────
@@ -218,9 +218,7 @@ class _ShoppingStoreMenuScreenState extends State<ShoppingStoreMenuScreen> {
             ShopStoreHeader(
               profile: widget.profile,
               merchantPhone: customerPhone,
-              chatLabel: isRestaurant
-                  ? 'مراسلة المطعم'
-                  : 'مراسلة المتجر',
+              chatLabel: isRestaurant ? 'مراسلة المطعم' : 'مراسلة المتجر',
               callLabel: 'اتصال',
               onMessage: () {
                 if (!GuestGate.requireAccount(
@@ -255,9 +253,8 @@ class _ShoppingStoreMenuScreenState extends State<ShoppingStoreMenuScreen> {
             const SizedBox(height: 12),
             CupertinoSearchTextField(
               controller: _searchController,
-              placeholder: isRestaurant
-                  ? 'ابحث داخل قائمة الطعام'
-                  : 'ابحث داخل المتجر',
+              placeholder:
+                  isRestaurant ? 'ابحث داخل قائمة الطعام' : 'ابحث داخل المتجر',
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => setState(() {}),
             ),
@@ -305,8 +302,7 @@ class _ShoppingStoreMenuScreenState extends State<ShoppingStoreMenuScreen> {
                         ChatNavigation.openStoreChat(
                           context,
                           merchantPhone: customerPhone,
-                          storeName:
-                              MerchantProfileFields.name(widget.profile),
+                          storeName: MerchantProfileFields.name(widget.profile),
                           merchantProfile: widget.profile,
                         );
                       },
@@ -490,7 +486,19 @@ class ShopProductCard extends StatelessWidget {
       imageUrl: item['image_url']?.toString(),
     );
     final image = AppImage(imageData: productImage);
-    final imageSource = productImage;
+    final product =
+        context.read<CustomerService>().listItemFromStoreProduct(item, profile);
+    void openDetails() {
+      Navigator.of(context).push(
+        CupertinoPageRoute(
+          builder: (_) => ProductDetailsScreen(
+            item: product,
+            onPrimaryAction: onAdd,
+            primaryActionLabel: product.actionLabelAr,
+          ),
+        ),
+      );
+    }
 
     return Stack(
       clipBehavior: Clip.none,
@@ -511,11 +519,7 @@ class ShopProductCard extends StatelessWidget {
                   width: 110,
                   height: 120,
                   child: GestureDetector(
-                    onTap: () => showProductImagePreview(
-                      context,
-                      imageData: imageSource,
-                      title: item['name_ar']?.toString(),
-                    ),
+                    onTap: openDetails,
                     child: image,
                   ),
                 ),
@@ -526,15 +530,18 @@ class ShopProductCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        item['name_ar']?.toString() ?? '',
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontWeight: FontWeight.w900,
-                          fontSize: 15,
+                      GestureDetector(
+                        onTap: openDetails,
+                        child: Text(
+                          item['name_ar']?.toString() ?? '',
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.w900,
+                            fontSize: 15,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -601,7 +608,8 @@ class ShopProductCard extends StatelessWidget {
           left: 8,
           child: ProductFavoriteCornerButton(
             isFavorite: isFavorite,
-            onTap: () => context.customerProvider.toggleFavoriteStoreProduct(item, profile),
+            onTap: () => context.customerProvider
+                .toggleFavoriteStoreProduct(item, profile),
             activeColor: const Color(0xFFF5A01D),
           ),
         ),

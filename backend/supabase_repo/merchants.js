@@ -15,6 +15,7 @@ const {
   selectManyColumns,
   hasColumn,
   saveRow,
+  updateRow,
   deleteRow,
   assertSupabaseAdmin,
   getSupabaseAdmin,
@@ -1089,8 +1090,10 @@ async function saveMerchantProfile(phone, data = {}) {
   if (data.delivery_fee !== undefined) {
     basePayload.delivery_fee = Number.parseInt(data.delivery_fee, 10) || 0;
   }
-  if (data.is_open !== undefined) {
-    basePayload.is_open = Boolean(data.is_open);
+  if (data.is_open !== undefined || data.isOpen !== undefined) {
+    basePayload.is_open = Boolean(
+      data.is_open !== undefined ? data.is_open : data.isOpen
+    );
   }
   if (data.rating !== undefined) {
     basePayload.rating = Number(data.rating);
@@ -1335,6 +1338,13 @@ async function saveMerchantProfile(phone, data = {}) {
   ]);
   invalidateCache('marketplace:offer-catalog-products');
   invalidateCache('marketplace:stats');
+  // أعد نشر لقطات الحافة حتى لا تبقى الكتالوجات/الإحصاءات stale بعد الإغلاق.
+  try {
+    const { scheduleEdgeSnapshotPublish } = require('../lib/edge_snapshots');
+    scheduleEdgeSnapshotPublish();
+  } catch (_) {
+    // ignore missing R2 / snapshot config
+  }
   return saved;
 }
 
@@ -1390,6 +1400,9 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
   if (productId) {
     existingProduct = await selectSingle('merchant_products', 'id', productId);
   }
+  if (existingProduct && !phonesOverlap(existingProduct.phone, phoneKey)) {
+    throw new Error('Unauthorized product update.');
+  }
   const availabilityOnlyKeys = new Set([
     'id',
     'phone',
@@ -1401,9 +1414,6 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
     Object.keys(data || {}).every((key) => availabilityOnlyKeys.has(key)) &&
     (data.is_available !== undefined || data.isAvailable !== undefined);
   if (isAvailabilityOnlyUpdate) {
-    if (!phonesOverlap(existingProduct.phone, phoneKey)) {
-      throw new Error('Unauthorized product update.');
-    }
     const isAvailable = Boolean(
       data.is_available !== undefined ? data.is_available : data.isAvailable,
     );
@@ -1452,6 +1462,7 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
   }
 
   const publishCategory = targetCategory === 'bazar_ghaith' ? 'product' : targetCategory;
+  let sectionIdKnown = !resolvedSectionId;
   if (publishCategory === 'restaurant' || publishCategory === 'product') {
     const sections = merchantProfileSections(merchantProfile);
     if (sections.length > 0) {
@@ -1461,28 +1472,62 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
         if (!existingProduct) {
           throw new Error('SECTION_REQUIRED');
         }
+        sectionIdKnown = false;
       } else {
-        const known = sections.some(
+        sectionIdKnown = sections.some(
           (section) => String(section?.id ?? '').trim() === resolvedSectionId
         );
-        if (!known) {
-          throw new Error('SECTION_NOT_FOUND');
+        if (!sectionIdKnown) {
+          // منتج موجود بقسم محذوف/قديم: اسمح بتعديل الاسم والسعر ولا ترفض الحفظ.
+          // الرفض كان يظهر للتاجر كـ «تحقق من الاتصال».
+          if (!existingProduct) {
+            throw new Error('SECTION_NOT_FOUND');
+          }
         }
       }
+    } else {
+      sectionIdKnown = Boolean(resolvedSectionId);
     }
   }
-  assignIfDefined(payload, 'name_ar', data.name_ar ?? data.nameAr ?? '');
-  assignIfDefined(payload, 'name_en', data.name_en ?? data.nameEn ?? '');
-  assignIfDefined(
-    payload,
-    'description_ar',
-    data.description_ar ?? data.descriptionAr ?? ''
-  );
-  assignIfDefined(
-    payload,
-    'description_en',
-    data.description_en ?? data.descriptionEn ?? ''
-  );
+  // Only write name/description when the client actually sent them.
+  // `?? ''` used to wipe descriptions on partial updates (e.g. availability
+  // toggles that also send category/section_id and miss the fast path).
+  if (data.name_ar !== undefined || data.nameAr !== undefined) {
+    const value = data.name_ar ?? data.nameAr;
+    payload.name_ar =
+      value == null || String(value).trim() === ''
+        ? String(existingProduct?.name_ar ?? existingProduct?.name_en ?? '').trim()
+        : String(value).trim();
+  }
+  if (data.name_en !== undefined || data.nameEn !== undefined) {
+    const value = data.name_en ?? data.nameEn;
+    // الأدمن غالباً يرسل name_en: null — لا تكتب null على عمود NOT NULL.
+    payload.name_en =
+      value == null || String(value).trim() === ''
+        ? String(
+            existingProduct?.name_en ??
+              existingProduct?.name_ar ??
+              payload.name_ar ??
+              data.name_ar ??
+              data.nameAr ??
+              ''
+          ).trim()
+        : String(value).trim();
+  }
+  if (data.description_ar !== undefined || data.descriptionAr !== undefined) {
+    assignIfDefined(
+      payload,
+      'description_ar',
+      data.description_ar ?? data.descriptionAr ?? ''
+    );
+  }
+  if (data.description_en !== undefined || data.descriptionEn !== undefined) {
+    assignIfDefined(
+      payload,
+      'description_en',
+      data.description_en ?? data.descriptionEn ?? ''
+    );
+  }
   if (isEdenPrintingCategory(targetCategory)) {
     payload.price = 0;
   } else if (data.price !== undefined) {
@@ -1494,8 +1539,13 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
   assignIfDefined(payload, 'category', data.category);
   assignIfDefined(payload, 'sub_category', data.sub_category ?? data.subCategory);
   if (await hasColumn('merchant_products', 'section_id')) {
-    if (resolvedSectionId) {
+    if (resolvedSectionId && sectionIdKnown) {
       payload.section_id = resolvedSectionId;
+    } else if (existingProduct && resolvedSectionId && !sectionIdKnown) {
+      // امسح القسم اليتيم حتى لا يبقى يفشل التحديث لاحقاً.
+      payload.section_id = null;
+    } else if (!resolvedSectionId && existingProduct) {
+      // لا تعِد كتابة section_id الفارغ فوق قيمة موجودة بدون داعٍ.
     } else {
       assignIfDefined(payload, 'section_id', data.section_id ?? data.sectionId);
     }
@@ -1511,6 +1561,10 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
     data.category_label_en ?? data.categoryLabelEn
   );
   Object.assign(payload, normalizeProductImagePayload(data));
+  // لا تمسح صورة موجودة إذا فشل تطبيع الصورة القادمة من العميل.
+  if (existingProduct && !String(payload.image || '').trim()) {
+    payload.image = existingProduct.image ?? existingProduct.image_url ?? '';
+  }
   if (data.is_favorite !== undefined) {
     payload.is_favorite = Boolean(data.is_favorite);
   }
@@ -1639,19 +1693,10 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
         data
       );
       if (!contentChanged && existingProduct) {
-        // مزامنة التطبيق بدون تعديل المحتوى — لا تُلغى موافقة الإدارة.
-        payload.is_approved = existingProduct.is_approved;
-        payload.approval_status =
-          existingProduct.approval_status ??
-          productApprovalStatus(existingProduct);
-        if (await hasColumn('merchant_products', 'rejection_message_ar')) {
-          payload.rejection_message_ar =
-            existingProduct.rejection_message_ar ?? null;
-        }
-        if (await hasColumn('merchant_products', 'rejected_at')) {
-          payload.rejected_at = existingProduct.rejected_at ?? null;
-        }
+        // مزامنة بدون تعديل المحتوى: لا تلمس حقول الموافقة إطلاقاً.
+        // إعادة كتابة snapshot قديم كانت تلغي رفض الأدمن إذا تزامن الحفظ مع الرفض.
       } else {
+        // منتج جديد أو محتوى معدّل — أعده لطابور المراجعة.
         payload.is_approved = false;
         payload.approval_status = 'pending';
         if (await hasColumn('merchant_products', 'rejection_message_ar')) {
@@ -1662,16 +1707,81 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
         }
       }
     } else if (existingProduct) {
-      payload.is_approved = existingProduct.is_approved;
-      payload.approval_status =
-        existingProduct.approval_status ?? productApprovalStatus(existingProduct);
+      // حفظ أدمن بدون قرار موافقة صريح: لا تلمس حالة الموافقة الحالية.
     } else {
       payload.is_approved = false;
       payload.approval_status = 'pending';
     }
   }
 
-  const saved = await saveRow('merchant_products', payload, 'id');
+  // PostgREST upsert builds a proposed INSERT row first; missing NOT NULL
+  // columns become null and fail even when updating an existing id.
+  if (existingProduct) {
+    if (payload.name_ar === undefined || payload.name_ar === null) {
+      payload.name_ar = existingProduct.name_ar ?? existingProduct.name_en ?? '';
+    }
+    if (payload.name_en === undefined || payload.name_en === null || payload.name_en === '') {
+      payload.name_en =
+        existingProduct.name_en ||
+        existingProduct.name_ar ||
+        payload.name_ar ||
+        '';
+    }
+    if (payload.category === undefined || payload.category === null) {
+      payload.category = existingProduct.category ?? payload.service_id ?? 'product';
+    }
+    if (
+      (payload.service_id === undefined || payload.service_id === null) &&
+      (await hasColumn('merchant_products', 'service_id'))
+    ) {
+      payload.service_id =
+        existingProduct.service_id ?? existingProduct.category ?? payload.category;
+    }
+    if (payload.price === undefined || payload.price === null) {
+      payload.price = Number.parseInt(existingProduct.price, 10) || 0;
+    }
+    if (payload.image === undefined || payload.image === null || payload.image === '') {
+      payload.image = existingProduct.image ?? existingProduct.image_url ?? '';
+    }
+    if (
+      (payload.merchant_user_id === undefined || payload.merchant_user_id === null) &&
+      existingProduct.merchant_user_id &&
+      (await hasColumn('merchant_products', 'merchant_user_id'))
+    ) {
+      payload.merchant_user_id = existingProduct.merchant_user_id;
+    }
+  } else {
+    // إنشاء منتج جديد: أعمدة الاسم إلزامية.
+    if (!String(payload.name_ar || '').trim()) {
+      payload.name_ar = String(data.name_ar ?? data.nameAr ?? 'منتج').trim() || 'منتج';
+    }
+    if (!String(payload.name_en || '').trim()) {
+      payload.name_en = String(
+        data.name_en ?? data.nameEn ?? payload.name_ar
+      ).trim();
+    }
+  }
+
+  // ضمان أخير: لا تُرسل null أبداً لأعمدة الاسم الإلزامية.
+  if (payload.name_ar === null || payload.name_ar === undefined) {
+    payload.name_ar = String(existingProduct?.name_ar ?? 'منتج');
+  }
+  if (payload.name_en === null || payload.name_en === undefined || payload.name_en === '') {
+    payload.name_en = String(
+      existingProduct?.name_en || existingProduct?.name_ar || payload.name_ar || 'Product'
+    );
+  }
+
+  // التحديث لمنتج موجود عبر UPDATE فقط — يتجنب فشل upsert على أعمدة NOT NULL.
+  let saved;
+  if (existingProduct) {
+    saved = await updateRow('merchant_products', 'id', productId, payload);
+    if (!saved) {
+      throw new Error('Failed to update merchant product.');
+    }
+  } else {
+    saved = await saveRow('merchant_products', payload, 'id');
+  }
   try {
     const { invalidateCache, invalidateCachePrefix } = require('../lib/response_cache');
     await invalidateCachePrefix('marketplace:catalog-products:');
@@ -1812,6 +1922,75 @@ async function listProfessionalProfiles(professionId = '') {
 }
 
 
+/** حجم آمن لقيم `.in` لتجنب طول URL عند PostgREST. */
+const MERCHANT_PRODUCTS_PHONE_IN_CHUNK = 90;
+
+function chunkValues(values, size = MERCHANT_PRODUCTS_PHONE_IN_CHUNK) {
+  const list = Array.isArray(values) ? values : [];
+  const chunkSize = Math.max(1, Number(size) || MERCHANT_PRODUCTS_PHONE_IN_CHUNK);
+  const chunks = [];
+  for (let i = 0; i < list.length; i += chunkSize) {
+    chunks.push(list.slice(i, i + chunkSize));
+  }
+  return chunks;
+}
+
+/**
+ * فهرسة منتجات حسب كل أشكال الهاتف، مع الحفاظ على ترتيب الصفوف الواردة
+ * وتجنب تكرار نفس المنتج عند جمعه لتاجر واحد.
+ */
+function indexProductsByPhoneVariants(products) {
+  const byVariant = new Map();
+  for (const row of Array.isArray(products) ? products : []) {
+    for (const variant of getPhoneVariants(row?.phone)) {
+      if (!byVariant.has(variant)) byVariant.set(variant, []);
+      byVariant.get(variant).push(row);
+    }
+  }
+  return byVariant;
+}
+
+function collectProductsForPhone(productsByVariant, phone) {
+  const collected = [];
+  const seen = new Set();
+  for (const variant of getPhoneVariants(phone)) {
+    const rows = productsByVariant.get(variant) || [];
+    for (const row of rows) {
+      const key =
+        row?.id != null && String(row.id).trim()
+          ? `id:${String(row.id).trim()}`
+          : `row:${String(row?.phone || '')}|${String(row?.name_ar || '')}|${String(row?.created_at || '')}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      collected.push(row);
+    }
+  }
+  return collected;
+}
+
+async function loadMerchantProductsForPhones(phones) {
+  const uniquePhones = [
+    ...new Set(
+      (Array.isArray(phones) ? phones : [])
+        .map((value) => String(value || '').trim())
+        .filter(Boolean)
+    ),
+  ];
+  if (uniquePhones.length === 0) return [];
+
+  const chunks = chunkValues(uniquePhones, MERCHANT_PRODUCTS_PHONE_IN_CHUNK);
+  const parts = await Promise.all(
+    chunks.map((chunk) =>
+      selectMany(
+        'merchant_products',
+        [{ method: 'in', column: 'phone', value: chunk }],
+        { column: 'created_at', ascending: false }
+      )
+    )
+  );
+  return parts.flat();
+}
+
 async function listMerchantStoresByService({
   serviceId,
   productCategory,
@@ -1829,8 +2008,7 @@ async function listMerchantStoresByService({
     await repairPharmacyProfilesForListing(profiles);
   }
 
-  const result = [];
-
+  const qualifiedProfiles = [];
   for (const profile of profiles) {
     const isOpen = profile.is_open !== false;
     if (!isOpen) continue;
@@ -1853,31 +2031,37 @@ async function listMerchantStoresByService({
       }
     }
 
-    // خدمات التواصل المباشر: تظهر بدون منتجات
-    if (isContactOnly) {
-      result.push({
-        profile: serializeMerchantProfileForClient(
-          withMerchantCustomerContacts(profile)
-        ),
-        products: [],
-      });
-      continue;
-    }
+    qualifiedProfiles.push(profile);
+  }
 
-    const phoneVariants = getPhoneVariants(profile.phone);
-    const products = await selectMany(
-      'merchant_products',
-      [{ method: 'in', column: 'phone', value: phoneVariants }],
-      { column: 'created_at', ascending: false }
-    );
+  if (isContactOnly) {
+    return qualifiedProfiles.map((profile) => ({
+      profile: serializeMerchantProfileForClient(
+        withMerchantCustomerContacts(profile)
+      ),
+      products: [],
+    }));
+  }
 
+  const phoneVariants = [];
+  for (const profile of qualifiedProfiles) {
+    phoneVariants.push(...getPhoneVariants(profile.phone));
+  }
+
+  const allProducts = await loadMerchantProductsForPhones(phoneVariants);
+  const productsByVariant = indexProductsByPhoneVariants(allProducts);
+  const listingChannel = channel || normalizedServiceId;
+  const result = [];
+
+  for (const profile of qualifiedProfiles) {
+    const products = collectProductsForPhone(productsByVariant, profile.phone);
     const filteredProducts = products.filter((row) =>
       productMatchesStoreListing({
         row,
         profile,
         productCategory,
         subCategoryId: normalizedSubCategoryId,
-        marketplaceCategory: channel || normalizedServiceId,
+        marketplaceCategory: listingChannel,
       })
     );
 
@@ -2717,6 +2901,9 @@ module.exports = {
   resolveProfileSubCategory,
   merchantMatchesSubCategoryFilter,
   productMatchesStoreListing,
+  chunkValues,
+  indexProductsByPhoneVariants,
+  collectProductsForPhone,
   buildProfileByPhoneMap,
   canMerchantPublishInBazaar,
   merchantQualifiesForServiceListing,

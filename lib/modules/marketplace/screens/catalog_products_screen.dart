@@ -1,4 +1,4 @@
-﻿import 'package:flutter/cupertino.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -14,6 +14,7 @@ import '../../../widgets/app_image.dart';
 import '../../../widgets/catalog_contact_buttons.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 import 'cart_screen.dart';
+import 'product_details_screen.dart';
 
 class CatalogProductsScreen extends StatefulWidget {
   final String category;
@@ -115,7 +116,8 @@ class _CatalogProductsScreenState extends State<CatalogProductsScreen> {
       child: SafeArea(
         child: Column(
           children: [
-            if (widget.subtitleAr != null && widget.subtitleAr!.trim().isNotEmpty)
+            if (widget.subtitleAr != null &&
+                widget.subtitleAr!.trim().isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Align(
@@ -169,6 +171,43 @@ class _CatalogProductsScreenState extends State<CatalogProductsScreen> {
                       return _CatalogProductCard(
                         item: item,
                         contactOnly: _contactOnly,
+                        onOpen: () => Navigator.of(context).push(
+                          CupertinoPageRoute(
+                            builder: (_) => ProductDetailsScreen(
+                              item: item,
+                              onPrimaryAction: _contactOnly
+                                  ? null
+                                  : (_) {
+                                      if (!GuestGate.requireAccount(
+                                        context,
+                                        message:
+                                            'سجّل دخولك لإضافة المنتجات إلى السلة والتسوق.',
+                                      )) {
+                                        return;
+                                      }
+                                      final added = checkout.addToCart(item);
+                                      if (!added && context.mounted) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              checkout.lastCartBlockReason ??
+                                                  'لا يمكن إضافة المنتج إلى السلة حالياً.',
+                                              style: const TextStyle(
+                                                fontFamily: 'Cairo',
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    },
+                              primaryActionLabel: item.actionLabelAr,
+                              footer: _contactOnly
+                                  ? CatalogContactButtons(item: item)
+                                  : null,
+                            ),
+                          ),
+                        ),
                         onAdd: () {
                           if (!GuestGate.requireAccount(
                             context,
@@ -208,12 +247,14 @@ class _CatalogProductsScreenState extends State<CatalogProductsScreen> {
 class _CatalogProductCard extends StatelessWidget {
   final ListItem item;
   final bool contactOnly;
+  final VoidCallback onOpen;
   final VoidCallback onAdd;
   final VoidCallback onToggleFavorite;
 
   const _CatalogProductCard({
     required this.item,
     required this.contactOnly,
+    required this.onOpen,
     required this.onAdd,
     required this.onToggleFavorite,
   });
@@ -239,12 +280,15 @@ class _CatalogProductCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppImage(
-            imageData: item.image,
-            height: 160,
-            width: double.infinity,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(20),
+          GestureDetector(
+            onTap: onOpen,
+            child: AppImage(
+              imageData: item.image,
+              height: 160,
+              width: double.infinity,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(20),
+              ),
             ),
           ),
           Padding(
@@ -255,12 +299,15 @@ class _CatalogProductCard extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        item.nameAr,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 17,
-                          fontFamily: 'Cairo',
+                      child: GestureDetector(
+                        onTap: onOpen,
+                        child: Text(
+                          item.nameAr,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 17,
+                            fontFamily: 'Cairo',
+                          ),
                         ),
                       ),
                     ),
@@ -361,17 +408,17 @@ class _CatalogProductCard extends StatelessWidget {
                         color: const Color(0xFFF5A01D),
                         borderRadius: BorderRadius.circular(20),
                         onPressed: item.isAvailable ? onAdd : null,
-  child: Text(
-    item.actionLabelAr.isNotEmpty
-        ? item.actionLabelAr
-        : 'أضف للسلة',
-    style: const TextStyle(
-      fontFamily: 'Cairo',
-      fontWeight: FontWeight.bold,
-      fontSize: 13,
-      color: Colors.white,
-    ),
-  ),
+                        child: Text(
+                          item.actionLabelAr.isNotEmpty
+                              ? item.actionLabelAr
+                              : 'أضف للسلة',
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
                     ],
                   ),

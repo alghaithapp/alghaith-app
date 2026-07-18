@@ -75,6 +75,7 @@ class DatabaseRepository {
   }) async {
     final result = await ApiClient.instance.get(
       '/db/shopping-stores',
+      authenticated: false,
       queryParameters: {
         if (subCategoryId != null && subCategoryId.trim().isNotEmpty)
           'subCategoryId': subCategoryId.trim(),
@@ -92,6 +93,7 @@ class DatabaseRepository {
   }) async {
     final result = await ApiClient.instance.get(
       '/db/restaurant-stores',
+      authenticated: false,
       queryParameters: {
         if (subCategoryId != null && subCategoryId.trim().isNotEmpty)
           'subCategoryId': subCategoryId.trim(),
@@ -112,6 +114,7 @@ class DatabaseRepository {
   }) async {
     final result = await ApiClient.instance.get(
       '/db/service-stores',
+      authenticated: false,
       queryParameters: {
         'serviceId': serviceId.trim(),
         if (productCategory != null && productCategory.trim().isNotEmpty)

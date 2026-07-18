@@ -8,6 +8,8 @@ import '../../../providers/app_provider.dart';
 import '../providers/merchant_provider_context.dart';
 import '../services/merchant_service.dart';
 import '../../../core/catalog/marketplace_catalog.dart';
+import '../../../core/network/api_exception.dart';
+import '../../../services/app_config_service.dart';
 import '../../../utils/dummy_data.dart';
 import '../../../utils/helpers.dart';
 import '../../../utils/merchant_service_labels.dart';
@@ -404,7 +406,10 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                             setState(() => _selectedSectionId = value);
                           },
                           validator: (value) {
-                            if (storeSections.isNotEmpty &&
+                            // التعديل: لا تمنع الحفظ إن كان القسم محذوفاً/يتيماً —
+                            // الخادم يسمح بتحديث الاسم/السعر ويمسح section_id اليتيم.
+                            if (!isEdit &&
+                                storeSections.isNotEmpty &&
                                 (value == null || value.isEmpty)) {
                               return 'اختر قسم المتجر للمنتج';
                             }
@@ -1095,6 +1100,21 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                 serviceId == 'bazar_ghaith')
             ? (_resolvedSubCategoryForSave() ?? widget.item?.subCategory)
             : null;
+    String? resolvedSectionId;
+    if (serviceId == 'product' ||
+        serviceId == 'restaurant' ||
+        serviceId == 'bazar_ghaith') {
+      final selected = _selectedSectionId?.trim();
+      if (selected != null &&
+          selected.isNotEmpty &&
+          merchant.merchantProductSections
+              .any((section) => section.id == selected)) {
+        resolvedSectionId = selected;
+      }
+      // وإلا: اتركه null (قسم يتيم/محذوف) بدل إرسال معرف يفشل الحفظ.
+    } else {
+      resolvedSectionId = widget.item?.sectionId;
+    }
     final item = ListItem(
       id: widget.item?.id ??
           DateTime.now().microsecondsSinceEpoch.toString(),
@@ -1106,11 +1126,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       rating: widget.item?.rating ?? 4.8,
       category: serviceId,
       subCategory: resolvedSubCategory,
-      sectionId: (serviceId == 'product' ||
-              serviceId == 'restaurant' ||
-              serviceId == 'bazar_ghaith')
-          ? _selectedSectionId
-          : widget.item?.sectionId,
+      sectionId: resolvedSectionId,
       categoryLabelAr: (serviceId == 'product' ||
                   serviceId == 'restaurant' ||
                   serviceId == 'bazar_ghaith') &&
@@ -1162,18 +1178,31 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       }
     } catch (error) {
       if (!context.mounted) return;
+      final apiError = error is ApiException ? error : null;
       final raw = error.toString();
+      final code = (apiError?.code ?? '').trim();
       late final String message;
       if (raw.contains('Missing authorization token') ||
           raw.contains('Invalid authorization token') ||
-          raw.contains('401')) {
+          raw.contains('401') ||
+          apiError?.statusCode == 401) {
         message = 'انتهت جلسة الدخول. سجل الخروج ثم ادخل مرة أخرى.';
-      } else if (raw.contains('SECTION_SETUP_REQUIRED')) {
+      } else if (code == 'SECTION_SETUP_REQUIRED' ||
+          raw.contains('SECTION_SETUP_REQUIRED')) {
         message = 'أنشئ قسماً داخل المتجر/المطعم أولاً من «إدارة الأقسام».';
-      } else if (raw.contains('SECTION_REQUIRED')) {
+      } else if (code == 'SECTION_REQUIRED' ||
+          raw.contains('SECTION_REQUIRED') ||
+          raw.contains('يجب اختيار قسم')) {
         message = 'اختر قسماً للمنتج قبل الحفظ.';
-      } else if (raw.contains('SECTION_NOT_FOUND')) {
-        message = 'القسم المختار غير موجود. أعد اختيار القسم.';
+      } else if (code == 'SECTION_NOT_FOUND' ||
+          raw.contains('SECTION_NOT_FOUND') ||
+          raw.contains('القسم المحدد غير موجود') ||
+          raw.contains('القسم المختار غير موجود')) {
+        message = 'القسم المختار غير موجود. أعد اختيار القسم من إدارة الأقسام.';
+      } else if (code == 'BAZAAR_APPROVAL_REQUIRED' ||
+          raw.contains('BAZAAR_APPROVAL_REQUIRED') ||
+          raw.contains('بازار ومطاعم الغيث')) {
+        message = 'يلزم موافقة الإدارة قبل النشر في بازار ومطاعم الغيث.';
       } else if (raw.contains('SUB_CATEGORY_REQUIRED')) {
         message = 'اختر قسماً من أقسام التسوق قبل الحفظ.';
       } else if (raw.contains('يرجى تحديد موقع المتجر على الخريطة') ||
@@ -1181,14 +1210,19 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         message = merchant.merchantAddress.trim().isEmpty
             ? 'أدخل العنوان النصي وحدد الموقع على الخريطة أولاً، ثم أعد نشر المنتج.'
             : 'حدد موقع المتجر على الخريطة أولاً، ثم أعد نشر المنتج.';
-      } else if (raw.contains('Network error')) {
+      } else if (apiError?.statusCode == null &&
+          (raw.contains('Network error') ||
+              raw.contains(AppConfigService.instance.networkErrorMessage))) {
         message = 'فشل الاتصال بالإنترنت أو بالخادم. حاول مرة أخرى.';
+      } else if ((apiError?.message ?? '').trim().isNotEmpty) {
+        // أظهر رسالة الخادم الحقيقية بدل اتهام الإنترنت خطأً.
+        message = apiError!.message.trim();
       } else {
-        message = 'تعذر حفظ المنتج في السحابة. تحقق من الاتصال وحاول مرة أخرى.';
+        message = 'تعذر حفظ المنتج حالياً. حاول مرة أخرى.';
       }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(message),
+          content: Text(message, style: const TextStyle(fontFamily: 'Cairo')),
         ),
       );
     } finally {

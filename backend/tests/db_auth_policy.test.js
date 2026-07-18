@@ -140,5 +140,6 @@ test('taxi status actors are role-scoped', () => {
   assert.equal(canActorSetTaxiStatus('arrived', 'customer'), false);
   assert.equal(canActorSetTaxiStatus('cancelled', 'customer'), true);
   assert.equal(canActorSetTaxiStatus('cancel_requested', 'customer'), true);
-  assert.equal(canActorSetTaxiStatus('completed', 'customer'), false);
+  assert.equal(canActorSetTaxiStatus('completed', 'customer'), true);
+  assert.equal(canActorSetTaxiStatus('completed', 'driver'), true);
 });

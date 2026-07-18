@@ -1,6 +1,5 @@
 ﻿import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../../../models/app_models.dart';
 import '../providers/customer_checkout_context.dart';
@@ -9,6 +8,7 @@ import '../../../utils/extensions.dart';
 import '../../../utils/guest_gate.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/service_navigation_buttons.dart';
+import 'product_details_screen.dart';
 
 class CatalogSearchScreen extends StatefulWidget {
   const CatalogSearchScreen({super.key});
@@ -123,6 +123,18 @@ class _CatalogResultCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    void openDetails() {
+      Navigator.of(context).push(
+        CupertinoPageRoute(
+          builder: (_) => ProductDetailsScreen(
+            item: item,
+            onPrimaryAction: (_) => onAdd(),
+            primaryActionLabel: item.actionLabelAr,
+          ),
+        ),
+      );
+    }
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
@@ -132,22 +144,28 @@ class _CatalogResultCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          AppImage(
-            imageData: item.imageBase64 ?? item.image,
-            width: 56,
-            height: 56,
-            borderRadius: BorderRadius.circular(12),
+          GestureDetector(
+            onTap: openDetails,
+            child: AppImage(
+              imageData: item.imageBase64 ?? item.image,
+              width: 56,
+              height: 56,
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  item.nameAr,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontWeight: FontWeight.w900,
+                GestureDetector(
+                  onTap: openDetails,
+                  child: Text(
+                    item.nameAr,
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
                 ),
                 if ((item.merchantStoreName ?? '').isNotEmpty)

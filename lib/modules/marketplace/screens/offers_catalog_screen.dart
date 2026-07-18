@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../models/app_models.dart';
-import '../../../providers/app_provider.dart';
 import '../providers/customer_provider_context.dart';
 import '../services/customer_service.dart';
 import '../../../services/supabase_service.dart';
@@ -11,6 +10,7 @@ import '../../../utils/extensions.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 import '../../../widgets/catalog_contact_buttons.dart';
+import 'product_details_screen.dart';
 
 class OffersCatalogScreen extends StatefulWidget {
   final bool hideBack;
@@ -40,11 +40,10 @@ class _OffersCatalogScreenState extends State<OffersCatalogScreen> {
       final original = (row['original_price'] as num?)?.toInt() ?? item.price;
       final discounted =
           (row['discounted_price'] as num?)?.toInt() ?? item.price;
-      final discount =
-          (row['offer_discount_percent'] as num?)?.toInt() ??
-              (original > 0
-                  ? (((original - discounted) / original) * 100).round()
-                  : 0);
+      final discount = (row['offer_discount_percent'] as num?)?.toInt() ??
+          (original > 0
+              ? (((original - discounted) / original) * 100).round()
+              : 0);
       final offerTitle = row['offer_title_ar']?.toString() ?? '';
       return _OfferItem(
         item: item.copyWith(price: discounted),
@@ -82,7 +81,6 @@ class _OffersCatalogScreenState extends State<OffersCatalogScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
     final customer = context.watchCustomerProvider();
 
     return CupertinoPageScaffold(
@@ -173,6 +171,42 @@ class _OffersCatalogScreenState extends State<OffersCatalogScreen> {
                       final entry = items[index];
                       return _OfferCard(
                         entry: entry,
+                        onOpen: () => Navigator.of(context).push(
+                          CupertinoPageRoute(
+                            builder: (_) => ProductDetailsScreen(
+                              item: entry.item,
+                              footer: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (entry.offerTitle.isNotEmpty)
+                                    Text(
+                                      entry.offerTitle,
+                                      style: const TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFFF5A01D),
+                                      ),
+                                    ),
+                                  if (entry.originalPrice > entry.item.price)
+                                    Text(
+                                      'السعر قبل الخصم: ${entry.originalPrice.toLocaleString()} د.ع',
+                                      style: const TextStyle(
+                                        fontFamily: 'Cairo',
+                                        color: CupertinoColors.systemGrey,
+                                        decoration: TextDecoration.lineThrough,
+                                      ),
+                                    ),
+                                  const SizedBox(height: 12),
+                                  CatalogContactButtons(
+                                    item: entry.item,
+                                    inquiryMessage:
+                                        'مرحبًا، أريد الاستفسار عن العرض: ${entry.offerTitle.isNotEmpty ? entry.offerTitle : entry.item.nameAr}',
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                         onToggleFavorite: () =>
                             customer.toggleFavoriteItem(entry.item),
                       );
@@ -204,10 +238,12 @@ class _OfferItem {
 
 class _OfferCard extends StatelessWidget {
   final _OfferItem entry;
+  final VoidCallback onOpen;
   final VoidCallback onToggleFavorite;
 
   const _OfferCard({
     required this.entry,
+    required this.onOpen,
     required this.onToggleFavorite,
   });
 
@@ -232,12 +268,15 @@ class _OfferCard extends StatelessWidget {
         children: [
           Stack(
             children: [
-              AppImage(
-                imageData: item.image,
-                height: 160,
-                width: double.infinity,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(20),
+              GestureDetector(
+                onTap: onOpen,
+                child: AppImage(
+                  imageData: item.image,
+                  height: 160,
+                  width: double.infinity,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(20),
+                  ),
                 ),
               ),
               if (entry.discountPercent > 0)
@@ -284,12 +323,15 @@ class _OfferCard extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        item.nameAr,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 17,
-                          fontFamily: 'Cairo',
+                      child: GestureDetector(
+                        onTap: onOpen,
+                        child: Text(
+                          item.nameAr,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 17,
+                            fontFamily: 'Cairo',
+                          ),
                         ),
                       ),
                     ),

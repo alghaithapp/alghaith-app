@@ -123,6 +123,7 @@ class _ActiveTripCardState extends State<_ActiveTripCard> {
       case 'arrived':
         return 'استلام الزبون';
       case 'picked_up':
+      case 'in_progress':
         return 'تم الوصول — إنهاء الرحلة';
       case 'cancel_requested':
         return 'موافقة الإلغاء';
@@ -140,6 +141,7 @@ class _ActiveTripCardState extends State<_ActiveTripCard> {
       case 'arrived':
         return Colors.indigo;
       case 'picked_up':
+      case 'in_progress':
         return AppColors.success;
       case 'cancel_requested':
         return Colors.orange;
@@ -169,6 +171,7 @@ class _ActiveTripCardState extends State<_ActiveTripCard> {
           await taxi.markTaxiPickedUp(id);
           break;
         case 'picked_up':
+        case 'in_progress':
           await taxi.completeTaxiRequest(id);
           break;
         case 'cancel_requested':

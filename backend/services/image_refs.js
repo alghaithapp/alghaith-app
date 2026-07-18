@@ -10,12 +10,13 @@ function isBase64Image(value) {
   if (payload.includes('base64,')) {
     payload = payload.split('base64,').pop();
   }
+  // Magic headers only — never treat long text (product descriptions, names)
+  // as images. The old `length > 120` heuristic blanked Arabic descriptions.
   return (
     payload.startsWith('iVBOR') ||
     payload.startsWith('/9j/') ||
     payload.startsWith('R0lG') ||
-    payload.startsWith('UklGR') ||
-    payload.length > 120
+    payload.startsWith('UklGR')
   );
 }
 
@@ -36,6 +37,33 @@ const IMAGE_REF_KEYS = new Set([
   'vehicleRegFrontImage', 'vehicleRegBackImage',
 ]);
 
+/** حقول نصية يجب ألا تُمس أبداً أثناء stripBase64Deep */
+const TEXT_FIELD_KEYS = new Set([
+  'description',
+  'description_ar',
+  'description_en',
+  'descriptionAr',
+  'descriptionEn',
+  'name',
+  'name_ar',
+  'name_en',
+  'nameAr',
+  'nameEn',
+  'store_name',
+  'storeName',
+  'address',
+  'rejection_message_ar',
+  'rejection_message_en',
+  'rejectionMessageAr',
+  'rejectionMessageEn',
+  'category_label_ar',
+  'category_label_en',
+  'avg_price_label_ar',
+  'avg_price_label_en',
+  'action_label_ar',
+  'action_label_en',
+]);
+
 /** يزيل حقول Base64 من أي كائن قبل إرساله للعميل أو حفظه. */
 function stripBase64Deep(value, parentKey) {
   if (value == null) return value;
@@ -45,6 +73,7 @@ function stripBase64Deep(value, parentKey) {
   if (typeof value !== 'object') {
     if (typeof value === 'string' && isBase64Image(value)) {
       if (parentKey && IMAGE_REF_KEYS.has(parentKey)) return value;
+      if (parentKey && TEXT_FIELD_KEYS.has(parentKey)) return value;
       return '';
     }
     return value;
@@ -52,6 +81,11 @@ function stripBase64Deep(value, parentKey) {
 
   const out = {};
   for (const [key, raw] of Object.entries(value)) {
+    if (TEXT_FIELD_KEYS.has(key)) {
+      out[key] = raw;
+      continue;
+    }
+
     if (BASE64_FIELD_RE.test(key)) {
       if (typeof raw === 'string' && isRemoteImageUrl(raw)) {
         if (key.includes('profile')) out.profile_image_url = raw;

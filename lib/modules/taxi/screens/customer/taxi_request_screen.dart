@@ -723,20 +723,45 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                           ),
                           const SizedBox(height: 16),
 
-                          _FareOptionCard(
-                            type: TaxiType.tuktuk,
-                            price: '${_draft.fareTuktuk} د.ع',
-                            isSelected: _draft.selectedTaxiType == TaxiType.tuktuk,
-                            onTap: () => _draft.setSelectedTaxiType(TaxiType.tuktuk),
-                          ),
-                          const SizedBox(height: 10),
-                          _FareOptionCard(
-                            type: TaxiType.wazz,
-                            price: '${_draft.fareWazz} د.ع',
-                            isSelected: _draft.selectedTaxiType == TaxiType.wazz,
-                            onTap: () => _draft.setSelectedTaxiType(TaxiType.wazz),
-                          ),
-                          const SizedBox(height: 10),
+                          if (!_draft.isEconomicOnlyTrip) ...[
+                            _FareOptionCard(
+                              type: TaxiType.tuktuk,
+                              price: '${_draft.fareTuktuk} د.ع',
+                              isSelected: _draft.selectedTaxiType == TaxiType.tuktuk,
+                              onTap: () => _draft.setSelectedTaxiType(TaxiType.tuktuk),
+                            ),
+                            const SizedBox(height: 10),
+                            _FareOptionCard(
+                              type: TaxiType.wazz,
+                              price: '${_draft.fareWazz} د.ع',
+                              isSelected: _draft.selectedTaxiType == TaxiType.wazz,
+                              onTap: () => _draft.setSelectedTaxiType(TaxiType.wazz),
+                            ),
+                            const SizedBox(height: 10),
+                          ] else ...[
+                            Container(
+                              width: double.infinity,
+                              margin: const EdgeInsets.only(bottom: 10),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.accent.withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Text(
+                                'للرحلات التي تتجاوز 10 كم يتوفر التكسي الاقتصادي فقط.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.accent,
+                                ),
+                              ),
+                            ),
+                          ],
                           _FareOptionCard(
                             type: TaxiType.economic,
                             price: '${_draft.fareEconomic} د.ع',

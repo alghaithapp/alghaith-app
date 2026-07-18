@@ -5,11 +5,13 @@
  * القيم الافتراضية:
  *   تكتك: حتى 2 كم = 1,000 د.ع، ثم +250 لكل كم إضافي
  *   واز: حتى 2 كم = 1,500 د.ع، ثم +300 لكل كم إضافي
- *   تكسي اقتصادي: حتى 2 كم = 1,500 د.ع، ثم +500 لكل كم إضافي
- *   الحد الأقصى: 50,000 د.ع
+ *   تكسي اقتصادي: حتى 2 كم = 1,500 د.ع، ثم +500 لكل كم حتى 15 كم
+ *   بعد 15 كم: +400 د.ع لكل كم إضافي، بدون سقف أعلى
  */
 
 const { getTaxiPricing } = require('./app_config_service');
+
+const ECONOMIC_ONLY_DISTANCE_KM = 10;
 
 let _cachedPricing = null;
 let _cachePromise = null;
@@ -18,8 +20,9 @@ const _DEFAULTS = {
   tuktuk: { base: 1000, extraKm: 250, min: 1000 },
   wazz: { base: 1500, extraKm: 300, min: 1500 },
   economic: { base: 1500, extraKm: 500, min: 1500 },
-  maxFare: 50000,
   includedKm: 2.0,
+  longDistanceThresholdKm: 15.0,
+  longDistanceExtraKm: 400,
   roundingStep: 250,
 };
 
@@ -50,20 +53,35 @@ function normalizeTaxiType(value) {
   return type in { tuktuk:1, wazz:1, economic:1 } ? type : 'economic';
 }
 
+function isEconomicOnlyDistance(distanceKm) {
+  const distance = Number(distanceKm);
+  return Number.isFinite(distance) && distance > ECONOMIC_ONLY_DISTANCE_KM;
+}
+
 async function fareForType(distanceKm, taxiType) {
   const pricing = await _pricing();
   const type = normalizeTaxiType(taxiType);
   const config = pricing[type] || { base: 1500, extraKm: 500, min: 1500 };
   const { base, extraKm, min } = config;
-  const maxFare = Number(pricing.maxFare) || 50000;
   const includedKm = Number(pricing.includedKm) || 2.0;
+  const longDistanceThresholdKm = Math.max(
+    Number(pricing.longDistanceThresholdKm) || 15,
+    includedKm,
+  );
+  const longDistanceExtraKm = Number(pricing.longDistanceExtraKm) || 400;
   const roundingStep = Number(pricing.roundingStep) || 250;
 
   const safeDistance = Number.isFinite(distanceKm) && distanceKm > 0 ? distanceKm : 0;
-  const raw = safeDistance <= includedKm
-    ? base
-    : base + Math.round((safeDistance - includedKm) * extraKm);
-  const bounded = Math.min(Math.max(raw, min), maxFare);
+  const regularDistance = Math.max(
+    Math.min(safeDistance, longDistanceThresholdKm) - includedKm,
+    0,
+  );
+  const longDistance = Math.max(safeDistance - longDistanceThresholdKm, 0);
+  const raw =
+    base +
+    Math.round(regularDistance * extraKm) +
+    Math.round(longDistance * longDistanceExtraKm);
+  const bounded = Math.max(raw, min);
   return roundFareToNearestStep(bounded, roundingStep);
 }
 
@@ -84,6 +102,7 @@ async function calculateFare(distanceKm, taxiType = 'economic', tripType = 'one_
 module.exports = {
   calculateFare,
   normalizeTaxiType,
+  isEconomicOnlyDistance,
   fareForType,
   roundFareToNearestStep,
 };

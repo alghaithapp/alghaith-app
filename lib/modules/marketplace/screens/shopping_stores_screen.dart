@@ -198,7 +198,6 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     }
     try {
       final fresh = await _loadStores();
-      await CatalogCache.writeStoresBucket(_storesCacheBucket, fresh);
       if (!mounted) return;
       setState(() {
         _stores = _normalizeStoresForChannel(fresh);
@@ -214,6 +213,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
           }
         }
       });
+      unawaited(CatalogCache.writeStoresBucket(_storesCacheBucket, fresh));
     } catch (error) {
       if (!mounted) return;
       setState(() {

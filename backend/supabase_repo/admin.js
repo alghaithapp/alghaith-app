@@ -2570,8 +2570,9 @@ async function preRegisterProfessionalAccount(adminPhone, payload = {}) {
     },
   };
 
-  const existingProfile = await getMerchantProfile(phoneKey);
-  const profilePayload = {
+  // _adminModerationBypass is an in-memory flag only — saveMerchantProfile
+  // reads it and never writes it as a DB column (direct upserts must not include it).
+  await saveMerchantProfile(phoneKey, {
     store_name: fullName,
     primary_service_id: 'professionals',
     service_ids: ['professionals'],
@@ -2585,30 +2586,7 @@ async function preRegisterProfessionalAccount(adminPhone, payload = {}) {
     professional_info: professionalInfo,
     professional_category_id: professionId,
     // profile_image_base64 محذوفة عمداً — صورة المهني تخزن داخل professional_info فقط
-  };
-
-  if (existingProfile) {
-    await saveMerchantProfile(phoneKey, profilePayload);
-  } else {
-    const supabase = assertSupabaseAdmin();
-
-    // نحتاج user_id لأن merchant_profiles في الإنتاج عنده user_id NOT NULL
-    const { data: appUser } = await supabase
-      .from('app_users')
-      .select('id')
-      .eq('phone', phoneKey)
-      .maybeSingle();
-
-    const upsertPayload = { phone: phoneKey, ...profilePayload, updated_at: nowIso() };
-    if (appUser?.id) upsertPayload.user_id = appUser.id;
-
-    const { error: upsertErr } = await supabase
-      .from('merchant_profiles')
-      .upsert(upsertPayload, { onConflict: 'phone' })
-      .select();
-
-    if (upsertErr) throw upsertErr;
-  }
+  });
 
   const merchantStoreStub = {
     category: 'professionals',
