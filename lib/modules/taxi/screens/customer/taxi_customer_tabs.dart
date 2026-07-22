@@ -10,9 +10,11 @@ import '../../widgets/taxi_order_tracking_map.dart';
 import '../../utils/taxi_rating_navigation.dart';
 import '../../utils/taxi_labels.dart';
 import 'taxi_live_tracking_screen.dart';
+import 'taxi_waiting_screen.dart';
 import '../../../../utils/helpers.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../widgets/taxi_party_contact_buttons.dart';
+import '../../../../widgets/app_image.dart';
 
 /// تبويب طلبي الحالي.
 class TaxiCurrentRequestTab extends StatefulWidget {
@@ -107,7 +109,11 @@ class _TaxiCurrentRequestTabState extends State<TaxiCurrentRequestTab> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      _statusLabel(request.statusKey),
+                      request.isPending &&
+                              (request.statusAr.contains('تحويل') ||
+                                  request.statusAr.contains('كابتن آخر'))
+                          ? request.statusAr
+                          : _statusLabel(request.statusKey),
                       style: TextStyle(
                         fontFamily: 'Cairo',
                         fontSize: 20,
@@ -129,6 +135,55 @@ class _TaxiCurrentRequestTabState extends State<TaxiCurrentRequestTab> {
                 ),
               ),
               const SizedBox(height: 16),
+              if (request.isPending) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => TaxiWaitingScreen(
+                            createParams: TaxiTripCreateParams(
+                              pickupAddress: request.pickupAddress,
+                              dropoffAddress: request.dropoffAddress,
+                              pickupLat: request.pickupLat,
+                              pickupLng: request.pickupLng,
+                              dropoffLat: request.dropoffLat,
+                              dropoffLng: request.dropoffLng,
+                              distanceKm: request.distanceKm,
+                              taxiType: request.taxiType.toApiName,
+                              confirmedFare: request.fare,
+                              waypoints: request.waypoints,
+                              isRoundTrip: request.isRoundTrip,
+                              waitingMinutes: request.waitingMinutes,
+                            ),
+                            resumeExisting: true,
+                            transferred: (request.statusAr.contains('تحويل') ||
+                                request.statusAr.contains('كابتن آخر')),
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.search_rounded),
+                    label: const Text(
+                      'متابعة البحث عن كابتن',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               if (request.canShowLiveTracking) ...[
                 TaxiOrderTrackingMap(
                   request: request,
@@ -272,6 +327,21 @@ class _TaxiCurrentRequestTabState extends State<TaxiCurrentRequestTab> {
                             ? request.driverName!
                             : TaxiLabels.captain,
                       ),
+                      if (request.hasCarImage) ...[
+                        const SizedBox(height: 12),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: AspectRatio(
+                            aspectRatio: 16 / 9,
+                            child: AppImage(
+                              imageData: request.carImage,
+                              width: double.infinity,
+                              height: double.infinity,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                        ),
+                      ],
                       if (request.vehicleModelDisplay.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         _detailRow(
@@ -418,12 +488,13 @@ class _TaxiCurrentRequestTabState extends State<TaxiCurrentRequestTab> {
       case 'pending':
         return 'بانتظار كابتن';
       case 'accepted':
+        return 'تم قبول الطلب';
       case 'on_way':
-        return 'الكابتن في الطريق';
+        return 'الكابتن في الطريق إليك';
       case 'arrived':
         return 'الكابتن في مكان الالتقاء';
       case 'picked_up':
-        return 'تم الاستلام';
+        return 'أنت في الرحلة';
       case 'completed':
         return 'اكتملت الرحلة';
       case 'cancelled':

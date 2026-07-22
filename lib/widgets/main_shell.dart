@@ -17,6 +17,7 @@ import '../modules/marketplace/screens/cart_screen.dart';
 import '../modules/marketplace/screens/orders_screen.dart';
 import '../modules/common/screens/account_screen.dart';
 import '../modules/marketplace/screens/favorites_screen.dart';
+import '../modules/taxi/providers/taxi_provider.dart';
 import '../utils/role_switch_notifications.dart';
 import '../modules/notifications/widgets/customer_order_notifications.dart';
 import 'safe_bottom_bar.dart';
@@ -218,6 +219,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     }
   }
 
+  int _activeTaxiCount() {
+    final request = context.watch<TaxiProvider>().currentRequest;
+    if (request == null) return 0;
+    if (request.isCompleted || request.isCancelled) return 0;
+    return 1;
+  }
+
   @override
   Widget build(BuildContext context) {
     final checkout = context.watchCheckoutProvider();
@@ -351,7 +359,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                   _buildSpecialCartItemCompact(
                       2, CupertinoIcons.shopping_cart, cartCount),
                   _buildNavItem(3, CupertinoIcons.doc_text_fill, 'طلباتي',
-                      badgeCount: checkout.customerActiveOrdersCount),
+                      badgeCount: checkout.customerActiveOrdersCount +
+                          _activeTaxiCount()),
                   _buildNavItem(4, CupertinoIcons.person_fill, 'حسابي'),
                 ],
               ),

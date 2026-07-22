@@ -61,6 +61,10 @@
         <meta-data
             android:name="com.google.android.geo.API_KEY"
             android:value="AIzaSyBX720zCrccLT6ZKrc_o7r9tr0TAHDsy8c" />
+        <!-- AdMob App ID — الغيث للخدمات -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-5100084329334269~7612099963"/>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

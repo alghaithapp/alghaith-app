@@ -336,7 +336,7 @@ class _ActiveTripCardState extends State<_ActiveTripCard> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    req.statusAr,
+                    req.statusLabelAr,
                     style: TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 11,
@@ -373,14 +373,45 @@ class _ActiveTripCardState extends State<_ActiveTripCard> {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      Text(
-                        '${req.fare} د.ع',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          color: Colors.grey.shade600,
+                      if (req.isAdminCustomer) ...[
+                        const SizedBox(height: 2),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0EA5E9).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Text(
+                            'طلب من الإدارة',
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0EA5E9),
+                            ),
+                          ),
                         ),
-                      ),
+                      ] else
+                        Text(
+                          '${req.fare} د.ع',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      if (req.isAdminCustomer)
+                        Text(
+                          '${req.fare} د.ع',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -558,7 +589,7 @@ class _ActiveTripCardState extends State<_ActiveTripCard> {
           style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
         ),
         content: const Text(
-          'سيتم إرجاع الطلب لكباتن التكسي الآخرين مع إشعارهم بوجود رحلة جديدة، ولن تظهر لك هذه الرحلة مرة أخرى.',
+          'هل تريد تحويل هذه الرحلة لكابتن آخر؟',
           style: TextStyle(fontFamily: 'Cairo', height: 1.5),
         ),
         actions: [

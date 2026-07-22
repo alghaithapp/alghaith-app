@@ -289,6 +289,8 @@ class TaxiProvider extends ChangeNotifier {
     String? driverName,
     String? vehicleModel,
     String? plateNumber,
+    String? driverPhoto,
+    String? carImage,
   }) async {
     final trimmedId = requestId.trim();
     if (trimmedId.isEmpty) {
@@ -307,6 +309,8 @@ class TaxiProvider extends ChangeNotifier {
         driverName: driverName,
         vehicleModel: vehicleModel,
         plateNumber: plateNumber,
+        driverPhoto: driverPhoto,
+        carImage: carImage,
       );
       _currentRequest = accepted;
       _incomingRequests.removeWhere((r) => r.id == trimmedId);
@@ -429,18 +433,10 @@ class TaxiProvider extends ChangeNotifier {
       return;
     }
 
-    // رد فارغ من الاستطلاع — لا تمسح الطلب المحلي النشط (فجوة شبكة لحظية).
-    if (remote == null) {
-      if (previous != null && _isActiveCustomerTrip(previous)) {
-        return;
-      }
-      _currentRequest = null;
-      return;
-    }
-
-    // حالة نهائية صريحة (ملغى / مكتمل).
+    // لا يوجد طلب نشط من السيرفر (null أو مكتمل/ملغى).
+    // لا نُبقي الرحلة المحلية معلّقة — فشل الشبكة يُعالَج في catch دون استدعاء هذه الدالة.
     final wasInProgress = previous != null && _isActiveCustomerTrip(previous);
-    _requestExpired = wasInProgress && remote.isCancelled;
+    _requestExpired = wasInProgress && (remote?.isCancelled ?? false);
     _currentRequest = null;
     if (wasInProgress) {
       await _refreshPendingRating();
@@ -842,6 +838,10 @@ class TaxiProvider extends ChangeNotifier {
         taxiType: _incomingPollTaxiType,
       );
       _incomingRequests = _dedupeTaxiRequestsList(requests);
+      _incomingRequests.sort((a, b) {
+        if (a.isAdminCustomer == b.isAdminCustomer) return 0;
+        return a.isAdminCustomer ? -1 : 1;
+      });
       notifyListeners();
     } catch (_) {}
   }

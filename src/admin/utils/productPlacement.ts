@@ -1,5 +1,6 @@
 import {
   BEAUTY_SUBCATEGORIES,
+  OFFERS_SUBCATEGORIES,
   SHOPPING_PRODUCT_SUBCATEGORIES,
   type PendingProductSummary,
 } from '../../admin-types';
@@ -29,6 +30,10 @@ export const EXTRA_SUBCATEGORY_LABELS: Record<string, string> = {
   printing: 'طباعة',
 };
 
+export const OFFERS_SUBCATEGORY_LABELS: Record<string, string> = Object.fromEntries(
+  OFFERS_SUBCATEGORIES.map((item) => [item.id, item.labelAr]),
+);
+
 export const EXTRA_SUBCATEGORY_OPTIONS = Object.entries(EXTRA_SUBCATEGORY_LABELS).map(([id, labelAr]) => ({
   id,
   labelAr,
@@ -37,6 +42,7 @@ export const EXTRA_SUBCATEGORY_OPTIONS = Object.entries(EXTRA_SUBCATEGORY_LABELS
 export function productSubCategoryOptions(category: string) {
   if (category === 'product') return [...SHOPPING_PRODUCT_SUBCATEGORIES];
   if (category === 'beauty') return [...BEAUTY_SUBCATEGORIES];
+  if (category === 'offers') return [...OFFERS_SUBCATEGORIES];
   if (category === 'used') {
     return SHOPPING_PRODUCT_SUBCATEGORIES.map((item) => ({
       id: `used_${item.id}`,
@@ -50,6 +56,7 @@ export function resolveSubCategoryLabel(category: string, subCategory: string) {
   if (!subCategory) return '';
   if (category === 'product') return SHOPPING_SUBCATEGORY_LABELS[subCategory] ?? subCategory;
   if (category === 'beauty') return BEAUTY_SUBCATEGORY_LABELS[subCategory] ?? subCategory;
+  if (category === 'offers') return OFFERS_SUBCATEGORY_LABELS[subCategory] ?? subCategory;
   if (category === 'used') {
     return (
       SHOPPING_SUBCATEGORY_LABELS[subCategory.replace(/^used_/, '')] ??

@@ -21,7 +21,12 @@ import { ProfessionalDetailPage } from './features/professionals/ProfessionalDet
 import { PushNotificationsPage } from './features/notifications/PushNotificationsPage';
 import { MaintenancePage } from './features/settings/MaintenancePage';
 import { TaxiPlacesPage } from './features/taxi/TaxiPlacesPage';
+import { TaxiOpsPage } from './features/taxi/TaxiOpsPage';
 import { SupportChatPage } from './features/support-chat/SupportChatPage';
+import { OrdersOpsPage } from './features/orders/OrdersOpsPage';
+import { LiveOpsPage } from './features/live/LiveOpsPage';
+import { UnifiedSearchPage } from './features/search/UnifiedSearchPage';
+import { SupportTicketsPage } from './features/tickets/SupportTicketsPage';
 import {
   OperatorsListPage,
   OperatorDetailPage,
@@ -74,6 +79,11 @@ function ProtectedRoutes() {
         <Route path="notifications" element={<PushNotificationsPage />} />
         <Route path="maintenance" element={<MaintenancePage />} />
         <Route path="support-chat" element={<SupportChatPage />} />
+        <Route path="tickets" element={<SupportTicketsPage />} />
+        <Route path="orders" element={<OrdersOpsPage />} />
+        <Route path="taxi" element={<TaxiOpsPage />} />
+        <Route path="live" element={<LiveOpsPage />} />
+        <Route path="search" element={<UnifiedSearchPage />} />
         <Route path="drivers" element={<OperatorsListPage kind="driver" />} />
         <Route path="drivers/new" element={<RegisterDriverPage />} />
         <Route path="drivers/:phone" element={<OperatorDetailPage kind="driver" />} />

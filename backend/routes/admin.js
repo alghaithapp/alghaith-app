@@ -26,6 +26,8 @@ const {
   getMaintenancePolicy,
   saveAdminMaintenancePolicy,
   getPendingProductsForAdmin,
+  updateProductPlacement,
+  updatePendingProductPlacement,
   getModerationPendingSummary,
   toggleProductApprovalStatus,
   mapAdminProductRow,
@@ -36,7 +38,6 @@ const {
   getUserState,
   saveUserState,
   deleteUserState,
-  ensurePlatformAdminAccess,
   preRegisterMerchantAccount,
   updateMerchantCategoryByAdmin,
   preRegisterCustomerAccount,
@@ -173,9 +174,11 @@ router.get('/admin/taxi/trips', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const taxiRepo = require('../supabase_repo/taxi');
-    const trips = await taxiRepo.getAdminTaxiTrips(phone, {
+    const adminOps = require('../supabase_repo/admin_ops');
+    const trips = await adminOps.getAdminTaxiTripsFiltered(phone, {
       status: parseQueryValue(req.query.status),
+      phone: parseQueryValue(req.query.phone),
+      requestId: parseQueryValue(req.query.requestId),
       limit: Number(req.query.limit ?? 100),
     });
     return res.json(trips);
@@ -418,12 +421,19 @@ router.put('/admin/product-approval', async (req, res) => {
     if (!merchantPhone || !productId) {
       return res.status(400).json({ message: 'merchantPhone and productId are required.' });
     }
+    const placement = {
+      category: req.body?.category,
+      subCategory: req.body?.subCategory ?? req.body?.sub_category,
+      sectionId: req.body?.sectionId ?? req.body?.section_id,
+      listingMode: req.body?.listingMode ?? req.body?.listing_mode,
+    };
     const result = await toggleProductApprovalStatus(
       adminPhone,
       merchantPhone,
       productId,
       isApproved,
-      rejectionMessageAr
+      rejectionMessageAr,
+      placement,
     );
     return res.json(result);
   } catch (error) {
@@ -434,6 +444,45 @@ router.put('/admin/product-approval', async (req, res) => {
       : message.includes('not found')
         ? 404
         : message.includes('does not belong') || message.includes('required')
+          ? 400
+          : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.put('/admin/product-placement', async (req, res) => {
+  try {
+    const adminPhone = requireOptionalAuthorizedPhone(req, res);
+    if (!adminPhone) return;
+    const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
+    if (!adminRole) return;
+    const merchantPhone = String(req.body?.merchantPhone ?? '').trim();
+    const productId = String(req.body?.productId ?? req.body?.id ?? '').trim();
+    if (!merchantPhone || !productId) {
+      return res.status(400).json({ message: 'merchantPhone and productId are required.' });
+    }
+    const product = await updateProductPlacement(
+      adminPhone,
+      merchantPhone,
+      productId,
+      {
+        category: req.body?.category,
+        subCategory: req.body?.subCategory ?? req.body?.sub_category,
+        sectionId: req.body?.sectionId ?? req.body?.section_id,
+        listingMode: req.body?.listingMode ?? req.body?.listing_mode,
+      },
+    );
+    return res.json({ success: true, product });
+  } catch (error) {
+    console.error('admin product-placement error:', error);
+    const message = error?.message || 'Failed to update product placement.';
+    const status = message.includes('Admin access')
+      ? 403
+      : message.includes('not found')
+        ? 404
+        : message.includes('does not belong') ||
+            message.includes('required') ||
+            message.includes('No placement')
           ? 400
           : 500;
     return res.status(status).json({ message });
@@ -1164,12 +1213,15 @@ router.get('/user-state', async (req, res) => {
   try {
     const phone = requireAuthorizedPhone(req, res);
     if (!phone) return;
-    await ensurePlatformAdminAccess(phone);
+    const { assertAdminAccess } = require('../supabase_repo/users');
+    await assertAdminAccess(phone);
     const state = (await getUserState(phone)) || {};
     return res.json(state);
   } catch (error) {
     console.error('get user-state error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to load user state.' });
+    const message = error?.message || 'Failed to load user state.';
+    const status = message.includes('Admin access') ? 403 : 500;
+    return res.status(status).json({ message });
   }
 });
 
@@ -1291,6 +1343,196 @@ router.put('/admin/notifications/read', async (req, res) => {
     const message = error?.message || 'Failed to mark notifications as read.';
     const status = message.includes('Admin access') ? 403 : 500;
     return res.status(status).json({ message });
+  }
+});
+
+// ── Ops console: orders / taxi / live / search / tickets ───────────────
+
+const adminOps = require('../supabase_repo/admin_ops');
+
+function adminOpsError(res, error, fallback) {
+  console.error(fallback, error);
+  const message = error?.message || fallback;
+  const status = /Admin access|غير مصرح|Unauthorized/i.test(message)
+    ? 403
+    : /not found|مطلوب|أدخل/i.test(message)
+      ? 400
+      : 500;
+  return res.status(status).json({ message });
+}
+
+router.get('/admin/orders', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const orders = await adminOps.getAdminOrders(phone, {
+      status: parseQueryValue(req.query.status),
+      deliveryStatus: parseQueryValue(req.query.deliveryStatus),
+      phone: parseQueryValue(req.query.phone),
+      orderNumber: parseQueryValue(req.query.orderNumber),
+      merchantPhone: parseQueryValue(req.query.merchantPhone),
+      limit: Number(req.query.limit ?? 80),
+    });
+    return res.json(orders);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to load admin orders.');
+  }
+});
+
+router.get('/admin/orders/:id', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const order = await adminOps.getAdminOrderById(phone, req.params.id);
+    return res.json(order);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to load order.');
+  }
+});
+
+router.put('/admin/orders/:id/status', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const order = await adminOps.adminUpdateOrderStatus(phone, req.params.id, req.body || {});
+    return res.json(order);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to update order status.');
+  }
+});
+
+router.put('/admin/orders/:id/reassign-courier', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const order = await adminOps.adminReassignCourier(phone, req.params.id, req.body || {});
+    return res.json(order);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to reassign courier.');
+  }
+});
+
+router.put('/admin/orders/:id/cancel', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const order = await adminOps.adminCancelOrder(phone, req.params.id, req.body || {});
+    return res.json(order);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to cancel order.');
+  }
+});
+
+router.put('/admin/orders/:id/dispute', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const order = await adminOps.adminDisputeOrder(phone, req.params.id, req.body || {});
+    return res.json(order);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to update dispute.');
+  }
+});
+
+router.get('/admin/taxi/trips/:id', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const trip = await adminOps.getAdminTaxiTripById(phone, req.params.id);
+    return res.json(trip);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to load taxi trip.');
+  }
+});
+
+router.put('/admin/taxi/trips/:id/cancel', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const trip = await adminOps.adminCancelTaxiTrip(phone, req.params.id, req.body || {});
+    return res.json(trip);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to cancel taxi trip.');
+  }
+});
+
+router.put('/admin/taxi/trips/:id/complete', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const trip = await adminOps.adminCompleteTaxiTrip(phone, req.params.id);
+    return res.json(trip);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to complete taxi trip.');
+  }
+});
+
+router.put('/admin/taxi/complaints/:id/resolve', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const trip = await adminOps.adminResolveTaxiComplaint(phone, req.params.id, req.body || {});
+    return res.json(trip);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to resolve complaint.');
+  }
+});
+
+router.get('/admin/live/overview', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const overview = await adminOps.getAdminLiveOverview(phone);
+    return res.json(overview);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to load live overview.');
+  }
+});
+
+router.get('/admin/search', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const result = await adminOps.adminUnifiedSearch(phone, parseQueryValue(req.query.q));
+    return res.json(result);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to search.');
+  }
+});
+
+router.get('/admin/support-tickets', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const tickets = await adminOps.listSupportTickets(phone, {
+      status: parseQueryValue(req.query.status),
+      limit: Number(req.query.limit ?? 50),
+    });
+    return res.json(tickets);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to load support tickets.');
+  }
+});
+
+router.post('/admin/support-tickets', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const ticket = await adminOps.createSupportTicket(phone, req.body || {});
+    return res.json(ticket);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to create ticket.');
+  }
+});
+
+router.put('/admin/support-tickets/:id', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const ticket = await adminOps.updateSupportTicket(phone, req.params.id, req.body || {});
+    return res.json(ticket);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to update ticket.');
   }
 });
 

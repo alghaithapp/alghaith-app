@@ -392,18 +392,20 @@ async function markCallConnected({ callLogId, channelName, requestPhone }) {
   return saved;
 }
 
-async function getCallHistory(requestPhone, { threadType, threadId, limit = 50 } = {}) {
+async function getCallHistory(requestPhone, { threadType, threadId, limit = 30 } = {}) {
   const phone = await resolvePhoneKey(requestPhone);
   const variants = getPhoneVariants(phone);
   if (variants.length === 0) return [];
 
   const supabase = assertSupabaseAdmin();
-  const max = Math.min(Math.max(Number.parseInt(String(limit || 50), 10) || 50, 1), 200);
+  const max = Math.min(Math.max(Number.parseInt(String(limit || 30), 10) || 30, 1), 50);
+  const sinceIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
   let sentQuery = supabase
     .from('voice_call_logs')
     .select('*')
     .in('caller_phone', variants)
+    .gte('started_at', sinceIso)
     .order('started_at', { ascending: false })
     .limit(max);
 
@@ -411,6 +413,7 @@ async function getCallHistory(requestPhone, { threadType, threadId, limit = 50 }
     .from('voice_call_logs')
     .select('*')
     .in('receiver_phone', variants)
+    .gte('started_at', sinceIso)
     .order('started_at', { ascending: false })
     .limit(max);
 

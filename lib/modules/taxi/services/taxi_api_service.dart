@@ -46,12 +46,16 @@ class TaxiApiService {
     String? driverName,
     String? vehicleModel,
     String? plateNumber,
+    String? driverPhoto,
+    String? carImage,
   }) async {
     final result = await ApiClient.instance.post('$_basePath/accept', body: {
       'requestId': requestId,
       if (driverName != null && driverName.isNotEmpty) 'driverName': driverName,
       if (vehicleModel != null && vehicleModel.isNotEmpty) 'vehicleModel': vehicleModel,
       if (plateNumber != null && plateNumber.isNotEmpty) 'plateNumber': plateNumber,
+      if (driverPhoto != null && driverPhoto.isNotEmpty) 'driverPhoto': driverPhoto,
+      if (carImage != null && carImage.isNotEmpty) 'carImage': carImage,
     });
     return TaxiRequest.fromMap(Map<String, dynamic>.from(result as Map));
   }

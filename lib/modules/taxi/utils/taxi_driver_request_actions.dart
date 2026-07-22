@@ -34,6 +34,8 @@ Future<bool> handleDriverAcceptRequest(
     driverName: DriverProfileFields.name(profile),
     vehicleModel: DriverProfileFields.vehicle(profile),
     plateNumber: plate,
+    driverPhoto: DriverProfileFields.profileImage(profile),
+    carImage: DriverProfileFields.carImage(profile),
   );
 
   if (!context.mounted) return ok;

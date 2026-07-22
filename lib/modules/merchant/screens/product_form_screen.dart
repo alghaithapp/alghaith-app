@@ -56,6 +56,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   String? _pizzaSize;
   String _selectedPaymentMethod = 'نقداً';
   bool _isPublishing = false;
+  /// مدة العرض بالأيام (لعروض category=offers).
+  int _offerDurationDays = 7;
 
   @override
   void initState() {
@@ -82,6 +84,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _initSubCategoriesFromItem(item?.subCategory ?? widget.initialSubCategoryId);
     _selectedSectionId = item?.sectionId;
     _selectedPaymentMethod = item?.paymentMethod ?? 'نقداً';
+    if (item?.availableUntil != null) {
+      final remaining = item!.availableUntil!.difference(DateTime.now()).inDays;
+      _offerDurationDays = remaining.clamp(1, 30);
+    } else if ((_selectedSubCategoryId ?? '') == 'daily_deal') {
+      _offerDurationDays = 1;
+    }
     _nameController.addListener(_onNameChanged);
   }
 
@@ -149,9 +157,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     final showShoppingSubCategoryPicker =
         serviceId == 'product' || isBazaarChannel;
     final showCarsSubCategoryPicker = serviceId == 'cars';
+    final showOffersSubCategoryPicker = serviceId == 'offers';
     final showRestaurantSectionPicker = serviceId == 'restaurant';
-    final showSubCategoryPicker =
-        showShoppingSubCategoryPicker || showCarsSubCategoryPicker;
+    final showSubCategoryPicker = showShoppingSubCategoryPicker ||
+        showCarsSubCategoryPicker ||
+        showOffersSubCategoryPicker;
     final showStoreSectionPicker =
         showShoppingSubCategoryPicker || showRestaurantSectionPicker;
     final shoppingSubCategories = showShoppingSubCategoryPicker
@@ -169,9 +179,23 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
             )
             .toList()
         : const <ServiceCategory>[];
+    final offersSubCategories = showOffersSubCategoryPicker
+        ? MarketplaceCatalog.offersPublishSubCategories
+            .map(
+              (sub) => ServiceCategory(
+                id: sub.id,
+                titleAr: sub.titleAr,
+                titleEn: sub.titleEn,
+                image: sub.image,
+              ),
+            )
+            .toList()
+        : const <ServiceCategory>[];
     final subCategoryOptions = showShoppingSubCategoryPicker
         ? shoppingSubCategories
-        : carsSubCategories;
+        : showCarsSubCategoryPicker
+            ? carsSubCategories
+            : offersSubCategories;
     final storeSections = showStoreSectionPicker
         ? merchant.merchantProductSections
         : const [];
@@ -289,7 +313,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       Text(
                         showShoppingSubCategoryPicker
                             ? 'اختر قسم التسوق'
-                            : 'اختر نوع خدمة السيارات',
+                            : showOffersSubCategoryPicker
+                                ? 'نوع العرض'
+                                : 'اختر نوع خدمة السيارات',
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
@@ -312,14 +338,26 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                           );
                         }).toList(),
                         onChanged: (value) {
-                          setState(() => _selectedSubCategoryId = value);
+                          setState(() {
+                            _selectedSubCategoryId = value;
+                            if (value == 'daily_deal') {
+                              _offerDurationDays = 1;
+                            } else if (showOffersSubCategoryPicker &&
+                                _offerDurationDays < 1) {
+                              _offerDurationDays = 7;
+                            }
+                          });
                         },
                         validator: (value) {
                           if (showSubCategoryPicker &&
                               (value == null || value.isEmpty)) {
-                            return showShoppingSubCategoryPicker
-                                ? 'اختر قسمًا فرعيًا للمنتج'
-                                : 'اختر نوع الخدمة (4 راكب، حمل، باص، …)';
+                            if (showShoppingSubCategoryPicker) {
+                              return 'اختر قسمًا فرعيًا للمنتج';
+                            }
+                            if (showOffersSubCategoryPicker) {
+                              return 'اختر نوع العرض: خصم أو عرض يومي';
+                            }
+                            return 'اختر نوع الخدمة (4 راكب، حمل، باص، …)';
                           }
                           return null;
                         },
@@ -330,6 +368,59 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                             borderRadius: BorderRadius.circular(14),
                             borderSide: BorderSide.none,
                           ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    if (showOffersSubCategoryPicker) ...[
+                      const Text(
+                        'مدة العرض',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          fontFamily: 'Cairo',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<int>(
+                        value: _selectedSubCategoryId == 'daily_deal'
+                            ? 1
+                            : _offerDurationDays,
+                        items: (_selectedSubCategoryId == 'daily_deal'
+                                ? const [1]
+                                : const [1, 3, 7, 14, 30])
+                            .map(
+                              (days) => DropdownMenuItem<int>(
+                                value: days,
+                                child: Text(
+                                  days == 1 ? 'يوم واحد' : '$days أيام',
+                                  style: const TextStyle(fontFamily: 'Cairo'),
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: _selectedSubCategoryId == 'daily_deal'
+                            ? null
+                            : (value) {
+                                if (value == null) return;
+                                setState(() => _offerDurationDays = value);
+                              },
+                        validator: (value) {
+                          if (value == null || value < 1) {
+                            return 'حدد مدة العرض';
+                          }
+                          return null;
+                        },
+                        decoration: InputDecoration(
+                          filled: true,
+                          fillColor: const Color(0xFFF7F8FC),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide.none,
+                          ),
+                          helperText:
+                              'ينتهي العرض تلقائياً بعد هذه المدة ويختفي من التطبيق',
+                          helperStyle: const TextStyle(fontFamily: 'Cairo'),
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -1075,6 +1166,28 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       return;
     }
 
+    final preResolvedSubCategory = isPizza
+        ? _pizzaSize
+        : (serviceId == 'product' ||
+                serviceId == 'cars' ||
+                serviceId == 'bazar_ghaith' ||
+                serviceId == 'offers')
+            ? (_resolvedSubCategoryForSave() ?? widget.item?.subCategory)
+            : null;
+    if (serviceId == 'offers' &&
+        (preResolvedSubCategory == null ||
+            preResolvedSubCategory.trim().isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'اختر نوع العرض: خصم أو عرض يومي.',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+      return;
+    }
+
     setState(() => _isPublishing = true);
     await Future<void>.delayed(Duration.zero);
 
@@ -1093,13 +1206,13 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         tracksStock && stockQuantity != null && stockQuantity <= 0
             ? false
             : _isAvailable;
-    final resolvedSubCategory = isPizza
-        ? _pizzaSize
-        : (serviceId == 'product' ||
-                serviceId == 'cars' ||
-                serviceId == 'bazar_ghaith')
-            ? (_resolvedSubCategoryForSave() ?? widget.item?.subCategory)
-            : null;
+    final resolvedSubCategory = preResolvedSubCategory;
+    final offerDurationDays = resolvedSubCategory == 'daily_deal'
+        ? 1
+        : _offerDurationDays.clamp(1, 30);
+    final availableUntil = serviceId == 'offers'
+        ? DateTime.now().add(Duration(days: offerDurationDays))
+        : widget.item?.availableUntil;
     String? resolvedSectionId;
     if (serviceId == 'product' ||
         serviceId == 'restaurant' ||
@@ -1152,6 +1265,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       carYear: isCarService ? int.tryParse(_carYearController.text.trim()) : null,
       carColor: isCarService ? _carColorController.text.trim() : null,
       paymentMethod: isCarService ? _selectedPaymentMethod : null,
+      availableUntil: availableUntil,
     );
 
     try {

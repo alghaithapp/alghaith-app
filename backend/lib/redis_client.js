@@ -66,12 +66,47 @@ async function rememberJson(key, ttlSeconds, loader) {
   return { value, cacheHit: false, cacheSource: null };
 }
 
+/**
+ * Distributed lock for hot paths (taxi accept/reject/transfer).
+ *
+ * Returns:
+ *   { ok: true,  token, mode: 'redis' }   — lock held; release with token
+ *   { ok: true,  token: null, mode: 'db-only' } — Redis missing/down; proceed
+ *       and rely on DB conditional updates (e.g. status_key = 'pending')
+ *   { ok: false, token: null, mode: 'redis' } — another worker holds the lock
+ *
+ * Callers must treat ok === false as contention only. Never treat db-only as failure.
+ */
 async function acquireLock(key, ttlMs) {
+  if (!isRedisConfigured()) {
+    return { ok: true, token: null, mode: 'db-only' };
+  }
+
+  const client = getRedisClient();
+  if (!client) {
+    return { ok: true, token: null, mode: 'db-only' };
+  }
+
   const token = `${process.pid}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
-  const result = await withRedis(async (client) => (
-    client.set(`lock:${key}`, token, 'PX', Math.max(100, ttlMs), 'NX')
-  ), null);
-  return result === 'OK' ? token : null;
+  try {
+    const result = await client.set(
+      `lock:${key}`,
+      token,
+      'PX',
+      Math.max(100, ttlMs),
+      'NX',
+    );
+    if (result === 'OK') {
+      return { ok: true, token, mode: 'redis' };
+    }
+    return { ok: false, token: null, mode: 'redis' };
+  } catch (error) {
+    logger.warn('redis lock acquire failed; falling back to db-only', {
+      key,
+      message: error?.message || error,
+    });
+    return { ok: true, token: null, mode: 'db-only' };
+  }
 }
 
 async function releaseLock(key, token) {

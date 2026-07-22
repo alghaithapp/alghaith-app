@@ -16,6 +16,7 @@ import '../../../../services/app_config_service.dart';
 import '../../../../widgets/app_image.dart';
 import '../../widgets/taxi_cancel_dialog.dart';
 import '../../../auth/providers/auth_provider_context.dart';
+import '../../../ads/widgets/taxi_waiting_ads_header.dart';
 import '../../../../providers/app_provider.dart';
 import '../../../../utils/extensions.dart';
 
@@ -54,7 +55,18 @@ class TaxiTripCreateParams {
 class TaxiWaitingScreen extends StatefulWidget {
   final TaxiTripCreateParams? createParams;
 
-  const TaxiWaitingScreen({super.key, this.createParams});
+  /// استئناف البحث لطلب موجود (مثلاً بعد تحويل الرحلة) دون إنشاء طلب جديد.
+  final bool resumeExisting;
+
+  /// رسالة أوضح للزبون أن الرحلة حُوّلت لكابتن آخر.
+  final bool transferred;
+
+  const TaxiWaitingScreen({
+    super.key,
+    this.createParams,
+    this.resumeExisting = false,
+    this.transferred = false,
+  });
 
   @override
   State<TaxiWaitingScreen> createState() => _TaxiWaitingScreenState();
@@ -85,6 +97,9 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
   void initState() {
     super.initState();
     _tripSnapshot = widget.createParams;
+    if (widget.transferred) {
+      _status = 'تم تحويل رحلتك — جارٍ البحث عن كابتن آخر...';
+    }
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1800),
@@ -110,7 +125,10 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
         taxi.startPolling(phone: phone);
         taxi.boostCustomerTripPolling(phone: phone);
       }
-      if (widget.createParams != null && !_submitted) {
+      if (widget.resumeExisting || widget.transferred) {
+        _submitted = true;
+        _startCountdown();
+      } else if (widget.createParams != null && !_submitted) {
         _submitRequest();
       }
     });
@@ -261,7 +279,7 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
     return const Color(0xFFEF4444);
   }
 
-  Widget _buildAnimatedCar(Size size) {
+  Widget _buildAnimatedCar(double diameter) {
     return AnimatedBuilder(
       animation: _pulseAnim,
       builder: (context, child) => Transform.scale(
@@ -269,8 +287,8 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
         child: child,
       ),
       child: Container(
-        width: 120,
-        height: 120,
+        width: diameter,
+        height: diameter,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           gradient: const RadialGradient(
@@ -281,37 +299,37 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
           boxShadow: [
             BoxShadow(
               color: const Color(0xFF0EA5E9).withValues(alpha: 0.35),
-              blurRadius: 30,
-              spreadRadius: 4,
+              blurRadius: 20,
+              spreadRadius: 2,
             ),
           ],
         ),
-        child: const Icon(Icons.local_taxi_rounded, size: 52, color: Colors.white),
+        child: Icon(Icons.local_taxi_rounded, size: diameter * 0.43, color: Colors.white),
       ),
     );
   }
 
-  Widget _buildDriverPhoto(String? photo) {
+  Widget _buildDriverPhoto(String? photo, {double diameter = 120}) {
     return Container(
-      width: 120,
-      height: 120,
+      width: diameter,
+      height: diameter,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: const Color(0xFF0EA5E9),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0EA5E9).withValues(alpha: 0.35),
-            blurRadius: 30,
-            spreadRadius: 4,
+            blurRadius: 20,
+            spreadRadius: 2,
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(60),
+        borderRadius: BorderRadius.circular(diameter / 2),
         child: AppImage(
           imageData: photo,
-          width: 120,
-          height: 120,
+          width: diameter,
+          height: diameter,
           fit: BoxFit.cover,
         ),
       ),
@@ -336,7 +354,6 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Consumer<TaxiProvider>(
@@ -485,17 +502,19 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
                   ),
                 ),
 
-                // ── Content + cancel: cancel always visible, no scroll needed ──
+                // ── Ads (top) + content + cancel — everything fits without scroll ──
                 Positioned.fill(
                   child: Column(
                     children: [
+                      const SizedBox(height: 44),
+                      TaxiWaitingAdsHeader(enabled: !_driverFound),
                       Expanded(
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(0, 44, 0, 8),
+                          padding: const EdgeInsets.fromLTRB(0, 4, 0, 4),
                           child: LayoutBuilder(
                             builder: (context, constraints) {
-                              final animSize = (constraints.maxHeight * 0.32)
-                                  .clamp(110.0, 160.0);
+                              final animSize = (constraints.maxHeight * 0.28)
+                                  .clamp(88.0, 140.0);
                               return FittedBox(
                                 fit: BoxFit.scaleDown,
                                 alignment: Alignment.center,
@@ -517,13 +536,14 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
                                             if (_driverFound)
                                               _buildDriverPhoto(
                                                 activeRequest?.driverPhoto,
+                                                diameter: animSize * 0.75,
                                               )
                                             else
-                                              _buildAnimatedCar(size),
+                                              _buildAnimatedCar(animSize * 0.75),
                                           ],
                                         ),
                                       ),
-                                      const SizedBox(height: 16),
+                                      const SizedBox(height: 10),
                                       AnimatedBuilder(
                                         animation: _dotController,
                                         builder: (context, _) {
@@ -535,7 +555,7 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
                                             '$_status${'.' * dots}',
                                             style: TextStyle(
                                               fontFamily: 'Cairo',
-                                              fontSize: 17,
+                                              fontSize: 16,
                                               fontWeight: FontWeight.w700,
                                               color: isDark
                                                   ? Colors.white
@@ -545,21 +565,21 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
                                           );
                                         },
                                       ),
-                                      const SizedBox(height: 4),
+                                      const SizedBox(height: 2),
                                       Text(
                                         'نبحث عن كابتن قريب منك',
                                         style: TextStyle(
                                           fontFamily: 'Cairo',
-                                          fontSize: 12,
+                                          fontSize: 11,
                                           color: isDark
                                               ? Colors.white38
                                               : Colors.grey.shade500,
                                         ),
                                       ),
-                                      const SizedBox(height: 16),
+                                      const SizedBox(height: 10),
                                       if (p != null) ...[
                                         _buildTripInfoCard(isDark, p),
-                                        const SizedBox(height: 16),
+                                        const SizedBox(height: 10),
                                       ],
                                       _buildTimer(isDark, p),
                                     ],
@@ -571,10 +591,10 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
                         ),
                       ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                         child: SizedBox(
                           width: double.infinity,
-                          height: 52,
+                          height: 48,
                           child: OutlinedButton.icon(
                             onPressed: () => _onBack(provider),
                             icon: const Icon(Icons.close, size: 18),
@@ -620,78 +640,75 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
     final tripLabel = p.isRoundTrip ? 'ذهاب وعودة' : 'ذهاب فقط';
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 24),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E293B).withValues(alpha: 0.6) : Colors.white.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: isDark ? Colors.white10 : Colors.white.withValues(alpha: 0.5)),
       ),
       child: Column(
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0EA5E9).withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  tripLabel,
-                  style: const TextStyle(fontFamily: 'Cairo', fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF0EA5E9)),
-                ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0EA5E9).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(8),
               ),
-              const Spacer(),
-            ],
+              child: Text(
+                tripLabel,
+                style: const TextStyle(fontFamily: 'Cairo', fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF0EA5E9)),
+              ),
+            ),
           ),
-          const SizedBox(height: 10),
-          _infoRow(Icons.trip_origin, p.pickupAddress, isDark),
           const SizedBox(height: 6),
+          _infoRow(Icons.trip_origin, p.pickupAddress, isDark),
+          const SizedBox(height: 4),
           Padding(
             padding: const EdgeInsets.only(right: 22),
             child: Column(
               children: [
-                Container(width: 1, height: 8, color: isDark ? Colors.white24 : Colors.grey.shade300),
-                Icon(Icons.arrow_downward, size: 12, color: isDark ? Colors.white24 : Colors.grey.shade400),
-                Container(width: 1, height: 8, color: isDark ? Colors.white24 : Colors.grey.shade300),
+                Container(width: 1, height: 5, color: isDark ? Colors.white24 : Colors.grey.shade300),
+                Icon(Icons.arrow_downward, size: 11, color: isDark ? Colors.white24 : Colors.grey.shade400),
+                Container(width: 1, height: 5, color: isDark ? Colors.white24 : Colors.grey.shade300),
               ],
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           _infoRow(Icons.location_on, p.dropoffAddress, isDark),
           if (p.isRoundTrip) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Padding(
               padding: const EdgeInsets.only(right: 22),
               child: Column(
                 children: [
-                  Container(width: 1, height: 8, color: isDark ? Colors.white24 : Colors.grey.shade300),
-                  const Icon(Icons.replay, size: 12, color: Color(0xFF0EA5E9)),
-                  Container(width: 1, height: 8, color: isDark ? Colors.white24 : Colors.grey.shade300),
+                  Container(width: 1, height: 5, color: isDark ? Colors.white24 : Colors.grey.shade300),
+                  const Icon(Icons.replay, size: 11, color: Color(0xFF0EA5E9)),
+                  Container(width: 1, height: 5, color: isDark ? Colors.white24 : Colors.grey.shade300),
                 ],
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             _infoRow(Icons.flag_rounded, p.pickupAddress, isDark),
-            const SizedBox(height: 8),
           ],
+          const SizedBox(height: 6),
           Divider(color: isDark ? Colors.white10 : Colors.grey.shade200, height: 1),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Row(
                 children: [
-                  Icon(Icons.access_time, size: 14, color: isDark ? Colors.white54 : Colors.grey),
+                  Icon(Icons.access_time, size: 13, color: isDark ? Colors.white54 : Colors.grey),
                   const SizedBox(width: 4),
-                  Text(etaLabel, style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: isDark ? Colors.white54 : Colors.grey)),
+                  Text(etaLabel, style: TextStyle(fontFamily: 'Cairo', fontSize: 11, color: isDark ? Colors.white54 : Colors.grey)),
                 ],
               ),
-              // ── السعر المؤكد الذي رآه المستخدم قبل الطلب — لا يتغير أبداً ──
               Text(
                 '${p.confirmedFare.toLocaleString()} د.ع',
-                style: const TextStyle(fontFamily: 'Cairo', fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0EA5E9)),
+                style: const TextStyle(fontFamily: 'Cairo', fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF0EA5E9)),
               ),
             ],
           ),
@@ -726,13 +743,13 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
     return Column(
       children: [
         SizedBox(
-          width: 64, height: 64,
+          width: 56, height: 56,
           child: Stack(
             alignment: Alignment.center,
             children: [
               CircularProgressIndicator(
                 value: _progress,
-                strokeWidth: 4,
+                strokeWidth: 3.5,
                 backgroundColor: isDark ? Colors.white10 : Colors.grey.shade200,
                 valueColor: AlwaysStoppedAnimation(_progressColor),
                 strokeCap: StrokeCap.round,
@@ -741,7 +758,7 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
                 _etaLabel,
                 style: TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 16,
+                  fontSize: 14,
                   fontWeight: FontWeight.w800,
                   color: isDark ? Colors.white : const Color(0xFF1E293B),
                 ),
@@ -749,10 +766,10 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
             ],
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
         Text(
           'الوقت المتبقي',
-          style: TextStyle(fontFamily: 'Cairo', fontSize: 11, color: isDark ? Colors.white38 : Colors.grey.shade400),
+          style: TextStyle(fontFamily: 'Cairo', fontSize: 10, color: isDark ? Colors.white38 : Colors.grey.shade400),
         ),
       ],
     );

@@ -466,16 +466,32 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   size: 28,
                 ),
                 const SizedBox(width: 8),
-                const Text(
-                  'طلب جديد',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    fontFamily: 'Cairo',
-                    color: Colors.black,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        request.isAdminCustomer ? 'طلب من الإدارة' : 'طلب جديد',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          fontFamily: 'Cairo',
+                          color: Colors.black,
+                        ),
+                      ),
+                      if (request.isAdminCustomer)
+                        const Text(
+                          'صاحب الطلب من إدارة الغيث',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF0EA5E9),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                const Spacer(),
                 TaxiTypeImage(
                   type: request.taxiType,
                   width: 36,

@@ -1,8 +1,10 @@
 import type {
   AdminAccountSummary,
-  AdminNotifications,
+  AdminLiveOverview,
+  AdminOpsOrder,
   AdminPermissions,
   AdminReports,
+  AdminSearchResult,
   AdminSession,
   AdminSummary,
   AdminTaxiTrip,
@@ -20,6 +22,7 @@ import type {
   MerchantSummary,
   ModerationPendingSummary,
   PendingProductSummary,
+  ProductPlacementPayload,
   ProfessionalPreRegisterPayload,
   ProfessionalPreRegisterResponse,
   ProfessionalCategoriesConfig,
@@ -32,6 +35,7 @@ import type {
   DoctorPharmacyPreRegisterResponse,
   CustomerPreRegisterPayload,
   CustomerPreRegisterResponse,
+  SupportTicket,
   ToggleBazaarResponse,
   TaxiPlacesListResponse,
   TaxiSavedPlace,
@@ -324,11 +328,35 @@ export async function toggleProductApproval(
   productId: string,
   isApproved: boolean,
   rejectionMessageAr?: string,
+  placement?: ProductPlacementPayload,
 ) {
   return request(DATABASE_API_BASE_URL, '/db/admin/product-approval', {
     method: 'PUT',
     token,
-    body: JSON.stringify({ merchantPhone, productId, isApproved, rejectionMessageAr }),
+    body: JSON.stringify({
+      merchantPhone,
+      productId,
+      isApproved,
+      rejectionMessageAr,
+      ...(placement || {}),
+    }),
+  });
+}
+
+export async function updatePendingProductPlacement(
+  token: string,
+  merchantPhone: string,
+  productId: string,
+  placement: ProductPlacementPayload,
+) {
+  return request(DATABASE_API_BASE_URL, '/db/admin/product-placement', {
+    method: 'PUT',
+    token,
+    body: JSON.stringify({
+      merchantPhone,
+      productId,
+      ...placement,
+    }),
   });
 }
 
@@ -850,5 +878,157 @@ export async function markSupportThreadRead(token: string, userPhone: string) {
     DATABASE_API_BASE_URL,
     `/db/chat/support/${encoded}/read`,
     { method: 'POST', token, body: '{}' },
+  );
+}
+
+// ── Ops console ─────────────────────────────────────────────────────────
+
+export async function loadAdminOrders(
+  token: string,
+  params: Record<string, string | undefined> = {},
+) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v) qs.set(k, v);
+  });
+  const query = qs.toString() ? `?${qs}` : '';
+  return request<AdminOpsOrder[]>(DATABASE_API_BASE_URL, `/db/admin/orders${query}`, { token });
+}
+
+export async function adminUpdateOrderStatus(
+  token: string,
+  orderId: string,
+  body: { statusKey?: string; deliveryStatusKey?: string; adminNote?: string },
+) {
+  return request<AdminOpsOrder>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/orders/${encodeURIComponent(orderId)}/status`,
+    { method: 'PUT', token, body: JSON.stringify(body) },
+  );
+}
+
+export async function adminReassignCourier(
+  token: string,
+  orderId: string,
+  body: { courierPhone?: string; courierName?: string; clear?: boolean },
+) {
+  return request<AdminOpsOrder>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/orders/${encodeURIComponent(orderId)}/reassign-courier`,
+    { method: 'PUT', token, body: JSON.stringify(body) },
+  );
+}
+
+export async function adminCancelOrder(token: string, orderId: string, reason?: string) {
+  return request<AdminOpsOrder>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/orders/${encodeURIComponent(orderId)}/cancel`,
+    { method: 'PUT', token, body: JSON.stringify({ reason }) },
+  );
+}
+
+export async function adminDisputeOrder(
+  token: string,
+  orderId: string,
+  body: { open?: boolean; note?: string },
+) {
+  return request<AdminOpsOrder>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/orders/${encodeURIComponent(orderId)}/dispute`,
+    { method: 'PUT', token, body: JSON.stringify(body) },
+  );
+}
+
+export async function loadAdminTaxiTripsFiltered(
+  token: string,
+  params: { status?: string; phone?: string; requestId?: string } = {},
+) {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set('status', params.status);
+  if (params.phone) qs.set('phone', params.phone);
+  if (params.requestId) qs.set('requestId', params.requestId);
+  const query = qs.toString() ? `?${qs}` : '';
+  return request<AdminTaxiTrip[]>(DATABASE_API_BASE_URL, `/db/admin/taxi/trips${query}`, { token });
+}
+
+export async function adminCancelTaxiTrip(token: string, tripId: string, reason?: string) {
+  return request<AdminTaxiTrip>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/taxi/trips/${encodeURIComponent(tripId)}/cancel`,
+    { method: 'PUT', token, body: JSON.stringify({ reason }) },
+  );
+}
+
+export async function adminCompleteTaxiTrip(token: string, tripId: string) {
+  return request<AdminTaxiTrip>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/taxi/trips/${encodeURIComponent(tripId)}/complete`,
+    { method: 'PUT', token, body: '{}' },
+  );
+}
+
+export async function adminResolveTaxiComplaint(token: string, tripId: string, note?: string) {
+  return request<AdminTaxiTrip>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/taxi/complaints/${encodeURIComponent(tripId)}/resolve`,
+    { method: 'PUT', token, body: JSON.stringify({ note }) },
+  );
+}
+
+export async function loadAdminLiveOverview(token: string) {
+  return request<AdminLiveOverview>(DATABASE_API_BASE_URL, '/db/admin/live/overview', { token });
+}
+
+export async function adminUnifiedSearch(token: string, q: string) {
+  return request<AdminSearchResult>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/search?q=${encodeURIComponent(q)}`,
+    { token },
+  );
+}
+
+export async function loadSupportTickets(token: string, status?: string) {
+  const query = status ? `?status=${encodeURIComponent(status)}` : '';
+  return request<SupportTicket[]>(DATABASE_API_BASE_URL, `/db/admin/support-tickets${query}`, {
+    token,
+  });
+}
+
+export async function createSupportTicket(
+  token: string,
+  body: {
+    userPhone: string;
+    subject?: string;
+    notes?: string;
+    relatedOrderId?: string;
+    relatedTaxiRequestId?: string;
+    priority?: string;
+    category?: string;
+  },
+) {
+  return request<SupportTicket>(DATABASE_API_BASE_URL, '/db/admin/support-tickets', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateSupportTicket(
+  token: string,
+  ticketId: string,
+  body: Partial<{
+    status: string;
+    notes: string;
+    assigneePhone: string;
+    relatedOrderId: string;
+    relatedTaxiRequestId: string;
+    priority: string;
+    subject: string;
+  }>,
+) {
+  return request<SupportTicket>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/support-tickets/${encodeURIComponent(ticketId)}`,
+    { method: 'PUT', token, body: JSON.stringify(body) },
   );
 }

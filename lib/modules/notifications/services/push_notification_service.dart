@@ -281,12 +281,10 @@ class PushNotificationService {
       await PushNotificationInbox.onCourierStatusPush?.call();
     }
     if (category == 'taxi') {
-      await PushNotificationInbox.onTaxiStatusPush?.call();
+      await PushNotificationInbox.onTaxiStatusPush
+          ?.call(Map<String, dynamic>.from(message.data));
       if (eventKey == 'taxi:pool_new') {
         await PushNotificationInbox.onTaxiIncomingPush?.call();
-      }
-      if (eventKey == 'taxi:cancelled' || eventKey == 'taxi:timeout') {
-        await PushNotificationInbox.onTaxiStatusPush?.call();
       }
     }
 
@@ -306,7 +304,8 @@ class PushNotificationService {
     unawaited(PushNotificationInbox.onCourierStatusPush?.call());
     final category = message.data['category']?.toString() ?? '';
     if (category == 'taxi') {
-      unawaited(PushNotificationInbox.onTaxiStatusPush?.call());
+      unawaited(PushNotificationInbox.onTaxiStatusPush
+          ?.call(Map<String, dynamic>.from(message.data)));
     }
 
     // إبلاغ الـ Provider بفتح إشعار للقيام بالتوجيه

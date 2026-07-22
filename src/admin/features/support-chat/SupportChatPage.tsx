@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Headphones, MessageCircle, RefreshCw, Send } from 'lucide-react';
 import {
   loadSupportMessages,
@@ -15,9 +15,13 @@ import { formatAdminShortDateTime } from '../../utils/formatNumbers';
 
 export function SupportChatPage() {
   const token = useAdminToken();
+  const [searchParams] = useSearchParams();
   const [threads, setThreads] = useState<SupportChatThread[]>([]);
   const [messages, setMessages] = useState<SupportChatMessage[]>([]);
-  const [selectedPhone, setSelectedPhone] = useState<string | null>(null);
+  const [selectedPhone, setSelectedPhone] = useState<string | null>(() => {
+    const phone = searchParams.get('phone')?.trim();
+    return phone || null;
+  });
   const [draft, setDraft] = useState('');
   const [loadingThreads, setLoadingThreads] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
@@ -61,6 +65,11 @@ export function SupportChatPage() {
       setLoadingMessages(false);
     }
   }, [token, selectedPhone]);
+
+  useEffect(() => {
+    const phone = searchParams.get('phone')?.trim();
+    if (phone) setSelectedPhone(phone);
+  }, [searchParams]);
 
   useEffect(() => {
     refreshThreads();

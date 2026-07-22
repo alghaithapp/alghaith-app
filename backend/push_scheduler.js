@@ -48,55 +48,77 @@ function deliveredAt(meta) {
 async function processPendingOrderReminders(nowMs) {
   const rows = await listPendingOrders();
   for (const row of rows) {
-    const meta = readOrderMeta(row);
-    if (!meta.merchantPhone) continue;
+    try {
+      const meta = readOrderMeta(row);
+      if (!meta.merchantPhone || !meta.customerPhone) continue;
 
-    const createdAt = orderCreatedAt(meta);
-    if (!createdAt) continue;
+      const createdAt = orderCreatedAt(meta);
+      if (!createdAt) continue;
 
-    const ageMs = nowMs - createdAt.getTime();
-    const orderNumber = displayOrderNumber(meta);
+      const ageMs = nowMs - createdAt.getTime();
+      const orderNumber = displayOrderNumber(meta);
 
-    if (ageMs >= PENDING_TIMEOUT_MS) {
-      const nextOrder = {
-        ...meta.payload,
-        statusKey: 'cancelled',
-        statusAr: 'ملغي تلقائيًا',
-        statusEn: 'Auto cancelled',
-        noteAr: 'انتهت مهلة قبول التاجر (20 دقيقة) وتم إلغاء الطلب تلقائيًا.',
-        noteEn: 'Order cancelled automatically after 20 minutes timeout.',
-      };
-      await saveCustomerOrder(meta.customerPhone, {
-        order: nextOrder,
-        merchant_phone: meta.merchantPhone,
-      });
-      continue;
-    }
-
-    if (ageMs >= PENDING_REMINDER_MS && !meta.payload?.pushPendingReminderSentAt) {
-      await sendPushToPhone(
-        meta.merchantPhone,
-        buildPushPayload({
-          title: 'تذكير: طلب معلّق',
-          body: `الطلب ${orderNumber} بانتظار موافقتك منذ 15 دقيقة`,
-          audience: 'merchant',
-          orderId: meta.id,
-          eventKey: `merchant:${meta.id}:pending_reminder`,
-        })
-      );
-
-      const nextOrder = {
-        ...meta.payload,
-        pushPendingReminderSentAt: new Date(nowMs).toISOString(),
-      };
-      await saveCustomerOrder(
-        meta.customerPhone,
-        {
+      // Cancel first — must not depend on push delivery succeeding.
+      if (ageMs >= PENDING_TIMEOUT_MS) {
+        const nextOrder = {
+          ...meta.payload,
+          statusKey: 'cancelled',
+          statusAr: 'ملغي تلقائيًا',
+          statusEn: 'Auto cancelled',
+          noteAr: 'انتهت مهلة قبول التاجر (20 دقيقة) وتم إلغاء الطلب تلقائيًا.',
+          noteEn: 'Order cancelled automatically after 20 minutes timeout.',
+          merchantDecisionAt: new Date(nowMs).toISOString(),
+        };
+        await saveCustomerOrder(meta.customerPhone, {
           order: nextOrder,
           merchant_phone: meta.merchantPhone,
-        },
-        { skipPush: true }
-      );
+        });
+        logger.info('auto-cancelled pending order', {
+          orderId: meta.id,
+          orderNumber,
+          merchantPhone: meta.merchantPhone,
+          ageMinutes: Math.round(ageMs / 60000),
+        });
+        continue;
+      }
+
+      if (ageMs >= PENDING_REMINDER_MS && !meta.payload?.pushPendingReminderSentAt) {
+        try {
+          await sendPushToPhone(
+            meta.merchantPhone,
+            buildPushPayload({
+              title: 'تذكير: طلب معلّق',
+              body: `الطلب ${orderNumber} بانتظار موافقتك منذ 15 دقيقة`,
+              audience: 'merchant',
+              orderId: meta.id,
+              eventKey: `merchant:${meta.id}:pending_reminder`,
+            })
+          );
+        } catch (pushError) {
+          logger.warn('pending order reminder push failed', {
+            orderId: meta.id,
+            error: pushError?.message || String(pushError),
+          });
+        }
+
+        const nextOrder = {
+          ...meta.payload,
+          pushPendingReminderSentAt: new Date(nowMs).toISOString(),
+        };
+        await saveCustomerOrder(
+          meta.customerPhone,
+          {
+            order: nextOrder,
+            merchant_phone: meta.merchantPhone,
+          },
+          { skipPush: true }
+        );
+      }
+    } catch (orderError) {
+      logger.error('pending order reminder/cancel failed', {
+        orderId: row?.id,
+        error: orderError?.message || String(orderError),
+      });
     }
   }
 }
@@ -108,39 +130,53 @@ async function processRatingReminders(nowMs) {
 async function processCourierPickupReminders(nowMs) {
   const rows = await listOrdersWithDeliveryStatus('accepted');
   for (const row of rows) {
-    const meta = readOrderMeta(row);
-    if (!meta.courierPhone) continue;
-    if (meta.payload?.pushCourierPickupReminderSentAt) continue;
+    try {
+      const meta = readOrderMeta(row);
+      if (!meta.courierPhone) continue;
+      if (meta.payload?.pushCourierPickupReminderSentAt) continue;
 
-    const acceptedAt = courierAcceptedAt(meta) || parseIso(meta.row?.updated_at);
-    if (!acceptedAt) continue;
-    if (nowMs - acceptedAt.getTime() < COURIER_PICKUP_REMINDER_MS) continue;
+      const acceptedAt = courierAcceptedAt(meta) || parseIso(meta.row?.updated_at);
+      if (!acceptedAt) continue;
+      if (nowMs - acceptedAt.getTime() < COURIER_PICKUP_REMINDER_MS) continue;
 
-    const orderNumber = displayOrderNumber(meta);
-    await sendPushToPhone(
-      meta.courierPhone,
-      buildPushPayload({
-        title: 'تذكير: استلم الطلب',
-        body: `الطلب ${orderNumber} بانتظار الاستلام من المتجر`,
-        audience: 'courier',
-        orderId: meta.id,
-        eventKey: `courier:${meta.id}:pickup_reminder`,
-      })
-    );
+      const orderNumber = displayOrderNumber(meta);
+      try {
+        await sendPushToPhone(
+          meta.courierPhone,
+          buildPushPayload({
+            title: 'تذكير: استلم الطلب',
+            body: `الطلب ${orderNumber} بانتظار الاستلام من المتجر`,
+            audience: 'courier',
+            orderId: meta.id,
+            eventKey: `courier:${meta.id}:pickup_reminder`,
+          })
+        );
+      } catch (pushError) {
+        logger.warn('courier pickup reminder push failed', {
+          orderId: meta.id,
+          error: pushError?.message || String(pushError),
+        });
+      }
 
-    const nextOrder = {
-      ...meta.payload,
-      pushCourierPickupReminderSentAt: new Date(nowMs).toISOString(),
-    };
-    await saveCustomerOrder(
-      meta.customerPhone,
-      {
-        order: nextOrder,
-        merchant_phone: meta.merchantPhone || null,
-        courier_phone: meta.courierPhone,
-      },
-      { skipPush: true }
-    );
+      const nextOrder = {
+        ...meta.payload,
+        pushCourierPickupReminderSentAt: new Date(nowMs).toISOString(),
+      };
+      await saveCustomerOrder(
+        meta.customerPhone,
+        {
+          order: nextOrder,
+          merchant_phone: meta.merchantPhone || null,
+          courier_phone: meta.courierPhone,
+        },
+        { skipPush: true }
+      );
+    } catch (orderError) {
+      logger.error('courier pickup reminder failed', {
+        orderId: row?.id,
+        error: orderError?.message || String(orderError),
+      });
+    }
   }
 }
 
@@ -176,6 +212,49 @@ async function processUnreadInboxReminders() {
   }
 }
 
+async function processExpiredOffers() {
+  try {
+    const { assertSupabaseAdmin, hasColumn, nowIso } = require('./supabase_repo/common');
+    if (!(await hasColumn('merchant_products', 'available_until'))) return;
+
+    const supabase = assertSupabaseAdmin();
+    const now = nowIso();
+    const { data, error } = await supabase
+      .from('merchant_products')
+      .update({
+        is_available: false,
+        updated_at: now,
+      })
+      .eq('category', 'offers')
+      .eq('is_available', true)
+      .lt('available_until', now)
+      .select('id');
+
+    if (error) {
+      logger.warn('expire offers products failed', { error: error.message });
+    } else if (Array.isArray(data) && data.length) {
+      logger.info('expired offer products deactivated', { count: data.length });
+    }
+
+    if (await hasColumn('merchant_offers', 'end_date')) {
+      const today = new Date().toISOString().slice(0, 10);
+      const { data: offers, error: offerError } = await supabase
+        .from('merchant_offers')
+        .update({ is_active: false })
+        .eq('is_active', true)
+        .lt('end_date', today)
+        .select('id');
+      if (offerError) {
+        logger.warn('expire merchant_offers failed', { error: offerError.message });
+      } else if (Array.isArray(offers) && offers.length) {
+        logger.info('expired merchant_offers deactivated', { count: offers.length });
+      }
+    }
+  } catch (error) {
+    logger.error('processExpiredOffers error', { error: error?.message || String(error) });
+  }
+}
+
 async function runPushSchedulerTick() {
   if (schedulerRunning) return;
   schedulerRunning = true;
@@ -185,6 +264,7 @@ async function runPushSchedulerTick() {
     await processRatingReminders(nowMs);
     await processCourierPickupReminders(nowMs);
     await processUnreadInboxReminders();
+    await processExpiredOffers();
   } catch (error) {
     logger.error('push scheduler error', { error: error.message });
   } finally {
@@ -193,6 +273,11 @@ async function runPushSchedulerTick() {
 }
 
 function startPushScheduler() {
+  logger.info('order timeout scheduler started', {
+    pendingReminderMinutes: PENDING_REMINDER_MS / 60000,
+    pendingTimeoutMinutes: PENDING_TIMEOUT_MS / 60000,
+    intervalSeconds: SCHEDULER_INTERVAL_MS / 1000,
+  });
   setTimeout(() => {
     runPushSchedulerTick();
   }, 15 * 1000);

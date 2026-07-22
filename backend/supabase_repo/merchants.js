@@ -1538,6 +1538,41 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
   }
   assignIfDefined(payload, 'category', data.category);
   assignIfDefined(payload, 'sub_category', data.sub_category ?? data.subCategory);
+  if (await hasColumn('merchant_products', 'available_until')) {
+    const rawUntil = data.available_until ?? data.availableUntil;
+    if (rawUntil !== undefined) {
+      if (rawUntil === null || rawUntil === '') {
+        payload.available_until = null;
+      } else {
+        const parsed = new Date(rawUntil);
+        payload.available_until = Number.isNaN(parsed.getTime())
+          ? null
+          : parsed.toISOString();
+      }
+    }
+  }
+  const publishCategoryForOffers = String(
+    payload.category ?? data.category ?? existingProduct?.category ?? '',
+  ).trim();
+  if (
+    publishCategoryForOffers === 'offers' &&
+    !(await hasColumn('merchant_products', 'available_until'))
+  ) {
+    console.warn(
+      'offers publish without available_until column — apply supabase/20260720_product_available_until.sql',
+    );
+  }
+  if (
+    publishCategoryForOffers === 'offers' &&
+    await hasColumn('merchant_products', 'available_until') &&
+    payload.available_until === undefined &&
+    !existingProduct?.available_until
+  ) {
+    // افتراضي: 7 أيام إن لم تُرسل مدة.
+    payload.available_until = new Date(
+      Date.now() + 7 * 24 * 60 * 60 * 1000,
+    ).toISOString();
+  }
   if (await hasColumn('merchant_products', 'section_id')) {
     if (resolvedSectionId && sectionIdKnown) {
       payload.section_id = resolvedSectionId;
@@ -1651,6 +1686,14 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
         payload.is_available = false;
       }
     }
+  }
+
+  if (
+    (data.barcode !== undefined || data.Barcode !== undefined) &&
+    (await hasColumn('merchant_products', 'barcode'))
+  ) {
+    const rawBarcode = String(data.barcode ?? data.Barcode ?? '').trim();
+    payload.barcode = rawBarcode || null;
   }
 
   const adminSave = options.adminSave === true || data._adminModerationBypass === true;
@@ -2109,15 +2152,32 @@ async function listOfferCatalogProducts() {
   const supabase = assertSupabaseAdmin();
   const usesPhone = await hasColumn('merchant_offers', 'phone');
   const usesMerchantUserId = await hasColumn('merchant_offers', 'merchant_user_id');
+  const hasOfferDates =
+    (await hasColumn('merchant_offers', 'start_date')) &&
+    (await hasColumn('merchant_offers', 'end_date'));
   const selectColumns = usesPhone
-    ? 'phone, title_ar, discount_percent, product_names_ar, is_active'
-    : 'merchant_user_id, title_ar, discount_percent, product_names_ar, is_active';
+    ? `phone, title_ar, discount_percent, product_names_ar, is_active${
+        hasOfferDates ? ', start_date, end_date' : ''
+      }`
+    : `merchant_user_id, title_ar, discount_percent, product_names_ar, is_active${
+        hasOfferDates ? ', start_date, end_date' : ''
+      }`;
 
-  const { data: offerRows, error } = await supabase
+  const { data: offerRowsRaw, error } = await supabase
     .from('merchant_offers')
     .select(selectColumns)
     .eq('is_active', true)
     .limit(500);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const offerRows = (offerRowsRaw || []).filter((row) => {
+    if (!hasOfferDates) return true;
+    const start = String(row.start_date || '').trim();
+    const end = String(row.end_date || '').trim();
+    if (start && start > today) return false;
+    if (end && end < today) return false;
+    return true;
+  });
 
   const phoneByUserId = new Map();
   if (!usesPhone && usesMerchantUserId && Array.isArray(offerRows) && offerRows.length) {
@@ -2401,6 +2461,7 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
     getEdenPrintingStoreNameForPhone,
   } = require('../lib/eden_printing');
 
+  const nowMs = Date.now();
   return products
     .filter((row) => {
       if (row.is_available === false) return false;
@@ -2411,6 +2472,11 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
   ) {
     return false;
   }
+      const untilRaw = row.available_until ?? row.availableUntil;
+      if (untilRaw) {
+        const untilMs = new Date(untilRaw).getTime();
+        if (!Number.isNaN(untilMs) && untilMs <= nowMs) return false;
+      }
       if (!isProductApproved(row)) return false;
       const productService = String(
         row.category || row.service_id || ''
@@ -2471,8 +2537,12 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
       ) {
         return false;
       }
-      if (target && !shoppingSubCategoryMatches(row.sub_category, target)) {
-        return false;
+      if (target) {
+        if (categoryFilter === 'offers' || productService === 'offers') {
+          if (String(row.sub_category || '').trim() !== target) return false;
+        } else if (!shoppingSubCategoryMatches(row.sub_category, target)) {
+          return false;
+        }
       }
       return true;
     })

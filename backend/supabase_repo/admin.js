@@ -1984,6 +1984,11 @@ function isPlatformAdminPhone(phone) {
   return false;
 }
 
+/**
+ * Soft grant: if phone is a platform admin, ensure adminAccess flag and return true.
+ * Otherwise return false (does NOT throw). Use only for login side-effects.
+ * For route/repository guards, use assertPlatformAdminAccess() instead.
+ */
 async function ensurePlatformAdminAccess(phone) {
   if (!isPlatformAdminPhone(phone)) return false;
   const phoneKey = await resolvePhoneKey(phone);
@@ -2009,6 +2014,15 @@ async function ensurePlatformAdminAccess(phone) {
     adminAccess: true,
     userRole: existingState.userRole || existingState.user_role || primaryRole,
   });
+  return true;
+}
+
+/** Hard guard: throws when the phone is not a platform admin. */
+async function assertPlatformAdminAccess(phone) {
+  const ok = await ensurePlatformAdminAccess(phone);
+  if (!ok) {
+    throw new Error('Admin access required.');
+  }
   return true;
 }
 
@@ -3188,6 +3202,15 @@ async function getPendingProductsForAdmin(adminPhone, filters = {}) {
     const phone = String(row.phone || '').trim();
     const profile = profileByPhone.get(phone) || null;
     const serialized = serializeProductRowForClient(row);
+    const sections = normalizeArray(
+      profile?.product_sections ?? profile?.productSections,
+    )
+      .map((section) => ({
+        id: String(section?.id ?? '').trim(),
+        nameAr: String(section?.name_ar ?? section?.nameAr ?? '').trim(),
+        sortOrder: Number(section?.sort_order ?? section?.sortOrder ?? 0) || 0,
+      }))
+      .filter((section) => section.id && section.nameAr);
     return {
       ...serialized,
       isApproved: isProductApproved(row),
@@ -3198,8 +3221,123 @@ async function getPendingProductsForAdmin(adminPhone, filters = {}) {
       merchantStoreName: merchantProfileDisplayName(profile),
       merchantCategory: String(profile?.primary_service_id || profile?.primaryServiceId || '').trim(),
       rejectionMessageAr: String(row.rejection_message_ar || '').trim(),
+      productSections: sections,
+      sectionId: String(row.section_id || row.sectionId || '').trim(),
     };
   });
+}
+
+async function applyProductPlacementPatch(existing, placement = {}) {
+  const patch = {};
+  const hasPlacement =
+    placement.category !== undefined ||
+    placement.subCategory !== undefined ||
+    placement.sub_category !== undefined ||
+    placement.sectionId !== undefined ||
+    placement.section_id !== undefined ||
+    placement.listingMode !== undefined ||
+    placement.listing_mode !== undefined;
+
+  if (!hasPlacement) return patch;
+
+  if (placement.category !== undefined) {
+    const category = String(placement.category || '').trim();
+    if (!category) {
+      throw new Error('category is required when updating product placement.');
+    }
+    if (await hasColumn('merchant_products', 'category')) {
+      patch.category = category;
+    }
+    if (await hasColumn('merchant_products', 'service_id')) {
+      patch.service_id = category;
+    }
+  }
+
+  if (
+    placement.subCategory !== undefined ||
+    placement.sub_category !== undefined
+  ) {
+    const subCategory = String(
+      placement.subCategory ?? placement.sub_category ?? '',
+    ).trim();
+    if (await hasColumn('merchant_products', 'sub_category')) {
+      patch.sub_category = subCategory || null;
+    }
+  }
+
+  if (
+    placement.sectionId !== undefined ||
+    placement.section_id !== undefined
+  ) {
+    const sectionId = String(
+      placement.sectionId ?? placement.section_id ?? '',
+    ).trim();
+    if (await hasColumn('merchant_products', 'section_id')) {
+      patch.section_id = sectionId || null;
+    }
+  }
+
+  if (
+    placement.listingMode !== undefined ||
+    placement.listing_mode !== undefined
+  ) {
+    const listingMode = String(
+      placement.listingMode ?? placement.listing_mode ?? '',
+    ).trim();
+    if (await hasColumn('merchant_products', 'listing_mode')) {
+      patch.listing_mode = listingMode || null;
+    }
+  }
+
+  if (await hasColumn('merchant_products', 'updated_at')) {
+    patch.updated_at = nowIso();
+  }
+
+  return patch;
+}
+
+async function updateProductPlacement(
+  adminPhone,
+  merchantPhone,
+  productId,
+  placement = {},
+) {
+  await assertAdminAccess(adminPhone);
+
+  const phoneKey = await resolvePhoneKey(merchantPhone);
+  const id = String(productId || '').trim();
+  if (!id) throw new Error('productId is required.');
+
+  const existing = await selectSingle('merchant_products', 'id', id);
+  if (!existing) throw new Error('Product not found.');
+
+  const existingPhone = String(existing.phone || '').trim();
+  if (
+    !phonesOverlap(existingPhone, phoneKey) &&
+    !phonesOverlap(existingPhone, merchantPhone)
+  ) {
+    throw new Error('Product does not belong to this merchant.');
+  }
+
+  const patch = await applyProductPlacementPatch(existing, placement);
+  if (Object.keys(patch).length === 0) {
+    throw new Error('No placement fields provided.');
+  }
+
+  // Admin reclassification must not reset approval status.
+  const saved = await updateRow('merchant_products', 'id', id, patch);
+  if (!saved) throw new Error('Failed to update product placement.');
+  return serializeProductRowForClient(saved);
+}
+
+/** @deprecated Use updateProductPlacement — kept for older callers. */
+async function updatePendingProductPlacement(
+  adminPhone,
+  merchantPhone,
+  productId,
+  placement = {},
+) {
+  return updateProductPlacement(adminPhone, merchantPhone, productId, placement);
 }
 
 async function toggleProductApprovalStatus(
@@ -3207,7 +3345,8 @@ async function toggleProductApprovalStatus(
   merchantPhone,
   productId,
   isApproved,
-  rejectionMessageAr = ''
+  rejectionMessageAr = '',
+  placement = {},
 ) {
   await assertAdminAccess(adminPhone);
 
@@ -3227,7 +3366,7 @@ async function toggleProductApprovalStatus(
   }
 
   const approved = Boolean(isApproved);
-  const patch = {};
+  const patch = await applyProductPlacementPatch(existing, placement);
 
   if (await hasColumn('merchant_products', 'updated_at')) {
     patch.updated_at = nowIso();
@@ -3493,6 +3632,7 @@ module.exports = {
   adminSuspendAccount,
   isPlatformAdminPhone,
   ensurePlatformAdminAccess,
+  assertPlatformAdminAccess,
   preRegisterMerchantAccount,
   updateMerchantCategoryByAdmin,
   preRegisterCustomerAccount,
@@ -3509,6 +3649,8 @@ module.exports = {
   getMaintenancePolicy,
   saveAdminMaintenancePolicy,
   getPendingProductsForAdmin,
+  updateProductPlacement,
+  updatePendingProductPlacement,
   getModerationPendingSummary,
   toggleProductApprovalStatus,
   mapAdminProductRow,

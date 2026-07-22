@@ -67,6 +67,8 @@ class ListItem {
   final String? merchantWhatsApp;
   final bool? merchantShowPhoneToCustomers;
   final bool? merchantShowWhatsAppToCustomers;
+  /// نهاية صلاحية العرض (لعروض category=offers).
+  final DateTime? availableUntil;
 
   ListItem({
     required this.id,
@@ -118,6 +120,7 @@ class ListItem {
     this.merchantWhatsApp,
     this.merchantShowPhoneToCustomers,
     this.merchantShowWhatsAppToCustomers,
+    this.availableUntil,
   });
 
   bool get isContentRejected =>
@@ -181,6 +184,7 @@ class ListItem {
     String? merchantWhatsApp,
     bool? merchantShowPhoneToCustomers,
     bool? merchantShowWhatsAppToCustomers,
+    DateTime? availableUntil,
   }) {
     return ListItem(
       id: id ?? this.id,
@@ -234,6 +238,7 @@ class ListItem {
           merchantShowPhoneToCustomers ?? this.merchantShowPhoneToCustomers,
       merchantShowWhatsAppToCustomers: merchantShowWhatsAppToCustomers ??
           this.merchantShowWhatsAppToCustomers,
+      availableUntil: availableUntil ?? this.availableUntil,
     );
   }
 
@@ -287,6 +292,7 @@ class ListItem {
       'merchantWhatsApp': merchantWhatsApp,
       'merchantShowPhoneToCustomers': merchantShowPhoneToCustomers,
       'merchantShowWhatsAppToCustomers': merchantShowWhatsAppToCustomers,
+      'availableUntil': availableUntil?.toIso8601String(),
     };
   }
 
@@ -406,6 +412,12 @@ class ListItem {
         map['merchantShowWhatsAppToCustomers'] ??
             map['merchant_show_whatsapp_to_customers'],
       ),
+      availableUntil: () {
+        final raw = map['availableUntil'] ?? map['available_until'];
+        if (raw == null) return null;
+        if (raw is DateTime) return raw;
+        return DateTime.tryParse(raw.toString());
+      }(),
     );
   }
 }

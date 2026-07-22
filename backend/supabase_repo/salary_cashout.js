@@ -119,11 +119,15 @@ async function createSalaryCashoutRequest(customerPhone, payload = {}) {
 async function listCustomerSalaryCashoutRequests(customerPhone) {
   const phoneKey = await resolvePhoneKey(customerPhone);
   const variants = getPhoneVariants(phoneKey);
+  const sinceIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const rows = await selectMany(
     'salary_cashout_requests',
-    [{ method: 'in', column: 'customer_phone', value: variants }],
+    [
+      { method: 'in', column: 'customer_phone', value: variants },
+      { method: 'gte', column: 'created_at', value: sinceIso },
+    ],
     { column: 'created_at', ascending: false },
-    100,
+    40,
   );
   return rows.map(mapRequestRow);
 }
@@ -134,7 +138,7 @@ async function listOutletPendingRequests(outletPhone) {
     'salary_cashout_requests',
     [{ method: 'eq', column: 'status_key', value: STATUS.PENDING_OUTLET }],
     { column: 'created_at', ascending: true },
-    200,
+    50,
   );
   return rows.map(mapRequestRow);
 }
@@ -143,11 +147,15 @@ async function listOutletActiveRequests(outletPhone) {
   const phoneKey = await resolvePhoneKey(outletPhone);
   await assertOutletAccess(phoneKey);
   const variants = getPhoneVariants(phoneKey);
+  const sinceIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const rows = await selectMany(
     'salary_cashout_requests',
-    [{ method: 'in', column: 'outlet_phone', value: variants }],
+    [
+      { method: 'in', column: 'outlet_phone', value: variants },
+      { method: 'gte', column: 'created_at', value: sinceIso },
+    ],
     { column: 'created_at', ascending: false },
-    200,
+    50,
   );
   return rows
     .filter((row) =>

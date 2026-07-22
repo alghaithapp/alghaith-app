@@ -51,16 +51,32 @@ class _PushNotificationLifecycleScopeState
     await context.read<TaxiProvider>().fetchIncomingRequests();
   }
 
-  Future<void> _handleTaxiStatusPush() async {
+  Future<void> _handleTaxiStatusPush(Map<String, dynamic> data) async {
     if (!mounted) return;
     final auth = context.authProvider;
     final taxi = context.read<TaxiProvider>();
     if (auth.userRole == 'driver') {
       await taxi.loadDriverActiveRequest();
       await taxi.fetchIncomingRequests();
-    } else {
-      await taxi.loadActiveRequest();
+      return;
     }
+
+    await taxi.loadActiveRequest();
+    if (!mounted) return;
+
+    final eventKey = data['eventKey']?.toString() ?? '';
+    if (eventKey != 'taxi:trip_transferred') return;
+
+    final shell = context.shellProvider;
+    if (!shell.inAppAlertsEnabled) return;
+
+    await showInAppNotificationBanner(
+      context: context,
+      title: 'تم تحويل الرحلة لكابتن آخر',
+      body: 'نبحث الآن عن أقرب سائق متاح لرحلتك',
+      accentColor: const Color(0xFF0EA5E9),
+      icon: Icons.swap_horiz_rounded,
+    );
   }
 
   Future<void> _handleAdminMessage(RemoteMessage message) async {

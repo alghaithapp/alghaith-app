@@ -168,6 +168,11 @@ function serializeProductRowForClient(row) {
       Number.parseInt(String(out.original_price).replace(/,/g, ''), 10) || 0;
   }
 
+  if (out.available_until !== undefined || out.availableUntil !== undefined) {
+    out.availableUntil = out.available_until ?? out.availableUntil ?? null;
+    out.available_until = out.availableUntil;
+  }
+
   return out;
 }
 

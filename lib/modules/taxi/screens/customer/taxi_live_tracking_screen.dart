@@ -16,6 +16,8 @@ import '../../widgets/taxi_party_avatar.dart';
 import '../../widgets/taxi_party_contact_buttons.dart';
 import '../../widgets/taxi_map_widget.dart';
 import '../../widgets/taxi_plate_badge.dart';
+import '../../../../widgets/app_image.dart';
+import 'taxi_waiting_screen.dart';
 
 /// شاشة التتبع المباشر — خريطة حقيقية + موقع السائق + ETA حي.
 class TaxiLiveTrackingScreen extends StatefulWidget {
@@ -31,6 +33,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
   bool _routeIsApproximate = false;
   bool _routeLoading = true;
   bool _exitAfterTripEnded = false;
+  bool _handlingTransfer = false;
 
   @override
   void initState() {
@@ -66,13 +69,112 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
     });
   }
 
+  TaxiTripCreateParams _paramsFromRequest(TaxiRequest request) {
+    return TaxiTripCreateParams(
+      pickupAddress: request.pickupAddress,
+      dropoffAddress: request.dropoffAddress,
+      pickupLat: request.pickupLat,
+      pickupLng: request.pickupLng,
+      dropoffLat: request.dropoffLat,
+      dropoffLng: request.dropoffLng,
+      distanceKm: request.distanceKm,
+      taxiType: request.taxiType.toApiName,
+      confirmedFare: request.fare,
+      waypoints: request.waypoints,
+      isRoundTrip: request.isRoundTrip,
+      waitingMinutes: request.waitingMinutes,
+    );
+  }
+
+  void _navigateIfTransferred(TaxiRequest? request) {
+    if (_handlingTransfer || _exitAfterTripEnded || !mounted) return;
+    if (request == null || !request.isPending) return;
+
+    _handlingTransfer = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          title: const Text(
+            'تم تحويل الرحلة',
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          content: const Text(
+            'حوّل الكابتن رحلتك لكابتن آخر. نبحث الآن عن أقرب سائق متاح.',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text(
+                'متابعة البحث',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => TaxiWaitingScreen(
+            createParams: _paramsFromRequest(request),
+            resumeExisting: true,
+            transferred: true,
+          ),
+        ),
+      );
+    });
+  }
+
   void _popIfTripEnded(TaxiRequest? request) {
-    if (_exitAfterTripEnded || !mounted) return;
+    if (_exitAfterTripEnded || _handlingTransfer || !mounted) return;
     final ended =
         request == null || request.isCompleted || request.isCancelled;
     if (!ended) return;
     _exitAfterTripEnded = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final completed = request?.isCompleted == true;
+      final cancelled = request?.isCancelled == true;
+      if (completed || cancelled) {
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: Text(
+              completed ? 'اكتملت الرحلة' : 'تم إلغاء الرحلة',
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            content: Text(
+              completed
+                  ? 'شكراً لاستخدامك تكسي الغيث. يمكنك تقييم الرحلة من سجل الطلبات.'
+                  : 'تم إنهاء الطلب. يمكنك طلب رحلة جديدة في أي وقت.',
+              style: const TextStyle(fontFamily: 'Cairo'),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text(
+                  'حسناً',
+                  style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
       if (!mounted) return;
       Navigator.of(context).maybePop();
     });
@@ -81,12 +183,15 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
   String _statusLabel(String statusKey) {
     switch (statusKey) {
       case 'accepted':
+        return 'تم قبول طلبك — الكابتن يستعد للانطلاق';
       case 'on_way':
         return 'الكابتن في الطريق إليك';
       case 'arrived':
         return 'وصل الكابتن إلى موقعك';
       case 'picked_up':
         return 'أنت في الرحلة الآن';
+      case 'completed':
+        return 'اكتملت الرحلة';
       case 'cancel_requested':
         return 'بانتظار موافقة الكابتن على الإلغاء';
       default:
@@ -134,6 +239,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
             final pendingRating = provider.tripAwaitingRating;
 
             _popIfTripEnded(request);
+            _navigateIfTransferred(request);
 
             if (pendingRating != null) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -478,21 +584,72 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                                   color: const Color(0xFFE2E2E2),
                                 ),
                               ),
-                              child: Row(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Expanded(
-                                    child: Text(
-                                      request?.vehicleModelDisplay ?? 'مركبة',
-                                      style: const TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w600,
+                                  if (request != null && request.hasCarImage) ...[
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: AspectRatio(
+                                        aspectRatio: 16 / 9,
+                                        child: AppImage(
+                                          imageData: request.carImage,
+                                          width: double.infinity,
+                                          height: double.infinity,
+                                          fit: BoxFit.cover,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  TaxiPlateBadge(
-                                    plateNumber:
-                                        request?.plateNumberDisplay ?? '',
+                                    const SizedBox(height: 10),
+                                  ],
+                                  Row(
+                                    children: [
+                                      if (request == null || !request.hasCarImage) ...[
+                                        Container(
+                                          width: 48,
+                                          height: 48,
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius: BorderRadius.circular(10),
+                                          ),
+                                          child: const Icon(
+                                            Icons.directions_car_filled_rounded,
+                                            color: AppColors.accent,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                      ],
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            const Text(
+                                              'مركبة الكابتن',
+                                              style: TextStyle(
+                                                fontFamily: 'Cairo',
+                                                fontSize: 12,
+                                                color: AppColors.textSecondary,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              request?.vehicleModelDisplay ??
+                                                  'مركبة',
+                                              style: const TextStyle(
+                                                fontFamily: 'Cairo',
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      TaxiPlateBadge(
+                                        plateNumber:
+                                            request?.plateNumberDisplay ?? '',
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),

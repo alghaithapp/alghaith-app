@@ -202,7 +202,9 @@ class _RequestCardState extends State<_RequestCard> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'طلب جديد — ${req.requestNumber}',
+                    req.isAdminCustomer
+                        ? 'طلب من الإدارة — ${req.requestNumber}'
+                        : 'طلب جديد — ${req.requestNumber}',
                     style: const TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 14,
@@ -258,14 +260,35 @@ class _RequestCardState extends State<_RequestCard> {
                         ),
                       ),
                       const SizedBox(height: 2),
-                      const Text(
-                        'زبون التكسي',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          color: Colors.grey,
+                      if (req.isAdminCustomer)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0EA5E9).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Text(
+                            'طلب من الإدارة',
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0EA5E9),
+                            ),
+                          ),
+                        )
+                      else
+                        const Text(
+                          'زبون التكسي',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            color: Colors.grey,
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),

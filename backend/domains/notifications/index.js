@@ -1,5 +1,4 @@
 const { startPushScheduler } = require('../../push_scheduler');
-const { isPushConfigured } = require('../../push_notifications');
 const { startNotificationWorker } = require('../../services/notification_queue');
 
 module.exports = {
@@ -17,8 +16,7 @@ module.exports = {
   },
   startWorkers() {
     startNotificationWorker();
-    if (isPushConfigured()) {
-      startPushScheduler();
-    }
+    // Auto-cancel / reminders are business logic — must run even if FCM is offline.
+    startPushScheduler();
   },
 };

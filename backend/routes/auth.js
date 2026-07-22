@@ -331,6 +331,10 @@ router.post('/login-email', async (req, res) => {
   }
 });
 
+function isAdminAccessError(error) {
+  return String(error?.message || '').includes('Admin access required');
+}
+
 router.post('/register-admin', async (req, res) => {
   try {
     const authorization = String(req.headers.authorization || '').trim();
@@ -340,8 +344,8 @@ router.post('/register-admin', async (req, res) => {
     const token = authorization.slice('Bearer '.length).trim();
     const { verifySessionToken } = require('../lib/session');
     const session = verifySessionToken(token);
-    const adminPhone = session.phone;
-    if (!adminPhone) {
+    const requesterPhone = session.phone;
+    if (!requesterPhone) {
       return res.status(401).json({ message: 'Invalid session token.' });
     }
 
@@ -356,7 +360,9 @@ router.post('/register-admin', async (req, res) => {
     const phone = normalizePhone(phoneInput);
     const { assertAdminAccess, assertSupabaseAdmin } = require('../supabase_repo');
 
-    // Ensure the target phone is actually an admin phone number
+    // Caller must already be an admin — not merely an authenticated user.
+    await assertAdminAccess(requesterPhone);
+    // Target phone must also be an allowlisted / admin phone.
     await assertAdminAccess(phone);
 
     const supabase = assertSupabaseAdmin();
@@ -393,6 +399,9 @@ router.post('/register-admin', async (req, res) => {
     return res.json({ success: true, message: 'تم تسجيل حساب المشرف بنجاح.' });
   } catch (error) {
     console.error('register-admin error:', error);
+    if (isAdminAccessError(error)) {
+      return res.status(403).json({ message: 'Admin access required.' });
+    }
     return res.status(500).json({ message: error?.message || 'فشل تسجيل حساب المشرف.' });
   }
 });
@@ -406,8 +415,8 @@ router.post('/register-email', async (req, res) => {
     const token = authorization.slice('Bearer '.length).trim();
     const { verifySessionToken } = require('../lib/session');
     const session = verifySessionToken(token);
-    const adminPhone = session.phone;
-    if (!adminPhone) {
+    const requesterPhone = session.phone;
+    if (!requesterPhone) {
       return res.status(401).json({ message: 'Invalid session token.' });
     }
 
@@ -421,8 +430,10 @@ router.post('/register-email', async (req, res) => {
 
     const phone = normalizePhone(phoneInput);
     const { assertAdminAccess, assertSupabaseAdmin } = require('../supabase_repo');
-    
-    // Ensure the target phone is actually an admin phone number
+
+    // Caller must already be an admin — not merely an authenticated user.
+    await assertAdminAccess(requesterPhone);
+    // Target phone must also be an allowlisted / admin phone.
     await assertAdminAccess(phone);
 
     const supabase = assertSupabaseAdmin();
@@ -459,6 +470,9 @@ router.post('/register-email', async (req, res) => {
     return res.json({ success: true, message: 'تم تسجيل حساب المشرف بنجاح.' });
   } catch (error) {
     console.error('register-email error:', error);
+    if (isAdminAccessError(error)) {
+      return res.status(403).json({ message: 'Admin access required.' });
+    }
     return res.status(500).json({ message: error?.message || 'فشل تسجيل حساب المشرف.' });
   }
 });

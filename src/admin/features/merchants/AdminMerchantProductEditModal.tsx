@@ -1,5 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ImageUploadField } from '../../components/ImageUploadField';
+import {
+  PRODUCT_CATEGORY_LABELS,
+  PRODUCT_LISTING_MODE_LABELS,
+} from '../moderation/constants';
+import { productSubCategoryOptions } from '../../utils/productPlacement';
 
 export type AdminProductSection = {
   id: string;
@@ -17,6 +22,8 @@ export type AdminMerchantProductRow = {
   sub_category?: string;
   sectionId?: string;
   section_id?: string;
+  listingMode?: string;
+  listing_mode?: string;
   price?: number;
   descriptionAr?: string;
   description_ar?: string;
@@ -32,7 +39,10 @@ type Draft = {
   descriptionAr: string;
   price: string;
   imageUrl: string;
+  category: string;
+  subCategory: string;
   sectionId: string;
+  listingMode: string;
   isAvailable: boolean;
 };
 
@@ -46,6 +56,16 @@ type Props = {
   onSave: (draft: Draft) => void;
 };
 
+const CATEGORY_OPTIONS = Object.entries(PRODUCT_CATEGORY_LABELS).map(([id, labelAr]) => ({
+  id,
+  labelAr,
+}));
+
+const LISTING_MODE_OPTIONS = Object.entries(PRODUCT_LISTING_MODE_LABELS).map(([id, labelAr]) => ({
+  id,
+  labelAr,
+}));
+
 export function AdminMerchantProductEditModal({
   product,
   sections = [],
@@ -55,15 +75,26 @@ export function AdminMerchantProductEditModal({
   onClose,
   onSave,
 }: Props) {
-  const category = product.category || 'product';
-  const isStoreProduct =
-    category === 'product' || category === 'restaurant' || category === 'bazar_ghaith';
-  const needsSection = isStoreProduct && sections.length > 0;
   const [draft, setDraft] = useState<Draft>(() => buildDraft(product, sections));
 
   useEffect(() => {
     setDraft(buildDraft(product, sections));
   }, [product, sections]);
+
+  const subOptions = useMemo(
+    () => productSubCategoryOptions(draft.category),
+    [draft.category],
+  );
+
+  const isStoreProduct =
+    draft.category === 'product' ||
+    draft.category === 'restaurant' ||
+    draft.category === 'bazar_ghaith';
+  const needsSection = isStoreProduct && sections.length > 0;
+  const showListingMode =
+    draft.category === 'cars' ||
+    draft.category === 'real_estate' ||
+    draft.category === 'used';
 
   return (
     <div
@@ -119,9 +150,74 @@ export function AdminMerchantProductEditModal({
           />
         </div>
 
+        <div className="adm-field">
+          <label className="adm-label">القسم الرئيسي *</label>
+          <select
+            className="adm-select"
+            value={draft.category}
+            disabled={disabled || saving}
+            onChange={(event) =>
+              setDraft((prev) => ({
+                ...prev,
+                category: event.target.value,
+                subCategory: '',
+                listingMode:
+                  event.target.value === 'cars' ||
+                  event.target.value === 'real_estate' ||
+                  event.target.value === 'used'
+                    ? prev.listingMode
+                    : '',
+              }))
+            }
+          >
+            <option value="">— اختر القسم —</option>
+            {CATEGORY_OPTIONS.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.labelAr}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="adm-field">
+          <label className="adm-label">الفئة الفرعية</label>
+          <select
+            className="adm-select"
+            value={draft.subCategory}
+            disabled={disabled || saving || !draft.category}
+            onChange={(event) => setDraft((prev) => ({ ...prev, subCategory: event.target.value }))}
+          >
+            <option value="">— بدون فئة —</option>
+            {subOptions.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.labelAr}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {showListingMode ? (
+          <div className="adm-field">
+            <label className="adm-label">نوع النشر</label>
+            <select
+              className="adm-select"
+              value={draft.listingMode}
+              disabled={disabled || saving}
+              onChange={(event) => setDraft((prev) => ({ ...prev, listingMode: event.target.value }))}
+            >
+              <option value="">— بدون —</option>
+              {LISTING_MODE_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.labelAr}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+
         {needsSection ? (
           <div className="adm-field">
-            <label className="adm-label">قسم المنشور فيه *</label>
+            <label className="adm-label">قسم المتجر *</label>
             <select
               className="adm-select"
               value={draft.sectionId}
@@ -141,7 +237,7 @@ export function AdminMerchantProductEditModal({
           </div>
         ) : isStoreProduct ? (
           <div className="adm-field">
-            <span className="adm-label">قسم المنشور فيه</span>
+            <span className="adm-label">قسم المتجر</span>
             <p style={{ margin: 0, color: 'var(--adm-muted)' }}>لم يُنشئ التاجر أقساماً بعد.</p>
           </div>
         ) : null}
@@ -162,11 +258,7 @@ export function AdminMerchantProductEditModal({
           <span>متوفر للزبائن</span>
         </label>
 
-        {error && (
-          <p className="adm-error">
-            {formatSaveError(error)}
-          </p>
-        )}
+        {error && <p className="adm-error">{formatSaveError(error)}</p>}
 
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 8 }}>
           <button type="button" className="adm-btn adm-btn-secondary" disabled={saving} onClick={onClose}>
@@ -179,6 +271,7 @@ export function AdminMerchantProductEditModal({
               disabled ||
               saving ||
               !draft.nameAr.trim() ||
+              !draft.category.trim() ||
               (needsSection && !draft.sectionId.trim())
             }
             onClick={() => onSave(draft)}
@@ -201,7 +294,10 @@ function buildDraft(product: AdminMerchantProductRow, sections: AdminProductSect
     descriptionAr: product.descriptionAr || product.description_ar || '',
     price: String(product.price ?? 0),
     imageUrl: product.imageUrl || product.image || '',
+    category: String(product.category || 'product').trim() || 'product',
+    subCategory: String(product.subCategory || product.sub_category || '').trim(),
     sectionId,
+    listingMode: String(product.listingMode || product.listing_mode || '').trim(),
     isAvailable: (product.isAvailable ?? product.available) !== false,
   };
 }
@@ -220,9 +316,10 @@ export function buildAdminMerchantProductPayload(
   product: AdminMerchantProductRow,
   draft: Draft,
 ) {
-  const category = product.category || 'product';
+  const category = draft.category.trim() || product.category || 'product';
   const sectionId = draft.sectionId.trim() || product.sectionId || product.section_id || '';
-  const subCategory = product.subCategory || product.sub_category || '';
+  const subCategory = draft.subCategory.trim();
+  const listingMode = draft.listingMode.trim();
   return {
     id: product.id,
     nameAr: draft.nameAr.trim(),
@@ -234,10 +331,25 @@ export function buildAdminMerchantProductPayload(
     description_ar: draft.descriptionAr.trim(),
     price: Number.parseInt(draft.price, 10) || 0,
     category,
+    service_id: category,
     subCategory,
+    sub_category: subCategory,
     sectionId,
+    listingMode,
+    listing_mode: listingMode,
     image: draft.imageUrl.trim(),
     is_available: draft.isAvailable,
-    isApproved: product.isApproved !== false,
+    // Preserve rejection; keep approved products live after reclassification.
+    ...(product.isApproved === false
+      ? {
+          isApproved: false,
+          is_approved: false,
+          approval_status: 'rejected',
+        }
+      : {
+          isApproved: true,
+          is_approved: true,
+          approval_status: 'approved',
+        }),
   };
 }

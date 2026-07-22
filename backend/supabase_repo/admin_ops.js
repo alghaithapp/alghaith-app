@@ -1,0 +1,684 @@
+/**
+ * Admin operations console — orders, taxi intervene, live overview, search, tickets.
+ */
+
+const { v4: uuidv4 } = require('uuid');
+const {
+  nowIso,
+  normalizeObject,
+  getPhoneVariants,
+  resolvePhoneKey,
+  selectSingle,
+  selectMany,
+  assertSupabaseAdmin,
+  saveRow,
+} = require('./common');
+const { assertAdminAccess } = require('./users');
+const { mapOrderRow, readOrderMeta } = require('./orders');
+
+const ACTIVE_ORDER_STATUSES = [
+  'pending',
+  'accepted',
+  'preparing',
+  'delivering',
+  'adjustment_pending',
+  'cancel_requested',
+  'confirmed',
+  'ready',
+  'waiting',
+];
+
+const ACTIVE_TAXI_STATUSES = [
+  'pending',
+  'accepted',
+  'on_way',
+  'arrived',
+  'picked_up',
+  'cancel_requested',
+  'return_waiting',
+  'return_on_way',
+  'return_arrived',
+];
+
+function sinceDaysIso(days) {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+function enrichAdminOrder(mapped, meta) {
+  const p = meta?.payload || {};
+  return {
+    ...mapped,
+    disputeOpen: p.disputeOpen === true,
+    disputeNote: String(p.disputeNote || '').trim(),
+    disputeAt: p.disputeAt || null,
+    adminNote: String(p.adminNote || '').trim(),
+    adminUpdatedAt: p.adminUpdatedAt || null,
+  };
+}
+
+async function getAdminOrders(adminPhone, query = {}) {
+  await assertAdminAccess(adminPhone);
+  const sinceIso = sinceDaysIso(7);
+  const status = String(query.status || '').trim();
+  const deliveryStatus = String(query.deliveryStatus || '').trim();
+  const phone = String(query.phone || '').trim();
+  const orderNumber = String(query.orderNumber || '').trim();
+  const merchantPhone = String(query.merchantPhone || '').trim();
+  const limit = Math.min(Math.max(Number(query.limit) || 80, 1), 150);
+
+  const recentFilters = [
+    { method: 'gte', column: 'created_at', value: sinceIso },
+  ];
+  if (phone) {
+    recentFilters.push({ method: 'in', column: 'phone', value: getPhoneVariants(phone) });
+  }
+  if (merchantPhone) {
+    recentFilters.push({
+      method: 'in',
+      column: 'merchant_phone',
+      value: getPhoneVariants(merchantPhone),
+    });
+  }
+  if (status) {
+    recentFilters.push({ method: 'eq', column: 'status_key', value: status });
+  }
+  if (deliveryStatus) {
+    recentFilters.push({ method: 'eq', column: 'delivery_status_key', value: deliveryStatus });
+  }
+
+  const recent = await selectMany(
+    'customer_orders',
+    recentFilters,
+    { column: 'created_at', ascending: false },
+    limit
+  );
+
+  const activeFilters = [
+    { method: 'in', column: 'status_key', value: ACTIVE_ORDER_STATUSES },
+    { method: 'lt', column: 'created_at', value: sinceIso },
+  ];
+  if (phone) {
+    activeFilters.push({ method: 'in', column: 'phone', value: getPhoneVariants(phone) });
+  }
+  if (merchantPhone) {
+    activeFilters.push({
+      method: 'in',
+      column: 'merchant_phone',
+      value: getPhoneVariants(merchantPhone),
+    });
+  }
+  const activeOlder = await selectMany(
+    'customer_orders',
+    activeFilters,
+    { column: 'created_at', ascending: false },
+    40
+  );
+
+  const byId = new Map();
+  for (const row of [...recent, ...activeOlder]) {
+    const id = String(row?.id || '').trim();
+    if (!id) continue;
+    byId.set(id, row);
+  }
+
+  let items = Array.from(byId.values()).map((row) => {
+    const meta = readOrderMeta(row);
+    return enrichAdminOrder(mapOrderRow(row), meta);
+  });
+
+  if (orderNumber) {
+    const needle = orderNumber.toLowerCase();
+    items = items.filter(
+      (o) =>
+        String(o.orderNumber || '').toLowerCase().includes(needle) ||
+        String(o.id || '').toLowerCase().includes(needle)
+    );
+  }
+
+  items.sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
+  return items.slice(0, limit);
+}
+
+async function getAdminOrderById(adminPhone, orderId) {
+  await assertAdminAccess(adminPhone);
+  const id = String(orderId || '').trim();
+  if (!id) throw new Error('Order id is required.');
+  const row = await selectSingle('customer_orders', 'id', id);
+  if (!row) throw new Error('Order not found.');
+  const meta = readOrderMeta(row);
+  return enrichAdminOrder(mapOrderRow(row), meta);
+}
+
+async function patchAdminOrder(orderId, mutator) {
+  const id = String(orderId || '').trim();
+  const row = await selectSingle('customer_orders', 'id', id);
+  if (!row) throw new Error('Order not found.');
+  const meta = readOrderMeta(row);
+  const nextPayload = { ...meta.payload };
+  const dbUpdate = {
+    updated_at: nowIso(),
+  };
+  await mutator({ meta, nextPayload, dbUpdate, row });
+  nextPayload.adminUpdatedAt = nowIso();
+  dbUpdate.order_payload = nextPayload;
+  if (nextPayload.statusKey) dbUpdate.status_key = nextPayload.statusKey;
+  if (nextPayload.deliveryStatusKey !== undefined) {
+    dbUpdate.delivery_status_key = nextPayload.deliveryStatusKey || null;
+  }
+  if (nextPayload.courierPhone !== undefined) {
+    dbUpdate.courier_phone = nextPayload.courierPhone || null;
+  }
+  const supabase = assertSupabaseAdmin();
+  const { data, error } = await supabase
+    .from('customer_orders')
+    .update(dbUpdate)
+    .eq('id', id)
+    .select()
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('Failed to update order.');
+  const updatedMeta = readOrderMeta(data);
+  return enrichAdminOrder(mapOrderRow(data), updatedMeta);
+}
+
+async function adminUpdateOrderStatus(adminPhone, orderId, body = {}) {
+  await assertAdminAccess(adminPhone);
+  return patchAdminOrder(orderId, async ({ nextPayload }) => {
+    const statusKey = String(body.statusKey || '').trim();
+    const deliveryStatusKey = String(body.deliveryStatusKey || '').trim();
+    const adminNote = String(body.adminNote || '').trim();
+    if (statusKey) {
+      nextPayload.statusKey = statusKey;
+      nextPayload.statusAr =
+        statusKey === 'cancelled'
+          ? 'ملغي من الإدارة'
+          : statusKey === 'completed'
+            ? 'مكتمل'
+            : nextPayload.statusAr || statusKey;
+    }
+    if (body.deliveryStatusKey !== undefined) {
+      nextPayload.deliveryStatusKey = deliveryStatusKey || null;
+    }
+    if (adminNote) nextPayload.adminNote = adminNote;
+  });
+}
+
+async function adminReassignCourier(adminPhone, orderId, body = {}) {
+  await assertAdminAccess(adminPhone);
+  const courierPhoneRaw = String(body.courierPhone || '').trim();
+  const clear = body.clear === true || !courierPhoneRaw;
+  return patchAdminOrder(orderId, async ({ nextPayload }) => {
+    if (clear) {
+      nextPayload.courierPhone = null;
+      nextPayload.assignedCourierPhone = null;
+      nextPayload.assignedCourierName = '';
+      nextPayload.deliveryStatusKey = 'waiting';
+      nextPayload.deliveryStatusAr = 'بانتظار مندوب';
+      if (nextPayload.statusKey !== 'cancelled' && nextPayload.statusKey !== 'completed') {
+        nextPayload.statusKey = 'delivering';
+      }
+      return;
+    }
+    const courierPhone = await resolvePhoneKey(courierPhoneRaw);
+    nextPayload.courierPhone = courierPhone;
+    nextPayload.assignedCourierPhone = courierPhone;
+    nextPayload.assignedCourierName = String(body.courierName || '').trim() || courierPhone;
+    nextPayload.deliveryStatusKey = 'accepted';
+    nextPayload.deliveryStatusAr = 'تم تعيين مندوب';
+    if (nextPayload.statusKey !== 'cancelled' && nextPayload.statusKey !== 'completed') {
+      nextPayload.statusKey = 'delivering';
+    }
+  });
+}
+
+async function adminCancelOrder(adminPhone, orderId, body = {}) {
+  await assertAdminAccess(adminPhone);
+  const reason = String(body.reason || '').trim() || 'ألغته الإدارة';
+  return patchAdminOrder(orderId, async ({ nextPayload }) => {
+    nextPayload.statusKey = 'cancelled';
+    nextPayload.statusAr = 'ملغي من الإدارة';
+    nextPayload.noteAr = reason;
+    nextPayload.adminNote = reason;
+    nextPayload.cancellationReason = reason;
+  });
+}
+
+async function adminDisputeOrder(adminPhone, orderId, body = {}) {
+  await assertAdminAccess(adminPhone);
+  const open = body.open !== false;
+  const note = String(body.note || '').trim();
+  return patchAdminOrder(orderId, async ({ nextPayload }) => {
+    nextPayload.disputeOpen = open;
+    nextPayload.disputeNote = note || nextPayload.disputeNote || '';
+    nextPayload.disputeAt = open ? nowIso() : nextPayload.disputeAt || nowIso();
+    if (!open) nextPayload.disputeResolvedAt = nowIso();
+  });
+}
+
+function formatTaxiRow(row) {
+  const taxiRepo = require('../domains/taxi/repository/taxi');
+  return taxiRepo.formatTaxiRequestForClient(row);
+}
+
+async function getAdminTaxiTripById(adminPhone, requestId) {
+  await assertAdminAccess(adminPhone);
+  const id = String(requestId || '').trim();
+  if (!id) throw new Error('Request id is required.');
+  const row = await selectSingle('taxi_requests', 'id', id);
+  if (!row) throw new Error('Trip not found.');
+  return formatTaxiRow(row);
+}
+
+async function adminCancelTaxiTrip(adminPhone, requestId, body = {}) {
+  await assertAdminAccess(adminPhone);
+  const id = String(requestId || '').trim();
+  const row = await selectSingle('taxi_requests', 'id', id);
+  if (!row) throw new Error('Trip not found.');
+  const payload = normalizeObject(row.request_payload);
+  const reason = String(body.reason || '').trim() || 'ألغته الإدارة';
+  const nextPayload = {
+    ...payload,
+    statusKey: 'cancelled',
+    statusAr: 'ملغي من الإدارة',
+    cancellationReason: reason,
+    adminCancelledAt: nowIso(),
+    adminCancelReason: reason,
+  };
+  const supabase = assertSupabaseAdmin();
+  const { data, error } = await supabase
+    .from('taxi_requests')
+    .update({
+      status_key: 'cancelled',
+      request_payload: nextPayload,
+      cancellation_reason: reason,
+      updated_at: nowIso(),
+    })
+    .eq('id', id)
+    .select()
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('Failed to cancel trip.');
+  return formatTaxiRow(data);
+}
+
+async function adminCompleteTaxiTrip(adminPhone, requestId) {
+  await assertAdminAccess(adminPhone);
+  const id = String(requestId || '').trim();
+  const row = await selectSingle('taxi_requests', 'id', id);
+  if (!row) throw new Error('Trip not found.');
+  const payload = normalizeObject(row.request_payload);
+  const completedAt = nowIso();
+  const nextPayload = {
+    ...payload,
+    statusKey: 'completed',
+    statusAr: 'اكتملت الرحلة',
+    completedAt,
+    cashCollected: true,
+    adminCompletedAt: completedAt,
+  };
+  const supabase = assertSupabaseAdmin();
+  const { data, error } = await supabase
+    .from('taxi_requests')
+    .update({
+      status_key: 'completed',
+      request_payload: nextPayload,
+      completed_at: completedAt,
+      cash_collected: true,
+      updated_at: completedAt,
+    })
+    .eq('id', id)
+    .select()
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('Failed to complete trip.');
+  return formatTaxiRow(data);
+}
+
+async function adminResolveTaxiComplaint(adminPhone, requestId, body = {}) {
+  await assertAdminAccess(adminPhone);
+  const id = String(requestId || '').trim();
+  const row = await selectSingle('taxi_requests', 'id', id);
+  if (!row) throw new Error('Trip not found.');
+  const payload = normalizeObject(row.request_payload);
+  const note = String(body.note || '').trim();
+  const nextPayload = {
+    ...payload,
+    adminReviewRequired: false,
+    adminComplaintNote: note,
+    adminResolvedAt: nowIso(),
+  };
+  const supabase = assertSupabaseAdmin();
+  const { data, error } = await supabase
+    .from('taxi_requests')
+    .update({
+      request_payload: nextPayload,
+      updated_at: nowIso(),
+    })
+    .eq('id', id)
+    .select()
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('Failed to resolve complaint.');
+  return formatTaxiRow(data);
+}
+
+async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
+  await assertAdminAccess(adminPhone);
+  const status = String(query.status || '').trim();
+  const phone = String(query.phone || '').trim();
+  const requestId = String(query.requestId || '').trim();
+  const limit = Math.min(Math.max(Number(query.limit) || 80, 1), 150);
+  const sinceIso = sinceDaysIso(7);
+
+  const filters = [{ method: 'gte', column: 'created_at', value: sinceIso }];
+  if (status) filters.push({ method: 'eq', column: 'status_key', value: status });
+  if (phone) filters.push({ method: 'in', column: 'phone', value: getPhoneVariants(phone) });
+  if (requestId) filters.push({ method: 'eq', column: 'id', value: requestId });
+
+  const rows = await selectMany(
+    'taxi_requests',
+    filters,
+    { column: 'created_at', ascending: false },
+    limit
+  );
+
+  const activeOlder = await selectMany(
+    'taxi_requests',
+    [
+      { method: 'in', column: 'status_key', value: ACTIVE_TAXI_STATUSES },
+      { method: 'lt', column: 'created_at', value: sinceIso },
+    ],
+    { column: 'created_at', ascending: false },
+    40
+  );
+
+  const byId = new Map();
+  for (const row of [...rows, ...activeOlder]) {
+    byId.set(String(row.id), row);
+  }
+  return Array.from(byId.values())
+    .map(formatTaxiRow)
+    .sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0))
+    .slice(0, limit);
+}
+
+async function getAdminLiveOverview(adminPhone) {
+  await assertAdminAccess(adminPhone);
+  const supabase = assertSupabaseAdmin();
+
+  let drivers = [];
+  try {
+    const { data, error } = await supabase
+      .from('driver_locations')
+      .select('*')
+      .eq('is_online', true)
+      .order('updated_at', { ascending: false })
+      .limit(80);
+    if (!error && Array.isArray(data)) {
+      drivers = data.map((row) => ({
+        phone: String(row.phone || '').trim(),
+        name: String(row.driver_name || '').trim(),
+        lat: Number(row.lat || 0),
+        lng: Number(row.lng || 0),
+        taxiType: String(row.taxi_type || '').trim(),
+        plateNumber: String(row.plate_number || '').trim(),
+        updatedAt: row.location_updated_at || row.updated_at || null,
+        mapsUrl:
+          Number(row.lat) && Number(row.lng)
+            ? `https://www.google.com/maps?q=${row.lat},${row.lng}`
+            : null,
+      }));
+    }
+  } catch (_) {}
+
+  const taxiActive = await selectMany(
+    'taxi_requests',
+    [{ method: 'in', column: 'status_key', value: ACTIVE_TAXI_STATUSES }],
+    { column: 'updated_at', ascending: false },
+    60
+  );
+
+  const deliveryActive = await selectMany(
+    'customer_orders',
+    [{ method: 'in', column: 'status_key', value: ['delivering', 'preparing', 'accepted', 'pending'] }],
+    { column: 'updated_at', ascending: false },
+    60
+  );
+
+  return {
+    driversOnline: drivers.length,
+    activeTaxiTrips: taxiActive.length,
+    activeOrders: deliveryActive.length,
+    drivers,
+    taxiTrips: taxiActive.map(formatTaxiRow),
+    orders: deliveryActive.map((row) => {
+      const meta = readOrderMeta(row);
+      return enrichAdminOrder(mapOrderRow(row), meta);
+    }),
+    refreshedAt: nowIso(),
+  };
+}
+
+async function adminUnifiedSearch(adminPhone, q) {
+  await assertAdminAccess(adminPhone);
+  const query = String(q || '').trim();
+  if (query.length < 3) {
+    throw new Error('أدخل 3 أحرف على الأقل للبحث.');
+  }
+
+  const accounts = [];
+  const orders = [];
+  const trips = [];
+  const looksPhone = /[0-9+]{6,}/.test(query);
+
+  if (looksPhone) {
+    const variants = getPhoneVariants(query);
+    try {
+      const { getUserState } = require('./users');
+      const phoneKey = await resolvePhoneKey(query);
+      const state = await getUserState(phoneKey);
+      if (state || phoneKey) {
+        accounts.push({
+          phone: phoneKey,
+          name: String(state?.customerName || state?.name || '').trim(),
+          role: String(state?.userRole || state?.role || '').trim(),
+          href: `/admin/accounts?q=${encodeURIComponent(phoneKey)}`,
+        });
+      }
+      const orderRows = await selectMany(
+        'customer_orders',
+        [{ method: 'in', column: 'phone', value: variants }],
+        { column: 'created_at', ascending: false },
+        10
+      );
+      for (const row of orderRows) {
+        const meta = readOrderMeta(row);
+        orders.push({
+          ...enrichAdminOrder(mapOrderRow(row), meta),
+          href: `/admin/orders?id=${encodeURIComponent(meta.id)}`,
+        });
+      }
+      const tripRows = await selectMany(
+        'taxi_requests',
+        [{ method: 'in', column: 'phone', value: variants }],
+        { column: 'created_at', ascending: false },
+        10
+      );
+      for (const row of tripRows) {
+        const trip = formatTaxiRow(row);
+        trips.push({
+          ...trip,
+          href: `/admin/taxi?id=${encodeURIComponent(trip.id)}`,
+        });
+      }
+    } catch (_) {}
+  }
+
+  try {
+    const orderById = await selectSingle('customer_orders', 'id', query);
+    if (orderById) {
+      const meta = readOrderMeta(orderById);
+      orders.push({
+        ...enrichAdminOrder(mapOrderRow(orderById), meta),
+        href: `/admin/orders?id=${encodeURIComponent(meta.id)}`,
+      });
+    }
+  } catch (_) {}
+
+  try {
+    const tripById = await selectSingle('taxi_requests', 'id', query);
+    if (tripById) {
+      const trip = formatTaxiRow(tripById);
+      trips.push({
+        ...trip,
+        href: `/admin/taxi?id=${encodeURIComponent(trip.id)}`,
+      });
+    }
+  } catch (_) {}
+
+  if (!looksPhone) {
+    try {
+      const recent = await selectMany(
+        'customer_orders',
+        [{ method: 'gte', column: 'created_at', value: sinceDaysIso(7) }],
+        { column: 'created_at', ascending: false },
+        80
+      );
+      const needle = query.toLowerCase();
+      for (const row of recent) {
+        const meta = readOrderMeta(row);
+        const mapped = enrichAdminOrder(mapOrderRow(row), meta);
+        if (
+          String(mapped.orderNumber || '').toLowerCase().includes(needle) ||
+          String(mapped.id || '').toLowerCase().includes(needle)
+        ) {
+          orders.push({
+            ...mapped,
+            href: `/admin/orders?id=${encodeURIComponent(mapped.id)}`,
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  const dedupe = (list, keyFn) => {
+    const seen = new Set();
+    return list.filter((item) => {
+      const k = keyFn(item);
+      if (!k || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  };
+
+  return {
+    query,
+    accounts: dedupe(accounts, (a) => a.phone).slice(0, 10),
+    orders: dedupe(orders, (o) => o.id).slice(0, 15),
+    trips: dedupe(trips, (t) => t.id).slice(0, 15),
+  };
+}
+
+function mapTicketRow(row) {
+  if (!row) return null;
+  return {
+    id: String(row.id || '').trim(),
+    userPhone: String(row.user_phone || '').trim(),
+    subject: String(row.subject || '').trim(),
+    status: String(row.status || 'open').trim(),
+    priority: String(row.priority || 'normal').trim(),
+    category: String(row.category || 'general').trim(),
+    relatedOrderId: row.related_order_id || null,
+    relatedTaxiRequestId: row.related_taxi_request_id || null,
+    assigneePhone: row.assignee_phone || null,
+    notes: String(row.notes || '').trim(),
+    createdAt: row.created_at || null,
+    updatedAt: row.updated_at || null,
+  };
+}
+
+async function listSupportTickets(adminPhone, query = {}) {
+  await assertAdminAccess(adminPhone);
+  const status = String(query.status || '').trim();
+  const filters = [];
+  if (status) filters.push({ method: 'eq', column: 'status', value: status });
+  const rows = await selectMany(
+    'support_tickets',
+    filters,
+    { column: 'updated_at', ascending: false },
+    Math.min(Math.max(Number(query.limit) || 50, 1), 100)
+  );
+  return rows.map(mapTicketRow);
+}
+
+async function createSupportTicket(adminPhone, body = {}) {
+  await assertAdminAccess(adminPhone);
+  const userPhone = await resolvePhoneKey(String(body.userPhone || '').trim());
+  if (!userPhone) throw new Error('رقم الزبون مطلوب.');
+  const id = uuidv4();
+  const now = nowIso();
+  const row = {
+    id,
+    user_phone: userPhone,
+    subject: String(body.subject || 'تذكرة دعم').trim() || 'تذكرة دعم',
+    status: String(body.status || 'open').trim() || 'open',
+    priority: String(body.priority || 'normal').trim() || 'normal',
+    category: String(body.category || 'general').trim() || 'general',
+    related_order_id: String(body.relatedOrderId || '').trim() || null,
+    related_taxi_request_id: String(body.relatedTaxiRequestId || '').trim() || null,
+    assignee_phone: String(body.assigneePhone || adminPhone).trim() || adminPhone,
+    notes: String(body.notes || '').trim(),
+    created_at: now,
+    updated_at: now,
+  };
+  const saved = await saveRow('support_tickets', row, 'id');
+  return mapTicketRow(saved);
+}
+
+async function updateSupportTicket(adminPhone, ticketId, body = {}) {
+  await assertAdminAccess(adminPhone);
+  const id = String(ticketId || '').trim();
+  if (!id) throw new Error('Ticket id is required.');
+  const existing = await selectSingle('support_tickets', 'id', id);
+  if (!existing) throw new Error('Ticket not found.');
+  const patch = {
+    ...existing,
+    id,
+    updated_at: nowIso(),
+  };
+  if (body.status !== undefined) patch.status = String(body.status || '').trim() || existing.status;
+  if (body.priority !== undefined) patch.priority = String(body.priority || '').trim();
+  if (body.category !== undefined) patch.category = String(body.category || '').trim();
+  if (body.subject !== undefined) patch.subject = String(body.subject || '').trim();
+  if (body.notes !== undefined) patch.notes = String(body.notes || '').trim();
+  if (body.assigneePhone !== undefined) {
+    patch.assignee_phone = String(body.assigneePhone || '').trim() || null;
+  }
+  if (body.relatedOrderId !== undefined) {
+    patch.related_order_id = String(body.relatedOrderId || '').trim() || null;
+  }
+  if (body.relatedTaxiRequestId !== undefined) {
+    patch.related_taxi_request_id = String(body.relatedTaxiRequestId || '').trim() || null;
+  }
+  const saved = await saveRow('support_tickets', patch, 'id');
+  return mapTicketRow(saved);
+}
+
+module.exports = {
+  getAdminOrders,
+  getAdminOrderById,
+  adminUpdateOrderStatus,
+  adminReassignCourier,
+  adminCancelOrder,
+  adminDisputeOrder,
+  getAdminTaxiTripById,
+  adminCancelTaxiTrip,
+  adminCompleteTaxiTrip,
+  adminResolveTaxiComplaint,
+  getAdminTaxiTripsFiltered,
+  getAdminLiveOverview,
+  adminUnifiedSearch,
+  listSupportTickets,
+  createSupportTicket,
+  updateSupportTicket,
+};

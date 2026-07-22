@@ -112,6 +112,12 @@ export const BEAUTY_SUBCATEGORIES = [
   { id: 'صيدلية', labelAr: 'صيدلية' },
 ] as const;
 
+/** فئات فرعية لقسم العروض */
+export const OFFERS_SUBCATEGORIES = [
+  { id: 'discount', labelAr: 'خصم' },
+  { id: 'daily_deal', labelAr: 'عرض يومي' },
+] as const;
+
 /** تخصصات الأطباء الثابتة — للتسجيل والفلترة */
 export const DOCTOR_SPECIALTIES = [
   { id: 'طب القلب', labelAr: 'طب القلب' },
@@ -300,8 +306,72 @@ export interface AdminTaxiTrip {
   adminReviewRequired?: boolean;
   completedAt?: string | null;
   acceptedAt?: string | null;
+  createdAt?: string | null;
   cancellationReason?: string | null;
   ratingComment?: string | null;
+  adminComplaintNote?: string | null;
+}
+
+export interface AdminOpsOrder {
+  id: string;
+  orderNumber: string;
+  customerPhone?: string;
+  customerNameAr?: string;
+  merchantPhone?: string;
+  merchantStoreName?: string;
+  statusKey: string;
+  statusAr?: string;
+  deliveryStatusKey?: string;
+  deliveryStatusAr?: string;
+  courierPhone?: string;
+  assignedCourierName?: string;
+  price: number;
+  createdAt?: string | null;
+  disputeOpen?: boolean;
+  disputeNote?: string;
+  adminNote?: string;
+  isRestaurantOrder?: boolean;
+}
+
+export interface AdminLiveOverview {
+  driversOnline: number;
+  activeTaxiTrips: number;
+  activeOrders: number;
+  drivers: Array<{
+    phone: string;
+    name: string;
+    lat: number;
+    lng: number;
+    taxiType: string;
+    plateNumber: string;
+    updatedAt?: string | null;
+    mapsUrl?: string | null;
+  }>;
+  taxiTrips: AdminTaxiTrip[];
+  orders: AdminOpsOrder[];
+  refreshedAt: string;
+}
+
+export interface AdminSearchResult {
+  query: string;
+  accounts: Array<{ phone: string; name: string; role: string; href: string }>;
+  orders: Array<AdminOpsOrder & { href: string }>;
+  trips: Array<AdminTaxiTrip & { href: string }>;
+}
+
+export interface SupportTicket {
+  id: string;
+  userPhone: string;
+  subject: string;
+  status: string;
+  priority: string;
+  category: string;
+  relatedOrderId?: string | null;
+  relatedTaxiRequestId?: string | null;
+  assigneePhone?: string | null;
+  notes: string;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface AdminReports {
@@ -591,6 +661,9 @@ export interface PendingProductSummary {
   category: string;
   sub_category?: string;
   subCategory?: string;
+  sectionId?: string;
+  section_id?: string;
+  productSections?: Array<{ id: string; nameAr: string; sortOrder?: number }>;
   image?: string;
   image_url?: string;
   isApproved: boolean;
@@ -602,6 +675,13 @@ export interface PendingProductSummary {
   created_at?: string;
   updated_at?: string;
 }
+
+export type ProductPlacementPayload = {
+  category?: string;
+  subCategory?: string;
+  sectionId?: string;
+  listingMode?: string;
+};
 
 export interface ModerationPendingItem {
   key: string;

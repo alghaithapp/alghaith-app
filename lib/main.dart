@@ -15,6 +15,7 @@ import 'core/ui/app_system_ui.dart';
 import 'modules/notifications/services/push_notification_service.dart';
 import 'services/feature_config.dart';
 import 'services/app_config_service.dart';
+import 'modules/ads/admob_service.dart';
 import 'modules/notifications/services/push_notification_inbox.dart';
 import 'modules/taxi/providers/taxi_provider.dart';
 import 'providers/app_provider.dart';
@@ -130,6 +131,7 @@ Future<void> _bootstrapAsync() async {
     await SupabaseService.initialize();
     await PushNotificationService.instance.initialize();
     await FeatureConfig().load();
+    await AdMobService.instance.initialize();
     await configureAppSystemUi();
     try {
       await initializeDateFormatting('ar', null);

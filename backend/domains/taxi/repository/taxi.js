@@ -11,7 +11,14 @@ const {
   saveRow,
   updateRow,
   assertSupabaseAdmin,
+  PLATFORM_ADMIN_PHONES,
 } = require('../../../supabase_repo/common');
+
+function isPlatformAdminCustomerPhone(phone) {
+  const raw = String(phone || '').trim();
+  if (!raw) return false;
+  return PLATFORM_ADMIN_PHONES.some((adminPhone) => phonesOverlap(raw, adminPhone));
+}
 const { ensureAppUser, getUserState } = require('../../../supabase_repo/users');
 const {
   calculateFare,
@@ -81,6 +88,7 @@ function formatTaxiRequestForClient(row) {
     driverVehicleInfo: vehicleInfo || null,
     vehicleModel: vehicleModel || null,
     plateNumber: plateNumber || null,
+    carImage: String(payload.carImage ?? '').trim() || null,
     taxiType: meta.taxiType || payload.taxiType || 'economic',
     fare: meta.fare || Number(row.fare ?? payload.fare ?? 0),
     fareEconomic: meta.fareEconomic || Number(row.fare_economic ?? payload.fareEconomic ?? 0),
@@ -109,6 +117,7 @@ function formatTaxiRequestForClient(row) {
     cancelRequestReason: payload.cancelRequestReason ?? null,
     isRoundTrip: payload.tripType === 'round_trip',
     waitingMinutes: payload.waitingMinutes ? Number(payload.waitingMinutes) : null,
+    isAdminCustomer: Boolean(payload.isAdminCustomer ?? false),
     createdAt: meta.createdAt ?? null,
   };
 }
@@ -167,28 +176,42 @@ async function enrichTaxiRequestForClient(row) {
     }
   }
 
-  if (driverPhone && !base.driverPhoto) {
-    try {
-      const { getDriverProfile } = require('../../../supabase_repo/operator_profiles');
-      const driverProfile = await getDriverProfile(driverPhone);
-      if (driverProfile?.profileImage) {
-        base.driverPhoto = String(driverProfile.profileImage).trim();
-      }
-      if (driverProfile?.rating) {
-        base.driverRating = Number(driverProfile.rating) || 0;
-      }
-      if (driverProfile?.ratingCount) {
-        base.driverRatingCount = Number(driverProfile.ratingCount) || 0;
-      }
-    } catch (e) {
+  if (driverPhone) {
+    const needsPhoto = !String(base.driverPhoto || '').trim();
+    const needsCarImage = !String(base.carImage || '').trim();
+    if (needsPhoto || needsCarImage || !base.driverRating) {
       try {
-        const state = await getUserState(driverPhone);
-        const profile = state?.driverProfile || {};
-        const img = String(profile.profileImage ?? '').trim();
-        if (img) base.driverPhoto = img;
-        if (profile.rating) base.driverRating = Number(profile.rating) || 0;
-        if (profile.ratingCount) base.driverRatingCount = Number(profile.ratingCount) || 0;
-      } catch (_) {}
+        const { getDriverProfile } = require('../../../supabase_repo/operator_profiles');
+        const driverProfile = await getDriverProfile(driverPhone);
+        if (needsPhoto && driverProfile?.profileImage) {
+          base.driverPhoto = String(driverProfile.profileImage).trim();
+        }
+        if (needsCarImage) {
+          const carImg = String(driverProfile?.carImage ?? driverProfile?.vehicleImage ?? '').trim();
+          if (carImg) base.carImage = carImg;
+        }
+        if (driverProfile?.rating) {
+          base.driverRating = Number(driverProfile.rating) || 0;
+        }
+        if (driverProfile?.ratingCount) {
+          base.driverRatingCount = Number(driverProfile.ratingCount) || 0;
+        }
+      } catch (e) {
+        try {
+          const state = await getUserState(driverPhone);
+          const profile = state?.driverProfile || {};
+          if (needsPhoto) {
+            const img = String(profile.profileImage ?? '').trim();
+            if (img) base.driverPhoto = img;
+          }
+          if (needsCarImage) {
+            const carImg = String(profile.carImage ?? profile.vehicleImage ?? '').trim();
+            if (carImg) base.carImage = carImg;
+          }
+          if (profile.rating) base.driverRating = Number(profile.rating) || 0;
+          if (profile.ratingCount) base.driverRatingCount = Number(profile.ratingCount) || 0;
+        } catch (_) {}
+      }
     }
   }
 
@@ -329,6 +352,8 @@ async function createTaxiRequest(customerPhone, data = {}) {
   }
   console.log(`[TAXI_CREATE] distance=${distanceKm} type=${taxiType} trip=${tripType} fare=${fare} eco=${fareEconomic} clientFare=${clientFare}`);
 
+  const isAdminCustomer = isPlatformAdminCustomerPhone(normalizedPhone);
+
   const requestPayload = {
     id: requestId,
     requestNumber,
@@ -350,6 +375,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
     waypoints,
     tripType,
     waitingMinutes,
+    isAdminCustomer,
     createdAt: nowIso(),
     updatedAt: nowIso(),
   };
@@ -407,8 +433,8 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
   const id = String(requestId || '').trim();
   if (!id) throw new Error('Request id is required.');
 
-  const lockToken = await acquireLock(`taxi:accept:${id}`, 10_000);
-  if (!lockToken) {
+  const lock = await acquireLock(`taxi:accept:${id}`, 10_000);
+  if (!lock.ok) {
     throw new Error('Request is being accepted. Try again.');
   }
 
@@ -429,6 +455,19 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
   const vehicleModel = String(data.vehicleModel || '').trim();
   const plateNumber = String(data.plateNumber || '').trim();
   const vehicleInfo = [vehicleModel, plateNumber].filter(Boolean).join(' / ');
+
+  let driverPhoto = String(data.driverPhoto || '').trim();
+  let carImage = String(data.carImage || '').trim();
+  try {
+    const { getDriverProfile } = require('../../../supabase_repo/operator_profiles');
+    const driverProfile = await getDriverProfile(normalizedDriver);
+    if (!driverPhoto && driverProfile?.profileImage) {
+      driverPhoto = String(driverProfile.profileImage).trim();
+    }
+    if (!carImage) {
+      carImage = String(driverProfile?.carImage ?? driverProfile?.vehicleImage ?? '').trim();
+    }
+  } catch (_) {}
 
   const meta = readTaxiMeta(row);
   const acceptedAt = nowIso();
@@ -466,6 +505,8 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
     driverId: normalizedDriver,
     driverName,
     driverPhone: normalizedDriver,
+    driverPhoto: driverPhoto || null,
+    carImage: carImage || null,
     driverVehicleInfo: vehicleInfo || null,
     vehicleModel: vehicleModel || null,
     plateNumber: plateNumber || null,
@@ -511,7 +552,7 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
 
   return formatTaxiRequestForClient(updated);
   } finally {
-    await releaseLock(`taxi:accept:${id}`, lockToken);
+    await releaseLock(`taxi:accept:${id}`, lock.token);
   }
 }
 
@@ -522,8 +563,8 @@ async function rejectTaxiRequest(driverPhone, requestId) {
   const id = String(requestId || '').trim();
   if (!id) throw new Error('Request id is required.');
 
-  const lockToken = await acquireLock(`taxi:reject:${id}`, 5_000);
-  if (!lockToken) {
+  const lock = await acquireLock(`taxi:reject:${id}`, 5_000);
+  if (!lock.ok) {
     throw new Error('Request is being processed. Try again.');
   }
 
@@ -584,7 +625,7 @@ async function rejectTaxiRequest(driverPhone, requestId) {
 
   return formatTaxiRequestForClient(updatedRow);
   } finally {
-    await releaseLock(`taxi:reject:${id}`, lockToken);
+    await releaseLock(`taxi:reject:${id}`, lock.token);
   }
 }
 
@@ -598,8 +639,8 @@ async function transferTaxiRequest(driverPhone, requestId, data = {}) {
   const id = String(requestId || '').trim();
   if (!id) throw new Error('Request id is required.');
 
-  const lockToken = await acquireLock(`taxi:transfer:${id}`, 10_000);
-  if (!lockToken) {
+  const lock = await acquireLock(`taxi:transfer:${id}`, 10_000);
+  if (!lock.ok) {
     throw new Error('Request is being processed. Try again.');
   }
 
@@ -629,7 +670,7 @@ async function transferTaxiRequest(driverPhone, requestId, data = {}) {
     const nextPayload = {
       ...meta.payload,
       statusKey: 'pending',
-      statusAr: 'بانتظار سائق',
+      statusAr: 'تم تحويل الرحلة — بانتظار كابتن آخر',
       rejectedByDriverIds: rejectedIds,
       driverId: null,
       driverName: null,
@@ -680,7 +721,7 @@ async function transferTaxiRequest(driverPhone, requestId, data = {}) {
 
     try {
       const { notifyTripTransferredToPool } = require('../../../push/taxi_push_events');
-      notifyTripTransferredToPool(meta.customerPhone).catch((e) => {
+      notifyTripTransferredToPool(meta.customerPhone, id).catch((e) => {
         console.error('taxi transfer customer push error:', e?.message || e);
       });
     } catch (e) {
@@ -697,7 +738,7 @@ async function transferTaxiRequest(driverPhone, requestId, data = {}) {
 
     return formatted;
   } finally {
-    await releaseLock(`taxi:transfer:${id}`, lockToken);
+    await releaseLock(`taxi:transfer:${id}`, lock.token);
   }
 }
 
@@ -800,22 +841,31 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
     const completedAt = nowIso();
     nextPayload.completedAt = completedAt;
     nextPayload.cashCollected = true;
+    nextPayload.statusAr = 'اكتملت الرحلة';
     dbUpdate.completed_at = completedAt;
     dbUpdate.cash_collected = true;
   }
 
+  if (statusKey === 'on_way') {
+    nextPayload.statusAr = 'الكابتن في الطريق إليك';
+    nextPayload.onWayAt = nextPayload.onWayAt || nowIso();
+  }
+
   if (statusKey === 'arrived') {
     nextPayload.arrivedAt = nowIso();
+    nextPayload.statusAr = 'وصل الكابتن إلى موقعك';
   }
 
   if (statusKey === 'picked_up') {
     nextPayload.pickedUpAt = nowIso();
+    nextPayload.statusAr = 'أنت في الرحلة';
   }
 
   if (statusKey === 'cancelled') {
     nextPayload.cancellationReason = row.status_key === 'pending'
       ? 'ألغى الزبون الطلب'
       : nextPayload.cancellationReason || 'ملغي';
+    nextPayload.statusAr = 'ملغي';
     dbUpdate.cancellation_reason = nextPayload.cancellationReason;
   }
 
@@ -860,8 +910,12 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
   // إشعارات
   try {
     const push = require('../../../push/taxi_push_events');
-    if (statusKey === 'arrived') {
+    if (statusKey === 'on_way') {
+      push.notifyDriverOnWay(meta.customerPhone).catch((e) => console.error('taxi status push error on_way:', e));
+    } else if (statusKey === 'arrived') {
       push.notifyDriverArrived(meta.customerPhone).catch((e) => console.error('taxi status push error arrived:', e));
+    } else if (statusKey === 'picked_up') {
+      push.notifyTripStarted(meta.customerPhone).catch((e) => console.error('taxi status push error picked_up:', e));
     } else if (statusKey === 'completed') {
       push.notifyTripCompleted(meta.customerPhone, meta.driverPhone, meta.fare).catch((e) => console.error('taxi status push error completed:', e));
     } else if (statusKey === 'cancel_requested' && isCustomer) {
@@ -1157,8 +1211,8 @@ async function expireStalePendingTaxiRequests() {
 
 async function getAdminTaxiTrips(adminPhone, { status, limit = 100 } = {}) {
   await ensureAppUser(adminPhone, {});
-  const { ensurePlatformAdminAccess } = require('../../../supabase_repo/admin');
-  await ensurePlatformAdminAccess(adminPhone);
+  const { assertAdminAccess } = require('../../../supabase_repo/users');
+  await assertAdminAccess(adminPhone);
 
   const filters = [];
   const normalizedStatus = String(status || '').trim();
@@ -1177,8 +1231,8 @@ async function getAdminTaxiTrips(adminPhone, { status, limit = 100 } = {}) {
 
 async function getAdminTaxiComplaints(adminPhone, { limit = 100 } = {}) {
   await ensureAppUser(adminPhone, {});
-  const { ensurePlatformAdminAccess } = require('../../../supabase_repo/admin');
-  await ensurePlatformAdminAccess(adminPhone);
+  const { assertAdminAccess } = require('../../../supabase_repo/users');
+  await assertAdminAccess(adminPhone);
 
   const rows = await selectMany(
     'taxi_requests',
@@ -1225,7 +1279,19 @@ async function notifyDriversForNewRequest(saved, requestPayload, taxiType) {
     );
   }
   const excludePhones = rejectedIds;
-  await notifyNewTaxiRequest({ ...saved, taxiType, excludePhones }, nearbyDrivers);
+  await notifyNewTaxiRequest(
+    {
+      ...saved,
+      taxiType,
+      excludePhones,
+      isAdminCustomer: Boolean(requestPayload.isAdminCustomer),
+      pickupAddress: requestPayload.pickupAddress,
+      dropoffAddress: requestPayload.dropoffAddress,
+      fare: requestPayload.fare,
+      distanceKm: requestPayload.distanceKm,
+    },
+    nearbyDrivers
+  );
 }
 
 // ── البحث عن سائقين قريبين ────────────────────────────────────────
@@ -1426,7 +1492,17 @@ async function getCustomerActiveRequest(customerPhone) {
   const variants = getPhoneVariants(normalizedPhone);
   if (variants.length === 0) return null;
 
-  const activeStatuses = ['pending', 'accepted', 'arrived', 'picked_up', 'cancel_requested', 'on_way'];
+  const activeStatuses = [
+    'pending',
+    'accepted',
+    'arrived',
+    'picked_up',
+    'cancel_requested',
+    'on_way',
+    'return_waiting',
+    'return_on_way',
+    'return_arrived',
+  ];
   const rows = await selectMany(
     'taxi_requests',
     [
@@ -1459,7 +1535,16 @@ async function getDriverActiveRequest(driverPhone) {
   const variants = getPhoneVariants(normalizedDriver);
   if (variants.length === 0) return null;
 
-  const activeStatuses = ['accepted', 'arrived', 'picked_up', 'cancel_requested', 'on_way'];
+  const activeStatuses = [
+    'accepted',
+    'arrived',
+    'picked_up',
+    'cancel_requested',
+    'on_way',
+    'return_waiting',
+    'return_on_way',
+    'return_arrived',
+  ];
   const rows = await selectMany(
     'taxi_requests',
     [
@@ -1583,13 +1668,16 @@ async function getCustomerHistory(customerPhone) {
   const variants = getPhoneVariants(normalizedPhone);
   if (variants.length === 0) return [];
 
+  const sinceIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   return selectMany(
     'taxi_requests',
     [
       { method: 'in', column: 'phone', value: variants },
       { method: 'in', column: 'status_key', value: ['completed', 'cancelled'] },
+      { method: 'gte', column: 'created_at', value: sinceIso },
     ],
-    { column: 'created_at', ascending: false }
+    { column: 'created_at', ascending: false },
+    50
   );
 }
 
@@ -1598,13 +1686,17 @@ async function getDriverHistory(driverPhone) {
   const variants = getPhoneVariants(normalizedDriver);
   if (variants.length === 0) return [];
 
+  // آخر 31 يوماً يكفي لإحصاءات اليوم/الأسبوع/الشهر دون جلب كل السجل.
+  const sinceIso = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString();
   return selectMany(
     'taxi_requests',
     [
       { method: 'in', column: 'driver_phone', value: variants },
       { method: 'in', column: 'status_key', value: ['completed', 'cancelled'] },
+      { method: 'gte', column: 'created_at', value: sinceIso },
     ],
-    { column: 'created_at', ascending: false }
+    { column: 'created_at', ascending: false },
+    100
   );
 }
 

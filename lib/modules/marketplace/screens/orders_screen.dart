@@ -11,6 +11,13 @@ import '../../../utils/extensions.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/internal_contact_buttons.dart';
 import '../../../widgets/order_tracking_sheet.dart';
+import '../models/customer_activity_item.dart';
+import '../../taxi/models/taxi_request.dart';
+import '../../taxi/providers/taxi_provider.dart';
+import '../../taxi/screens/customer/taxi_customer_shell.dart';
+import '../../taxi/screens/customer/taxi_live_tracking_screen.dart';
+import '../../taxi/screens/customer/taxi_waiting_screen.dart';
+import '../../taxi/utils/taxi_labels.dart';
 
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({super.key});
@@ -27,25 +34,41 @@ class _OrdersScreenState extends State<OrdersScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
-      context.checkoutProvider.refreshOrders();
+      unawaited(_refreshAll());
     });
+  }
+
+  Future<void> _refreshAll() async {
+    final checkout = context.checkoutProvider;
+    final taxi = context.read<TaxiProvider>();
+    await Future.wait([
+      checkout.refreshOrders(),
+      taxi.loadActiveRequest(),
+      taxi.loadHistory(),
+    ]);
   }
 
   @override
   Widget build(BuildContext context) {
     final checkout = context.watchCheckoutProvider();
-    final orders = checkout.orders;
-    final currentOrders = orders
-        .where((order) =>
-            order.statusKey != 'completed' &&
-            order.statusKey != 'rejected' &&
-            order.statusKey != 'cancelled')
-        .toList();
-    // Taxi request status removed (old taxi service)
+    final taxi = context.watch<TaxiProvider>();
+    final activeItems = buildCustomerActivityFeed(
+      orders: checkout.orders,
+      activeTaxi: taxi.currentRequest,
+      taxiHistory: taxi.requests,
+      activeOnly: true,
+    );
+    final pastItems = buildCustomerActivityFeed(
+      orders: checkout.orders,
+      activeTaxi: taxi.currentRequest,
+      taxiHistory: taxi.requests,
+      activeOnly: false,
+    );
+
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF2F2F7),
       navigationBar: const CupertinoNavigationBar(
-        middle: Text('طلباتي', style: TextStyle(fontWeight: FontWeight.bold)),
+        middle: Text('نشاطي', style: TextStyle(fontWeight: FontWeight.bold)),
         border: null,
       ),
       child: SafeArea(
@@ -63,37 +86,40 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   children: const {
                     0: Padding(
                       padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Text("الطلبات الحالية",
-                          style: TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.bold)),
+                      child: Text(
+                        'النشاط الحالي',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
                     1: Padding(
                       padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Text("الطلبات السابقة",
-                          style: TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.bold)),
+                      child: Text(
+                        'السابق',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
                   },
                 ),
               ),
             ),
-            // Taxi request banner removed (old taxi service)
             Expanded(
-              child: _selectedSegment == 0
-                  ? currentOrders.isEmpty
-                      ? _buildEmptyState()
-                      : ListView.builder(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: currentOrders.length,
-                          itemBuilder: (context, index) {
-                            final order = currentOrders[index];
-                            return _buildOrderCard(
-                              order,
-                              displayIndex: index + 1,
-                            );
-                          },
-                        )
-                  : _buildPreviousOrders(),
+              child: RefreshIndicator(
+                onRefresh: _refreshAll,
+                child: _selectedSegment == 0
+                    ? _buildFeed(
+                        items: activeItems,
+                        emptyTitle: 'لا يوجد نشاط حالياً',
+                        emptySubtitle:
+                            'طلبات المتاجر ورحلات التكسي النشطة تظهر هنا',
+                      )
+                    : _buildPastFeed(pastItems),
+              ),
             ),
           ],
         ),
@@ -101,18 +127,294 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildPastFeed(List<CustomerActivityItem> pastItems) {
+    final split = splitPastCustomerActivity(pastItems);
+    if (split.today.isEmpty && split.last7Days.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(
+            height: MediaQuery.of(context).size.height * 0.45,
+            child: _buildEmptyState(
+              'لا يوجد سجل حديث',
+              'يظهر هنا طلبات اليوم وآخر 7 أيام فقط',
+            ),
+          ),
+        ],
+      );
+    }
+
+    final children = <Widget>[];
+    if (split.today.isNotEmpty) {
+      children.add(_sectionHeader('طلبات اليوم'));
+      children.addAll(_mapActivityCards(split.today, past: true));
+    }
+    if (split.last7Days.isNotEmpty) {
+      children.add(_sectionHeader('آخر 7 أيام'));
+      children.addAll(_mapActivityCards(split.last7Days, past: true));
+    }
+    children.add(const SizedBox(height: 8));
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(16),
+      children: children,
+    );
+  }
+
+  Widget _sectionHeader(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10, top: 4),
+      child: Text(
+        title,
+        style: const TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 15,
+          fontWeight: FontWeight.w800,
+          color: Color(0xFF334155),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _mapActivityCards(
+    List<CustomerActivityItem> items, {
+    required bool past,
+  }) {
+    var marketplaceIndex = 0;
+    return items.map((item) {
+      if (item is MarketplaceActivityItem) {
+        marketplaceIndex += 1;
+        if (past) return _buildHistoryItem(item.order);
+        return _buildOrderCard(item.order, displayIndex: marketplaceIndex);
+      }
+      if (item is TaxiActivityItem) {
+        return _buildTaxiActivityCard(item.request, past: past);
+      }
+      return const SizedBox.shrink();
+    }).toList();
+  }
+
+  Widget _buildFeed({
+    required List<CustomerActivityItem> items,
+    required String emptyTitle,
+    required String emptySubtitle,
+    bool past = false,
+  }) {
+    if (items.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(
+            height: MediaQuery.of(context).size.height * 0.45,
+            child: _buildEmptyState(emptyTitle, emptySubtitle),
+          ),
+        ],
+      );
+    }
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(16),
+      children: _mapActivityCards(items, past: past),
+    );
+  }
+
+  Widget _buildEmptyState(String title, String subtitle) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(CupertinoIcons.doc_text,
-              size: 80, color: CupertinoColors.systemGrey4),
+          const Icon(
+            CupertinoIcons.doc_text,
+            size: 80,
+            color: CupertinoColors.systemGrey4,
+          ),
           const SizedBox(height: 16),
-          const Text("لا توجد طلبات حالية",
-              style: TextStyle(color: CupertinoColors.systemGrey)),
+          Text(
+            title,
+            style: const TextStyle(
+              color: CupertinoColors.systemGrey,
+              fontFamily: 'Cairo',
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: CupertinoColors.systemGrey2,
+                fontFamily: 'Cairo',
+                fontSize: 13,
+              ),
+            ),
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _buildTaxiActivityCard(TaxiRequest request, {required bool past}) {
+    final statusColor = request.isCancelled
+        ? const Color(0xFFC62828)
+        : request.isCompleted
+            ? const Color(0xFF2E7D32)
+            : AppColors.primary;
+    final route =
+        '${request.pickupAddress} ← ${request.dropoffAddress}';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: CupertinoColors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 10,
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0EA5E9).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Text(
+                  'تكسي',
+                  style: TextStyle(
+                    color: Color(0xFF0369A1),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    fontFamily: 'Cairo',
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  request.statusLabelAr,
+                  style: TextStyle(
+                    color: statusColor,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    fontFamily: 'Cairo',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            route,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${request.taxiTypeLabelAr} · ${request.fare.toLocaleString()} د.ع',
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 12,
+              color: CupertinoColors.systemGrey,
+            ),
+          ),
+          if ((request.driverName ?? '').trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              '${TaxiLabels.captain}: ${request.driverName}',
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 12,
+                color: CupertinoColors.systemGrey,
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: AppBottomNavStyle.primaryActionButton(
+              onPressed: () => _openTaxiActivity(request),
+              radius: 12,
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Text(
+                past
+                    ? 'عرض في خدمة التكسي'
+                    : request.isPending
+                        ? 'متابعة البحث'
+                        : 'تتبع الرحلة',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                  fontFamily: 'Cairo',
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openTaxiActivity(TaxiRequest request) {
+    if (request.isPending) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => TaxiWaitingScreen(
+            createParams: TaxiTripCreateParams(
+              pickupAddress: request.pickupAddress,
+              dropoffAddress: request.dropoffAddress,
+              pickupLat: request.pickupLat,
+              pickupLng: request.pickupLng,
+              dropoffLat: request.dropoffLat,
+              dropoffLng: request.dropoffLng,
+              distanceKm: request.distanceKm,
+              taxiType: request.taxiType.toApiName,
+              confirmedFare: request.fare,
+              waypoints: request.waypoints,
+              isRoundTrip: request.isRoundTrip,
+              waitingMinutes: request.waitingMinutes,
+            ),
+            resumeExisting: true,
+            transferred: request.statusAr.contains('تحويل') ||
+                request.statusAr.contains('كابتن آخر'),
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (request.hasAssignedDriver || request.canShowLiveTracking) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const TaxiLiveTrackingScreen()),
+      );
+      return;
+    }
+
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const TaxiCustomerShell()),
     );
   }
 
@@ -139,9 +441,40 @@ class _OrdersScreenState extends State<OrdersScreen> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text("طلب $displayIndex",
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 15)),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: (order.isRestaurantOrder
+                                  ? Colors.orange
+                                  : AppColors.primary)
+                              .withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          order.isRestaurantOrder ? 'مطعم' : 'متجر',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            fontFamily: 'Cairo',
+                            color: order.isRestaurantOrder
+                                ? Colors.orange.shade800
+                                : AppColors.primary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'طلب $displayIndex',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
+                  ),
                   Text(order.dateAr,
                       style: const TextStyle(
                           color: CupertinoColors.systemGrey, fontSize: 11)),
@@ -594,41 +927,6 @@ class _OrdersScreenState extends State<OrdersScreen> {
     showCupertinoModalPopup(
       context: context,
       builder: (context) => OrderTrackingSheet(order: order),
-    );
-  }
-
-  Widget _buildPreviousOrders() {
-    final checkout = context.watchCheckoutProvider();
-    final pastOrders = checkout.orders
-        .where((o) =>
-            o.statusKey == 'completed' ||
-            o.statusKey == 'rejected' ||
-            o.statusKey == 'cancelled')
-        .toList();
-
-    if (pastOrders.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(CupertinoIcons.archivebox,
-                size: 60, color: CupertinoColors.systemGrey4),
-            const SizedBox(height: 12),
-            const Text("لا يوجد سجل طلبات بعد",
-                style: TextStyle(
-                    color: CupertinoColors.systemGrey, fontFamily: 'Cairo')),
-          ],
-        ),
-      );
-    }
-
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: pastOrders.length,
-      itemBuilder: (context, index) {
-        final order = pastOrders[index];
-        return _buildHistoryItem(order);
-      },
     );
   }
 

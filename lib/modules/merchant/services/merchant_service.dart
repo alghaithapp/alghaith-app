@@ -1209,6 +1209,8 @@ class MerchantService extends ChangeNotifier {
       'prep_minutes': item.prepMinutes,
       'stock_quantity': item.stockQuantity,
       'is_available': item.isAvailable,
+      if (item.availableUntil != null)
+        'available_until': item.availableUntil!.toUtc().toIso8601String(),
       // لا ترسل is_approved: قرار الموافقة يبقى عند السيرفر/الأدمن.
     };
   }

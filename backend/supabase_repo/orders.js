@@ -90,7 +90,12 @@ function canActorTakeDeliveryOrder(actor, meta) {
 }
 
 async function listAllCustomerOrders() {
-  return selectMany('customer_orders', [], { column: 'updated_at', ascending: false });
+  return selectMany(
+    'customer_orders',
+    [],
+    { column: 'updated_at', ascending: false },
+    200
+  );
 }
 
 async function listPendingOrders() {
@@ -115,11 +120,52 @@ async function listOrdersWithDeliveryStatus(deliveryStatusKey) {
 async function getCustomerOrders(phone) {
   const variants = getPhoneVariants(phone);
   if (variants.length === 0) return [];
-  return selectMany(
+
+  const sinceIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const recent = await selectMany(
     'customer_orders',
-    [{ method: 'in', column: 'phone', value: variants }],
-    { column: 'created_at', ascending: false }
+    [
+      { method: 'in', column: 'phone', value: variants },
+      { method: 'gte', column: 'created_at', value: sinceIso },
+    ],
+    { column: 'created_at', ascending: false },
+    50
   );
+
+  // الطلبات النشطة الأقدم من 7 أيام تبقى ظاهرة في «النشاط الحالي».
+  const activeStatuses = [
+    'pending',
+    'accepted',
+    'preparing',
+    'delivering',
+    'adjustment_pending',
+    'cancel_requested',
+    'confirmed',
+    'ready',
+    'waiting',
+  ];
+  const activeOlder = await selectMany(
+    'customer_orders',
+    [
+      { method: 'in', column: 'phone', value: variants },
+      { method: 'in', column: 'status_key', value: activeStatuses },
+      { method: 'lt', column: 'created_at', value: sinceIso },
+    ],
+    { column: 'created_at', ascending: false },
+    30
+  );
+
+  const byId = new Map();
+  for (const row of [...recent, ...activeOlder]) {
+    const id = String(row?.id ?? '').trim();
+    if (!id) continue;
+    byId.set(id, row);
+  }
+  return Array.from(byId.values()).sort((a, b) => {
+    const ta = Date.parse(a.created_at || 0) || 0;
+    const tb = Date.parse(b.created_at || 0) || 0;
+    return tb - ta;
+  });
 }
 
 async function saveCustomerOrder(phone, data = {}, options = {}) {

@@ -178,28 +178,6 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
             'محادثات الزبائن والرحلات',
             style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
           ),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const ChatInboxScreen()),
-          ),
-        ),
-        const SizedBox(height: 12),
-        ListTile(
-          tileColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          leading: const Icon(Icons.chat_bubble_outline, color: AppColors.primary),
-          title: const Text(
-            'المحادثات',
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          subtitle: const Text(
-            'محادثات الزبائن والرحلات',
-            style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
-          ),
           trailing: FutureBuilder<int>(
             future: ChatService.fetchUnreadCount(),
             builder: (context, snapshot) {

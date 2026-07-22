@@ -106,10 +106,17 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = []) {
   if (!requestId) return;
 
   const taxiTypeAr = { economic: 'تكسي', tuktuk: 'تكتك', wazz: 'واز' }[requestMeta.taxiType] || 'تكسي';
+  const isAdminCustomer = Boolean(
+    requestMeta?.isAdminCustomer ??
+      requestMeta?.payload?.isAdminCustomer ??
+      false
+  );
 
   const driverPayload = buildPushPayload({
-    title: `🚕 طلب ${taxiTypeAr}`,
-    body: 'لديك طلب خدمة توصيل، افتح التطبيق لعرض التفاصيل.',
+    title: isAdminCustomer ? `🚕 طلب ${taxiTypeAr} من الإدارة` : `🚕 طلب ${taxiTypeAr}`,
+    body: isAdminCustomer
+      ? 'طلب من إدارة الغيث — افتح التطبيق لعرض التفاصيل.'
+      : 'لديك طلب خدمة توصيل، افتح التطبيق لعرض التفاصيل.',
     data: {
       audience: 'driver',
       eventKey: 'taxi:pool_new',
@@ -120,6 +127,7 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = []) {
       fare: String(requestMeta.fare || '0'),
       distanceKm: String(requestMeta.distanceKm || requestMeta.distance_km || '0'),
       taxiType: String(requestMeta.taxiType || requestMeta.taxi_type || 'economic').trim(),
+      isAdminCustomer: isAdminCustomer ? '1' : '0',
     },
   });
 
@@ -263,6 +271,32 @@ async function notifyDriverArrived(customerPhone) {
 }
 
 /**
+ * إشعار الزبون أن السائق انطلق نحوه
+ */
+async function notifyDriverOnWay(customerPhone) {
+  if (!customerPhone) return;
+  const payload = buildPushPayload({
+    title: 'الكابتن في الطريق',
+    body: 'الكابتن في الطريق إليك الآن',
+    data: { eventKey: 'taxi:driver_on_way' },
+  });
+  await sendPushToPhone(customerPhone, payload, { showSystemBanner: true });
+}
+
+/**
+ * إشعار الزبون ببدء الرحلة بعد الركوب
+ */
+async function notifyTripStarted(customerPhone) {
+  if (!customerPhone) return;
+  const payload = buildPushPayload({
+    title: 'بدأت الرحلة',
+    body: 'تم الاستلام — أنت في الطريق إلى الوجهة',
+    data: { eventKey: 'taxi:trip_started' },
+  });
+  await sendPushToPhone(customerPhone, payload, { showSystemBanner: true });
+}
+
+/**
  * إشعار الطرفين باكتمال الرحلة
  */
 async function notifyTripCompleted(customerPhone, driverPhone, fare) {
@@ -350,12 +384,13 @@ async function notifyTripCancelled(customerPhone, driverPhone) {
 
 async function notifyDriverApproaching(customerPhone, distanceMeters) {
   if (!customerPhone) return;
+  const meters = Math.max(1, Number(distanceMeters) || 100);
   const payload = buildPushPayload({
-    title: '🚗 السائق يقترب',
-    body: `السائق على بعد نحو ${distanceMeters} متر منك`,
+    title: 'الكابتن قريب عليك',
+    body: `الكابتن على بعد نحو ${meters} متر منك`,
     data: { eventKey: 'taxi:driver_approaching' },
   });
-  await sendPushToPhone(customerPhone, payload);
+  await sendPushToPhone(customerPhone, payload, { showSystemBanner: true, immediate: true });
 }
 
 async function notifyReturnWaiting(customerPhone, driverPhone, waitingMinutes) {
@@ -417,12 +452,17 @@ async function notifyDriverLate(customerPhone, minutesLate) {
 /**
  * إشعار الزبون أن السائق أعاد الطلب / حوّل الرحلة لكابتن آخر.
  */
-async function notifyTripTransferredToPool(customerPhone) {
+async function notifyTripTransferredToPool(customerPhone, requestId) {
   if (!customerPhone) return;
+  const id = String(requestId || '').trim();
   const payload = buildPushPayload({
     title: 'تم تحويل الرحلة لكابتن آخر',
     body: 'تم تحويل رحلتك إلى كابتن آخر — نبحث عن أقرب سائق متاح الآن',
-    data: { eventKey: 'taxi:trip_transferred' },
+    data: {
+      eventKey: 'taxi:trip_transferred',
+      orderId: id,
+      requestId: id,
+    },
   });
   await sendPushToPhone(customerPhone, payload, { showSystemBanner: true, immediate: true });
 }
@@ -431,7 +471,9 @@ module.exports = {
   notifyNewTaxiRequest,
   notifySingleDriver,
   notifyDriverAccepted,
+  notifyDriverOnWay,
   notifyDriverArrived,
+  notifyTripStarted,
   notifyTripCompleted,
   notifyDriverRejected,
   notifyCancelRequested,

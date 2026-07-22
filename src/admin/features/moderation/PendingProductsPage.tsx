@@ -1,12 +1,21 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { loadPendingProducts, toggleProductApproval, deleteAdminMerchantProduct } from '../../../admin-api';
-import type { PendingProductSummary } from '../../../admin-types';
+import {
+  loadPendingProducts,
+  toggleProductApproval,
+  updatePendingProductPlacement,
+  deleteAdminMerchantProduct,
+} from '../../../admin-api';
+import type { PendingProductSummary, ProductPlacementPayload } from '../../../admin-types';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
-import { resolveProductPlacement } from '../../utils/productPlacement';
+import {
+  productSubCategoryOptions,
+  resolveProductPlacement,
+} from '../../utils/productPlacement';
 import { ClickableImageThumb } from '../../components/ImageLightbox';
 import { formatAdminMoney } from '../../utils/formatNumbers';
+import { PRODUCT_CATEGORY_LABELS, PRODUCT_LISTING_MODE_LABELS } from './constants';
 
 type Props = {
   title: string;
@@ -15,6 +24,32 @@ type Props = {
   excludeCategories?: string[];
   emptyHint: string;
 };
+
+type PlacementDraft = {
+  category: string;
+  subCategory: string;
+  sectionId: string;
+  listingMode: string;
+};
+
+const CATEGORY_OPTIONS = Object.entries(PRODUCT_CATEGORY_LABELS).map(([id, labelAr]) => ({
+  id,
+  labelAr,
+}));
+
+const LISTING_MODE_OPTIONS = Object.entries(PRODUCT_LISTING_MODE_LABELS).map(([id, labelAr]) => ({
+  id,
+  labelAr,
+}));
+
+function draftFromItem(item: PendingProductSummary): PlacementDraft {
+  return {
+    category: String(item.category || '').trim(),
+    subCategory: String(item.sub_category ?? item.subCategory ?? '').trim(),
+    sectionId: String(item.sectionId ?? item.section_id ?? '').trim(),
+    listingMode: String(item.listing_mode ?? item.listingMode ?? '').trim(),
+  };
+}
 
 export function PendingProductsPage({
   title,
@@ -28,12 +63,23 @@ export function PendingProductsPage({
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const [rejectReason, setRejectReason] = useState<Record<string, string>>({});
+  const [placementDrafts, setPlacementDrafts] = useState<Record<string, PlacementDraft>>({});
 
   const { data = [], isLoading } = useQuery({
     queryKey: ['pending-products', categoryFilter ?? 'all'],
     queryFn: () => loadPendingProducts(token, categoryFilter),
     refetchOnMount: 'always',
   });
+
+  useEffect(() => {
+    setPlacementDrafts((prev) => {
+      const next: Record<string, PlacementDraft> = {};
+      for (const item of data) {
+        next[item.id] = prev[item.id] ?? draftFromItem(item);
+      }
+      return next;
+    });
+  }, [data]);
 
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -43,12 +89,22 @@ export function PendingProductsPage({
       productId,
       isApproved,
       rejectionMessageAr,
+      placement,
     }: {
       merchantPhone: string;
       productId: string;
       isApproved: boolean;
       rejectionMessageAr?: string;
-    }) => toggleProductApproval(token, merchantPhone, productId, isApproved, rejectionMessageAr),
+      placement?: ProductPlacementPayload;
+    }) =>
+      toggleProductApproval(
+        token,
+        merchantPhone,
+        productId,
+        isApproved,
+        rejectionMessageAr,
+        placement,
+      ),
     onSuccess: (_data, variables) => {
       setActionError(null);
       if (!variables.isApproved) {
@@ -63,6 +119,26 @@ export function PendingProductsPage({
     },
     onError: (error) => {
       setActionError(error instanceof Error ? error.message : 'تعذّر تحديث حالة المنتج.');
+    },
+  });
+
+  const placementMut = useMutation({
+    mutationFn: ({
+      merchantPhone,
+      productId,
+      placement,
+    }: {
+      merchantPhone: string;
+      productId: string;
+      placement: ProductPlacementPayload;
+    }) => updatePendingProductPlacement(token, merchantPhone, productId, placement),
+    onSuccess: () => {
+      setActionError(null);
+      qc.invalidateQueries({ queryKey: ['pending-products'] });
+      qc.invalidateQueries({ queryKey: ['moderation-pending-summary'] });
+    },
+    onError: (error) => {
+      setActionError(error instanceof Error ? error.message : 'تعذّر حفظ التصنيف.');
     },
   });
 
@@ -84,7 +160,7 @@ export function PendingProductsPage({
     },
   });
 
-  const actionBusy = approveMut.isPending || deleteMut.isPending;
+  const actionBusy = approveMut.isPending || deleteMut.isPending || placementMut.isPending;
 
   const filtered = useMemo(() => {
     let base = data;
@@ -104,6 +180,17 @@ export function PendingProductsPage({
       return `${name} ${store} ${phone}`.includes(hay);
     });
   }, [data, q, excludeCategory, excludeCategories]);
+
+  function updateDraft(productId: string, patch: Partial<PlacementDraft>) {
+    setPlacementDrafts((prev) => {
+      const current = prev[productId] ?? draftFromItem(data.find((row) => row.id === productId)!);
+      const next = { ...current, ...patch };
+      if (patch.category !== undefined && patch.category !== current.category) {
+        next.subCategory = '';
+      }
+      return { ...prev, [productId]: next };
+    });
+  }
 
   return (
     <div>
@@ -125,6 +212,9 @@ export function PendingProductsPage({
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
+        <p style={{ margin: '10px 0 0', fontSize: '0.85rem', color: 'var(--adm-muted)' }}>
+          يمكنك تصحيح القسم والفئة قبل الموافقة حتى يظهر المنتج للمستخدمين في المكان الصحيح.
+        </p>
       </div>
 
       {isLoading ? (
@@ -140,7 +230,7 @@ export function PendingProductsPage({
               <tr>
                 <th>المحتوى</th>
                 <th>التاجر</th>
-                <th>القسم</th>
+                <th>القسم والفئة</th>
                 <th>السعر</th>
                 <th>إجراء</th>
               </tr>
@@ -150,19 +240,49 @@ export function PendingProductsPage({
                 <PendingProductRow
                   key={item.id}
                   item={item}
+                  draft={placementDrafts[item.id] ?? draftFromItem(item)}
                   canApprove={hasPermission('canApprove')}
                   canDelete={hasPermission('canApprove') || hasPermission('canDelete')}
                   rejectReason={rejectReason[item.id] ?? ''}
                   onRejectReasonChange={(value) =>
                     setRejectReason((prev) => ({ ...prev, [item.id]: value }))
                   }
-                  onApprove={() =>
+                  onDraftChange={(patch) => updateDraft(item.id, patch)}
+                  onSavePlacement={() => {
+                    const draft = placementDrafts[item.id] ?? draftFromItem(item);
+                    if (!draft.category.trim()) {
+                      setActionError('اختر القسم الرئيسي قبل الحفظ.');
+                      return;
+                    }
+                    placementMut.mutate({
+                      merchantPhone: item.merchantPhone,
+                      productId: item.id,
+                      placement: {
+                        category: draft.category,
+                        subCategory: draft.subCategory,
+                        sectionId: draft.sectionId,
+                        listingMode: draft.listingMode,
+                      },
+                    });
+                  }}
+                  onApprove={() => {
+                    const draft = placementDrafts[item.id] ?? draftFromItem(item);
+                    if (!draft.category.trim()) {
+                      setActionError('اختر القسم الرئيسي قبل الموافقة.');
+                      return;
+                    }
                     approveMut.mutate({
                       merchantPhone: item.merchantPhone,
                       productId: item.id,
                       isApproved: true,
-                    })
-                  }
+                      placement: {
+                        category: draft.category,
+                        subCategory: draft.subCategory,
+                        sectionId: draft.sectionId,
+                        listingMode: draft.listingMode,
+                      },
+                    });
+                  }}
                   onReject={() =>
                     approveMut.mutate({
                       merchantPhone: item.merchantPhone,
@@ -199,20 +319,26 @@ export function PendingProductsPage({
 
 function PendingProductRow({
   item,
+  draft,
   canApprove,
   canDelete,
   rejectReason,
   onRejectReasonChange,
+  onDraftChange,
+  onSavePlacement,
   onApprove,
   onReject,
   onDelete,
   busy,
 }: {
   item: PendingProductSummary;
+  draft: PlacementDraft;
   canApprove: boolean;
   canDelete: boolean;
   rejectReason: string;
   onRejectReasonChange: (value: string) => void;
+  onDraftChange: (patch: Partial<PlacementDraft>) => void;
+  onSavePlacement: () => void;
   onApprove: () => void;
   onReject: () => void;
   onDelete: () => void;
@@ -221,6 +347,14 @@ function PendingProductRow({
   const name = item.name_ar ?? item.nameAr ?? '—';
   const image = item.image_url ?? item.image;
   const placement = resolveProductPlacement(item);
+  const subOptions = productSubCategoryOptions(draft.category);
+  const sections = item.productSections ?? [];
+  const original = draftFromItem(item);
+  const dirty =
+    draft.category !== original.category ||
+    draft.subCategory !== original.subCategory ||
+    draft.sectionId !== original.sectionId ||
+    draft.listingMode !== original.listingMode;
 
   return (
     <tr>
@@ -238,9 +372,7 @@ function PendingProductRow({
                 {String(item.description_ar ?? item.descriptionAr).slice(0, 80)}
               </div>
             )}
-            <div className="adm-placement-inline">
-              طلب النشر في: {placement.fullLabel}
-            </div>
+            <div className="adm-placement-inline">طلب النشر في: {placement.fullLabel}</div>
           </div>
         </div>
       </td>
@@ -257,22 +389,112 @@ function PendingProductRow({
         </Link>
       </td>
       <td>
-        <div className="adm-placement-card">
-          <span className="adm-placement-label">القسم الرئيسي</span>
-          <strong>{placement.categoryLabel}</strong>
-          {placement.subCategoryLabel && (
-            <>
-              <span className="adm-placement-label">القسم الفرعي</span>
-              <strong>{placement.subCategoryLabel}</strong>
-            </>
-          )}
-          {placement.modeLabel && (
-            <>
-              <span className="adm-placement-label">نوع النشر</span>
-              <strong>{placement.modeLabel}</strong>
-            </>
-          )}
-        </div>
+        {canApprove ? (
+          <div className="adm-placement-card" style={{ minWidth: 220, gap: 8 }}>
+            <label className="adm-placement-label" htmlFor={`cat-${item.id}`}>
+              القسم الرئيسي
+            </label>
+            <select
+              id={`cat-${item.id}`}
+              className="adm-input"
+              value={draft.category}
+              disabled={busy}
+              onChange={(e) => onDraftChange({ category: e.target.value })}
+            >
+              <option value="">— اختر القسم —</option>
+              {CATEGORY_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.labelAr}
+                </option>
+              ))}
+            </select>
+
+            <label className="adm-placement-label" htmlFor={`sub-${item.id}`}>
+              الفئة الفرعية
+            </label>
+            <select
+              id={`sub-${item.id}`}
+              className="adm-input"
+              value={draft.subCategory}
+              disabled={busy || !draft.category}
+              onChange={(e) => onDraftChange({ subCategory: e.target.value })}
+            >
+              <option value="">— بدون فئة —</option>
+              {subOptions.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.labelAr}
+                </option>
+              ))}
+            </select>
+
+            {(draft.category === 'cars' ||
+              draft.category === 'real_estate' ||
+              draft.category === 'used') && (
+              <>
+                <label className="adm-placement-label" htmlFor={`mode-${item.id}`}>
+                  نوع النشر
+                </label>
+                <select
+                  id={`mode-${item.id}`}
+                  className="adm-input"
+                  value={draft.listingMode}
+                  disabled={busy}
+                  onChange={(e) => onDraftChange({ listingMode: e.target.value })}
+                >
+                  <option value="">— بدون —</option>
+                  {LISTING_MODE_OPTIONS.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.labelAr}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+
+            {sections.length > 0 ? (
+              <>
+                <label className="adm-placement-label" htmlFor={`sec-${item.id}`}>
+                  قسم المتجر
+                </label>
+                <select
+                  id={`sec-${item.id}`}
+                  className="adm-input"
+                  value={draft.sectionId}
+                  disabled={busy}
+                  onChange={(e) => onDraftChange({ sectionId: e.target.value })}
+                >
+                  <option value="">— بدون قسم متجر —</option>
+                  {sections.map((section) => (
+                    <option key={section.id} value={section.id}>
+                      {section.nameAr}
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : null}
+
+            <button
+              type="button"
+              className="adm-btn adm-btn-secondary"
+              onClick={onSavePlacement}
+              disabled={busy || !dirty || !draft.category}
+              title="يحفظ التصنيف فقط دون موافقة"
+            >
+              حفظ التصنيف
+            </button>
+          </div>
+        ) : (
+          <div className="adm-placement-card">
+            <span className="adm-placement-label">القسم الرئيسي</span>
+            <strong>{placement.categoryLabel}</strong>
+            {placement.subCategoryLabel && (
+              <>
+                <span className="adm-placement-label">القسم الفرعي</span>
+                <strong>{placement.subCategoryLabel}</strong>
+              </>
+            )}
+          </div>
+        )}
       </td>
       <td>{item.price > 0 ? formatAdminMoney(item.price) : '—'}</td>
       <td>
@@ -307,4 +529,3 @@ function PendingProductRow({
     </tr>
   );
 }
-

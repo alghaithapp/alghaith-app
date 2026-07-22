@@ -154,6 +154,8 @@ class TaxiRequest {
   final String? driverVehicleInfo;
   final String? vehicleModel;
   final String? plateNumber;
+  /// صورة سيارة الكابتن (من ملف السائق).
+  final String? carImage;
   final double? driverLat;
   final double? driverLng;
   final List<String> rejectedByDriverIds;
@@ -170,6 +172,9 @@ class TaxiRequest {
 
   final bool isRoundTrip;
   final int? waitingMinutes;
+
+  /// طلب صادر من رقم إدارة المنصة — يظهر للكابتن كشارة فقط.
+  final bool isAdminCustomer;
 
   const TaxiRequest({
     required this.id,
@@ -202,6 +207,7 @@ class TaxiRequest {
     this.driverVehicleInfo,
     this.vehicleModel,
     this.plateNumber,
+    this.carImage,
     this.driverLat,
     this.driverLng,
     this.rejectedByDriverIds = const [],
@@ -217,6 +223,7 @@ class TaxiRequest {
     this.createdAt,
     this.isRoundTrip = false,
     this.waitingMinutes,
+    this.isAdminCustomer = false,
   });
 
   String get pickupAddressAr => pickupAddress;
@@ -264,15 +271,20 @@ class TaxiRequest {
   String get statusLabelAr {
     switch (statusKey) {
       case 'pending':
+        if (statusAr.contains('تحويل') || statusAr.contains('كابتن آخر')) {
+          return statusAr;
+        }
         return 'قيد الانتظار';
       case 'accepted':
-        return 'تم القبول';
+        return 'تم قبول الطلب';
+      case 'on_way':
+        return 'الكابتن في الطريق إليك';
       case 'arrived':
         return 'وصل الكابتن';
       case 'picked_up':
-        return 'تم الاستلام';
+        return 'أنت في الرحلة';
       case 'completed':
-        return 'مكتمل';
+        return 'اكتملت الرحلة';
       case 'cancelled':
         return 'ملغي';
       case 'cancel_requested':
@@ -307,6 +319,8 @@ class TaxiRequest {
     }
     return '';
   }
+
+  bool get hasCarImage => (carImage ?? '').trim().isNotEmpty;
 
   bool get hasDriverLocation =>
       driverLat != null && driverLng != null && driverLat != 0 && driverLng != 0;
@@ -352,6 +366,7 @@ class TaxiRequest {
       'driverVehicleInfo': driverVehicleInfo,
       'vehicleModel': vehicleModel,
       'plateNumber': plateNumber,
+      if (carImage != null && carImage!.isNotEmpty) 'carImage': carImage,
       'driverLat': driverLat,
       'driverLng': driverLng,
       'rejectedByDriverIds': rejectedByDriverIds,
@@ -367,6 +382,7 @@ class TaxiRequest {
       if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
       'isRoundTrip': isRoundTrip,
       if (waitingMinutes != null) 'waitingMinutes': waitingMinutes,
+      'isAdminCustomer': isAdminCustomer,
     };
   }
 
@@ -406,6 +422,7 @@ class TaxiRequest {
       driverVehicleInfo: map['driverVehicleInfo'] as String?,
       vehicleModel: map['vehicleModel'] as String?,
       plateNumber: map['plateNumber'] as String?,
+      carImage: (map['carImage'] as String?)?.trim(),
       driverLat: (map['driverLat'] as num?)?.toDouble(),
       driverLng: (map['driverLng'] as num?)?.toDouble(),
       rejectedByDriverIds: map['rejectedByDriverIds'] is List
@@ -432,6 +449,7 @@ class TaxiRequest {
           : null,
       isRoundTrip: (map['isRoundTrip'] as bool?) ?? false,
       waitingMinutes: (map['waitingMinutes'] as num?)?.toInt(),
+      isAdminCustomer: _parseAdminCustomerFlag(map['isAdminCustomer']),
     );
   }
 
@@ -466,6 +484,7 @@ class TaxiRequest {
     String? driverVehicleInfo,
     String? vehicleModel,
     String? plateNumber,
+    String? carImage,
     double? driverLat,
     double? driverLng,
     List<String>? rejectedByDriverIds,
@@ -481,6 +500,7 @@ class TaxiRequest {
     DateTime? createdAt,
     bool? isRoundTrip,
     int? waitingMinutes,
+    bool? isAdminCustomer,
   }) {
     return TaxiRequest(
       id: id ?? this.id,
@@ -513,6 +533,7 @@ class TaxiRequest {
       driverVehicleInfo: driverVehicleInfo ?? this.driverVehicleInfo,
       vehicleModel: vehicleModel ?? this.vehicleModel,
       plateNumber: plateNumber ?? this.plateNumber,
+      carImage: carImage ?? this.carImage,
       driverLat: driverLat ?? this.driverLat,
       driverLng: driverLng ?? this.driverLng,
       rejectedByDriverIds: rejectedByDriverIds ?? this.rejectedByDriverIds,
@@ -528,6 +549,14 @@ class TaxiRequest {
       createdAt: createdAt ?? this.createdAt,
       isRoundTrip: isRoundTrip ?? this.isRoundTrip,
       waitingMinutes: waitingMinutes ?? this.waitingMinutes,
+      isAdminCustomer: isAdminCustomer ?? this.isAdminCustomer,
     );
   }
+}
+
+bool _parseAdminCustomerFlag(dynamic value) {
+  if (value is bool) return value;
+  if (value is num) return value != 0;
+  final raw = value?.toString().trim().toLowerCase() ?? '';
+  return raw == '1' || raw == 'true' || raw == 'yes';
 }

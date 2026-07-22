@@ -12,7 +12,7 @@ class PushNotificationInbox {
   PushNotificationInbox._();
 
   static Future<void> Function()? onCourierStatusPush;
-  static Future<void> Function()? onTaxiStatusPush;
+  static Future<void> Function(Map<String, dynamic> data)? onTaxiStatusPush;
   static Future<void> Function()? onTaxiIncomingPush;
 
   static const int summaryNotificationId = 900001;
@@ -99,10 +99,19 @@ class PushNotificationInbox {
         eventKey.startsWith('taxi:');
 
     if (isTaxiForDriver && requestId.isNotEmpty) {
+      final isAdminCustomer = _isTruthyFlag(message.data['isAdminCustomer']);
+      final displayTitle = isAdminCustomer && !title.contains('الإدارة')
+          ? (title.trim().isEmpty
+              ? 'طلب تكسي من الإدارة'
+              : '$title — من الإدارة')
+          : title;
+      final displayBody = isAdminCustomer && body.trim().isEmpty
+          ? 'طلب من إدارة الغيث — افتح التطبيق لعرض التفاصيل.'
+          : body;
       await _showTaxiNotification(
         id: requestId.hashCode,
-        title: title,
-        body: body,
+        title: displayTitle,
+        body: displayBody,
         requestId: requestId,
       );
       return;
@@ -452,6 +461,13 @@ class PushNotificationInbox {
     final fromData = message.data['body']?.trim();
     if (fromData != null && fromData.isNotEmpty) return fromData;
     return message.notification?.body?.trim() ?? '';
+  }
+
+  static bool _isTruthyFlag(dynamic value) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    final raw = value?.toString().trim().toLowerCase() ?? '';
+    return raw == '1' || raw == 'true' || raw == 'yes';
   }
 
   static List<Map<String, dynamic>> _readItems(SharedPreferences prefs) {

@@ -22,12 +22,15 @@ class TaxiOrderTrackingMap extends StatelessWidget {
   String get _trackingLabel {
     switch (request.statusKey) {
       case 'accepted':
+        return 'تم قبول الطلب — الكابتن يستعد';
       case 'on_way':
         return 'الكابتن في الطريق إليك';
       case 'arrived':
         return 'وصل الكابتن إلى موقعك';
       case 'picked_up':
         return 'أنت في الرحلة الآن';
+      case 'completed':
+        return 'اكتملت الرحلة';
       default:
         return 'تتبع الكابتن مباشرة';
     }

@@ -80,8 +80,14 @@ router.post('/accept', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const { requestId, driverName, vehicleModel, plateNumber } = req.body || {};
-    const result = await repo.acceptTaxiRequest(phone, requestId, { driverName, vehicleModel, plateNumber });
+    const { requestId, driverName, vehicleModel, plateNumber, driverPhoto, carImage } = req.body || {};
+    const result = await repo.acceptTaxiRequest(phone, requestId, {
+      driverName,
+      vehicleModel,
+      plateNumber,
+      driverPhoto,
+      carImage,
+    });
     return res.json(hideCustomerPhone(result));
   } catch (error) {
     console.error('taxi accept error:', error);
@@ -205,12 +211,12 @@ router.get('/active', async (req, res) => {
     const request = await repo.getCustomerActiveRequest(phone);
     if (request) return res.json(await formatRequestRowEnriched(request));
 
-    // إذا لم يكن هناك طلب نشط، نتحقق من وجود طلب مُلغى قريب (لينتهي العداد من الجهاز)
+    // إذا لم يكن هناك طلب نشط، نُرجع آخر طلب منتهٍ (ملغى/مكتمل) لمسح الحالة المحلية فوراً.
     const recent = await repo.getCustomerRecentRequest(phone);
     if (!recent) return res.json(null);
 
     const meta = repo.readTaxiMeta(recent);
-    if (meta.statusKey === 'cancelled') {
+    if (meta.statusKey === 'cancelled' || meta.statusKey === 'completed') {
       const enriched = repo.formatTaxiRequestForClient(recent);
       return res.json(enriched);
     }
@@ -332,8 +338,8 @@ router.get('/debug/active-drivers', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const { ensurePlatformAdminAccess } = require('../../supabase_repo/admin');
-    await ensurePlatformAdminAccess(phone);
+    const { assertPlatformAdminAccess } = require('../../supabase_repo/admin');
+    await assertPlatformAdminAccess(phone);
     const taxiType = normalizeTaxiType(req.query.taxiType || 'economic');
     const phones = await repo.getActiveDriverPhonesByTaxiType(taxiType);
     const { getDeviceTokensForPhone } = require('../../supabase_repo/push_notifications');
@@ -349,7 +355,9 @@ router.get('/debug/active-drivers', async (req, res) => {
     return res.json({ taxiType, count: phones.length, sample });
   } catch (error) {
     console.error('taxi debug active-drivers error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to debug active drivers.' });
+    const message = error?.message || 'Failed to debug active drivers.';
+    const status = message.includes('Admin access') ? 403 : 500;
+    return res.status(status).json({ message });
   }
 });
 

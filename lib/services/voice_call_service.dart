@@ -88,7 +88,7 @@ class VoiceCallService {
   static Future<List<VoiceCallLog>> fetchHistory({
     String? threadType,
     String? threadId,
-    int limit = 50,
+    int limit = 30,
   }) async {
     final query = <String, String>{
       if (threadType != null && threadType.trim().isNotEmpty)

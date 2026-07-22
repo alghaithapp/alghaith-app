@@ -218,7 +218,7 @@ class MarketplaceCatalog {
       storeSubtitleAr: 'تصفح العروض العقارية',
       subCategories: _realEstateSubCategories,
     ),
-    MarketplaceCategoryDefinition(
+      MarketplaceCategoryDefinition(
       id: 'offers',
       titleAr: 'العروض والخصومات',
       titleEn: 'Offers',
@@ -230,6 +230,7 @@ class MarketplaceCatalog {
       hubSubtitleAr: 'أفضل الأسعار من التجار',
       storeTitleAr: 'العروض',
       storeSubtitleAr: 'منتجات مخفّضة من المتاجر',
+      subCategories: _offersSubCategories,
     ),
     MarketplaceCategoryDefinition(
       id: 'used',
@@ -629,6 +630,27 @@ class MarketplaceCatalog {
     MarketplaceSubCategory(id: 'used_men_clothing', titleAr: 'ملابس رجالية مستعملة', titleEn: 'Used Men Clothing', image: 'assets/images/shop_men_clothing.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'used_other', titleAr: 'متنوعات مستعملة', titleEn: 'Other Used Items', image: 'assets/images/cat_used.png', browseMode: SubCategoryBrowseMode.catalog),
   ];
+
+  static const List<MarketplaceSubCategory> _offersSubCategories = [
+    MarketplaceSubCategory(
+      id: 'discount',
+      titleAr: 'خصم',
+      titleEn: 'Discount',
+      image: 'assets/images/cat_offers.png',
+      browseMode: SubCategoryBrowseMode.catalog,
+    ),
+    MarketplaceSubCategory(
+      id: 'daily_deal',
+      titleAr: 'عرض يومي',
+      titleEn: 'Daily Deal',
+      image: 'assets/images/cat_offers.png',
+      browseMode: SubCategoryBrowseMode.catalog,
+    ),
+  ];
+
+  /// فئات العروض عند النشر من حساب التاجر.
+  static List<MarketplaceSubCategory> get offersPublishSubCategories =>
+      _offersSubCategories;
 
   /// الخدمات التي تدعم الطلب عبر السلة (مطاعم + تسوق فقط).
   static Set<String> get cartEnabledCategoryIds => Set<String>.from(AppConfigService.instance.cartEnabledCategoryIds);
