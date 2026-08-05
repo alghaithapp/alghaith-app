@@ -633,6 +633,14 @@ async function saveChatMessage(payload) {
 
   if (!threadId) throw new Error('Thread id is required.');
   if (!content) throw new Error('Message content is required.');
+  if (!senderPhone) throw new Error('Unauthorized.');
+
+  const senderName = await resolveSenderDisplayName(senderPhone, payload);
+  if (!senderName) {
+    throw new Error(
+      'أكمل ملفك الشخصي (الاسم ورقم الهاتف) قبل إرسال الرسائل في المحادثة.'
+    );
+  }
 
   await assertCanAccessThread(threadType, threadId, senderPhone);
 
@@ -649,7 +657,7 @@ async function saveChatMessage(payload) {
     thread_id: threadId,
     sender_phone: senderPhone,
     receiver_phone: receiverPhone ? await resolvePhoneKey(receiverPhone) : null,
-    sender_name: String(payload.senderName || payload.sender_name || '').trim() || null,
+    sender_name: senderName,
     message_type: messageType || 'text',
     content,
   };
@@ -662,6 +670,64 @@ async function saveChatMessage(payload) {
 
   if (error) throw new Error(mapChatDbError(error));
   return formatMessage(data);
+}
+
+const PLACEHOLDER_SENDER_NAMES = new Set([
+  '',
+  'مستخدم',
+  'زبون',
+  'عميل',
+  'تاجر',
+  'مندوب التوصيل',
+  'كابتن الغيث',
+  'سائق',
+  'سائق الغيث',
+  'user',
+  'customer',
+]);
+
+function isRealSenderName(name) {
+  const cleaned = String(name || '').trim();
+  if (cleaned.length < 2) return false;
+  return !PLACEHOLDER_SENDER_NAMES.has(cleaned) &&
+    !PLACEHOLDER_SENDER_NAMES.has(cleaned.toLowerCase());
+}
+
+async function resolveSenderDisplayName(senderPhone, payload) {
+  const fromPayload = String(payload.senderName || payload.sender_name || '').trim();
+  if (isRealSenderName(fromPayload)) return fromPayload;
+
+  try {
+    const { getAppUser } = require('./users');
+    const user = await getAppUser(senderPhone);
+    const fromUser = String(user?.full_name || user?.fullName || '').trim();
+    if (isRealSenderName(fromUser)) return fromUser;
+  } catch (_) {}
+
+  try {
+    const { getCustomerProfile } = require('./customer_data');
+    if (typeof getCustomerProfile === 'function') {
+      const profile = await getCustomerProfile(senderPhone);
+      const fromProfile = String(
+        profile?.display_name ||
+          profile?.displayName ||
+          profile?.full_name ||
+          profile?.fullName ||
+          profile?.name ||
+          ''
+      ).trim();
+      if (isRealSenderName(fromProfile)) return fromProfile;
+    }
+  } catch (_) {}
+
+  try {
+    const { getMerchantProfile } = require('./merchants');
+    const merchant = await getMerchantProfile(senderPhone);
+    const store = String(merchant?.store_name || merchant?.storeName || '').trim();
+    if (isRealSenderName(store)) return store;
+  } catch (_) {}
+
+  return '';
 }
 
 async function appendCallChatEvent(callLogRow) {

@@ -1,0 +1,9 @@
+services:
+  livekit:
+    image: livekit/livekit-server:v1.13.3
+    container_name: alghaith-livekit
+    command: --config /etc/livekit.yaml
+    network_mode: host
+    volumes:
+      - ./livekit.prod.yaml:/etc/livekit.yaml:ro
+    restart: unless-stopped

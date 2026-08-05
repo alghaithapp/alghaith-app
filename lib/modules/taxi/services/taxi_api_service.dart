@@ -178,6 +178,18 @@ class TaxiApiService {
     return TaxiRequest.fromMap(Map<String, dynamic>.from(result as Map));
   }
 
+  /// تقديم شكوى على الكابتن بعد اكتمال الرحلة
+  static Future<TaxiRequest> submitComplaint({
+    required String requestId,
+    required String note,
+  }) async {
+    final result = await ApiClient.instance.post('$_basePath/complaint', body: {
+      'requestId': requestId,
+      'note': note.trim(),
+    });
+    return TaxiRequest.fromMap(Map<String, dynamic>.from(result as Map));
+  }
+
   /// جلب تاريخ الطلبات للزبون
   static Future<List<TaxiRequest>> getHistory() async {
     final result = await ApiClient.instance.get('$_basePath/history');

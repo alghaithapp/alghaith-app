@@ -65,7 +65,8 @@ function statusColor(statusKey?: string | null) {
   return 'warning';
 }
 
-function statusLabel(statusKey?: string | null) {
+function statusLabel(statusKey?: string | null, statusAr?: string | null) {
+  if (statusAr && String(statusAr).trim()) return String(statusAr).trim();
   if (!statusKey) return 'غير معروف';
   const map: Record<string, string> = {
     pending: 'معلق', processing: 'قيد التجهيز', ready: 'جاهز',
@@ -145,7 +146,7 @@ export default function DashboardView({
                   <Td>{o.courierPhone ? <span dir="ltr">{o.courierPhone}</span> : <span style={{ color: 'var(--text-muted)' }}>--</span>}</Td>
                   <Td><span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{formatDate(o.createdAt)}</span></Td>
                   <Td><strong>{formatMoney(o.totalPrice)}</strong></Td>
-                  <Td><Badge variant={statusColor(o.status)}>{statusLabel(o.status)}</Badge></Td>
+                  <Td><Badge variant={statusColor(o.status)}>{statusLabel(o.status, (o as any).statusAr || (o as any).cancelledByAr)}</Badge></Td>
                 </Tr>
               ))
             ) : (

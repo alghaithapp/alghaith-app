@@ -11,6 +11,7 @@ import '../services/customer_checkout_service.dart';
 import '../providers/customer_provider_context.dart';
 import '../services/customer_service.dart';
 import '../../../core/config/app_config.dart';
+import '../../../services/app_location_service.dart';
 import '../../../core/navigation/customer_navigation.dart';
 import '../../../core/ui/app_bottom_nav_style.dart';
 import '../../../models/app_models.dart';
@@ -407,11 +408,13 @@ class _CartScreenState extends State<CartScreen> {
         }
         return;
       }
-      final current = await geo.Geolocator.getCurrentPosition(
+      var current = AppLocationService.instance.lastPosition;
+      current ??= await geo.Geolocator.getCurrentPosition(
         locationSettings: const geo.LocationSettings(
           accuracy: geo.LocationAccuracy.high,
         ),
       );
+      unawaited(AppLocationService.instance.refreshIfPermitted());
       String addressText =
           '${current.latitude.toStringAsFixed(5)}, ${current.longitude.toStringAsFixed(5)}';
       if (AppConfig.isMapboxConfigured) {

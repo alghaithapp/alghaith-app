@@ -44,6 +44,7 @@ import 'modules/common/screens/operator_setup_screen.dart';
 import 'modules/driver/screens/driver_shell.dart';
 import 'utils/driver_profile_fields.dart';
 import 'services/supabase_service.dart';
+import 'services/app_location_service.dart';
 import 'utils/call_navigation.dart';
 import 'modules/chat/utils/chat_navigation.dart';
 import 'services/incoming_call_coordinator.dart';
@@ -53,6 +54,7 @@ import 'modules/notifications/widgets/push_notification_lifecycle_scope.dart';
 import 'widgets/exit_confirm_scope.dart';
 import 'widgets/merchant_order_cross_role_alert.dart';
 import 'widgets/app_update_gate.dart';
+import 'widgets/location_required_gate.dart';
 import 'modules/common/screens/notifications_screen.dart';
 import 'utils/role_switch_notifications.dart';
 
@@ -130,6 +132,8 @@ Future<void> _bootstrapAsync() async {
     await AppConfigService.instance.init();
     await SupabaseService.initialize();
     await PushNotificationService.instance.initialize();
+    // اطلب إذن الموقع مبكراً حتى تتوفر الإحداثيات للتكسي والمتاجر.
+    unawaited(AppLocationService.instance.requestAccessOnAppOpen());
     await FeatureConfig().load();
     await AdMobService.instance.initialize();
     await configureAppSystemUi();
@@ -349,9 +353,14 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
         return const ExitConfirmScope(child: PhoneLoginScreen());
       }
 
+      Widget wrapLocation(Widget child) {
+        // بعد الدخول (أو الضيف) لا يُسمح باستخدام التطبيق دون GPS + صلاحية الموقع.
+        return LocationRequiredGate(child: child);
+      }
+
       if (auth.isGuestMode ||
           (!auth.hasPhoneSession && !auth.hasSelectedRole)) {
-        return const MainShell();
+        return wrapLocation(const MainShell());
       }
 
       if (auth.isRestoring && !appProvider.isReady) {
@@ -360,41 +369,69 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
 
       if (auth.userRole == 'merchant') {
         if (!merchant.hasCompletedMerchantProfile) {
-          return const ExitConfirmScope(child: MerchantSetupScreen());
+          return wrapLocation(
+            const ExitConfirmScope(child: MerchantSetupScreen()),
+          );
         }
         if (!merchant.isMerchantApproved) {
           if (merchant.isMerchantProfileServerCheckPending) {
-            return const ExitConfirmScope(child: _LoadingOverlay());
-          }
-          if (merchant.needsMerchantProfileResubmit) {
-            return const ExitConfirmScope(child: MerchantProfileSyncScreen());
-          }
-          if (merchant.shouldShowMerchantPendingApproval) {
-            return const ExitConfirmScope(
-              child: MerchantPendingApprovalScreen(),
+            return wrapLocation(
+              const ExitConfirmScope(child: _LoadingOverlay()),
             );
           }
-          return const ExitConfirmScope(child: MerchantProfileSyncScreen());
+          if (merchant.needsMerchantProfileResubmit) {
+            return wrapLocation(
+              const ExitConfirmScope(child: MerchantProfileSyncScreen()),
+            );
+          }
+          if (merchant.shouldShowMerchantPendingApproval) {
+            return wrapLocation(
+              const ExitConfirmScope(
+                child: MerchantPendingApprovalScreen(),
+              ),
+            );
+          }
+          return wrapLocation(
+            const ExitConfirmScope(child: MerchantProfileSyncScreen()),
+          );
         }
-        return const ExitConfirmScope(child: MerchantShell());
+        return wrapLocation(
+          const ExitConfirmScope(child: MerchantShell()),
+        );
       } else if (auth.userRole == 'driver') {
         if (!driver.isDriverProfileComplete) {
-          return const ExitConfirmScope(child: OperatorSetupScreen(role: 'driver'));
+          return wrapLocation(
+            const ExitConfirmScope(child: OperatorSetupScreen(role: 'driver')),
+          );
         }
         if (driver.isDriverApproved) {
-          return const ExitConfirmScope(child: DriverShell());
+          return wrapLocation(
+            const ExitConfirmScope(child: DriverShell()),
+          );
         }
-        return const ExitConfirmScope(child: DriverPendingApprovalScreen());
+        return wrapLocation(
+          const ExitConfirmScope(child: DriverPendingApprovalScreen()),
+        );
       } else if (auth.userRole == 'delivery') {
         if (!courier.hasCourierProfile) {
-          return const ExitConfirmScope(child: OperatorSetupScreen(role: 'delivery'));
+          return wrapLocation(
+            const ExitConfirmScope(
+              child: OperatorSetupScreen(role: 'delivery'),
+            ),
+          );
         }
         if (!courier.isCourierApproved) {
-          return const ExitConfirmScope(child: DeliveryPendingApprovalScreen());
+          return wrapLocation(
+            const ExitConfirmScope(child: DeliveryPendingApprovalScreen()),
+          );
         }
-        return const ExitConfirmScope(child: DeliveryShell());
+        return wrapLocation(
+          const ExitConfirmScope(child: DeliveryShell()),
+        );
       } else if (auth.userRole == 'salary_outlet') {
-        return const ExitConfirmScope(child: SalaryOutletShell());
+        return wrapLocation(
+          const ExitConfirmScope(child: SalaryOutletShell()),
+        );
       }
 
       if (customer.isCustomer &&
@@ -405,11 +442,15 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
         if (!merchant.hasCompletedMerchantProfile &&
             !driver.hasDriverProfile &&
             !courier.hasCourierProfile) {
-          return const ExitConfirmScope(child: CustomerSetupScreen());
+          return wrapLocation(
+            const ExitConfirmScope(child: CustomerSetupScreen()),
+          );
         }
       }
 
-      return MerchantOrderCrossRoleAlert(child: MainShell());
+      return wrapLocation(
+        MerchantOrderCrossRoleAlert(child: MainShell()),
+      );
     }
 
     return PushNotificationLifecycleScope(

@@ -192,7 +192,9 @@ class _DeliveryMapPreviewScreenState extends State<DeliveryMapPreviewScreen> {
         child: Column(
           children: [
             Expanded(
-              child: gmaps.GoogleMap(
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: gmaps.GoogleMap(
                 initialCameraPosition: gmaps.CameraPosition(
                   target: gmaps.LatLng(
                     _initialPosition.latitude,
@@ -239,6 +241,7 @@ class _DeliveryMapPreviewScreenState extends State<DeliveryMapPreviewScreen> {
                       ),
                     ),
                 },
+              ),
               ),
             ),
             Container(

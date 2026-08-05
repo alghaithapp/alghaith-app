@@ -975,6 +975,32 @@ export async function adminResolveTaxiComplaint(token: string, tripId: string, n
   );
 }
 
+/** مراقبة الكباتن المتصلين وحالة توكن الإشعارات */
+export async function loadTaxiDriversPushHealth(token: string) {
+  return request<{
+    onlineCount: number;
+    missingPushCount: number;
+    missing: Array<{
+      phone: string;
+      name: string;
+      taxiType: string;
+      updatedAt: string | null;
+      hasPushToken: boolean;
+      tokenCount: number;
+      platforms: string[];
+    }>;
+    online: Array<{
+      phone: string;
+      name: string;
+      taxiType: string;
+      updatedAt: string | null;
+      hasPushToken: boolean;
+      tokenCount: number;
+      platforms: string[];
+    }>;
+  }>(DATABASE_API_BASE_URL, '/db/taxi/admin/drivers-push-health', { token });
+}
+
 export async function loadAdminLiveOverview(token: string) {
   return request<AdminLiveOverview>(DATABASE_API_BASE_URL, '/db/admin/live/overview', { token });
 }

@@ -110,6 +110,8 @@ function formatTaxiRequestForClient(row) {
     cancellationReason: row.cancellation_reason ?? payload.cancellationReason ?? null,
     isPaid: Boolean(row.is_paid ?? payload.isPaid ?? false),
     ratingComment: String(payload.ratingComment ?? '').trim() || null,
+    complaintNote: String(payload.complaintNote ?? '').trim() || null,
+    complaintAt: payload.complaintAt || null,
     waypoints: Array.isArray(payload.waypoints) ? payload.waypoints : [],
     liveEtaSeconds: Number(payload.liveEtaSeconds ?? 0) || null,
     liveEtaDistanceKm: Number(payload.liveEtaDistanceKm ?? 0) || null,
@@ -1630,6 +1632,54 @@ async function rateTaxiRequest(customerPhone, requestId, rating, comment) {
   return formatTaxiRequestForClient(updated);
 }
 
+async function submitTaxiComplaint(customerPhone, requestId, note) {
+  const normalizedPhone = await resolvePhoneKey(customerPhone);
+  const id = String(requestId || '').trim();
+  const trimmed = String(note || '').trim().slice(0, 1000);
+  if (!id) throw new Error('Request id is required.');
+  if (trimmed.length < 5) {
+    const err = new Error('Complaint note is too short.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const row = await selectSingle('taxi_requests', 'id', id);
+  if (!row) throw new Error('Request not found.');
+
+  const meta = readTaxiMeta(row);
+  if (!phonesOverlap(normalizedPhone, meta.customerPhone)) {
+    throw new Error('You are not authorized to complain about this request.');
+  }
+  if (meta.statusKey !== 'completed') {
+    const err = new Error('Only completed trips can receive a complaint.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const existingComplaint = String(meta.payload.complaintNote || '').trim();
+  if (existingComplaint) {
+    const err = new Error('A complaint was already submitted for this trip.');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const nextPayload = {
+    ...meta.payload,
+    complaintNote: trimmed,
+    complaintAt: nowIso(),
+    adminReviewRequired: true,
+    // يظهر في تبويب شكاوى الإدارة مع التقييمات
+    ratingComment: String(meta.payload.ratingComment || '').trim() || trimmed,
+    updatedAt: nowIso(),
+  };
+
+  const updated = await updateRow('taxi_requests', 'id', id, {
+    request_payload: nextPayload,
+    updated_at: nowIso(),
+  });
+  return formatTaxiRequestForClient(updated);
+}
+
 async function getCustomerPendingRatingRequest(customerPhone) {
   const normalizedPhone = await resolvePhoneKey(customerPhone);
   const variants = getPhoneVariants(normalizedPhone);
@@ -1668,7 +1718,8 @@ async function getCustomerHistory(customerPhone) {
   const variants = getPhoneVariants(normalizedPhone);
   if (variants.length === 0) return [];
 
-  const sinceIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  // 180 يوماً — كان 7 أيام فيختفي السجل بسرعة لدى الزبون.
+  const sinceIso = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString();
   return selectMany(
     'taxi_requests',
     [
@@ -1677,7 +1728,7 @@ async function getCustomerHistory(customerPhone) {
       { method: 'gte', column: 'created_at', value: sinceIso },
     ],
     { column: 'created_at', ascending: false },
-    50
+    100
   );
 }
 
@@ -1704,6 +1755,22 @@ async function getDriverHistory(driverPhone) {
 
 async function setDriverOnlineStatus(driverPhone, isOnline) {
   const phoneKey = await resolvePhoneKey(driverPhone);
+
+  // شرط إلزامي: لا اتصال بدون توكن FCM على الجهاز.
+  if (Boolean(isOnline)) {
+    const { getDeviceTokensForPhone } = require('../../../supabase_repo/push_notifications');
+    const rows = await getDeviceTokensForPhone(phoneKey);
+    const tokens = (rows || []).map((row) => String(row.token || '').trim()).filter(Boolean);
+    if (tokens.length === 0) {
+      const err = new Error(
+        'لا يمكن الاتصال بدون تفعيل الإشعارات على الجهاز. افتح التطبيق واسمح بالإشعارات ثم أعد المحاولة.'
+      );
+      err.statusCode = 400;
+      err.code = 'PUSH_TOKEN_REQUIRED';
+      throw err;
+    }
+  }
+
   const supabase = assertSupabaseAdmin();
 
   // Try atomic RPC first
@@ -1800,5 +1867,6 @@ module.exports = {
   getCustomerHistory,
   getDriverHistory,
   rateTaxiRequest,
+  submitTaxiComplaint,
   setDriverOnlineStatus,
 };

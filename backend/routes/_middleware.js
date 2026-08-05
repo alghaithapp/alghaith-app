@@ -2,6 +2,8 @@
  * Shared middleware and utilities for route handlers.
  */
 
+const { phonesOverlap } = require('../supabase_repo/common');
+
 /**
  * Normalize an Iraqi phone number to international format (964...).
  */
@@ -59,12 +61,17 @@ function requireAuthorizedPhone(req, res, { allowMissing = false } = {}) {
     return null;
   }
 
-  if (requestedPhone !== req.authPhone) {
+  const authPhone = String(req.authPhone || '').trim();
+  // قارن بكل صيغ الرقم العراقية — لا ترفض بسبب +964 مقابل 964.
+  if (authPhone &&
+      requestedPhone !== authPhone &&
+      !phonesOverlap(requestedPhone, authPhone)) {
     res.status(403).json({ message: 'You are not allowed to access this phone number.' });
     return null;
   }
 
-  return requestedPhone;
+  // استخدم رقم الجلسة كمرجع موحّد لحفظ التوكن وغيرها.
+  return authPhone || requestedPhone;
 }
 
 /**

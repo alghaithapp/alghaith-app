@@ -47,6 +47,9 @@ export function AccountsPage() {
         <h1>الحسابات</h1>
         <Link to="/admin/customers/new" className="adm-btn adm-btn-primary">+ زبون جديد</Link>
       </div>
+      <p style={{ color: 'var(--adm-muted)', marginTop: -8, marginBottom: 16 }}>
+        هنا كل أنواع الحسابات. لعرض الزبائن فقط اختر «زبائن» من القائمة.
+      </p>
 
       <div className="adm-card" style={{ marginBottom: 16, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
         <input className="adm-input" style={{ maxWidth: 280 }} placeholder="بحث..." value={q} onChange={(e) => setQ(e.target.value)} />

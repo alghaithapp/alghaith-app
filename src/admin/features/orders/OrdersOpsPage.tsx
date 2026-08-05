@@ -10,6 +10,7 @@ import {
 import type { AdminOpsOrder } from '../../../admin-types';
 import { useAdminToken } from '../../context/AuthContext';
 import { formatAdminDateTime, formatAdminMoney } from '../../utils/formatNumbers';
+import { WhatsAppButton } from '../../components/WhatsAppButton';
 
 export function OrdersOpsPage() {
   const token = useAdminToken();
@@ -130,7 +131,18 @@ export function OrdersOpsPage() {
                     </div>
                   </td>
                   <td>{o.merchantStoreName || o.merchantPhone || '—'}</td>
-                  <td>{o.statusAr || o.statusKey}</td>
+                  <td>
+                    {o.statusAr || o.statusKey}
+                    {o.cancelledByAr ? (
+                      <div style={{ fontSize: 12, color: 'var(--adm-muted)' }}>{o.cancelledByAr}</div>
+                    ) : null}
+                    {o.noteAr &&
+                    (o.statusKey === 'cancelled' || o.statusKey === 'rejected') ? (
+                      <div style={{ fontSize: 12, color: 'var(--adm-muted)', maxWidth: 220 }}>
+                        {o.noteAr}
+                      </div>
+                    ) : null}
+                  </td>
                   <td>
                     {o.deliveryStatusAr || o.deliveryStatusKey || '—'}
                     {o.assignedCourierName || o.courierPhone ? (
@@ -142,6 +154,17 @@ export function OrdersOpsPage() {
                   <td>{formatAdminMoney(o.price)}</td>
                   <td style={{ minWidth: 220 }}>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <WhatsAppButton
+                        phone={o.customerPhone}
+                        role="customer"
+                        displayName={o.customerNameAr}
+                        label="تواصل مع الزبون"
+                        message={
+                          o.orderNumber || o.id
+                            ? `السلام عليكم، تواصل من إدارة تطبيق الغيث بخصوص طلبكم رقم ${o.orderNumber || o.id}.`
+                            : undefined
+                        }
+                      />
                       <button
                         type="button"
                         className="adm-btn"

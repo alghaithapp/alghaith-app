@@ -7,7 +7,10 @@ import 'taxi_distance_calculator.dart';
 const double routeNearDestinationTrimMeters = 350;
 
 /// لا نقص إلا إذا وفّرنا على الأقل هذه المسافة من ذيل الاستدارة.
-const double routeUTurnMinSavingsMeters = 80;
+const double routeUTurnMinSavingsMeters = 150;
+
+/// أقصى طول للوصلة المستقيمة بين نقطة القطع والوجهة — يمنع رسم خط يقطع الأبنية.
+const double routeMaxStraightTailMeters = 60;
 
 class RouteDestinationTrimResult {
   final List<LatLng> points;
@@ -111,7 +114,7 @@ _RouteCut? _findBestCutNearDestination(
 
   void consider(LatLng sample, int cutIndex, double alongMeters) {
     final toDest = _distanceMeters(sample, destination);
-    if (toDest > thresholdMeters) return;
+    if (toDest > thresholdMeters || toDest > routeMaxStraightTailMeters) return;
     final cost = alongMeters + toDest;
     if (cost >= bestCost) return;
     bestCost = cost;

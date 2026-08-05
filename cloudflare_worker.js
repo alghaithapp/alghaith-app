@@ -3,7 +3,7 @@
  */
 
 const encoder = new TextEncoder();
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 40 * 1024 * 1024;
 
 function normalizePublicBase(env, requestUrl) {
   const configured = String(env.R2_PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');

@@ -5,6 +5,7 @@ import '../../../models/app_models.dart';
 import '../../../utils/extensions.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/product_image_preview.dart';
+import '../../../widgets/product_video_player.dart';
 
 class ProductDetailsScreen extends StatefulWidget {
   final ListItem item;
@@ -97,6 +98,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 setState(() => _currentImage = index);
               },
             ),
+            if ((item.videoUrl ?? '').trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: ProductVideoPlayer(url: item.videoUrl!.trim()),
+              ),
             Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
@@ -144,27 +150,27 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                       children: _detailChips(item),
                     ),
                   ],
-                  const SizedBox(height: 22),
-                  const Text(
-                    'وصف المنتج',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 17,
-                      fontWeight: FontWeight.w900,
+                  if (item.descriptionAr.trim().isNotEmpty) ...[
+                    const SizedBox(height: 22),
+                    const Text(
+                      'وصف المنتج',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    item.descriptionAr.trim().isNotEmpty
-                        ? item.descriptionAr.trim()
-                        : 'لا يوجد وصف مضاف لهذا المنتج.',
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 15,
-                      height: 1.75,
-                      color: Color(0xFF555555),
+                    const SizedBox(height: 8),
+                    Text(
+                      item.descriptionAr.trim(),
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 15,
+                        height: 1.75,
+                        color: Color(0xFF555555),
+                      ),
                     ),
-                  ),
+                  ],
                   if (widget.footer != null) ...[
                     const SizedBox(height: 22),
                     widget.footer!,

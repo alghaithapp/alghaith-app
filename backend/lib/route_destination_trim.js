@@ -9,7 +9,13 @@ const NEAR_DESTINATION_THRESHOLD_METERS = Number.parseInt(
 );
 
 const MIN_UTURN_SAVINGS_METERS = Number.parseInt(
-  process.env.ROUTE_UTURN_MIN_SAVINGS_METERS || '80',
+  process.env.ROUTE_UTURN_MIN_SAVINGS_METERS || '150',
+  10
+);
+
+/** أقصى طول للوصلة المستقيمة بين نقطة القطع والوجهة — يمنع رسم خط يقطع الأبنية. */
+const MAX_STRAIGHT_TAIL_METERS = Number.parseInt(
+  process.env.ROUTE_MAX_STRAIGHT_TAIL_METERS || '60',
   10
 );
 
@@ -63,7 +69,7 @@ function findBestCutNearDestination(points, destination, thresholdMeters) {
 
   const consider = (sample, cutIndex, alongMeters) => {
     const toDest = haversineDistanceMeters(sample, dest);
-    if (toDest > thresholdMeters) return;
+    if (toDest > thresholdMeters || toDest > MAX_STRAIGHT_TAIL_METERS) return;
     const cost = alongMeters + toDest;
     if (cost >= bestCost) return;
     bestCost = cost;
@@ -194,6 +200,7 @@ function trimRouteNearDestination(
 module.exports = {
   NEAR_DESTINATION_THRESHOLD_METERS,
   MIN_UTURN_SAVINGS_METERS,
+  MAX_STRAIGHT_TAIL_METERS,
   haversineDistanceMeters,
   trimRouteNearDestination,
 };

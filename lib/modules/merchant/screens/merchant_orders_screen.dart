@@ -283,8 +283,8 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
       app.updateOrderStatus(
         order.id,
         'cancelled',
-        'تم رفض الطلب',
-        'Rejected',
+        'ملغي من التاجر',
+        'Cancelled by merchant',
         noteAr: 'سبب الرفض: ${reason.trim()}',
         noteEn: 'Rejected reason: ${reason.trim()}',
       );

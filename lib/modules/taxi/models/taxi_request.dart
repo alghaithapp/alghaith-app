@@ -167,6 +167,7 @@ class TaxiRequest {
   final int? liveEtaSeconds;
   final double? liveEtaDistanceKm;
   final bool adminReviewRequired;
+  final String? complaintNote;
   final String? cancelRequestReason;
   final DateTime? createdAt;
 
@@ -219,6 +220,7 @@ class TaxiRequest {
     this.liveEtaSeconds,
     this.liveEtaDistanceKm,
     this.adminReviewRequired = false,
+    this.complaintNote,
     this.cancelRequestReason,
     this.createdAt,
     this.isRoundTrip = false,
@@ -265,6 +267,11 @@ class TaxiRequest {
       pickupLng.abs() > 0.001 &&
       dropoffLat.abs() > 0.001 &&
       dropoffLng.abs() > 0.001;
+
+  bool get hasComplaint => (complaintNote ?? '').trim().isNotEmpty;
+
+  /// شكوى على الكابتن بعد اكتمال الرحلة (مرة واحدة).
+  bool get canSubmitComplaint => isCompleted && !hasComplaint;
 
   String get taxiTypeLabelAr => taxiType.customerServiceLabelAr;
 
@@ -378,6 +385,8 @@ class TaxiRequest {
       if (liveEtaSeconds != null) 'liveEtaSeconds': liveEtaSeconds,
       if (liveEtaDistanceKm != null) 'liveEtaDistanceKm': liveEtaDistanceKm,
       'adminReviewRequired': adminReviewRequired,
+      if (complaintNote != null && complaintNote!.isNotEmpty)
+        'complaintNote': complaintNote,
       if (cancelRequestReason != null) 'cancelRequestReason': cancelRequestReason,
       if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
       'isRoundTrip': isRoundTrip,
@@ -443,6 +452,7 @@ class TaxiRequest {
       liveEtaSeconds: (map['liveEtaSeconds'] as num?)?.toInt(),
       liveEtaDistanceKm: (map['liveEtaDistanceKm'] as num?)?.toDouble(),
       adminReviewRequired: (map['adminReviewRequired'] as bool?) ?? false,
+      complaintNote: (map['complaintNote'] as String?)?.trim(),
       cancelRequestReason: map['cancelRequestReason'] as String?,
       createdAt: map['createdAt'] != null
           ? DateTime.tryParse(map['createdAt'] as String)
@@ -496,6 +506,7 @@ class TaxiRequest {
     int? liveEtaSeconds,
     double? liveEtaDistanceKm,
     bool? adminReviewRequired,
+    String? complaintNote,
     String? cancelRequestReason,
     DateTime? createdAt,
     bool? isRoundTrip,
@@ -545,6 +556,7 @@ class TaxiRequest {
       liveEtaSeconds: liveEtaSeconds ?? this.liveEtaSeconds,
       liveEtaDistanceKm: liveEtaDistanceKm ?? this.liveEtaDistanceKm,
       adminReviewRequired: adminReviewRequired ?? this.adminReviewRequired,
+      complaintNote: complaintNote ?? this.complaintNote,
       cancelRequestReason: cancelRequestReason ?? this.cancelRequestReason,
       createdAt: createdAt ?? this.createdAt,
       isRoundTrip: isRoundTrip ?? this.isRoundTrip,

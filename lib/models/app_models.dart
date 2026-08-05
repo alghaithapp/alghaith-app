@@ -33,6 +33,8 @@ class ListItem {
   final String image;
   final String? imageBase64;
   final List<String> galleryImagesBase64;
+  /// رابط فيديو المنتج (اختياري) — يمكن مع الصورة معاً.
+  final String? videoUrl;
   bool isFavorite;
   final String avgPriceLabelAr;
   final String avgPriceLabelEn;
@@ -87,6 +89,7 @@ class ListItem {
     required this.image,
     this.imageBase64,
     this.galleryImagesBase64 = const [],
+    this.videoUrl,
     this.isFavorite = false,
     required this.avgPriceLabelAr,
     required this.avgPriceLabelEn,
@@ -151,6 +154,7 @@ class ListItem {
     String? image,
     String? imageBase64,
     List<String>? galleryImagesBase64,
+    String? videoUrl,
     bool? isFavorite,
     String? avgPriceLabelAr,
     String? avgPriceLabelEn,
@@ -203,6 +207,7 @@ class ListItem {
       image: image ?? this.image,
       imageBase64: imageBase64 ?? this.imageBase64,
       galleryImagesBase64: galleryImagesBase64 ?? this.galleryImagesBase64,
+      videoUrl: videoUrl ?? this.videoUrl,
       isFavorite: isFavorite ?? this.isFavorite,
       avgPriceLabelAr: avgPriceLabelAr ?? this.avgPriceLabelAr,
       avgPriceLabelEn: avgPriceLabelEn ?? this.avgPriceLabelEn,
@@ -259,6 +264,7 @@ class ListItem {
       'image': image,
       'imageBase64': imageBase64,
       'galleryImagesBase64': galleryImagesBase64,
+      'videoUrl': videoUrl,
       'isFavorite': isFavorite,
       'avgPriceLabelAr': avgPriceLabelAr,
       'avgPriceLabelEn': avgPriceLabelEn,
@@ -338,6 +344,11 @@ class ListItem {
               .toList();
         }
         return const <String>[];
+      }(),
+      videoUrl: () {
+        final raw = (map['videoUrl'] ?? map['video_url'])?.toString().trim();
+        if (raw == null || raw.isEmpty) return null;
+        return raw;
       }(),
       isFavorite: (map['isFavorite'] as bool?) ?? false,
       avgPriceLabelAr:

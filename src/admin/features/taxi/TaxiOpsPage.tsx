@@ -6,6 +6,7 @@ import {
   adminResolveTaxiComplaint,
   loadAdminTaxiComplaints,
   loadAdminTaxiTripsFiltered,
+  loadTaxiDriversPushHealth,
   loadTaxiPricing,
   saveTaxiPricing,
 } from '../../../admin-api';
@@ -16,7 +17,7 @@ import { formatAdminDateTime, formatAdminMoney } from '../../utils/formatNumbers
 export function TaxiOpsPage() {
   const token = useAdminToken();
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<'trips' | 'complaints' | 'pricing'>('trips');
+  const [tab, setTab] = useState<'trips' | 'complaints' | 'pricing' | 'push'>('trips');
   const [trips, setTrips] = useState<AdminTaxiTrip[]>([]);
   const [complaints, setComplaints] = useState<AdminTaxiTrip[]>([]);
   const [status, setStatus] = useState('');
@@ -26,6 +27,27 @@ export function TaxiOpsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
+  const [pushHealth, setPushHealth] = useState<{
+    onlineCount: number;
+    missingPushCount: number;
+    missing: Array<{
+      phone: string;
+      name: string;
+      taxiType: string;
+      updatedAt: string | null;
+      tokenCount: number;
+      platforms: string[];
+    }>;
+    online: Array<{
+      phone: string;
+      name: string;
+      taxiType: string;
+      updatedAt: string | null;
+      hasPushToken: boolean;
+      tokenCount: number;
+      platforms: string[];
+    }>;
+  } | null>(null);
 
   const refreshTrips = useCallback(async () => {
     if (!token) return;
@@ -72,11 +94,25 @@ export function TaxiOpsPage() {
     }
   }, [token]);
 
+  const refreshPushHealth = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError('');
+    try {
+      setPushHealth(await loadTaxiDriversPushHealth(token));
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'تعذّر تحميل مراقبة الإشعارات');
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
   useEffect(() => {
     if (tab === 'trips') void refreshTrips();
     if (tab === 'complaints') void refreshComplaints();
     if (tab === 'pricing') void refreshPricing();
-  }, [tab, refreshTrips, refreshComplaints, refreshPricing]);
+    if (tab === 'push') void refreshPushHealth();
+  }, [tab, refreshTrips, refreshComplaints, refreshPricing, refreshPushHealth]);
 
   async function run(tripId: string, fn: () => Promise<unknown>, after: () => Promise<void>) {
     setBusyId(tripId);
@@ -102,6 +138,7 @@ export function TaxiOpsPage() {
             ['trips', 'الرحلات'],
             ['complaints', 'الشكاوى'],
             ['pricing', 'التسعير'],
+            ['push', 'مراقبة الإشعارات'],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -231,7 +268,7 @@ export function TaxiOpsPage() {
                   <tr key={t.id}>
                     <td dir="ltr">{t.requestNumber || t.id.slice(0, 8)}</td>
                     <td>{t.driverRating ?? '—'}</td>
-                    <td>{t.ratingComment || '—'}</td>
+                    <td>{t.complaintNote || t.ratingComment || '—'}</td>
                     <td>
                       <button
                         type="button"
@@ -293,6 +330,73 @@ export function TaxiOpsPage() {
           >
             حفظ التسعير
           </button>
+        </div>
+      )}
+
+      {tab === 'push' && (
+        <div className="adm-card">
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+            <div className="adm-stat">
+              <div className="adm-stat-label">متصل الآن</div>
+              <div className="adm-stat-value">{pushHealth?.onlineCount ?? '—'}</div>
+            </div>
+            <div className="adm-stat" style={{ borderColor: 'var(--adm-danger, #c0392b)' }}>
+              <div className="adm-stat-label">بدون توكن إشعارات</div>
+              <div className="adm-stat-value" style={{ color: '#c0392b' }}>
+                {pushHealth?.missingPushCount ?? '—'}
+              </div>
+            </div>
+            <button type="button" className="adm-btn" onClick={() => void refreshPushHealth()}>
+              تحديث
+            </button>
+          </div>
+          <p style={{ color: 'var(--adm-muted)', marginBottom: 12 }}>
+            الكباتن المتصلون بلا توكن FCM لن يستلموا طلبات الدفع فوراً — أصلح الجهاز أو أعد ربط الإشعارات.
+          </p>
+          <div className="adm-table-wrap">
+            <table className="adm-table">
+              <thead>
+                <tr>
+                  <th>الاسم</th>
+                  <th>الهاتف</th>
+                  <th>النوع</th>
+                  <th>التوكنات</th>
+                  <th>المنصات</th>
+                  <th>آخر تحديث</th>
+                  <th>الحالة</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(pushHealth?.online ?? []).map((d) => (
+                  <tr
+                    key={d.phone}
+                    style={
+                      d.hasPushToken
+                        ? undefined
+                        : { background: 'rgba(192, 57, 43, 0.08)' }
+                    }
+                  >
+                    <td>{d.name || '—'}</td>
+                    <td dir="ltr">{d.phone}</td>
+                    <td>{d.taxiType || '—'}</td>
+                    <td>{d.tokenCount}</td>
+                    <td dir="ltr">{d.platforms?.length ? d.platforms.join(', ') : '—'}</td>
+                    <td>{d.updatedAt ? formatAdminDateTime(d.updatedAt) : '—'}</td>
+                    <td style={{ color: d.hasPushToken ? 'var(--adm-ok, #27ae60)' : '#c0392b' }}>
+                      {d.hasPushToken ? 'جاهز' : 'بدون إشعارات'}
+                    </td>
+                  </tr>
+                ))}
+                {(pushHealth?.online?.length ?? 0) === 0 && (
+                  <tr>
+                    <td colSpan={7} style={{ color: 'var(--adm-muted)' }}>
+                      لا يوجد كباتن متصلون الآن
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

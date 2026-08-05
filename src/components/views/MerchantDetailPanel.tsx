@@ -139,7 +139,7 @@ export default function MerchantDetailPanel({
                     <strong>{order.orderNumber}</strong>
                     <p>
                       {order.customerName || 'عميل غير معروف'} ·{' '}
-                      {order.statusAr || order.statusKey}
+                      {order.cancelledByAr || order.statusAr || order.statusKey}
                     </p>
                   </div>
                   <div className="order-row-meta">

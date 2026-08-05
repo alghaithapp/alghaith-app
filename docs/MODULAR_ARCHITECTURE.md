@@ -98,7 +98,7 @@ backend/domains/
 | **Delivery Service** | `/db` | مندوبو التوصيل |
 | **Taxi Service** | `/db/taxi` | رحلات، تسعير، مطابقة سائق |
 | **Chat Service** | `/db/chat` | محادثات |
-| **Voice Service** | `/db/voice` | مكالمات Zego |
+| **Voice Service** | `/db/voice` | مكالمات LiveKit (أساسي) أو Zego احتياطي — [`docs/LIVEKIT_VOICE.md`](LIVEKIT_VOICE.md) |
 | **Notification Service** | (workers) | FCM، جدولة push |
 | **Admin Service** | `/db` | موافقات، تقارير، إعدادات منصة |
 | **Platform Service** | `/app`, `/maps` | تحديث إجباري، خرائط |

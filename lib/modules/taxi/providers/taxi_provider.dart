@@ -41,6 +41,11 @@ class TaxiProvider extends ChangeNotifier {
   double? _incomingPollLng;
   String? _incomingPollTaxiType;
   bool _requestExpired = false;
+  bool _incomingSnapshotReady = false;
+  final Set<String> _seenIncomingRequestIds = {};
+
+  /// يُستدعى عند ظهور طلبات واردة جديدة بعد أول لقطة (Polling / Realtime).
+  void Function(List<TaxiRequest> requests)? onNewIncomingRequests;
 
   // ── Getters ──
 
@@ -196,8 +201,8 @@ class TaxiProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> setOnline(bool value) async {
-    if (_isOnline == value) return;
+  Future<void> setOnline(bool value, {bool force = false}) async {
+    if (!force && _isOnline == value) return;
     final previous = _isOnline;
     _isOnline = value;
     _error = null;
@@ -621,6 +626,31 @@ class TaxiProvider extends ChangeNotifier {
     }
   }
 
+  Future<bool> submitComplaint({
+    required String requestId,
+    required String note,
+  }) async {
+    _error = null;
+    try {
+      final updated = await TaxiApiService.submitComplaint(
+        requestId: requestId,
+        note: note,
+      );
+      final index = _requests.indexWhere((r) => r.id == updated.id);
+      if (index >= 0) {
+        _requests[index] = updated;
+      } else {
+        _requests.insert(0, updated);
+      }
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
   void clearTripAwaitingRating({String? requestId}) {
     final id = (requestId ?? _tripAwaitingRating?.id)?.trim();
     if (id != null && id.isNotEmpty) {
@@ -837,12 +867,41 @@ class TaxiProvider extends ChangeNotifier {
         lng: _incomingPollLng,
         taxiType: _incomingPollTaxiType,
       );
-      _incomingRequests = _dedupeTaxiRequestsList(requests);
-      _incomingRequests.sort((a, b) {
+      final next = _dedupeTaxiRequestsList(requests);
+      next.sort((a, b) {
         if (a.isAdminCustomer == b.isAdminCustomer) return 0;
         return a.isAdminCustomer ? -1 : 1;
       });
+
+      if (!_incomingSnapshotReady) {
+        _seenIncomingRequestIds
+          ..clear()
+          ..addAll(next.map((r) => r.id.trim()).where((id) => id.isNotEmpty));
+        _incomingSnapshotReady = true;
+        _incomingRequests = next;
+        notifyListeners();
+        return;
+      }
+
+      final fresh = next
+          .where((r) {
+            final id = r.id.trim();
+            return id.isNotEmpty && !_seenIncomingRequestIds.contains(id);
+          })
+          .toList();
+      for (final request in next) {
+        final id = request.id.trim();
+        if (id.isNotEmpty) _seenIncomingRequestIds.add(id);
+      }
+      // تنظيف المعرّفات القديمة غير الموجودة حالياً لتقليل نمو المجموعة.
+      final liveIds = next.map((r) => r.id.trim()).where((id) => id.isNotEmpty).toSet();
+      _seenIncomingRequestIds.removeWhere((id) => !liveIds.contains(id));
+
+      _incomingRequests = next;
       notifyListeners();
+      if (fresh.isNotEmpty) {
+        onNewIncomingRequests?.call(List<TaxiRequest>.unmodifiable(fresh));
+      }
     } catch (_) {}
   }
 
@@ -855,6 +914,8 @@ class TaxiProvider extends ChangeNotifier {
     _incomingPollLat = lat;
     _incomingPollLng = lng;
     _incomingPollTaxiType = taxiType ?? 'economic';
+    _incomingSnapshotReady = false;
+    _seenIncomingRequestIds.clear();
     _incomingPoolTimer?.cancel();
     fetchIncomingRequests();
     final incomingSeconds =

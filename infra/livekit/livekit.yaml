@@ -1,0 +1,20 @@
+# LiveKit server — production / self-hosted
+# API keys MUST match LIVEKIT_API_KEY / LIVEKIT_API_SECRET on the Alghaith backend.
+# Change keys before exposing this server publicly.
+
+port: 7880
+bind_addresses:
+  - ""
+
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50100
+  # Advertise host public/LAN IP in ICE candidates (needed for phones / remote clients).
+  use_external_ip: true
+
+keys:
+  alghaithdevkey: "alghaith_livekit_dev_secret_change_me_32b"
+
+logging:
+  level: info

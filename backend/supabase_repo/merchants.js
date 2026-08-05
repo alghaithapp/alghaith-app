@@ -410,6 +410,7 @@ function merchantProductModerationContentChanged(existing, data = {}) {
     ['facade', 'facade'],
     ['listing_mode', 'listingMode'],
     ['section_id', 'sectionId'],
+    ['video_url', 'videoUrl'],
   ];
 
   for (const [snake, camel] of scalarFields) {
@@ -1674,17 +1675,37 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
       payload.stock_quantity = Number.isFinite(parsed)
         ? Math.max(0, parsed)
         : null;
-      // لا تُجبر is_available=false عند إرسال 0 إلا إذا كان التاجر يحدّث المخزون صراحةً
-      // وليس مجرد مزامنة حقل فارغ/قديم — فقط عندما القيمة 0 والمخزون مُرسل كعدد.
       if (
         payload.stock_quantity === 0 &&
         (data.stock_quantity !== undefined || data.stockQuantity !== undefined) &&
         raw !== null &&
         raw !== ''
       ) {
-        // إذا أرسل التاجر is_available=true صراحة مع مخزون 0، احترم المخزون (غير متاح).
         payload.is_available = false;
       }
+      // إعادة التوفر تلقائياً عند زيادة الكمية بعد نفاد سابق
+      if (
+        payload.stock_quantity > 0 &&
+        existingProduct &&
+        Number(existingProduct.stock_quantity ?? -1) <= 0 &&
+        data.is_available === undefined &&
+        data.isAvailable === undefined
+      ) {
+        payload.is_available = true;
+      }
+    }
+  }
+
+  if (
+    (data.video_url !== undefined || data.videoUrl !== undefined) &&
+    (await hasColumn('merchant_products', 'video_url'))
+  ) {
+    const rawVideo = data.video_url ?? data.videoUrl;
+    if (rawVideo === null || String(rawVideo).trim() === '') {
+      payload.video_url = null;
+    } else {
+      const url = String(rawVideo).trim();
+      payload.video_url = /^https?:\/\//i.test(url) ? url : null;
     }
   }
 
@@ -1694,6 +1715,19 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
   ) {
     const rawBarcode = String(data.barcode ?? data.Barcode ?? '').trim();
     payload.barcode = rawBarcode || null;
+  }
+
+  if (
+    (data.cost !== undefined || data.cost_price !== undefined || data.costPrice !== undefined) &&
+    (await hasColumn('merchant_products', 'cost_price'))
+  ) {
+    const rawCost = data.cost_price ?? data.costPrice ?? data.cost;
+    if (rawCost === null || rawCost === '') {
+      payload.cost_price = null;
+    } else {
+      const parsed = Number(rawCost);
+      payload.cost_price = Number.isFinite(parsed) ? parsed : 0;
+    }
   }
 
   const adminSave = options.adminSave === true || data._adminModerationBypass === true;
@@ -2949,6 +2983,35 @@ async function decrementStockForAcceptedOrder(orderPayload = {}) {
   return { skipped: false, updates };
 }
 
+/**
+ * Decrement stock for a POS (walk-in) sale from the cashier app.
+ */
+async function decrementStockForPosSale(items = []) {
+  if (!(await hasColumn('merchant_products', 'stock_quantity'))) {
+    return { skipped: true, reason: 'no_stock_column', updates: [] };
+  }
+  const updates = [];
+  for (const line of items || []) {
+    const productId = String(line.productId || line.product_id || line.id || '').trim();
+    if (!productId) continue;
+    const qty = Math.max(1, Number.parseInt(String(line.quantity ?? line.qty ?? 1), 10) || 1);
+    const row = await selectSingle('merchant_products', 'id', productId);
+    if (!row) continue;
+    if (row.stock_quantity === null || row.stock_quantity === undefined) continue;
+    const current = Math.max(0, Number.parseInt(String(row.stock_quantity), 10) || 0);
+    const next = Math.max(0, current - qty);
+    const patch = {
+      id: productId,
+      stock_quantity: next,
+      updated_at: nowIso(),
+    };
+    if (next <= 0) patch.is_available = false;
+    await saveRow('merchant_products', patch, 'id');
+    updates.push({ productId, from: current, to: next, qty });
+  }
+  return { skipped: false, updates };
+}
+
 module.exports = {
   resolveMerchantContactVisibility,
   withMerchantCustomerContacts,
@@ -2991,6 +3054,7 @@ module.exports = {
   saveMerchantProduct,
   deleteMerchantProduct,
   decrementStockForAcceptedOrder,
+  decrementStockForPosSale,
   listProfessionalProfiles,
   listMerchantStoresByService,
   listShoppingStores,

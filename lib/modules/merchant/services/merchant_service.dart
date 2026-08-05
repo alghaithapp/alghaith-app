@@ -12,6 +12,7 @@ import '../../../utils/merchant_service_labels.dart';
 import '../../notifications/services/notification_hub.dart';
 import '../../../core/orders/order_adjustment.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/utils/phone_utils.dart';
 
 class MerchantService extends ChangeNotifier {
@@ -361,6 +362,29 @@ class MerchantService extends ChangeNotifier {
   void updateUserRole(String? role) => _userRole = role;
   void updateSessionToken(String? token) => _sessionToken = token;
   void updateOrders(List<ActiveOrder> orders) => _orders = orders;
+
+  /// مصدر الحقيقة للجلسة: ApiClient أولاً ثم النسخة المحلية.
+  String? get _effectiveSessionToken {
+    final fromClient = ApiClient.instance.sessionToken?.trim();
+    if (fromClient != null && fromClient.isNotEmpty) return fromClient;
+    final local = _sessionToken?.trim();
+    if (local != null && local.isNotEmpty) return local;
+    return null;
+  }
+
+  void _ensureActiveMerchantSession() {
+    final phone = _merchantSessionPhone();
+    if (phone == null || phone.isEmpty) {
+      throw StateError('لا يوجد رقم هاتف مرتبط بالجلسة. أعد تسجيل الدخول.');
+    }
+    final token = _effectiveSessionToken;
+    if (token == null || token.isEmpty) {
+      throw StateError('انتهت جلسة الدخول. سجّل الخروج ثم ادخل مرة أخرى.');
+    }
+    if (_sessionToken != token) {
+      _sessionToken = token;
+    }
+  }
 
   // ── Merchant store ─────────────────────────────────────────────
   Future<void> setMerchantStore(Map<String, dynamic> storeData) async {
@@ -815,15 +839,7 @@ class MerchantService extends ChangeNotifier {
       _trimmedOrNull(merchantPhone);
 
   Future<void> syncMerchantCatalogToCloud() async {
-    final phone = _merchantSessionPhone();
-    if (phone == null) {
-      throw StateError(
-          'لا يوجد رقم هاتف مرتبط بالجلسة. أعد تسجيل الدخول.');
-    }
-    if (_sessionToken == null || _sessionToken!.trim().isEmpty) {
-      throw StateError(
-          'جلسة الدخول منتهية أو غير متاحة. أعد تسجيل الدخول.');
-    }
+    _ensureActiveMerchantSession();
     try {
       await _ensureMerchantProfileSynced();
       // ارفع الحالة المحلية الحالية فقط (بعد الحذف/التعديل) بدون سحب ثم إعادة رفع.
@@ -1031,8 +1047,8 @@ class MerchantService extends ChangeNotifier {
 
     final updated = order.copyWith(
       statusKey: 'cancelled',
-      statusAr: 'ملغي',
-      statusEn: 'Cancelled',
+      statusAr: 'ملغي من الزبون',
+      statusEn: 'Cancelled by customer',
       noteAr: 'رفض الزبون الطلب المعدّل.',
       noteEn: 'Customer rejected adjusted order.',
     );
@@ -1206,6 +1222,8 @@ class MerchantService extends ChangeNotifier {
       'listing_mode': item.listingMode,
       if (galleryChanged && item.galleryImagesBase64.isNotEmpty)
         'gallery_images_base64': item.galleryImagesBase64,
+      if (previous == null || previous.videoUrl != item.videoUrl)
+        'video_url': item.videoUrl,
       'prep_minutes': item.prepMinutes,
       'stock_quantity': item.stockQuantity,
       'is_available': item.isAvailable,
@@ -1497,15 +1515,7 @@ class MerchantService extends ChangeNotifier {
     if (!hasCompletedMerchantProfile) {
       throw StateError('لا توجد بيانات متجر لإرسالها.');
     }
-    final phone = _merchantSessionPhone();
-    if (phone == null || phone.isEmpty) {
-      throw StateError(
-          'لا يوجد رقم هاتف مرتبط بالجلسة. أعد تسجيل الدخول.');
-    }
-    if (_sessionToken == null || _sessionToken!.trim().isEmpty) {
-      throw StateError(
-          'انتهت جلسة الدخول. أعد تسجيل الدخول برمز التحقق ثم حاول مجدداً.');
-    }
+    _ensureActiveMerchantSession();
     await _persistMerchantStoreAndState();
     final onServer = await refreshMerchantProfileServerStatus();
     if (!onServer) {

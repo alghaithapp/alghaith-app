@@ -8,6 +8,9 @@ const { broadcastChatMessage } = require('../lib/socket_broadcast');
 function chatErrorStatus(message) {
   const text = String(message || '');
   if (text.includes('Unauthorized') || text.includes('غير مصرّح')) return 403;
+  if (text.includes('أكمل ملفك الشخصي') || text.includes('قبل إرسال الرسائل')) {
+    return 403;
+  }
   if (
     text.includes('not found') ||
     text.includes('غير موجود')
@@ -18,6 +21,8 @@ function chatErrorStatus(message) {
 }
 
 function chatErrorMessage(error) {
+  const raw = String(error?.message || error || '').trim();
+  if (raw.includes('أكمل ملفك الشخصي')) return raw;
   return mapChatAccessError(error?.message) || 'تعذّر إكمال طلب المحادثة.';
 }
 

@@ -26,14 +26,24 @@ async function saveDeviceToken(phone, data = {}) {
     .eq('token', token)
     .neq('phone', phoneKey);
 
-  // حذف التوكنات القديمة لنفس رقم الهاتف (للأجهزة السابقة)
+  // حذف التوكنات القديمة لنفس رقم الهاتف بكل الصيغ (للأجهزة السابقة)
   // نحتفظ فقط بآخر توكن لكل منصة (Android/iOS)
-  await supabase
-    .from('device_tokens')
-    .delete()
-    .eq('phone', phoneKey)
-    .eq('platform', platform)
-    .neq('token', token);
+  const phoneVariants = [...new Set(getPhoneVariants(phoneKey).filter(Boolean))];
+  if (phoneVariants.length > 0) {
+    await supabase
+      .from('device_tokens')
+      .delete()
+      .in('phone', phoneVariants)
+      .eq('platform', platform)
+      .neq('token', token);
+  } else {
+    await supabase
+      .from('device_tokens')
+      .delete()
+      .eq('phone', phoneKey)
+      .eq('platform', platform)
+      .neq('token', token);
+  }
 
   const existing = await supabase
     .from('device_tokens')

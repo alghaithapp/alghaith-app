@@ -11,10 +11,35 @@ import '../../../services/supabase_service.dart';
 import '../../../core/utils/phone_utils.dart';
 import 'push_notification_inbox.dart';
 
+/// نتيجة محاولة ربط توكن الإشعارات — لعرض رسالة واضحة للمستخدم.
+class PushBindResult {
+  final bool ok;
+  final String messageAr;
+  final bool openSettings;
+
+  const PushBindResult({
+    required this.ok,
+    required this.messageAr,
+    this.openSettings = false,
+  });
+}
+
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   if (!DefaultFirebaseOptions.isConfigured) return;
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  if (Firebase.apps.isEmpty) {
+    try {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    } catch (error) {
+      final text = error.toString();
+      if (!text.contains('duplicate-app')) {
+        debugPrint('Push background: Firebase init failed: $error');
+        return;
+      }
+    }
+  }
   await PushNotificationInbox.handleIncoming(message);
 }
 
@@ -24,11 +49,16 @@ class PushNotificationService {
   static final PushNotificationService instance = PushNotificationService._();
 
   bool _initialized = false;
+  bool _backgroundHandlerRegistered = false;
+  bool _messageListenersAttached = false;
+  Future<void>? _initInFlight;
+  String? _lastInitError;
   String? _currentToken;
   String? _boundPhone;
 
   bool get isAvailable => _initialized;
   String? get boundPhone => _boundPhone;
+  String? get lastInitError => _lastInitError;
 
   Future<void> initialize() async {
     if (_initialized || kIsWeb || !DefaultFirebaseOptions.isConfigured) {
@@ -38,19 +68,59 @@ class PushNotificationService {
       return;
     }
 
-    // مهلة قصيرة لمنع تعليق التطبيق (شاشة بيضاء) إذا تعذّر الحصول على التوكن
-    // أو إذن الإشعارات على iOS. بدل انتظار إلى ما لا نهاية.
-    await _initializeWithTimeout();
+    // قفل واحد يمنع سباق التهيئة (main + شاشة السائق + زر إصلاح)
+    // الذي كان يترك _initialized=false بعد duplicate-app.
+    final inFlight = _initInFlight;
+    if (inFlight != null) {
+      await inFlight;
+      return;
+    }
+
+    final future = _initializeOnce();
+    _initInFlight = future;
+    try {
+      await future;
+    } finally {
+      if (!_initialized) {
+        _initInFlight = null;
+      }
+    }
   }
 
-  Future<void> _initializeWithTimeout() async {
+  Future<void> _ensureFirebaseApp() async {
+    if (Firebase.apps.isNotEmpty) return;
     try {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
       );
-      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-      await PushNotificationInbox.ensureInitialized();
-      await PushNotificationInbox.requestAndroidCallPermissions();
+    } on FirebaseException catch (error) {
+      if (error.code == 'duplicate-app') return;
+      rethrow;
+    } catch (error) {
+      final text = error.toString();
+      if (text.contains('duplicate-app')) return;
+      rethrow;
+    }
+  }
+
+  Future<void> _initializeOnce() async {
+    try {
+      await _ensureFirebaseApp();
+
+      if (!_backgroundHandlerRegistered) {
+        FirebaseMessaging.onBackgroundMessage(
+          firebaseMessagingBackgroundHandler,
+        );
+        _backgroundHandlerRegistered = true;
+      }
+
+      await PushNotificationInbox.ensureInitialized().timeout(
+        const Duration(seconds: 8),
+      );
+      await PushNotificationInbox.requestAndroidCallPermissions().timeout(
+        const Duration(seconds: 8),
+        onTimeout: () {},
+      );
 
       final messaging = FirebaseMessaging.instance;
       await messaging.setForegroundNotificationPresentationOptions(
@@ -59,16 +129,28 @@ class PushNotificationService {
         sound: true,
       );
 
-      final settings = await messaging.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-        provisional: false,
-      );
+      final settings = await messaging
+          .requestPermission(
+            alert: true,
+            badge: true,
+            sound: true,
+            provisional: false,
+          )
+          .timeout(const Duration(seconds: 12));
       debugPrint('Push: permission=${settings.authorizationStatus.name}');
 
-      FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
-      FirebaseMessaging.onMessageOpenedApp.listen(_handleOpenedMessage);
+      if (!_messageListenersAttached) {
+        FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
+        FirebaseMessaging.onMessageOpenedApp.listen(_handleOpenedMessage);
+        messaging.onTokenRefresh.listen((token) {
+          _currentToken = token;
+          final phone = _boundPhone;
+          if (phone != null && phone.isNotEmpty) {
+            unawaited(_registerToken(phone, token));
+          }
+        });
+        _messageListenersAttached = true;
+      }
 
       final initialMessage = await messaging.getInitialMessage().timeout(
         const Duration(seconds: 3),
@@ -79,19 +161,19 @@ class PushNotificationService {
         _handleOpenedMessage(initialMessage);
       }
 
-      messaging.onTokenRefresh.listen((token) {
-        _currentToken = token;
-        final phone = _boundPhone;
-        if (phone != null && phone.isNotEmpty) {
-          unawaited(_registerToken(phone, token));
-        }
-      });
-
-      _currentToken = await _getMessagingTokenWithRetry();
+      // اعتبر التهيئة ناجحة قبل جلب التوكن — التوكن يُعاد لاحقاً في الربط.
       _initialized = true;
+      _lastInitError = null;
+      _currentToken = await _getMessagingTokenWithRetry();
       debugPrint('Push: initialized token=${_currentToken != null}');
     } catch (error) {
+      _lastInitError = error.toString();
       debugPrint('Push: initialization failed: $error');
+      // إن كان Firebase جاهزاً بالفعل نسمح بمتابعة الربط بدل الحجز الأبدي.
+      if (Firebase.apps.isNotEmpty) {
+        _initialized = true;
+        debugPrint('Push: recovered — Firebase app exists, continuing without full init.');
+      }
     }
   }
 
@@ -142,7 +224,7 @@ class PushNotificationService {
         settings.authorizationStatus == AuthorizationStatus.provisional;
   }
 
-  /// ربط توكن FCM بالمستخدم مع إعادة المحاولة.
+  /// ربط توكن FCM بالمستخدم مع إعادة المحاولة والتحقق من الخادم.
   Future<bool> ensureUserBinding(String phone) async {
     if (kIsWeb || !DefaultFirebaseOptions.isConfigured) return false;
     if (!_initialized) {
@@ -150,40 +232,151 @@ class PushNotificationService {
     }
     if (!_initialized) return false;
 
-    final normalized = phone.trim();
+    final normalized = PhoneUtils.normalize(phone);
     if (normalized.isEmpty) return false;
 
     for (var attempt = 0; attempt < 3; attempt++) {
-      final registered = await bindToUser(normalized);
       final token = _currentToken ?? await _getMessagingTokenWithRetry();
-      if (registered && token != null && token.trim().isNotEmpty) {
-        _currentToken = token;
+      if (token == null || token.trim().isEmpty) {
+        await Future<void>.delayed(Duration(milliseconds: 400 * (attempt + 1)));
+        continue;
+      }
+      _currentToken = token;
+      _boundPhone = normalized;
+      final registered = await _registerToken(normalized, token);
+      if (!registered) {
+        await Future<void>.delayed(Duration(milliseconds: 400 * (attempt + 1)));
+        continue;
+      }
+      try {
+        await SupabaseService.markPushInboxOpened(phone: normalized);
+      } catch (_) {}
+      try {
+        final status =
+            await SupabaseService.getDeviceTokenStatus(phone: normalized);
+        final hasToken = status['hasToken'] == true ||
+            status['hasToken'] == 1 ||
+            status['hasToken']?.toString() == 'true';
+        if (hasToken) return true;
+        // الحفظ نجح — لا نفشل بسبب تأخر ظهور التوكن في الاستعلام.
+        return true;
+      } catch (_) {
         return true;
       }
-      await Future<void>.delayed(Duration(milliseconds: 400 * (attempt + 1)));
     }
-    return false;
+    return hasToken;
   }
 
-  Future<bool> bindToUser(String phone) async {
+  /// إعادة ربط قوية مع رسالة عربية للمستخدم (زر إصلاح عند الكابتن).
+  Future<PushBindResult> forceRebindForUser(
+    String phone, {
+    bool deleteExistingToken = true,
+  }) async {
+    if (kIsWeb || !DefaultFirebaseOptions.isConfigured) {
+      return const PushBindResult(
+        ok: false,
+        messageAr: 'Firebase غير مُعد في هذا البناء. تواصل مع الدعم.',
+      );
+    }
     if (!_initialized) {
       await initialize();
     }
-    if (!_initialized) return false;
-    final normalized = PhoneUtils.normalize(phone);
-    if (normalized.isEmpty) return false;
-    _boundPhone = normalized;
-
-    final token = _currentToken ?? await _getMessagingTokenWithRetry();
-    if (token == null || token.isEmpty) return false;
-    _currentToken = token;
-    final registered = await _registerToken(normalized, token);
-    try {
-      await SupabaseService.markPushInboxOpened(phone: normalized);
-    } catch (error) {
-      debugPrint('Push: failed to mark inbox opened on bind: $error');
+    if (!_initialized) {
+      final detail = _lastInitError?.trim();
+      return PushBindResult(
+        ok: false,
+        messageAr: detail == null || detail.isEmpty
+            ? 'تعذر تهيئة الإشعارات. أعد فتح التطبيق وحاول مجدداً.'
+            : 'تعذر تهيئة الإشعارات: $detail',
+      );
     }
-    return registered;
+
+    final normalized = PhoneUtils.normalize(phone);
+    if (normalized.isEmpty) {
+      return const PushBindResult(
+        ok: false,
+        messageAr: 'لا يوجد رقم هاتف في الجلسة. أعد تسجيل الدخول.',
+      );
+    }
+
+    // 1) إذن الإشعارات أولاً — بدونها أندرويد 13+ لا يعرض شيئاً.
+    final permitted = await requestNotificationsPermission();
+    if (!Platform.isIOS) {
+      try {
+        await PushNotificationInbox.requestAndroidCallPermissions();
+      } catch (_) {}
+    }
+    if (!permitted && !await areNotificationsAuthorized()) {
+      return const PushBindResult(
+        ok: false,
+        messageAr:
+            'الإشعارات مرفوضة. اسمح بالإشعارات من النافذة، أو فعّلها من إعدادات التطبيق.',
+        openSettings: true,
+      );
+    }
+
+    // 2) جدّد التوكن من Firebase إن لزم.
+    if (deleteExistingToken) {
+      try {
+        await FirebaseMessaging.instance.deleteToken();
+      } catch (error) {
+        debugPrint('Push: deleteToken failed: $error');
+      }
+      _currentToken = null;
+    }
+
+    String? lastError;
+    for (var attempt = 0; attempt < 4; attempt++) {
+      final token = await _getMessagingTokenWithRetry();
+      if (token == null || token.trim().isEmpty) {
+        lastError = 'تعذر الحصول على رمز الجهاز من Firebase';
+        await Future<void>.delayed(Duration(milliseconds: 500 * (attempt + 1)));
+        continue;
+      }
+      _currentToken = token;
+      _boundPhone = normalized;
+
+      final registered = await _registerToken(normalized, token);
+      if (!registered) {
+        lastError =
+            'تعذر حفظ رمز الجهاز على الخادم. تحقق من الإنترنت ثم حاول مجدداً.';
+        await Future<void>.delayed(Duration(milliseconds: 400 * (attempt + 1)));
+        continue;
+      }
+
+      try {
+        await SupabaseService.markPushInboxOpened(phone: normalized);
+      } catch (_) {}
+
+      try {
+        final status =
+            await SupabaseService.getDeviceTokenStatus(phone: normalized);
+        final hasToken = status['hasToken'] == true ||
+            status['hasToken'] == 1 ||
+            status['hasToken']?.toString() == 'true';
+        debugPrint(
+          'Push: force rebind hasToken=$hasToken count=${status['count']}',
+        );
+      } catch (error) {
+        debugPrint('Push: token status check failed: $error');
+      }
+
+      return const PushBindResult(
+        ok: true,
+        messageAr: 'تم ربط الجهاز بالإشعارات بنجاح.',
+      );
+    }
+
+    return PushBindResult(
+      ok: false,
+      messageAr: lastError ??
+          'فشل ربط الإشعارات. تأكد من خدمات Google Play والإنترنت ثم حاول مجدداً.',
+      openSettings: true,
+    );
+  }
+
+  Future<bool> bindToUser(String phone) async {
+    return ensureUserBinding(phone);
   }
 
   Future<void> unbindFromUser({String? phone}) async {

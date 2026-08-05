@@ -71,6 +71,7 @@ const {
   readOrderMeta,
   getMerchantIncomingOrders,
 } = require('./orders');
+const { resolveOrderCancelActor } = require('../lib/order_cancel_actor');
 const {
   normalizeProductImagePayload,
   serializeProductRowForClient,
@@ -107,19 +108,63 @@ async function getAdminReports(phone) {
   await assertAdminAccess(phone);
   await syncMissingMerchantProfilesFromAppState();
 
-  const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+  const DAY_MS = 24 * 60 * 60 * 1000;
   const now = Date.now();
-  const weekAgo = new Date(now - WEEK_MS).toISOString();
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const todayIso = todayStart.toISOString();
+  const weekAgoIso = new Date(now - 7 * DAY_MS).toISOString();
+  const monthAgoIso = new Date(now - 30 * DAY_MS).toISOString();
 
   const supabase = assertSupabaseAdmin();
 
-  const [orders, merchants, totalProducts, totalUsers, driverCount, courierCount] = await Promise.all([
+  const countOrdersSince = async (sinceIso) => {
+    const { count, error } = await supabase
+      .from('customer_orders')
+      .select('*', { count: 'exact', head: true })
+      .gte('created_at', sinceIso);
+    if (error) {
+      console.warn('admin reports order count:', error.message || error);
+      return 0;
+    }
+    return Number(count) || 0;
+  };
+
+  const countAppUsers = async (builder) => {
+    let query = supabase.from('app_users').select('*', { count: 'exact', head: true });
+    if (typeof builder === 'function') query = builder(query);
+    const { count, error } = await query;
+    if (error) {
+      console.warn('admin reports users count:', error.message || error);
+      return 0;
+    }
+    return Number(count) || 0;
+  };
+
+  const [
+    orders,
+    merchants,
+    totalProducts,
+    totalUsers,
+    totalCustomers,
+    driverCount,
+    courierCount,
+    merchantOrdersToday,
+    merchantOrdersLast7Days,
+    merchantOrdersLast30Days,
+  ] = await Promise.all([
     selectMany('customer_orders', [], { column: 'updated_at', ascending: false }, 100),
     selectMany('merchant_profiles', [], { column: 'store_name', ascending: true }, 500),
     supabase.from('merchant_products').select('*', { count: 'exact', head: true }).then((r) => r.count || 0),
-    supabase.from('app_users').select('*', { count: 'exact', head: true }).then((r) => r.count || 0),
+    countAppUsers(),
+    countAppUsers((q) =>
+      q.or('role.eq.customer,account_type.eq.customer'),
+    ),
     supabase.from('driver_profiles').select('*', { count: 'exact', head: true }).then((r) => r.count || 0),
     supabase.from('courier_profiles').select('*', { count: 'exact', head: true }).then((r) => r.count || 0),
+    countOrdersSince(todayIso),
+    countOrdersSince(weekAgoIso),
+    countOrdersSince(monthAgoIso),
   ]);
 
   let completedOrders = 0, pendingOrders = 0, deliveringOrders = 0, cancelledOrders = 0;
@@ -136,7 +181,7 @@ async function getAdminReports(phone) {
       completedOrders += 1;
       totalSales += price;
       if (meta.payload.codConfirmed) codCollected += price;
-      if (row.updated_at && String(row.updated_at) >= weekAgo) {
+      if (row.updated_at && String(row.updated_at) >= weekAgoIso) {
         recentRevenue += price;
         recentCount += 1;
       }
@@ -161,6 +206,11 @@ async function getAdminReports(phone) {
   const rejectedMerchantsCount = merchants.filter((m) => (String(m.approval_status || '').trim()) === 'rejected').length;
   const bazaarMerchants = merchants.filter((m) => m.is_bazaar_member === true).length;
 
+  const professionalMerchants = merchants.filter((m) => isProfessionalMerchantProfile(m));
+  const totalProfessionals = professionalMerchants.length;
+  // تجار المتاجر (ليسوا مهنيين)
+  const totalStoreMerchants = Math.max(0, merchants.length - totalProfessionals);
+
   const topMerchants = merchants.filter((m) => isMerchantApproved(m)).map((m) => {
     let rev = 0, oc = 0;
     for (const row of orders) {
@@ -183,10 +233,16 @@ async function getAdminReports(phone) {
       row.created_at ||
       row.updated_at ||
       null;
+    const cancel = resolveOrderCancelActor(meta.payload, meta.statusKey);
     return {
       id: meta.id, orderNumber: meta.payload.orderNumber, statusKey: meta.statusKey,
-      statusAr: meta.payload.statusAr, price: meta.payload.price,
+      statusAr: cancel.displayStatusAr || meta.payload.statusAr,
+      cancelledBy: cancel.cancelledBy,
+      cancelledByAr: cancel.cancelledByAr,
+      noteAr: meta.payload.noteAr || '',
+      price: meta.payload.price,
       merchantStoreName: meta.payload.merchantStoreName, customerNameAr: meta.payload.customerNameAr,
+      customerPhone: meta.customerPhone || meta.payload.customerPhone || '',
       deliveryStatusKey: meta.deliveryStatusKey,
       createdAt,
       updatedAt: row.updated_at || createdAt,
@@ -196,12 +252,18 @@ async function getAdminReports(phone) {
   return {
     totalOrders: orders.length, completedOrders, pendingOrders, deliveringOrders, cancelledOrders,
     ordersByStatus, totalSales, codCollected, avgOrderValue, recentRevenue, revenueGrowth,
-    totalMerchants: merchants.length,
-    openMerchants: merchants.filter((r) => r.is_open !== false && !isMerchantFrozen(r)).length,
+    totalMerchants: totalStoreMerchants,
+    totalStoreMerchants,
+    totalProfessionals,
+    totalCustomers,
+    openMerchants: merchants.filter((r) => r.is_open !== false && !isMerchantFrozen(r) && !isProfessionalMerchantProfile(r)).length,
     frozenMerchants, pendingMerchantsCount: pendingMerchants, rejectedMerchantsCount,
     bazaarMerchants, topMerchants,
     totalProducts, totalUsers, activeUsersCount: 0,
     totalCouriers: courierCount, totalDrivers: driverCount, totalAdminAccounts: 0,
+    merchantOrdersToday,
+    merchantOrdersLast7Days,
+    merchantOrdersLast30Days,
     recentOrders,
   };
 }
@@ -634,12 +696,17 @@ async function getAdminMerchantDetails(adminPhone, merchantPhone) {
       pendingOrders += 1;
     }
 
+    const cancel = resolveOrderCancelActor(meta.payload, meta.statusKey);
+
     return {
       id: meta.id,
       orderNumber: meta.payload.orderNumber || meta.id,
       statusKey: meta.statusKey,
-      statusAr: meta.payload.statusAr || '',
+      statusAr: cancel.displayStatusAr || meta.payload.statusAr || '',
       statusEn: meta.payload.statusEn || '',
+      cancelledBy: cancel.cancelledBy,
+      cancelledByAr: cancel.cancelledByAr,
+      noteAr: meta.payload.noteAr || '',
       deliveryStatusKey: meta.deliveryStatusKey,
       deliveryStatusAr: meta.payload.deliveryStatusAr || '',
       deliveryStatusEn: meta.payload.deliveryStatusEn || '',

@@ -10,11 +10,14 @@ import '../services/merchant_service.dart';
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../services/app_config_service.dart';
+import '../../../services/cloudflare_service.dart';
+import '../../../services/image_storage_service.dart';
 import '../../../utils/dummy_data.dart';
 import '../../../utils/helpers.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../utils/pizza_size.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/product_video_player.dart';
 import 'merchant_store_sections_screen.dart';
 
 class ProductFormScreen extends StatefulWidget {
@@ -47,6 +50,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   String? _imageBase64;
   String? _imageLabel;
+  String? _videoUrl;
+  bool _videoUploading = false;
   final List<String> _extraImages = [];
   static const _maxExtraImages = 3;
   bool _isAvailable = true;
@@ -72,6 +77,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _carLocationController.text = item?.address ?? '';
     _imageBase64 = _resolveProductImageRef(item);
     _imageLabel = item == null ? null : 'selected';
+    _videoUrl = item?.videoUrl?.trim().isNotEmpty == true ? item!.videoUrl!.trim() : null;
     if (item != null) {
       _extraImages.addAll(
         item.galleryImagesBase64
@@ -207,8 +213,6 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     final title = isEdit
         ? labels.editItemAr
         : labels.addItemAr;
-
-    final previewImage = _buildPreviewImage(serviceId);
 
     return PopScope(
       canPop: !_isPublishing,
@@ -520,86 +524,45 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                     Text(
                       isEdit
                           ? (isCarService
-                              ? 'صورة السيارة — اضغط لتغييرها'
-                              : 'صورة ${labels.itemSingularAr} — اضغط لتغييرها')
+                              ? 'صورة السيارة'
+                              : 'صورة ${labels.itemSingularAr}')
                           : (isCarService
                               ? 'أضف صورة للسيارة'
-                              : 'أضف صورة لـ ${labels.itemSingularAr} لتظهر بشكل احترافي'),
+                              : 'أضف صورة لـ ${labels.itemSingularAr}'),
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                         fontFamily: 'Cairo',
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    GestureDetector(
-                      onTap: _pickImage,
-                      child: Container(
-                        height: 220,
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF7F8FC),
-                          borderRadius: BorderRadius.circular(22),
-                          border: Border.all(color: const Color(0xFFE6E8F0)),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(22),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              previewImage,
-                              Container(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Colors.transparent,
-                                      Colors.black.withValues(alpha: 0.28),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              Align(
-                                alignment: Alignment.bottomCenter,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(bottom: 18),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 10,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color:
-                                          Colors.black.withValues(alpha: 0.45),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      isEdit ? 'تغيير الصورة' : 'رفع صورة',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w700,
-                                        fontFamily: 'Cairo',
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'اضغط الزر أدناه لرفع صورة واضحة. يمكنك لاحقاً إضافة فيديو أيضاً.',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        color: Colors.grey.shade600,
+                        height: 1.4,
                       ),
                     ),
-                    if (_imageLabel != null) ...[
+                    const SizedBox(height: 14),
+                    _buildMainImagePicker(serviceId),
+                    if (_imageLabel != null && _hasUploadedImage) ...[
                       const SizedBox(height: 10),
-                      Text(
-                        isEdit ? 'الصورة الحالية — يمكنك استبدالها' : 'تم اختيار الصورة بنجاح',
-                        style: const TextStyle(
+                      const Text(
+                        'تم اختيار الصورة بنجاح',
+                        style: TextStyle(
                           color: Colors.green,
                           fontSize: 12,
                           fontFamily: 'Cairo',
                         ),
                       ),
+                    ],
+                    if (serviceId == 'product' ||
+                        serviceId == 'bazar_ghaith' ||
+                        serviceId == 'restaurant') ...[
+                      const SizedBox(height: 18),
+                      _buildVideoSection(),
                     ],
                     if (showShoppingSubCategoryPicker) ...[
                       const SizedBox(height: 16),
@@ -799,15 +762,10 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       ),
                       const SizedBox(height: 14),
                       _buildField(
-                        label: 'وصف ${labels.itemSingularAr}',
+                        label: 'وصف ${labels.itemSingularAr} (اختياري)',
                         controller: _descController,
                         maxLines: 4,
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'أدخل الوصف';
-                          }
-                          return null;
-                        },
+                        validator: (value) => null,
                       ),
                     ],
                     const SizedBox(height: 4),
@@ -830,7 +788,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'عند شراء الزبائن واكتمال الكمية يختفي المنتج من المتجر ويظهر لك أنه انتهت الكمية.',
+                        'مثال: إذا وضعت الكمية 1، وبعد بيعها يختفي المنتج عن الزبائن ويظهر عندك أنه انتهت الكمية. عند زيادة الكمية لاحقاً يعود للظهور تلقائياً.',
                         style: TextStyle(
                           fontFamily: 'Cairo',
                           fontSize: 12,
@@ -1058,6 +1016,206 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     }
   }
 
+  Future<void> _pickVideo() async {
+    final picked = await AppHelpers.pickVideo(context);
+    if (picked == null) return;
+
+    setState(() => _videoUploading = true);
+    try {
+      final file = File(picked.path);
+      final size = await file.length();
+      if (size > 40 * 1024 * 1024) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'حجم الفيديو كبير جداً. اختر مقطعاً أصغر من 40 ميغابايت.',
+              style: TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+        return;
+      }
+      final url = await CloudflareService.uploadFile(file, bucket: 'uploads');
+      if (!mounted) return;
+      if (url == null || url.trim().isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'تعذر رفع الفيديو. حاول مرة أخرى.',
+              style: TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+        return;
+      }
+      setState(() => _videoUrl = url.trim());
+    } finally {
+      if (mounted) setState(() => _videoUploading = false);
+    }
+  }
+
+  bool get _hasUploadedImage =>
+      ImageStorageService.isMerchantUploadedImage(_imageBase64);
+
+  Widget _buildMainImagePicker(String serviceId) {
+    final hasImage = _hasUploadedImage;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: 220,
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: const Color(0xFFF7F8FC),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: hasImage
+                  ? const Color(0xFFE6E8F0)
+                  : const Color(0xFFB8C0D4),
+              width: hasImage ? 1 : 1.6,
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: hasImage
+                ? AppImage(imageData: _imageBase64, fit: BoxFit.cover)
+                : Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.add_photo_alternate_outlined,
+                          size: 46,
+                          color: Colors.grey.shade500,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'لا توجد صورة بعد',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.w700,
+                            color: Colors.grey.shade700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'ارفع صورة المنتج من الزر بالأسفل',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            onPressed: _pickImage,
+            icon: Icon(hasImage ? Icons.swap_horiz : Icons.upload),
+            label: Text(
+              hasImage ? 'تغيير الصورة' : 'رفع صورة المنتج',
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF145B66),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildVideoSection() {
+    final hasVideo = (_videoUrl ?? '').trim().isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'فيديو المنتج (اختياري)',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            fontFamily: 'Cairo',
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'يمكنك رفع صورة وفيديو معاً. الفيديو يظهر للزبائن في صفحة المنتج.',
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 12,
+            color: Colors.grey.shade600,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (hasVideo) ...[
+          ProductVideoPlayer(url: _videoUrl!),
+          const SizedBox(height: 10),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: _videoUploading ? null : _pickVideo,
+                icon: _videoUploading
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(hasVideo ? Icons.swap_horiz : Icons.videocam),
+                label: Text(
+                  _videoUploading
+                      ? 'جاري الرفع…'
+                      : (hasVideo ? 'تغيير الفيديو' : 'رفع فيديو'),
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFF5A01D),
+                  foregroundColor: Colors.black87,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+            ),
+            if (hasVideo) ...[
+              const SizedBox(width: 10),
+              OutlinedButton(
+                onPressed: _videoUploading
+                    ? null
+                    : () => setState(() => _videoUrl = null),
+                child: const Text(
+                  'حذف',
+                  style: TextStyle(fontFamily: 'Cairo'),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
   static String _fallbackImageForService(String serviceId) {
     return switch (serviceId) {
       'restaurant' => 'assets/images/cat_restaurant.png',
@@ -1205,7 +1363,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     final resolvedAvailable =
         tracksStock && stockQuantity != null && stockQuantity <= 0
             ? false
-            : _isAvailable;
+            : (tracksStock &&
+                    stockQuantity != null &&
+                    stockQuantity > 0 &&
+                    (widget.item?.isOutOfStock == true)
+                ? true
+                : _isAvailable);
     final resolvedSubCategory = preResolvedSubCategory;
     final offerDurationDays = resolvedSubCategory == 'daily_deal'
         ? 1
@@ -1254,6 +1417,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           : widget.item?.image ?? _fallbackImageForService(serviceId),
       imageBase64: _imageBase64,
       galleryImagesBase64: List<String>.from(_extraImages),
+      videoUrl: _videoUrl,
       prepMinutes: widget.item?.prepMinutes,
       stockQuantity: stockQuantity,
       isAvailable: resolvedAvailable,

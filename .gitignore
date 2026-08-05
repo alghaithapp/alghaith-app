@@ -65,4 +65,7 @@ website/app-release.apk
 .DS_Store
 Thumbs.db
 
+# --- LiveKit local binary (downloaded, not committed) ---
+infra/livekit/bin/
+
 .vercel

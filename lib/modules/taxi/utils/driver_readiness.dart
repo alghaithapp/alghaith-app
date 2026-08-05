@@ -1,6 +1,3 @@
-import 'dart:io';
-
-import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -39,7 +36,7 @@ class DriverReadinessStatus {
 
   bool get isReady =>
       notificationsOk &&
-      (pushTokenOk || (!kIsWeb && Platform.isIOS && notificationsOk)) &&
+      pushTokenOk &&
       locationPermissionOk &&
       locationSaved &&
       taxiTypeOk &&
@@ -48,7 +45,7 @@ class DriverReadinessStatus {
   List<DriverReadinessIssue> get issues {
     final result = <DriverReadinessIssue>[];
     if (!notificationsOk) result.add(DriverReadinessIssue.notificationsDenied);
-    if (!pushTokenOk && !(!kIsWeb && Platform.isIOS && notificationsOk)) {
+    if (!pushTokenOk) {
       result.add(DriverReadinessIssue.pushTokenMissing);
     }
     if (!locationPermissionOk) result.add(DriverReadinessIssue.locationDenied);
@@ -135,13 +132,14 @@ abstract final class DriverReadiness {
   }
 
   /// مصدر واحد لمزامنة «متصل / غير متصل» مع الخادم حسب الجاهزية الفعلية.
+  /// الإشعارات + توكن FCM شرط إلزامي للاتصال — لا يُتجاهل.
   static Future<DriverReadinessStatus> syncDriverOnlineFromReadiness({
     required DriverService driver,
     required TaxiProvider taxiProvider,
     required String phone,
     bool captureLocationIfMissing = true,
   }) async {
-    final status = await evaluateReadiness(
+    var status = await evaluateReadiness(
       driver: driver,
       phone: phone,
       captureLocationIfMissing: captureLocationIfMissing,
@@ -158,26 +156,114 @@ abstract final class DriverReadiness {
       );
     }
 
-    final shouldBeOnline = status.isReady;
-    final wantsOnline = await DriverPresenceStore.getWantsOnline(phone);
+    var wantsOnline = await DriverPresenceStore.getWantsOnline(phone);
+    final serverAvailable = profile?['available'] == true;
 
-    if (shouldBeOnline || wantsOnline) {
+    // بعد تحديث التطبيق/مسح البيانات: prefs تُصفَّر بينما الخادم ما زال «متصل».
+    // استعد نية الاتصال من الخادم بدل فصل صامت بدون سبب ظاهر.
+    if (!wantsOnline && serverAvailable) {
+      wantsOnline = true;
+      await DriverPresenceStore.setWantsOnline(phone, true);
+    }
+
+    if ((wantsOnline || taxiProvider.isOnline) &&
+        (!status.notificationsOk || !status.pushTokenOk) &&
+        phone.isNotEmpty) {
+      if (!status.notificationsOk) {
+        await requestNotifications();
+      }
+      if (!status.pushTokenOk) {
+        await PushNotificationService.instance.forceRebindForUser(phone);
+      }
+      status = await evaluateReadiness(
+        driver: driver,
+        phone: phone,
+        captureLocationIfMissing: false,
+        retryPushToken: true,
+      );
+      taxiProvider.setReadinessStatus(status);
+    }
+
+    final canGoOnline = status.isReady;
+
+    if (canGoOnline && wantsOnline) {
       await DriverPresenceService.instance.start(
         phone: phone,
         taxiProvider: taxiProvider,
         readProfile: () => driver.driverProfile,
         writeProfile: driver.setDriverProfile,
-        announceOnline: (shouldBeOnline || wantsOnline) && !taxiProvider.isOnline,
+        announceOnline: true,
       );
       return status;
     }
 
-    await DriverPresenceService.instance.stop(
-      phone: phone,
-      taxiProvider: taxiProvider,
-      goOffline: true,
-    );
+    // بدون جاهزية كاملة (خصوصاً الإشعارات): افصل عن الخادم فوراً.
+    if (!canGoOnline && (taxiProvider.isOnline || wantsOnline || serverAvailable)) {
+      await DriverPresenceService.instance.stop(
+        phone: phone,
+        taxiProvider: taxiProvider,
+        goOffline: true,
+      );
+      // أبقِ نية الاتصال إن كان الخادم/المستخدم يريد الاتصال —
+      // حتى يظهر الشريط ويستطيع الضغط «إصلاح» ثم يعود للاتصال.
+      if (wantsOnline || serverAvailable) {
+        await DriverPresenceStore.setWantsOnline(phone, true);
+      }
+      taxiProvider.hydrateOnline(false);
+      return status;
+    }
+
+    if (!wantsOnline && taxiProvider.isOnline) {
+      await DriverPresenceService.instance.stop(
+        phone: phone,
+        taxiProvider: taxiProvider,
+        goOffline: true,
+      );
+    }
+
+    if (!wantsOnline) {
+      taxiProvider.hydrateOnline(false);
+    }
+
     return status;
+  }
+
+  /// محاولة اتصال يدوية — تفشل برسالة واضحة إن لم تكتمل الإشعارات.
+  static Future<({bool ok, String messageAr})> requestGoOnline({
+    required DriverService driver,
+    required TaxiProvider taxiProvider,
+    required String phone,
+  }) async {
+    await requestNotifications();
+    final bind =
+        await PushNotificationService.instance.forceRebindForUser(phone);
+    if (!bind.ok) {
+      return (ok: false, messageAr: bind.messageAr);
+    }
+
+    await DriverPresenceStore.setWantsOnline(phone, true);
+    final status = await syncDriverOnlineFromReadiness(
+      driver: driver,
+      taxiProvider: taxiProvider,
+      phone: phone,
+    );
+
+    if (!status.isReady) {
+      final hint = offlineHint(status);
+      return (
+        ok: false,
+        messageAr:
+            'لا يمكن الاتصال: $hint. أكمل الإعداد من الشريط أعلاه ثم حاول مجدداً.',
+      );
+    }
+    if (!taxiProvider.isOnline) {
+      return (
+        ok: false,
+        messageAr:
+            'تعذر تفعيل الاتصال على الخادم. تحقق من الإنترنت وحاول مجدداً.',
+      );
+    }
+    return (ok: true, messageAr: 'أنت متصل الآن وستصلك إشعارات الطلبات.');
   }
 
   static String offlineHint(DriverReadinessStatus status) {
@@ -277,7 +363,7 @@ abstract final class DriverReadiness {
       case DriverReadinessIssue.notificationsDenied:
         return 'لن تصلك طلبات الرحلات على الهاتف بدون إذن الإشعارات.';
       case DriverReadinessIssue.pushTokenMissing:
-        return 'لم يكتمل تفعيل الإشعارات بعد. اضغط إصلاح أو أعد فتح التطبيق.';
+        return 'الجهاز غير مربوط بالخادم. اضغط إصلاح، اسمح بالإشعارات، وتأكد من الإنترنت وخدمات Google.';
       case DriverReadinessIssue.locationDenied:
         return 'النظام يحتاج موقعك لإرسال الطلبات القريبة منك فقط.';
       case DriverReadinessIssue.locationMissing:

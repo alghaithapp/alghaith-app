@@ -65,6 +65,7 @@ async function processPendingOrderReminders(nowMs) {
           statusKey: 'cancelled',
           statusAr: 'ملغي تلقائيًا',
           statusEn: 'Auto cancelled',
+          cancelledBy: 'system',
           noteAr: 'انتهت مهلة قبول التاجر (20 دقيقة) وتم إلغاء الطلب تلقائيًا.',
           noteEn: 'Order cancelled automatically after 20 minutes timeout.',
           merchantDecisionAt: new Date(nowMs).toISOString(),

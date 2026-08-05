@@ -185,6 +185,35 @@ class _TaxiCurrentRequestTabState extends State<TaxiCurrentRequestTab> {
                 const SizedBox(height: 16),
               ],
               if (request.canShowLiveTracking) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const TaxiLiveTrackingScreen(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.map_rounded),
+                    label: Text(
+                      'تتبع ${TaxiLabels.theCaptain} على الخريطة',
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 TaxiOrderTrackingMap(
                   request: request,
                   onExpand: () {
@@ -790,6 +819,59 @@ class _HistoryTripCard extends StatelessWidget {
                     ),
                   ),
                 ),
+              const SizedBox(height: 8),
+              if (request.hasComplaint)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF7ED),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFFDBA74)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.report_gmailerrorred_outlined,
+                          size: 18, color: Colors.orange.shade800),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'تم إرسال شكواك للإدارة',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.orange.shade900,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else if (request.canSubmitComplaint)
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _showComplaintDialog(context, request),
+                    icon: const Icon(Icons.report_outlined, size: 18),
+                    label: const Text(
+                      'تقديم شكوى',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFC2410C),
+                      side: const BorderSide(color: Color(0xFFFDBA74)),
+                      backgroundColor: const Color(0xFFFFF7ED),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
             ],
             if (request.canReplayTrip && onReplayTrip != null) ...[
               const SizedBox(height: 10),
@@ -814,6 +896,170 @@ class _HistoryTripCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _showComplaintDialog(
+    BuildContext context,
+    TaxiRequest request,
+  ) async {
+    final controller = TextEditingController();
+    var submitting = false;
+
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return Directionality(
+              textDirection: TextDirection.rtl,
+              child: AlertDialog(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                title: const Text(
+                  'تقديم شكوى',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'اكتب تفاصيل الشكوى على الكابتن، وستصل مباشرة إلى الإدارة.',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 13,
+                        color: Colors.grey.shade700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: controller,
+                      maxLines: 5,
+                      maxLength: 1000,
+                      style: const TextStyle(fontFamily: 'Cairo', fontSize: 14),
+                      decoration: InputDecoration(
+                        hintText: 'مثال: تأخر الكابتن / سلوك غير لائق / مسار خاطئ...',
+                        hintStyle: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 13,
+                          color: Colors.grey.shade500,
+                        ),
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFC),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(
+                            color: AppColors.primary,
+                            width: 1.4,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: submitting
+                        ? null
+                        : () => Navigator.of(dialogContext).pop(false),
+                    child: const Text(
+                      'إلغاء',
+                      style: TextStyle(fontFamily: 'Cairo'),
+                    ),
+                  ),
+                  ElevatedButton(
+                    onPressed: submitting
+                        ? null
+                        : () async {
+                            final note = controller.text.trim();
+                            if (note.length < 5) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'اكتب تفاصيل أوضح للشكوى (5 أحرف على الأقل)',
+                                    style: TextStyle(fontFamily: 'Cairo'),
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+                            setDialogState(() => submitting = true);
+                            final ok = await context
+                                .read<TaxiProvider>()
+                                .submitComplaint(
+                                  requestId: request.id,
+                                  note: note,
+                                );
+                            if (!dialogContext.mounted) return;
+                            if (ok) {
+                              Navigator.of(dialogContext).pop(true);
+                            } else {
+                              setDialogState(() => submitting = false);
+                              final err = context.read<TaxiProvider>().error;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    err ?? 'تعذّر إرسال الشكوى',
+                                    style: const TextStyle(fontFamily: 'Cairo'),
+                                  ),
+                                  backgroundColor: Colors.red.shade700,
+                                ),
+                              );
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFC2410C),
+                      foregroundColor: Colors.white,
+                    ),
+                    child: submitting
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'إرسال للإدارة',
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    controller.dispose();
+    if (submitted == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تم إرسال الشكوى للإدارة بنجاح',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+          backgroundColor: Color(0xFF15803D),
+        ),
+      );
+    }
   }
 }
 

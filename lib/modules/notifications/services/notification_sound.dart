@@ -69,25 +69,36 @@ class NotificationSound {
     interruptionLevel: InterruptionLevel.timeSensitive,
   );
 
-  static const String taxiRequestChannelId = channelId;
-  static const String taxiRequestChannelName = channelName;
+  // قناة منفصلة لطلبات التكسي حتى لا تُكتم مع قناة الطلبات العامة.
+  // v2: قناة جديدة بأهمية max (أندرويد لا يحدّث أهمية قناة قديمة بعد إنشائها).
+  static const String taxiRequestChannelId = 'alghaith_taxi_requests_v2';
+  static const String taxiRequestChannelName = 'طلبات التكسي';
 
   static const AndroidNotificationChannel taxiRequestAndroidChannel =
       AndroidNotificationChannel(
     taxiRequestChannelId,
     taxiRequestChannelName,
-    description: 'طلبات التكسي الجديدة',
-    importance: Importance.high,
+    description: 'تنبيهات طلبات التكسي الجديدة للكابتن',
+    importance: Importance.max,
     playSound: true,
+    enableVibration: true,
   );
 
   static const AndroidNotificationDetails taxiRequestAndroidDetails =
       AndroidNotificationDetails(
     taxiRequestChannelId,
     taxiRequestChannelName,
-    channelDescription: 'طلبات التكسي الجديدة',
-    importance: Importance.high,
-    priority: Priority.high,
+    channelDescription: 'تنبيهات طلبات التكسي الجديدة للكابتن',
+    importance: Importance.max,
+    priority: Priority.max,
     playSound: true,
+    enableVibration: true,
+    category: AndroidNotificationCategory.alarm,
+    visibility: NotificationVisibility.public,
+    ticker: 'طلب تكسي جديد',
+    fullScreenIntent: false,
+    onlyAlertOnce: false,
+    channelShowBadge: true,
+    autoCancel: true,
   );
 }

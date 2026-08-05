@@ -4,8 +4,6 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/providers/auth_provider_context.dart';
-import '../../../../providers/app_provider.dart';
-import '../../../chat/utils/chat_navigation.dart';
 import '../../providers/taxi_provider.dart';
 import '../../models/taxi_request.dart';
 import '../../services/taxi_places_service.dart';
@@ -183,7 +181,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
   String _statusLabel(String statusKey) {
     switch (statusKey) {
       case 'accepted':
-        return 'تم قبول طلبك — الكابتن يستعد للانطلاق';
+        return '${TaxiLabels.theCaptain} قبل طلبك';
       case 'on_way':
         return 'الكابتن في الطريق إليك';
       case 'arrived':
@@ -197,35 +195,6 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
       default:
         return 'جاري تتبع الرحلة';
     }
-  }
-
-  Future<void> _onMessageDriver(
-    String? requestId,
-    String? driverName,
-    String? driverPhone,
-  ) async {
-    final id = context.read<TaxiProvider>().currentRequest?.id.trim() ?? '';
-    final tripId = id.isNotEmpty ? id : (requestId?.trim() ?? '');
-    if (tripId.isEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'لا يمكن فتح المحادثة حالياً',
-            style: TextStyle(fontFamily: 'Cairo'),
-          ),
-        ),
-      );
-      return;
-    }
-    await ChatNavigation.openTaxiChat(
-      context,
-      requestId: tripId,
-      otherPartyName: driverName?.trim().isNotEmpty == true
-          ? driverName!.trim()
-          : TaxiLabels.theCaptain,
-      receiverPhone: driverPhone,
-    );
   }
 
   @override
@@ -450,48 +419,49 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                     ),
                   ),
 
-                Positioned(
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  child: Container(
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.only(
-                        topLeft: Radius.circular(24),
-                        topRight: Radius.circular(24),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Color(0x1A000000),
-                          blurRadius: 30,
-                          offset: Offset(0, -8),
+                Positioned.fill(
+                  child: DraggableScrollableSheet(
+                    initialChildSize: 0.28,
+                    minChildSize: 0.24,
+                    maxChildSize: 0.85,
+                    builder: (context, scrollController) {
+                      return Container(
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.only(
+                            topLeft: Radius.circular(24),
+                            topRight: Radius.circular(24),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Color(0x1A000000),
+                              blurRadius: 30,
+                              offset: Offset(0, -8),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                    child: SafeArea(
-                      top: false,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
+                        child: ListView(
+                          controller: scrollController,
+                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
                           children: [
-                            Container(
-                              width: 48,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFCFC4C5),
-                                borderRadius: BorderRadius.circular(3),
+                            Center(
+                              child: Container(
+                                width: 48,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFCFC4C5),
+                                  borderRadius: BorderRadius.circular(3),
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 12),
                             Row(
                               children: [
                                 TaxiPartyAvatar(
                                   photoUrl: request?.driverPhoto,
-                                  displayName:
-                                      request?.driverName ?? TaxiLabels.theCaptain,
-                                  radius: 28,
+                                  displayName: request?.driverName ??
+                                      TaxiLabels.theCaptain,
+                                  radius: 24,
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
@@ -500,81 +470,69 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        request?.driverName ?? TaxiLabels.theCaptain,
+                                        request?.driverName ??
+                                            TaxiLabels.theCaptain,
                                         style: const TextStyle(
                                           fontFamily: 'Cairo',
-                                          fontSize: 18,
+                                          fontSize: 16,
                                           fontWeight: FontWeight.w700,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
-                                      if ((request?.driverRatingCount ?? 0) > 0)
-                                        Row(
-                                          children: [
-                                            ...List.generate(5, (i) {
-                                              final filled = i < (request?.driverRating ?? 0);
-                                              return Icon(
-                                                filled ? Icons.star_rounded : Icons.star_border_rounded,
-                                                color: filled ? const Color(0xFFFCD400) : Colors.grey.shade300,
-                                                size: 14,
-                                              );
-                                            }),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              '${request?.driverRating ?? 0}',
-                                              style: const TextStyle(
-                                                fontFamily: 'Cairo',
-                                                fontSize: 12,
-                                                color: Colors.grey,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      const SizedBox(height: 2),
                                       Text(
-                                        request?.taxiTypeLabelAr ?? '',
+                                        _statusLabel(request?.statusKey ?? ''),
                                         style: const TextStyle(
                                           fontFamily: 'Cairo',
-                                          fontSize: 13,
+                                          fontSize: 12,
                                           color: AppColors.textSecondary,
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
-                                Material(
-                                  color: AppColors.accent,
-                                  borderRadius: BorderRadius.circular(14),
-                                  child: InkWell(
-                                    onTap: () => _onMessageDriver(
-                                      request?.id,
-                                      request?.driverName,
-                                      request?.driverPhone,
-                                    ),
-                                    borderRadius: BorderRadius.circular(14),
-                                    child: const SizedBox(
-                                      width: 52,
-                                      height: 52,
-                                      child: Icon(
-                                        Icons.chat_bubble_outline,
-                                        color: Colors.white,
-                                        size: 24,
-                                      ),
-                                    ),
+                                if ((request?.plateNumberDisplay ?? '')
+                                    .isNotEmpty)
+                                  TaxiPlateBadge(
+                                    plateNumber:
+                                        request?.plateNumberDisplay ?? '',
                                   ),
-                                ),
                               ],
                             ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'اسحب للأعلى لعرض تفاصيل الكابتن والمركبة',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 11,
+                                color: Colors.grey.shade500,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
                             if (request != null) ...[
-                              const SizedBox(height: 12),
                               TaxiCustomerContactSection(
                                 requestId: request.id,
-                                driverName:
-                                    request.driverName ?? TaxiLabels.theCaptain,
+                                driverName: request.driverName ??
+                                    TaxiLabels.theCaptain,
                                 driverPhone: request.driverPhone,
                               ),
+                              const SizedBox(height: 14),
                             ],
-                            const SizedBox(height: 16),
+                            if (request != null && request.hasCarImage) ...[
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: AspectRatio(
+                                  aspectRatio: 16 / 9,
+                                  child: AppImage(
+                                    imageData: request.carImage,
+                                    width: double.infinity,
+                                    height: double.infinity,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                            ],
                             Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
@@ -584,98 +542,34 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                                   color: const Color(0xFFE2E2E2),
                                 ),
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                              child: Row(
                                 children: [
-                                  if (request != null && request.hasCarImage) ...[
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(12),
-                                      child: AspectRatio(
-                                        aspectRatio: 16 / 9,
-                                        child: AppImage(
-                                          imageData: request.carImage,
-                                          width: double.infinity,
-                                          height: double.infinity,
-                                          fit: BoxFit.cover,
-                                        ),
+                                  const Icon(
+                                    Icons.directions_car_filled_rounded,
+                                    color: AppColors.accent,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      request?.vehicleModelDisplay ?? 'مركبة',
+                                      style: const TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
-                                    const SizedBox(height: 10),
-                                  ],
-                                  Row(
-                                    children: [
-                                      if (request == null || !request.hasCarImage) ...[
-                                        Container(
-                                          width: 48,
-                                          height: 48,
-                                          decoration: BoxDecoration(
-                                            color: Colors.white,
-                                            borderRadius: BorderRadius.circular(10),
-                                          ),
-                                          child: const Icon(
-                                            Icons.directions_car_filled_rounded,
-                                            color: AppColors.accent,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 10),
-                                      ],
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            const Text(
-                                              'مركبة الكابتن',
-                                              style: TextStyle(
-                                                fontFamily: 'Cairo',
-                                                fontSize: 12,
-                                                color: AppColors.textSecondary,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              request?.vehicleModelDisplay ??
-                                                  'مركبة',
-                                              style: const TextStyle(
-                                                fontFamily: 'Cairo',
-                                                fontSize: 16,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      TaxiPlateBadge(
-                                        plateNumber:
-                                            request?.plateNumberDisplay ?? '',
-                                      ),
-                                    ],
+                                  ),
+                                  Text(
+                                    '${request?.fare ?? 0} د.ع',
+                                    style: const TextStyle(
+                                      fontFamily: 'Cairo',
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.primary,
+                                    ),
                                   ),
                                 ],
                               ),
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                const Text(
-                                  'الأجرة المتوقعة',
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 14,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                                const Spacer(),
-                                Text(
-                                  '${request?.fare ?? 0} د.ع',
-                                  style: const TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                              ],
                             ),
                             if (request != null &&
                                 (request.canCustomerCancel ||
@@ -692,8 +586,8 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                             ],
                           ],
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                 ),
               ],

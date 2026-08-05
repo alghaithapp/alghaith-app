@@ -2,12 +2,12 @@ const express = require('express');
 const router = express.Router();
 const { requireOptionalAuthorizedPhone } = require('./_middleware');
 const {
-  getZegoConfig,
+  getVoiceConfig,
   buildRoomId,
   userIdFromPhone,
   buildRtcToken,
   buildCallSession,
-} = require('../services/zego');
+} = require('../services/voice_provider');
 const {
   createOutgoingCallLog,
   completeCallLog,
@@ -73,10 +73,12 @@ router.get('/config', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const { appId, enabled } = getZegoConfig();
+    const config = getVoiceConfig();
     return res.json({
-      enabled,
-      appId: enabled ? appId : 0,
+      provider: config.provider,
+      enabled: config.enabled,
+      appId: config.enabled ? config.appId : 0,
+      livekitUrl: config.livekitUrl || '',
     });
   } catch (error) {
     console.error('voice config error:', error);
@@ -310,7 +312,7 @@ router.post('/token', async (req, res) => {
     });
   } catch (error) {
     console.error('voice token error:', error);
-    const message = String(error?.message || 'Failed to create ZEGO token.');
+    const message = String(error?.message || 'Failed to create voice token.');
     const status = message.includes('Unauthorized')
       ? 403
       : message.includes('not configured')

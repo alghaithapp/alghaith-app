@@ -170,19 +170,22 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                 children: [
                   // الخريطة — Google Maps
                   Positioned.fill(
-                    child: gmaps.GoogleMap(
-                      mapType: gmaps.MapType.normal,
-                      initialCameraPosition: gmaps.CameraPosition(
-                        target: gmaps.LatLng(_center.latitude, _center.longitude),
-                        zoom: 14.0,
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: gmaps.GoogleMap(
+                        mapType: gmaps.MapType.normal,
+                        initialCameraPosition: gmaps.CameraPosition(
+                          target: gmaps.LatLng(_center.latitude, _center.longitude),
+                          zoom: 14.0,
+                        ),
+                        onCameraMove: _onCameraMove,
+                        myLocationEnabled: false,
+                        myLocationButtonEnabled: false,
+                        zoomControlsEnabled: false,
+                        onMapCreated: (controller) {
+                          _mapController = controller;
+                        },
                       ),
-                      onCameraMove: _onCameraMove,
-                      myLocationEnabled: false,
-                      myLocationButtonEnabled: false,
-                      zoomControlsEnabled: false,
-                      onMapCreated: (controller) {
-                        _mapController = controller;
-                      },
                     ),
                   ),
                   // الدبوس في منتصف الخريطة

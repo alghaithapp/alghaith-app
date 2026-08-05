@@ -43,6 +43,47 @@ async function geocodeAddressWithMapbox(addressText) {
   return { latitude, longitude };
 }
 
+const POI_MAX_DISTANCE_METERS = 120;
+
+async function mapboxGeocode(path, params) {
+  const search = new URLSearchParams({
+    language: 'ar',
+    access_token: mapboxAccessToken,
+    ...params,
+  });
+  const response = await fetch(
+    `https://api.mapbox.com/geocoding/v5/mapbox.places/${path}.json?${search.toString()}`
+  );
+  if (!response.ok) {
+    throw new Error(`Mapbox geocoding failed with status ${response.status}`);
+  }
+  const payload = await response.json();
+  return Array.isArray(payload?.features) ? payload.features : [];
+}
+
+function featureContextName(feature, prefixes) {
+  const context = Array.isArray(feature?.context) ? feature.context : [];
+  for (const prefix of prefixes) {
+    const match = context.find((entry) =>
+      String(entry?.id || '').startsWith(`${prefix}.`)
+    );
+    if (match?.text) return String(match.text).trim();
+  }
+  return '';
+}
+
+function buildFeatureLabel(feature) {
+  const name = String(feature?.text || '').trim();
+  const area = featureContextName(feature, [
+    'neighborhood',
+    'locality',
+    'place',
+  ]);
+  if (!name) return String(feature?.place_name || '').trim();
+  if (area && area !== name) return `${name}، ${area}`;
+  return name;
+}
+
 function haversineDistanceMeters(origin, destination) {
   const earthRadiusMeters = 6371000;
   const toRadians = (value) => (value * Math.PI) / 180;
@@ -208,6 +249,109 @@ router.get('/public-token', (_, res) => {
     });
   }
   return res.json({ publicToken: token });
+});
+
+router.post('/reverse-geocode', async (req, res) => {
+  try {
+    if (!mapboxAccessToken) {
+      return res.status(503).json({
+        message: 'MAPBOX_ACCESS_TOKEN is not configured on backend.',
+      });
+    }
+
+    const latitude = Number(req.body?.latitude);
+    const longitude = Number(req.body?.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+      return res.status(400).json({ message: 'latitude/longitude required.' });
+    }
+
+    const coords = `${longitude},${latitude}`;
+    const origin = { latitude, longitude };
+
+    const [poiFeatures, addressFeatures] = await Promise.all([
+      mapboxGeocode(coords, { types: 'poi', limit: '5' }).catch(() => []),
+      mapboxGeocode(coords, { limit: '1' }).catch(() => []),
+    ]);
+
+    let bestPoi = null;
+    let bestPoiMeters = Number.POSITIVE_INFINITY;
+    for (const feature of poiFeatures) {
+      const center = Array.isArray(feature?.center) ? feature.center : null;
+      if (!center || center.length < 2) continue;
+      const meters = haversineDistanceMeters(origin, {
+        latitude: Number(center[1]),
+        longitude: Number(center[0]),
+      });
+      if (meters > POI_MAX_DISTANCE_METERS || meters >= bestPoiMeters) continue;
+      bestPoiMeters = meters;
+      bestPoi = feature;
+    }
+
+    const chosen = bestPoi || addressFeatures[0] || null;
+    if (!chosen) {
+      return res.status(404).json({ message: 'No place found for coordinates.' });
+    }
+
+    const center = Array.isArray(chosen.center) ? chosen.center : null;
+    return res.json({
+      name: buildFeatureLabel(chosen),
+      address: String(chosen.place_name || '').trim(),
+      isPoi: Boolean(bestPoi),
+      latitude: bestPoi && center ? Number(center[1]) : latitude,
+      longitude: bestPoi && center ? Number(center[0]) : longitude,
+    });
+  } catch (error) {
+    console.error('reverse-geocode error:', error);
+    return res.status(500).json({
+      message: error?.message || 'Failed to reverse geocode coordinates.',
+    });
+  }
+});
+
+router.post('/place-search', async (req, res) => {
+  try {
+    if (!mapboxAccessToken) {
+      return res.status(503).json({
+        message: 'MAPBOX_ACCESS_TOKEN is not configured on backend.',
+      });
+    }
+
+    const query = String(req.body?.query || '').trim();
+    if (query.length < 2) return res.json({ results: [] });
+
+    const latitude = Number(req.body?.latitude);
+    const longitude = Number(req.body?.longitude);
+    const params = {
+      country: 'iq',
+      limit: '8',
+      types: 'poi,address,neighborhood,locality,place',
+      autocomplete: 'true',
+    };
+    if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+      params.proximity = `${longitude},${latitude}`;
+    }
+
+    const features = await mapboxGeocode(encodeURIComponent(query), params);
+    const results = features
+      .map((feature) => {
+        const center = Array.isArray(feature?.center) ? feature.center : null;
+        if (!center || center.length < 2) return null;
+        return {
+          name: String(feature.text || '').trim(),
+          address: String(feature.place_name || '').trim(),
+          latitude: Number(center[1]),
+          longitude: Number(center[0]),
+        };
+      })
+      .filter((entry) => entry && entry.name);
+
+    return res.json({ results });
+  } catch (error) {
+    console.error('place-search error:', error);
+    return res.status(500).json({
+      message: error?.message || 'Failed to search places.',
+    });
+  }
 });
 
 router.post('/route-distance', async (req, res) => {

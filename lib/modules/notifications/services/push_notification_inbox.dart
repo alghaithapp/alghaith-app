@@ -86,7 +86,10 @@ class PushNotificationInbox {
     final eventKey = message.data['eventKey']?.toString() ?? '';
     final category = message.data['category']?.toString() ?? '';
     final audience = message.data['audience']?.toString() ?? '';
-    final requestId = message.data['orderId']?.toString() ?? '';
+    final requestId = (message.data['orderId'] ?? message.data['requestId'])
+            ?.toString()
+            .trim() ??
+        '';
     final isIncomingCall = eventKey == 'call:incoming';
     final isCancelledCall = eventKey == 'call:cancelled';
     final isTaxiForDriver =
@@ -108,6 +111,7 @@ class PushNotificationInbox {
       final displayBody = isAdminCustomer && body.trim().isEmpty
           ? 'طلب من إدارة الغيث — افتح التطبيق لعرض التفاصيل.'
           : body;
+      // حتى والتطبيق مفتوح: إشعار خارجي في شريط الإشعارات.
       await _showTaxiNotification(
         id: requestId.hashCode,
         title: displayTitle,
@@ -205,23 +209,60 @@ class PushNotificationInbox {
     await prefs.setString(inboxItemsKey, jsonEncode(items));
   }
 
-  /// إظهار إشعار طلب تكسي مع أزرار قبول / رفض في الإشعار الخارجي
+  /// إظهار إشعار طلب تكسي خارجي (شريط الإشعارات) حتى والتطبيق مفتوح.
   static Future<void> _showTaxiNotification({
     required int id,
     required String title,
     required String body,
     required String requestId,
   }) async {
+    await ensureInitialized();
+    if (Platform.isAndroid) {
+      final androidPlugin = _localNotifications
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+      await androidPlugin?.createNotificationChannel(
+        NotificationSound.taxiRequestAndroidChannel,
+      );
+    }
+
+    final safeTitle =
+        title.isNotEmpty ? title : '🚕 طلب تكسي جديد';
+    final safeBody = body.isNotEmpty
+        ? body
+        : 'لديك طلب خدمة توصيل، افتح التطبيق لعرض التفاصيل.';
+
     await _localNotifications.show(
       id,
-      title.isNotEmpty ? title : '🚕 طلب تكسي جديد',
-      body,
+      safeTitle,
+      safeBody,
       NotificationDetails(
-        android: NotificationSound.taxiRequestAndroidDetails,
+        android: AndroidNotificationDetails(
+          NotificationSound.taxiRequestChannelId,
+          NotificationSound.taxiRequestChannelName,
+          channelDescription:
+              NotificationSound.taxiRequestAndroidDetails.channelDescription,
+          importance: Importance.max,
+          priority: Priority.max,
+          playSound: true,
+          enableVibration: true,
+          category: AndroidNotificationCategory.alarm,
+          visibility: NotificationVisibility.public,
+          ticker: safeTitle,
+          onlyAlertOnce: false,
+          channelShowBadge: true,
+          autoCancel: true,
+          styleInformation: BigTextStyleInformation(
+            safeBody,
+            contentTitle: safeTitle,
+            summaryText: 'طلب تكسي',
+          ),
+        ),
         iOS: const DarwinNotificationDetails(
           presentAlert: true,
           presentBadge: true,
           presentSound: true,
+          interruptionLevel: InterruptionLevel.timeSensitive,
         ),
       ),
       payload: 'taxi_request:$requestId',
@@ -233,8 +274,8 @@ class PushNotificationInbox {
     await prefs.setInt(unreadCountKey, count);
     final items = _readItems(prefs);
     items.insert(0, {
-      'title': title,
-      'body': body,
+      'title': safeTitle,
+      'body': safeBody,
       'orderId': requestId,
       'eventKey': 'driver:$requestId:pool_new',
       'receivedAt': DateTime.now().toIso8601String(),
@@ -243,6 +284,31 @@ class PushNotificationInbox {
       items.removeRange(maxStoredItems, items.length);
     }
     await prefs.setString(inboxItemsKey, jsonEncode(items));
+  }
+
+  /// تنبيه محلي للكابتن عند ظهور طلب جديد (من Push أو من Polling/Realtime).
+  static Future<void> alertDriverNewTaxiRequest({
+    required String requestId,
+    String? title,
+    String? body,
+    bool isAdminCustomer = false,
+  }) async {
+    final id = requestId.trim();
+    if (id.isEmpty) return;
+    final safeTitle = (title ?? '').trim().isNotEmpty
+        ? title!.trim()
+        : (isAdminCustomer ? '🚕 طلب تكسي من الإدارة' : '🚕 طلب تكسي');
+    final safeBody = (body ?? '').trim().isNotEmpty
+        ? body!.trim()
+        : (isAdminCustomer
+            ? 'طلب من إدارة الغيث — افتح التطبيق لعرض التفاصيل.'
+            : 'لديك طلب خدمة توصيل، افتح التطبيق لعرض التفاصيل.');
+    await _showTaxiNotification(
+      id: id.hashCode,
+      title: safeTitle,
+      body: safeBody,
+      requestId: id,
+    );
   }
 
   /// معالج الضغط على الإشعار — فتح نافذة طلب التكسي

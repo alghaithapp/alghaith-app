@@ -122,12 +122,14 @@ class TaxiTripDraftController extends ChangeNotifier {
   void focusPickupSearch() {
     editingStopIndex = null;
     isPickupField = true;
+    isSettingPickupByTap = true;
     notifyListeners();
   }
 
   void focusDropoffSearch() {
     editingStopIndex = null;
     isPickupField = false;
+    isSettingPickupByTap = false;
     notifyListeners();
   }
 
@@ -207,16 +209,68 @@ class TaxiTripDraftController extends ChangeNotifier {
     _searchDebounce?.cancel();
 
     if (query.isEmpty) {
+      var changed = suggestions.isNotEmpty;
       if (suggestions.isNotEmpty) {
         suggestions = [];
-        notifyListeners();
       }
+      if (isPickup) {
+        if (pickupCoord != null ||
+            routePoints != null ||
+            routeAlternatives.isNotEmpty ||
+            routeDurationSeconds != null ||
+            showCarSelection) {
+          pickupCoord = null;
+          _clearRouteState();
+          changed = true;
+        }
+      } else {
+        if (dropoffCoord != null ||
+            routePoints != null ||
+            routeAlternatives.isNotEmpty ||
+            routeDurationSeconds != null ||
+            showCarSelection) {
+          dropoffCoord = null;
+          _clearRouteState();
+          changed = true;
+        }
+      }
+      if (changed) notifyListeners();
       return;
     }
 
     _searchDebounce = Timer(const Duration(milliseconds: 350), () {
       unawaited(fetchSuggestions(query));
     });
+  }
+
+  void _clearRouteState() {
+    routePoints = null;
+    routeDurationSeconds = null;
+    routeAlternatives = [];
+    selectedRouteIndex = 0;
+    distanceKm = 0;
+    fareTuktuk = 0;
+    fareWazz = 0;
+    fareEconomic = 0;
+    showCarSelection = false;
+  }
+
+  /// مسح حقل الوجهة بالكامل (نص + إحداثيات + مسار الخريطة).
+  void clearDropoffField() {
+    dropoffController.clear();
+    dropoffCoord = null;
+    _clearRouteState();
+    suggestions = [];
+    notifyListeners();
+  }
+
+  /// مسح حقل الانطلاق بالكامل (نص + إحداثيات + مسار الخريطة).
+  void clearPickupField() {
+    pickupController.clear();
+    pickupCoord = null;
+    _clearRouteState();
+    suggestions = [];
+    notifyListeners();
   }
 
   Future<void> fetchSuggestions(String query) async {

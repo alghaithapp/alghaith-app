@@ -24,14 +24,26 @@ function buildPushPayload({ title, body, data = {} }) {
 }
 
 async function collectTokensForPhones(phones) {
+  const { resolvePhoneKey } = require('../supabase_repo/common');
   const uniquePhones = [...new Set(phones.map((p) => String(p || '').trim()).filter(Boolean))];
   if (uniquePhones.length === 0) return { tokens: [], phonesWithoutTokens: [] };
 
+  const resolvedPhones = [];
+  for (const phone of uniquePhones) {
+    try {
+      const key = await resolvePhoneKey(phone);
+      resolvedPhones.push(String(key || phone).trim());
+    } catch (_) {
+      resolvedPhones.push(phone);
+    }
+  }
+  const uniqueResolved = [...new Set(resolvedPhones.filter(Boolean))];
+
   const { getPhoneVariants } = require('../supabase_repo/common');
-  const allVariants = uniquePhones.flatMap((phone) => getPhoneVariants(phone));
+  const allVariants = uniqueResolved.flatMap((phone) => getPhoneVariants(phone));
   const uniqueVariants = [...new Set(allVariants)];
 
-  if (uniqueVariants.length === 0) return { tokens: [], phonesWithoutTokens: uniquePhones };
+  if (uniqueVariants.length === 0) return { tokens: [], phonesWithoutTokens: uniqueResolved };
 
   try {
     const { selectMany } = require('../supabase_repo');
@@ -54,7 +66,7 @@ async function collectTokensForPhones(phones) {
       }
     }
 
-    for (const phone of uniquePhones) {
+    for (const phone of uniqueResolved) {
       const variants = getPhoneVariants(phone);
       const phoneTokens = [];
       for (const variant of variants) {
@@ -74,7 +86,7 @@ async function collectTokensForPhones(phones) {
     console.error('taxi batch push token lookup error:', error?.message || error);
     // Fallback to legacy loop if batch fails
     const results = await Promise.allSettled(
-      uniquePhones.map(async (phone) => {
+      uniqueResolved.map(async (phone) => {
         const rows = await getDeviceTokensForPhone(phone);
         const phoneTokens = rows.map((row) => String(row.token || '').trim()).filter(Boolean);
         return { phone, tokens: phoneTokens };

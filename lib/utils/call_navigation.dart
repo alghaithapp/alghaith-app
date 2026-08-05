@@ -12,11 +12,13 @@ import '../services/incoming_call_ringtone.dart';
 import '../modules/notifications/services/push_notification_service.dart';
 import '../services/voice_call_service.dart';
 import '../modules/chat/services/chat_thread_refresh.dart';
+import '../services/livekit_voice_service.dart';
+import '../services/voice_call_state.dart';
 import '../services/zego_voice_service.dart';
 import '../utils/guest_gate.dart';
 import '../utils/merchant_profile_fields.dart';
 
-/// فتح مكالمة صوتية داخلية عبر ZEGOCLOUD.
+/// فتح مكالمة صوتية داخلية عبر LiveKit (Zego احتياطي حسب إعداد الخادم).
 class CallNavigation {
   CallNavigation._();
 
@@ -341,7 +343,9 @@ class VoiceCallScreen extends StatefulWidget {
 }
 
 class _VoiceCallScreenState extends State<VoiceCallScreen> {
-  final ZegoVoiceService _voice = ZegoVoiceService.instance;
+  final ZegoVoiceService _zego = ZegoVoiceService.instance;
+  final LiveKitVoiceService _liveKit = LiveKitVoiceService.instance;
+  String _provider = 'livekit';
   bool _muted = false;
   bool _speaker = true;
   String _statusText = 'جاري الاتصال...';
@@ -359,18 +363,15 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
   Timer? _uiTimer;
   Timer? _statusPollTimer;
 
+  VoiceCallState get _callState =>
+      _provider == 'livekit' ? _liveKit.state : _zego.state;
+
   @override
   void initState() {
     super.initState();
     _startedAt = DateTime.now();
     _callLogId = widget.callLogId;
-    _voice.onStateChanged = _onCallStateChanged;
-    _voice.onRemoteUserJoined = (_) => _markRemoteAnswered();
-    _voice.onRemoteUserLeft = () {
-      if (!mounted || _disposing) return;
-      if (!_wasConnected) return;
-      _endCall(popRoute: true);
-    };
+    _bindVoiceCallbacks();
     _uiTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
@@ -382,14 +383,62 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
     });
   }
 
+  void _bindVoiceCallbacks() {
+    void onState(VoiceCallState state) => _onCallStateChanged(state);
+    void onRemoteJoined(String _) => _markRemoteAnswered();
+    void onRemoteLeft() {
+      if (!mounted || _disposing) return;
+      if (!_wasConnected) return;
+      _endCall(popRoute: true);
+    }
+
+    _zego.onStateChanged = onState;
+    _zego.onRemoteUserJoined = onRemoteJoined;
+    _zego.onRemoteUserLeft = onRemoteLeft;
+    _liveKit.onStateChanged = onState;
+    _liveKit.onRemoteUserJoined = onRemoteJoined;
+    _liveKit.onRemoteUserLeft = onRemoteLeft;
+  }
+
+  void _clearVoiceCallbacks() {
+    _zego.onStateChanged = null;
+    _zego.onRemoteUserJoined = null;
+    _zego.onRemoteUserLeft = null;
+    _liveKit.onStateChanged = null;
+    _liveKit.onRemoteUserJoined = null;
+    _liveKit.onRemoteUserLeft = null;
+  }
+
+  Future<void> _leaveVoice() async {
+    if (_provider == 'livekit') {
+      await _liveKit.leave();
+    } else {
+      await _zego.leave();
+    }
+  }
+
+  Future<void> _setMuted(bool muted) async {
+    if (_provider == 'livekit') {
+      await _liveKit.setMuted(muted);
+    } else {
+      await _zego.setMuted(muted);
+    }
+  }
+
+  Future<void> _setSpeaker(bool enabled) async {
+    if (_provider == 'livekit') {
+      await _liveKit.setSpeakerphone(enabled);
+    } else {
+      await _zego.setSpeakerphone(enabled);
+    }
+  }
+
   @override
   void dispose() {
     _disposing = true;
     _uiTimer?.cancel();
     _statusPollTimer?.cancel();
-    _voice.onStateChanged = null;
-    _voice.onRemoteUserJoined = null;
-    _voice.onRemoteUserLeft = null;
+    _clearVoiceCallbacks();
     unawaited(_disposeCallSafely());
     super.dispose();
   }
@@ -407,16 +456,17 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
   Future<void> _cleanupCall() async {
     await IncomingCallRingtone.instance.stop();
     await _finalizeCallLog(status: _errorText != null ? 'failed' : 'ended');
-    await _voice.leave();
+    await _leaveVoice();
   }
 
   Future<void> _startCall() async {
     try {
       final config = await VoiceCallService.fetchConfig();
       if (!mounted || _disposing) return;
-      if (!config.enabled || config.appId <= 0) {
+      if (!config.isReady) {
         throw StateError('خدمة الاتصال الداخلي غير مفعّلة حالياً.');
       }
+      _provider = config.provider;
 
       final VoiceCallSession session;
       if (widget.isIncoming) {
@@ -444,18 +494,33 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
 
       if (!mounted || _disposing) return;
       _channelName = session.channelName;
+      if (session.provider == 'livekit' || config.isLiveKit) {
+        _provider = 'livekit';
+      }
 
-      // إيقاف الرنين قبل تفعيل ZEGO لتجنب تعارض جلسة الصوت على أندرويد.
+      // إيقاف الرنين قبل تفعيل RTC لتجنب تعارض جلسة الصوت على أندرويد.
       await IncomingCallRingtone.instance.stop();
       await Future<void>.delayed(const Duration(milliseconds: 200));
 
-      await _voice.joinVoiceCall(
-        appId: session.appId > 0 ? session.appId : config.appId,
-        token: session.token,
-        roomId: session.roomId,
-        userId: session.userId,
-        streamId: session.streamId,
-      );
+      if (_provider == 'livekit') {
+        final url = session.livekitUrl.isNotEmpty
+            ? session.livekitUrl
+            : config.livekitUrl;
+        await _liveKit.joinVoiceCall(
+          url: url,
+          token: session.token,
+          roomName: session.roomId,
+          identity: session.userId,
+        );
+      } else {
+        await _zego.joinVoiceCall(
+          appId: session.appId > 0 ? session.appId : config.appId,
+          token: session.token,
+          roomId: session.roomId,
+          userId: session.userId,
+          streamId: session.streamId,
+        );
+      }
       if (!mounted || _disposing) return;
       if (widget.isIncoming) {
         await VoiceCallService.markConnected(
@@ -466,10 +531,10 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
         );
       }
       if (!mounted || _disposing) return;
-      await _voice.setSpeakerphone(_speaker);
+      await _setSpeaker(_speaker);
     } catch (error, stack) {
       debugPrint('VOICE_CALL_START_ERROR: $error\n$stack');
-      await _voice.leave();
+      await _leaveVoice();
       if (!mounted || _disposing) return;
       setState(() {
         _errorText = _friendlyCallError(error);
@@ -481,8 +546,16 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
 
   String _friendlyCallError(Object error) {
     final raw = error.toString().replaceFirst('StateError: ', '');
-    if (raw.contains('not configured') || raw.contains('غير مفعّل')) {
+    if (raw.contains('LiveKit is not configured') ||
+        raw.contains('not configured') ||
+        raw.contains('غير مفعّل')) {
       return 'خدمة الاتصال الداخلي غير مفعّلة حالياً.';
+    }
+    if (raw.contains('Failed to connect') ||
+        raw.contains('ConnectionError') ||
+        raw.contains('TimeoutException') ||
+        raw.contains('SocketException')) {
+      return 'تعذّر الوصول لخادم المكالمات. تحقق من الشبكة أو LIVEKIT_URL.';
     }
     if (raw.contains('401') || raw.contains('authorization')) {
       return 'انتهت جلسة الدخول. أعد تسجيل الدخول.';
@@ -570,8 +643,8 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
       return 'متصل';
     }
     if (!widget.isIncoming &&
-        (_voice.state == ZegoCallState.ringing ||
-            _voice.state == ZegoCallState.connecting)) {
+        (_callState == VoiceCallState.ringing ||
+            _callState == VoiceCallState.connecting)) {
       return 'يرن...';
     }
     return _statusText;
@@ -614,40 +687,40 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
     } catch (_) {}
   }
 
-  void _onCallStateChanged(ZegoCallState state) {
+  void _onCallStateChanged(VoiceCallState state) {
     if (!mounted || _disposing) return;
     switch (state) {
-      case ZegoCallState.ringing:
-        // لا نشغّل رنين audioplayers أثناء جلسة ZEGO — يسبب تعارض صوت/خروج التطبيق.
+      case VoiceCallState.ringing:
+        // لا نشغّل رنين audioplayers أثناء جلسة RTC — يسبب تعارض صوت/خروج التطبيق.
         break;
-      case ZegoCallState.connected:
-      case ZegoCallState.ended:
-      case ZegoCallState.failed:
-      case ZegoCallState.idle:
+      case VoiceCallState.connected:
+      case VoiceCallState.ended:
+      case VoiceCallState.failed:
+      case VoiceCallState.idle:
         unawaited(IncomingCallRingtone.instance.stop());
         break;
-      case ZegoCallState.connecting:
+      case VoiceCallState.connecting:
         break;
     }
     if (!mounted || _disposing) return;
     setState(() {
       switch (state) {
-        case ZegoCallState.connecting:
+        case VoiceCallState.connecting:
           _statusText = 'جاري الاتصال...';
-        case ZegoCallState.ringing:
+        case VoiceCallState.ringing:
           _statusText = widget.isIncoming ? 'جاري الاتصال...' : 'يرن...';
-        case ZegoCallState.connected:
+        case VoiceCallState.connected:
           if (!_remoteAnswered) {
             _markRemoteAnswered();
           } else {
             _statusText = 'متصل';
           }
           break;
-        case ZegoCallState.ended:
+        case VoiceCallState.ended:
           _statusText = 'انتهت المكالمة';
-        case ZegoCallState.failed:
+        case VoiceCallState.failed:
           _statusText = 'فشل الاتصال';
-        case ZegoCallState.idle:
+        case VoiceCallState.idle:
           break;
       }
     });
@@ -655,14 +728,14 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
 
   Future<void> _toggleMute() async {
     final next = !_muted;
-    await _voice.setMuted(next);
+    await _setMuted(next);
     if (!mounted) return;
     setState(() => _muted = next);
   }
 
   Future<void> _toggleSpeaker() async {
     final next = !_speaker;
-    await _voice.setSpeakerphone(next);
+    await _setSpeaker(next);
     if (!mounted) return;
     setState(() => _speaker = next);
   }
@@ -677,7 +750,7 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
       } catch (_) {}
     }
     await _finalizeCallLog(status: statusOverride ?? 'ended');
-    await _voice.leave();
+    await _leaveVoice();
     if (!mounted) return;
     if (popRoute) {
       Navigator.of(context).pop();
@@ -751,7 +824,7 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
                 ),
                 if (!_remoteAnswered &&
                     !widget.isIncoming &&
-                    _voice.state == ZegoCallState.ringing)
+                    _callState == VoiceCallState.ringing)
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
                     child: Text(

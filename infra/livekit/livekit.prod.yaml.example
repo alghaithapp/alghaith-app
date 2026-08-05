@@ -1,0 +1,17 @@
+# Production LiveKit config (copy to VPS as livekit.yaml — do not commit real secrets)
+port: 7880
+bind_addresses:
+  - ""
+
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50100
+  use_external_ip: true
+
+# Replace keys before go-live; must match Railway LIVEKIT_API_KEY / LIVEKIT_API_SECRET
+keys:
+  REPLACE_API_KEY: "REPLACE_API_SECRET"
+
+logging:
+  level: info

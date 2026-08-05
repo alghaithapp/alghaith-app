@@ -8,6 +8,8 @@ module.exports = {
     merchants: require('../../supabase_repo/merchants'),
   },
   services: {
+    voiceProvider: require('../../services/voice_provider'),
+    livekit: require('../../services/livekit'),
     zego: require('../../services/zego'),
     zegoToken: require('../../services/zego_token04'),
     workingHours: require('../../services/merchant_working_hours'),

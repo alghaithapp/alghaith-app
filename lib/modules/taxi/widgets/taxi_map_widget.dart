@@ -288,6 +288,8 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
           geodesic: true,
         ),
       );
+    } else {
+      _lastRoutePoints = null;
     }
 
     if (mounted) {
@@ -365,33 +367,38 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
 
   @override
   Widget build(BuildContext context) {
+    // Google Maps ينعكس أفقياً تحت Directionality.rtl فيظهر النقر/العلامة
+    // على الجانب المعاكس للطريق — نفرض LTR على الخريطة فقط.
     return SizedBox(
       width: double.infinity,
       height: widget.height,
-      child: gmaps.GoogleMap(
-        initialCameraPosition: gmaps.CameraPosition(
-          target: _center,
-          zoom: widget.zoom,
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: gmaps.GoogleMap(
+          initialCameraPosition: gmaps.CameraPosition(
+            target: _center,
+            zoom: widget.zoom,
+          ),
+          mapType: gmaps.MapType.normal,
+          markers: _markers,
+          polylines: _polylines,
+          myLocationEnabled: true,
+          myLocationButtonEnabled: false,
+          zoomControlsEnabled: false,
+          compassEnabled: true,
+          buildingsEnabled: true,
+          trafficEnabled: false,
+          onTap: (gmaps.LatLng pos) {
+            widget.onMapTap?.call(
+              latlong2.LatLng(pos.latitude, pos.longitude),
+            );
+          },
+          onMapCreated: (gmaps.GoogleMapController controller) {
+            _mapController = controller;
+            widget.onMapCreated?.call(controller);
+            _fitCameraToContent();
+          },
         ),
-        mapType: gmaps.MapType.normal,
-        markers: _markers,
-        polylines: _polylines,
-        myLocationEnabled: true,
-        myLocationButtonEnabled: false,
-        zoomControlsEnabled: false,
-        compassEnabled: true,
-        buildingsEnabled: true,
-        trafficEnabled: false,
-        onTap: (gmaps.LatLng pos) {
-          widget.onMapTap?.call(
-            latlong2.LatLng(pos.latitude, pos.longitude),
-          );
-        },
-        onMapCreated: (gmaps.GoogleMapController controller) {
-          _mapController = controller;
-          widget.onMapCreated?.call(controller);
-          _fitCameraToContent();
-        },
       ),
     );
   }

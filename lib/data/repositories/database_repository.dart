@@ -356,6 +356,17 @@ class DatabaseRepository {
     );
   }
 
+  Future<Map<String, dynamic>> getDeviceTokenStatus({required String phone}) async {
+    final result = await ApiClient.instance.get(
+      '/db/device-token/status',
+      queryParameters: {'phone': _phone(phone)},
+    );
+    if (result is Map) {
+      return Map<String, dynamic>.from(result);
+    }
+    return const {'hasToken': false, 'count': 0};
+  }
+
   Future<void> markPushInboxOpened({required String phone}) async {
     await ApiClient.instance.put('/db/push-inbox/opened', body: {
       'phone': _phone(phone),

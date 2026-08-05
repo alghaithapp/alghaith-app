@@ -46,7 +46,13 @@ async function sendPushToTokensDirect(
   const eventKey = String(data?.eventKey ?? '').trim();
   const isIncomingCall =
     category === 'call' || eventKey === 'call:incoming';
-  const isTaxiRequest = category === 'taxi' && eventKey === 'taxi:pool_new';
+  // أي إشعار تكسي موجّه للكابتن (طلب جديد / اختبار) يستخدم قناة التكسي.
+  const isTaxiRequest =
+    category === 'taxi' &&
+    (eventKey === 'taxi:pool_new' ||
+      eventKey === 'taxi:pool_returned' ||
+      eventKey === 'taxi:test_push' ||
+      String(data?.audience || '').trim() === 'driver');
   const wantsBanner = !dataOnly && (showSystemBanner || isIncomingCall || isTaxiRequest);
 
   function buildBatchMessage(batchTokens) {
@@ -102,15 +108,16 @@ async function sendPushToTokensDirect(
             ? ANDROID_TAXI_REQUEST_CHANNEL_ID
           : ANDROID_NOTIFICATION_CHANNEL_ID,
         sound: isIncomingCall ? ANDROID_INCOMING_CALL_SOUND : ANDROID_NOTIFICATION_SOUND,
-        priority: isIncomingCall ? 'max' : 'high',
-        visibility: isIncomingCall ? 'public' : 'private',
-        defaultVibrateTimings: isIncomingCall,
-        notificationCount: isIncomingCall ? 1 : undefined,
+        priority: isIncomingCall || isTaxiRequest ? 'max' : 'high',
+        visibility: isIncomingCall || isTaxiRequest ? 'public' : 'private',
+        defaultVibrateTimings: isIncomingCall || isTaxiRequest,
+        notificationCount: isIncomingCall || isTaxiRequest ? 1 : undefined,
       };
       if (isIncomingCall) {
         msg.android.collapseKey = 'alghaith_incoming_call';
         msg.android.ttl = 120000;
       }
+      // لا نستخدم collapseKey مشتركاً لطلبات التكسي حتى لا يُستبدل إشعار بآخر.
     }
     return msg;
   }

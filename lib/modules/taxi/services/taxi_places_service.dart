@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -88,14 +89,24 @@ class TaxiPlacesService {
     int maxResults = 15,
   }) async {
     final trimmed = query.trim();
-    if (trimmed.length < 2 || !isGoogleConfigured) {
-      if (kDebugMode && trimmed.length >= 2 && !isGoogleConfigured) {
-        debugPrint('[TaxiPlaces] Google API key not configured');
-      }
-      return [];
-    }
+    if (trimmed.length < 2) return [];
 
     final center = bias ?? const LatLng(_biasLat, _biasLng);
+    if (!isGoogleConfigured) {
+      if (kDebugMode) debugPrint('[TaxiPlaces] Google API key not configured');
+      return _backendPlaceSearch(trimmed, center, maxResults: maxResults);
+    }
+
+    final google = await _googleAutocomplete(trimmed, center, maxResults);
+    if (google.isNotEmpty) return google;
+    return _backendPlaceSearch(trimmed, center, maxResults: maxResults);
+  }
+
+  static Future<List<TaxiPlaceSuggestion>> _googleAutocomplete(
+    String trimmed,
+    LatLng center,
+    int maxResults,
+  ) async {
     try {
       final params = {
         'input': trimmed,
@@ -214,17 +225,209 @@ class TaxiPlacesService {
     }
   }
 
-  /// تحويل الإحداثيات إلى عنوان (Google Geocoding).
+  /// تحويل الإحداثيات إلى عنوان (Google Geocoding) مع تفضيل الحي/الشارع.
   static Future<String> reverseGeocode(LatLng point) async {
-    if (!isGoogleConfigured) {
-      return _fallbackCoordsLabel(point);
+    final resolved = await resolveMapTapPlace(point);
+    return resolved.displayName;
+  }
+
+  /// عند النقر على الخريطة: يفضّل أقرب مكان (مشفى/مطعم/سوق…) ثم عنواناً مقروءاً.
+  ///
+  /// Google أولاً، ثم الخادم (Mapbox) لأن مفتاح Google قد لا يشمل
+  /// خدمتي Places/Geocoding — عندها كانت النتيجة إحداثيات رقمية فقط.
+  static Future<TaxiPlaceSuggestion> resolveMapTapPlace(LatLng point) async {
+    if (isGoogleConfigured) {
+      final nearby = await _nearbyPlace(point);
+      if (nearby != null) return nearby;
+
+      final geocoded = await _reverseGeocodeDetailed(point);
+      if (geocoded != null) return geocoded;
     }
+
+    final backend = await _backendReverseGeocode(point);
+    if (backend != null) return backend;
+
+    return TaxiPlaceSuggestion(
+      displayName: _fallbackCoordsLabel(point),
+      latLng: point,
+    );
+  }
+
+  static Future<TaxiPlaceSuggestion?> _backendReverseGeocode(LatLng point) async {
+    if (!AppConfig.isBackendConfigured) return null;
     try {
+      final result = await ApiClient.instance.post(
+        '/maps/reverse-geocode',
+        body: {'latitude': point.latitude, 'longitude': point.longitude},
+      );
+      if (result is! Map) return null;
+
+      final name = result['name']?.toString().trim() ?? '';
+      final address = result['address']?.toString().trim() ?? '';
+      final label = name.isNotEmpty ? name : address;
+      if (label.isEmpty || _looksLikeBareCoordsOrPlusCode(label)) return null;
+
+      final lat = (result['latitude'] as num?)?.toDouble();
+      final lng = (result['longitude'] as num?)?.toDouble();
+      final isPoi = result['isPoi'] == true;
+
+      return TaxiPlaceSuggestion(
+        displayName: label,
+        subtitle: address.isNotEmpty && address != label ? address : null,
+        latLng: isPoi && lat != null && lng != null ? LatLng(lat, lng) : point,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<List<TaxiPlaceSuggestion>> _backendPlaceSearch(
+    String query,
+    LatLng center, {
+    int maxResults = 8,
+  }) async {
+    if (!AppConfig.isBackendConfigured) return [];
+    try {
+      final result = await ApiClient.instance.post(
+        '/maps/place-search',
+        body: {
+          'query': query,
+          'latitude': center.latitude,
+          'longitude': center.longitude,
+        },
+      );
+      final rawResults = (result is Map) ? result['results'] : null;
+      if (rawResults is! List) return [];
+
+      final suggestions = <TaxiPlaceSuggestion>[];
+      for (final entry in rawResults.take(maxResults)) {
+        if (entry is! Map) continue;
+        final name = entry['name']?.toString().trim() ?? '';
+        if (name.isEmpty) continue;
+        final lat = (entry['latitude'] as num?)?.toDouble();
+        final lng = (entry['longitude'] as num?)?.toDouble();
+        if (lat == null || lng == null) continue;
+        final address = entry['address']?.toString().trim() ?? '';
+        suggestions.add(
+          TaxiPlaceSuggestion(
+            displayName: name,
+            subtitle: address.isNotEmpty && address != name ? address : null,
+            latLng: LatLng(lat, lng),
+            source: 'server',
+          ),
+        );
+      }
+      return suggestions;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<TaxiPlaceSuggestion?> _nearbyPlace(LatLng point) async {
+    try {
+      final params = {
+        'location': '${point.latitude},${point.longitude}',
+        'rankby': 'distance',
+        'key': _apiKey,
+        'language': 'ar',
+      };
+      final uri = Uri.https(
+        'maps.googleapis.com',
+        '/maps/api/place/nearbysearch/json',
+        params,
+      );
+      final response =
+          await http.get(uri).timeout(const Duration(seconds: 10));
+      if (response.statusCode != 200) return null;
+
+      final data = jsonDecode(response.body);
+      if (data is! Map || data['status'] != 'OK') return null;
+      final results = data['results'];
+      if (results is! List || results.isEmpty) return null;
+
+      for (final raw in results.take(8)) {
+        if (raw is! Map) continue;
+        final name = raw['name']?.toString().trim() ?? '';
+        if (name.isEmpty) continue;
+
+        final geometry = raw['geometry'];
+        final location = geometry is Map ? geometry['location'] : null;
+        final lat = (location is Map ? location['lat'] as num? : null)?.toDouble();
+        final lng = (location is Map ? location['lng'] as num? : null)?.toDouble();
+        if (lat == null || lng == null) continue;
+
+        final placeCoord = LatLng(lat, lng);
+        final meters = _haversineMeters(point, placeCoord);
+        // نقبل فقط الأماكن القريبة جداً من نقطة النقر (أيقونة المشفى/المطعم)
+        if (meters > 90) continue;
+
+        final vicinity = raw['vicinity']?.toString().trim() ?? '';
+        final types = (raw['types'] is List)
+            ? (raw['types'] as List).map((e) => e.toString()).toList()
+            : const <String>[];
+        if (!_looksLikeSelectablePoi(types, name)) continue;
+
+        final label = vicinity.isNotEmpty ? '$name، $vicinity' : name;
+        return TaxiPlaceSuggestion(
+          displayName: label,
+          latLng: placeCoord,
+          googlePlaceId: raw['place_id']?.toString(),
+        );
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static bool _looksLikeSelectablePoi(List<String> types, String name) {
+    const preferred = {
+      'point_of_interest',
+      'establishment',
+      'hospital',
+      'doctor',
+      'pharmacy',
+      'restaurant',
+      'cafe',
+      'food',
+      'meal_takeaway',
+      'supermarket',
+      'grocery_or_supermarket',
+      'shopping_mall',
+      'store',
+      'mosque',
+      'school',
+      'university',
+      'bank',
+      'atm',
+      'gas_station',
+      'parking',
+      'lodging',
+      'park',
+      'gym',
+      'beauty_salon',
+      'hair_care',
+      'local_government_office',
+      'police',
+      'fire_station',
+      'bus_station',
+      'train_station',
+      'subway_station',
+      'airport',
+      'car_dealer',
+      'car_repair',
+    };
+    if (types.any(preferred.contains)) return true;
+    // بعض النتائج تكون بدون أنواع مفيدة لكن لها اسم واضح غير رقمي
+    final digitsOnly = RegExp(r'^[\d\s,.\-+]+$');
+    return name.trim().length >= 3 && !digitsOnly.hasMatch(name.trim());
+  }
+
+  static Future<TaxiPlaceSuggestion?> _reverseGeocodeDetailed(LatLng point) async {
+    try {
+      // بدون result_type الضيق حتى لا نفقد أسماء الأحياء والأماكن في العراق
       final params = {
         'latlng': '${point.latitude},${point.longitude}',
         'key': _apiKey,
         'language': 'ar',
-        'result_type': 'street_address|route|neighborhood|locality|sublocality',
       };
       final uri = Uri.https(
         'maps.googleapis.com',
@@ -233,20 +436,113 @@ class TaxiPlacesService {
       );
       final response =
           await http.get(uri).timeout(const Duration(seconds: 10));
-      if (response.statusCode != 200) return _fallbackCoordsLabel(point);
+      if (response.statusCode != 200) return null;
 
       final data = jsonDecode(response.body);
-      if (data is! Map || data['status'] != 'OK') {
-        return _fallbackCoordsLabel(point);
-      }
+      if (data is! Map || data['status'] != 'OK') return null;
       final results = data['results'];
-      if (results is List && results.isNotEmpty) {
-        final address = results.first['formatted_address']?.toString().trim();
-        if (address != null && address.isNotEmpty) return address;
+      if (results is! List || results.isEmpty) return null;
+
+      for (final raw in results) {
+        if (raw is! Map) continue;
+        final label = _formatGeocodeResult(raw);
+        if (label == null || label.isEmpty) continue;
+        if (_looksLikeBareCoordsOrPlusCode(label)) continue;
+        return TaxiPlaceSuggestion(displayName: label, latLng: point);
+      }
+
+      // آخر محاولة: أي عنوان غير فارغ
+      final first = results.first;
+      if (first is Map) {
+        final formatted = first['formatted_address']?.toString().trim();
+        if (formatted != null &&
+            formatted.isNotEmpty &&
+            !_looksLikeBareCoordsOrPlusCode(formatted)) {
+          return TaxiPlaceSuggestion(displayName: formatted, latLng: point);
+        }
       }
     } catch (_) {}
-    return _fallbackCoordsLabel(point);
+    return null;
   }
+
+  static String? _formatGeocodeResult(Map raw) {
+    final components = raw['address_components'];
+    if (components is! List) {
+      return raw['formatted_address']?.toString().trim();
+    }
+
+    String? pick(Set<String> types) {
+      for (final c in components) {
+        if (c is! Map) continue;
+        final cTypes = (c['types'] is List)
+            ? (c['types'] as List).map((e) => e.toString()).toSet()
+            : <String>{};
+        if (cTypes.intersection(types).isNotEmpty) {
+          final longName = c['long_name']?.toString().trim() ?? '';
+          if (longName.isNotEmpty) return longName;
+        }
+      }
+      return null;
+    }
+
+    final poi = pick({'point_of_interest', 'establishment', 'premise'});
+    final route = pick({'route', 'street_address'});
+    final neighborhood = pick({
+      'neighborhood',
+      'sublocality',
+      'sublocality_level_1',
+      'sublocality_level_2',
+    });
+    final locality = pick({'locality', 'administrative_area_level_2'});
+    final city = pick({'administrative_area_level_1'});
+
+    final parts = <String>[];
+    if (poi != null) parts.add(poi);
+    if (route != null && route != poi) parts.add(route);
+    if (neighborhood != null &&
+        neighborhood != route &&
+        neighborhood != poi &&
+        neighborhood != locality) {
+      parts.add(neighborhood);
+    }
+    if (locality != null && !parts.contains(locality)) parts.add(locality);
+    if (city != null && !parts.contains(city) && parts.length < 3) {
+      parts.add(city);
+    }
+
+    if (parts.isNotEmpty) return parts.join('، ');
+
+    final formatted = raw['formatted_address']?.toString().trim();
+    return (formatted != null && formatted.isNotEmpty) ? formatted : null;
+  }
+
+  static bool _looksLikeBareCoordsOrPlusCode(String value) {
+    final v = value.trim();
+    if (RegExp(r'^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$').hasMatch(v)) {
+      return true;
+    }
+    // Plus codes مثل 8CQX+2M
+    if (RegExp(r'^[A-Z0-9]{4,}\+[A-Z0-9]{2,}').hasMatch(v)) return true;
+    if (RegExp(r'^[A-Z0-9]{4,}\+[A-Z0-9]{2,},').hasMatch(v)) {
+      // إن كان plus code فقط بدون حي واضح بعده
+      final after = v.split(',').skip(1).join(',').trim();
+      return after.isEmpty;
+    }
+    return false;
+  }
+
+  static double _haversineMeters(LatLng a, LatLng b) {
+    const earth = 6371000.0;
+    final dLat = _degToRad(b.latitude - a.latitude);
+    final dLng = _degToRad(b.longitude - a.longitude);
+    final lat1 = _degToRad(a.latitude);
+    final lat2 = _degToRad(b.latitude);
+    final h = (math.sin(dLat / 2) * math.sin(dLat / 2)) +
+        (math.cos(lat1) * math.cos(lat2) * math.sin(dLng / 2) * math.sin(dLng / 2));
+    return 2 * earth * math.asin(math.sqrt(h));
+  }
+
+  static double _degToRad(double deg) => deg * (math.pi / 180.0);
 
   /// مسار القيادة — الخادم أولاً ثم Google ثم Mapbox ثم خط مباشر.
   static Future<TaxiDrivingRoute> fetchDrivingRoute(LatLng from, LatLng to) async {

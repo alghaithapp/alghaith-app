@@ -80,9 +80,25 @@ router.get('/ops/snapshot', async (req, res) => {
     const lowStock = (products || []).filter((p) => Number(p.stock_quantity ?? 0) <= 5).length;
     const unreadChats = (inbox || []).reduce((sum, t) => sum + Number(t.unread_count || 0), 0);
     const today = new Date().toISOString().slice(0, 10);
-    const todaySalesTotal = mapped
+    let todaySalesTotal = mapped
       .filter((o) => String(o.createdAt).startsWith(today) && o.statusKey === 'completed')
       .reduce((sum, o) => sum + Number(o.total || 0), 0);
+
+    try {
+      const { assertSupabaseAdmin } = require('../supabase_repo/common');
+      const supabase = assertSupabaseAdmin();
+      const { data: posSales } = await supabase
+        .from('kashier_pos_sales')
+        .select('total')
+        .eq('merchant_phone', phone)
+        .gte('created_at', `${today}T00:00:00.000Z`)
+        .lte('created_at', `${today}T23:59:59.999Z`);
+      if (Array.isArray(posSales)) {
+        todaySalesTotal += posSales.reduce((sum, row) => sum + Number(row.total || 0), 0);
+      }
+    } catch {
+      /* table may not exist yet */
+    }
 
     return res.json({
       pendingOrders: mapped.filter((o) => o.statusKey === 'pending').length,
@@ -196,6 +212,8 @@ router.put('/products', async (req, res) => {
       description_ar: String(body.descriptionAr || body.description_ar || nameAr).trim() || nameAr,
       description_en: String(body.descriptionEn || body.description_en || nameAr).trim() || nameAr,
       price,
+      cost: body.cost,
+      cost_price: body.cost ?? body.cost_price ?? body.costPrice,
       barcode: body.barcode,
       stock_quantity: body.stockQuantity ?? body.stock_quantity,
       category: body.category || 'bazar_ghaith',
@@ -208,6 +226,110 @@ router.put('/products', async (req, res) => {
   } catch (error) {
     console.error('kashier save product error:', error);
     return res.status(500).json({ message: error?.message || 'Failed to save product.' });
+  }
+});
+
+router.post('/sales', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const body = req.body || {};
+    const items = Array.isArray(body.items) ? body.items : [];
+    if (items.length === 0) {
+      return res.status(400).json({ message: 'items are required.' });
+    }
+    const total = Number(body.total || 0);
+    const paymentMethod = String(body.paymentMethod || body.payment_method || 'cash').trim() || 'cash';
+    const cashierName = String(body.cashierName || body.cashier_name || '').trim();
+    const saleId = String(body.id || `sale-${Date.now()}`).trim();
+
+    const { decrementStockForPosSale } = require('../supabase_repo/merchants');
+    const stockResult = await decrementStockForPosSale(
+      items.map((item) => ({
+        productId: item.productId || item.id,
+        quantity: item.quantity ?? item.qty,
+      })),
+    );
+
+    const saleRow = {
+      id: saleId,
+      merchant_phone: phone,
+      total,
+      payment_method: paymentMethod,
+      items: items.map((item) => ({
+        productId: String(item.productId || item.id || ''),
+        name: String(item.name || item.nameAr || 'صنف'),
+        qty: Number(item.quantity ?? item.qty ?? 1),
+        unitPrice: Number(item.unitPrice ?? item.price ?? 0),
+      })),
+      cashier_name: cashierName || null,
+      created_at: new Date().toISOString(),
+    };
+
+    try {
+      const { assertSupabaseAdmin } = require('../supabase_repo/common');
+      const supabase = assertSupabaseAdmin();
+      const { error } = await supabase.from('kashier_pos_sales').upsert(saleRow, { onConflict: 'id' });
+      if (error && !/does not exist|relation/i.test(error.message || '')) {
+        console.warn('kashier sale persist warning:', error.message);
+      }
+    } catch (persistErr) {
+      console.warn('kashier sale persist skipped:', persistErr?.message || persistErr);
+    }
+
+    return res.json({
+      id: saleId,
+      total,
+      paymentMethod,
+      cashierName,
+      createdAt: saleRow.created_at,
+      items: saleRow.items,
+      stock: stockResult,
+    });
+  } catch (error) {
+    console.error('kashier create sale error:', error);
+    return res.status(500).json({ message: error?.message || 'Failed to create sale.' });
+  }
+});
+
+router.get('/sales', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const day = String(req.query.date || new Date().toISOString().slice(0, 10)).trim();
+    try {
+      const { assertSupabaseAdmin } = require('../supabase_repo/common');
+      const supabase = assertSupabaseAdmin();
+      const start = `${day}T00:00:00.000Z`;
+      const end = `${day}T23:59:59.999Z`;
+      const { data, error } = await supabase
+        .from('kashier_pos_sales')
+        .select('*')
+        .eq('merchant_phone', phone)
+        .gte('created_at', start)
+        .lte('created_at', end)
+        .order('created_at', { ascending: false })
+        .limit(200);
+      if (error) throw error;
+      return res.json(
+        (data || []).map((row) => ({
+          id: String(row.id),
+          total: Number(row.total || 0),
+          paymentMethod: String(row.payment_method || 'cash'),
+          cashierName: String(row.cashier_name || ''),
+          items: Array.isArray(row.items) ? row.items : [],
+          createdAt: String(row.created_at || ''),
+        })),
+      );
+    } catch (err) {
+      if (/does not exist|relation/i.test(String(err?.message || ''))) {
+        return res.json([]);
+      }
+      throw err;
+    }
+  } catch (error) {
+    console.error('kashier list sales error:', error);
+    return res.status(500).json({ message: error?.message || 'Failed to load sales.' });
   }
 });
 

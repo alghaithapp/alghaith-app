@@ -309,6 +309,7 @@ export interface AdminTaxiTrip {
   createdAt?: string | null;
   cancellationReason?: string | null;
   ratingComment?: string | null;
+  complaintNote?: string | null;
   adminComplaintNote?: string | null;
 }
 
@@ -321,6 +322,9 @@ export interface AdminOpsOrder {
   merchantStoreName?: string;
   statusKey: string;
   statusAr?: string;
+  cancelledBy?: string | null;
+  cancelledByAr?: string | null;
+  noteAr?: string;
   deliveryStatusKey?: string;
   deliveryStatusAr?: string;
   courierPhone?: string;
@@ -381,10 +385,22 @@ export interface AdminReports {
   deliveringOrders: number;
   totalSales: number;
   codCollected: number;
+  /** تجار المتاجر (بدون المهنيين) */
   totalMerchants: number;
+  totalStoreMerchants?: number;
+  /** مهنيون */
+  totalProfessionals?: number;
+  /** زبائن فقط */
+  totalCustomers?: number;
   openMerchants: number;
   totalProducts: number;
+  /** كل حسابات app_users (لا يعني زبائن فقط) */
   totalUsers: number;
+  totalDrivers?: number;
+  totalCouriers?: number;
+  merchantOrdersToday?: number;
+  merchantOrdersLast7Days?: number;
+  merchantOrdersLast30Days?: number;
   recentOrders: AdminRecentOrder[];
 }
 
@@ -393,9 +409,13 @@ export interface AdminRecentOrder {
   orderNumber: string;
   statusKey: string;
   statusAr: string;
+  cancelledBy?: string | null;
+  cancelledByAr?: string | null;
+  noteAr?: string;
   price: number;
   merchantStoreName: string;
   customerNameAr: string;
+  customerPhone?: string;
   deliveryStatusKey: string;
   createdAt?: string | null;
   updatedAt: string | null;
@@ -530,6 +550,9 @@ export interface MerchantOrder {
   statusKey: string;
   statusAr: string;
   statusEn: string;
+  cancelledBy?: string | null;
+  cancelledByAr?: string | null;
+  noteAr?: string;
   deliveryStatusKey: string;
   deliveryStatusAr: string;
   deliveryStatusEn: string;

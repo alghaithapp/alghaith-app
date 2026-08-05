@@ -322,8 +322,8 @@ class CustomerCheckoutService extends ChangeNotifier {
     updateOrderStatus(
       orderId,
       'cancelled',
-      'ملغي',
-      'Cancelled',
+      'ملغي من الزبون',
+      'Cancelled by customer',
       noteAr: 'ألغى الزبون الطلب. السبب: $cleanedReason',
       noteEn: 'Cancelled by customer. Reason: $cleanedReason',
     );
@@ -432,8 +432,8 @@ class CustomerCheckoutService extends ChangeNotifier {
 
     final updated = order.copyWith(
       statusKey: 'cancelled',
-      statusAr: 'ملغي',
-      statusEn: 'Cancelled',
+      statusAr: 'ملغي من الزبون',
+      statusEn: 'Cancelled by customer',
       noteAr: 'رفض الزبون الطلب المعدّل.',
       noteEn: 'Customer rejected adjusted order.',
     );

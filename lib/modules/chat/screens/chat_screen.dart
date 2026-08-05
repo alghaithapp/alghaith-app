@@ -17,7 +17,10 @@ import '../../marketplace/services/customer_service.dart';
 import '../../merchant/providers/merchant_provider_context.dart';
 import '../../merchant/services/merchant_service.dart';
 import '../../../utils/call_navigation.dart';
+import '../../../utils/chat_profile_gate.dart';
 import '../../../utils/chat_thread_labels.dart';
+import '../../../modules/driver/services/driver_service.dart';
+import '../../../modules/auth/screens/customer_setup_screen.dart';
 import '../../../utils/helpers.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../widgets/app_image.dart';
@@ -455,9 +458,43 @@ class _ChatScreenState extends State<ChatScreen>
     return 'مستخدم';
   }
 
+  String? _profileBlockReason() {
+    return ChatProfileGate.blockingReason(
+      auth: context.authProvider,
+      customer: context.customerProvider,
+      merchant: context.merchantProvider,
+      courier: context.courierProvider,
+      driver: context.read<DriverService>(),
+    );
+  }
+
+  Future<bool> _ensureChatProfileReady() async {
+    final reason = _profileBlockReason();
+    if (reason == null) return true;
+    if (!mounted) return false;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(reason, style: const TextStyle(fontFamily: 'Cairo')),
+        action: SnackBarAction(
+          label: 'إكمال الملف',
+          onPressed: () {
+            final auth = context.authProvider;
+            if (auth.userRole == 'customer' || auth.userRole == null) {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const CustomerSetupScreen()),
+              );
+            }
+          },
+        ),
+      ),
+    );
+    return false;
+  }
+
   Future<void> _sendMessage() async {
     final content = _textController.text.trim();
     if (content.isEmpty || _isSending) return;
+    if (!await _ensureChatProfileReady()) return;
 
     final courier = context.courierProvider;
     final auth = context.authProvider;
@@ -592,6 +629,7 @@ class _ChatScreenState extends State<ChatScreen>
 
   Future<void> _openStickerPicker() async {
     if (_isSending) return;
+    if (!await _ensureChatProfileReady()) return;
     await StickerPickerSheet.show(
       context,
       onStickerSelected: _sendSticker,
@@ -600,6 +638,7 @@ class _ChatScreenState extends State<ChatScreen>
 
   Future<void> _pickAndSendImage() async {
     if (_isSending) return;
+    if (!await _ensureChatProfileReady()) return;
 
     final picked = await AppHelpers.pickImage(context);
     if (picked == null || !mounted) return;
@@ -1169,56 +1208,83 @@ class _ChatScreenState extends State<ChatScreen>
               top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                child: Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    IconButton(
-                      onPressed: _isSending ? null : _pickAndSendImage,
-                      icon: const Icon(
-                        Icons.image_outlined,
-                        color: AppColors.primary,
-                      ),
-                      tooltip: 'إرسال صورة',
-                    ),
-                    IconButton(
-                      onPressed: _isSending ? null : _openStickerPicker,
-                      icon: const Icon(
-                        Icons.sticky_note_2_outlined,
-                        color: AppColors.primary,
-                      ),
-                      tooltip: 'ملصقات',
-                    ),
-                    Expanded(
-                      child: TextField(
-                        controller: _textController,
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => _sendMessage(),
-                        decoration: InputDecoration(
-                          hintText: 'اكتب رسالة...',
-                          hintStyle: const TextStyle(fontFamily: 'Cairo'),
-                          filled: true,
-                          fillColor: Colors.grey.shade100,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(22),
-                            borderSide: BorderSide.none,
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
+                    if (_profileBlockReason() != null)
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF4E5),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          _profileBlockReason()!,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            color: Color(0xFF8A5A00),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      onPressed: _isSending ? null : _sendMessage,
-                      icon: _isSending
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.send_rounded,
-                              color: AppColors.primary),
+                    Row(
+                      children: [
+                        IconButton(
+                          onPressed: _isSending ? null : _pickAndSendImage,
+                          icon: const Icon(
+                            Icons.image_outlined,
+                            color: AppColors.primary,
+                          ),
+                          tooltip: 'إرسال صورة',
+                        ),
+                        IconButton(
+                          onPressed: _isSending ? null : _openStickerPicker,
+                          icon: const Icon(
+                            Icons.sticky_note_2_outlined,
+                            color: AppColors.primary,
+                          ),
+                          tooltip: 'ملصقات',
+                        ),
+                        Expanded(
+                          child: TextField(
+                            controller: _textController,
+                            textInputAction: TextInputAction.send,
+                            onSubmitted: (_) => _sendMessage(),
+                            decoration: InputDecoration(
+                              hintText: 'اكتب رسالة...',
+                              hintStyle: const TextStyle(fontFamily: 'Cairo'),
+                              filled: true,
+                              fillColor: Colors.grey.shade100,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(22),
+                                borderSide: BorderSide.none,
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 10,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          onPressed: _isSending ? null : _sendMessage,
+                          icon: _isSending
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.send_rounded,
+                                  color: AppColors.primary,
+                                ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

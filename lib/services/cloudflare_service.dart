@@ -10,7 +10,7 @@ import '../modules/auth/services/phone_auth_api.dart';
 class CloudflareService {
   const CloudflareService._();
 
-  static const Duration _uploadTimeout = Duration(seconds: 45);
+  static const Duration _uploadTimeout = Duration(seconds: 120);
 
   /// رفع صورة إلى Cloudflare R2 عبر Worker (مع fallback لـ Supabase Storage).
   static Future<String?> uploadFile(File file, {String bucket = 'uploads'}) async {
@@ -86,6 +86,10 @@ class CloudflareService {
     if (lower.endsWith('.heic') || lower.endsWith('.heif')) {
       return 'image/heic';
     }
+    if (lower.endsWith('.mp4')) return 'video/mp4';
+    if (lower.endsWith('.mov')) return 'video/quicktime';
+    if (lower.endsWith('.webm')) return 'video/webm';
+    if (lower.endsWith('.m4v')) return 'video/x-m4v';
     return 'image/jpeg';
   }
 }

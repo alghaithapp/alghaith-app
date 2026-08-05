@@ -15,6 +15,7 @@ const { verifySessionToken } = require('./lib/session');
 const { cacheStats } = require('./lib/response_cache');
 const { scheduleServerWarmup } = require('./lib/server_warmup');
 const { redisStats } = require('./lib/redis_client');
+const { describeVoiceStatus } = require('./services/voice_provider');
 
 // ── Config ──────────────────────────────────────────────────────────────
 
@@ -148,10 +149,17 @@ app.use('/db', createLimiter(600));
 // ── Health endpoint ─────────────────────────────────────────────────────
 
 app.get('/health', (_, res) => {
+  const voice = describeVoiceStatus();
   res.json({
     ok: true,
     version: backendVersion,
     pushConfigured: isPushConfigured(),
+    voice: {
+      provider: voice.provider,
+      enabled: voice.enabled,
+      livekitConfigured: voice.livekitConfigured,
+      zegoConfigured: voice.zegoConfigured,
+    },
     cache: cacheStats(),
     redis: redisStats(),
   });
@@ -220,6 +228,14 @@ app.use(errorHandler);
 
 app.listen(port, () => {
   logger.info(`Backend listening on port ${port} (v${backendVersion})`);
+  const voice = describeVoiceStatus();
+  if (voice.enabled) {
+    logger.info(`Voice provider ready: ${voice.provider}${voice.livekitUrl ? ` (${voice.livekitUrl})` : ''}`);
+  } else {
+    logger.warn(
+      `Voice provider not ready (provider=${voice.provider}, livekit=${voice.livekitConfigured}, zego=${voice.zegoConfigured})`
+    );
+  }
   startDomainWorkers();
   scheduleServerWarmup();
   if (isPushConfigured()) {

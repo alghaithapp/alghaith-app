@@ -12,6 +12,7 @@ This is a **multi-platform e-commerce app** (Flutter mobile + web dashboard + No
 | Backend | Node.js (Express) (`backend/server.js`) |
 | Database | Supabase (PostgreSQL) (`supabase/`) — see `docs/DATA_AND_INFRA_ARCHITECTURE.md` |
 | Push notifications | Firebase Cloud Messaging (see `docs/FCM_SETUP.md`) |
+| Voice calls | LiveKit self-hosted (see `docs/LIVEKIT_VOICE.md`; Zego optional fallback) |
 | CI/CD | Codemagic (`codemagic.yaml`), Vercel (`vercel.json`), Cloudflare Workers (`cloudflare_worker.js`) |
 | iOS | Swift (Xcode project in `ios/`) |
 | Android | Kotlin (`android/`) |

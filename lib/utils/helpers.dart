@@ -179,6 +179,54 @@ class AppHelpers {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
+  /// خيار اختيار مقطع فيديو من الاستوديو
+  static Future<XFile?> pickVideo(BuildContext context) async {
+    final ImagePicker picker = ImagePicker();
+    bool confirmed = false;
+
+    await showCupertinoModalPopup<void>(
+      context: context,
+      builder: (BuildContext context) => CupertinoActionSheet(
+        title: const Text(
+          'إضافة فيديو للمنتج',
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
+        ),
+        message: const Text(
+          'اختر مقطعاً قصيراً (يفضّل أقل من 40 ميغابايت)',
+          style: TextStyle(fontFamily: 'Cairo'),
+        ),
+        actions: <CupertinoActionSheetAction>[
+          CupertinoActionSheetAction(
+            child: const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(CupertinoIcons.videocam_fill, color: Colors.orange),
+                SizedBox(width: 10),
+                Text('اختيار من الاستوديو', style: TextStyle(fontFamily: 'Cairo')),
+              ],
+            ),
+            onPressed: () {
+              confirmed = true;
+              Navigator.pop(context);
+            },
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          isDefaultAction: true,
+          onPressed: () => Navigator.pop(context),
+          child: const Text('إلغاء',
+              style: TextStyle(fontFamily: 'Cairo', color: Colors.red)),
+        ),
+      ),
+    );
+
+    if (!confirmed) return null;
+    return picker.pickVideo(
+      source: ImageSource.gallery,
+      maxDuration: const Duration(seconds: 60),
+    );
+  }
+
   /// خيار التقاط صورة أو اختيارها من الاستوديو
   static Future<XFile?> pickImage(BuildContext context) async {
     final ImagePicker picker = ImagePicker();

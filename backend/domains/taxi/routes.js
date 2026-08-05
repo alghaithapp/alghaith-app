@@ -269,6 +269,21 @@ router.post('/rate', async (req, res) => {
   }
 });
 
+// POST /db/taxi/complaint - شكوى زبون على كابتن بعد اكتمال الرحلة
+router.post('/complaint', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { requestId, note } = req.body || {};
+    const result = await repo.submitTaxiComplaint(phone, requestId, note);
+    return res.json(result);
+  } catch (error) {
+    console.error('taxi complaint error:', error);
+    const status = Number(error?.statusCode) || 500;
+    return res.status(status).json({ message: error?.message || 'Failed to submit complaint.' });
+  }
+});
+
 // GET /db/taxi/history - تاريخ رحلات الزبون
 router.get('/history', async (req, res) => {
   try {
@@ -308,8 +323,67 @@ router.post('/driver-status', async (req, res) => {
     const result = await repo.setDriverOnlineStatus(phone, isOnline);
     return res.json(result);
   } catch (error) {
+    const status = Number(error?.statusCode) || 500;
     console.error('taxi driver-status error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to update driver status.' });
+    return res.status(status).json({
+      message: error?.message || 'Failed to update driver status.',
+      code: error?.code || undefined,
+    });
+  }
+});
+
+// GET /db/taxi/admin/drivers-push-health — مراقبة الكباتن المتصلين بلا توكن إشعارات
+router.get('/admin/drivers-push-health', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { assertAdminAccess } = require('../../../supabase_repo/users');
+    await assertAdminAccess(phone);
+
+    const { assertSupabaseAdmin, getPhoneVariants } = require('../../../supabase_repo/common');
+    const { getDeviceTokensForPhone } = require('../../../supabase_repo/push_notifications');
+    const supabase = assertSupabaseAdmin();
+    const { data, error } = await supabase
+      .from('driver_locations')
+      .select('phone, driver_name, taxi_type, is_online, available, updated_at')
+      .eq('is_online', true)
+      .order('updated_at', { ascending: false })
+      .limit(200);
+    if (error) throw new Error(error.message);
+
+    const rows = [];
+    for (const row of data || []) {
+      const driverPhone = String(row.phone || '').trim();
+      if (!driverPhone) continue;
+      const tokens = await getDeviceTokensForPhone(driverPhone);
+      const tokenCount = (tokens || []).filter((t) => String(t.token || '').trim()).length;
+      const platforms = [
+        ...new Set((tokens || []).map((t) => String(t.platform || 'unknown'))),
+      ];
+      rows.push({
+        phone: driverPhone,
+        name: String(row.driver_name || '').trim(),
+        taxiType: String(row.taxi_type || '').trim(),
+        updatedAt: row.updated_at || null,
+        hasPushToken: tokenCount > 0,
+        tokenCount,
+        platforms,
+        phoneVariantsSample: getPhoneVariants(driverPhone).slice(0, 2),
+      });
+    }
+
+    const missing = rows.filter((r) => !r.hasPushToken);
+    return res.json({
+      onlineCount: rows.length,
+      missingPushCount: missing.length,
+      missing,
+      online: rows,
+    });
+  } catch (error) {
+    console.error('taxi drivers-push-health error:', error);
+    const message = error?.message || 'Failed to load drivers push health.';
+    const status = /admin/i.test(message) ? 403 : 500;
+    return res.status(status).json({ message });
   }
 });
 
@@ -372,13 +446,14 @@ router.post('/debug/test-push', async (req, res) => {
     const tokens = rows.map((row) => String(row.token || '').trim()).filter(Boolean);
     const platforms = [...new Set(rows.map((row) => String(row.platform || 'unknown')))];
     const result = await sendPushToTokensDirect(tokens, {
-      title: '🔔 اختبار الإشعارات',
-      body: '✅ إذا رأيت هذا الإشعار مع الصوت، فالإشعارات تعمل بشكل صحيح.',
+      title: '🔔 اختبار إشعار التكسي',
+      body: '✅ إذا رأيت هذا الإشعار مع الصوت، فإشعارات طلبات التكسي تعمل.',
       data: {
         category: 'taxi',
         audience: 'driver',
-        eventKey: 'taxi:test_push',
-        orderId: 'test',
+        eventKey: 'taxi:pool_new',
+        orderId: `test-${Date.now()}`,
+        requestId: `test-${Date.now()}`,
       },
       showSystemBanner: true,
     });

@@ -441,6 +441,11 @@ class SupabaseService {
   }) =>
       _db.deleteDeviceToken(phone: phone, token: token);
 
+  static Future<Map<String, dynamic>> getDeviceTokenStatus({
+    required String phone,
+  }) =>
+      _db.getDeviceTokenStatus(phone: phone);
+
   static Future<void> markPushInboxOpened({required String phone}) =>
       _db.markPushInboxOpened(phone: phone);
 

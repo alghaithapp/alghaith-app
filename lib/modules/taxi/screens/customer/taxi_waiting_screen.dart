@@ -10,11 +10,11 @@ import '../../utils/taxi_fare_calculator.dart';
 import '../../utils/taxi_distance_calculator.dart';
 import '../../utils/taxi_labels.dart';
 import '../../utils/taxi_rating_navigation.dart';
-import 'taxi_live_tracking_screen.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../services/app_config_service.dart';
 import '../../../../widgets/app_image.dart';
 import '../../widgets/taxi_cancel_dialog.dart';
+import '../../widgets/taxi_plate_badge.dart';
 import '../../../auth/providers/auth_provider_context.dart';
 import '../../../ads/widgets/taxi_waiting_ads_header.dart';
 import '../../../../providers/app_provider.dart';
@@ -367,16 +367,14 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
             !_navigatingToTracking) {
           _driverFound = true;
           _navigatingToTracking = true;
+          _timer?.cancel();
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
-            setState(() => _status = 'تم العثور على كابتن');
-            Future.delayed(const Duration(milliseconds: 350), () {
+            setState(() => _status = 'تم قبول طلبك');
+            // اعرض معلومات الكابتن قليلاً ثم ارجع للخريطة + بانر التتبع.
+            Future.delayed(const Duration(seconds: 3), () {
               if (!mounted) return;
-              Navigator.of(context).pushReplacement(
-                MaterialPageRoute(
-                  builder: (_) => const TaxiLiveTrackingScreen(),
-                ),
-              );
+              Navigator.of(context).pop();
             });
           });
         }
@@ -513,6 +511,20 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
                           padding: const EdgeInsets.fromLTRB(0, 4, 0, 4),
                           child: LayoutBuilder(
                             builder: (context, constraints) {
+                              if (_driverFound && activeRequest != null) {
+                                return FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.center,
+                                  child: SizedBox(
+                                    width: constraints.maxWidth,
+                                    child: _buildCaptainIntroCard(
+                                      isDark,
+                                      activeRequest,
+                                    ),
+                                  ),
+                                );
+                              }
+
                               final animSize = (constraints.maxHeight * 0.28)
                                   .clamp(88.0, 140.0);
                               return FittedBox(
@@ -529,17 +541,10 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
                                         child: Stack(
                                           alignment: Alignment.center,
                                           children: [
-                                            if (!_driverFound)
-                                              _buildOrbitDots(
-                                                Size(animSize, animSize),
-                                              ),
-                                            if (_driverFound)
-                                              _buildDriverPhoto(
-                                                activeRequest?.driverPhoto,
-                                                diameter: animSize * 0.75,
-                                              )
-                                            else
-                                              _buildAnimatedCar(animSize * 0.75),
+                                            _buildOrbitDots(
+                                              Size(animSize, animSize),
+                                            ),
+                                            _buildAnimatedCar(animSize * 0.75),
                                           ],
                                         ),
                                       ),
@@ -590,39 +595,42 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
                           ),
                         ),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                        child: SizedBox(
-                          width: double.infinity,
-                          height: 48,
-                          child: OutlinedButton.icon(
-                            onPressed: () => _onBack(provider),
-                            icon: const Icon(Icons.close, size: 18),
-                            label: const Text(
-                              'إلغاء الطلب',
-                              style: TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
+                      if (!_driverFound)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: 48,
+                            child: OutlinedButton.icon(
+                              onPressed: () => _onBack(provider),
+                              icon: const Icon(Icons.close, size: 18),
+                              label: const Text(
+                                'إلغاء الطلب',
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.red.shade600,
-                              side: BorderSide(
-                                color: Colors.red.shade300,
-                                width: 1.4,
-                              ),
-                              backgroundColor: isDark
-                                  ? const Color(0xFF1E293B)
-                                      .withValues(alpha: 0.92)
-                                  : Colors.white.withValues(alpha: 0.96),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.red.shade600,
+                                side: BorderSide(
+                                  color: Colors.red.shade300,
+                                  width: 1.4,
+                                ),
+                                backgroundColor: isDark
+                                    ? const Color(0xFF1E293B)
+                                        .withValues(alpha: 0.92)
+                                    : Colors.white.withValues(alpha: 0.96),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
+                        )
+                      else
+                        const SizedBox(height: 12),
                     ],
                   ),
                 ),
@@ -631,6 +639,133 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
           ),
         );
       },
+    );
+  }
+
+  Widget _buildCaptainIntroCard(bool isDark, TaxiRequest request) {
+    final name = (request.driverName ?? '').trim().isNotEmpty
+        ? request.driverName!.trim()
+        : TaxiLabels.theCaptain;
+    final rating = request.driverRating;
+    final ratingCount = request.driverRatingCount;
+    final plate = request.plateNumberDisplay;
+    final service = request.taxiTypeLabelAr;
+    final carUrl = (request.carImage ?? '').trim();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.check_circle, color: AppColors.success, size: 36),
+          const SizedBox(height: 8),
+          Text(
+            _status,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: isDark ? Colors.white : const Color(0xFF1E293B),
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'تعرّف على ${TaxiLabels.theCaptain} قبل الانتقال للخريطة',
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 12,
+              color: isDark ? Colors.white54 : Colors.grey.shade600,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 16),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? const Color(0xFF1E293B).withValues(alpha: 0.85)
+                  : Colors.white.withValues(alpha: 0.96),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: isDark ? Colors.white10 : Colors.white.withValues(alpha: 0.7),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.08),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
+                _buildDriverPhoto(request.driverPhoto, diameter: 88),
+                const SizedBox(height: 12),
+                Text(
+                  name,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: isDark ? Colors.white : const Color(0xFF1E293B),
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                if (rating > 0) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 18),
+                      const SizedBox(width: 4),
+                      Text(
+                        ratingCount > 0
+                            ? '$rating ($ratingCount)'
+                            : '$rating',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? Colors.white70 : Colors.black87,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (service.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    service,
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 12,
+                      color: isDark ? Colors.white54 : Colors.grey.shade600,
+                    ),
+                  ),
+                ],
+                if (plate.isNotEmpty && plate != '—') ...[
+                  const SizedBox(height: 12),
+                  TaxiPlateBadge(plateNumber: plate),
+                ],
+                if (carUrl.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: AppImage(
+                      imageData: carUrl,
+                      width: double.infinity,
+                      height: 120,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 

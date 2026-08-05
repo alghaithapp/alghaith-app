@@ -56,6 +56,28 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     );
   }
 
+  Future<void> _goOnlineManually(
+    BuildContext context,
+    TaxiProvider taxi,
+  ) async {
+    final phone = context.authProvider.authPhone?.trim() ?? '';
+    if (phone.isEmpty) return;
+    final result = await DriverReadiness.requestGoOnline(
+      driver: context.driverProvider,
+      taxiProvider: taxi,
+      phone: phone,
+    );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result.messageAr,
+          style: const TextStyle(fontFamily: 'Cairo'),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final driver = context.watchDriverProvider();
@@ -136,8 +158,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     final isOnline = taxi.isOnline;
     final onlineColor = isOnline ? AppColors.success : Colors.grey;
     final onlineLabel = isOnline ? 'متصل' : 'غير متصل';
-    final offlineHint = !isOnline && taxi.readinessStatus != null
-        ? DriverReadiness.offlineHint(taxi.readinessStatus!)
+    final offlineHint = !isOnline
+        ? (taxi.readinessStatus != null && !taxi.readinessStatus!.isReady
+            ? DriverReadiness.offlineHint(taxi.readinessStatus!)
+            : 'اضغط هنا للاتصال')
         : null;
 
     return Container(
@@ -211,11 +235,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             ),
           ),
 
-          // مؤشر الاتصال — اضغط للتبديل إلى غير متصل يدوياً
+          // مؤشر الاتصال — اضغط للتبديل (اتصال يتطلب إشعارات)
           InkWell(
             onTap: isOnline
                 ? () => _goOfflineManually(context, taxi)
-                : null,
+                : () => _goOnlineManually(context, taxi),
             borderRadius: BorderRadius.circular(20),
             child: Container(
             padding:

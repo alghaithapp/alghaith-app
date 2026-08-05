@@ -6,16 +6,32 @@ import '../models/voice_call_log.dart';
 class VoiceCallConfig {
   final bool enabled;
   final int appId;
+  final String provider;
+  final String livekitUrl;
 
   const VoiceCallConfig({
     required this.enabled,
     required this.appId,
+    this.provider = 'livekit',
+    this.livekitUrl = '',
   });
 
+  bool get isLiveKit => provider == 'livekit';
+
+  bool get isReady {
+    if (!enabled) return false;
+    if (isLiveKit) return livekitUrl.trim().isNotEmpty;
+    return appId > 0;
+  }
+
   factory VoiceCallConfig.fromMap(Map<String, dynamic> map) {
+    final provider =
+        (map['provider']?.toString() ?? 'livekit').trim().toLowerCase();
     return VoiceCallConfig(
       enabled: map['enabled'] == true,
       appId: _readAppId(map['appId']),
+      provider: provider == 'zego' ? 'zego' : 'livekit',
+      livekitUrl: map['livekitUrl']?.toString().trim() ?? '',
     );
   }
 
@@ -35,6 +51,8 @@ class VoiceCallSession {
   final String threadType;
   final String threadId;
   final String? callLogId;
+  final String provider;
+  final String livekitUrl;
 
   const VoiceCallSession({
     required this.appId,
@@ -46,11 +64,17 @@ class VoiceCallSession {
     required this.threadType,
     required this.threadId,
     this.callLogId,
+    this.provider = 'livekit',
+    this.livekitUrl = '',
   });
+
+  bool get isLiveKit => provider == 'livekit';
 
   factory VoiceCallSession.fromMap(Map<String, dynamic> map) {
     final roomId = map['roomId']?.toString().trim() ?? '';
     final channelName = map['channelName']?.toString().trim() ?? '';
+    final provider =
+        (map['provider']?.toString() ?? 'livekit').trim().toLowerCase();
     return VoiceCallSession(
       appId: VoiceCallConfig._readAppId(map['appId']),
       token: map['token']?.toString() ?? '',
@@ -61,6 +85,8 @@ class VoiceCallSession {
       threadType: map['threadType']?.toString() ?? 'order',
       threadId: map['threadId']?.toString() ?? '',
       callLogId: map['callLogId']?.toString(),
+      provider: provider == 'zego' ? 'zego' : 'livekit',
+      livekitUrl: map['livekitUrl']?.toString().trim() ?? '',
     );
   }
 }

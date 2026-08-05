@@ -14,6 +14,7 @@ import 'taxi_waiting_screen.dart';
 import 'taxi_live_tracking_screen.dart';
 import '../../controllers/taxi_trip_draft_controller.dart';
 import '../../../../services/app_config_service.dart';
+import '../../../../services/app_location_service.dart';
 import '../../widgets/taxi_place_suggestions_panel.dart';
 import '../../widgets/taxi_trip_search_field.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -24,7 +25,6 @@ import '../../widgets/taxi_map_widget.dart';
 import '../../widgets/taxi_type_image.dart';
 import '../../widgets/taxi_favorite_places_row.dart';
 import '../../widgets/taxi_saved_place_role_sheet.dart';
-import '../../widgets/taxi_party_contact_buttons.dart';
 import '../../widgets/taxi_customer_trip_actions.dart';
 import '../../utils/taxi_labels.dart';
 
@@ -496,94 +496,77 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                 ),
               ),
 
-            // ── حقول البحث العائمة ──
-            if (!tripLocked)
+            // ── حقول البحث أسفل الخريطة (فوق شريط التنقل بمسافة) ──
+            if (!tripLocked && !_draft.showCarSelection)
             Positioned(
-              top: 16, left: 20, right: 20,
+              left: 12,
+              right: 12,
+              bottom: widget.bottomNavInset + 3.5,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // حقل "من أين؟"
-                  TaxiTripSearchField(
-                    controller: _draft.pickupController,
-                    hint: 'من أين؟',
-                    icon: Icons.my_location,
-                    iconColor: AppColors.primary,
-                    onTap: _draft.focusPickupSearch,
-                  ),
-                  const SizedBox(height: 8),
-                  TaxiTripSearchField(
-                    controller: _draft.dropoffController,
-                    hint: 'إلى أين؟',
-                    icon: Icons.search,
-                    iconColor: AppColors.primary,
-                    focusNode: _dropoffFocus,
-                    onTap: _draft.focusDropoffSearch,
-                  ),
-                  const SizedBox(height: 8),
-                  TaxiFavoritePlacesRow(
-                    onSelected: (place) => _promptAndApplySavedPlace(place),
-                  ),
                   TaxiPlaceSuggestionsPanel(
                     suggestions: _draft.suggestions,
                     isSearching: _draft.isSearching,
                     onSelect: _selectSuggestion,
+                    maxHeight: 200,
                   ),
-                ],
-              ),
-            ),
-
-            // ── زر "اطلب رحلة" (يظهر بعد تحديد الوجهة) ──
-            if (!tripLocked && _hasBothLocations && !_draft.showCarSelection)
-              Positioned(
-                bottom: 0, left: 0, right: 0,
-                child: ClipRRect(
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(20),
-                    topRight: Radius.circular(20),
+                  TaxiFavoritePlacesRow(
+                    onSelected: (place) => _promptAndApplySavedPlace(place),
                   ),
-                  child: BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                    child: Container(
-                      padding: EdgeInsets.fromLTRB(20, 12, 20, 12 + widget.bottomNavInset),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.92),
-                        border: Border(
-                          top: BorderSide(color: Colors.grey.shade200, width: 0.5),
-                        ),
-                      ),
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: 56,
-                        child: ElevatedButton(
-                          onPressed: _onRequestTrip,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.accent,
-                            foregroundColor: Colors.white,
-                            elevation: 6,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
+                  const SizedBox(height: 8),
+                  TaxiTripRouteFieldsCard(
+                    pickupController: _draft.pickupController,
+                    dropoffController: _draft.dropoffController,
+                    dropoffFocusNode: _dropoffFocus,
+                    onPickupTap: _draft.focusPickupSearch,
+                    onDropoffTap: _draft.focusDropoffSearch,
+                    onPickupClear: () {
+                      _draft.clearPickupField();
+                      FocusScope.of(context).unfocus();
+                    },
+                    onDropoffClear: () {
+                      _draft.clearDropoffField();
+                      FocusScope.of(context).unfocus();
+                    },
+                  ),
+                  if (_hasBothLocations) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 54,
+                      child: ElevatedButton(
+                        onPressed: _onRequestTrip,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.accent,
+                          foregroundColor: Colors.white,
+                          elevation: 4,
+                          shadowColor: AppColors.accent.withValues(alpha: 0.35),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
                           ),
-                          child: const Text(
-                            'اطلب رحلة 🌍',
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 20,
-                              fontWeight: FontWeight.w900,
-                            ),
+                        ),
+                        child: const Text(
+                          'اطلب رحلة 🌍',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ),
+                  ],
+                ],
               ),
+            ),
 
             // ── Bottom Sheet: اختيار السيارة (بعد الضغط على "اطلب رحلة") ──
             if (!tripLocked && _draft.showCarSelection)
               Positioned(
-                bottom: 0, left: 0, right: 0,
+                left: 0,
+                right: 0,
+                bottom: widget.bottomNavInset + 10,
                 child: ClipRRect(
                   borderRadius: const BorderRadius.only(
                     topLeft: Radius.circular(28),
@@ -969,49 +952,97 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     );
   }
 
-  /// الضغط لفترة طويلة على علامة الانطلاق → تفعيل وضع إعادة التحديد
-  void _onPickupDragEnd(LatLng latlng) {
+  /// الضغط لفترة طويلة على علامة الانطلاق → تحديث الإحداثيات والعنوان
+  void _onPickupDragEnd(LatLng latlng) async {
     _draft.setSettingPickupByTap(true);
+    final place = await TaxiPlacesService.resolveMapTapPlace(latlng);
+    if (!mounted) return;
+    setState(() {
+      _draft.pickupController.text = place.displayName;
+      _draft.pickupCoord = place.latLng ?? latlng;
+    });
+    final dropoff = _draft.dropoffCoord;
+    if (dropoff != null) {
+      _fetchRoute(_draft.pickupCoord!, dropoff);
+    }
   }
 
-  /// الضغط لفترة طويلة على علامة الوصول → تفعيل وضع إعادة التحديد
-  void _onDropoffDragEnd(LatLng latlng) {
+  /// الضغط لفترة طويلة على علامة الوصول → تحديث الإحداثيات والعنوان
+  void _onDropoffDragEnd(LatLng latlng) async {
     _draft.setSettingPickupByTap(false);
+    final place = await TaxiPlacesService.resolveMapTapPlace(latlng);
+    if (!mounted) return;
+    setState(() {
+      _draft.dropoffController.text = place.displayName;
+      _draft.dropoffCoord = place.latLng ?? latlng;
+    });
+    final pickup = _draft.pickupCoord;
+    if (pickup != null) {
+      _fetchRoute(pickup, _draft.dropoffCoord!);
+    }
   }
 
-  /// عند النقر على الخريطة — يحول الإحداثيات إلى عنوان عبر Mapbox Reverse Geocoding
+  /// عند النقر على الخريطة أو أيقونة مكان (مشفى/مطعم…) — يُعيَّن حسب الحقل النشط
   void _onMapTapped(LatLng latlng) async {
+    final place = await TaxiPlacesService.resolveMapTapPlace(latlng);
+    if (!mounted) return;
+    final coord = place.latLng ?? latlng;
+    final address = place.displayName;
+
     if (_draft.isSettingPickupByTap) {
-      // تعيين موقع الانطلاق
-      final address = await _reverseGeocode(latlng);
       setState(() {
         _draft.pickupController.text = address;
-        _draft.pickupCoord = latlng;
-        _draft.dropoffCoord = null;
-        _draft.routePoints = null;
-        _draft.routeDurationSeconds = null;
-        _draft.distanceKm = 0;
+        _draft.pickupCoord = coord;
+        // لا تمسح الوجهة إن كانت محددة — حدّث المسار فقط
+        if (_draft.dropoffCoord == null) {
+          _draft.routePoints = null;
+          _draft.routeDurationSeconds = null;
+          _draft.distanceKm = 0;
+        }
       });
       _mapController?.animateCamera(
         gmaps.CameraUpdate.newLatLngZoom(
-          gmaps.LatLng(latlng.latitude, latlng.longitude),
-          15.0,
+          gmaps.LatLng(coord.latitude, coord.longitude),
+          16.0,
         ),
       );
-      // تحويل إلى حقل الوصول
-      _draft.setSettingPickupByTap(false);
+      if (_draft.dropoffCoord != null) {
+        _fetchRoute(coord, _draft.dropoffCoord!);
+      } else {
+        _draft.setSettingPickupByTap(false);
+        _dropoffFocus.requestFocus();
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'تم تعيين نقطة الانطلاق: $address',
+              style: const TextStyle(fontFamily: 'Cairo'),
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
     } else {
-      // تعيين موقع الوصول
-      final address = await _reverseGeocode(latlng);
       setState(() {
         _draft.dropoffController.text = address;
-        _draft.dropoffCoord = latlng;
+        _draft.dropoffCoord = coord;
       });
-      // حساب المسار
       if (_draft.pickupCoord != null) {
-        _fetchRoute(_draft.pickupCoord!, latlng);
+        _fetchRoute(_draft.pickupCoord!, coord);
       }
       _draft.setSettingPickupByTap(true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'تم تعيين نقطة الوجهة: $address',
+              style: const TextStyle(fontFamily: 'Cairo'),
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
     }
   }
 
@@ -1050,12 +1081,15 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
 
     setState(() => _isGettingLocation = true);
     try {
-      final position = await Geolocator.getCurrentPosition(
+      // استخدم الموقع المحفوظ من فتح التطبيق إن وُجد، ثم حدّثه.
+      var position = AppLocationService.instance.lastPosition;
+      position ??= await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
           distanceFilter: 0,
         ),
       );
+      unawaited(AppLocationService.instance.refreshIfPermitted());
       final latlng = LatLng(position.latitude, position.longitude);
       final address = await _reverseGeocode(latlng);
       if (mounted) {
@@ -1148,14 +1182,6 @@ class _ActiveTripBanner extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          if (request.hasAssignedDriver) ...[
-            TaxiCustomerContactSection(
-              requestId: request.id,
-              driverName: request.driverName ?? TaxiLabels.theCaptain,
-              driverPhone: request.driverPhone,
-            ),
-            const SizedBox(height: 12),
-          ],
           SizedBox(
             height: 48,
             child: ElevatedButton.icon(
@@ -1182,11 +1208,11 @@ class _ActiveTripBanner extends StatelessWidget {
             TaxiCustomerTripActions(request: request),
           ],
           if (onOpenOrders != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             TextButton(
               onPressed: onOpenOrders,
               child: const Text(
-                'فتح طلبي الحالي',
+                'تفاصيل الطلب',
                 style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w600),
               ),
             ),

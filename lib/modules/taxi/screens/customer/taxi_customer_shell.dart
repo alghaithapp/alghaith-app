@@ -93,7 +93,13 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
   }
 
   void _openBottomTab(int tabIndex) {
-    setState(() => _currentIndex = tabIndex + 1);
+    final shellIndex = tabIndex + 1;
+    // نقر التبويب النشط مرة أخرى → العودة لخريطة طلب التاكسي
+    if (_currentIndex == shellIndex) {
+      _openMapTab();
+      return;
+    }
+    setState(() => _currentIndex = shellIndex);
     context.read<TaxiProvider>().loadActiveRequest();
   }
 

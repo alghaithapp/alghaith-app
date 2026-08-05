@@ -1,14 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:zego_express_engine/zego_express_engine.dart';
 
-enum ZegoCallState {
-  idle,
-  connecting,
-  ringing,
-  connected,
-  ended,
-  failed,
-}
+import 'voice_call_state.dart';
+
+typedef ZegoCallState = VoiceCallState;
 
 /// خدمة ZEGOCLOUD صوتية — مثيل واحد مع تنظيف آمن عند مغادرة الغرفة.
 class ZegoVoiceService {
@@ -16,20 +11,20 @@ class ZegoVoiceService {
 
   static final ZegoVoiceService instance = ZegoVoiceService._();
 
-  ZegoCallState _state = ZegoCallState.idle;
+  VoiceCallState _state = VoiceCallState.idle;
   String? _roomId;
   String? _streamId;
   final Set<String> _playingStreams = {};
   int _joinGeneration = 0;
   Future<void>? _joinFuture;
 
-  ZegoCallState get state => _state;
+  VoiceCallState get state => _state;
   bool get isInChannel =>
-      _state == ZegoCallState.ringing ||
-      _state == ZegoCallState.connected ||
-      _state == ZegoCallState.connecting;
+      _state == VoiceCallState.ringing ||
+      _state == VoiceCallState.connected ||
+      _state == VoiceCallState.connecting;
 
-  void Function(ZegoCallState state)? onStateChanged;
+  void Function(VoiceCallState state)? onStateChanged;
   void Function(String remoteStreamId)? onRemoteUserJoined;
   void Function()? onRemoteUserLeft;
 
@@ -81,7 +76,7 @@ class ZegoVoiceService {
     required String streamId,
   }) async {
     final generation = _joinGeneration;
-    _setState(ZegoCallState.connecting);
+    _setState(VoiceCallState.connecting);
 
     void onRoomUserUpdate(
       String roomID,
@@ -95,7 +90,7 @@ class ZegoVoiceService {
         for (final user in userList) {
           if (user.userID == userId) continue;
           debugPrint('Zego: remote user joined ${user.userID}');
-          _setState(ZegoCallState.connected);
+          _setState(VoiceCallState.connected);
           onRemoteUserJoined?.call(user.userID);
         }
       } else if (updateType == ZegoUpdateType.Delete) {
@@ -103,7 +98,7 @@ class ZegoVoiceService {
           if (user.userID == userId) continue;
           debugPrint('Zego: remote user left ${user.userID}');
           onRemoteUserLeft?.call();
-          _setState(ZegoCallState.ended);
+          _setState(VoiceCallState.ended);
         }
       }
     }
@@ -123,7 +118,7 @@ class ZegoVoiceService {
           if (!_playingStreams.add(stream.streamID)) continue;
           debugPrint('Zego: remote stream ${stream.streamID}');
           ZegoExpressEngine.instance.startPlayingStream(stream.streamID);
-          _setState(ZegoCallState.connected);
+          _setState(VoiceCallState.connected);
           onRemoteUserJoined?.call(stream.streamID);
         }
       } else if (updateType == ZegoUpdateType.Delete) {
@@ -131,7 +126,7 @@ class ZegoVoiceService {
           if (!_playingStreams.remove(stream.streamID)) continue;
           ZegoExpressEngine.instance.stopPlayingStream(stream.streamID);
           onRemoteUserLeft?.call();
-          _setState(ZegoCallState.ended);
+          _setState(VoiceCallState.ended);
         }
       }
     }
@@ -146,7 +141,7 @@ class ZegoVoiceService {
       if (roomID != roomId) return;
       if (state == ZegoRoomState.Disconnected && errorCode != 0) {
         debugPrint('Zego room error $errorCode');
-        _setState(ZegoCallState.failed);
+        _setState(VoiceCallState.failed);
       }
     }
 

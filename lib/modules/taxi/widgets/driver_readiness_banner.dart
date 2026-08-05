@@ -13,8 +13,6 @@ import '../../driver/providers/driver_provider_context.dart';
 import '../../driver/services/driver_service.dart';
 import '../../common/screens/operator_setup_screen.dart';
 import '../providers/taxi_provider.dart';
-import '../services/driver_presence_service.dart';
-import '../services/driver_presence_store.dart';
 import '../utils/driver_readiness.dart';
 
 /// شريط تنبيهات يضمن جاهزية السائق لاستقبال الطلبات والإشعارات.
@@ -65,6 +63,8 @@ class _DriverReadinessBannerState extends State<DriverReadinessBanner> {
   Future<void> _fixIssue(DriverReadinessIssue issue) async {
     if (_isFixing) return;
     setState(() => _isFixing = true);
+    String? feedback;
+    var openSettingsAfter = false;
     try {
       final driver = context.driverProvider;
       final phone = context.authProvider.authPhone ?? '';
@@ -72,19 +72,39 @@ class _DriverReadinessBannerState extends State<DriverReadinessBanner> {
       switch (issue) {
         case DriverReadinessIssue.notificationsDenied:
           final granted = await DriverReadiness.requestNotifications();
-          if (!granted && mounted) {
-            await openAppSettings();
+          if (!granted) {
+            feedback = 'ما زالت الإشعارات مرفوضة. افتح الإعدادات وفعّلها يدوياً.';
+            openSettingsAfter = true;
+          } else if (phone.isNotEmpty) {
+            final bind = await PushNotificationService.instance
+                .forceRebindForUser(phone);
+            feedback = bind.messageAr;
+            openSettingsAfter = !bind.ok && bind.openSettings;
+          } else {
+            feedback = 'تم السماح بالإشعارات.';
           }
           break;
         case DriverReadinessIssue.pushTokenMissing:
-          if (phone.isNotEmpty) {
-            await PushNotificationService.instance.ensureUserBinding(phone);
+          if (phone.isEmpty) {
+            feedback = 'لا يوجد رقم هاتف. أعد تسجيل الدخول.';
+            break;
           }
+          // اطلب الإذن أولاً ثم أعد توليد التوكن وحفظه على الخادم.
+          await DriverReadiness.requestNotifications();
+          final bind =
+              await PushNotificationService.instance.forceRebindForUser(phone);
+          feedback = bind.messageAr;
+          openSettingsAfter = !bind.ok && bind.openSettings;
           break;
         case DriverReadinessIssue.locationDenied:
           final permission = await DriverReadiness.ensureLocationPermission();
-          if (permission == LocationPermission.deniedForever && mounted) {
-            await Geolocator.openAppSettings();
+          if (permission == LocationPermission.deniedForever) {
+            feedback = 'إذن الموقع مرفوض نهائياً. فعّله من إعدادات التطبيق.';
+            openSettingsAfter = true;
+          } else if (permission == LocationPermission.denied) {
+            feedback = 'لم يُمنح إذن الموقع.';
+          } else {
+            feedback = 'تم السماح بالوصول للموقع.';
           }
           break;
         case DriverReadinessIssue.locationMissing:
@@ -103,8 +123,10 @@ class _DriverReadinessBannerState extends State<DriverReadinessBanner> {
                     lng: pos.longitude,
                   );
             }
-          } else if (mounted) {
-            await Geolocator.openAppSettings();
+            feedback = 'تم تحديث موقعك.';
+          } else {
+            feedback = 'تعذر تحديد الموقع. فعّل GPS وحاول مجدداً.';
+            openSettingsAfter = true;
           }
           break;
         case DriverReadinessIssue.taxiTypeMissing:
@@ -117,37 +139,49 @@ class _DriverReadinessBannerState extends State<DriverReadinessBanner> {
           break;
         case DriverReadinessIssue.taxiServiceDisabled:
           await driver.setDriverServiceEnabled('taxi', true);
+          feedback = 'تم تفعيل خدمة التكسي.';
           break;
       }
+    } catch (error) {
+      feedback = 'تعذر الإصلاح الآن. حاول مرة أخرى.';
+      debugPrint('DriverReadinessBanner fix failed: $error');
     } finally {
       if (mounted) {
         setState(() => _isFixing = false);
         await _refresh();
+        if (feedback != null && feedback!.isNotEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(feedback!, style: const TextStyle(fontFamily: 'Cairo'))),
+          );
+        }
+        if (openSettingsAfter) {
+          await openAppSettings();
+        }
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final status = _status;
+    final taxi = context.watch<TaxiProvider>();
+    final status = taxi.readinessStatus ?? _status;
     if (status == null || status.isReady) {
       return const SizedBox.shrink();
     }
 
-    final taxi = context.watch<TaxiProvider>();
-    final issues = status.issues.where((issue) {
-      if (taxi.isOnline &&
-          (issue == DriverReadinessIssue.notificationsDenied ||
-              issue == DriverReadinessIssue.pushTokenMissing)) {
-        return false;
-      }
-      return true;
-    }).toList();
+    // أظهر نقص التوكن/الإشعارات دائماً — حتى لو الكابتن «متصل»،
+    // وإلا يبقى يستقبل الطلبات في التطبيق بدون أي إشعار خارجي.
+    final issues = status.issues.toList();
     if (issues.isEmpty) {
       return const SizedBox.shrink();
     }
+    final missingPush = issues.any(
+      (i) =>
+          i == DriverReadinessIssue.notificationsDenied ||
+          i == DriverReadinessIssue.pushTokenMissing,
+    );
     return Material(
-      color: const Color(0xFFFFF8E6),
+      color: missingPush ? const Color(0xFFFFEBEE) : const Color(0xFFFFF8E6),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
         child: Column(
@@ -155,13 +189,22 @@ class _DriverReadinessBannerState extends State<DriverReadinessBanner> {
           children: [
             Row(
               children: [
-                const Icon(Icons.warning_amber_rounded,
-                    color: AppColors.accent, size: 22),
+                Icon(
+                  missingPush
+                      ? Icons.notifications_off_rounded
+                      : Icons.warning_amber_rounded,
+                  color: missingPush ? Colors.red.shade700 : AppColors.accent,
+                  size: 22,
+                ),
                 const SizedBox(width: 8),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'أكمل الإعداد لاستقبال الطلبات',
-                    style: TextStyle(
+                    missingPush
+                        ? (taxi.isOnline
+                            ? 'أنت متصل لكن الإشعارات لا تعمل — لن يصلك تنبيه الطلبات'
+                            : 'فعّل الإشعارات أولاً حتى تتمكن من الاتصال واستقبال الطلبات')
+                        : 'أكمل الإعداد لاستقبال الطلبات',
+                    style: const TextStyle(
                       fontFamily: 'Cairo',
                       fontWeight: FontWeight.w800,
                       fontSize: 14,
@@ -252,23 +295,8 @@ Future<void> bootstrapDriverReadiness({
   final push = PushNotificationService.instance;
   await push.initialize();
 
-  taxiProvider.hydrateOnlineFromProfile(driver.driverProfile);
-
-  final wantsOnline = await DriverPresenceStore.getWantsOnline(phone);
-  if (wantsOnline) {
-    taxiProvider.hydrateOnline(true);
-  }
-  if (wantsOnline || taxiProvider.isOnline) {
-    unawaited(
-      DriverPresenceService.instance.start(
-        phone: phone,
-        taxiProvider: taxiProvider,
-        readProfile: () => driver.driverProfile,
-        writeProfile: driver.setDriverProfile,
-        announceOnline: !taxiProvider.isOnline,
-      ),
-    );
-  }
+  // لا تعرض «متصل» من البروفايل قبل التحقق — كان يسبب وميض متصل→غير متصل.
+  taxiProvider.hydrateOnline(false);
 
   await Future.wait([
     DriverReadiness.requestNotifications(),
@@ -283,6 +311,7 @@ Future<void> bootstrapDriverReadiness({
     await driver.setDriverProfile(normalized.profile);
   }
 
+  // الاتصال فقط بعد اكتمال الإشعارات والجاهزية (مع استعادة نية الخادم).
   await DriverReadiness.syncDriverOnlineFromReadiness(
     driver: driver,
     taxiProvider: taxiProvider,

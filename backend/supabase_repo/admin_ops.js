@@ -15,6 +15,7 @@ const {
 } = require('./common');
 const { assertAdminAccess } = require('./users');
 const { mapOrderRow, readOrderMeta } = require('./orders');
+const { resolveOrderCancelActor } = require('../lib/order_cancel_actor');
 
 const ACTIVE_ORDER_STATUSES = [
   'pending',
@@ -46,8 +47,14 @@ function sinceDaysIso(days) {
 
 function enrichAdminOrder(mapped, meta) {
   const p = meta?.payload || {};
+  const cancel = resolveOrderCancelActor(p, meta?.statusKey || mapped?.statusKey);
   return {
     ...mapped,
+    statusAr: cancel.displayStatusAr || mapped.statusAr,
+    cancelledBy: cancel.cancelledBy,
+    cancelledByAr: cancel.cancelledByAr,
+    noteAr: String(p.noteAr || mapped.noteAr || '').trim(),
+    noteEn: String(p.noteEn || mapped.noteEn || '').trim(),
     disputeOpen: p.disputeOpen === true,
     disputeNote: String(p.disputeNote || '').trim(),
     disputeAt: p.disputeAt || null,
@@ -237,6 +244,8 @@ async function adminCancelOrder(adminPhone, orderId, body = {}) {
   return patchAdminOrder(orderId, async ({ nextPayload }) => {
     nextPayload.statusKey = 'cancelled';
     nextPayload.statusAr = 'ملغي من الإدارة';
+    nextPayload.statusEn = 'Cancelled by admin';
+    nextPayload.cancelledBy = 'admin';
     nextPayload.noteAr = reason;
     nextPayload.adminNote = reason;
     nextPayload.cancellationReason = reason;

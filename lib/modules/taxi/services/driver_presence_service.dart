@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../../notifications/services/push_notification_service.dart';
 import '../providers/taxi_provider.dart';
 import 'taxi_api_service.dart';
 import 'driver_presence_store.dart';
@@ -22,6 +23,7 @@ class DriverPresenceService {
   static final DriverPresenceService instance = DriverPresenceService._();
 
   StreamSubscription<Position>? _positionSub;
+  Timer? _pushRebindTimer;
   String? _activePhone;
   TaxiProvider? _taxi;
   DriverProfileReader? _readProfile;
@@ -109,6 +111,14 @@ class DriverPresenceService {
     _readProfile = readProfile;
     _writeProfile = writeProfile;
 
+    // أعد ربط توكن FCM عند الاتصال حتى تصل إشعارات الطلبات الجديدة.
+    try {
+      await PushNotificationService.instance.ensureUserBinding(normalized);
+    } catch (error) {
+      debugPrint('DriverPresence: push bind failed: $error');
+    }
+    _startPushRebindLoop(normalized);
+
     if (announceOnline) {
       // Optimistic: set local state first so UI shows "متصل" immediately
       taxiProvider.hydrateOnline(true);
@@ -164,7 +174,7 @@ class DriverPresenceService {
   Future<void> _setOnlineWithRetry(TaxiProvider taxiProvider) async {
     for (var attempt = 0; attempt < 3; attempt++) {
       try {
-        await taxiProvider.setOnline(true);
+        await taxiProvider.setOnline(true, force: true);
         return;
       } catch (error) {
         debugPrint('DriverPresence: setOnline attempt ${attempt + 1} failed: $error');
@@ -217,6 +227,24 @@ class DriverPresenceService {
   Future<void> _stopStreams() async {
     await _positionSub?.cancel();
     _positionSub = null;
+    _pushRebindTimer?.cancel();
+    _pushRebindTimer = null;
+  }
+
+  /// إعادة تسجيل توكن FCM دورياً أثناء الاتصال — يغطي فشل التسجيل الأول وتجديد التوكن.
+  void _startPushRebindLoop(String phone) {
+    _pushRebindTimer?.cancel();
+    _pushRebindTimer = Timer.periodic(const Duration(minutes: 3), (_) async {
+      final active = _activePhone;
+      if (active == null || active.isEmpty) return;
+      try {
+        final ok =
+            await PushNotificationService.instance.ensureUserBinding(active);
+        debugPrint('DriverPresence: periodic push rebind ok=$ok phone=$active');
+      } catch (error) {
+        debugPrint('DriverPresence: periodic push rebind failed: $error');
+      }
+    });
   }
 
   Future<void> _captureOnce() async {

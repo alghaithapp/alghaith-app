@@ -119,6 +119,7 @@ async function sendPushToPhone(phone, payload, options = {}) {
     options.showSystemBanner === true ||
     String(payload?.data?.category ?? '').trim() === 'account' ||
     String(payload?.data?.category ?? '').trim() === 'call' ||
+    String(payload?.data?.category ?? '').trim() === 'taxi' ||
     String(payload?.data?.audience ?? '').trim() === 'merchant';
 
   if (options.immediate === true) {

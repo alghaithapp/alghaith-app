@@ -2,11 +2,13 @@
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../services/push_notification_service.dart';
 import '../services/push_notification_inbox.dart';
 import '../../common/screens/notifications_screen.dart';
 import '../widgets/in_app_notification_banner.dart';
+import '../../taxi/models/taxi_request.dart';
 import '../../taxi/providers/taxi_provider.dart';
 import '../../taxi/services/driver_presence_service.dart';
 import '../../auth/providers/auth_provider_context.dart';
@@ -29,6 +31,8 @@ class PushNotificationLifecycleScope extends StatefulWidget {
 class _PushNotificationLifecycleScopeState
     extends State<PushNotificationLifecycleScope> with WidgetsBindingObserver {
   String? _watchedPhone;
+  final Set<String> _alertedIncomingIds = {};
+  TaxiProvider? _taxiProvider;
 
   @override
   void initState() {
@@ -41,6 +45,9 @@ class _PushNotificationLifecycleScopeState
     PushNotificationService.instance.onAdminMessage = _handleAdminMessage;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_onLifecycleRefresh());
+      if (!mounted) return;
+      _taxiProvider = context.read<TaxiProvider>();
+      _taxiProvider!.onNewIncomingRequests = _handleNewIncomingRequests;
     });
   }
 
@@ -51,11 +58,91 @@ class _PushNotificationLifecycleScopeState
     await context.read<TaxiProvider>().fetchIncomingRequests();
   }
 
+  Future<void> _handleNewIncomingRequests(List<TaxiRequest> requests) async {
+    if (!mounted || requests.isEmpty) return;
+    final auth = context.authProvider;
+    if (auth.userRole != 'driver') return;
+
+    final fresh = <TaxiRequest>[];
+    for (final request in requests) {
+      final id = request.id.trim();
+      if (id.isEmpty || _alertedIncomingIds.contains(id)) continue;
+      _alertedIncomingIds.add(id);
+      fresh.add(request);
+    }
+    if (fresh.isEmpty) return;
+    if (_alertedIncomingIds.length > 80) {
+      _alertedIncomingIds.remove(_alertedIncomingIds.first);
+    }
+
+    final primary = fresh.first;
+    final isAdmin = primary.isAdminCustomer;
+    final title = isAdmin
+        ? '🚕 طلب تكسي من الإدارة'
+        : '🚕 طلب تكسي جديد';
+    final body = isAdmin
+        ? 'طلب من إدارة الغيث — افتح الطلب لعرض التفاصيل.'
+        : (primary.pickupAddress.trim().isNotEmpty
+            ? 'من: ${primary.pickupAddress}'
+            : 'لديك طلب خدمة توصيل جديد');
+
+    HapticFeedback.heavyImpact();
+    SystemSound.play(SystemSoundType.alert);
+
+    unawaited(PushNotificationInbox.alertDriverNewTaxiRequest(
+      requestId: primary.id,
+      title: title,
+      body: body,
+      isAdminCustomer: isAdmin,
+    ));
+
+    final shell = context.shellProvider;
+    if (!shell.inAppAlertsEnabled) return;
+    await showInAppNotificationBanner(
+      context: context,
+      title: title,
+      body: body,
+      accentColor: const Color(0xFF0EA5E9),
+      icon: Icons.local_taxi_rounded,
+      autoHide: const Duration(seconds: 6),
+    );
+  }
+
   Future<void> _handleTaxiStatusPush(Map<String, dynamic> data) async {
     if (!mounted) return;
     final auth = context.authProvider;
     final taxi = context.read<TaxiProvider>();
     if (auth.userRole == 'driver') {
+      final eventKey = data['eventKey']?.toString() ?? '';
+      if (eventKey == 'taxi:pool_new') {
+        final requestId = (data['requestId'] ?? data['orderId'] ?? '')
+            .toString()
+            .trim();
+        if (requestId.isNotEmpty && !_alertedIncomingIds.contains(requestId)) {
+          _alertedIncomingIds.add(requestId);
+          final isAdmin = data['isAdminCustomer']?.toString() == '1' ||
+              data['isAdminCustomer']?.toString() == 'true';
+          final title = (data['title'] ?? '').toString().trim().isNotEmpty
+              ? data['title'].toString().trim()
+              : (isAdmin
+                  ? '🚕 طلب تكسي من الإدارة'
+                  : '🚕 طلب تكسي جديد');
+          final body = (data['body'] ?? '').toString().trim().isNotEmpty
+              ? data['body'].toString().trim()
+              : 'لديك طلب خدمة توصيل، افتح التطبيق لعرض التفاصيل.';
+          HapticFeedback.heavyImpact();
+          if (context.shellProvider.inAppAlertsEnabled) {
+            unawaited(showInAppNotificationBanner(
+              context: context,
+              title: title,
+              body: body,
+              accentColor: const Color(0xFF0EA5E9),
+              icon: Icons.local_taxi_rounded,
+              autoHide: const Duration(seconds: 6),
+            ));
+          }
+        }
+      }
       await taxi.loadDriverActiveRequest();
       await taxi.fetchIncomingRequests();
       return;
@@ -168,6 +255,8 @@ class _PushNotificationLifecycleScopeState
     PushNotificationInbox.onTaxiIncomingPush = null;
     PushNotificationInbox.onTaxiStatusPush = null;
     PushNotificationService.instance.onAdminMessage = null;
+    _taxiProvider?.onNewIncomingRequests = null;
+    _taxiProvider = null;
     super.dispose();
   }
 
