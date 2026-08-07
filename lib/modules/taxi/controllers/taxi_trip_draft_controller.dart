@@ -64,6 +64,8 @@ class TaxiTripDraftController extends ChangeNotifier {
 
   Timer? _searchDebounce;
   int _searchGeneration = 0;
+  /// يمنع تشغيل البحث عند تعيين النص برمجياً (خريطة / اقتراح / GPS).
+  bool _ignoreTextEvents = false;
 
   bool get hasBothLocations =>
       pickupController.text.trim().isNotEmpty &&
@@ -140,9 +142,11 @@ class TaxiTripDraftController extends ChangeNotifier {
   }
 
   void reset() {
-    _searchDebounce?.cancel();
+    _cancelSuggestionSearch();
+    _ignoreTextEvents = true;
     pickupController.clear();
     dropoffController.clear();
+    _ignoreTextEvents = false;
     for (final stop in stops) {
       stop.dispose();
     }
@@ -155,8 +159,6 @@ class TaxiTripDraftController extends ChangeNotifier {
     routeAlternatives = [];
     selectedRouteIndex = 0;
     showCarSelection = false;
-    suggestions = [];
-    isSearching = false;
     distanceKm = 0;
     fareTuktuk = 0;
     fareWazz = 0;
@@ -202,7 +204,31 @@ class TaxiTripDraftController extends ChangeNotifier {
   void _onPickupTextChanged() => _onLocationTextChanged(isPickup: true);
   void _onDropoffTextChanged() => _onLocationTextChanged(isPickup: false);
 
+  /// تعيين عنوان دون إظهار قائمة المقترحات (خريطة / GPS / أماكن محفوظة).
+  void setAddressSilently({
+    required bool isPickup,
+    required String address,
+  }) {
+    _cancelSuggestionSearch();
+    _ignoreTextEvents = true;
+    final controller = isPickup ? pickupController : dropoffController;
+    controller.value = TextEditingValue(
+      text: address,
+      selection: TextSelection.collapsed(offset: address.length),
+    );
+    _ignoreTextEvents = false;
+  }
+
+  void _cancelSuggestionSearch() {
+    _searchDebounce?.cancel();
+    _searchGeneration++;
+    suggestions = [];
+    isSearching = false;
+  }
+
   void _onLocationTextChanged({required bool isPickup}) {
+    if (_ignoreTextEvents) return;
+
     final controller = isPickup ? pickupController : dropoffController;
     final query = controller.text.trim();
     isPickupField = isPickup;
@@ -238,6 +264,7 @@ class TaxiTripDraftController extends ChangeNotifier {
       return;
     }
 
+    // الكتابة فقط → مقترحات المناطق المسجّلة + نتائج البحث
     _searchDebounce = Timer(const Duration(milliseconds: 350), () {
       unawaited(fetchSuggestions(query));
     });
@@ -257,30 +284,41 @@ class TaxiTripDraftController extends ChangeNotifier {
 
   /// مسح حقل الوجهة بالكامل (نص + إحداثيات + مسار الخريطة).
   void clearDropoffField() {
+    _cancelSuggestionSearch();
+    _ignoreTextEvents = true;
     dropoffController.clear();
+    _ignoreTextEvents = false;
     dropoffCoord = null;
     _clearRouteState();
-    suggestions = [];
     notifyListeners();
   }
 
   /// مسح حقل الانطلاق بالكامل (نص + إحداثيات + مسار الخريطة).
   void clearPickupField() {
+    _cancelSuggestionSearch();
+    _ignoreTextEvents = true;
     pickupController.clear();
+    _ignoreTextEvents = false;
     pickupCoord = null;
     _clearRouteState();
-    suggestions = [];
     notifyListeners();
   }
 
   Future<void> fetchSuggestions(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      _cancelSuggestionSearch();
+      notifyListeners();
+      return;
+    }
+
     final generation = ++_searchGeneration;
     isSearching = true;
     notifyListeners();
 
     final bias = pickupCoord;
     final results = await TaxiPlaceSearchService.search(
-      query: query,
+      query: trimmed,
       bias: bias,
     );
 
@@ -291,8 +329,7 @@ class TaxiTripDraftController extends ChangeNotifier {
   }
 
   void clearSuggestions() {
-    suggestions = [];
-    isSearching = false;
+    _cancelSuggestionSearch();
     notifyListeners();
   }
 
@@ -300,28 +337,31 @@ class TaxiTripDraftController extends ChangeNotifier {
     TaxiPlaceSuggestion suggestion,
   ) async {
     final stopIndex = editingStopIndex;
-    final controller = stopIndex != null
-        ? stops[stopIndex].controller
-        : (isPickupField ? pickupController : dropoffController);
+    final applyingPickup = isPickupField;
 
     final resolved = await TaxiPlaceSearchService.resolve(suggestion);
     final coord = resolved.coord;
     final address = resolved.address;
 
     showCarSelection = false;
-    suggestions = [];
+    _cancelSuggestionSearch();
     editingStopIndex = null;
 
     if (stopIndex != null) {
-      controller.text = address;
+      _ignoreTextEvents = true;
+      stops[stopIndex].controller.value = TextEditingValue(
+        text: address,
+        selection: TextSelection.collapsed(offset: address.length),
+      );
+      _ignoreTextEvents = false;
       stops[stopIndex].coord = coord;
       notifyListeners();
       await refreshRouteWithStops();
       return const TaxiSuggestionApplyResult(refreshStopsRoute: true);
     }
 
-    if (isPickupField) {
-      controller.text = address;
+    if (applyingPickup) {
+      setAddressSilently(isPickup: true, address: address);
       pickupCoord = coord;
       dropoffCoord = null;
       routePoints = null;
@@ -330,7 +370,7 @@ class TaxiTripDraftController extends ChangeNotifier {
       return TaxiSuggestionApplyResult(animateTo: coord);
     }
 
-    controller.text = address;
+    setAddressSilently(isPickup: false, address: address);
     dropoffCoord = coord;
     notifyListeners();
 

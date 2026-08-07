@@ -1,5 +1,6 @@
 import type {
   AdminAccountSummary,
+  AdminAccountsPage,
   AdminLiveOverview,
   AdminOpsOrder,
   AdminPermissions,
@@ -224,6 +225,22 @@ export async function loadDrivers(token: string): Promise<DriverSummary[]> {
 
 export async function loadAdminAccounts(token: string): Promise<AdminAccountSummary[]> {
   return request<AdminAccountSummary[]>(DATABASE_API_BASE_URL, '/db/admin/accounts', { token });
+}
+
+export async function loadAdminAccountsPage(
+  token: string,
+  options: { page?: number; limit?: number; q?: string; kind?: string } = {},
+): Promise<AdminAccountsPage> {
+  const params = new URLSearchParams();
+  params.set('page', String(Math.max(1, options.page || 1)));
+  params.set('limit', String(Math.min(100, Math.max(1, options.limit || 25))));
+  if (options.q?.trim()) params.set('q', options.q.trim());
+  if (options.kind && options.kind !== 'all') params.set('kind', options.kind);
+  return request<AdminAccountsPage>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/accounts?${params}`,
+    { token },
+  );
 }
 
 export async function suspendAdminAccount(token: string, accountPhone: string, isSuspended: boolean) {
@@ -949,6 +966,14 @@ export async function loadAdminTaxiTripsFiltered(
   if (params.requestId) qs.set('requestId', params.requestId);
   const query = qs.toString() ? `?${qs}` : '';
   return request<AdminTaxiTrip[]>(DATABASE_API_BASE_URL, `/db/admin/taxi/trips${query}`, { token });
+}
+
+export async function loadAdminTaxiTripById(token: string, tripId: string) {
+  return request<AdminTaxiTrip>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/taxi/trips/${encodeURIComponent(tripId)}`,
+    { token },
+  );
 }
 
 export async function adminCancelTaxiTrip(token: string, tripId: string, reason?: string) {

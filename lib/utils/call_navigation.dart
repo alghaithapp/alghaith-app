@@ -447,16 +447,20 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
     final pendingStart = _startCallFuture;
     if (pendingStart != null) {
       try {
-        await pendingStart;
+        await pendingStart.timeout(const Duration(seconds: 2));
       } catch (_) {}
     }
     await _cleanupCall();
   }
 
   Future<void> _cleanupCall() async {
-    await IncomingCallRingtone.instance.stop();
+    try {
+      await IncomingCallRingtone.instance.stop();
+    } catch (_) {}
+    try {
+      await _leaveVoice();
+    } catch (_) {}
     await _finalizeCallLog(status: _errorText != null ? 'failed' : 'ended');
-    await _leaveVoice();
   }
 
   Future<void> _startCall() async {
@@ -464,7 +468,20 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
       final config = await VoiceCallService.fetchConfig();
       if (!mounted || _disposing) return;
       if (!config.isReady) {
+        // الخادم مفعّل لكن هذه النسخة لا تفهم إعداده (نسخة سابقة لدعم LiveKit).
+        if (config.enabled) {
+          throw StateError(
+            'نسخة التطبيق على هذا الجهاز قديمة ولا تدعم خادم المكالمات الحالي. '
+            'حدّث التطبيق لآخر إصدار.',
+          );
+        }
         throw StateError('خدمة الاتصال الداخلي غير مفعّلة حالياً.');
+      }
+      if (!config.publiclyReachable) {
+        throw StateError(
+          'خادم المكالمات مضبوط على عنوان شبكة محلية، فلا تصله الهواتف. '
+          'يلزم نشره على عنوان عام (wss://).',
+        );
       }
       _provider = config.provider;
 
@@ -546,6 +563,8 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
 
   String _friendlyCallError(Object error) {
     final raw = error.toString().replaceFirst('StateError: ', '');
+    if (raw.contains('عنوان شبكة محلية')) return raw;
+    if (raw.contains('نسخة التطبيق')) return raw;
     if (raw.contains('LiveKit is not configured') ||
         raw.contains('not configured') ||
         raw.contains('غير مفعّل')) {
@@ -553,9 +572,14 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
     }
     if (raw.contains('Failed to connect') ||
         raw.contains('ConnectionError') ||
+        raw.contains('MediaConnectException') ||
         raw.contains('TimeoutException') ||
-        raw.contains('SocketException')) {
-      return 'تعذّر الوصول لخادم المكالمات. تحقق من الشبكة أو LIVEKIT_URL.';
+        raw.contains('SocketException') ||
+        raw.contains('WebSocket')) {
+      return 'تعذّر الوصول لخادم المكالمات. تحقق من الشبكة أو عنوان الخادم.';
+    }
+    if (raw.contains('تعذّر قراءة إعداد المكالمات')) {
+      return 'تعذّر الوصول للخادم. تحقق من الاتصال وحاول مجدداً.';
     }
     if (raw.contains('401') || raw.contains('authorization')) {
       return 'انتهت جلسة الدخول. أعد تسجيل الدخول.';
@@ -740,21 +764,44 @@ class _VoiceCallScreenState extends State<VoiceCallScreen> {
     setState(() => _speaker = next);
   }
 
+  /// يُغلق الشاشة فوراً ويُكمل التنظيف في الخلفية — الانتظار على الشبكة
+  /// وعلى جلسة RTC كان يجعل زر الإنهاء بطيئاً أو بلا استجابة.
   Future<void> _endCall({bool popRoute = false, String? statusOverride}) async {
-    if (_disposing) return;
+    final alreadyEnding = _disposing;
     _disposing = true;
+    _uiTimer?.cancel();
+    _statusPollTimer?.cancel();
+
+    if (popRoute && mounted) {
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) navigator.pop();
+    }
+
+    if (alreadyEnding) return;
+    unawaited(_teardownCall(statusOverride ?? 'ended'));
+  }
+
+  Future<void> _teardownCall(String status) async {
+    try {
+      await IncomingCallRingtone.instance.stop();
+    } catch (_) {}
+
+    // قطع الصوت أولاً حتى يتوقف الميكروفون لحظة الضغط على الزر.
+    try {
+      await _leaveVoice();
+    } catch (_) {}
+
     final pendingStart = _startCallFuture;
     if (pendingStart != null) {
       try {
-        await pendingStart;
+        await pendingStart.timeout(const Duration(seconds: 2));
+      } catch (_) {}
+      try {
+        await _leaveVoice();
       } catch (_) {}
     }
-    await _finalizeCallLog(status: statusOverride ?? 'ended');
-    await _leaveVoice();
-    if (!mounted) return;
-    if (popRoute) {
-      Navigator.of(context).pop();
-    }
+
+    await _finalizeCallLog(status: status);
   }
 
   @override

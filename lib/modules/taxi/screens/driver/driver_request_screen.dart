@@ -8,6 +8,7 @@ import '../../providers/taxi_provider.dart';
 import '../../widgets/taxi_type_image.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import '../../utils/taxi_driver_request_actions.dart';
+import '../../utils/taxi_labels.dart';
 import '../../../courier/providers/courier_provider_context.dart';
 import '../../../courier/screens/delivery_requests_screen.dart';
 import '../../../driver/services/driver_service.dart';
@@ -296,7 +297,7 @@ class _RequestCardState extends State<_RequestCard> {
             ),
             const SizedBox(height: 10),
 
-            // نقطة الانطلاق
+            // مكان الزبون
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -304,16 +305,29 @@ class _RequestCardState extends State<_RequestCard> {
                     size: 16, color: Colors.black),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text(
-                    req.pickupAddressAr,
-                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        TaxiLabels.driverPickupLabel,
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 11,
+                          color: Colors.grey,
+                        ),
+                      ),
+                      Text(
+                        req.pickupAddressAr,
+                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 4),
 
-            // نقطة الوصول
+            // مكان التوصيل
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -321,9 +335,22 @@ class _RequestCardState extends State<_RequestCard> {
                     size: 16, color: AppColors.accent),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text(
-                    req.dropoffAddressAr,
-                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        TaxiLabels.driverDropoffLabel,
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 11,
+                          color: Colors.grey,
+                        ),
+                      ),
+                      Text(
+                        req.dropoffAddressAr,
+                        style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
+                      ),
+                    ],
                   ),
                 ),
               ],

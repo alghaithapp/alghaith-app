@@ -136,15 +136,26 @@ class MerchantStoreStatusSwitch extends StatelessWidget {
   final bool isOpen;
   final VoidCallback onToggle;
   final bool isProfessional;
+  /// على خلفية فاتحة (بطاقة بيضاء) بدل النص الأبيض.
+  final bool onLightBackground;
 
   const MerchantStoreStatusSwitch({
     required this.isOpen,
     required this.onToggle,
     this.isProfessional = false,
+    this.onLightBackground = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final accent = isOpen ? const Color(0xFF22C55E) : Colors.redAccent;
+    final label = isProfessional
+        ? (isOpen ? 'متاح للعمل' : 'غير متاح للعمل')
+        : (isOpen ? 'مفتوح' : 'مغلق');
+    final textColor = onLightBackground
+        ? (isOpen ? const Color(0xFF15803D) : Colors.red.shade700)
+        : Colors.white;
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -153,11 +164,10 @@ class MerchantStoreStatusSwitch extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: (isOpen ? Colors.green : Colors.red).withValues(alpha: 0.18),
+            color: accent.withValues(alpha: onLightBackground ? 0.12 : 0.18),
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
-              color: (isOpen ? Colors.greenAccent : Colors.redAccent)
-                  .withValues(alpha: 0.5),
+              color: accent.withValues(alpha: onLightBackground ? 0.35 : 0.5),
             ),
           ),
           child: FittedBox(
@@ -170,17 +180,15 @@ class MerchantStoreStatusSwitch extends StatelessWidget {
                   width: 8,
                   height: 8,
                   decoration: BoxDecoration(
-                    color: isOpen ? Colors.greenAccent : Colors.redAccent,
+                    color: accent,
                     shape: BoxShape.circle,
                   ),
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  isProfessional
-                      ? (isOpen ? 'متاح للعمل' : 'غير متاح للعمل')
-                      : (isOpen ? 'مفتوح الآن' : 'مغلق'),
-                  style: const TextStyle(
-                    color: Colors.white,
+                  label,
+                  style: TextStyle(
+                    color: textColor,
                     fontWeight: FontWeight.w800,
                     fontSize: 12,
                     fontFamily: 'Cairo',
@@ -202,10 +210,12 @@ class MerchantStoreStatusSwitch extends StatelessWidget {
 class MerchantHeroMiniStat extends StatelessWidget {
   final String label;
   final String value;
+  final bool light;
 
   const MerchantHeroMiniStat({
     required this.label,
     required this.value,
+    this.light = false,
   });
 
   @override
@@ -213,9 +223,15 @@ class MerchantHeroMiniStat extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        color: light
+            ? const Color(0xFFF7F9FA)
+            : Colors.black.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: light
+              ? const Color(0xFFE8EEF0)
+              : Colors.white.withValues(alpha: 0.08),
+        ),
       ),
       child: Column(
         children: [
@@ -223,8 +239,8 @@ class MerchantHeroMiniStat extends StatelessWidget {
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: light ? AppColors.textPrimary : Colors.white,
               fontSize: 13,
               fontWeight: FontWeight.w900,
               fontFamily: 'Cairo',
@@ -236,10 +252,11 @@ class MerchantHeroMiniStat extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white60,
+            style: TextStyle(
+              color: light ? Colors.grey.shade600 : Colors.white60,
               fontSize: 10,
               fontFamily: 'Cairo',
+              fontWeight: FontWeight.w600,
             ),
             textAlign: TextAlign.center,
           ),
@@ -270,22 +287,23 @@ class MerchantProfilePillButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
         child: Ink(
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 24),
+          padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 24),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: AppColors.primary, width: 1.5),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.08),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
             ],
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.badge_rounded, color: _brand, size: 20),
+              const Icon(Icons.badge_rounded, color: AppColors.primary, size: 20),
               const SizedBox(width: 8),
               Text(
                 label,
@@ -293,7 +311,7 @@ class MerchantProfilePillButton extends StatelessWidget {
                   fontFamily: 'Cairo',
                   fontWeight: FontWeight.w900,
                   fontSize: 15,
-                  color: Color(0xFF1A1A1A),
+                  color: AppColors.primary,
                 ),
               ),
             ],
@@ -354,7 +372,7 @@ class MerchantSectionHeader extends StatelessWidget {
               style: const TextStyle(
                 fontFamily: 'Cairo',
                 fontWeight: FontWeight.w800,
-                color: _brand,
+                color: AppColors.primary,
                 fontSize: 13,
               ),
             ),

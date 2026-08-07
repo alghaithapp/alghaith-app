@@ -414,7 +414,7 @@ class _TaxiCurrentRequestTabState extends State<TaxiCurrentRequestTab> {
                         const SizedBox(height: 12),
                         TaxiCustomerContactSection(
                           requestId: request.id,
-                          driverName: request.driverName ?? TaxiLabels.theCaptain,
+                          driverName: TaxiLabels.captainTitle(request.driverName),
                           driverPhone: request.driverPhone,
                         ),
                       ],

@@ -5,7 +5,7 @@
  * القيم الافتراضية:
  *   تكتك: حتى 2 كم = 1,000 د.ع، ثم +250 لكل كم إضافي
  *   واز: حتى 2 كم = 1,500 د.ع، ثم +300 لكل كم إضافي
- *   تكسي اقتصادي: حتى 2 كم = 1,500 د.ع، ثم +500 لكل كم حتى 15 كم
+ *   تكسي اقتصادي: حتى 1.5 كم = 2,000 د.ع، ثم +500 لكل كم حتى 15 كم
  *   بعد 15 كم: +400 د.ع لكل كم إضافي، بدون سقف أعلى
  */
 
@@ -19,7 +19,7 @@ let _cachePromise = null;
 const _DEFAULTS = {
   tuktuk: { base: 1000, extraKm: 250, min: 1000 },
   wazz: { base: 1500, extraKm: 300, min: 1500 },
-  economic: { base: 1500, extraKm: 500, min: 1500 },
+  economic: { base: 2000, extraKm: 500, min: 2000, includedKm: 1.5 },
   includedKm: 2.0,
   longDistanceThresholdKm: 15.0,
   longDistanceExtraKm: 400,
@@ -61,9 +61,9 @@ function isEconomicOnlyDistance(distanceKm) {
 async function fareForType(distanceKm, taxiType) {
   const pricing = await _pricing();
   const type = normalizeTaxiType(taxiType);
-  const config = pricing[type] || { base: 1500, extraKm: 500, min: 1500 };
+  const config = pricing[type] || { base: 2000, extraKm: 500, min: 2000, includedKm: 1.5 };
   const { base, extraKm, min } = config;
-  const includedKm = Number(pricing.includedKm) || 2.0;
+  const includedKm = Number(config.includedKm ?? pricing.includedKm) || 2.0;
   const longDistanceThresholdKm = Math.max(
     Number(pricing.longDistanceThresholdKm) || 15,
     includedKm,

@@ -128,7 +128,7 @@ class TaxiRequest {
   final String requestNumber; // TX-XXXXXX
   final String customerName; // فقط اسم أول + أب
   final String? customerPhoto;
-  final String customerPhone; // مخفي عن السائق — التواصل عبر التطبيق فقط
+  final String customerPhone; // يظهر للكابتن بعد قبول الرحلة للاتصال الخارجي
   final String pickupAddress;
   final String dropoffAddress;
   final double pickupLat;
@@ -275,6 +275,7 @@ class TaxiRequest {
 
   String get taxiTypeLabelAr => taxiType.customerServiceLabelAr;
 
+  /// نص الحالة لواجهة **الزبون**.
   String get statusLabelAr {
     switch (statusKey) {
       case 'pending':
@@ -302,6 +303,40 @@ class TaxiRequest {
         return 'في طريق العودة';
       case 'return_arrived':
         return 'وصل الكابتن لنقطة الانطلاق';
+      default:
+        return statusAr.isNotEmpty ? statusAr : statusKey;
+    }
+  }
+
+  /// نص الحالة لواجهة **الكابتن** (بدون مخاطبة الزبون).
+  String get driverStatusLabelAr {
+    switch (statusKey) {
+      case 'pending':
+        if (statusAr.contains('تحويل') || statusAr.contains('كابتن آخر')) {
+          return statusAr;
+        }
+        return 'بانتظار القبول';
+      case 'accepted':
+        return 'مقبولة — توجّه للزبون';
+      case 'on_way':
+        return 'أنت في الطريق للزبون';
+      case 'arrived':
+        return 'وصلت لمكان الزبون';
+      case 'picked_up':
+      case 'in_progress':
+        return 'الزبون معك في الرحلة';
+      case 'completed':
+        return 'اكتملت الرحلة';
+      case 'cancelled':
+        return 'رحلة ملغاة';
+      case 'cancel_requested':
+        return 'الزبون طلب الإلغاء';
+      case 'return_waiting':
+        return 'بانتظار الزبون للعودة';
+      case 'return_on_way':
+        return 'في طريق العودة';
+      case 'return_arrived':
+        return 'وصلت لمكان العودة';
       default:
         return statusAr.isNotEmpty ? statusAr : statusKey;
     }

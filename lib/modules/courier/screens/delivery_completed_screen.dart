@@ -11,20 +11,81 @@ import 'delivery_earnings_screen.dart';
 import 'delivery_shared_widgets.dart';
 
 class DeliveryCompletedScreen extends StatelessWidget {
-  const DeliveryCompletedScreen({super.key});
+  const DeliveryCompletedScreen({super.key, this.embedded = false});
+
+  /// داخل صفحة رحلاتي: بدون شريط تنقل مكرر.
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
     final courier = context.watchCourierProvider();
     final orders = courier.deliveryCompletedOrders;
 
+    final body = orders.isEmpty
+        ? const DeliveryEmptyCard(
+            text: 'لا توجد طلبات مكتملة بعد',
+          )
+        : RefreshIndicator(
+            onRefresh: () => courier.refreshCourierOrders(),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              children: [
+                GestureDetector(
+                  onTap: () {
+                    Navigator.of(context).push(
+                      CupertinoPageRoute(
+                        builder: (_) => const DeliveryEarningsScreen(),
+                      ),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF007A7A),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.payments_rounded, color: Colors.white),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'إجمالي الأرباح: ${courier.courierTotalEarnings.toPrice()} د.ع',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontFamily: 'Cairo',
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        const Icon(CupertinoIcons.chevron_left,
+                            color: Colors.white),
+                      ],
+                    ),
+                  ),
+                ),
+                ...orders.map(
+                  (order) => DeliveryCompletedCard(order: order),
+                ),
+              ],
+            ),
+          );
+
+    if (embedded) {
+      return ColoredBox(
+        color: const Color(0xFFF2F2F7),
+        child: body,
+      );
+    }
+
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF2F2F7),
       navigationBar: CupertinoNavigationBar(
-        middle: Text(
+        middle: const Text(
           'الطلبات المكتملة',
-          style:
-              const TextStyle(fontWeight: FontWeight.bold, fontFamily: 'Cairo'),
+          style: TextStyle(fontWeight: FontWeight.bold, fontFamily: 'Cairo'),
         ),
         trailing: CupertinoButton(
           padding: EdgeInsets.zero,
@@ -35,60 +96,7 @@ class DeliveryCompletedScreen extends StatelessWidget {
         ),
         border: null,
       ),
-      child: SafeArea(
-        child: orders.isEmpty
-            ? DeliveryEmptyCard(
-                text: 'لا توجد طلبات مكتملة بعد',
-              )
-            : RefreshIndicator(
-                onRefresh: () => courier.refreshCourierOrders(),
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    GestureDetector(
-                      onTap: () {
-                        Navigator.of(context).push(
-                          CupertinoPageRoute(
-                            builder: (_) => const DeliveryEarningsScreen(),
-                          ),
-                        );
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        margin: const EdgeInsets.only(bottom: 16),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF007A7A),
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.payments_rounded,
-                                color: Colors.white),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'إجمالي الأرباح: ${courier.courierTotalEarnings.toPrice()} د.ع',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontFamily: 'Cairo',
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                            ),
-                            const Icon(CupertinoIcons.chevron_left,
-                                color: Colors.white),
-                          ],
-                        ),
-                      ),
-                    ),
-                    ...orders.map(
-                      (order) => DeliveryCompletedCard(order: order),
-                    ),
-                  ],
-                ),
-              ),
-      ),
+      child: SafeArea(child: body),
     );
   }
 }

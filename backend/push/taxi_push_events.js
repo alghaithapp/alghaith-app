@@ -114,8 +114,14 @@ async function collectTokensForPhones(phones) {
  * الأولوية للأقرب جغرافياً، ثم بقية السائقين المتصلين.
  */
 async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = []) {
+  const emptyAudit = {
+    targetCount: 0,
+    targets: [],
+    fcmSent: 0,
+    fcmFailed: 0,
+  };
   const requestId = String(requestMeta?.id || requestMeta?.requestId || '').trim();
-  if (!requestId) return;
+  if (!requestId) return emptyAudit;
 
   const taxiTypeAr = { economic: 'تكسي', tuktuk: 'تكتك', wazz: 'واز' }[requestMeta.taxiType] || 'تكسي';
   const isAdminCustomer = Boolean(
@@ -148,6 +154,7 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = []) {
   const excludeSet = new Set(excludePhones.map((p) => String(p || '').trim()).filter(Boolean));
   const seenPhones = new Set(excludeSet);
   const orderedPhones = [];
+  const tierByPhone = new Map();
 
   const nearbyList = Array.isArray(nearbyDrivers) ? nearbyDrivers : [];
   for (const driver of nearbyList) {
@@ -155,6 +162,7 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = []) {
     if (!phone || seenPhones.has(phone)) continue;
     seenPhones.add(phone);
     orderedPhones.push(phone);
+    tierByPhone.set(phone, 'nearby');
   }
 
   const activePhones = await getActiveDriverPhonesByTaxiType(taxiType);
@@ -163,6 +171,7 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = []) {
     if (!normalized || seenPhones.has(normalized)) continue;
     seenPhones.add(normalized);
     orderedPhones.push(normalized);
+    tierByPhone.set(normalized, 'active_online');
   }
 
   if (orderedPhones.length === 0) {
@@ -174,6 +183,7 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = []) {
         if (!normalized || seenPhones.has(normalized)) continue;
         seenPhones.add(normalized);
         orderedPhones.push(normalized);
+        tierByPhone.set(normalized, 'fallback_type');
       }
     }
   }
@@ -181,6 +191,11 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = []) {
   const maxTargets = 40;
   const targetPhones = orderedPhones.slice(0, maxTargets);
   const { tokens, phonesWithoutTokens } = await collectTokensForPhones(targetPhones);
+  const noTokenKeys = new Set(
+    (phonesWithoutTokens || [])
+      .map((p) => String(p || '').replace(/\D/g, '').slice(-10))
+      .filter(Boolean)
+  );
 
   const result = await sendPushToTokensDirect(tokens, {
     title: driverPayload.title,
@@ -203,6 +218,20 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = []) {
     phonesWithoutTokens,
     targetPhones,
   });
+
+  return {
+    targetCount: targetPhones.length,
+    targets: targetPhones.map((phone) => {
+      const key = String(phone || '').replace(/\D/g, '').slice(-10);
+      return {
+        phone,
+        tier: tierByPhone.get(phone) || 'active_online',
+        deliveryStatus: key && noTokenKeys.has(key) ? 'no_token' : 'attempted',
+      };
+    }),
+    fcmSent: Number(result?.sent || 0),
+    fcmFailed: Number(result?.failed || 0),
+  };
 }
 
 /**
@@ -210,9 +239,15 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = []) {
  * لا يبحث عن سائقين إضافيين  Avoids notifying all active drivers on rejection.
  */
 async function notifySingleDriver(requestMeta, driverPhone) {
+  const emptyAudit = {
+    targetCount: 0,
+    targets: [],
+    fcmSent: 0,
+    fcmFailed: 0,
+  };
   const requestId = String(requestMeta?.id || requestMeta?.requestId || '').trim();
   const phone = String(driverPhone || '').trim();
-  if (!requestId || !phone) return;
+  if (!requestId || !phone) return emptyAudit;
 
   const payload = buildPushPayload({
     title: '🚕 طلب تكسي جديد',
@@ -231,7 +266,14 @@ async function notifySingleDriver(requestMeta, driverPhone) {
   });
 
   const { tokens } = await collectTokensForPhones([phone]);
-  if (tokens.length === 0) return;
+  if (tokens.length === 0) {
+    return {
+      targetCount: 1,
+      targets: [{ phone, tier: 'nearby', deliveryStatus: 'no_token' }],
+      fcmSent: 0,
+      fcmFailed: 0,
+    };
+  }
 
   const result = await sendPushToTokensDirect(tokens, {
     title: payload.title,
@@ -244,6 +286,12 @@ async function notifySingleDriver(requestMeta, driverPhone) {
   }
 
   console.log('taxi push notifySingleDriver:', { requestId, driverPhone: phone, sent: result.sent });
+  return {
+    targetCount: 1,
+    targets: [{ phone, tier: 'nearby', deliveryStatus: 'attempted' }],
+    fcmSent: Number(result?.sent || 0),
+    fcmFailed: Number(result?.failed || 0),
+  };
 }
 
 /**
@@ -312,21 +360,42 @@ async function notifyTripStarted(customerPhone) {
  * إشعار الطرفين باكتمال الرحلة
  */
 async function notifyTripCompleted(customerPhone, driverPhone, fare) {
-  const payload = buildPushPayload({
+  const fareLabel = Number(fare || 0).toLocaleString('en-US');
+  const customerPayload = buildPushPayload({
     title: '✅ اكتملت الرحلة',
-    body: `شكراً لك. الأجرة: ${Number(fare || 0).toLocaleString()} د.ع`,
+    body: `وصلت بسلام — نتمنى لك يوماً رائعاً. الأجرة: ${fareLabel} د.ع`,
+    data: {
+      eventKey: 'taxi:trip_completed',
+      fare: String(fare || '0'),
+    },
+  });
+  const driverPayload = buildPushPayload({
+    title: '✅ اكتملت الرحلة',
+    body: `تم إنهاء الرحلة بنجاح. الأجرة: ${fareLabel} د.ع`,
     data: {
       eventKey: 'taxi:trip_completed',
       fare: String(fare || '0'),
     },
   });
 
-  const targets = [customerPhone, driverPhone].filter(Boolean);
-  for (const phone of targets) {
+  if (customerPhone) {
     try {
-      await sendPushToPhone(phone, payload);
+      await sendPushToPhone(customerPhone, customerPayload);
     } catch (error) {
-      console.error(`taxi push notifyTripCompleted error for ${phone}:`, error?.message || error);
+      console.error(
+        `taxi push notifyTripCompleted error for ${customerPhone}:`,
+        error?.message || error
+      );
+    }
+  }
+  if (driverPhone) {
+    try {
+      await sendPushToPhone(driverPhone, driverPayload);
+    } catch (error) {
+      console.error(
+        `taxi push notifyTripCompleted error for ${driverPhone}:`,
+        error?.message || error
+      );
     }
   }
 }

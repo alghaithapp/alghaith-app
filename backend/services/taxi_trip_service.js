@@ -9,6 +9,20 @@ const APPROACHING_KM = 0.1; // 100 متر
 const LATE_ETA_FACTOR = 1.6;
 const AVG_SPEED_KMH = 28;
 
+/** يمنع إرسال نفس إشعار القرب/التأخر أكثر من مرة أثناء تحديثات موقع متزامنة. */
+const notifyClaimLocks = new Set();
+
+function claimTripNotify(key) {
+  if (!key) return true;
+  if (notifyClaimLocks.has(key)) return false;
+  notifyClaimLocks.add(key);
+  if (notifyClaimLocks.size > 4000) {
+    notifyClaimLocks.clear();
+    notifyClaimLocks.add(key);
+  }
+  return true;
+}
+
 function haversineDistance(lat1, lng1, lat2, lng2) {
   const R = 6371;
   const toRad = (deg) => (deg * Math.PI) / 180;
@@ -117,6 +131,7 @@ async function maybeNotifyProximityAndDelay(row, meta, nextPayload) {
   const status = String(meta.statusKey || '').trim();
   if (!['accepted', 'on_way'].includes(status)) return nextPayload;
 
+  const requestId = String(row?.id || meta?.id || meta?.payload?.id || '').trim();
   const driverLat = Number(nextPayload.driverLat ?? 0);
   const driverLng = Number(nextPayload.driverLng ?? 0);
   const pickupLat = Number(meta.pickupLat ?? 0);
@@ -131,10 +146,31 @@ async function maybeNotifyProximityAndDelay(row, meta, nextPayload) {
     ? Math.max(0, Math.round((Date.now() - acceptedMs) / 1000))
     : 0;
 
-  if (distanceKm <= APPROACHING_KM && !meta.payload.driverApproachingNotified) {
-    nextPayload.driverApproachingNotified = true;
-    nextPayload.driverApproachingNotifiedAt = nowIso();
-    await push.notifyDriverApproaching(meta.customerPhone, Math.round(distanceKm * 1000));
+  const approachingAlready =
+    Boolean(meta.payload.driverApproachingNotified) ||
+    Boolean(nextPayload.driverApproachingNotified);
+  if (distanceKm <= APPROACHING_KM && !approachingAlready) {
+    const claimKey = requestId ? `approach:${requestId}` : '';
+    if (claimTripNotify(claimKey)) {
+      nextPayload.driverApproachingNotified = true;
+      nextPayload.driverApproachingNotifiedAt = nowIso();
+      try {
+        await push.notifyDriverApproaching(
+          meta.customerPhone,
+          Math.round(distanceKm * 1000)
+        );
+      } catch (error) {
+        console.error(
+          'taxi approaching push error:',
+          error?.message || error
+        );
+      }
+    } else {
+      nextPayload.driverApproachingNotified = true;
+      if (!nextPayload.driverApproachingNotifiedAt) {
+        nextPayload.driverApproachingNotifiedAt = nowIso();
+      }
+    }
   }
 
   const expectedEta = initialEta > 0
@@ -148,14 +184,33 @@ async function maybeNotifyProximityAndDelay(row, meta, nextPayload) {
         )
       );
 
+  const lateAlready =
+    Boolean(meta.payload.driverLateNotified) ||
+    Boolean(nextPayload.driverLateNotified);
   if (
     expectedEta > 0 &&
     elapsedSec > Math.round(expectedEta * LATE_ETA_FACTOR) &&
-    !meta.payload.driverLateNotified
+    !lateAlready
   ) {
-    nextPayload.driverLateNotified = true;
-    nextPayload.driverLateNotifiedAt = nowIso();
-    await push.notifyDriverLate(meta.customerPhone, Math.max(1, Math.round(elapsedSec / 60)));
+    const claimKey = requestId ? `late:${requestId}` : '';
+    if (claimTripNotify(claimKey)) {
+      // ثبّت العلم قبل الإرسال حتى لا يُعاد مع تحديثات الموقع المتزامنة.
+      nextPayload.driverLateNotified = true;
+      nextPayload.driverLateNotifiedAt = nowIso();
+      try {
+        await push.notifyDriverLate(
+          meta.customerPhone,
+          Math.max(1, Math.round(elapsedSec / 60))
+        );
+      } catch (error) {
+        console.error('taxi driver-late push error:', error?.message || error);
+      }
+    } else {
+      nextPayload.driverLateNotified = true;
+      if (!nextPayload.driverLateNotifiedAt) {
+        nextPayload.driverLateNotifiedAt = nowIso();
+      }
+    }
   }
 
   return nextPayload;

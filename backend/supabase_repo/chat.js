@@ -83,12 +83,91 @@ function orderDisplayNumber(row) {
   return shortThreadId(row?.id || '');
 }
 
+const PLACEHOLDER_SENDER_NAMES = new Set([
+  '',
+  'مستخدم',
+  'زبون',
+  'عميل',
+  'تاجر',
+  'مندوب التوصيل',
+  'كابتن الغيث',
+  'سائق',
+  'السائق',
+  'سائق الغيث',
+  'الكابتن',
+  'كابتن',
+  'متصل',
+  'user',
+  'customer',
+]);
+
+function isPlaceholderPartyName(name) {
+  const cleaned = String(name || '').trim();
+  if (!cleaned) return true;
+  return (
+    PLACEHOLDER_SENDER_NAMES.has(cleaned) ||
+    PLACEHOLDER_SENDER_NAMES.has(cleaned.toLowerCase())
+  );
+}
+
+function formatCaptainDisplayName(rawName) {
+  const cleaned = String(rawName || '')
+    .trim()
+    .replace(/^(الكابتن|كابتن|السائق|سائق)\s*/u, '')
+    .trim();
+  if (!cleaned || isPlaceholderPartyName(cleaned)) return 'كابتن';
+  return `كابتن ${cleaned}`;
+}
+
+async function resolveDriverDisplayName(driverPhone, meta = {}) {
+  const fromMeta = String(
+    meta.driverName || meta.driver_name || meta.assignedDriverName || ''
+  ).trim();
+  if (fromMeta && !isPlaceholderPartyName(fromMeta)) {
+    return formatCaptainDisplayName(fromMeta);
+  }
+
+  const phone = String(driverPhone || '').trim();
+  if (phone) {
+    try {
+      const { getDriverProfile } = require('./operator_profiles');
+      const profile = await getDriverProfile(phone);
+      const fromProfile = String(profile?.name || profile?.display_name || '').trim();
+      if (fromProfile && !isPlaceholderPartyName(fromProfile)) {
+        return formatCaptainDisplayName(fromProfile);
+      }
+    } catch (_) {}
+
+    const user = await selectSingleByPhone('app_users', phone);
+    const fromUser = String(user?.full_name || '').trim();
+    if (fromUser && !isPlaceholderPartyName(fromUser)) {
+      return formatCaptainDisplayName(fromUser);
+    }
+  }
+
+  return 'كابتن';
+}
+
 async function resolveOtherPartyName(threadType, threadId, otherPartyPhone, fallbackName) {
   const name = String(fallbackName || '').trim();
-  if (name) return name;
+  if (name && !isPlaceholderPartyName(name)) return name;
 
   const phone = String(otherPartyPhone || '').trim();
-  if (!phone) return null;
+  if (!phone) return name || null;
+
+  if (threadType === 'taxi') {
+    const row = threadId
+      ? await selectSingle('taxi_requests', 'id', threadId)
+      : null;
+    const meta = row ? readTaxiMeta(row) : {};
+    const driverPhone = meta.driverPhone || row?.driver_phone || '';
+    if (driverPhone && phonesOverlap(phone, driverPhone)) {
+      return resolveDriverDisplayName(phone, {
+        ...meta,
+        driverName: meta.driverName || row?.driver_name || '',
+      });
+    }
+  }
 
   const merchant = await selectSingleByPhone('merchant_profiles', phone);
   if (merchant?.store_name) return String(merchant.store_name).trim();
@@ -100,7 +179,7 @@ async function resolveOtherPartyName(threadType, threadId, otherPartyPhone, fall
     return merchant?.store_name ? String(merchant.store_name).trim() : 'متجر';
   }
 
-  return null;
+  return name || null;
 }
 
 async function buildThreadContext(threadType, threadId, myPhone, otherPartyPhone, fallbackName) {
@@ -142,7 +221,13 @@ async function buildThreadContext(threadType, threadId, myPhone, otherPartyPhone
       const customerPhone = meta.customerPhone || row?.customer_phone || '';
       const driverPhone = meta.driverPhone || row?.driver_phone || '';
       if (phonesOverlap(myPhone, customerPhone)) {
-        threadTitle = 'السائق';
+        threadTitle = await resolveDriverDisplayName(
+          driverPhone || otherPartyPhone,
+          {
+            ...meta,
+            driverName: meta.driverName || row?.driver_name || '',
+          }
+        );
       } else if (phonesOverlap(myPhone, driverPhone)) {
         const customer = customerPhone
           ? await selectSingleByPhone('app_users', customerPhone)
@@ -672,20 +757,6 @@ async function saveChatMessage(payload) {
   return formatMessage(data);
 }
 
-const PLACEHOLDER_SENDER_NAMES = new Set([
-  '',
-  'مستخدم',
-  'زبون',
-  'عميل',
-  'تاجر',
-  'مندوب التوصيل',
-  'كابتن الغيث',
-  'سائق',
-  'سائق الغيث',
-  'user',
-  'customer',
-]);
-
 function isRealSenderName(name) {
   const cleaned = String(name || '').trim();
   if (cleaned.length < 2) return false;
@@ -725,6 +796,13 @@ async function resolveSenderDisplayName(senderPhone, payload) {
     const merchant = await getMerchantProfile(senderPhone);
     const store = String(merchant?.store_name || merchant?.storeName || '').trim();
     if (isRealSenderName(store)) return store;
+  } catch (_) {}
+
+  try {
+    const { getDriverProfile } = require('./operator_profiles');
+    const driver = await getDriverProfile(senderPhone);
+    const driverName = String(driver?.name || driver?.display_name || '').trim();
+    if (isRealSenderName(driverName)) return formatCaptainDisplayName(driverName);
   } catch (_) {}
 
   return '';

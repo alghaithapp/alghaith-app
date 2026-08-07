@@ -1,14 +1,13 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/theme/app_colors.dart';
 import '../../../providers/app_provider.dart';
-import '../providers/merchant_provider_context.dart';
-import '../../../utils/helpers.dart';
-import '../../../utils/sync_error_message.dart';
 import '../../../utils/account_role_switch.dart';
+import '../../../utils/sync_error_message.dart';
 import '../../../widgets/app_image.dart';
-import '../../../widgets/app_logo.dart';
 import '../../chat/services/chat_service.dart';
+import '../providers/merchant_provider_context.dart';
 import 'merchant_chat_inbox_screen.dart';
 import 'merchant_notifications_screen.dart';
 import 'merchant_offers_screen.dart';
@@ -16,6 +15,15 @@ import 'merchant_profile_screen.dart';
 import 'merchant_reviews_screen.dart';
 import 'merchant_store_settings_screen.dart';
 import 'merchant_support_screen.dart';
+
+const _bg = Color(0xFFF2F2F7);
+const _shadowSoft = [
+  BoxShadow(
+    color: Color(0x10000000),
+    blurRadius: 18,
+    offset: Offset(0, 6),
+  ),
+];
 
 class MerchantMoreScreen extends StatelessWidget {
   const MerchantMoreScreen({super.key});
@@ -32,327 +40,295 @@ class MerchantMoreScreen extends StatelessWidget {
     final storeName = merchant.merchantStoreName.trim().isNotEmpty
         ? merchant.merchantStoreName
         : 'حساب التاجر';
-    final cardColor = Theme.of(context).colorScheme.surface;
+    final phone = merchant.merchantPhone.trim();
+    final whatsapp = merchant.merchantWhatsApp.trim();
+    final hasContact = phone.isNotEmpty || whatsapp.isNotEmpty;
+    final phoneLabel = phone.isNotEmpty ? phone : 'أضف رقم الهاتف';
+    final whatsappLabel = whatsapp.isNotEmpty
+        ? (whatsapp == phone ? 'واتساب متصل' : whatsapp)
+        : (phone.isNotEmpty ? 'واتساب متصل' : 'أضف واتساب');
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF111111), Color(0xFF2E2E2E)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+    return ColoredBox(
+      color: _bg,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        children: [
+          const _PageTitle(),
+          const SizedBox(height: 14),
+          _HeroCard(
+            storeName: storeName,
+            subtitle: '${labels.storeLabelAr} · القائمة الإضافية',
+            isOpen: merchant.isMerchantStoreOpen,
+            profileImage: profileImage,
+            phoneLabel: phoneLabel,
+            whatsappLabel: whatsappLabel,
+            hasContact: hasContact,
+            onEditContact: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const MerchantStoreSettingsScreen(),
+              ),
             ),
-            borderRadius: BorderRadius.circular(28),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: 12),
+          _ProfileSummaryCard(
+            phoneLabel: phoneLabel,
+            whatsappLabel: whatsappLabel,
+            hasContact: hasContact,
+            showWorkSamples: showWorkSamples,
+            workSamples: workSamples,
+            onOpenProfile: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const MerchantProfileScreen(),
+              ),
+            ),
+            onEditContact: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const MerchantStoreSettingsScreen(),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          const _SectionLabel('إدارة الحساب'),
+          const SizedBox(height: 8),
+          _MenuGroup(
             children: [
-              const AppLogo(size: 28),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(18),
-                    child: SizedBox(
-                      width: 58,
-                      height: 58,
-                      child: profileImage != null && profileImage.isNotEmpty
-                          ? AppImage(
-                              imageData: profileImage,
-                              width: 58,
-                              height: 58,
-                              fit: BoxFit.cover,
-                            )
-                          : Container(
-                              color: Colors.deepOrange.withValues(alpha: 0.18),
-                              child: const Icon(
-                                Icons.storefront_rounded,
-                                color: Colors.white,
-                              ),
-                            ),
-                    ),
+              _MenuRow(
+                icon: Icons.swap_horiz_rounded,
+                title: 'تبديل بين الحسابات',
+                onTap: () => showRoleSwitcher(context, app),
+              ),
+              _MenuRow(
+                icon: Icons.sync_rounded,
+                title: 'مزامنة المنتجات',
+                onTap: () => _syncCatalog(context),
+              ),
+              _MenuRow(
+                icon: Icons.local_offer_rounded,
+                title: 'العروض والخصومات',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const MerchantOffersScreen(),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          storeName,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                            fontFamily: 'Cairo',
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${labels.storeLabelAr} - القائمة الإضافية',
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 12,
-                            fontFamily: 'Cairo',
-                          ),
-                        ),
-                      ],
-                    ),
+                ),
+              ),
+              _MenuRow(
+                icon: Icons.star_rounded,
+                title: 'التقييمات',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const MerchantReviewsScreen(),
                   ),
-                ],
+                ),
+                showDivider: false,
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 12),
-        _MiniProfileCard(
-          cardColor: cardColor,
-          phone: merchant.merchantPhone,
-          whatsapp: merchant.merchantWhatsApp,
-          showWorkSamples: showWorkSamples,
-          workSamplesCount: workSamples.length,
-          samples: workSamples,
-          onOpenProfile: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => const MerchantProfileScreen(),
-            ),
-          ),
-          onEditContact: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => const MerchantStoreSettingsScreen(),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        _SyncCatalogButton(cardColor: cardColor),
-        const SizedBox(height: 12),
-        _MoreTile(
-          cardColor: cardColor,
-          title: 'تبديل بين الحسابات',
-          subtitle: 'الانتقال إلى واجهة الزبون أو المندوب أو التاجر',
-          icon: Icons.swap_horiz_rounded,
-          onTap: () => showRoleSwitcher(context, app),
-        ),
-        _MoreTile(
-          cardColor: cardColor,
-          title: 'العروض والخصومات',
-          subtitle: 'أنشئ عروضًا وخصومات بسهولة',
-          icon: Icons.local_offer_rounded,
-          onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const MerchantOffersScreen())),
-        ),
-        _MoreTile(
-          cardColor: cardColor,
-          title: 'التقييمات',
-          subtitle: 'اقرأ ورد على تقييمات العملاء',
-          icon: Icons.star_rounded,
-          onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const MerchantReviewsScreen())),
-        ),
-        _MoreTile(
-          cardColor: cardColor,
-          title:
-              labels.storeSettingsTitleAr,
-          subtitle: 'تعديل بيانات ${labels.storeLabelAr} وأوقات العمل',
-          icon: Icons.settings_rounded,
-          onTap: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => const MerchantStoreSettingsScreen())),
-        ),
-        _MoreTile(
-          cardColor: cardColor,
-          title: 'المحادثات',
-          subtitle: 'كل محادثاتك مع الزبائن والطلبات',
-          icon: Icons.chat_bubble_outline,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const MerchantChatInboxScreen()),
-          ),
-          trailingBadge: FutureBuilder<int>(
-            future: ChatService.fetchUnreadCount(),
-            builder: (context, snapshot) {
-              final count = snapshot.data ?? 0;
-              if (count <= 0) {
-                return const Icon(Icons.arrow_forward_ios_rounded,
-                    size: 16, color: Colors.grey);
-              }
-              return Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: Colors.red,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      count > 99 ? '99+' : '$count',
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
+          const SizedBox(height: 18),
+          const _SectionLabel('المتجر والتواصل'),
+          const SizedBox(height: 8),
+          _MenuGroup(
+            children: [
+              _MenuRow(
+                icon: Icons.settings_rounded,
+                title: labels.storeSettingsTitleAr,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const MerchantStoreSettingsScreen(),
                   ),
-                  const SizedBox(width: 4),
-                  const Icon(Icons.arrow_forward_ios_rounded,
-                      size: 16, color: Colors.grey),
-                ],
-              );
-            },
+                ),
+              ),
+              _MenuRow(
+                icon: Icons.chat_bubble_outline_rounded,
+                title: 'المحادثات',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const MerchantChatInboxScreen(),
+                  ),
+                ),
+                trailing: FutureBuilder<int>(
+                  future: ChatService.fetchUnreadCount(),
+                  builder: (context, snapshot) {
+                    final count = snapshot.data ?? 0;
+                    if (count <= 0) return const SizedBox.shrink();
+                    return Container(
+                      margin: const EdgeInsetsDirectional.only(end: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE53935),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        count > 99 ? '99+' : '$count',
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              _MenuRow(
+                icon: Icons.notifications_rounded,
+                title: 'الإشعارات',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const MerchantNotificationsScreen(),
+                  ),
+                ),
+              ),
+              _MenuRow(
+                icon: Icons.support_agent_rounded,
+                title: 'الدعم الفني',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const MerchantSupportScreen(),
+                  ),
+                ),
+                showDivider: false,
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _MenuGroup(
+            children: [
+              _MenuRow(
+                icon: Icons.logout_rounded,
+                title: 'تسجيل الخروج',
+                danger: true,
+                onTap: () => _confirmLogout(context, app),
+                showDivider: false,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _syncCatalog(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final merchant = context.merchantProvider;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(
+        child: Card(
+          child: Padding(
+            padding: EdgeInsets.all(22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(color: AppColors.primary),
+                SizedBox(height: 14),
+                Text(
+                  'جاري المزامنة...',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        _MoreTile(
-          cardColor: cardColor,
-          title: 'الإشعارات',
-          subtitle: 'تنبيهات ${labels.storeLabelAr} والطلبات والتقييمات',
-          icon: Icons.notifications_rounded,
-          onTap: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => const MerchantNotificationsScreen())),
-        ),
-        _MoreTile(
-          cardColor: cardColor,
-          title: 'الدعم الفني',
-          subtitle:
-              'واتساب أو اتصال: ${AppHelpers.supportPhoneNumber}',
-          icon: Icons.support_agent_rounded,
-          onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const MerchantSupportScreen())),
-        ),
-        _MoreTile(
-          cardColor: cardColor,
-          title: 'تسجيل الخروج',
-          subtitle: 'العودة إلى شاشة الدخول',
-          icon: Icons.logout_rounded,
-          onTap: () async {
-            final confirmed = await showDialog<bool>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('تسجيل الخروج'),
-                content: const Text('هل تريد تسجيل الخروج من حساب التاجر؟'),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(context, false),
-                      child: const Text('إلغاء')),
-                  TextButton(
-                      onPressed: () => Navigator.pop(context, true),
-                      child: const Text('خروج')),
-                ],
-              ),
-            );
-            if (confirmed == true) {
-              app.resetAll();
-            }
-          },
-        ),
-      ],
+      ),
     );
+    try {
+      await merchant.syncMerchantCatalogToCloud();
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تمت مزامنة بيانات المتجر والمنتجات بنجاح.',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            syncErrorMessage(error),
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _confirmLogout(BuildContext context, AppProvider app) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text(
+          'تسجيل الخروج',
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
+        ),
+        content: const Text(
+          'هل تريد تسجيل الخروج من حساب التاجر؟',
+          style: TextStyle(fontFamily: 'Cairo'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text(
+              'خروج',
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w800,
+                color: AppColors.error,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      app.resetAll();
+    }
   }
 }
 
-class _MiniProfileCard extends StatelessWidget {
-  final Color cardColor;
-  final String phone;
-  final String whatsapp;
-  final bool showWorkSamples;
-  final int workSamplesCount;
-  final List<String> samples;
-  final VoidCallback onOpenProfile;
-  final VoidCallback onEditContact;
-
-  const _MiniProfileCard({
-    required this.cardColor,
-    required this.phone,
-    required this.whatsapp,
-    required this.showWorkSamples,
-    required this.workSamplesCount,
-    required this.samples,
-    required this.onOpenProfile,
-    required this.onEditContact,
-  });
+class _PageTitle extends StatelessWidget {
+  const _PageTitle();
 
   @override
   Widget build(BuildContext context) {
-    final phoneTrimmed = phone.trim();
-    final whatsappTrimmed = whatsapp.trim();
-    final hasContact = phoneTrimmed.isNotEmpty || whatsappTrimmed.isNotEmpty;
-    final phoneValue = phoneTrimmed.isNotEmpty
-        ? phoneTrimmed
-        : 'يجب وضع رقم به واتساب';
-    final whatsappValue = whatsappTrimmed.isNotEmpty ? whatsappTrimmed : phoneValue;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(24),
-      ),
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'ملخص الملف',
-            style: const TextStyle(
+          const Text(
+            'المزيد',
+            style: TextStyle(
               fontFamily: 'Cairo',
+              fontSize: 26,
               fontWeight: FontWeight.w900,
-              fontSize: 15,
+              color: AppColors.primary,
+              height: 1.1,
             ),
           ),
-          const SizedBox(height: 10),
-          _RowInfo(
-            label: 'الهاتف',
-            value: phoneValue,
-            emphasize: !hasContact,
-          ),
-          _RowInfo(
-            label: 'واتساب',
-            value: whatsappValue,
-            emphasize: !hasContact,
-          ),
-          if (!hasContact) ...[
-            const SizedBox(height: 6),
-            TextButton.icon(
-              onPressed: onEditContact,
-              icon: const Icon(Icons.edit_rounded, size: 16),
-              label: const Text(
-                'إضافة رقم واتساب من إعدادات المتجر',
-                style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
-              ),
-            ),
-          ],
-          if (showWorkSamples)
-            _RowInfo(
-                label: 'نماذج الأعمال',
-                value: workSamplesCount.toString()),
-          const SizedBox(height: 10),
-          if (showWorkSamples && samples.isNotEmpty) ...[
-            SizedBox(
-              height: 84,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: samples.take(4).length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  return ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: AppImage(
-                      imageData: samples[index],
-                      width: 84,
-                      height: 84,
-                      fit: BoxFit.cover,
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: TextButton.icon(
-              onPressed: onOpenProfile,
-              icon: const Icon(Icons.badge_rounded, size: 18),
-              label: const Text('فتح الملف الكامل'),
+          const SizedBox(height: 4),
+          Container(
+            width: 36,
+            height: 3.5,
+            decoration: BoxDecoration(
+              color: AppColors.accent,
+              borderRadius: BorderRadius.circular(4),
             ),
           ),
         ],
@@ -361,12 +337,354 @@ class _MiniProfileCard extends StatelessWidget {
   }
 }
 
-class _RowInfo extends StatelessWidget {
+class _HeroCard extends StatelessWidget {
+  final String storeName;
+  final String subtitle;
+  final bool isOpen;
+  final String? profileImage;
+  final String phoneLabel;
+  final String whatsappLabel;
+  final bool hasContact;
+  final VoidCallback onEditContact;
+
+  const _HeroCard({
+    required this.storeName,
+    required this.subtitle,
+    required this.isOpen,
+    required this.profileImage,
+    required this.phoneLabel,
+    required this.whatsappLabel,
+    required this.hasContact,
+    required this.onEditContact,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [
+            AppColors.primary,
+            AppColors.primaryDark,
+            Color(0xFF0A3A42),
+          ],
+        ),
+        boxShadow: _shadowSoft,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              _Avatar(profileImage: profileImage),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      storeName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white.withValues(alpha: 0.78),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.accent,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          isOpen ? 'مفتوح' : 'مغلق',
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _HeroChip(
+                  icon: Icons.phone_rounded,
+                  label: phoneLabel,
+                  onTap: hasContact ? null : onEditContact,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _HeroChip(
+                  icon: Icons.chat_rounded,
+                  label: whatsappLabel,
+                  onTap: hasContact ? null : onEditContact,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Avatar extends StatelessWidget {
+  final String? profileImage;
+
+  const _Avatar({required this.profileImage});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 64,
+      height: 64,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white,
+        border: Border.all(color: AppColors.accent.withValues(alpha: 0.55), width: 2),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: profileImage != null && profileImage!.isNotEmpty
+          ? AppImage(
+              imageData: profileImage,
+              width: 64,
+              height: 64,
+              fit: BoxFit.cover,
+            )
+          : const Icon(
+              Icons.storefront_rounded,
+              color: AppColors.primary,
+              size: 30,
+            ),
+    );
+  }
+}
+
+class _HeroChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  const _HeroChip({
+    required this.icon,
+    required this.label,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final child = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: AppColors.accent),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (onTap == null) return child;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _ProfileSummaryCard extends StatelessWidget {
+  final String phoneLabel;
+  final String whatsappLabel;
+  final bool hasContact;
+  final bool showWorkSamples;
+  final List<String> workSamples;
+  final VoidCallback onOpenProfile;
+  final VoidCallback onEditContact;
+
+  const _ProfileSummaryCard({
+    required this.phoneLabel,
+    required this.whatsappLabel,
+    required this.hasContact,
+    required this.showWorkSamples,
+    required this.workSamples,
+    required this.onOpenProfile,
+    required this.onEditContact,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: _shadowSoft,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'ملخص الملف',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: onOpenProfile,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.accent,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'فتح الملف الكامل',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    SizedBox(width: 2),
+                    Icon(Icons.chevron_left_rounded, size: 18),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _SummaryLine(
+            icon: Icons.phone_rounded,
+            label: 'رقم الهاتف',
+            value: phoneLabel,
+            emphasize: !hasContact,
+          ),
+          const SizedBox(height: 8),
+          _SummaryLine(
+            icon: Icons.chat_rounded,
+            label: 'واتساب',
+            value: whatsappLabel,
+            emphasize: !hasContact,
+          ),
+          if (!hasContact) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: onEditContact,
+                icon: const Icon(Icons.edit_rounded, size: 16),
+                label: const Text(
+                  'إضافة رقم من إعدادات المتجر',
+                  style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.accentDark,
+                  padding: EdgeInsets.zero,
+                ),
+              ),
+            ),
+          ],
+          if (showWorkSamples) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 72,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: workSamples.take(4).length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: AppImage(
+                      imageData: workSamples[index],
+                      width: 72,
+                      height: 72,
+                      fit: BoxFit.cover,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryLine extends StatelessWidget {
+  final IconData icon;
   final String label;
   final String value;
   final bool emphasize;
 
-  const _RowInfo({
+  const _SummaryLine({
+    required this.icon,
     required this.label,
     required this.value,
     this.emphasize = false,
@@ -374,183 +692,163 @@ class _RowInfo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: Colors.grey,
-                fontFamily: 'Cairo',
-                fontSize: 12,
-              ),
-            ),
+    return Row(
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: AppColors.primary.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(10),
           ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontFamily: 'Cairo',
-                fontSize: 12,
-                color: emphasize ? const Color(0xFFEA580C) : null,
+          child: Icon(icon, size: 17, color: AppColors.primary),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 11,
+                  color: AppColors.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: emphasize ? AppColors.accentDark : AppColors.textPrimary,
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-class _MoreTile extends StatelessWidget {
-  final Color cardColor;
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final VoidCallback onTap;
-  final Widget? trailingBadge;
+class _SectionLabel extends StatelessWidget {
+  final String text;
 
-  const _MoreTile({
-    required this.cardColor,
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.onTap,
-    this.trailingBadge,
-  });
+  const _SectionLabel(this.text);
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(22),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(22),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF1E8),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Icon(icon, color: Colors.deepOrange),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontFamily: 'Cairo',
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitle,
-                        style: const TextStyle(
-                          color: Colors.grey,
-                          fontSize: 12,
-                          fontFamily: 'Cairo',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (trailingBadge != null)
-                  trailingBadge!
-                else
-                  const Icon(Icons.arrow_forward_ios_rounded,
-                      size: 16, color: Colors.grey),
-              ],
-            ),
-          ),
-        ),
+    return Text(
+      text,
+      style: const TextStyle(
+        fontFamily: 'Cairo',
+        fontSize: 14,
+        fontWeight: FontWeight.w900,
+        color: AppColors.primary,
       ),
     );
   }
 }
 
-class _SyncCatalogButton extends StatefulWidget {
-  final Color cardColor;
+class _MenuGroup extends StatelessWidget {
+  final List<Widget> children;
 
-  const _SyncCatalogButton({required this.cardColor});
-
-  @override
-  State<_SyncCatalogButton> createState() => _SyncCatalogButtonState();
-}
-
-class _SyncCatalogButtonState extends State<_SyncCatalogButton> {
-  bool _isSyncing = false;
-
-  Future<void> _syncNow() async {
-    if (_isSyncing) return;
-    setState(() => _isSyncing = true);
-    try {
-      await context.merchantProvider.syncMerchantCatalogToCloud();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تمت مزامنة بيانات المطعم والمنتجات بنجاح.'),
-        ),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(syncErrorMessage(error))),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _isSyncing = false);
-      }
-    }
-  }
+  const _MenuGroup({required this.children});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: widget.cardColor,
-        borderRadius: BorderRadius.circular(18),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: _shadowSoft,
       ),
-      child: SizedBox(
-        width: double.infinity,
-        child: OutlinedButton.icon(
-          onPressed: _isSyncing ? null : _syncNow,
-          icon: _isSyncing
-              ? const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.sync_rounded, size: 18),
-          label: Text(_isSyncing ? 'جاري المزامنة' : 'مزامنة بيانات المطعم والمنتجات'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Colors.deepOrange,
-            side: const BorderSide(color: Colors.deepOrange),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+      child: Column(children: children),
+    );
+  }
+}
+
+class _MenuRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+  final Widget? trailing;
+  final bool danger;
+  final bool showDivider;
+
+  const _MenuRow({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.trailing,
+    this.danger = false,
+    this.showDivider = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final iconColor = danger ? AppColors.error : AppColors.primary;
+    final titleColor = danger ? AppColors.error : AppColors.textPrimary;
+    final iconBg = danger
+        ? AppColors.error.withValues(alpha: 0.08)
+        : AppColors.primary.withValues(alpha: 0.08);
+
+    return Column(
+      children: [
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(20),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              child: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: iconBg,
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: Icon(icon, color: iconColor, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: titleColor,
+                      ),
+                    ),
+                  ),
+                  if (trailing != null) trailing!,
+                  Icon(
+                    Icons.chevron_left_rounded,
+                    color: danger
+                        ? AppColors.error.withValues(alpha: 0.55)
+                        : AppColors.accent,
+                    size: 22,
+                  ),
+                ],
+              ),
             ),
-            padding: const EdgeInsets.symmetric(vertical: 12),
           ),
         ),
-      ),
+        if (showDivider)
+          const Padding(
+            padding: EdgeInsetsDirectional.only(start: 68, end: 14),
+            child: Divider(height: 1, thickness: 1, color: Color(0xFFF0F0F3)),
+          ),
+      ],
     );
   }
 }

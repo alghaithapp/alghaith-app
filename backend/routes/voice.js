@@ -19,6 +19,9 @@ const {
 } = require('../supabase_repo');
 const { getMerchantProfile } = require('../supabase_repo/merchants');
 const { merchantAcceptsCustomerCalls } = require('../services/merchant_working_hours');
+
+/** أنواع المحادثات التي يكون الطرف الآخر فيها تاجراً فعلاً. */
+const MERCHANT_HOURS_THREAD_TYPES = new Set(['order', 'store']);
 const { notifyIncomingCall, notifyCallCancelled } = require('../push_events');
 const { resolveReceiverPhone, assertCanAccessThread } = require('../supabase_repo/chat');
 const {
@@ -79,6 +82,8 @@ router.get('/config', async (req, res) => {
       enabled: config.enabled,
       appId: config.enabled ? config.appId : 0,
       livekitUrl: config.livekitUrl || '',
+      publiclyReachable: config.publiclyReachable !== false,
+      privateHost: config.privateHost === true,
     });
   } catch (error) {
     console.error('voice config error:', error);
@@ -330,7 +335,42 @@ router.post('/call', async (req, res) => {
     const threadType = String(req.body?.threadType || 'order').trim();
     const threadId = String(req.body?.threadId || '').trim();
     let receiverPhone = String(req.body?.receiverPhone || '').trim();
-    const callerName = String(req.body?.callerName || 'مستخدم').trim();
+    let callerName = String(req.body?.callerName || 'مستخدم').trim();
+    const weakCallerName =
+      !callerName ||
+      ['مستخدم', 'سائق', 'السائق', 'متصل', 'كابتن', 'الكابتن'].includes(callerName);
+    if (weakCallerName) {
+      try {
+        if (threadType === 'taxi') {
+          const { selectSingle } = require('../supabase_repo/common');
+          const { readTaxiMeta } = require('../supabase_repo/taxi');
+          const row = await selectSingle('taxi_requests', 'id', threadId);
+          const meta = row ? readTaxiMeta(row) : {};
+          const driverPhone = meta.driverPhone || row?.driver_phone || '';
+          if (driverPhone && phonesOverlap(phone, driverPhone)) {
+            const { getDriverProfile } = require('../supabase_repo/operator_profiles');
+            const profile = await getDriverProfile(phone);
+            const driverName = String(
+              profile?.name || meta.driverName || row?.driver_name || ''
+            ).trim();
+            if (driverName) {
+              callerName = driverName.startsWith('كابتن')
+                ? driverName
+                : `كابتن ${driverName}`;
+            }
+          }
+        }
+        if (
+          !callerName ||
+          ['مستخدم', 'سائق', 'السائق', 'متصل', 'كابتن', 'الكابتن'].includes(callerName)
+        ) {
+          const { getAppUser } = require('../supabase_repo/users');
+          const user = await getAppUser(phone);
+          const fullName = String(user?.full_name || user?.fullName || '').trim();
+          if (fullName) callerName = fullName;
+        }
+      } catch (_) {}
+    }
 
     if (!threadId) {
       return res.status(400).json({ message: 'threadId is required.' });
@@ -353,11 +393,15 @@ router.post('/call', async (req, res) => {
       receiverPhone,
     });
 
-    const merchantProfile = await getMerchantProfile(receiverPhone);
-    if (merchantProfile) {
-      const callCheck = merchantAcceptsCustomerCalls(merchantProfile);
-      if (!callCheck.allowed) {
-        return res.status(403).json({ message: callCheck.messageAr });
+    // ساعات الدوام تخصّ المتاجر فقط. رقم الكابتن قد يكون مسجّلاً كتاجر أيضاً،
+    // فلا يجوز أن يحجب متجره المغلق مكالمة رحلة تكسي أو محادثة دعم.
+    if (MERCHANT_HOURS_THREAD_TYPES.has(threadType)) {
+      const merchantProfile = await getMerchantProfile(receiverPhone);
+      if (merchantProfile) {
+        const callCheck = merchantAcceptsCustomerCalls(merchantProfile);
+        if (!callCheck.allowed) {
+          return res.status(403).json({ message: callCheck.messageAr });
+        }
       }
     }
 

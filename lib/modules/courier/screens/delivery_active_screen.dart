@@ -15,20 +15,45 @@ import 'delivery_requests_screen.dart';
 // ── Screen ───────────────────────────────────────────────────────
 
 class DeliveryActiveScreen extends StatelessWidget {
-  const DeliveryActiveScreen({super.key});
+  const DeliveryActiveScreen({super.key, this.embedded = false});
+
+  /// داخل صفحة رحلاتي: بدون شريط تنقل مكرر.
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
     final courier = context.watchCourierProvider();
     final grouped = courier.deliveryActiveOrders.groupForCourier();
 
+    final body = grouped.isEmpty
+        ? const DeliveryEmptyCard(
+            text: 'لا توجد طلبات نشطة حالياً',
+          )
+        : RefreshIndicator(
+            onRefresh: courier.refreshCourierOrders,
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              itemCount: grouped.length,
+              itemBuilder: (context, index) {
+                return DeliveryActiveGroupCard(group: grouped[index]);
+              },
+            ),
+          );
+
+    if (embedded) {
+      return ColoredBox(
+        color: const Color(0xFFF2F2F7),
+        child: body,
+      );
+    }
+
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF2F2F7),
       navigationBar: CupertinoNavigationBar(
-        middle: Text(
+        middle: const Text(
           'الطلبات النشطة',
-          style:
-              const TextStyle(fontWeight: FontWeight.bold, fontFamily: 'Cairo'),
+          style: TextStyle(fontWeight: FontWeight.bold, fontFamily: 'Cairo'),
         ),
         trailing: CupertinoButton(
           padding: EdgeInsets.zero,
@@ -37,23 +62,7 @@ class DeliveryActiveScreen extends StatelessWidget {
         ),
         border: null,
       ),
-      child: SafeArea(
-        child: grouped.isEmpty
-            ? DeliveryEmptyCard(
-                text: 'لا توجد طلبات نشطة حالياً',
-              )
-            : RefreshIndicator(
-                onRefresh: courier.refreshCourierOrders,
-                child: ListView.builder(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(16),
-                  itemCount: grouped.length,
-                  itemBuilder: (context, index) {
-                    return DeliveryActiveGroupCard(group: grouped[index]);
-                  },
-                ),
-              ),
-      ),
+      child: SafeArea(child: body),
     );
   }
 }

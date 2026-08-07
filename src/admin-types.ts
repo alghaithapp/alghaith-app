@@ -290,6 +290,26 @@ export type AdminView =
   | 'admins'
   | 'appConfig';
 
+export type TaxiPushTrigger = 'create' | 'transfer' | 'reject_rematch';
+export type TaxiPushTier = 'nearby' | 'active_online' | 'fallback_type';
+export type TaxiPushDeliveryStatus = 'no_token' | 'attempted';
+
+export interface TaxiPushAuditTarget {
+  phone: string;
+  tier: TaxiPushTier;
+  deliveryStatus: TaxiPushDeliveryStatus;
+}
+
+export interface TaxiPushAuditWave {
+  id: string;
+  trigger: TaxiPushTrigger;
+  at: string;
+  targetCount: number;
+  targets: TaxiPushAuditTarget[];
+  fcmSent: number;
+  fcmFailed: number;
+}
+
 export interface AdminTaxiTrip {
   id: string;
   requestNumber: string;
@@ -311,6 +331,7 @@ export interface AdminTaxiTrip {
   ratingComment?: string | null;
   complaintNote?: string | null;
   adminComplaintNote?: string | null;
+  driverPushAudit?: TaxiPushAuditWave[];
 }
 
 export interface AdminOpsOrder {
@@ -616,6 +637,14 @@ export interface AdminAccountSummary {
     vehicleRegFrontImage?: string;
     vehicleRegBackImage?: string;
   };
+}
+
+export interface AdminAccountsPage {
+  items: AdminAccountSummary[];
+  total: number;
+  page: number;
+  limit: number;
+  pageCount: number;
 }
 
 export interface CourierSummary {

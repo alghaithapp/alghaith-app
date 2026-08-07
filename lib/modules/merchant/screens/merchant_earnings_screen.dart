@@ -1,7 +1,6 @@
 ﻿import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
 
 import '../../../models/app_models.dart';
@@ -9,6 +8,7 @@ import '../../marketplace/providers/customer_checkout_context.dart';
 import '../../marketplace/services/customer_checkout_service.dart';
 import '../providers/merchant_provider_context.dart';
 import '../services/merchant_service.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/merchant_service_labels.dart';
 import 'widgets/shared_dashboard_widgets.dart';
@@ -210,31 +210,13 @@ class _MerchantEarningsScreenState extends State<MerchantEarningsScreen>
     final allOrders = merchant.merchantIncomingOrders;
     final periodOrders = _ordersInPeriod(allOrders, checkout, _selectedPeriodDays);
 
-    final now = DateTime.now();
-    final thisMonthStart = DateTime(now.year, now.month, 1);
-    final lastMonthStart = DateTime(now.year, now.month - 1, 1);
-
-    final thisMonth = _periodStats(allOrders, checkout, thisMonthStart, now);
-    final lastMonth = _periodStats(
-      allOrders,
-      checkout,
-      lastMonthStart,
-      thisMonthStart,
-    );
-
     // الإحصائيات حسب الفترة المحددة
     final periodSales = _sumPrices(
       periodOrders.where((o) => o.statusKey == 'completed'),
     );
     final periodOrdersCount = periodOrders.length;
-    final periodCompleted = periodOrders.where((o) => o.statusKey == 'completed').length;
-    final periodPending = periodOrders.where((o) => o.statusKey == 'pending').length;
-
-    final salesTrend = _percentChange(thisMonth.sales, lastMonth.sales);
-    final ordersTrend = _percentChange(thisMonth.orders, lastMonth.orders);
-    final completedTrend =
-        _percentChange(thisMonth.completed, lastMonth.completed);
-    final pendingTrend = _percentChange(thisMonth.pending, lastMonth.pending);
+    final periodCompleted =
+        periodOrders.where((o) => o.statusKey == 'completed').length;
 
     // أعمدة الرسم البياني حسب الحالة
     final completedOrders =
@@ -287,6 +269,12 @@ class _MerchantEarningsScreenState extends State<MerchantEarningsScreen>
         return db.compareTo(da);
       });
 
+    final avgOrder = periodCompleted > 0
+        ? (periodSales / periodCompleted).round()
+        : 0;
+    final serviceIds = merchant.merchantServiceIds;
+    final activeServiceId = merchant.merchantActiveServiceId;
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: ColoredBox(
@@ -295,78 +283,76 @@ class _MerchantEarningsScreenState extends State<MerchantEarningsScreen>
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
           children: [
             const _EarningsHeader(),
-            const SizedBox(height: 18),
-            // اختيار الفترة
+            if (serviceIds.length > 1) ...[
+              const SizedBox(height: 14),
+              const Text(
+                'الخدمة النشطة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF8E8E93),
+                ),
+              ),
+              const SizedBox(height: 8),
+              _EarningsServiceChips(
+                serviceIds: serviceIds,
+                activeId: activeServiceId,
+                onSelected: merchant.setMerchantActiveService,
+              ),
+            ],
+            const SizedBox(height: 14),
             _PeriodSelector(
               selectedDays: _selectedPeriodDays,
               onChanged: _onPeriodChanged,
             ),
-            const SizedBox(height: 16),
-            // الإحصائيات حسب الفترة المحددة
-            GridView.count(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 0.92,
+            const SizedBox(height: 14),
+            _PeriodSalesHero(
+              amountLabel: _moneyLabel(periodSales),
+              completedCount: periodCompleted,
+            ),
+            const SizedBox(height: 12),
+            Row(
               children: [
-                _StatGridCard(
-                  title: 'إجمالي المبيعات',
-                  value: '${_formatAmount(periodSales)} د.ع',
-                  icon: Icons.account_balance_wallet_rounded,
-                  iconColor: const Color(0xFFFF9500),
-                  iconBg: const Color(0xFFFFF3E0),
-                  trend: salesTrend,
-                  sparkColor: const Color(0xFFFF9500),
-                  sparkSeed: periodSales,
+                Expanded(
+                  child: _MiniEarnStat(
+                    label: 'طلبات',
+                    value: _formatAmount(periodOrdersCount),
+                    icon: Icons.shopping_bag_rounded,
+                  ),
                 ),
-                _StatGridCard(
-                  title: 'عدد الطلبات',
-                  value: '$periodOrdersCount طلب',
-                  icon: Icons.shopping_bag_rounded,
-                  iconColor: const Color(0xFF007AFF),
-                  iconBg: const Color(0xFFE3F2FD),
-                  trend: ordersTrend,
-                  sparkColor: const Color(0xFF007AFF),
-                  sparkSeed: periodOrdersCount,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _MiniEarnStat(
+                    label: 'مكتملة',
+                    value: _formatAmount(periodCompleted),
+                    icon: Icons.check_circle_rounded,
+                    valueColor: const Color(0xFF22C55E),
+                  ),
                 ),
-                _StatGridCard(
-                  title: 'المكتملة',
-                  value: '$periodCompleted طلب',
-                  icon: Icons.check_circle_rounded,
-                  iconColor: const Color(0xFF34C759),
-                  iconBg: const Color(0xFFE8F5E9),
-                  trend: completedTrend,
-                  sparkColor: const Color(0xFF34C759),
-                  sparkSeed: periodCompleted,
-                ),
-                _StatGridCard(
-                  title: 'بانتظار',
-                  value: '$periodPending طلب',
-                  icon: Icons.hourglass_top_rounded,
-                  iconColor: const Color(0xFFAF52DE),
-                  iconBg: const Color(0xFFF3E5F5),
-                  trend: pendingTrend,
-                  sparkColor: const Color(0xFFAF52DE),
-                  sparkSeed: periodPending,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _MiniEarnStat(
+                    label: 'متوسط الطلب',
+                    value: _moneyLabel(avgOrder),
+                    icon: Icons.payments_rounded,
+                    valueColor: _brand,
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            // رسم بياني بالأعمدة (حسب الحالة)
+            const SizedBox(height: 14),
             _SimplifiedChartCard(
               bars: chartBars,
               animation: _chartCurve,
             ),
-            const SizedBox(height: 16),
-            // رسم بياني زمني (حسب الأيام)
+            const SizedBox(height: 14),
             _TimelineChartCard(
               buckets: dayBuckets,
               maxValue: maxDaySales,
               animation: _chartCurve,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             _RecentTransactionsCard(
               orders: recentOrders.take(5).toList(),
               displayOrderNumber: checkout.displayOrderNumber,
@@ -414,16 +400,19 @@ class _DayBucket {
 }
 
 String _formatAmount(int value) {
-  try {
-    return NumberFormat.decimalPattern('ar').format(value);
-  } catch (_) {
-    try {
-      return NumberFormat.decimalPattern('en').format(value);
-    } catch (_) {
-      return value.toPrice();
-    }
+  // مثل 100,000 — فواصل آلاف واضحة وليست أرقاماً متلاصقة
+  final sign = value < 0 ? '-' : '';
+  final digits = value.abs().toString();
+  final buffer = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    final fromEnd = digits.length - i;
+    if (i > 0 && fromEnd % 3 == 0) buffer.write(',');
+    buffer.write(digits[i]);
   }
+  return '$sign$buffer';
 }
+
+String _moneyLabel(int value) => '${_formatAmount(value)} د.ع';
 
 // ─────────────────────────────────────────────────────────────
 // اختيار الفترة الزمنية
@@ -452,31 +441,23 @@ class _PeriodSelector extends StatelessWidget {
           return GestureDetector(
             onTap: () => onChanged(period.days),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
-                color: isSelected ? _brand : Colors.white,
-                borderRadius: BorderRadius.circular(20),
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(999),
                 border: Border.all(
-                  color: isSelected ? _brand : const Color(0xFFE5E5EA),
+                  color: isSelected ? _brand : const Color(0xFFE8EEF0),
+                  width: isSelected ? 1.6 : 1,
                 ),
-                boxShadow: isSelected
-                    ? [
-                        BoxShadow(
-                          color: _brand.withValues(alpha: 0.25),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ]
-                    : null,
               ),
               alignment: Alignment.center,
               child: Text(
                 period.label,
                 style: TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: isSelected ? Colors.white : const Color(0xFF636366),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: isSelected ? _brand : const Color(0xFF636366),
                 ),
               ),
             ),
@@ -496,62 +477,234 @@ class _EarningsHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFFFF3B30), _brand],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: _brand.withValues(alpha: 0.35),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: const Icon(
-            Icons.show_chart_rounded,
-            color: Colors.white,
-            size: 26,
-          ),
-        ),
-        const SizedBox(width: 12),
-        const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'الأرباح',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 28,
-                  fontWeight: FontWeight.w900,
-                  color: Color(0xFF1C1C1E),
-                  height: 1.1,
+    return const Text(
+      'الأرباح',
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontFamily: 'Cairo',
+        fontSize: 22,
+        fontWeight: FontWeight.w900,
+        color: AppColors.textPrimary,
+      ),
+    );
+  }
+}
+
+class _EarningsServiceChips extends StatelessWidget {
+  final List<String> serviceIds;
+  final String activeId;
+  final Future<void> Function(String) onSelected;
+
+  const _EarningsServiceChips({
+    required this.serviceIds,
+    required this.activeId,
+    required this.onSelected,
+  });
+
+  static String _labelFor(String id) {
+    switch (id) {
+      case 'restaurant':
+        return 'مطعم';
+      case 'product':
+        return 'متجر';
+      case 'bazar_ghaith':
+        return 'بازار الغيث';
+      case 'real_estate':
+        return 'عقارات';
+      case 'cars':
+        return 'سيارات';
+      case 'professionals':
+        return 'مهنيين';
+      default:
+        return merchantServiceLabels(id).storeLabelAr;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 40,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: serviceIds.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final id = serviceIds[index];
+          final selected = id == activeId;
+          return GestureDetector(
+            onTap: () => onSelected(id),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected ? AppColors.primary : Colors.white,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color:
+                      selected ? AppColors.primary : const Color(0xFFE8EEF0),
                 ),
               ),
-              SizedBox(height: 4),
-              Text(
-                'تابع مبيعاتك وأداء الطلبات',
+              child: Text(
+                _labelFor(id),
                 style: TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 13,
-                  color: Color(0xFF636366),
-                  height: 1.4,
+                  fontWeight: FontWeight.w800,
+                  color: selected ? Colors.white : AppColors.textPrimary,
                 ),
               ),
-            ],
-          ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _PeriodSalesHero extends StatelessWidget {
+  final String amountLabel;
+  final int completedCount;
+
+  const _PeriodSalesHero({
+    required this.amountLabel,
+    required this.completedCount,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [AppColors.primary, AppColors.primaryDark],
         ),
-      ],
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.28),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.account_balance_wallet_rounded,
+              color: AppColors.accent,
+              size: 24,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'مبيعات الفترة',
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: Colors.white.withValues(alpha: 0.85),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            amountLabel,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 32,
+              fontWeight: FontWeight.w900,
+              color: Colors.white,
+              height: 1.15,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              '$completedCount طلب مكتمل',
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniEarnStat extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color? valueColor;
+
+  const _MiniEarnStat({
+    required this.label,
+    required this.value,
+    required this.icon,
+    this.valueColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE8EEF0)),
+        boxShadow: _shadowSoft,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: AppColors.primary.withValues(alpha: 0.7)),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey.shade600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 13,
+              fontWeight: FontWeight.w900,
+              color: valueColor ?? AppColors.primary,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1120,7 +1273,7 @@ class _RecentTransactionsCard extends StatelessWidget {
             children: [
               const Expanded(
                 child: Text(
-                  'آخر العمليات',
+                  'آخر الطلبات المكتملة',
                   style: TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 17,
@@ -1129,19 +1282,14 @@ class _RecentTransactionsCard extends StatelessWidget {
                   ),
                 ),
               ),
-              TextButton.icon(
+              TextButton(
                 onPressed: onViewAll,
-                icon: const Icon(
-                  Icons.chevron_left_rounded,
-                  size: 18,
-                  color: _brand,
-                ),
-                label: const Text(
+                child: const Text(
                   'عرض الكل',
                   style: TextStyle(
                     fontFamily: 'Cairo',
                     fontWeight: FontWeight.w800,
-                    color: _brand,
+                    color: AppColors.primary,
                     fontSize: 13,
                   ),
                 ),

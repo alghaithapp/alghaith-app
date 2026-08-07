@@ -87,6 +87,13 @@ List<String> unavailableItemNamesAr(List<OrderLineItem> items) {
       .toList();
 }
 
+List<String> unavailableItemNamesEn(List<OrderLineItem> items) {
+  return items
+      .where((item) => !item.isAvailable)
+      .map((item) => item.nameEn)
+      .toList();
+}
+
 bool orderHasUnavailableItems(List<OrderLineItem> items) {
   return items.any((item) => !item.isAvailable);
 }

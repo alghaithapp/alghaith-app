@@ -20,12 +20,11 @@ import '../widgets/account/account_server_loading_view.dart';
 import '../../../widgets/app_image.dart';
 import 'account_deletion_screen.dart';
 import 'account_full_screen.dart';
-import 'addresses_screen.dart';
 import 'app_settings_screen.dart';
 import '../../merchant/screens/merchant_chat_inbox_screen.dart';
 import '../../marketplace/screens/orders_screen.dart';
 
-/// واجهة حساب الزبون — تصميم iOS حديث.
+/// واجهة حساب الزبون — تصميم موحّد مع هوية الغيث.
 class CustomerAccountView extends StatelessWidget {
   const CustomerAccountView({super.key});
 
@@ -44,51 +43,34 @@ class CustomerAccountView extends StatelessWidget {
           children: [
             AccountPageHeader(notificationCount: notificationCount),
             if (isLoading) const AccountServerLoadingView(),
-            if (!isLoading) Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                child: Column(
-                  children: [
-                    _ProfileCard(
-                      provider: provider,
-                      customer: context.watchCustomerProvider(),
-                    ),
-                    const SizedBox(height: 14),
-                    _NavigationCard(
-                      icon: Icons.swap_horiz_rounded,
-                      iconColor: const Color(0xFFE040FB),
-                      title: 'تبديل بين الحسابات',
-                      subtitle: 'الانتقال إلى واجهة التاجر أو المندوب أو الزبون',
-                      onTap: () => showRoleSwitcher(context, provider),
-                    ),
-                    const SizedBox(height: 14),
-                    _NavigationCard(
-                      icon: Icons.badge_rounded,
-                      iconColor: Colors.purple,
-                      title: 'بيانات الحساب الكامل',
-                      subtitle: 'عرض وتحديث جميع بيانات حسابك',
-                      onTap: () => Navigator.of(context).push(
-                        CupertinoPageRoute(
-                          builder: (_) => const AccountFullScreen(),
+            if (!isLoading)
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                  child: Column(
+                    children: [
+                      _ProfileCard(
+                        provider: provider,
+                        customer: context.watchCustomerProvider(),
+                      ),
+                      const SizedBox(height: 14),
+                      _QuickActionsCard(provider: provider),
+                      const SizedBox(height: 14),
+                      const _SettingsListCard(),
+                      const SizedBox(height: 14),
+                      _LogoutCard(onTap: () => provider.resetAll()),
+                      const SizedBox(height: 10),
+                      _DeleteAccountLink(
+                        onTap: () => Navigator.of(context).push(
+                          CupertinoPageRoute(
+                            builder: (_) => const AccountDeletionScreen(),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    _SettingsListCard(),
-                    const SizedBox(height: 14),
-                    _LogoutCard(onTap: () => provider.resetAll()),
-                    const SizedBox(height: 12),
-                    _DeleteAccountCard(
-                      onTap: () => Navigator.of(context).push(
-                        CupertinoPageRoute(
-                          builder: (_) => const AccountDeletionScreen(),
-                        ),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -131,10 +113,10 @@ class _ProfileCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 Row(
                   children: [
-                    Icon(
+                    const Icon(
                       CupertinoIcons.phone_fill,
                       size: 13,
-                      color: accountBodyGray.withValues(alpha: 0.85),
+                      color: AppColors.primary,
                     ),
                     const SizedBox(width: 6),
                     Expanded(
@@ -154,15 +136,15 @@ class _ProfileCard extends StatelessWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 10),
+                _EditProfileButton(
+                  onTap: () => _showEditProfileDialog(
+                    context,
+                    provider,
+                    context.customerProvider,
+                  ),
+                ),
               ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          _EditProfileButton(
-            onTap: () => _showEditProfileDialog(
-              context,
-              provider,
-              context.customerProvider,
             ),
           ),
         ],
@@ -179,23 +161,25 @@ class _CustomerAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 70,
-      height: 70,
+      width: 72,
+      height: 72,
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
+        border: Border.all(color: AppColors.accent, width: 2.5),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.12),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
+            color: Colors.black.withValues(alpha: 0.10),
+            blurRadius: 12,
+            offset: const Offset(0, 5),
           ),
         ],
       ),
       child: ClipOval(
         child: AppImage(
           imageData: avatarBase64,
-          width: 70,
-          height: 70,
+          width: 66,
+          height: 66,
           fit: BoxFit.cover,
         ),
       ),
@@ -214,26 +198,20 @@ class _EditProfileButton extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(10),
         child: Ink(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(
-            gradient: AccountUi.brandGradient,
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: [
-              BoxShadow(
-                color: accountBrandRed.withValues(alpha: 0.22),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.primary, width: 1.4),
           ),
           child: const Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 CupertinoIcons.pencil,
-                color: Colors.white,
+                color: AppColors.primary,
                 size: 14,
               ),
               SizedBox(width: 4),
@@ -243,7 +221,7 @@ class _EditProfileButton extends StatelessWidget {
                   fontFamily: 'Cairo',
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
-                  color: Colors.white,
+                  color: AppColors.primary,
                 ),
               ),
             ],
@@ -254,19 +232,55 @@ class _EditProfileButton extends StatelessWidget {
   }
 }
 
-class _NavigationCard extends StatelessWidget {
+class _QuickActionsCard extends StatelessWidget {
+  final AppProvider provider;
+
+  const _QuickActionsCard({required this.provider});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: AccountUi.cardDecoration(radius: 22),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          _QuickActionRow(
+            icon: Icons.swap_horiz_rounded,
+            title: 'تبديل بين الحسابات',
+            subtitle: 'التاجر · المندوب · الزبون',
+            onTap: () => showRoleSwitcher(context, provider),
+            showDivider: true,
+          ),
+          _QuickActionRow(
+            icon: Icons.badge_rounded,
+            title: 'بيانات الحساب الكامل',
+            subtitle: 'عرض وتحديث بياناتك',
+            onTap: () => Navigator.of(context).push(
+              CupertinoPageRoute(
+                builder: (_) => const AccountFullScreen(),
+              ),
+            ),
+            showDivider: false,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickActionRow extends StatelessWidget {
   final IconData icon;
-  final Color iconColor;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final bool showDivider;
 
-  const _NavigationCard({
+  const _QuickActionRow({
     required this.icon,
-    required this.iconColor,
     required this.title,
     required this.subtitle,
     required this.onTap,
+    required this.showDivider,
   });
 
   @override
@@ -275,13 +289,26 @@ class _NavigationCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(22),
         child: Ink(
           padding: const EdgeInsets.all(16),
-          decoration: AccountUi.cardDecoration(radius: 22),
+          decoration: BoxDecoration(
+            border: showDivider
+                ? const Border(
+                    bottom: BorderSide(color: Color(0xFFEEF2F4)),
+                  )
+                : null,
+          ),
           child: Row(
             children: [
-              _IconSquare(icon: icon, color: iconColor),
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: Colors.white, size: 22),
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -296,17 +323,16 @@ class _NavigationCard extends StatelessWidget {
                         color: accountHeadline,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
                     Text(
                       subtitle,
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontFamily: 'Cairo',
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
                         color: accountBodyGray,
-                        height: 1.4,
                       ),
                     ),
                   ],
@@ -326,6 +352,8 @@ class _NavigationCard extends StatelessWidget {
 }
 
 class _SettingsListCard extends StatelessWidget {
+  const _SettingsListCard();
+
   @override
   Widget build(BuildContext context) {
     final items = [
@@ -339,7 +367,7 @@ class _SettingsListCard extends StatelessWidget {
       ),
       _SettingsItemData(
         icon: CupertinoIcons.chat_bubble_2_fill,
-        color: const Color(0xFF1E88E5),
+        color: AppColors.primary,
         title: 'المحادثات',
         onTap: () => Navigator.of(context, rootNavigator: true).push(
           CupertinoPageRoute(builder: (_) => const ChatInboxScreen()),
@@ -349,13 +377,15 @@ class _SettingsListCard extends StatelessWidget {
           builder: (context, snapshot) {
             final count = snapshot.data ?? 0;
             if (count <= 0) {
-              return Icon(CupertinoIcons.chevron_left, size: 16, color: Colors.grey.shade300);
+              return Icon(CupertinoIcons.chevron_left,
+                  size: 16, color: Colors.grey.shade300);
             }
             return Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
                     color: Colors.red,
                     borderRadius: BorderRadius.circular(10),
@@ -371,7 +401,8 @@ class _SettingsListCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 4),
-                Icon(CupertinoIcons.chevron_left, size: 16, color: Colors.grey.shade300),
+                Icon(CupertinoIcons.chevron_left,
+                    size: 16, color: Colors.grey.shade300),
               ],
             );
           },
@@ -379,16 +410,15 @@ class _SettingsListCard extends StatelessWidget {
       ),
       _SettingsItemData(
         icon: CupertinoIcons.settings,
-        color: Colors.purple,
+        color: AppColors.primary,
         title: 'الإعدادات',
         onTap: () => Navigator.of(context, rootNavigator: true).push(
           CupertinoPageRoute(builder: (_) => const AppSettingsScreen()),
         ),
       ),
-      // تم إخفاء "عناويني" بناءً على طلب الإدارة
       _SettingsItemData(
         icon: Icons.headset_mic_rounded,
-        color: Colors.green,
+        color: AppColors.accent,
         title: 'خدمة دعم العملاء',
         onTap: () => ChatNavigation.openSupportChat(context),
         showDivider: false,
@@ -531,7 +561,7 @@ class _LogoutCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(
-                  CupertinoIcons.power,
+                  CupertinoIcons.square_arrow_left,
                   color: CupertinoColors.systemRed,
                   size: 21,
                 ),
@@ -556,63 +586,27 @@ class _LogoutCard extends StatelessWidget {
   }
 }
 
-class _DeleteAccountCard extends StatelessWidget {
+class _DeleteAccountLink extends StatelessWidget {
   final VoidCallback onTap;
 
-  const _DeleteAccountCard({required this.onTap});
+  const _DeleteAccountLink({required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(22),
-        child: Ink(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: CupertinoColors.systemRed.withValues(alpha: 0.28),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: CupertinoColors.systemRed.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  CupertinoIcons.trash,
-                  color: CupertinoColors.systemRed,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 14),
-              const Expanded(
-                child: Text(
-                  'حذف الحساب نهائياً',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: CupertinoColors.systemRed,
-                  ),
-                ),
-              ),
-            ],
-          ),
+    return TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        foregroundColor: CupertinoColors.systemRed,
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+      ),
+      child: const Text(
+        'حذف الحساب نهائياً',
+        style: TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          decoration: TextDecoration.underline,
+          decorationColor: CupertinoColors.systemRed,
         ),
       ),
     );

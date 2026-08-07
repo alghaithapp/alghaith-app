@@ -857,7 +857,19 @@ router.get('/admin/accounts', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const accounts = await getAllAdminAccounts(phone);
+    const pageRaw = parseQueryValue(req.query.page);
+    const limitRaw = parseQueryValue(req.query.limit);
+    const q = String(parseQueryValue(req.query.q) || '').trim();
+    const kind = String(parseQueryValue(req.query.kind) || 'all').trim();
+    const hasPage = pageRaw !== '' && pageRaw != null;
+    const hasLimit = limitRaw !== '' && limitRaw != null;
+    const accounts = await getAllAdminAccounts(phone, {
+      q,
+      kind,
+      page: hasPage ? Number(pageRaw) : undefined,
+      limit: hasLimit ? Number(limitRaw) : undefined,
+      paginated: hasPage || hasLimit,
+    });
     return res.json(accounts);
   } catch (error) {
     console.error('admin accounts error:', error);

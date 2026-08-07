@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../core/storage/bazaar_approval_notice_store.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/app_models.dart';
 import '../../../providers/app_provider.dart';
@@ -16,6 +17,7 @@ import '../../../utils/extensions.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../widgets/app_image.dart';
 import '../../real_estate/screens/real_estate_form_screen.dart';
+import 'merchant_dashboard_screen.dart';
 import 'merchant_store_sections_screen.dart';
 import 'merchant_store_settings_screen.dart';
 import 'merchant_profile_screen.dart';
@@ -27,8 +29,8 @@ const _brand = Color(0xFFF5A01D);
 const _shadowSoft = [
   BoxShadow(
     color: Color(0x12000000),
-    blurRadius: 20,
-    offset: Offset(0, 8),
+    blurRadius: 16,
+    offset: Offset(0, 6),
   ),
 ];
 
@@ -46,7 +48,9 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
   bool _isRefreshingProducts = false;
   bool _showBazaarApprovedNotice = false;
   bool? _lastBazaarApproved;
-  bool _showSearch = false;
+  bool _showSearch = true;
+  /// 0 الكل / 1 متاح / 2 غير متاح
+  int _availabilityFilter = 0;
 
   bool _ensureCanPublish(MerchantService merchant, String serviceId) {
     if (merchant.canPublishForService(serviceId)) return true;
@@ -538,7 +542,6 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
   @override
   Widget build(BuildContext context) {
     final merchant = context.watchMerchantProvider();
-    final app = context.watch<AppProvider>();
     if (_lastBazaarApproved != merchant.isBazaarApproved) {
       _lastBazaarApproved = merchant.isBazaarApproved;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -551,6 +554,8 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
     final query = _searchController.text.trim().toLowerCase();
     final allItems = merchant.merchantItems;
     final items = allItems.where((item) {
+      if (_availabilityFilter == 1 && !item.isAvailable) return false;
+      if (_availabilityFilter == 2 && item.isAvailable) return false;
       if (query.isEmpty) return true;
       return item.nameAr.toLowerCase().contains(query) ||
           item.nameEn.toLowerCase().contains(query);
@@ -576,35 +581,53 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
           children: [
-            _PageHeader(
+            _ProductsToolbar(
               title: labels.productsTitleAr,
-              subtitle: _pageSubtitle(serviceId, labels),
-              searchActive:
-                  _showSearch || _searchController.text.trim().isNotEmpty,
-              onSearchTap: _toggleSearch,
+              onSearchTap: () {
+                _searchFocusNode.requestFocus();
+              },
+              onAdd: () => _openAddForm(merchant, serviceId),
             ),
-            if (_showSearch) ...[
-              const SizedBox(height: 12),
-              _SearchField(
-                controller: _searchController,
-                focusNode: _searchFocusNode,
-                onChanged: (_) => setState(() {}),
-                onClose: _closeSearch,
-              ),
-            ],
             if (serviceIds.isNotEmpty) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
+              const Text(
+                'الخدمة النشطة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF8E8E93),
+                ),
+              ),
+              const SizedBox(height: 8),
               _ServiceChipsRow(
                 serviceIds: serviceIds,
                 activeId: serviceId,
                 onSelected: merchant.setMerchantActiveService,
               ),
             ],
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            _SearchField(
+              controller: _searchController,
+              focusNode: _searchFocusNode,
+              onChanged: (_) => setState(() {}),
+              onClose: () {
+                _searchController.clear();
+                _searchFocusNode.unfocus();
+                setState(() {});
+              },
+            ),
+            const SizedBox(height: 14),
             _StatsCard(
               total: total,
               available: available,
               unavailable: unavailable,
+            ),
+            const SizedBox(height: 12),
+            _AvailabilityFilters(
+              selectedIndex: _availabilityFilter,
+              counts: [total, available, unavailable],
+              onSelected: (i) => setState(() => _availabilityFilter = i),
             ),
             if (serviceId == 'product' ||
                 serviceId == 'restaurant' ||
@@ -622,10 +645,10 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
               else if (!merchant.isBazaarApproved)
                 const _BazaarVisibilityBanner(),
             ],
-            const SizedBox(height: 14),
             if (serviceId == 'product' ||
                 serviceId == 'restaurant' ||
                 serviceId == 'bazar_ghaith') ...[
+              const SizedBox(height: 14),
               _StoreSectionsBanner(
                 isRestaurant: serviceId == 'restaurant',
                 sectionCount: merchant.merchantProductSections.length,
@@ -637,15 +660,13 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
                   );
                 },
               ),
-              const SizedBox(height: 14),
             ],
-            _ActionRow(
-              addLabel: labels.addItemAr,
+            const SizedBox(height: 14),
+            _SyncRow(
               isSyncing: _isSyncingCatalog,
-              onAdd: () => _openAddForm(merchant, serviceId),
               onSync: () => _syncCatalogNow(merchant),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             if (items.isEmpty)
               _EmptyProductsCard(message: 'لا توجد ${labels.itemPluralAr} هنا')
             else
@@ -781,6 +802,87 @@ class _StoreSectionsBanner extends StatelessWidget {
 // Header & service chips
 // ─────────────────────────────────────────────────────────────
 
+class _ProductsToolbar extends StatelessWidget {
+  final String title;
+  final VoidCallback onSearchTap;
+  final VoidCallback onAdd;
+
+  const _ProductsToolbar({
+    required this.title,
+    required this.onSearchTap,
+    required this.onAdd,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        _RoundIconButton(
+          icon: Icons.search_rounded,
+          onTap: onSearchTap,
+        ),
+        Expanded(
+          child: Text(
+            title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 22,
+              fontWeight: FontWeight.w900,
+              color: AppColors.textPrimary,
+            ),
+          ),
+        ),
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onAdd,
+            borderRadius: BorderRadius.circular(999),
+            child: Ink(
+              width: 44,
+              height: 44,
+              decoration: const BoxDecoration(
+                color: AppColors.primary,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.add_rounded, color: Colors.white, size: 24),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RoundIconButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _RoundIconButton({required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Ink(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE8EEF0)),
+            boxShadow: _shadowSoft,
+          ),
+          child: Icon(icon, color: AppColors.primary, size: 20),
+        ),
+      ),
+    );
+  }
+}
+
 class _PageHeader extends StatelessWidget {
   final String title;
   final String subtitle;
@@ -894,8 +996,8 @@ class _ServiceChipsRow extends StatelessWidget {
         );
       case 'product':
         return const _ServiceChipStyle(
-          label: 'منتجات',
-          icon: Icons.shopping_bag_rounded,
+          label: 'متجر',
+          icon: Icons.storefront_rounded,
         );
       case 'real_estate':
         return const _ServiceChipStyle(
@@ -942,17 +1044,17 @@ class _ServiceChipsRow extends StatelessWidget {
               duration: const Duration(milliseconds: 200),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
-                color: selected ? _brand : Colors.white,
-                borderRadius: BorderRadius.circular(14),
+                color: selected ? AppColors.primary : Colors.white,
+                borderRadius: BorderRadius.circular(999),
                 border: Border.all(
-                  color: selected ? _brand : const Color(0xFFE5E5EA),
+                  color: selected ? AppColors.primary : const Color(0xFFE8EEF0),
                 ),
                 boxShadow: selected
-                    ? const [
+                    ? [
                         BoxShadow(
-                          color: Color(0x26E60012),
+                          color: AppColors.primary.withValues(alpha: 0.22),
                           blurRadius: 10,
-                          offset: Offset(0, 4),
+                          offset: const Offset(0, 4),
                         ),
                       ]
                     : null,
@@ -1160,6 +1262,99 @@ class _SearchField extends StatelessWidget {
 // Action row
 // ─────────────────────────────────────────────────────────────
 
+class _AvailabilityFilters extends StatelessWidget {
+  final int selectedIndex;
+  final List<int> counts;
+  final ValueChanged<int> onSelected;
+
+  const _AvailabilityFilters({
+    required this.selectedIndex,
+    required this.counts,
+    required this.onSelected,
+  });
+
+  static const _labels = ['الكل', 'متاح', 'غير متاح'];
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 40,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: _labels.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final selected = selectedIndex == index;
+          final count = index < counts.length ? counts[index] : 0;
+          return GestureDetector(
+            onTap: () => onSelected(index),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: selected ? AppColors.accent : const Color(0xFFE8EEF0),
+                  width: selected ? 1.6 : 1,
+                ),
+              ),
+              child: Text(
+                count > 0 ? '${_labels[index]} ($count)' : _labels[index],
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: selected ? AppColors.accent : AppColors.textSecondary,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SyncRow extends StatelessWidget {
+  final bool isSyncing;
+  final VoidCallback onSync;
+
+  const _SyncRow({
+    required this.isSyncing,
+    required this.onSync,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: isSyncing ? null : onSync,
+        icon: isSyncing
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.sync_rounded, size: 18),
+        label: Text(
+          isSyncing ? 'جاري المزامنة...' : 'مزامنة المنتجات',
+          style: const TextStyle(
+            fontFamily: 'Cairo',
+            fontWeight: FontWeight.w700,
+            fontSize: 13,
+          ),
+        ),
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.primary,
+        ),
+      ),
+    );
+  }
+}
+
 class _ActionRow extends StatelessWidget {
   final String addLabel;
   final bool isSyncing;
@@ -1268,272 +1463,232 @@ class _PremiumProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final imageWidget = AppImage(
-      imageData: item.imageBase64 != null && item.imageBase64!.isNotEmpty
-          ? item.imageBase64
-          : item.image,
-      width: 88,
-      height: 88,
-      borderRadius: BorderRadius.circular(16),
-    );
+    final available = item.isAvailable && !item.isOutOfStock;
+    final statusLabel = item.isOutOfStock
+        ? 'انتهت الكمية'
+        : item.isAvailable
+            ? 'متاح'
+            : 'غير متاح';
+    final statusColor = item.isOutOfStock
+        ? const Color(0xFFFF9500)
+        : item.isAvailable
+            ? const Color(0xFF22C55E)
+            : const Color(0xFFFF3B30);
 
     return Material(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onEdit,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         child: Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: _shadowSoft,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Column(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: SizedBox(
-                  width: 88,
-                  height: 88,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      imageWidget,
-                      if (!item.isAvailable || item.isOutOfStock)
-                        Container(
-                          color: Colors.black.withValues(alpha: 0.35),
-                          alignment: Alignment.center,
-                          child: item.isOutOfStock
-                              ? const Text(
-                                  'انتهت الكمية',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 11,
-                                  ),
-                                )
-                              : null,
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _IconActionButton(
-                    icon: Icons.delete_outline_rounded,
-                    color: const Color(0xFFFF3B30),
-                    bg: const Color(0xFFFFEBEE),
-                    onTap: onDelete,
-                  ),
-                  const SizedBox(width: 8),
-                  _IconActionButton(
-                    icon: Icons.edit_rounded,
-                    color: const Color(0xFFF5A01D),
-                    bg: const Color(0xFFFFF3E0),
-                    onTap: onEdit,
-                  ),
-                ],
-              ),
-            ],
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFE8EEF0)),
+            boxShadow: _shadowSoft,
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (item.isContentRejected)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 6),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFEBEE),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: const Color(0xFFE57373)),
-                        ),
-                        child: const Text(
-                          'مرفوض',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFFC62828),
-                          ),
-                        ),
-                      ),
-                      if (item.contentRejectionMessage.isNotEmpty)
-                        Container(
-                          width: double.infinity,
-                          margin: const EdgeInsets.only(bottom: 6),
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFFEBEE),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: const Color(0xFFFFCDD2)),
-                          ),
-                          child: Text(
-                            item.contentRejectionMessage,
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 11,
-                              height: 1.45,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFFB71C1C),
-                            ),
-                          ),
-                        ),
-                    ],
-                  )
-                else if (item.isContentPendingApproval)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 6),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF3E0),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: const Color(0xFFFFB74D)),
-                    ),
-                    child: const Text(
-                      'بانتظار موافقة الإدارة',
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFFE65100),
-                      ),
-                    ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (item.isContentRejected) ...[
+                Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFEBEE),
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                Text(
-                  item.nameAr,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF1C1C1E),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  item.nameEn.isNotEmpty ? item.nameEn : '—',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 12,
-                    color: Color(0xFF8E8E93),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '${item.price.toPrice()} د.ع',
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                    color: Color(0xFF1C1C1E),
-                  ),
-                ),
-                if (item.rating != null) ...[
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.star_rounded,
-                        size: 16,
-                        color: Color(0xFFFFCC00),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        item.rating!.toStringAsFixed(1),
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF1C1C1E),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 6),
-                if (item.descriptionAr.trim().isNotEmpty)
-                  Text(
-                    item.descriptionAr.trim(),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                  child: Text(
+                    item.contentRejectionMessage.isNotEmpty
+                        ? 'مرفوض: ${item.contentRejectionMessage}'
+                        : 'مرفوض',
                     style: const TextStyle(
                       fontFamily: 'Cairo',
-                      fontSize: 12,
-                      color: Color(0xFF8E8E93),
-                      height: 1.35,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFFC62828),
                     ),
                   ),
-                if (item.descriptionAr.trim().isNotEmpty)
-                  const SizedBox(height: 6),
-                Text(
-                  _categoryLabel,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 11,
-                    color: Color(0xFFAEAEB2),
+                ),
+              ] else if (item.isContentPendingApproval) ...[
+                Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF3E0),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text(
+                    'بانتظار موافقة الإدارة',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFFE65100),
+                    ),
                   ),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                item.isOutOfStock
-                    ? 'انتهت الكمية'
-                    : item.isAvailable
-                        ? (item.stockQuantity != null
-                            ? 'متاح (${item.stockQuantity})'
-                            : 'متاح')
-                        : 'غير متاح',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: item.isOutOfStock
-                      ? const Color(0xFFFF9500)
-                      : item.isAvailable
-                          ? const Color(0xFF34C759)
-                          : const Color(0xFFFF3B30),
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: SizedBox(
+                      width: 72,
+                      height: 72,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          AppImage(
+                            imageData: item.imageBase64 != null &&
+                                    item.imageBase64!.isNotEmpty
+                                ? item.imageBase64
+                                : item.image,
+                            width: 72,
+                            height: 72,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          if (!available)
+                            Container(
+                              color: Colors.black.withValues(alpha: 0.28),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.nameAr,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          _categoryLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          MerchantDashboardScreen.moneyLabel(item.price),
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Column(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: statusColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          statusLabel,
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: statusColor,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Transform.scale(
+                        scale: 0.8,
+                        child: CupertinoSwitch(
+                          value: available,
+                          activeTrackColor: const Color(0xFF22C55E),
+                          onChanged:
+                              item.isOutOfStock ? null : (_) => onToggle(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              const SizedBox(height: 6),
-              Transform.scale(
-                scale: 0.85,
-                child: CupertinoSwitch(
-                  value: item.isAvailable && !item.isOutOfStock,
-                  activeTrackColor: const Color(0xFF34C759),
-                  onChanged: item.isOutOfStock ? null : (_) => onToggle(),
-                ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onEdit,
+                      icon: const Icon(Icons.edit_rounded, size: 16),
+                      label: const Text(
+                        'تعديل',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        side: const BorderSide(color: AppColors.primary),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onDelete,
+                      icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                      label: const Text(
+                        'حذف',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFFC62828),
+                        side: BorderSide(
+                          color: const Color(0xFFC62828).withValues(alpha: 0.45),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
-      ),
         ),
       ),
     );

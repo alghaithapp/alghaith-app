@@ -4,11 +4,56 @@ import 'package:provider/provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../providers/taxi_provider.dart';
 import '../../models/taxi_request.dart';
-import '../../widgets/taxi_type_image.dart';
 
-/// شاشة أرباح السائق — تعرض إجمالي الأرباح وقائمة الرحلات المكتملة
+/// شاشة أرباح السائق — بطاقة اليوم + فترات + آخر الرحلات.
 class DriverEarningsScreen extends StatelessWidget {
   const DriverEarningsScreen({super.key});
+
+  static bool _isToday(DateTime dt) {
+    final now = DateTime.now();
+    final local = dt.toLocal();
+    return local.year == now.year &&
+        local.month == now.month &&
+        local.day == now.day;
+  }
+
+  static String _whenLabel(DateTime? dt) {
+    if (dt == null) return '';
+    final local = dt.toLocal();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(local.year, local.month, local.day);
+    final t =
+        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    if (day == today) return 'اليوم · $t';
+    if (day == today.subtract(const Duration(days: 1))) return 'أمس · $t';
+    final d =
+        '${local.year}/${local.month.toString().padLeft(2, '0')}/${local.day.toString().padLeft(2, '0')}';
+    return '$d · $t';
+  }
+
+  /// من 6 مراتب فأكثر: 100K / 1.2M — أقل من ذلك يظهر كاملاً.
+  static String formatMoney(int value) {
+    final abs = value.abs();
+    final sign = value < 0 ? '-' : '';
+    if (abs >= 1000000) {
+      final m = abs / 1000000;
+      final body = abs % 1000000 == 0
+          ? '${m.toInt()}M'
+          : '${m.toStringAsFixed(1)}M';
+      return '$sign$body';
+    }
+    if (abs >= 100000) {
+      final k = abs / 1000;
+      final body = abs % 1000 == 0
+          ? '${k.toInt()}K'
+          : '${k.toStringAsFixed(1)}K';
+      return '$sign$body';
+    }
+    return '$sign$abs';
+  }
+
+  static String moneyLabel(int value) => '${formatMoney(value)} د.ع';
 
   @override
   Widget build(BuildContext context) {
@@ -18,6 +63,13 @@ class DriverEarningsScreen extends StatelessWidget {
     final weeklyEarnings = provider.weeklyEarnings;
     final monthlyEarnings = provider.monthlyEarnings;
     final totalEarnings = provider.totalEarnings;
+    final todayTripsCount = completedTrips
+        .where((r) => r.completedAt != null && _isToday(r.completedAt!))
+        .length;
+    final totalFare = completedTrips.fold<int>(0, (sum, t) => sum + t.fare);
+    final avgFare =
+        completedTrips.isEmpty ? 0 : (totalFare / completedTrips.length).round();
+    final recent = completedTrips.take(5).toList();
 
     return Scaffold(
       backgroundColor: AppColors.scaffold,
@@ -26,113 +78,303 @@ class DriverEarningsScreen extends StatelessWidget {
           'الأرباح',
           style: TextStyle(
             fontFamily: 'Cairo',
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w800,
           ),
         ),
         centerTitle: true,
         backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        foregroundColor: AppColors.textPrimary,
         elevation: 0,
+        surfaceTintColor: Colors.transparent,
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
-          // بطاقات الإحصائيات
-          _buildStatsGrid(
-            todayEarnings,
-            weeklyEarnings,
-            monthlyEarnings,
-            totalEarnings,
-          ),
-          const SizedBox(height: 16),
-
-          // ملخص الرحلات
-          _buildTripsSummary(completedTrips),
-          const SizedBox(height: 20),
-
-          // عنوان قائمة الرحلات
-          const Text(
-            'آخر الرحلات المكتملة',
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontWeight: FontWeight.w900,
-              fontSize: 16,
-              color: Colors.black,
-            ),
+          _TodayHeroCard(
+            amountLabel: moneyLabel(todayEarnings),
+            tripsToday: todayTripsCount,
           ),
           const SizedBox(height: 12),
-
-          // قائمة الرحلات المكتملة
-          if (completedTrips.isEmpty)
-            _buildEmptyState()
-          else
-            ...completedTrips.take(5).map(
-                  (trip) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: _CompletedTripTile(trip: trip),
+          Row(
+            children: [
+              Expanded(
+                child: _PeriodStatCard(
+                  label: 'الأسبوع',
+                  value: moneyLabel(weeklyEarnings),
+                  icon: Icons.calendar_view_week_rounded,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _PeriodStatCard(
+                  label: 'الشهر',
+                  value: moneyLabel(monthlyEarnings),
+                  icon: Icons.calendar_month_rounded,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _PeriodStatCard(
+                  label: 'الإجمالي',
+                  value: moneyLabel(totalEarnings),
+                  icon: Icons.account_balance_wallet_outlined,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _SummaryCard(
+            completedCount: completedTrips.length,
+            avgFareLabel: moneyLabel(avgFare),
+          ),
+          const SizedBox(height: 22),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'آخر الرحلات المكتملة',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w900,
+                    fontSize: 16,
+                    color: AppColors.textPrimary,
                   ),
                 ),
+              ),
+              if (completedTrips.isNotEmpty)
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => _AllCompletedEarningsScreen(
+                          trips: completedTrips,
+                        ),
+                      ),
+                    );
+                  },
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    'عرض الكل',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (recent.isEmpty)
+            const _EmptyEarningsState()
+          else
+            ...recent.map(
+              (trip) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _EarningsTripTile(
+                  trip: trip,
+                  whenLabel: _whenLabel(trip.completedAt ?? trip.createdAt),
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildStatsGrid(
-    int today,
-    int week,
-    int month,
-    int total,
-  ) {
-    return GridView.count(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      crossAxisCount: 2,
-      crossAxisSpacing: 12,
-      mainAxisSpacing: 12,
-      childAspectRatio: 1.45,
-      children: [
-        _StatCard(
-          label: 'أرباح اليوم',
-          value: '$today د.ع',
-          color: AppColors.accent,
-          icon: Icons.today_rounded,
+class _TodayHeroCard extends StatelessWidget {
+  final String amountLabel;
+  final int tripsToday;
+
+  const _TodayHeroCard({
+    required this.amountLabel,
+    required this.tripsToday,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [AppColors.primary, AppColors.primaryDark],
         ),
-        _StatCard(
-          label: 'أرباح الأسبوع',
-          value: '$week د.ع',
-          color: AppColors.success,
-          icon: Icons.calendar_view_week_rounded,
-        ),
-        _StatCard(
-          label: 'أرباح الشهر',
-          value: '$month د.ع',
-          color: Colors.blue,
-          icon: Icons.calendar_month_rounded,
-        ),
-        _StatCard(
-          label: 'الإجمالي',
-          value: '$total د.ع',
-          color: Colors.black87,
-          icon: Icons.account_balance_wallet_rounded,
-        ),
-      ],
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.28),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.account_balance_wallet_rounded,
+              color: AppColors.accent,
+              size: 24,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'أرباح اليوم',
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: Colors.white.withValues(alpha: 0.85),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            amountLabel,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 34,
+              fontWeight: FontWeight.w900,
+              color: Colors.white,
+              height: 1.15,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.local_taxi_rounded,
+                    size: 16, color: Colors.white),
+                const SizedBox(width: 8),
+                Text(
+                  '$tripsToday رحلات اليوم',
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
+}
 
-  Widget _buildTripsSummary(List<TaxiRequest> completedTrips) {
-    final totalFare = completedTrips.fold<int>(
-      0,
-      (sum, trip) => sum + trip.fare,
-    );
-    final avgFare =
-        completedTrips.isEmpty ? 0 : (totalFare / completedTrips.length).round();
+class _PeriodStatCard extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
 
+  const _PeriodStatCard({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE8EEF0)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+              ),
+              Icon(icon, size: 15, color: AppColors.primary.withValues(alpha: 0.55)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 13,
+              fontWeight: FontWeight.w900,
+              color: AppColors.primary,
+              height: 1.2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryCard extends StatelessWidget {
+  final int completedCount;
+  final String avgFareLabel;
+
+  const _SummaryCard({
+    required this.completedCount,
+    required this.avgFareLabel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.grey.withValues(alpha: 0.15)),
+        border: Border.all(color: const Color(0xFFE8EEF0)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: Row(
         children: [
@@ -140,49 +382,53 @@ class DriverEarningsScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'عدد الرحلات المكتملة',
+                Text(
+                  'رحلات مكتملة',
                   style: TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 11,
-                    color: Colors.grey,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade600,
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '${completedTrips.length}',
+                  '$completedCount',
                   style: const TextStyle(
                     fontFamily: 'Cairo',
-                    fontSize: 18,
+                    fontSize: 22,
                     fontWeight: FontWeight.w900,
-                    color: Colors.black,
+                    color: AppColors.textPrimary,
+                    height: 1.1,
                   ),
                 ),
               ],
             ),
           ),
-          Container(width: 1, height: 40, color: Colors.grey.shade200),
+          Container(width: 1, height: 44, color: const Color(0xFFEEF2F4)),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'متوسط الأجرة',
                   style: TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 11,
-                    color: Colors.grey,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade600,
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '$avgFare د.ع',
+                  avgFareLabel,
                   style: const TextStyle(
                     fontFamily: 'Cairo',
-                    fontSize: 18,
+                    fontSize: 20,
                     fontWeight: FontWeight.w900,
                     color: AppColors.accent,
+                    height: 1.1,
                   ),
                 ),
               ],
@@ -192,20 +438,139 @@ class DriverEarningsScreen extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _buildEmptyState() {
+class _EarningsTripTile extends StatelessWidget {
+  final TaxiRequest trip;
+  final String whenLabel;
+
+  const _EarningsTripTile({
+    required this.trip,
+    required this.whenLabel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final name = trip.customerNameAr.trim().isNotEmpty
+        ? trip.customerNameAr.trim()
+        : 'زبون';
+    final distance =
+        trip.distanceKm > 0 ? '${trip.distanceKm.toStringAsFixed(1)} كم' : null;
+    final subtitle = [
+      name,
+      if (distance != null) distance,
+    ].join(' · ');
+
     return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE8EEF0)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: const BoxDecoration(
+              color: AppColors.primary,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.local_taxi_rounded,
+              color: Colors.white,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  trip.requestNumber.isNotEmpty ? trip.requestNumber : 'TX',
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w900,
+                    fontSize: 14,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                DriverEarningsScreen.moneyLabel(trip.fare),
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w900,
+                  fontSize: 14,
+                  color: AppColors.primary,
+                ),
+              ),
+              if (whenLabel.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  whenLabel,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade500,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyEarningsState extends StatelessWidget {
+  const _EmptyEarningsState();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE8EEF0)),
       ),
       child: Column(
         children: [
-          const Icon(
+          Icon(
             Icons.local_taxi_rounded,
             size: 48,
-            color: AppColors.accent,
+            color: AppColors.accent.withValues(alpha: 0.85),
           ),
           const SizedBox(height: 12),
           const Text(
@@ -213,7 +578,7 @@ class DriverEarningsScreen extends StatelessWidget {
             style: TextStyle(
               fontFamily: 'Cairo',
               fontSize: 15,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w800,
               color: Colors.black54,
             ),
           ),
@@ -233,165 +598,41 @@ class DriverEarningsScreen extends StatelessWidget {
   }
 }
 
-/// بطاقة إحصاء فردية
-class _StatCard extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-  final IconData icon;
+class _AllCompletedEarningsScreen extends StatelessWidget {
+  final List<TaxiRequest> trips;
 
-  const _StatCard({
-    required this.label,
-    required this.value,
-    required this.color,
-    required this.icon,
-  });
+  const _AllCompletedEarningsScreen({required this.trips});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: color.withValues(alpha: 0.15)),
+    return Scaffold(
+      backgroundColor: AppColors.scaffold,
+      appBar: AppBar(
+        title: const Text(
+          'الرحلات المكتملة',
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
+        ),
+        centerTitle: true,
+        backgroundColor: Colors.white,
+        foregroundColor: AppColors.textPrimary,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 11,
-                  color: Colors.grey,
-                ),
+      body: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        itemCount: trips.length,
+        itemBuilder: (context, i) {
+          final trip = trips[i];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _EarningsTripTile(
+              trip: trip,
+              whenLabel: DriverEarningsScreen._whenLabel(
+                trip.completedAt ?? trip.createdAt,
               ),
-              Icon(icon, color: color.withValues(alpha: 0.5), size: 18),
-            ],
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontWeight: FontWeight.w900,
-              fontSize: 16,
-              color: color,
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// عنصر رحلة مكتملة في القائمة
-class _CompletedTripTile extends StatelessWidget {
-  final TaxiRequest trip;
-
-  const _CompletedTripTile({required this.trip});
-
-  @override
-  Widget build(BuildContext context) {
-    final typeColor = trip.taxiType.accentColor;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          // أيقونة نوع الخدمة
-          TaxiTypeImage(
-            type: trip.taxiType,
-            width: 44,
-            height: 44,
-          ),
-          const SizedBox(width: 12),
-          // معلومات الرحلة
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      trip.taxiTypeLabelAr,
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontWeight: FontWeight.w900,
-                        fontSize: 12,
-                        color: typeColor,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        trip.requestNumber,
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                          color: Colors.black87,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  trip.customerNameAr,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 11,
-                    color: Colors.black54,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${trip.pickupAddress} → ${trip.dropoffAddress}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 11,
-                    color: Colors.grey,
-                  ),
-                ),
-                if (trip.completedAt != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      '${trip.distanceKm.toStringAsFixed(1)} كم',
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 10,
-                        color: Color(0xFFBDBDBD),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          // السعر
-          Text(
-            '${trip.fare} د.ع',
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontWeight: FontWeight.w900,
-              fontSize: 15,
-              color: AppColors.success,
-            ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }

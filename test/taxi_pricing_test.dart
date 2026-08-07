@@ -23,22 +23,23 @@ void main() {
       expect(TaxiFareCalculator.fareForType(3.0, TaxiType.wazz), 1750);
     });
 
-    test('economic: minimum 1500 even for 1km', () {
-      expect(TaxiFareCalculator.fareForType(1.0, TaxiType.economic), 1500);
-      expect(TaxiFareCalculator.fareForType(2.0, TaxiType.economic), 1500);
+    test('economic: minimum 2000 through 1.5km', () {
+      expect(TaxiFareCalculator.fareForType(1.0, TaxiType.economic), 2000);
+      expect(TaxiFareCalculator.fareForType(1.5, TaxiType.economic), 2000);
+      expect(TaxiFareCalculator.fareForType(2.0, TaxiType.economic), 2250);
     });
 
-    test('economic: 3km is 2000', () {
-      expect(TaxiFareCalculator.fareForType(3.0, TaxiType.economic), 2000);
+    test('economic: 3km is 2750', () {
+      expect(TaxiFareCalculator.fareForType(3.0, TaxiType.economic), 2750);
     });
 
-    test('economic: 5km is 3000', () {
-      expect(TaxiFareCalculator.fareForType(5.0, TaxiType.economic), 3000);
+    test('economic: 5km is 3750', () {
+      expect(TaxiFareCalculator.fareForType(5.0, TaxiType.economic), 3750);
     });
 
     test('economic switches to 400 IQD per km after 15km', () {
-      expect(TaxiFareCalculator.fareForType(15.0, TaxiType.economic), 8000);
-      expect(TaxiFareCalculator.fareForType(20.0, TaxiType.economic), 10000);
+      expect(TaxiFareCalculator.fareForType(15.0, TaxiType.economic), 8750);
+      expect(TaxiFareCalculator.fareForType(20.0, TaxiType.economic), 10750);
     });
 
     test('only economic is allowed above 10km', () {
@@ -47,7 +48,7 @@ void main() {
     });
 
     test('has no maximum fare cap', () {
-      expect(TaxiFareCalculator.fareForType(200.0, TaxiType.economic), 82000);
+      expect(TaxiFareCalculator.fareForType(200.0, TaxiType.economic), 82750);
     });
 
     test('rounds to nearest 250 IQD', () {

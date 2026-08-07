@@ -266,7 +266,7 @@ async function adminDisputeOrder(adminPhone, orderId, body = {}) {
 
 function formatTaxiRow(row) {
   const taxiRepo = require('../domains/taxi/repository/taxi');
-  return taxiRepo.formatTaxiRequestForClient(row);
+  return taxiRepo.formatTaxiRequestForAdmin(row);
 }
 
 async function getAdminTaxiTripById(adminPhone, requestId) {

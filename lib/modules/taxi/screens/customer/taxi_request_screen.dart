@@ -101,8 +101,14 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     }
     _draft.stops.clear();
 
-    _draft.pickupController.text = request.pickupAddress;
-    _draft.dropoffController.text = request.dropoffAddress;
+    _draft.setAddressSilently(
+      isPickup: true,
+      address: request.pickupAddress,
+    );
+    _draft.setAddressSilently(
+      isPickup: false,
+      address: request.dropoffAddress,
+    );
     _draft.pickupCoord = LatLng(request.pickupLat, request.pickupLng);
     _draft.dropoffCoord = LatLng(request.dropoffLat, request.dropoffLng);
     _draft.selectedTaxiType = request.taxiType;
@@ -110,7 +116,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     _draft.isPickupField = false;
     _draft.isSettingPickupByTap = false;
     _draft.showCarSelection = true;
-    _draft.suggestions = [];
+    _draft.clearSuggestions();
     _draft.editingStopIndex = null;
     FocusScope.of(context).unfocus();
 
@@ -136,12 +142,12 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     TaxiSavedPlaceField field,
   ) async {
     _draft.showCarSelection = false;
-    _draft.suggestions = [];
+    _draft.clearSuggestions();
     _draft.editingStopIndex = null;
     FocusScope.of(context).unfocus();
 
     if (field == TaxiSavedPlaceField.dropoff) {
-      _draft.dropoffController.text = place.address;
+      _draft.setAddressSilently(isPickup: false, address: place.address);
       _draft.dropoffCoord = place.coord;
       _draft.isPickupField = true;
       _draft.isSettingPickupByTap = true;
@@ -150,7 +156,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
         await _fetchRoute(pickup, place.coord);
       }
     } else {
-      _draft.pickupController.text = place.address;
+      _draft.setAddressSilently(isPickup: true, address: place.address);
       _draft.pickupCoord = place.coord;
       _draft.isPickupField = false;
       _draft.isSettingPickupByTap = false;
@@ -958,7 +964,10 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     final place = await TaxiPlacesService.resolveMapTapPlace(latlng);
     if (!mounted) return;
     setState(() {
-      _draft.pickupController.text = place.displayName;
+      _draft.setAddressSilently(
+        isPickup: true,
+        address: place.displayName,
+      );
       _draft.pickupCoord = place.latLng ?? latlng;
     });
     final dropoff = _draft.dropoffCoord;
@@ -973,7 +982,10 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     final place = await TaxiPlacesService.resolveMapTapPlace(latlng);
     if (!mounted) return;
     setState(() {
-      _draft.dropoffController.text = place.displayName;
+      _draft.setAddressSilently(
+        isPickup: false,
+        address: place.displayName,
+      );
       _draft.dropoffCoord = place.latLng ?? latlng;
     });
     final pickup = _draft.pickupCoord;
@@ -991,7 +1003,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
 
     if (_draft.isSettingPickupByTap) {
       setState(() {
-        _draft.pickupController.text = address;
+        _draft.setAddressSilently(isPickup: true, address: address);
         _draft.pickupCoord = coord;
         // لا تمسح الوجهة إن كانت محددة — حدّث المسار فقط
         if (_draft.dropoffCoord == null) {
@@ -1025,7 +1037,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
       }
     } else {
       setState(() {
-        _draft.dropoffController.text = address;
+        _draft.setAddressSilently(isPickup: false, address: address);
         _draft.dropoffCoord = coord;
       });
       if (_draft.pickupCoord != null) {
@@ -1095,7 +1107,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
       if (mounted) {
         final existingDropoff = _draft.dropoffCoord;
         setState(() {
-          _draft.pickupController.text = address;
+          _draft.setAddressSilently(isPickup: true, address: address);
           _draft.pickupCoord = latlng;
           _draft.isSettingPickupByTap = false;
           // لا تمسح الوجهة إن كانت محددة — فقط حدّث الانطلاق وأعد المسار.

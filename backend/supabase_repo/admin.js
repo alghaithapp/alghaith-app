@@ -1740,7 +1740,7 @@ function resolveStateForAdminAccount(states, phone) {
   return {};
 }
 
-async function getAllAdminAccounts(adminPhone) {
+async function buildAllAdminAccountsSorted(adminPhone) {
   await assertAdminAccess(adminPhone);
   await syncMissingMerchantProfilesFromAppState();
 
@@ -1827,6 +1827,53 @@ async function getAllAdminAccounts(adminPhone) {
     }
     return String(a.displayName || '').localeCompare(String(b.displayName || ''), 'ar');
   });
+}
+
+function filterAdminAccounts(accounts, { q = '', kind = 'all' } = {}) {
+  const query = String(q || '').trim().toLowerCase();
+  const kindFilter = String(kind || 'all').trim();
+  return (Array.isArray(accounts) ? accounts : []).filter((a) => {
+    if (kindFilter && kindFilter !== 'all' && a.kind !== kindFilter) return false;
+    if (!query) return true;
+    const hay = `${a.phone || ''} ${a.fullName || ''} ${a.displayName || ''} ${a.merchantStoreName || ''}`.toLowerCase();
+    return hay.includes(query);
+  });
+}
+
+/**
+ * بدون page/limit: يرجع مصفوفة كاملة (توافق قديم).
+ * مع page أو limit: { items, total, page, limit, pageCount }
+ */
+async function getAllAdminAccounts(adminPhone, options = {}) {
+  const accounts = await buildAllAdminAccountsSorted(adminPhone);
+  const filtered = filterAdminAccounts(accounts, {
+    q: options.q,
+    kind: options.kind,
+  });
+
+  const wantsPagination =
+    options.page != null ||
+    options.limit != null ||
+    options.paginated === true;
+
+  if (!wantsPagination) {
+    return filtered;
+  }
+
+  const limit = Math.min(100, Math.max(1, Number(options.limit) || 25));
+  const rawPage = Math.max(1, Number(options.page) || 1);
+  const total = filtered.length;
+  const pageCount = Math.max(1, Math.ceil(total / limit) || 1);
+  const page = Math.min(rawPage, pageCount);
+  const start = (page - 1) * limit;
+
+  return {
+    items: filtered.slice(start, start + limit),
+    total,
+    page,
+    limit,
+    pageCount,
+  };
 }
 
 async function purgeAccountData(phone) {

@@ -7,6 +7,7 @@ import '../../chat/utils/chat_navigation.dart';
 import '../../../utils/guest_gate.dart';
 import '../../../utils/helpers.dart';
 import '../providers/taxi_provider.dart';
+import '../utils/taxi_labels.dart';
 import 'taxi_driver_contact_buttons.dart';
 
 /// مراسلة + زر اتصال موحّد (داخلي أو خارج التطبيق).
@@ -16,6 +17,8 @@ class TaxiPartyContactButtons extends StatelessWidget {
   final String? externalPhone;
   final String chatLabel;
   final String callLabel;
+  /// كلا الزرين بإطار فقط (مثل بطاقة الرحلات المكتملة).
+  final bool bothOutlined;
 
   const TaxiPartyContactButtons({
     super.key,
@@ -24,9 +27,12 @@ class TaxiPartyContactButtons extends StatelessWidget {
     this.externalPhone,
     this.chatLabel = 'مراسلة',
     this.callLabel = 'اتصال',
+    this.bothOutlined = false,
   });
 
   String _resolveChatThreadId(BuildContext context) {
+    final explicit = requestId.trim();
+    if (explicit.isNotEmpty) return explicit;
     try {
       final active = context.read<TaxiProvider>().currentRequest;
       if (active != null &&
@@ -36,7 +42,7 @@ class TaxiPartyContactButtons extends StatelessWidget {
         return active.id.trim();
       }
     } catch (_) {}
-    return requestId.trim();
+    return '';
   }
 
   Future<void> _openChat(BuildContext context) async {
@@ -100,16 +106,16 @@ class TaxiPartyContactButtons extends StatelessWidget {
             const SizedBox(height: 16),
             _CallChoiceTile(
               icon: Icons.phone_in_talk_rounded,
-              title: 'اتصال داخل التطبيق',
-              subtitle: 'مكالمة صوتية عبر الغيث',
+              title: TaxiLabels.driverCallInternalTitle,
+              subtitle: TaxiLabels.driverCallInternalSubtitle,
               onTap: () => Navigator.pop(ctx, _TaxiCallChoice.internal),
             ),
             if (phone.isNotEmpty) ...[
               const SizedBox(height: 10),
               _CallChoiceTile(
                 icon: Icons.phone_rounded,
-                title: 'اتصال خارجي',
-                subtitle: 'عبر تطبيق الهاتف',
+                title: TaxiLabels.driverCallExternalTitle,
+                subtitle: TaxiLabels.driverCallExternalSubtitle,
                 onTap: () => Navigator.pop(ctx, _TaxiCallChoice.external),
               ),
             ],
@@ -133,35 +139,32 @@ class TaxiPartyContactButtons extends StatelessWidget {
     }
   }
 
+  ButtonStyle get _outlinedStyle => OutlinedButton.styleFrom(
+        foregroundColor: AppColors.primary,
+        side: const BorderSide(color: AppColors.primary),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+      );
+
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: () => _openChat(context),
-            icon: const Icon(Icons.chat_bubble_outline, size: 16),
+    final callButton = bothOutlined
+        ? OutlinedButton.icon(
+            onPressed: () => _showCallOptions(context),
+            icon: const Icon(Icons.call, size: 16),
             label: Text(
-              chatLabel,
+              callLabel,
               style: const TextStyle(
                 fontFamily: 'Cairo',
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
               ),
             ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.primary,
-              side: const BorderSide(color: AppColors.primary),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-              padding: const EdgeInsets.symmetric(vertical: 8),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: FilledButton.icon(
+            style: _outlinedStyle,
+          )
+        : FilledButton.icon(
             onPressed: () => _showCallOptions(context),
             icon: const Icon(Icons.call, size: 16),
             label: Text(
@@ -179,8 +182,27 @@ class TaxiPartyContactButtons extends StatelessWidget {
               ),
               padding: const EdgeInsets.symmetric(vertical: 8),
             ),
+          );
+
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: () => _openChat(context),
+            icon: const Icon(Icons.chat_bubble_outline, size: 16),
+            label: Text(
+              chatLabel,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            style: _outlinedStyle,
           ),
         ),
+        const SizedBox(width: 8),
+        Expanded(child: callButton),
       ],
     );
   }

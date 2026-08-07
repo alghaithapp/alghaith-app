@@ -20,6 +20,8 @@ function getVoiceConfig() {
       enabled: cfg.enabled,
       appId: 0,
       livekitUrl: cfg.enabled ? cfg.url : '',
+      publiclyReachable: cfg.publiclyReachable,
+      privateHost: cfg.privateHost,
     };
   }
   const cfg = zego.getZegoConfig();
@@ -28,6 +30,8 @@ function getVoiceConfig() {
     enabled: cfg.enabled,
     appId: cfg.enabled ? cfg.appId : 0,
     livekitUrl: '',
+    publiclyReachable: cfg.enabled,
+    privateHost: false,
   };
 }
 
@@ -39,6 +43,8 @@ function describeVoiceStatus() {
     provider: config.provider,
     enabled: config.enabled,
     livekitConfigured: livekitCfg.enabled,
+    livekitPubliclyReachable: livekitCfg.publiclyReachable,
+    livekitPrivateHost: livekitCfg.privateHost,
     zegoConfigured: zegoCfg.enabled,
     livekitUrl: livekitCfg.enabled ? livekitCfg.url : '',
   };

@@ -11,17 +11,46 @@ function base64UrlEncode(input) {
     .replace(/\//g, '_');
 }
 
+/**
+ * عنوان محلي (LAN / loopback) لا تصل إليه هواتف المستخدمين خارج نفس الشبكة،
+ * فنُبلّغ العميل بذلك بدل ترك المكالمة تفشل بخطأ شبكة غامض.
+ */
+function isPrivateHostUrl(url) {
+  const host = String(url || '')
+    .replace(/^wss?:\/\//i, '')
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/.*$/, '')
+    .replace(/:\d+$/, '')
+    .trim()
+    .toLowerCase();
+  if (!host) return false;
+  if (host === 'localhost' || host.endsWith('.local')) return true;
+  if (/^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host)) {
+    return true;
+  }
+  if (/^169\.254\./.test(host)) return true;
+  const secondOctet = /^172\.(\d{1,3})\./.exec(host);
+  if (secondOctet) {
+    const value = Number(secondOctet[1]);
+    if (value >= 16 && value <= 31) return true;
+  }
+  return false;
+}
+
 function getLiveKitConfig() {
   const apiKey = String(process.env.LIVEKIT_API_KEY || '').trim();
   const apiSecret = String(process.env.LIVEKIT_API_SECRET || '').trim();
   let url = String(process.env.LIVEKIT_URL || '').trim();
   // توحيد شكل العنوان للعميل (ws/wss بدون شرطة مائلة زائدة)
   url = url.replace(/\/+$/, '');
+  const privateHost = isPrivateHostUrl(url);
   return {
     apiKey,
     apiSecret,
     url,
+    privateHost,
     enabled: Boolean(apiKey && apiSecret && url),
+    publiclyReachable: Boolean(apiKey && apiSecret && url) && !privateHost,
   };
 }
 
@@ -116,6 +145,7 @@ function buildCallSession(threadType, threadId, callerPhone) {
 
 module.exports = {
   getLiveKitConfig,
+  isPrivateHostUrl,
   buildRoomId,
   userIdFromPhone,
   buildStreamId,

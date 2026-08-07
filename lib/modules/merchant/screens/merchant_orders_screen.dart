@@ -7,13 +7,12 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/app_models.dart';
 import '../../../providers/app_provider.dart';
-import '../../../utils/extensions.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../marketplace/providers/customer_checkout_context.dart';
 import '../../marketplace/services/customer_checkout_service.dart';
 import '../providers/merchant_provider_context.dart';
 import '../services/merchant_service.dart';
-import 'merchant_notifications_screen.dart';
+import 'merchant_dashboard_screen.dart';
 import 'order_details_screen.dart';
 import 'widgets/shared_dashboard_widgets.dart';
 
@@ -133,18 +132,10 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
               slivers: [
                 SliverToBoxAdapter(
                   child: _OrdersHeader(
-                    pendingCount: pendingCount,
                     showBack: canPop,
                     onBack: canPop ? () => Navigator.pop(context) : null,
                     onSearch: () => _openSearchSheet(context),
                     onSort: () => _openFilterSheet(context),
-                    onNotifications: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const MerchantNotificationsScreen(),
-                        ),
-                      );
-                    },
                   ),
                 ),
                 SliverToBoxAdapter(
@@ -464,86 +455,87 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
 }
 
 class _OrdersHeader extends StatelessWidget {
-  final int pendingCount;
   final bool showBack;
   final VoidCallback? onBack;
   final VoidCallback onSearch;
   final VoidCallback onSort;
-  final VoidCallback onNotifications;
 
   const _OrdersHeader({
-    required this.pendingCount,
     required this.showBack,
     required this.onBack,
     required this.onSearch,
     required this.onSort,
-    required this.onNotifications,
   });
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: Row(
         children: [
-          if (showBack)
-            IconButton(
-              onPressed: onBack,
-              icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+          if (showBack) ...[
+            _HeaderIconButton(
+              icon: Icons.arrow_back_ios_new_rounded,
+              onTap: onBack!,
             ),
+            const SizedBox(width: 8),
+          ],
+          _HeaderIconButton(
+            icon: Icons.search_rounded,
+            onTap: onSearch,
+          ),
           const Expanded(
             child: Text(
               'الطلبات',
+              textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: 'Cairo',
                 fontSize: 22,
                 fontWeight: FontWeight.w900,
-                color: AppColors.primary,
+                color: AppColors.textPrimary,
               ),
             ),
           ),
-          IconButton(
-            onPressed: onSearch,
-            icon: const Icon(Icons.search_rounded, color: AppColors.primary),
-          ),
-          IconButton(
-            onPressed: onSort,
-            icon: const Icon(Icons.sort_rounded, color: AppColors.primary),
-          ),
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              IconButton(
-                onPressed: onNotifications,
-                icon: const Icon(
-                  Icons.notifications_none_rounded,
-                  color: AppColors.primary,
-                ),
-              ),
-              if (pendingCount > 0)
-                Positioned(
-                  top: 8,
-                  left: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: AppColors.accent,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      pendingCount > 99 ? '99+' : '$pendingCount',
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+          _HeaderIconButton(
+            icon: Icons.tune_rounded,
+            onTap: onSort,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _HeaderIconButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _HeaderIconButton({required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Ink(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE8EEF0)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Icon(icon, color: AppColors.primary, size: 20),
+        ),
       ),
     );
   }
@@ -560,7 +552,7 @@ class _StatusFilters extends StatelessWidget {
     required this.onSelected,
   });
 
-  static const _labels = ['جديد', 'قيد التنفيذ', 'مكتمل', 'ملغي'];
+  static const _labels = ['جديدة', 'جارية', 'مكتملة', 'ملغاة'];
 
   @override
   Widget build(BuildContext context) {
@@ -580,13 +572,21 @@ class _StatusFilters extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: selected ? AppColors.primary : Colors.white,
-                borderRadius: BorderRadius.circular(12),
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(999),
                 border: Border.all(
-                  color: selected
-                      ? AppColors.primary
-                      : Colors.black.withValues(alpha: 0.06),
+                  color: selected ? AppColors.accent : const Color(0xFFE8EEF0),
+                  width: selected ? 1.6 : 1,
                 ),
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: AppColors.accent.withValues(alpha: 0.12),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null,
               ),
               child: Text(
                 count > 0 ? '${_labels[index]} ($count)' : _labels[index],
@@ -594,7 +594,7 @@ class _StatusFilters extends StatelessWidget {
                   fontFamily: 'Cairo',
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
-                  color: selected ? Colors.white : AppColors.textPrimary,
+                  color: selected ? AppColors.accent : AppColors.textSecondary,
                 ),
               ),
             ),
@@ -632,10 +632,20 @@ class _OrderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final itemsCount =
         order.itemsCount > 0 ? order.itemsCount : order.lineItems.length;
+    final customer = order.customerNameAr.trim().isNotEmpty
+        ? order.customerNameAr.trim()
+        : 'عميل';
+    final itemsPreview = order.itemsNameAr.trim();
+    final meta = [
+      if (itemsCount > 0)
+        itemsCount == 1 ? '1 صنف' : '$itemsCount أصناف',
+      if (elapsed.isNotEmpty) elapsed,
+    ].join(' · ');
 
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(18),
+      elevation: 0,
       child: InkWell(
         onTap: onOpen,
         borderRadius: BorderRadius.circular(18),
@@ -643,7 +653,14 @@ class _OrderCard extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.black.withValues(alpha: 0.04)),
+            border: Border.all(color: const Color(0xFFE8EEF0)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -651,61 +668,57 @@ class _OrderCard extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          orderNumber,
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontWeight: FontWeight.w900,
-                            fontSize: 15,
-                            color: AppColors.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          order.customerNameAr,
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  _StatusChip(statusKey: order.statusKey, label: order.statusAr),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                elapsed.isNotEmpty ? elapsed : order.dateAr,
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              if (order.statusKey == 'pending') ...[
-                const SizedBox(height: 8),
-                _PendingCountdown(order: order),
-              ],
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
                     child: Text(
-                      '$itemsCount صنف · ${_paymentLabel(order.paymentMethodAr)}',
+                      orderNumber.startsWith('#')
+                          ? orderNumber
+                          : '#$orderNumber',
                       style: const TextStyle(
                         fontFamily: 'Cairo',
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 16,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  _StatusChip(
+                    statusKey: order.statusKey,
+                    label: order.statusAr,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 22,
+                    backgroundColor:
+                        AppColors.primary.withValues(alpha: 0.12),
+                    child: Text(
+                      customer.isNotEmpty ? customer[0] : '؟',
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.primary,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      customer,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                        color: AppColors.textPrimary,
                       ),
                     ),
                   ),
                   Text(
-                    '${order.price.toPrice()} د.ع',
+                    MerchantDashboardScreen.moneyLabel(order.price),
                     style: const TextStyle(
                       fontFamily: 'Cairo',
                       fontWeight: FontWeight.w900,
@@ -715,6 +728,36 @@ class _OrderCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (meta.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  meta,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+              if (itemsPreview.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  itemsPreview,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+              ],
+              if (order.statusKey == 'pending') ...[
+                const SizedBox(height: 10),
+                _PendingCountdown(order: order),
+              ],
               if (order.statusKey == 'pending' ||
                   order.statusKey == 'accepted' ||
                   order.statusKey == 'cancel_requested') ...[
@@ -734,16 +777,6 @@ class _OrderCard extends StatelessWidget {
       ),
     );
   }
-
-  static String _paymentLabel(String raw) {
-    final t = raw.trim();
-    if (t.contains('نقد') ||
-        t.contains('كاش') ||
-        t.toLowerCase().contains('cash')) {
-      return 'كاش';
-    }
-    return t.isEmpty ? 'دفع' : t;
-  }
 }
 
 class _StatusChip extends StatelessWidget {
@@ -752,29 +785,52 @@ class _StatusChip extends StatelessWidget {
 
   const _StatusChip({required this.statusKey, required this.label});
 
+  String get _shortLabel {
+    switch (statusKey) {
+      case 'pending':
+        return 'جديد';
+      case 'accepted':
+      case 'preparing':
+        return 'قيد التحضير';
+      case 'delivering':
+        return 'للتوصيل';
+      case 'completed':
+        return 'مكتمل';
+      case 'cancelled':
+      case 'rejected':
+        return 'ملغي';
+      case 'cancel_requested':
+        return 'طلب إلغاء';
+      default:
+        return label.trim().isNotEmpty ? label : statusKey;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final filled = statusKey == 'pending';
     final color = switch (statusKey) {
       'pending' => AppColors.accent,
-      'accepted' || 'delivering' || 'adjustment_pending' => AppColors.primary,
+      'accepted' || 'delivering' || 'adjustment_pending' || 'preparing' =>
+        AppColors.primary,
       'completed' => AppColors.success,
-      'cancelled' => AppColors.error,
+      'cancelled' || 'rejected' => AppColors.error,
       'cancel_requested' => Colors.orange,
       _ => AppColors.textSecondary,
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: filled ? color : color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
-        label,
+        _shortLabel,
         style: TextStyle(
           fontFamily: 'Cairo',
           fontSize: 11,
           fontWeight: FontWeight.w800,
-          color: color,
+          color: filled ? Colors.white : color,
         ),
       ),
     );
@@ -867,9 +923,12 @@ class _CardActions extends StatelessWidget {
             child: OutlinedButton(
               onPressed: onReject,
               style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.error,
-                side: const BorderSide(color: AppColors.error),
-                padding: const EdgeInsets.symmetric(vertical: 10),
+                foregroundColor: Colors.grey.shade800,
+                side: BorderSide(color: Colors.grey.shade400),
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
               child: const Text(
                 'رفض',
@@ -877,17 +936,21 @@ class _CardActions extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Expanded(
+            flex: 2,
             child: FilledButton(
               onPressed: onAccept,
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.accent,
+                backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 10),
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
               child: const Text(
-                'قبول',
+                'قبول الطلب',
                 style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
               ),
             ),

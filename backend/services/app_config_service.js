@@ -43,7 +43,7 @@ async function getTaxiPricing() {
   return _mergeWithDefaults('taxi_pricing', configs['taxi_pricing'], {
     tuktuk: { base: 1000, extraKm: 250, min: 1000 },
     wazz: { base: 1500, extraKm: 300, min: 1500 },
-    economic: { base: 1500, extraKm: 500, min: 1500 },
+    economic: { base: 2000, extraKm: 500, min: 2000, includedKm: 1.5 },
     includedKm: 2.0,
     longDistanceThresholdKm: 15.0,
     longDistanceExtraKm: 400,

@@ -302,8 +302,9 @@ router.get('/driver-history', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
+    // getDriverHistory يعيد طلبات مُنسَّقة ومُثرية باسم الزبون
     const requests = await repo.getDriverHistory(phone);
-    return res.json((requests || []).map(formatDriverRequestRow));
+    return res.json(requests || []);
   } catch (error) {
     console.error('taxi driver-history error:', error);
     return res.status(500).json({ message: error?.message || 'Failed to get driver history.' });
@@ -337,11 +338,11 @@ router.get('/admin/drivers-push-health', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const { assertAdminAccess } = require('../../../supabase_repo/users');
+    const { assertAdminAccess } = require('../../supabase_repo/users');
     await assertAdminAccess(phone);
 
-    const { assertSupabaseAdmin, getPhoneVariants } = require('../../../supabase_repo/common');
-    const { getDeviceTokensForPhone } = require('../../../supabase_repo/push_notifications');
+    const { assertSupabaseAdmin, getPhoneVariants } = require('../../supabase_repo/common');
+    const { getDeviceTokensForPhone } = require('../../supabase_repo/push_notifications');
     const supabase = assertSupabaseAdmin();
     const { data, error } = await supabase
       .from('driver_locations')

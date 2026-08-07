@@ -15,27 +15,34 @@ export function formatAdminDateTime(value?: string | null): string {
   if (!value) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('ar-IQ', {
+  // توقيت بغداد دائماً — عرض ثابت يسهل المقارنة في التشغيل.
+  const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Baghdad',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-    hour12: true,
-    numberingSystem: 'latn',
-  });
+    hour12: false,
+  }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value || '';
+  return `${get('year')}/${get('month')}/${get('day')} · ${get('hour')}:${get('minute')}`;
 }
 
 export function formatAdminShortDateTime(value?: string | null): string {
   if (!value) return '';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString('ar-IQ', {
-    month: 'short',
-    day: 'numeric',
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Baghdad',
+    month: '2-digit',
+    day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-    numberingSystem: 'latn',
-  });
+    hour12: false,
+  }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value || '';
+  return `${get('day')}/${get('month')} · ${get('hour')}:${get('minute')}`;
 }

@@ -25,17 +25,18 @@ describe('Taxi Pricing Service', () => {
       await expect(fareForType(3.0, 'wazz')).resolves.toBe(1750);
     });
 
-    it('economic minimum 1500 for 1km', async () => {
-      await expect(fareForType(1.0, 'economic')).resolves.toBe(1500);
-      await expect(fareForType(2.0, 'economic')).resolves.toBe(1500);
+    it('economic minimum 2000 through 1.5km', async () => {
+      await expect(fareForType(1.0, 'economic')).resolves.toBe(2000);
+      await expect(fareForType(1.5, 'economic')).resolves.toBe(2000);
+      await expect(fareForType(2.0, 'economic')).resolves.toBe(2250);
     });
 
-    it('economic 3km is 2000', async () => {
-      await expect(fareForType(3.0, 'economic')).resolves.toBe(2000);
+    it('economic 3km is 2750', async () => {
+      await expect(fareForType(3.0, 'economic')).resolves.toBe(2750);
     });
 
-    it('economic 5km is 3000', async () => {
-      await expect(fareForType(5.0, 'economic')).resolves.toBe(3000);
+    it('economic 5km is 3750', async () => {
+      await expect(fareForType(5.0, 'economic')).resolves.toBe(3750);
     });
 
     it('rounds to nearest 250 IQD', () => {
@@ -46,16 +47,16 @@ describe('Taxi Pricing Service', () => {
     });
 
     it('maps super to economic', async () => {
-      await expect(fareForType(1.0, 'super')).resolves.toBe(1500);
+      await expect(fareForType(1.0, 'super')).resolves.toBe(2000);
     });
 
     it('charges 400 IQD per km after 15km', async () => {
-      await expect(fareForType(15, 'economic')).resolves.toBe(8000);
-      await expect(fareForType(20, 'economic')).resolves.toBe(10000);
+      await expect(fareForType(15, 'economic')).resolves.toBe(8750);
+      await expect(fareForType(20, 'economic')).resolves.toBe(10750);
     });
 
     it('does not cap long-distance fares', async () => {
-      await expect(fareForType(200, 'economic')).resolves.toBe(82000);
+      await expect(fareForType(200, 'economic')).resolves.toBe(82750);
     });
 
     it('allows only economic above 10km', () => {
@@ -68,7 +69,7 @@ describe('Taxi Pricing Service', () => {
     it('returns fare for selected type', async () => {
       const result = await calculateFare(3.0, 'tuktuk');
       expect(result.fare).toBe(1250);
-      expect(result.fareEconomic).toBe(2000);
+      expect(result.fareEconomic).toBe(2750);
     });
   });
 });

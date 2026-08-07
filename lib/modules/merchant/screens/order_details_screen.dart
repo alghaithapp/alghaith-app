@@ -255,7 +255,28 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       ),
                     )
                   : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (canAdjust) ...[
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Text(
+                              'عطّل المفتاح بجانب الصنف غير المتوفر، ثم أرسل التعديل مع سبب الحذف للزبون.',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 12.5,
+                                height: 1.45,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
                         for (var i = 0; i < _lineItems.length; i++) ...[
                           if (i > 0) const Divider(height: 18),
                           _ItemRow(
@@ -311,7 +332,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
             if (order.noteAr.trim().isNotEmpty) ...[
               const SizedBox(height: 12),
               _SectionCard(
-                title: 'ملاحظات الزبون',
+                title: order.noteAr.contains('التاجر عدّل')
+                    ? 'ملاحظات / سبب التعديل'
+                    : 'ملاحظات الزبون',
                 child: Text(
                   order.noteAr,
                   style: const TextStyle(
@@ -385,39 +408,71 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
       return;
     }
 
-    final confirmed = await showDialog<bool>(
+    final removed = unavailableItemNamesAr(_lineItems);
+    final controller = TextEditingController();
+    final reason = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text(
-          'إرسال التعديل للزبون',
+          'سبب حذف الأصناف',
           style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
         ),
-        content: Text(
-          'سيتم إرسال الطلب المعدّل بمبلغ ${_adjustedTotal.toPrice()} د.ع '
-          'وبانتظار موافقة الزبون.',
-          style: const TextStyle(fontFamily: 'Cairo'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'المبلغ الجديد: ${_adjustedTotal.toPrice()} د.ع\n'
+              'أصناف غير متوفرة: ${removed.join('، ')}',
+              style: const TextStyle(fontFamily: 'Cairo', height: 1.5),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              maxLines: 3,
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'اكتب سبب الحذف ليظهر للزبون',
+                hintStyle: TextStyle(fontFamily: 'Cairo'),
+                border: OutlineInputBorder(),
+              ),
+              style: const TextStyle(fontFamily: 'Cairo'),
+            ),
+          ],
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(context),
             child: const Text('تراجع', style: TextStyle(fontFamily: 'Cairo')),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
             child: const Text(
-              'تأكيد الإرسال',
+              'إرسال للزبون',
               style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
             ),
           ),
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (reason == null || !mounted) return;
+    if (reason.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'يجب كتابة سبب حذف الأصناف.',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+      return;
+    }
 
     setState(() => _submitting = true);
     final ok = await merchant.proposeOrderAdjustment(
       widget.order.id,
       _lineItems,
+      reasonAr: reason,
     );
     if (!mounted) return;
     setState(() => _submitting = false);

@@ -59,12 +59,17 @@ CustomerBannerData? detectCustomerOrderBanner({
 
   if (prevStatus != status) {
     if (status == 'adjustment_pending' && prevStatus == 'pending') {
+      final reasonMatch =
+          RegExp(r'سبب التعديل:\s*(.+?)(?:\s*بانتظار|$)').firstMatch(order.noteAr);
+      final reason = reasonMatch?.group(1)?.trim();
       return CustomerBannerData(
         type: CustomerBannerType.adjustmentProposed,
         title: 'تعديل على طلبك $orderNo',
-        body: order.merchantStoreName?.trim().isNotEmpty == true
-            ? '${order.merchantStoreName} عدّل الطلب — راجع ووافق أو ألغِ'
-            : 'التاجر عدّل الطلب — راجع التفاصيل ووافق أو ألغِ',
+        body: reason != null && reason.isNotEmpty
+            ? 'سبب التعديل: $reason — راجع ووافق أو ألغِ'
+            : (order.merchantStoreName?.trim().isNotEmpty == true
+                ? '${order.merchantStoreName} عدّل الطلب — راجع ووافق أو ألغِ'
+                : 'التاجر عدّل الطلب — راجع التفاصيل ووافق أو ألغِ'),
         orderNumber: orderNo,
       );
     }

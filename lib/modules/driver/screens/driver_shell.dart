@@ -250,7 +250,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
                 _navItem(0, CupertinoIcons.house_fill, accentColor, 'الرئيسية'),
                 _navItem(1, CupertinoIcons.bell_fill, accentColor, 'الطلبات',
                     badge: _pendingCount(context)),
-                _navItem(2, Icons.route_rounded, accentColor, 'المهام'),
+                _navItem(2, Icons.route_rounded, accentColor, 'رحلاتي'),
                 _navItem(3, CupertinoIcons.money_dollar_circle_fill,
                     accentColor, 'الأرباح'),
                 _navItem(4, CupertinoIcons.person_fill, accentColor, 'الحساب'),

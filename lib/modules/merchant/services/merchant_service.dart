@@ -1161,19 +1161,107 @@ class MerchantService extends ChangeNotifier {
 
   Future<bool> proposeOrderAdjustment(
     String orderId,
-    List<OrderLineItem> adjustedLineItems,
-  ) async {
+    List<OrderLineItem> adjustedLineItems, {
+    String? reasonAr,
+    String? reasonEn,
+  }) async {
     final index =
         _merchantIncomingOrders.indexWhere((item) => item.id == orderId);
     if (index == -1) return false;
     final order = _merchantIncomingOrders[index];
     if (order.statusKey != 'pending') return false;
     if (adjustedLineItems.isEmpty) return false;
-    final availableCount =
-        adjustedLineItems.where((item) => item.isAvailable).length;
-    if (availableCount == 0) return false;
+
+    final availableItems =
+        adjustedLineItems.where((item) => item.isAvailable).toList();
+    if (availableItems.isEmpty) return false;
+    if (!orderHasUnavailableItems(adjustedLineItems)) return false;
+
+    final removedNames = unavailableItemNamesAr(adjustedLineItems);
+    final newSubtotal =
+        orderLineItemsSubtotal(adjustedLineItems, onlyAvailable: true);
+    final delivery = resolveOrderDeliveryFee(order);
+    final promo = resolveOrderPromoDiscount(order).clamp(0, newSubtotal);
+    final newTotal = newSubtotal + delivery - promo;
+    final reason = (reasonAr ?? '').trim();
+    final reasonEnText = (reasonEn ?? reason).trim();
+
+    final priorNoteAr = order.noteAr.trim();
+    final priorNoteEn = order.noteEn.trim();
+    final keepPriorAr = priorNoteAr.isNotEmpty &&
+        !priorNoteAr.contains('التاجر عدّل') &&
+        !priorNoteAr.contains('سبب الرفض');
+    final keepPriorEn = priorNoteEn.isNotEmpty &&
+        !priorNoteEn.toLowerCase().contains('merchant adjusted') &&
+        !priorNoteEn.toLowerCase().contains('rejected reason');
+
+    final noteAr = [
+      if (keepPriorAr) 'ملاحظة الزبون: $priorNoteAr',
+      'التاجر عدّل الطلب.',
+      if (removedNames.isNotEmpty)
+        'أصناف غير متوفرة: ${removedNames.join('، ')}.',
+      if (reason.isNotEmpty) 'سبب التعديل: $reason',
+      'بانتظار موافقتك على المبلغ الجديد.',
+    ].join(' ');
+    final noteEn = [
+      if (keepPriorEn) 'Customer note: $priorNoteEn',
+      'Merchant adjusted the order.',
+      if (removedNames.isNotEmpty)
+        'Unavailable items: ${unavailableItemNamesEn(adjustedLineItems).join(', ')}.',
+      if (reasonEnText.isNotEmpty) 'Reason: $reasonEnText',
+      'Waiting for your approval of the new total.',
+    ].join(' ');
+
+    final updated = order.copyWith(
+      statusKey: 'adjustment_pending',
+      statusAr: 'بانتظار موافقة الزبون',
+      statusEn: 'Waiting customer approval',
+      lineItems: adjustedLineItems,
+      itemsCount: orderAvailableItemsCount(availableItems),
+      itemsNameAr: orderAvailableItemsLabelAr(availableItems),
+      itemsNameEn: orderAvailableItemsLabelEn(availableItems),
+      itemsSubtotalIqd: newSubtotal,
+      price: newTotal,
+      originalPrice: order.originalPrice ?? order.price,
+      noteAr: noteAr,
+      noteEn: noteEn,
+      merchantDecisionAt:
+          order.merchantDecisionAt ?? DateTime.now().toIso8601String(),
+    );
+
+    _merchantIncomingOrders[index] = updated;
+    _notificationHub.onOrderAdjustmentProposed(updated);
     notifyListeners();
-    return true;
+
+    final phone = _merchantSessionPhone();
+    if (phone == null || phone.isEmpty) return true;
+    try {
+      await SupabaseService.updateIncomingOrderStatus(
+        phone,
+        orderId,
+        statusKey: updated.statusKey,
+        statusAr: updated.statusAr,
+        statusEn: updated.statusEn,
+        noteAr: updated.noteAr,
+        noteEn: updated.noteEn,
+        lineItems: adjustedLineItems.map((e) => e.toMap()).toList(),
+        price: updated.price,
+        itemsCount: updated.itemsCount,
+        itemsNameAr: updated.itemsNameAr,
+        itemsNameEn: updated.itemsNameEn,
+        originalPrice: updated.originalPrice,
+        itemsSubtotalIqd: updated.itemsSubtotalIqd,
+        deliveryFeeIqd: updated.deliveryFeeIqd ?? delivery,
+        promoDiscountIqd: updated.promoDiscountIqd ?? promo,
+        merchantDecisionAt: updated.merchantDecisionAt,
+      );
+      await _refreshMerchantIncomingOrders();
+      return true;
+    } catch (error) {
+      debugPrint('PROPOSE_ORDER_ADJUSTMENT_ERROR: $error');
+      // أبقِ الحالة المحلية؛ إعادة المزامنة قد تستعيد الطلب
+      return false;
+    }
   }
 
   // ── Persistence helpers ──────────────────────────────────────

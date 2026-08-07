@@ -14,6 +14,33 @@ import type { AdminTaxiTrip } from '../../../admin-types';
 import { useAdminToken } from '../../context/AuthContext';
 import { formatAdminDateTime, formatAdminMoney } from '../../utils/formatNumbers';
 
+const TRIGGER_LABELS: Record<string, string> = {
+  create: 'طلب جديد',
+  transfer: 'تحويل الرحلة',
+  reject_rematch: 'بحث بديل بعد الرفض',
+};
+
+const TIER_LABELS: Record<string, string> = {
+  nearby: 'قريب',
+  active_online: 'متصل الآن',
+  fallback_type: 'نوع بديل',
+};
+
+const DELIVERY_LABELS: Record<string, string> = {
+  attempted: 'تم الإرسال',
+  no_token: 'بدون توكن',
+};
+
+function phoneDigits(value?: string | null) {
+  return String(value || '').replace(/\D/g, '').slice(-10);
+}
+
+function phonesMatch(a?: string | null, b?: string | null) {
+  const left = phoneDigits(a);
+  const right = phoneDigits(b);
+  return Boolean(left && right && left === right);
+}
+
 export function TaxiOpsPage() {
   const token = useAdminToken();
   const [params] = useSearchParams();
@@ -27,6 +54,7 @@ export function TaxiOpsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
+  const [expandedTripId, setExpandedTripId] = useState('');
   const [pushHealth, setPushHealth] = useState<{
     onlineCount: number;
     missingPushCount: number;
@@ -187,57 +215,127 @@ export function TaxiOpsPage() {
                     <th>المسار</th>
                     <th>الحالة</th>
                     <th>الأجرة</th>
+                    <th>الإشعارات</th>
                     <th>إجراءات</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {trips.map((t) => (
-                    <tr key={t.id}>
-                      <td dir="ltr">{formatAdminDateTime(t.createdAt || t.acceptedAt)}</td>
-                      <td dir="ltr">{t.requestNumber || t.id.slice(0, 8)}</td>
-                      <td dir="ltr">{t.customerPhone || '—'}</td>
-                      <td>{t.driverName || t.driverPhone || '—'}</td>
-                      <td style={{ maxWidth: 220 }}>
-                        {t.pickupAddress} ← {t.dropoffAddress}
-                      </td>
-                      <td>{t.statusAr || t.statusKey}</td>
-                      <td>{formatAdminMoney(t.fare)}</td>
-                      <td>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                          <button
-                            type="button"
-                            className="adm-btn"
-                            disabled={busyId === t.id || t.statusKey === 'completed'}
-                            onClick={() =>
-                              void run(t.id, () => adminCompleteTaxiTrip(token, t.id), refreshTrips)
-                            }
-                          >
-                            إكمال
-                          </button>
-                          <button
-                            type="button"
-                            className="adm-btn"
-                            style={{ color: 'var(--adm-danger)' }}
-                            disabled={busyId === t.id || t.statusKey === 'cancelled'}
-                            onClick={() => {
-                              const reason = window.prompt('سبب الإلغاء') || '';
-                              if (!reason) return;
-                              void run(
-                                t.id,
-                                () => adminCancelTaxiTrip(token, t.id, reason),
-                                refreshTrips,
-                              );
-                            }}
-                          >
-                            إلغاء
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                  {trips.map((t) => {
+                    const audit = Array.isArray(t.driverPushAudit) ? t.driverPushAudit : [];
+                    const targetTotal = audit.reduce((sum, wave) => sum + Number(wave.targetCount || 0), 0);
+                    const expanded = expandedTripId === t.id;
+                    return (
+                      <React.Fragment key={t.id}>
+                        <tr>
+                          <td dir="ltr">{formatAdminDateTime(t.createdAt || t.acceptedAt)}</td>
+                          <td dir="ltr">{t.requestNumber || t.id.slice(0, 8)}</td>
+                          <td dir="ltr">{t.customerPhone || '—'}</td>
+                          <td>{t.driverName || t.driverPhone || '—'}</td>
+                          <td style={{ maxWidth: 220 }}>
+                            {t.pickupAddress} ← {t.dropoffAddress}
+                          </td>
+                          <td>{t.statusAr || t.statusKey}</td>
+                          <td>{formatAdminMoney(t.fare)}</td>
+                          <td>
+                            {audit.length > 0 ? (
+                              <button
+                                type="button"
+                                className="adm-btn"
+                                onClick={() => setExpandedTripId(expanded ? '' : t.id)}
+                              >
+                                {audit.length} موجة · {targetTotal} كابتن {expanded ? '▲' : '▼'}
+                              </button>
+                            ) : (
+                              <span style={{ color: 'var(--adm-muted)' }}>لا يوجد سجل إشعارات</span>
+                            )}
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                              <button
+                                type="button"
+                                className="adm-btn"
+                                disabled={busyId === t.id || t.statusKey === 'completed'}
+                                onClick={() =>
+                                  void run(t.id, () => adminCompleteTaxiTrip(token, t.id), refreshTrips)
+                                }
+                              >
+                                إكمال
+                              </button>
+                              <button
+                                type="button"
+                                className="adm-btn"
+                                style={{ color: 'var(--adm-danger)' }}
+                                disabled={busyId === t.id || t.statusKey === 'cancelled'}
+                                onClick={() => {
+                                  const reason = window.prompt('سبب الإلغاء') || '';
+                                  if (!reason) return;
+                                  void run(
+                                    t.id,
+                                    () => adminCancelTaxiTrip(token, t.id, reason),
+                                    refreshTrips,
+                                  );
+                                }}
+                              >
+                                إلغاء
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                        {expanded && (
+                          <tr>
+                            <td colSpan={9} style={{ background: 'rgba(0,0,0,0.02)' }}>
+                              {audit.map((wave) => (
+                                <div key={wave.id} style={{ marginBottom: 12 }}>
+                                  <div style={{ fontWeight: 600, marginBottom: 4 }}>
+                                    {TRIGGER_LABELS[wave.trigger] || wave.trigger}
+                                    {' — '}
+                                    {formatAdminDateTime(wave.at)}
+                                    {' · نجح: '}
+                                    {wave.fcmSent}
+                                    {' · فشل: '}
+                                    {wave.fcmFailed}
+                                  </div>
+                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                    {(wave.targets || []).map((target) => {
+                                      const isAccepter = phonesMatch(t.driverPhone, target.phone);
+                                      return (
+                                        <span
+                                          key={`${wave.id}-${target.phone}`}
+                                          dir="ltr"
+                                          style={{
+                                            padding: '2px 8px',
+                                            borderRadius: 6,
+                                            fontSize: 12,
+                                            background: isAccepter
+                                              ? 'rgba(39,174,96,0.15)'
+                                              : 'rgba(0,0,0,0.05)',
+                                            border: isAccepter
+                                              ? '1px solid #27ae60'
+                                              : '1px solid transparent',
+                                          }}
+                                        >
+                                          {isAccepter ? '✅ ' : ''}
+                                          {target.phone}
+                                          {' · '}
+                                          {TIER_LABELS[target.tier] || target.tier}
+                                          {' · '}
+                                          {DELIVERY_LABELS[target.deliveryStatus] ||
+                                            target.deliveryStatus}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              ))}
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
                   {trips.length === 0 && (
                     <tr>
-                      <td colSpan={8} style={{ color: 'var(--adm-muted)' }}>
+                      <td colSpan={9} style={{ color: 'var(--adm-muted)' }}>
                         لا توجد رحلات
                       </td>
                     </tr>

@@ -9,11 +9,17 @@ class VoiceCallConfig {
   final String provider;
   final String livekitUrl;
 
+  /// false عندما يكون عنوان خادم المكالمات محلياً (LAN) لا تصله الهواتف.
+  final bool publiclyReachable;
+  final bool privateHost;
+
   const VoiceCallConfig({
     required this.enabled,
     required this.appId,
     this.provider = 'livekit',
     this.livekitUrl = '',
+    this.publiclyReachable = true,
+    this.privateHost = false,
   });
 
   bool get isLiveKit => provider == 'livekit';
@@ -32,6 +38,8 @@ class VoiceCallConfig {
       appId: _readAppId(map['appId']),
       provider: provider == 'zego' ? 'zego' : 'livekit',
       livekitUrl: map['livekitUrl']?.toString().trim() ?? '',
+      publiclyReachable: map['publiclyReachable'] != false,
+      privateHost: map['privateHost'] == true,
     );
   }
 
@@ -103,12 +111,25 @@ class VoiceCallService {
         .toList();
   }
 
-  static Future<VoiceCallConfig> fetchConfig() async {
-    final data = await ApiClient.instance.get('$_basePath/config');
-    if (data is! Map) {
-      return const VoiceCallConfig(enabled: false, appId: 0);
+  /// يُعاد المحاولة لأن أول طلب بعد إيقاظ التطبيق من إشعار مكالمة قد يفشل
+  /// قبل جهوزية الشبكة — كان ذلك يُظهر "الخدمة غير مفعّلة" بالخطأ.
+  static Future<VoiceCallConfig> fetchConfig({int attempts = 3}) async {
+    Object? lastError;
+    for (var attempt = 1; attempt <= attempts; attempt++) {
+      try {
+        final data = await ApiClient.instance.get('$_basePath/config');
+        if (data is Map) {
+          return VoiceCallConfig.fromMap(Map<String, dynamic>.from(data));
+        }
+        lastError = StateError('تعذّر قراءة إعداد المكالمات.');
+      } catch (error) {
+        lastError = error;
+      }
+      if (attempt < attempts) {
+        await Future<void>.delayed(Duration(milliseconds: 400 * attempt));
+      }
     }
-    return VoiceCallConfig.fromMap(Map<String, dynamic>.from(data));
+    throw lastError ?? StateError('تعذّر قراءة إعداد المكالمات.');
   }
 
   static Future<List<VoiceCallLog>> fetchHistory({

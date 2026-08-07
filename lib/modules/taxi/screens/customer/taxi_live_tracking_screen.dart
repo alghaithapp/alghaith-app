@@ -512,8 +512,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                             if (request != null) ...[
                               TaxiCustomerContactSection(
                                 requestId: request.id,
-                                driverName: request.driverName ??
-                                    TaxiLabels.theCaptain,
+                                driverName: TaxiLabels.captainTitle(request.driverName),
                                 driverPhone: request.driverPhone,
                               ),
                               const SizedBox(height: 14),

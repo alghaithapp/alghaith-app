@@ -642,6 +642,19 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 ),
               ),
             ),
+            if (order.noteAr.contains('سبب التعديل:')) ...[
+              const SizedBox(height: 6),
+              Text(
+                order.noteAr,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontFamily: 'Cairo',
+                  height: 1.4,
+                  color: Colors.deepOrange,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
             if ((order.originalPrice ?? 0) > 0 &&
                 order.originalPrice != order.price) ...[
               const SizedBox(height: 4),

@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -6,8 +7,6 @@ import '../../marketplace/providers/customer_checkout_context.dart';
 import '../../../providers/app_shell_context.dart';
 import '../providers/merchant_provider_context.dart';
 import '../../../models/app_models.dart';
-import '../../../models/app_notification.dart';
-import '../../../utils/extensions.dart';
 import '../../../utils/merchant_service_labels.dart';
 import 'merchant_notifications_screen.dart';
 import 'merchant_orders_screen.dart';
@@ -20,6 +19,28 @@ const _brand = Color(0xFFF5A01D);
 class MerchantDashboardScreen extends StatelessWidget {
   const MerchantDashboardScreen({super.key});
 
+  /// من 6 مراتب فأكثر: 100K / 1.2M
+  static String formatMoney(int value) {
+    final abs = value.abs();
+    final sign = value < 0 ? '-' : '';
+    if (abs >= 1000000) {
+      final m = abs / 1000000;
+      final body = abs % 1000000 == 0
+          ? '${m.toInt()}M'
+          : '${m.toStringAsFixed(1)}M';
+      return '$sign$body';
+    }
+    if (abs >= 100000) {
+      final k = abs / 1000;
+      final body =
+          abs % 1000 == 0 ? '${k.toInt()}K' : '${k.toStringAsFixed(1)}K';
+      return '$sign$body';
+    }
+    return '$sign$abs';
+  }
+
+  static String moneyLabel(int value) => '${formatMoney(value)} د.ع';
+
   @override
   Widget build(BuildContext context) {
     final merchant = context.watchMerchantProvider();
@@ -31,18 +52,17 @@ class MerchantDashboardScreen extends StatelessWidget {
     final storeName = merchant.merchantStoreName.trim().isNotEmpty
         ? merchant.merchantStoreName
         : 'حساب التاجر';
-    final description = merchant.merchantDescription.trim().isNotEmpty
-        ? merchant.merchantDescription
-        : labels.dashboardIntroAr;
     final address = merchant.merchantAddress.trim().isNotEmpty
         ? merchant.merchantAddress
         : '—';
     final rating = merchant.merchantRating;
     final ratingLabel = rating > 0 ? rating.toStringAsFixed(1) : '—';
     final todaySales = _todayCompletedSales(merchant.merchantIncomingOrders);
-    final uniqueCustomersCount = _uniqueCustomersCount(merchant.merchantIncomingOrders);
+    final uniqueCustomersCount =
+        _uniqueCustomersCount(merchant.merchantIncomingOrders);
     final usesOrderFlow =
         merchantServiceUsesOrderFlow(merchant.merchantActiveServiceId);
+    final unread = shell.unreadNotificationCount;
 
     return ColoredBox(
       color: _bg,
@@ -50,17 +70,28 @@ class MerchantDashboardScreen extends StatelessWidget {
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: _DashboardTitleBar(
+                unreadCount: unread,
+                onNotifications: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const MerchantNotificationsScreen(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: _HeroCard(
                 storeName: storeName,
-                description: description,
                 address: address,
                 isOpen: merchant.isMerchantStoreOpen,
                 onToggleOpen: merchant.toggleMerchantOpenStatus,
                 profileImage: merchant.merchantProfileImageBase64,
                 coverImage: merchant.merchantCoverImage,
                 productsCount: merchant.merchantProductCount,
-                ordersCount: merchant.merchantOrdersCount,
                 customersCount: uniqueCustomersCount,
                 ratingLabel: ratingLabel,
                 itemLabel: labels.itemPluralAr,
@@ -93,71 +124,71 @@ class MerchantDashboardScreen extends StatelessWidget {
               ),
             ),
           if (usesOrderFlow) ...[
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: MerchantSectionHeader(
-                title: 'إحصائيات المتجر',
-                icon: Icons.analytics_outlined,
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+                child: MerchantSectionHeader(
+                  title: 'إحصائيات المتجر',
+                  icon: Icons.analytics_outlined,
+                ),
               ),
             ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: MerchantStatCard(
-                          label: 'إجمالي ${labels.itemPluralAr}',
-                          value: '${merchant.merchantProductCount}',
-                          icon: Icons.inventory_2_rounded,
-                          color: Colors.blue,
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: MerchantStatCard(
+                            label: 'إجمالي ${labels.itemPluralAr}',
+                            value: '${merchant.merchantProductCount}',
+                            icon: Icons.inventory_2_rounded,
+                            color: AppColors.primary,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: MerchantStatCard(
-                          label: 'طلبات جديدة',
-                          value: '${merchant.merchantPendingOrdersCount}',
-                          icon: Icons.notifications_active_rounded,
-                          color: AppColors.accent,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: MerchantStatCard(
+                            label: 'طلبات جديدة',
+                            value: '${merchant.merchantPendingOrdersCount}',
+                            icon: Icons.notifications_active_rounded,
+                            color: AppColors.accent,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: MerchantStatCard(
-                          label: 'طلبات مكتملة',
-                          value: '${merchant.merchantCompletedOrdersCount}',
-                          icon: Icons.check_circle_rounded,
-                          color: Colors.green,
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: MerchantStatCard(
+                            label: 'طلبات مكتملة',
+                            value: '${merchant.merchantCompletedOrdersCount}',
+                            icon: Icons.check_circle_rounded,
+                            color: const Color(0xFF22C55E),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: MerchantStatCard(
-                          label: 'مبيعات اليوم',
-                          value: '${todaySales.toPrice()} د.ع',
-                          icon: Icons.payments_rounded,
-                          color: _brand,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: MerchantStatCard(
+                            label: 'مبيعات اليوم',
+                            value: moneyLabel(todaySales),
+                            icon: Icons.payments_rounded,
+                            color: AppColors.primary,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
           ] else ...[
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
                 child: MerchantSectionHeader(
                   title: 'إحصائيات ${labels.storeLabelAr}',
                   icon: Icons.analytics_outlined,
@@ -174,7 +205,7 @@ class MerchantDashboardScreen extends StatelessWidget {
                         label: 'إجمالي ${labels.itemPluralAr}',
                         value: '${merchant.merchantProductCount}',
                         icon: Icons.home_work_rounded,
-                        color: Colors.green,
+                        color: AppColors.primary,
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -198,11 +229,12 @@ class MerchantDashboardScreen extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFFE8EEF0)),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.05),
-                        blurRadius: 14,
-                        offset: const Offset(0, 6),
+                        color: Colors.black.withValues(alpha: 0.04),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
                       ),
                     ],
                   ),
@@ -232,31 +264,32 @@ class MerchantDashboardScreen extends StatelessWidget {
             ),
           ],
           if (usesOrderFlow) ...[
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 22, 16, 10),
-              child: _OrdersHeaderStat(
-                ordersCount: recentOrders.length,
-                customersCount: uniqueCustomersCount,
-                onViewAll: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const MerchantOrdersScreen(),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
+                child: MerchantSectionHeader(
+                  title: 'آخر الطلبات',
+                  icon: Icons.receipt_long_rounded,
+                  actionLabel: 'عرض الكل',
+                  onAction: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const MerchantOrdersScreen(),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: recentOrders.isEmpty
-                  ? const MerchantOrdersEmptyCard()
-                  : MerchantOrdersListCard(
-                      orders: recentOrders,
-                      displayOrderNumber: checkout.displayOrderNumber,
-                    ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: recentOrders.isEmpty
+                    ? const MerchantOrdersEmptyCard()
+                    : MerchantOrdersListCard(
+                        orders: recentOrders,
+                        displayOrderNumber: checkout.displayOrderNumber,
+                      ),
+              ),
             ),
-          ),
           ],
           SliverToBoxAdapter(
             child: Padding(
@@ -304,16 +337,104 @@ class MerchantDashboardScreen extends StatelessWidget {
   }
 }
 
+class _DashboardTitleBar extends StatelessWidget {
+  final int unreadCount;
+  final VoidCallback onNotifications;
+
+  const _DashboardTitleBar({
+    required this.unreadCount,
+    required this.onNotifications,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const SizedBox(width: 44),
+        const Expanded(
+          child: Text(
+            'الرئيسية',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 22,
+              fontWeight: FontWeight.w900,
+              color: AppColors.textPrimary,
+            ),
+          ),
+        ),
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onNotifications,
+            borderRadius: BorderRadius.circular(14),
+            child: Ink(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFE8EEF0)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.04),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  const Icon(
+                    CupertinoIcons.bell_fill,
+                    color: AppColors.accent,
+                    size: 20,
+                  ),
+                  if (unreadCount > 0)
+                    Positioned(
+                      top: 6,
+                      left: 6,
+                      child: Container(
+                        constraints: const BoxConstraints(minWidth: 16),
+                        height: 16,
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.red,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: Colors.white, width: 1.5),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          unreadCount > 9 ? '9+' : '$unreadCount',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                            fontFamily: 'Cairo',
+                            height: 1,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _HeroCard extends StatelessWidget {
   final String storeName;
-  final String description;
   final String address;
   final bool isOpen;
   final VoidCallback onToggleOpen;
   final String? profileImage;
   final String coverImage;
   final int productsCount;
-  final int ordersCount;
   final int customersCount;
   final String ratingLabel;
   final String itemLabel;
@@ -321,14 +442,12 @@ class _HeroCard extends StatelessWidget {
 
   const _HeroCard({
     required this.storeName,
-    required this.description,
     required this.address,
     required this.isOpen,
     required this.onToggleOpen,
     required this.profileImage,
     required this.coverImage,
     required this.productsCount,
-    required this.ordersCount,
     required this.customersCount,
     required this.ratingLabel,
     required this.itemLabel,
@@ -337,267 +456,131 @@ class _HeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(28),
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF0A0A0A), Color(0xFF1F1F1F), Color(0xFF2A1515)],
-            begin: Alignment.topRight,
-            end: Alignment.bottomLeft,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: _brand.withValues(alpha: 0.22),
-              blurRadius: 28,
-              offset: const Offset(0, 12),
-            ),
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.18),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Stack(
-          children: [
-            if (merchantCoverDecoration(coverImage) != null)
-              Positioned.fill(
-                child: buildMerchantCoverImage(coverImage),
-              ),
-            Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      MerchantStoreAvatar(imageData: profileImage),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              storeName,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w900,
-                                fontFamily: 'Cairo',
-                                height: 1.2,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              description,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12,
-                                height: 1.45,
-                                fontFamily: 'Cairo',
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(
-                                  Icons.location_on_rounded,
-                                  size: 14,
-                                  color: Colors.white.withValues(alpha: 0.65),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    address,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: Colors.white.withValues(alpha: 0.75),
-                                      fontSize: 11,
-                                      height: 1.4,
-                                      fontFamily: 'Cairo',
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            MerchantStoreStatusSwitch(isOpen: isOpen, onToggle: onToggleOpen),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: MerchantHeroMiniStat(
-                          label: itemLabel,
-                          value: '$productsCount',
-                        ),
-                      ),
-                      if (showOrderStats) ...[
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: MerchantHeroMiniStat(
-                            label: 'الطلبات',
-                            value: '$ordersCount',
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: MerchantHeroMiniStat(
-                            label: 'عميل',
-                            value: '$customersCount',
-                          ),
-                        ),
-                      ] else ...[
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: MerchantHeroMiniStat(
-                            label: 'التقييم',
-                            value: ratingLabel,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-
-
-class _OrdersHeaderStat extends StatelessWidget {
-  final int ordersCount;
-  final int customersCount;
-  final VoidCallback onViewAll;
-
-  const _OrdersHeaderStat({
-    required this.ordersCount,
-    required this.customersCount,
-    required this.onViewAll,
-  });
-
-  @override
-  Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFFE8EEF0)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 14,
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 16,
             offset: const Offset(0, 6),
           ),
         ],
       ),
-      child: Row(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: _brand.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(
-              Icons.receipt_long_rounded,
-              color: _brand,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          SizedBox(
+            height: 140,
+            child: Stack(
+              clipBehavior: Clip.none,
               children: [
-                Text(
-                  'آخر الطلبات',
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                    color: Color(0xFF1A1A1A),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 112,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      const ColoredBox(color: AppColors.primary),
+                      buildMerchantCoverImage(coverImage),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    _MiniChip(
-                      icon: Icons.receipt_rounded,
-                      label: '$ordersCount طلب',
-                    ),
-                    const SizedBox(width: 12),
-                    _MiniChip(
-                      icon: Icons.person_rounded,
-                      label: '$customersCount عميل',
-                    ),
-                  ],
+                PositionedDirectional(
+                  start: 16,
+                  bottom: 0,
+                  child: MerchantStoreAvatar(imageData: profileImage),
+                ),
+                PositionedDirectional(
+                  end: 14,
+                  top: 14,
+                  child: MerchantStoreStatusSwitch(
+                    isOpen: isOpen,
+                    onToggle: onToggleOpen,
+                  ),
                 ),
               ],
             ),
           ),
-          TextButton(
-            onPressed: onViewAll,
-            child: const Text(
-              'عرض الكل',
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontWeight: FontWeight.w800,
-                color: _brand,
-                fontSize: 13,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MiniChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-
-  const _MiniChip({required this.icon, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: _brand.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: _brand),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: _brand,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  storeName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    fontFamily: 'Cairo',
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.location_on_rounded,
+                      size: 15,
+                      color: Colors.grey.shade500,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        address,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.grey.shade600,
+                          fontSize: 12.5,
+                          height: 1.35,
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: MerchantHeroMiniStat(
+                        label: itemLabel,
+                        value: '$productsCount',
+                        light: true,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: MerchantHeroMiniStat(
+                        label: 'التقييم',
+                        value: ratingLabel == '—' ? ratingLabel : '$ratingLabel★',
+                        light: true,
+                      ),
+                    ),
+                    if (showOrderStats) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: MerchantHeroMiniStat(
+                          label: 'زبائن',
+                          value: '$customersCount',
+                          light: true,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
             ),
           ),
         ],
@@ -636,7 +619,7 @@ class _ActiveServiceChips extends StatelessWidget {
             ),
             selected: selected,
             onSelected: (_) => onSelected(serviceId),
-            selectedColor: _brand,
+            selectedColor: AppColors.primary,
             backgroundColor: Colors.white,
             labelStyle: TextStyle(
               color: selected ? Colors.white : const Color(0xFF1C1C1E),
@@ -649,5 +632,3 @@ class _ActiveServiceChips extends StatelessWidget {
     );
   }
 }
-
-

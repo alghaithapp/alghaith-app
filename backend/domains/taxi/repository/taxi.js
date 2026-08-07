@@ -19,7 +19,7 @@ function isPlatformAdminCustomerPhone(phone) {
   if (!raw) return false;
   return PLATFORM_ADMIN_PHONES.some((adminPhone) => phonesOverlap(raw, adminPhone));
 }
-const { ensureAppUser, getUserState } = require('../../../supabase_repo/users');
+const { ensureAppUser, getUserState, getAppUser } = require('../../../supabase_repo/users');
 const {
   calculateFare,
   normalizeTaxiType,
@@ -27,6 +27,31 @@ const {
 } = require('../../../services/taxi_pricing_service');
 const driverLocations = require('./driver_locations');
 const { acquireLock, releaseLock } = require('../../../lib/redis_client');
+
+/** اسم عام للكابتن: الاسم الأول + الأب فقط. */
+function shortPublicCustomerName(fullName) {
+  const parts = String(fullName || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return '';
+  if (parts.length === 1) return parts[0];
+  return `${parts[0]} ${parts[1]}`;
+}
+
+async function resolveCustomerPublicIdentity(phone, fallbackName = '') {
+  const fromFallback = shortPublicCustomerName(fallbackName);
+  let name = fromFallback;
+  let photo = null;
+  try {
+    const user = await getAppUser(phone);
+    if (!name) {
+      name = shortPublicCustomerName(user?.full_name);
+    }
+    photo = String(user?.avatar_url || user?.avatarUrl || '').trim() || null;
+  } catch (_) {}
+  return { name: name || '', photo };
+}
 
 // ── دوال مساعدة ──────────────────────────────────────────────────
 
@@ -65,7 +90,8 @@ function readTaxiMeta(row) {
 function formatTaxiRequestForClient(row) {
   if (!row) return null;
   const meta = readTaxiMeta(row);
-  const payload = meta.payload;
+  // سجل إشعارات الكباتن للإدارة فقط — لا يُعاد للزبون/الكابتن.
+  const { driverPushAudit: _driverPushAudit, ...payload } = meta.payload;
   const vehicleInfo = String(row.vehicle_info ?? payload.driverVehicleInfo ?? '').trim();
   let vehicleModel = String(payload.vehicleModel ?? '').trim();
   let plateNumber = String(payload.plateNumber ?? '').trim();
@@ -84,6 +110,10 @@ function formatTaxiRequestForClient(row) {
     statusAr: payload.statusAr || 'بانتظار سائق',
     customerPhone: meta.customerPhone || payload.customerPhone || '',
     driverPhone: meta.driverPhone || payload.driverPhone || '',
+    customerName: shortPublicCustomerName(
+      payload.customerName || payload.customerFullName || ''
+    ),
+    customerPhoto: String(payload.customerPhoto || '').trim() || null,
     driverName: String(row.driver_name ?? payload.driverName ?? '').trim(),
     driverVehicleInfo: vehicleInfo || null,
     vehicleModel: vehicleModel || null,
@@ -134,15 +164,99 @@ function hideCustomerPhoneFromTaxiRequest(request) {
   };
 }
 
+/** حالات يظهر فيها رقم الزبون للكابتن المعيَّن (اتصال خارجي). */
+const DRIVER_VISIBLE_CUSTOMER_PHONE_STATUSES = new Set([
+  'accepted',
+  'on_way',
+  'arrived',
+  'picked_up',
+  'cancel_requested',
+  'return_waiting',
+  'return_on_way',
+  'return_arrived',
+  'completed',
+  'cancelled',
+]);
+
 function formatTaxiRequestForDriver(row) {
-  return hideCustomerPhoneFromTaxiRequest(formatTaxiRequestForClient(row));
+  const base = formatTaxiRequestForClient(row);
+  if (!base) return null;
+  const status = String(base.statusKey || '').trim();
+  // الطلبات المعلّقة في الشبكة: لا يُكشف رقم الزبون لكل الكباتن.
+  if (!DRIVER_VISIBLE_CUSTOMER_PHONE_STATUSES.has(status)) {
+    return hideCustomerPhoneFromTaxiRequest(base);
+  }
+  return base;
 }
 
+/** تنسيق كامل للإدارة يشمل سجل إشعارات الكباتن. */
+function formatTaxiRequestForAdmin(row) {
+  const base = formatTaxiRequestForClient(row);
+  if (!base) return null;
+  const meta = readTaxiMeta(row);
+  return {
+    ...base,
+    driverPushAudit: Array.isArray(meta.payload.driverPushAudit)
+      ? meta.payload.driverPushAudit
+      : [],
+  };
+}
+
+async function appendDriverPushAudit(requestId, wave = {}) {
+  const id = String(requestId || '').trim();
+  if (!id) return;
+  try {
+    const row = await selectSingle('taxi_requests', 'id', id);
+    if (!row) return;
+    const meta = readTaxiMeta(row);
+    const existing = Array.isArray(meta.payload.driverPushAudit)
+      ? meta.payload.driverPushAudit
+      : [];
+    const entry = {
+      id: uuidv4(),
+      trigger: String(wave.trigger || 'create').trim() || 'create',
+      at: nowIso(),
+      targetCount: Number(wave.targetCount || 0),
+      targets: Array.isArray(wave.targets) ? wave.targets : [],
+      fcmSent: Number(wave.fcmSent || 0),
+      fcmFailed: Number(wave.fcmFailed || 0),
+    };
+    const nextPayload = {
+      ...meta.payload,
+      driverPushAudit: [...existing, entry].slice(-20),
+    };
+    await updateRow('taxi_requests', 'id', id, {
+      request_payload: nextPayload,
+      updated_at: nowIso(),
+    });
+  } catch (error) {
+    console.error('taxi appendDriverPushAudit error:', error?.message || error);
+  }
+}
 async function enrichTaxiRequestForClient(row) {
   const base = formatTaxiRequestForClient(row);
   if (!base) return null;
 
-  const payload = readTaxiMeta(row).payload;
+  const meta = readTaxiMeta(row);
+  const customerPhone = String(meta.customerPhone || base.customerPhone || '').trim();
+  if (customerPhone && (!base.customerName || !base.customerPhoto)) {
+    try {
+      const identity = await resolveCustomerPublicIdentity(
+        customerPhone,
+        base.customerName
+      );
+      if (!base.customerName && identity.name) {
+        base.customerName = identity.name;
+      }
+      if (!base.customerPhoto && identity.photo) {
+        base.customerPhoto = identity.photo;
+      }
+    } catch (e) {
+      console.error('taxi enrich customer identity error:', e?.message || e);
+    }
+  }
+
+  const payload = meta.payload;
   const payloadDriverLat = Number(payload.driverLat ?? 0);
   const payloadDriverLng = Number(payload.driverLng ?? 0);
   const locationUpdatedAt = payload.driverLocationUpdatedAt;
@@ -355,11 +469,17 @@ async function createTaxiRequest(customerPhone, data = {}) {
   console.log(`[TAXI_CREATE] distance=${distanceKm} type=${taxiType} trip=${tripType} fare=${fare} eco=${fareEconomic} clientFare=${clientFare}`);
 
   const isAdminCustomer = isPlatformAdminCustomerPhone(normalizedPhone);
+  const customerIdentity = await resolveCustomerPublicIdentity(
+    normalizedPhone,
+    data.customerName || data.fullName || data.full_name || ''
+  );
 
   const requestPayload = {
     id: requestId,
     requestNumber,
     customerPhone: normalizedPhone,
+    customerName: customerIdentity.name,
+    customerPhoto: customerIdentity.photo,
     pickupAddress: String(data.pickupAddress || '').trim(),
     dropoffAddress: String(data.dropoffAddress || '').trim(),
     pickupLat: Number(data.pickupLat) || 0,
@@ -616,7 +736,11 @@ async function rejectTaxiRequest(driverPhone, requestId) {
         notifySingleDriver(
           { ...formatted, taxiType: meta.taxiType },
           nextDriver.driverPhone
-        ).catch((e) => console.error('taxi reject push notify error:', e));
+        )
+          .then((waveResult) =>
+            appendDriverPushAudit(id, { trigger: 'reject_rematch', ...waveResult })
+          )
+          .catch((e) => console.error('taxi reject push notify error:', e));
       }
     }).catch((e) => {
       console.error('taxi auto-match background error:', e?.message || e);
@@ -731,7 +855,7 @@ async function transferTaxiRequest(driverPhone, requestId, data = {}) {
     }
 
     try {
-      notifyDriversForNewRequest(formatted, nextPayload, meta.taxiType).catch((e) => {
+      notifyDriversForNewRequest(formatted, nextPayload, meta.taxiType, 'transfer').catch((e) => {
         console.error('taxi transfer rebroadcast error:', e?.message || e);
       });
     } catch (e) {
@@ -1079,50 +1203,62 @@ async function updateDriverTripLocation(driverPhone, requestId, lat, lng) {
     console.error('driver location fast upsert error:', error?.message || error);
   });
 
-  const row = await selectSingle('taxi_requests', 'id', id);
-  if (!row) throw new Error('Request not found.');
-
-  const meta = readTaxiMeta(row);
-  if (!phonesOverlap(normalizedDriver, meta.driverPhone)) {
-    throw new Error('You are not authorized to update this trip location.');
+  // قفل قصير يمنع سباق تحديثات الموقع من إعادة إشعار التأخر عدة مرات.
+  const lock = await acquireLock(`taxi:location:${id}`, 5_000);
+  if (!lock.ok) {
+    const existing = await selectSingle('taxi_requests', 'id', id);
+    if (!existing) throw new Error('Request not found.');
+    return formatTaxiRequestForClient(existing);
   }
 
-  const activeStatuses = ['accepted', 'on_way', 'arrived', 'picked_up'];
-  if (!activeStatuses.includes(meta.statusKey)) {
-    throw new Error('Trip is not active.');
+  try {
+    const row = await selectSingle('taxi_requests', 'id', id);
+    if (!row) throw new Error('Request not found.');
+
+    const meta = readTaxiMeta(row);
+    if (!phonesOverlap(normalizedDriver, meta.driverPhone)) {
+      throw new Error('You are not authorized to update this trip location.');
+    }
+
+    const activeStatuses = ['accepted', 'on_way', 'arrived', 'picked_up'];
+    if (!activeStatuses.includes(meta.statusKey)) {
+      throw new Error('Trip is not active.');
+    }
+
+    const updatedAt = nowIso();
+    let nextPayload = {
+      ...meta.payload,
+      driverLat,
+      driverLng,
+      driverLocationUpdatedAt: updatedAt,
+      updatedAt,
+    };
+
+    const { maybeNotifyProximityAndDelay, attachLiveEtaToClientRequest } = require('../../../services/taxi_trip_service');
+    nextPayload = await maybeNotifyProximityAndDelay(row, meta, nextPayload);
+
+    const liveBase = attachLiveEtaToClientRequest({
+      ...formatTaxiRequestForClient(row),
+      driverLat,
+      driverLng,
+      statusKey: meta.statusKey,
+      pickupLat: meta.pickupLat,
+      pickupLng: meta.pickupLng,
+      dropoffLat: meta.dropoffLat,
+      dropoffLng: meta.dropoffLng,
+    });
+    nextPayload.liveEtaSeconds = liveBase.liveEtaSeconds;
+    nextPayload.liveEtaDistanceKm = liveBase.liveEtaDistanceKm;
+
+    await updateRow('taxi_requests', 'id', id, {
+      request_payload: nextPayload,
+      updated_at: updatedAt,
+    });
+
+    return formatTaxiRequestForClient(await selectSingle('taxi_requests', 'id', id));
+  } finally {
+    await releaseLock(`taxi:location:${id}`, lock.token);
   }
-
-  const updatedAt = nowIso();
-  let nextPayload = {
-    ...meta.payload,
-    driverLat,
-    driverLng,
-    driverLocationUpdatedAt: updatedAt,
-    updatedAt,
-  };
-
-  const { maybeNotifyProximityAndDelay, attachLiveEtaToClientRequest } = require('../../../services/taxi_trip_service');
-  nextPayload = await maybeNotifyProximityAndDelay(row, meta, nextPayload);
-
-  const liveBase = attachLiveEtaToClientRequest({
-    ...formatTaxiRequestForClient(row),
-    driverLat,
-    driverLng,
-    statusKey: meta.statusKey,
-    pickupLat: meta.pickupLat,
-    pickupLng: meta.pickupLng,
-    dropoffLat: meta.dropoffLat,
-    dropoffLng: meta.dropoffLng,
-  });
-  nextPayload.liveEtaSeconds = liveBase.liveEtaSeconds;
-  nextPayload.liveEtaDistanceKm = liveBase.liveEtaDistanceKm;
-
-  await updateRow('taxi_requests', 'id', id, {
-    request_payload: nextPayload,
-    updated_at: updatedAt,
-  });
-
-  return formatTaxiRequestForClient(await selectSingle('taxi_requests', 'id', id));
 }
 
 async function updateDriverPresenceLocation(driverPhone, data = {}) {
@@ -1259,7 +1395,7 @@ function scheduleNewTaxiRequestNotifications(saved, requestPayload, taxiType) {
   });
 }
 
-async function notifyDriversForNewRequest(saved, requestPayload, taxiType) {
+async function notifyDriversForNewRequest(saved, requestPayload, taxiType, trigger = 'create') {
   const { notifyNewTaxiRequest } = require('../../../push/taxi_push_events');
   const rejectedIds = Array.isArray(requestPayload.rejectedByDriverIds)
     ? requestPayload.rejectedByDriverIds
@@ -1281,7 +1417,7 @@ async function notifyDriversForNewRequest(saved, requestPayload, taxiType) {
     );
   }
   const excludePhones = rejectedIds;
-  await notifyNewTaxiRequest(
+  const waveResult = await notifyNewTaxiRequest(
     {
       ...saved,
       taxiType,
@@ -1294,6 +1430,10 @@ async function notifyDriversForNewRequest(saved, requestPayload, taxiType) {
     },
     nearbyDrivers
   );
+  await appendDriverPushAudit(saved.id || requestPayload.id, {
+    trigger,
+    ...waveResult,
+  });
 }
 
 // ── البحث عن سائقين قريبين ────────────────────────────────────────
@@ -1406,11 +1546,14 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
     statusKey: meta.statusKey,
     statusAr: meta.payload.statusAr || 'بانتظار سائق',
     distanceKm: roundedDistance,
+    customerName: shortPublicCustomerName(meta.payload.customerName || ''),
+    customerPhoto: String(meta.payload.customerPhoto || '').trim() || null,
     customerPhone: '',
     phone: '',
   });
 
   const withinRadius = [];
+  const identityCache = new Map();
 
   for (const row of rows) {
     const meta = readTaxiMeta(row);
@@ -1440,6 +1583,23 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
   }
 
   withinRadius.sort((a, b) => a.distanceKm - b.distanceKm);
+
+  for (const candidate of withinRadius) {
+    if (candidate.customerName) continue;
+    const phone = String(
+      rows.find((r) => String(r.id) === String(candidate.id))?.phone || ''
+    ).trim();
+    if (!phone) continue;
+    if (!identityCache.has(phone)) {
+      identityCache.set(phone, await resolveCustomerPublicIdentity(phone, ''));
+    }
+    const identity = identityCache.get(phone);
+    if (identity?.name) candidate.customerName = identity.name;
+    if (!candidate.customerPhoto && identity?.photo) {
+      candidate.customerPhoto = identity.photo;
+    }
+  }
+
   return withinRadius;
 }
 
@@ -1739,7 +1899,7 @@ async function getDriverHistory(driverPhone) {
 
   // آخر 31 يوماً يكفي لإحصاءات اليوم/الأسبوع/الشهر دون جلب كل السجل.
   const sinceIso = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString();
-  return selectMany(
+  const rows = await selectMany(
     'taxi_requests',
     [
       { method: 'in', column: 'driver_phone', value: variants },
@@ -1749,6 +1909,34 @@ async function getDriverHistory(driverPhone) {
     { column: 'created_at', ascending: false },
     100
   );
+
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+
+  const identityCache = new Map();
+  const enriched = [];
+  for (const row of rows) {
+    const formatted = formatTaxiRequestForDriver(row);
+    if (!formatted) continue;
+
+    const customerPhone = String(readTaxiMeta(row).customerPhone || '').trim();
+    if (customerPhone && (!formatted.customerName || !formatted.customerPhoto)) {
+      if (!identityCache.has(customerPhone)) {
+        identityCache.set(
+          customerPhone,
+          await resolveCustomerPublicIdentity(customerPhone, formatted.customerName)
+        );
+      }
+      const identity = identityCache.get(customerPhone);
+      if (!formatted.customerName && identity?.name) {
+        formatted.customerName = identity.name;
+      }
+      if (!formatted.customerPhoto && identity?.photo) {
+        formatted.customerPhoto = identity.photo;
+      }
+    }
+    enriched.push(formatted);
+  }
+  return enriched;
 }
 
 // ── حالة السائق (متصل/غير متصل) ─────────────────────────────────────
@@ -1840,6 +2028,7 @@ async function setDriverOnlineStatus(driverPhone, isOnline) {
 module.exports = {
   formatTaxiRequestForClient,
   formatTaxiRequestForDriver,
+  formatTaxiRequestForAdmin,
   hideCustomerPhoneFromTaxiRequest,
   enrichTaxiRequestForClient,
   readTaxiMeta,

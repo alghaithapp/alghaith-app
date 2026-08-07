@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../utils/helpers.dart';
 import '../models/taxi_request.dart';
+import '../utils/taxi_labels.dart';
 
 enum TaxiNavigationTarget { pickup, dropoff }
 
@@ -18,7 +19,7 @@ Future<TaxiNavigationTarget?> showTaxiNavigationTargetSheet(
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text(
-          'إحداثيات المسار غير متوفرة',
+          TaxiLabels.driverNavCoordsMissing,
           style: TextStyle(fontFamily: 'Cairo'),
         ),
       ),
@@ -46,7 +47,7 @@ Future<TaxiNavigationTarget?> showTaxiNavigationTargetSheet(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'اختر وجهة المسار',
+            TaxiLabels.driverNavSheetTitle,
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: 'Cairo',
@@ -57,14 +58,14 @@ Future<TaxiNavigationTarget?> showTaxiNavigationTargetSheet(
           const SizedBox(height: 16),
           _NavTargetTile(
             icon: Icons.person_pin_circle_rounded,
-            title: 'إلى نقطة انطلاق الزبون',
+            title: 'إلى ${TaxiLabels.driverPickupLabel}',
             subtitle: request.pickupAddress,
             onTap: () => Navigator.pop(ctx, TaxiNavigationTarget.pickup),
           ),
           const SizedBox(height: 10),
           _NavTargetTile(
             icon: Icons.flag_rounded,
-            title: 'إلى وجهة الزبون',
+            title: 'إلى ${TaxiLabels.driverDropoffLabel}',
             subtitle: request.dropoffAddress,
             onTap: () => Navigator.pop(ctx, TaxiNavigationTarget.dropoff),
           ),
