@@ -33,7 +33,6 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
   List<LatLng>? _routePoints;
   double _distanceKm = 0;
   int _fare = 0;
-  int _fullFare = 0;
   bool _loadingLocation = true;
   bool _loadingRoute = false;
   String _destinationName = 'بازار ومطاعم الغيث';
@@ -148,14 +147,12 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
             _dropoffCoord.latitude,
             _dropoffCoord.longitude,
           );
-      final fullFare = TaxiFareCalculator.bazaarDeliveryFullFare(km);
-      final fare = TaxiFareCalculator.bazaarDeliveryDiscountedFare(km);
+      final fare = TaxiFareCalculator.bazaarDeliveryFare(km);
       if (!mounted) return;
       setState(() {
         _routePoints =
             route.points.length >= 2 ? route.points : [_pickupCoord!, _dropoffCoord];
         _distanceKm = km;
-        _fullFare = fullFare;
         _fare = fare;
         _loadingRoute = false;
       });
@@ -166,13 +163,11 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
         _dropoffCoord.latitude,
         _dropoffCoord.longitude,
       );
-      final fullFare = TaxiFareCalculator.bazaarDeliveryFullFare(km);
-      final fare = TaxiFareCalculator.bazaarDeliveryDiscountedFare(km);
+      final fare = TaxiFareCalculator.bazaarDeliveryFare(km);
       if (!mounted) return;
       setState(() {
         _routePoints = [pickup, _dropoffCoord];
         _distanceKm = km;
-        _fullFare = fullFare;
         _fare = fare;
         _loadingRoute = false;
       });
@@ -290,7 +285,7 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: const Text(
-                        'الوجهة ثابتة: توصيل إلى بازار ومطاعم الغيث فقط.',
+                        'أجرة الذهاب كطلب تكسي عادي. العودة مجانية إلى نقطة انطلاقك عبر كود من 3 أرقام (حتى 2 صباحاً).',
                         style: TextStyle(
                           fontFamily: 'Cairo',
                           fontWeight: FontWeight.w700,
@@ -324,16 +319,6 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              if (_fullFare > 0 && _fullFare != _fare)
-                                Text(
-                                  '${_fullFare.toLocaleString()} د.ع',
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 12,
-                                    color: Colors.grey.shade500,
-                                    decoration: TextDecoration.lineThrough,
-                                  ),
-                                ),
                               Text(
                                 _distanceKm > 0
                                     ? '${_distanceKm.toStringAsFixed(1)} كم · ${_fare.toLocaleString()} د.ع'
@@ -345,8 +330,8 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
                                 ),
                               ),
                               if (_fare > 0)
-                                Text(
-                                  'خصم 50٪ على تكسي التوصيل',
+                                const Text(
+                                  'الذهاب مدفوع · العودة مجانية',
                                   style: TextStyle(
                                     fontFamily: 'Cairo',
                                     fontSize: 11,

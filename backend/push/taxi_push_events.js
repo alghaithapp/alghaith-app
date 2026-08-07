@@ -195,20 +195,7 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
       orderedPhones.push(normalized);
       tierByPhone.set(normalized, 'active_online');
     }
-
-    if (orderedPhones.length === 0) {
-      for (const fallbackType of ['economic', 'tuktuk', 'wazz', 'super']) {
-        if (fallbackType === taxiType) continue;
-        const fallbackPhones = await getActiveDriverPhonesByTaxiType(fallbackType);
-        for (const phone of fallbackPhones) {
-          const normalized = String(phone || '').trim();
-          if (!normalized || seenPhones.has(normalized)) continue;
-          seenPhones.add(normalized);
-          orderedPhones.push(normalized);
-          tierByPhone.set(normalized, 'fallback_type');
-        }
-      }
-    }
+    // لا نوسّع الإشعار لأنواع أخرى (تكتك/واز/اقتصادي) — كل نوع يستلم طلباته فقط.
   }
 
   const maxTargets = restrictToPhones ? Math.max(restrictToPhones.length, 40) : 40;

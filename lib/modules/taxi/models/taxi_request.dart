@@ -177,6 +177,18 @@ class TaxiRequest {
   /// طلب صادر من رقم إدارة المنصة — يظهر للكابتن كشارة فقط.
   final bool isAdminCustomer;
 
+  /// تكسي توصيل البازار
+  final String? serviceKind;
+  final String? tripCode;
+  final int outboundFareDue;
+  final int returnFareDue;
+  final DateTime? returnExpiresAt;
+  final bool returnSkipped;
+  final int fareBeforeDiscount;
+  final String? originalPickupAddress;
+  final double originalPickupLat;
+  final double originalPickupLng;
+
   const TaxiRequest({
     required this.id,
     required this.requestNumber,
@@ -226,7 +238,40 @@ class TaxiRequest {
     this.isRoundTrip = false,
     this.waitingMinutes,
     this.isAdminCustomer = false,
+    this.serviceKind,
+    this.tripCode,
+    this.outboundFareDue = 0,
+    this.returnFareDue = 0,
+    this.returnExpiresAt,
+    this.returnSkipped = false,
+    this.fareBeforeDiscount = 0,
+    this.originalPickupAddress,
+    this.originalPickupLat = 0,
+    this.originalPickupLng = 0,
   });
+
+  bool get isBazaarDelivery => serviceKind == 'taxi_delivery';
+
+  bool get isInReturnPhase =>
+      isReturnWaiting || isReturnOnWay || isReturnArrived;
+
+  int get outboundHalfDue =>
+      outboundFareDue > 0 ? outboundFareDue : fare;
+
+  int get returnHalfDue => 0;
+
+  bool get hasFreeReturn => isBazaarDelivery;
+
+  String get returnDestinationAddress =>
+      (originalPickupAddress ?? '').trim().isNotEmpty
+          ? originalPickupAddress!.trim()
+          : pickupAddress;
+
+  double get returnDestinationLat =>
+      originalPickupLat.abs() > 0.001 ? originalPickupLat : pickupLat;
+
+  double get returnDestinationLng =>
+      originalPickupLng.abs() > 0.001 ? originalPickupLng : pickupLng;
 
   String get pickupAddressAr => pickupAddress;
   String get dropoffAddressAr => dropoffAddress;
@@ -251,10 +296,18 @@ class TaxiRequest {
       isAccepted || isOnWay || isArrived;
 
   /// يمكن للزبون إنهاء الرحلة إذا نسي الكابتن (بعد الاستلام فقط).
-  bool get canCustomerCompleteTrip => isPickedUp || isReturnArrived;
+  bool get canCustomerCompleteTrip =>
+      isReturnArrived || (!isBazaarDelivery && isPickedUp);
 
   bool get hasAssignedDriver =>
-      isAccepted || isOnWay || isArrived || isPickedUp || isCancelRequested;
+      isAccepted ||
+      isOnWay ||
+      isArrived ||
+      isPickedUp ||
+      isCancelRequested ||
+      isReturnWaiting ||
+      isReturnOnWay ||
+      isReturnArrived;
 
   /// يمكن للزبون فتح شاشة التتبع المباشر ولوحة الرحلة
   bool get canShowLiveTracking => hasAssignedDriver;
@@ -290,7 +343,7 @@ class TaxiRequest {
       case 'arrived':
         return 'وصل الكابتن';
       case 'picked_up':
-        return 'أنت في الرحلة';
+        return isBazaarDelivery ? 'في الطريق إلى البازار' : 'أنت في الرحلة';
       case 'completed':
         return 'اكتملت الرحلة';
       case 'cancelled':
@@ -298,11 +351,13 @@ class TaxiRequest {
       case 'cancel_requested':
         return 'بانتظار موافقة الكابتن على الإلغاء';
       case 'return_waiting':
-        return 'السائق ينتظرك للعودة';
+        return isBazaarDelivery
+            ? 'وصلت للبازار — احفظ كود العودة المجانية'
+            : 'بانتظار العودة';
       case 'return_on_way':
-        return 'في طريق العودة';
+        return 'الكابتن في طريق العودة إليك';
       case 'return_arrived':
-        return 'وصل الكابتن لنقطة الانطلاق';
+        return 'وصل الكابتن — العودة مجانية';
       default:
         return statusAr.isNotEmpty ? statusAr : statusKey;
     }
@@ -324,7 +379,9 @@ class TaxiRequest {
         return 'وصلت لمكان الزبون';
       case 'picked_up':
       case 'in_progress':
-        return 'الزبون معك في الرحلة';
+        return isBazaarDelivery
+            ? 'الزبون معك — إلى البازار'
+            : 'الزبون معك في الرحلة';
       case 'completed':
         return 'اكتملت الرحلة';
       case 'cancelled':
@@ -332,11 +389,15 @@ class TaxiRequest {
       case 'cancel_requested':
         return 'الزبون طلب الإلغاء';
       case 'return_waiting':
-        return 'بانتظار الزبون للعودة';
+        return isBazaarDelivery
+            ? 'بانتظار العودة — حصّل أجرة الذهاب'
+            : 'بانتظار الزبون للعودة';
       case 'return_on_way':
-        return 'في طريق العودة';
+        return 'في طريق العودة المجانية';
       case 'return_arrived':
-        return 'وصلت لمكان العودة';
+        return isBazaarDelivery
+            ? 'وصلت — العودة مجانية، أنهِ الرحلة'
+            : 'وصلت لمكان العودة';
       default:
         return statusAr.isNotEmpty ? statusAr : statusKey;
     }
@@ -492,9 +553,25 @@ class TaxiRequest {
       createdAt: map['createdAt'] != null
           ? DateTime.tryParse(map['createdAt'] as String)
           : null,
-      isRoundTrip: (map['isRoundTrip'] as bool?) ?? false,
+      isRoundTrip: (map['isRoundTrip'] as bool?) ??
+          (map['tripType']?.toString() == 'round_trip' ||
+              map['tripType']?.toString() == 'bazaar_round_trip'),
       waitingMinutes: (map['waitingMinutes'] as num?)?.toInt(),
       isAdminCustomer: _parseAdminCustomerFlag(map['isAdminCustomer']),
+      serviceKind: map['serviceKind']?.toString(),
+      tripCode: map['tripCode']?.toString(),
+      outboundFareDue: (map['outboundFareDue'] as num?)?.toInt() ?? 0,
+      returnFareDue: (map['returnFareDue'] as num?)?.toInt() ?? 0,
+      returnExpiresAt: map['returnExpiresAt'] != null
+          ? DateTime.tryParse(map['returnExpiresAt'].toString())
+          : null,
+      returnSkipped: map['returnSkipped'] == true,
+      fareBeforeDiscount: (map['fareBeforeDiscount'] as num?)?.toInt() ?? 0,
+      originalPickupAddress: map['originalPickupAddress']?.toString(),
+      originalPickupLat:
+          (map['originalPickupLat'] as num?)?.toDouble() ?? 0,
+      originalPickupLng:
+          (map['originalPickupLng'] as num?)?.toDouble() ?? 0,
     );
   }
 
@@ -547,6 +624,16 @@ class TaxiRequest {
     bool? isRoundTrip,
     int? waitingMinutes,
     bool? isAdminCustomer,
+    String? serviceKind,
+    String? tripCode,
+    int? outboundFareDue,
+    int? returnFareDue,
+    DateTime? returnExpiresAt,
+    bool? returnSkipped,
+    int? fareBeforeDiscount,
+    String? originalPickupAddress,
+    double? originalPickupLat,
+    double? originalPickupLng,
   }) {
     return TaxiRequest(
       id: id ?? this.id,
@@ -597,6 +684,17 @@ class TaxiRequest {
       isRoundTrip: isRoundTrip ?? this.isRoundTrip,
       waitingMinutes: waitingMinutes ?? this.waitingMinutes,
       isAdminCustomer: isAdminCustomer ?? this.isAdminCustomer,
+      serviceKind: serviceKind ?? this.serviceKind,
+      tripCode: tripCode ?? this.tripCode,
+      outboundFareDue: outboundFareDue ?? this.outboundFareDue,
+      returnFareDue: returnFareDue ?? this.returnFareDue,
+      returnExpiresAt: returnExpiresAt ?? this.returnExpiresAt,
+      returnSkipped: returnSkipped ?? this.returnSkipped,
+      fareBeforeDiscount: fareBeforeDiscount ?? this.fareBeforeDiscount,
+      originalPickupAddress:
+          originalPickupAddress ?? this.originalPickupAddress,
+      originalPickupLat: originalPickupLat ?? this.originalPickupLat,
+      originalPickupLng: originalPickupLng ?? this.originalPickupLng,
     );
   }
 }

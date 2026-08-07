@@ -1091,6 +1091,9 @@ class TaxiProvider extends ChangeNotifier {
     'picked_up',
     'in_progress',
     'cancel_requested',
+    'return_waiting',
+    'return_on_way',
+    'return_arrived',
   };
 
   List<TaxiRequest> get visibleTaxiActiveRequests {
@@ -1172,8 +1175,64 @@ class TaxiProvider extends ChangeNotifier {
   Future<void> markTaxiPickedUp(String id) =>
       _updateSyncedTaxiStatus(id, 'picked_up', 'تمت الركوب', 'Picked up');
 
+  Future<void> markTaxiReturnWaiting(String id) => _updateSyncedTaxiStatus(
+        id,
+        'return_waiting',
+        'بانتظار العودة',
+        'Return waiting',
+      );
+
+  Future<void> markTaxiReturnOnWay(String id) => _updateSyncedTaxiStatus(
+        id,
+        'return_on_way',
+        'في طريق العودة',
+        'Return on way',
+      );
+
+  Future<void> markTaxiReturnArrived(String id) => _updateSyncedTaxiStatus(
+        id,
+        'return_arrived',
+        'وصل للعودة',
+        'Return arrived',
+      );
+
   Future<void> completeTaxiRequest(String id) =>
       _updateSyncedTaxiStatus(id, 'completed', 'مكتمل', 'Completed');
+
+  Future<List<TaxiRequest>> fetchBazaarIncomingRequests() async {
+    final list = await TaxiApiService.getBazaarIncomingRequests();
+    return list;
+  }
+
+  Future<bool> isDesignatedBazaarDriver() =>
+      TaxiApiService.isDesignatedBazaarDriver();
+
+  Future<TaxiRequest?> claimBazaarReturnByCode(
+    String tripCode, {
+    String? driverName,
+    String? vehicleModel,
+    String? plateNumber,
+    String? driverPhoto,
+    String? carImage,
+  }) async {
+    try {
+      final request = await TaxiApiService.claimBazaarReturnByCode(
+        tripCode,
+        driverName: driverName,
+        vehicleModel: vehicleModel,
+        plateNumber: plateNumber,
+        driverPhoto: driverPhoto,
+        carImage: carImage,
+      );
+      _currentRequest = request;
+      notifyListeners();
+      return request;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return null;
+    }
+  }
 
   Future<void> approveTaxiCancellationByDriver(String requestId) =>
       _updateSyncedTaxiStatus(

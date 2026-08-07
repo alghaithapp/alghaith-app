@@ -188,6 +188,12 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
         return 'وصل الكابتن إلى موقعك';
       case 'picked_up':
         return 'أنت في الرحلة الآن';
+      case 'return_waiting':
+        return 'وصلت للبازار — احفظ كود العودة';
+      case 'return_on_way':
+        return 'الكابتن في طريق العودة إليك';
+      case 'return_arrived':
+        return 'وصل الكابتن — العودة مجانية';
       case 'completed':
         return 'اكتملت الرحلة';
       case 'cancel_requested':
@@ -220,12 +226,25 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
             final pickup = request != null &&
                     request.pickupLat != 0 &&
                     request.pickupLng != 0
-                ? LatLng(request.pickupLat, request.pickupLng)
+                ? LatLng(
+                    request.isInReturnPhase
+                        ? request.dropoffLat
+                        : request.pickupLat,
+                    request.isInReturnPhase
+                        ? request.dropoffLng
+                        : request.pickupLng,
+                  )
                 : null;
-            final dropoff = request != null &&
-                    request.dropoffLat != 0 &&
-                    request.dropoffLng != 0
-                ? LatLng(request.dropoffLat, request.dropoffLng)
+            final dropoff = request != null
+                ? (request.isInReturnPhase &&
+                        request.returnDestinationLat.abs() > 0.001
+                    ? LatLng(
+                        request.returnDestinationLat,
+                        request.returnDestinationLng,
+                      )
+                    : (request.dropoffLat != 0 && request.dropoffLng != 0
+                        ? LatLng(request.dropoffLat, request.dropoffLng)
+                        : null))
                 : null;
             final driverLoc = request?.hasDriverLocation == true
                 ? LatLng(request!.driverLat!, request.driverLng!)
@@ -233,7 +252,10 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
 
             final statusKey = request?.statusKey ?? '';
             final showBanner = request != null &&
-                (request.hasLiveEta || statusKey == 'arrived');
+                (request.hasLiveEta ||
+                    statusKey == 'arrived' ||
+                    statusKey == 'return_waiting' ||
+                    statusKey == 'return_arrived');
 
             String bannerText = '';
             IconData bannerIcon = Icons.schedule;
@@ -242,6 +264,15 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
             if (request != null) {
               if (statusKey == 'arrived') {
                 bannerText = 'وصل الكابتن إلى موقعك وهو بانتظارك';
+                bannerIcon = Icons.check_circle_rounded;
+                bannerColor = AppColors.success.withValues(alpha: 0.95);
+              } else if (statusKey == 'return_waiting') {
+                bannerText =
+                    'ادفع ${request.outboundHalfDue} د.ع · العودة مجانية حتى 2 صباحاً';
+                bannerIcon = Icons.pin_rounded;
+                bannerColor = AppColors.primary.withValues(alpha: 0.95);
+              } else if (statusKey == 'return_arrived') {
+                bannerText = 'العودة مجانية — اكتملت تقريباً';
                 bannerIcon = Icons.check_circle_rounded;
                 bannerColor = AppColors.success.withValues(alpha: 0.95);
               } else if (statusKey == 'picked_up') {
@@ -559,7 +590,9 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                                     ),
                                   ),
                                   Text(
-                                    '${request?.fare ?? 0} د.ع',
+                                    request != null && request.isBazaarDelivery
+                                        ? '${request.fare} د.ع + عودة مجانية'
+                                        : '${request?.fare ?? 0} د.ع',
                                     style: const TextStyle(
                                       fontFamily: 'Cairo',
                                       fontSize: 15,
@@ -570,6 +603,62 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                                 ],
                               ),
                             ),
+                            if (request != null &&
+                                request.isBazaarDelivery &&
+                                (request.tripCode ?? '').trim().isNotEmpty &&
+                                (request.isReturnWaiting ||
+                                    request.isPickedUp ||
+                                    request.isInReturnPhase)) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: AppColors.primary.withValues(alpha: 0.25),
+                                  ),
+                                ),
+                                child: Column(
+                                  children: [
+                                    const Text(
+                                      'كود العودة',
+                                      style: TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      request.tripCode!.trim(),
+                                      style: const TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 32,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 8,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      request.isReturnWaiting
+                                          ? 'أعطِ الكود للكابتن للعودة المجانية إلى نقطة انطلاقك'
+                                          : 'احفظه للعودة المجانية حتى 2 صباحاً · ادفع ${request.outboundHalfDue} د.ع عند البازار',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.grey.shade700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                             if (request != null &&
                                 (request.canCustomerCancel ||
                                     request.canCustomerCompleteTrip)) ...[

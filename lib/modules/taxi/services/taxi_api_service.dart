@@ -301,4 +301,41 @@ class TaxiApiService {
         .toList();
     return list;
   }
+
+  static Future<List<TaxiRequest>> getBazaarIncomingRequests() async {
+    final result = await ApiClient.instance.get('$_basePath/bazaar/incoming');
+    if (result is! List) return [];
+    return result
+        .whereType<Map>()
+        .map((e) => TaxiRequest.fromMap(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  static Future<bool> isDesignatedBazaarDriver() async {
+    final result = await ApiClient.instance.get('$_basePath/bazaar/is-designated');
+    if (result is Map) return result['designated'] == true;
+    return false;
+  }
+
+  static Future<TaxiRequest> claimBazaarReturnByCode(
+    String tripCode, {
+    String? driverName,
+    String? vehicleModel,
+    String? plateNumber,
+    String? driverPhoto,
+    String? carImage,
+  }) async {
+    final result = await ApiClient.instance.post(
+      '$_basePath/bazaar/claim-return',
+      body: {
+        'tripCode': tripCode.trim(),
+        if (driverName != null) 'driverName': driverName,
+        if (vehicleModel != null) 'vehicleModel': vehicleModel,
+        if (plateNumber != null) 'plateNumber': plateNumber,
+        if (driverPhoto != null) 'driverPhoto': driverPhoto,
+        if (carImage != null) 'carImage': carImage,
+      },
+    );
+    return TaxiRequest.fromMap(Map<String, dynamic>.from(result as Map));
+  }
 }

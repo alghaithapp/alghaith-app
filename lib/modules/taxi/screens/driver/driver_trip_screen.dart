@@ -127,24 +127,25 @@ class _ActiveTripsTab extends StatelessWidget {
     return ListView.builder(
       padding: const EdgeInsets.all(16),
       itemCount: active.length,
-      itemBuilder: (context, i) => _ActiveTripCard(request: active[i]),
+      itemBuilder: (context, i) => DriverActiveTripCard(request: active[i]),
     );
   }
 }
 
-class _ActiveTripCard extends StatefulWidget {
+class DriverActiveTripCard extends StatefulWidget {
   final TaxiRequest request;
-  const _ActiveTripCard({required this.request});
+  const DriverActiveTripCard({super.key, required this.request});
 
   @override
-  State<_ActiveTripCard> createState() => _ActiveTripCardState();
+  State<DriverActiveTripCard> createState() => _DriverActiveTripCardState();
 }
 
-class _ActiveTripCardState extends State<_ActiveTripCard> {
+class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
   bool _isBusy = false;
 
   String get _nextActionLabel {
-    switch (widget.request.statusKey) {
+    final req = widget.request;
+    switch (req.statusKey) {
       case 'accepted':
         return 'في الطريق للزبون';
       case 'on_way':
@@ -153,7 +154,17 @@ class _ActiveTripCardState extends State<_ActiveTripCard> {
         return 'استلام الزبون';
       case 'picked_up':
       case 'in_progress':
-        return 'تم الوصول — إنهاء الرحلة';
+        return req.isBazaarDelivery
+            ? 'وصلت للبازار — تحصيل أجرة الذهاب'
+            : 'تم الوصول — إنهاء الرحلة';
+      case 'return_waiting':
+        return req.isBazaarDelivery ? 'بدء العودة المجانية' : 'بدء العودة';
+      case 'return_on_way':
+        return 'وصلت لموقع الزبون';
+      case 'return_arrived':
+        return req.isBazaarDelivery
+            ? 'إنهاء — العودة مجانية'
+            : 'إنهاء الرحلة';
       case 'cancel_requested':
         return 'موافقة الإلغاء';
       default:
@@ -171,7 +182,8 @@ class _ActiveTripCardState extends State<_ActiveTripCard> {
     setState(() => _isBusy = true);
     try {
       final id = widget.request.id;
-      switch (widget.request.statusKey) {
+      final req = widget.request;
+      switch (req.statusKey) {
         case 'accepted':
           await taxi.markTaxiOnWay(id);
           break;
@@ -183,6 +195,19 @@ class _ActiveTripCardState extends State<_ActiveTripCard> {
           break;
         case 'picked_up':
         case 'in_progress':
+          if (req.isBazaarDelivery) {
+            await taxi.markTaxiReturnWaiting(id);
+          } else {
+            await taxi.completeTaxiRequest(id);
+          }
+          break;
+        case 'return_waiting':
+          await taxi.markTaxiReturnOnWay(id);
+          break;
+        case 'return_on_way':
+          await taxi.markTaxiReturnArrived(id);
+          break;
+        case 'return_arrived':
           await taxi.completeTaxiRequest(id);
           break;
         case 'cancel_requested':
@@ -215,7 +240,10 @@ class _ActiveTripCardState extends State<_ActiveTripCard> {
     final showNav = req.statusKey == 'accepted' ||
         req.statusKey == 'on_way' ||
         req.statusKey == 'picked_up' ||
-        req.statusKey == 'arrived';
+        req.statusKey == 'arrived' ||
+        req.statusKey == 'return_waiting' ||
+        req.statusKey == 'return_on_way' ||
+        req.statusKey == 'return_arrived';
     final showTransfer = req.statusKey == 'accepted' ||
         req.statusKey == 'on_way' ||
         req.statusKey == 'arrived';

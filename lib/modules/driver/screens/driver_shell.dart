@@ -11,6 +11,7 @@ import '../../notifications/services/push_notification_service.dart';
 import '../../taxi/providers/taxi_provider.dart';
 import '../../taxi/screens/driver/driver_home_screen.dart';
 import '../../taxi/screens/driver/driver_request_screen.dart';
+import '../../taxi/screens/driver/driver_bazaar_screen.dart';
 import '../../taxi/screens/driver/driver_earnings_screen.dart';
 import '../../taxi/services/driver_presence_service.dart';
 import '../../taxi/services/taxi_api_service.dart';
@@ -39,14 +40,27 @@ class DriverShell extends StatefulWidget {
 class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixin {
   int _currentIndex = 0;
   Timer? _locationTimer;
+  bool _isDesignatedBazaar = false;
 
-  final List<Widget> _screens = const [
-    DriverHomeScreen(),
-    DriverRequestScreen(),
-    DriverJobsScreen(),
-    DriverEarningsScreen(),
-    DriverAccountScreen(),
-  ];
+  List<Widget> get _screens {
+    if (_isDesignatedBazaar) {
+      return const [
+        DriverHomeScreen(),
+        DriverRequestScreen(),
+        DriverBazaarScreen(),
+        DriverJobsScreen(),
+        DriverEarningsScreen(),
+        DriverAccountScreen(),
+      ];
+    }
+    return const [
+      DriverHomeScreen(),
+      DriverRequestScreen(),
+      DriverJobsScreen(),
+      DriverEarningsScreen(),
+      DriverAccountScreen(),
+    ];
+  }
 
   @override
   void initState() {
@@ -75,6 +89,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         context.read<TaxiProvider>().loadDriverActiveRequest();
         context.read<TaxiProvider>().loadDriverHistory();
         unawaited(context.courierProvider.refreshCourierOrders());
+        unawaited(_checkBazaarDesignation());
 
         final sub = SupabaseService.realtime.subscribeToTable(
           table: 'taxi_requests',
@@ -88,6 +103,19 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         trackChannel(sub);
       }
     });
+  }
+
+  Future<void> _checkBazaarDesignation() async {
+    try {
+      final ok = await context.read<TaxiProvider>().isDesignatedBazaarDriver();
+      if (!mounted) return;
+      setState(() {
+        _isDesignatedBazaar = ok;
+        if (!_isDesignatedBazaar && _currentIndex >= _screens.length) {
+          _currentIndex = 0;
+        }
+      });
+    } catch (_) {}
   }
 
   Future<void> _ensurePushBinding(String phone) async {
@@ -250,10 +278,27 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
                 _navItem(0, CupertinoIcons.house_fill, accentColor, 'الرئيسية'),
                 _navItem(1, CupertinoIcons.bell_fill, accentColor, 'الطلبات',
                     badge: _pendingCount(context)),
-                _navItem(2, Icons.route_rounded, accentColor, 'رحلاتي'),
-                _navItem(3, CupertinoIcons.money_dollar_circle_fill,
-                    accentColor, 'الأرباح'),
-                _navItem(4, CupertinoIcons.person_fill, accentColor, 'الحساب'),
+                if (_isDesignatedBazaar)
+                  _navItem(2, Icons.storefront_rounded, accentColor, 'البازار',
+                      badge: _bazaarBadge(context)),
+                _navItem(
+                  _isDesignatedBazaar ? 3 : 2,
+                  Icons.route_rounded,
+                  accentColor,
+                  'رحلاتي',
+                ),
+                _navItem(
+                  _isDesignatedBazaar ? 4 : 3,
+                  CupertinoIcons.money_dollar_circle_fill,
+                  accentColor,
+                  'الأرباح',
+                ),
+                _navItem(
+                  _isDesignatedBazaar ? 5 : 4,
+                  CupertinoIcons.person_fill,
+                  accentColor,
+                  'الحساب',
+                ),
               ],
             ),
           ),
@@ -285,6 +330,17 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
     final deliveryCount =
         context.watchCourierProvider().deliveryIncomingOrders.length;
     return taxiCount + deliveryCount;
+  }
+
+  int _bazaarBadge(BuildContext context) {
+    final active = context.watch<TaxiProvider>().currentRequest;
+    if (active != null &&
+        active.isBazaarDelivery &&
+        !active.isCompleted &&
+        !active.isCancelled) {
+      return 1;
+    }
+    return 0;
   }
 
   Widget _navItem(int index, IconData icon, Color accentColor, String label,

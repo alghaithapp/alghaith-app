@@ -79,6 +79,17 @@ Future<void> openTaxiNavigation(
   BuildContext context, {
   required TaxiRequest request,
 }) async {
+  if (request.isInReturnPhase &&
+      request.returnDestinationLat.abs() > 0.001 &&
+      request.returnDestinationLng.abs() > 0.001) {
+    await AppHelpers.openExternalMapNavigation(
+      context: context,
+      latitude: request.returnDestinationLat,
+      longitude: request.returnDestinationLng,
+    );
+    return;
+  }
+
   final target = await showTaxiNavigationTargetSheet(context, request: request);
   if (target == null || !context.mounted) return;
 

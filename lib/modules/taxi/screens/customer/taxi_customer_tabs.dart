@@ -524,6 +524,12 @@ class _TaxiCurrentRequestTabState extends State<TaxiCurrentRequestTab> {
         return 'الكابتن في مكان الالتقاء';
       case 'picked_up':
         return 'أنت في الرحلة';
+      case 'return_waiting':
+        return 'بانتظار العودة — احفظ الكود';
+      case 'return_on_way':
+        return 'الكابتن في طريق العودة';
+      case 'return_arrived':
+        return 'وصل الكابتن — العودة مجانية';
       case 'completed':
         return 'اكتملت الرحلة';
       case 'cancelled':

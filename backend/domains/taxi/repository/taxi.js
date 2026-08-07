@@ -147,7 +147,8 @@ function formatTaxiRequestForClient(row) {
     liveEtaDistanceKm: Number(payload.liveEtaDistanceKm ?? 0) || null,
     adminReviewRequired: Boolean(payload.adminReviewRequired ?? false),
     cancelRequestReason: payload.cancelRequestReason ?? null,
-    isRoundTrip: payload.tripType === 'round_trip',
+    isRoundTrip: payload.tripType === 'round_trip' ||
+      payload.tripType === 'bazaar_round_trip',
     waitingMinutes: payload.waitingMinutes ? Number(payload.waitingMinutes) : null,
     isAdminCustomer: Boolean(payload.isAdminCustomer ?? false),
     createdAt: meta.createdAt ?? null,
@@ -347,6 +348,55 @@ function generateRequestNumber() {
   return result;
 }
 
+/** كود رحلة بازار من 3 أرقام — فريد بين الرحلات النشطة. */
+async function generateUniqueBazaarTripCode() {
+  const activeStatuses = [
+    'pending',
+    'accepted',
+    'on_way',
+    'arrived',
+    'picked_up',
+    'cancel_requested',
+    'return_waiting',
+    'return_on_way',
+    'return_arrived',
+  ];
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const code = String(Math.floor(100 + Math.random() * 900));
+    const rows = await selectMany(
+      'taxi_requests',
+      [{ method: 'in', column: 'status_key', value: activeStatuses }],
+      { column: 'created_at', ascending: false },
+      200
+    );
+    const taken = (rows || []).some((row) => {
+      const payload = normalizeObject(row.request_payload);
+      return String(payload.tripCode || '').trim() === code;
+    });
+    if (!taken) return code;
+  }
+  return String(Math.floor(100 + Math.random() * 900));
+}
+
+/** أقرب 02:00 صباحاً بتوقيت بغداد (UTC+3) بعد الآن. */
+function computeBazaarReturnExpiresAt(fromMs = Date.now()) {
+  const baghdadOffsetMs = 3 * 60 * 60 * 1000;
+  const baghdad = new Date(fromMs + baghdadOffsetMs);
+  const y = baghdad.getUTCFullYear();
+  const m = baghdad.getUTCMonth();
+  const d = baghdad.getUTCDate();
+  const h = baghdad.getUTCHours();
+  let expireBaghdadUtcMs = Date.UTC(y, m, d, 2, 0, 0);
+  if (h >= 2) {
+    expireBaghdadUtcMs = Date.UTC(y, m, d + 1, 2, 0, 0);
+  }
+  return new Date(expireBaghdadUtcMs - baghdadOffsetMs).toISOString();
+}
+
+function isBazaarDeliveryPayload(payload = {}) {
+  return String(payload.serviceKind || '').trim() === 'taxi_delivery';
+}
+
 // ── حساب المسافة (Haversine) ─────────────────────────────────────
 
 function haversineDistance(lat1, lng1, lat2, lng2) {
@@ -486,17 +536,18 @@ async function createTaxiRequest(customerPhone, data = {}) {
   // في حال عدم إرسال confirmedFare (طلبات قديمة/API خارجي)، نحسبه من الـ Backend.
   const clientFare = Number(data.confirmedFare) || 0;
   let fareEconomic, fareSuper, fare;
-  let fareBeforeDiscount = null;
   if (serviceKind === 'taxi_delivery') {
-    const calculated = await calculateFare(distanceKm, 'economic', 'one_way');
-    fareBeforeDiscount = calculated.fare;
-    const { roundFareToNearestStep } = require('../../../services/taxi_pricing_service');
-    const { getTaxiPricing } = require('../../../services/app_config_service');
-    const pricing = await getTaxiPricing();
-    const step = Number(pricing.roundingStep) || 250;
-    fare = roundFareToNearestStep(Math.round(fareBeforeDiscount / 2), step);
-    fareEconomic = fare;
-    fareSuper = fare;
+    // أجرة ذهاب عادية مثل طلب تكسي اقتصادي — العودة مجانية.
+    if (clientFare > 0) {
+      fare = clientFare;
+      fareEconomic = clientFare;
+      fareSuper = clientFare;
+    } else {
+      const calculated = await calculateFare(distanceKm, 'economic', 'one_way');
+      fare = calculated.fare;
+      fareEconomic = calculated.fareEconomic;
+      fareSuper = calculated.fareSuper;
+    }
   } else if (clientFare > 0 && !economicOnlyTrip) {
     // السعر المؤكد من Flutter — يُستخدم مباشرة (هو ما رآه المستخدم وأكده)
     fare = clientFare;
@@ -511,13 +562,31 @@ async function createTaxiRequest(customerPhone, data = {}) {
     fareEconomic = calculated.fareEconomic;
     fareSuper = calculated.fareSuper;
   }
-  console.log(`[TAXI_CREATE] distance=${distanceKm} type=${taxiType} trip=${tripType} fare=${fare} eco=${fareEconomic} clientFare=${clientFare} serviceKind=${serviceKind || 'standard'}${fareBeforeDiscount != null ? ` fullFare=${fareBeforeDiscount}` : ''}`);
+  console.log(`[TAXI_CREATE] distance=${distanceKm} type=${taxiType} trip=${tripType} fare=${fare} eco=${fareEconomic} clientFare=${clientFare} serviceKind=${serviceKind || 'standard'}`);
 
   const isAdminCustomer = isPlatformAdminCustomerPhone(normalizedPhone);
   const customerIdentity = await resolveCustomerPublicIdentity(
     normalizedPhone,
     data.customerName || data.fullName || data.full_name || ''
   );
+
+  let bazaarExtras = {};
+  if (serviceKind === 'taxi_delivery') {
+    const tripCode = await generateUniqueBazaarTripCode();
+    bazaarExtras = {
+      tripCode,
+      outboundFareDue: fare,
+      returnFareDue: 0,
+      freeReturn: true,
+      originalPickupAddress: pickupAddress,
+      originalPickupLat: pickupLat,
+      originalPickupLng: pickupLng,
+      originalDropoffAddress: dropoffAddress,
+      originalDropoffLat: dropoffLat,
+      originalDropoffLng: dropoffLng,
+      deliveryDiscountPercent: 0,
+    };
+  }
 
   const requestPayload = {
     id: requestId,
@@ -540,13 +609,11 @@ async function createTaxiRequest(customerPhone, data = {}) {
     statusAr: 'بانتظار سائق',
     rejectedByDriverIds: [],
     waypoints,
-    tripType: serviceKind === 'taxi_delivery' ? 'one_way' : tripType,
+    tripType: serviceKind === 'taxi_delivery' ? 'bazaar_round_trip' : tripType,
     waitingMinutes,
     isAdminCustomer,
     ...(serviceKind ? { serviceKind } : {}),
-    ...(fareBeforeDiscount != null
-      ? { fareBeforeDiscount, deliveryDiscountPercent: 50 }
-      : {}),
+    ...bazaarExtras,
     createdAt: nowIso(),
     updatedAt: nowIso(),
   };
@@ -595,6 +662,9 @@ async function createTaxiRequest(customerPhone, data = {}) {
     fareSuper,
     customerPhone: normalizedPhone,
     serviceKind: serviceKind || undefined,
+    tripCode: requestPayload.tripCode || undefined,
+    outboundFareDue: requestPayload.outboundFareDue,
+    returnFareDue: requestPayload.returnFareDue,
   };
 }
 
@@ -1012,18 +1082,22 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
   const currentStatus =
     currentStatusRaw === 'in_progress' ? 'picked_up' : currentStatusRaw;
   const isRoundTrip = meta.payload?.tripType === 'round_trip';
+  const isBazaarDelivery = isBazaarDeliveryPayload(meta.payload);
 
   const validTransitions = {
     accepted: ['on_way', 'arrived', 'cancelled', 'cancel_requested'],
     arrived: ['picked_up', 'cancelled', 'cancel_requested'],
     // بعد الاستلام: إكمال، أو إلغاء استرداد إن تعطّل الكابتن.
-    picked_up: isRoundTrip
-      ? ['completed', 'return_waiting', 'cancelled']
-      : ['completed', 'cancelled'],
+    // تكسي البازار: من الاستلام → بانتظار العودة (دفع النصف عند البازار).
+    picked_up: isBazaarDelivery
+      ? ['return_waiting', 'cancelled']
+      : isRoundTrip
+        ? ['completed', 'return_waiting', 'cancelled']
+        : ['completed', 'cancelled'],
     pending: ['cancelled'],
     cancel_requested: ['cancelled', 'accepted'],
     on_way: ['arrived', 'cancelled', 'cancel_requested'],
-    return_waiting: ['return_on_way', 'cancelled'],
+    return_waiting: ['return_on_way', 'cancelled', 'completed'],
     return_on_way: ['return_arrived', 'cancelled'],
     return_arrived: ['completed', 'cancelled'],
   };
@@ -1035,9 +1109,24 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
 
   // الزبون لا يُنهي إلا من مرحلة الاستلام (أو العودة المكتملة).
   if (isCustomer && !isDriver && statusKey === 'completed') {
-    const customerCompletable = new Set(['picked_up', 'return_arrived', 'in_progress']);
+    const customerCompletable = isBazaarDelivery
+      ? new Set(['return_arrived', 'return_waiting'])
+      : new Set(['picked_up', 'return_arrived', 'in_progress']);
     if (!customerCompletable.has(currentStatusRaw) && currentStatus !== 'picked_up') {
       throw new Error('لا يمكن إنهاء الرحلة إلا بعد استلام الزبون.');
+    }
+  }
+
+  // انتهاء نافذة العودة للبازار: completed من return_waiting فقط عبر النظام/انتهاء الصلاحية أو السائق بعد 2ص
+  if (
+    isBazaarDelivery &&
+    statusKey === 'completed' &&
+    currentStatus === 'return_waiting' &&
+    isDriver
+  ) {
+    const expiresAt = Date.parse(String(meta.payload.returnExpiresAt || ''));
+    if (!Number.isFinite(expiresAt) || Date.now() < expiresAt) {
+      throw new Error('لا يمكن إنهاء رحلة البازار قبل العودة أو قبل الساعة 2 صباحاً.');
     }
   }
 
@@ -1056,8 +1145,26 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
   if (statusKey === 'completed') {
     const completedAt = nowIso();
     nextPayload.completedAt = completedAt;
-    nextPayload.cashCollected = true;
-    nextPayload.statusAr = 'اكتملت الرحلة';
+    if (
+      isBazaarDelivery &&
+      (currentStatus === 'return_waiting' || nextPayload.returnSkipped)
+    ) {
+      nextPayload.returnSkipped = true;
+      nextPayload.cashCollected = true;
+      nextPayload.fareCollectedAmount = Number(nextPayload.outboundFareDue || 0);
+      nextPayload.statusAr = 'اكتملت بدون عودة (انتهت نافذة العودة)';
+    } else if (isBazaarDelivery) {
+      nextPayload.returnPaidAt = completedAt;
+      nextPayload.returnPaidAmount = 0;
+      nextPayload.cashCollected = true;
+      nextPayload.fareCollectedAmount = Number(
+        nextPayload.outboundFareDue || nextPayload.fare || 0
+      );
+      nextPayload.statusAr = 'اكتملت الرحلة (ذهاب + عودة مجانية)';
+    } else {
+      nextPayload.cashCollected = true;
+      nextPayload.statusAr = 'اكتملت الرحلة';
+    }
     dbUpdate.completed_at = completedAt;
     dbUpdate.cash_collected = true;
   }
@@ -1074,7 +1181,9 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
 
   if (statusKey === 'picked_up') {
     nextPayload.pickedUpAt = nowIso();
-    nextPayload.statusAr = 'أنت في الرحلة';
+    nextPayload.statusAr = isBazaarDelivery
+      ? 'في الطريق إلى البازار'
+      : 'أنت في الرحلة';
   }
 
   if (statusKey === 'cancelled') {
@@ -1091,15 +1200,33 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
   }
 
   if (statusKey === 'return_waiting') {
-    nextPayload.statusAr = 'بانتظار الزبون للعودة';
+    if (isBazaarDelivery) {
+      const code = String(nextPayload.tripCode || '').trim();
+      const due = Number(
+        nextPayload.outboundFareDue || nextPayload.fare || 0
+      );
+      nextPayload.outboundPaidAt = nowIso();
+      nextPayload.outboundPaidAmount = due;
+      nextPayload.returnExpiresAt =
+        nextPayload.returnExpiresAt || computeBazaarReturnExpiresAt();
+      nextPayload.statusAr = code
+        ? `وصلت للبازار — ادفع ${due} د.ع. احفظ الكود ${code} للعودة المجانية حتى 2 صباحاً`
+        : 'وصلت للبازار — بانتظار العودة المجانية حتى 2 صباحاً';
+    } else {
+      nextPayload.statusAr = 'بانتظار الزبون للعودة';
+    }
     nextPayload.returnWaitingAt = nowIso();
   }
   if (statusKey === 'return_on_way') {
-    nextPayload.statusAr = 'في طريق العودة';
+    nextPayload.statusAr = isBazaarDelivery
+      ? 'الكابتن في طريق العودة المجانية من البازار'
+      : 'في طريق العودة';
     nextPayload.returnStartedAt = nowIso();
   }
   if (statusKey === 'return_arrived') {
-    nextPayload.statusAr = 'وصل لنقطة الانطلاق للعودة';
+    nextPayload.statusAr = isBazaarDelivery
+      ? 'وصل الكابتن لموقعك — العودة مجانية'
+      : 'وصل لنقطة الانطلاق للعودة';
     nextPayload.returnArrivedAt = nowIso();
   }
 
@@ -1696,9 +1823,10 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
     const serviceKind = String(meta.payload.serviceKind || '').trim();
     const isDeliveryRequest = serviceKind === 'taxi_delivery';
 
-    if (isDeliveryRequest) {
-      if (!isDesignatedDeliveryDriver) continue;
-    } else if (!matchesType(row, meta)) {
+    // طلبات تكسي البازار لا تظهر في قائمة التكسي العادية — لها شاشة مخصّصة.
+    if (isDeliveryRequest) continue;
+
+    if (!matchesType(row, meta)) {
       continue;
     }
 
@@ -1715,8 +1843,7 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
     if (hasLocation && meta.pickupLat && meta.pickupLng) {
       const distance = haversineDistance(lat, lng, meta.pickupLat, meta.pickupLng);
       roundedDistance = Math.round(distance * 100) / 100;
-      // طلبات توصيل البازار: لا نخفيها بنطاق جغرافي ضيق
-      if (!isDeliveryRequest && distance > radiusKm) continue;
+      if (distance > radiusKm) continue;
     } else if (!hasLocation) {
       // بدون موقع نعرض الطلب مع مسافة 0
     } else {
@@ -1746,6 +1873,234 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
 
   return withinRadius;
 }
+
+/** طلبات تكسي توصيل البازار الواردة للسائقين المخصّصين فقط. */
+async function getDriverBazaarIncomingRequests(driverPhone) {
+  const normalizedDriver = await resolvePhoneKey(driverPhone);
+  const {
+    getTaxiDeliveryConfig,
+    isPhoneInDesignatedList,
+  } = require('../../../services/app_config_service');
+  const deliveryCfg = await getTaxiDeliveryConfig();
+  if (!isPhoneInDesignatedList(normalizedDriver, deliveryCfg.designatedDriverPhones)) {
+    return [];
+  }
+
+  const rows = await selectMany(
+    'taxi_requests',
+    [{ method: 'eq', column: 'status_key', value: 'pending' }],
+    { column: 'created_at', ascending: false }
+  );
+
+  const out = [];
+  for (const row of rows || []) {
+    const meta = readTaxiMeta(row);
+    if (!isBazaarDeliveryPayload(meta.payload)) continue;
+    const rejectedIds = Array.isArray(meta.payload.rejectedByDriverIds)
+      ? meta.payload.rejectedByDriverIds
+      : [];
+    if (rejectedIds.length > 0) {
+      const variants = getPhoneVariants(normalizedDriver);
+      if (variants.some((v) => rejectedIds.includes(v))) continue;
+    }
+    out.push({
+      ...meta.payload,
+      id: meta.id,
+      statusKey: meta.statusKey,
+      statusAr: meta.payload.statusAr || 'بانتظار سائق',
+      customerName: shortPublicCustomerName(meta.payload.customerName || ''),
+      customerPhoto: String(meta.payload.customerPhoto || '').trim() || null,
+      customerPhone: '',
+      phone: '',
+    });
+  }
+  return out;
+}
+
+async function assertDesignatedBazaarDriver(driverPhone) {
+  const normalizedDriver = await resolvePhoneKey(driverPhone);
+  const {
+    getTaxiDeliveryConfig,
+    isPhoneInDesignatedList,
+  } = require('../../../services/app_config_service');
+  const deliveryCfg = await getTaxiDeliveryConfig();
+  if (!isPhoneInDesignatedList(normalizedDriver, deliveryCfg.designatedDriverPhones)) {
+    throw new Error('هذه الخدمة مخصّصة لسائقين محددين من الإدارة.');
+  }
+  return normalizedDriver;
+}
+
+async function isDesignatedBazaarDriver(driverPhone) {
+  try {
+    await assertDesignatedBazaarDriver(driverPhone);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * التقاط عودة بازار عبر كود 3 أرقام — نفس السائق أو سائق مخصّص آخر.
+ */
+async function claimBazaarReturnByCode(driverPhone, tripCode, data = {}) {
+  const normalizedDriver = await assertDesignatedBazaarDriver(driverPhone);
+  const code = String(tripCode || '').trim();
+  if (!/^\d{3}$/.test(code)) {
+    throw new Error('أدخل كود الرحلة المكوّن من 3 أرقام.');
+  }
+
+  await expireDueBazaarReturnTrips();
+
+  const rows = await selectMany(
+    'taxi_requests',
+    [{ method: 'eq', column: 'status_key', value: 'return_waiting' }],
+    { column: 'created_at', ascending: false },
+    100
+  );
+
+  const match = (rows || []).find((row) => {
+    const payload = normalizeObject(row.request_payload);
+    return (
+      isBazaarDeliveryPayload(payload) &&
+      String(payload.tripCode || '').trim() === code
+    );
+  });
+  if (!match) {
+    throw new Error('لا توجد رحلة عودة بهذا الكود، أو انتهت صلاحيتها.');
+  }
+
+  const meta = readTaxiMeta(match);
+  const expiresAt = Date.parse(String(meta.payload.returnExpiresAt || ''));
+  if (Number.isFinite(expiresAt) && Date.now() >= expiresAt) {
+    await expireBazaarReturnTrip(match);
+    throw new Error('انتهت نافذة العودة لهذه الرحلة (بعد الساعة 2 صباحاً).');
+  }
+
+  const driverActive = await getDriverActiveRequest(normalizedDriver);
+  if (driverActive && String(driverActive.id) !== String(meta.id)) {
+    throw new Error('لديك رحلة نشطة بالفعل. أكملها قبل التقاط عودة أخرى.');
+  }
+
+  const driverName = String(data.driverName || '').trim() || 'سائق';
+  const vehicleModel = String(data.vehicleModel || '').trim();
+  const plateNumber = String(data.plateNumber || '').trim();
+  const vehicleInfo = [vehicleModel, plateNumber].filter(Boolean).join(' / ');
+  let driverPhoto = String(data.driverPhoto || '').trim();
+  let carImage = String(data.carImage || '').trim();
+  try {
+    const { getDriverProfile } = require('../../../supabase_repo/operator_profiles');
+    const driverProfile = await getDriverProfile(normalizedDriver);
+    if (!driverPhoto && driverProfile?.profileImage) {
+      driverPhoto = String(driverProfile.profileImage).trim();
+    }
+    if (!carImage) {
+      carImage = String(driverProfile?.carImage ?? driverProfile?.vehicleImage ?? '').trim();
+    }
+  } catch (_) {}
+
+  const claimedAt = nowIso();
+  const nextPayload = {
+    ...meta.payload,
+    statusKey: 'return_waiting',
+    statusAr: `تم ربط كابتن العودة — الكود ${code}`,
+    driverId: normalizedDriver,
+    driverName,
+    driverPhone: normalizedDriver,
+    driverPhoto: driverPhoto || null,
+    carImage: carImage || null,
+    driverVehicleInfo: vehicleInfo || null,
+    vehicleModel: vehicleModel || null,
+    plateNumber: plateNumber || null,
+    returnClaimedAt: claimedAt,
+    returnClaimedByDriverPhone: normalizedDriver,
+    updatedAt: claimedAt,
+  };
+
+  const supabase = assertSupabaseAdmin();
+  const { data: updated, error } = await supabase
+    .from('taxi_requests')
+    .update({
+      driver_phone: normalizedDriver,
+      driver_name: driverName,
+      vehicle_info: vehicleInfo || null,
+      status_key: 'return_waiting',
+      request_payload: nextPayload,
+      updated_at: claimedAt,
+    })
+    .eq('id', meta.id)
+    .eq('status_key', 'return_waiting')
+    .select()
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  if (!updated) throw new Error('تعذّر ربط العودة. حدّث وحاول مجدداً.');
+
+  try {
+    const { notifyReturnWaiting } = require('../../../push/taxi_push_events');
+    notifyReturnWaiting(meta.customerPhone, normalizedDriver, null).catch(() => {});
+  } catch (_) {}
+
+  return formatTaxiRequestForClient(updated);
+}
+
+async function expireBazaarReturnTrip(row) {
+  const meta = readTaxiMeta(row);
+  if (!isBazaarDeliveryPayload(meta.payload)) return null;
+  if (String(meta.statusKey || row.status_key) !== 'return_waiting') return null;
+
+  const completedAt = nowIso();
+  const nextPayload = {
+    ...meta.payload,
+    statusKey: 'completed',
+    statusAr: 'اكتملت بدون عودة (انتهت نافذة العودة)',
+    completedAt,
+    returnSkipped: true,
+    cashCollected: true,
+    fareCollectedAmount: Number(meta.payload.outboundFareDue || 0),
+    updatedAt: completedAt,
+  };
+
+  const supabase = assertSupabaseAdmin();
+  const { data: updated, error } = await supabase
+    .from('taxi_requests')
+    .update({
+      status_key: 'completed',
+      request_payload: nextPayload,
+      completed_at: completedAt,
+      cash_collected: true,
+      updated_at: completedAt,
+    })
+    .eq('id', meta.id)
+    .eq('status_key', 'return_waiting')
+    .select()
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return updated || null;
+}
+
+async function expireDueBazaarReturnTrips() {
+  const rows = await selectMany(
+    'taxi_requests',
+    [{ method: 'eq', column: 'status_key', value: 'return_waiting' }],
+    { column: 'created_at', ascending: false },
+    100
+  );
+  const now = Date.now();
+  for (const row of rows || []) {
+    const payload = normalizeObject(row.request_payload);
+    if (!isBazaarDeliveryPayload(payload)) continue;
+    const expiresAt = Date.parse(String(payload.returnExpiresAt || ''));
+    if (Number.isFinite(expiresAt) && now >= expiresAt) {
+      try {
+        await expireBazaarReturnTrip(row);
+      } catch (e) {
+        console.error('expire bazaar return error:', e?.message || e);
+      }
+    }
+  }
+}
+
 
 // ── الحصول على السائقين النشيطين حسب النوع ───────────────────────
 
@@ -1794,6 +2149,7 @@ async function getActiveDriverPhonesByTaxiType(taxiType = 'economic') {
 // ── استعلامات ─────────────────────────────────────────────────────
 
 async function getCustomerActiveRequest(customerPhone) {
+  await expireDueBazaarReturnTrips();
   const normalizedPhone = await resolvePhoneKey(customerPhone);
   const variants = getPhoneVariants(normalizedPhone);
   if (variants.length === 0) return null;
@@ -1837,6 +2193,7 @@ async function getCustomerRecentRequest(customerPhone) {
 }
 
 async function getDriverActiveRequest(driverPhone) {
+  await expireDueBazaarReturnTrips();
   const normalizedDriver = await resolvePhoneKey(driverPhone);
   const variants = getPhoneVariants(normalizedDriver);
   if (variants.length === 0) return null;
@@ -2193,6 +2550,10 @@ module.exports = {
   getNearbyDrivers,
   getActiveDriverPhonesByTaxiType,
   getDriverIncomingRequests,
+  getDriverBazaarIncomingRequests,
+  claimBazaarReturnByCode,
+  isDesignatedBazaarDriver,
+  expireDueBazaarReturnTrips,
   getCustomerActiveRequest,
   getCustomerRecentRequest,
   getDriverActiveRequest,

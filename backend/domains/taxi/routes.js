@@ -518,6 +518,52 @@ router.get('/incoming-requests', async (req, res) => {
   }
 });
 
+// GET /db/taxi/bazaar/incoming — طلبات تكسي توصيل البازار للسائقين المخصّصين
+router.get('/bazaar/incoming', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const requests = await repo.getDriverBazaarIncomingRequests(phone);
+    return res.json(requests.map((item) => hideCustomerPhone(item)));
+  } catch (error) {
+    console.error('taxi bazaar incoming error:', error);
+    return res.status(500).json({ message: error?.message || 'Failed to get bazaar requests.' });
+  }
+});
+
+// GET /db/taxi/bazaar/is-designated — هل السائق ضمن قائمة تكسي البازار؟
+router.get('/bazaar/is-designated', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const designated = await repo.isDesignatedBazaarDriver(phone);
+    return res.json({ designated: Boolean(designated) });
+  } catch (error) {
+    return res.status(500).json({ message: error?.message || 'Failed.' });
+  }
+});
+
+// POST /db/taxi/bazaar/claim-return — التقاط عودة عبر كود 3 أرقام
+router.post('/bazaar/claim-return', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { tripCode, driverName, vehicleModel, plateNumber, driverPhoto, carImage } =
+      req.body || {};
+    const result = await repo.claimBazaarReturnByCode(phone, tripCode, {
+      driverName,
+      vehicleModel,
+      plateNumber,
+      driverPhoto,
+      carImage,
+    });
+    return res.json(hideCustomerPhone(result));
+  } catch (error) {
+    console.error('taxi bazaar claim-return error:', error);
+    return res.status(500).json({ message: error?.message || 'Failed to claim return.' });
+  }
+});
+
 // GET /db/taxi/favorite-places — أماكن مفضلة للزبون
 router.get('/favorite-places', async (req, res) => {
   try {
