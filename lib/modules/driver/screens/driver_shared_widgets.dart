@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
 import '../../courier/providers/courier_provider_context.dart';
+import '../../courier/services/delivery_service.dart';
 import '../../../utils/extensions.dart';
 
 /// A pill-shaped chip for displaying service type selection.
@@ -313,8 +314,18 @@ class DrvDeliveryCard extends StatelessWidget {
                       try {
                         await courier.acceptDeliveryOrder(order.id);
                       } catch (e) {
+                        final raw = '$e';
+                        final message = raw.contains(
+                                DeliveryService.busyDeliveryMessage)
+                            ? DeliveryService.busyDeliveryMessage
+                            : raw.replaceFirst('Exception: ', '');
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('$e')),
+                          SnackBar(
+                            content: Text(
+                              message,
+                              style: const TextStyle(fontFamily: 'Cairo'),
+                            ),
+                          ),
                         );
                       }
                     },

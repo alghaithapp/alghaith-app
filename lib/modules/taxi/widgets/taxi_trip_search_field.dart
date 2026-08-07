@@ -206,7 +206,7 @@ class TaxiTripRouteFieldsCard extends StatelessWidget {
         children: [
           _RouteFieldRow(
             controller: pickupController,
-            hint: 'من أين؟',
+            hint: 'نقطة الانطلاق',
             icon: Icons.radio_button_checked,
             accent: AppColors.primary,
             onTap: onPickupTap,
@@ -243,7 +243,7 @@ class TaxiTripRouteFieldsCard extends StatelessWidget {
           ),
           _RouteFieldRow(
             controller: dropoffController,
-            hint: 'إلى أين؟',
+            hint: 'نقطة الوصول',
             icon: Icons.location_on_rounded,
             accent: AppColors.accent,
             focusNode: dropoffFocusNode,

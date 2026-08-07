@@ -87,12 +87,33 @@ ListItem storeListItemFromProfile(
 
 class ShopBackButton extends StatelessWidget {
   final bool hide;
+  final bool onPrimary;
 
-  const ShopBackButton({super.key, this.hide = false});
+  const ShopBackButton({super.key, this.hide = false, this.onPrimary = false});
 
   @override
   Widget build(BuildContext context) {
     if (hide) return const SizedBox.shrink();
+    if (onPrimary) {
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => Navigator.of(context).maybePop(),
+          borderRadius: BorderRadius.circular(16),
+          child: const SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(
+              child: Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 20,
+                color: AppColors.accent,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -115,11 +136,11 @@ class ShopBackButton extends StatelessWidget {
               ),
             ],
           ),
-          child: Center(
+          child: const Center(
             child: Icon(
               Icons.arrow_forward_ios_rounded,
               size: 20,
-              color: const Color(0xFFE84A3A),
+              color: Color(0xFFE84A3A),
             ),
           ),
         ),
@@ -139,15 +160,6 @@ class ShopRestaurantCard extends StatelessWidget {
   final bool isFavorite;
   final VoidCallback? onFavorite;
 
-  /// البرتقالي الأساسي للتطبيق.
-  static const Color _brandOrange = Color(0xFFF5A01D);
-
-  /// برتقالي أفتح بنسبة ~50% (مزج مع الأبيض).
-  static const Color _softOrange = Color(0xFFFAD08E);
-
-  /// خلفية كريمية برتقالية خفيفة.
-  static const Color _cardFill = Color(0xFFFFF6EB);
-
   const ShopRestaurantCard({
     super.key,
     required this.data,
@@ -165,6 +177,8 @@ class ShopRestaurantCard extends StatelessWidget {
     final isOpenNow = MerchantProfileFields.isAcceptingCustomerCalls(profile);
     final storeName = MerchantProfileFields.name(profile);
     final description = profile['description']?.toString().trim() ?? '';
+    final address = MerchantProfileFields.addressFromMap(profile);
+    final typeLabel = isRestaurant ? 'مطعم' : 'متجر';
     final logo = ImageStorageService.merchantUploadedImageRef(
       profile['logo_image_url'] ??
           profile['logoImageBase64'] ??
@@ -175,22 +189,14 @@ class ShopRestaurantCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: [
-            _cardFill,
-            Color(0xFFFFFBF6),
-            Colors.white,
-          ],
-        ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _softOrange.withValues(alpha: 0.85)),
-        boxShadow: [
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE8EEF0)),
+        boxShadow: const [
           BoxShadow(
-            color: _brandOrange.withValues(alpha: 0.12),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
+            color: Color(0x10000000),
+            blurRadius: 14,
+            offset: Offset(0, 5),
           ),
         ],
       ),
@@ -198,148 +204,169 @@ class ShopRestaurantCard extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(20),
-          splashColor: _brandOrange.withValues(alpha: 0.08),
-          highlightColor: _brandOrange.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(18),
+          splashColor: AppColors.primary.withValues(alpha: 0.06),
+          highlightColor: AppColors.primary.withValues(alpha: 0.03),
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // الاسم على اليمين
+                // التفاصيل على اليمين (RTL)، الصورة على اليسار
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        storeName.isNotEmpty
-                            ? storeName
-                            : (isRestaurant ? 'مطعم' : 'متجر'),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontWeight: FontWeight.w900,
-                          fontSize: 18,
-                          color: Color(0xFF2A1A10),
-                          height: 1.25,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Expanded(
+                            child: Text(
+                              storeName.isNotEmpty
+                                  ? storeName
+                                  : typeLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontWeight: FontWeight.w900,
+                                fontSize: 15,
+                                color: AppColors.textPrimary,
+                                height: 1.25,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
+                              horizontal: 8,
+                              vertical: 3,
                             ),
                             decoration: BoxDecoration(
                               color: isOpenNow
-                                  ? const Color(0xFFE8F5E9)
+                                  ? AppColors.primary.withValues(alpha: 0.06)
                                   : const Color(0xFFF0F0F0),
                               borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: isOpenNow
+                                    ? AppColors.primary.withValues(alpha: 0.45)
+                                    : Colors.grey.shade300,
+                              ),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration: BoxDecoration(
-                                    color: isOpenNow
-                                        ? const Color(0xFF43A047)
-                                        : Colors.grey,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  isOpenNow ? 'مفتوح الآن' : 'مغلق',
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                    color: isOpenNow
-                                        ? const Color(0xFF2E7D32)
-                                        : Colors.grey.shade600,
-                                  ),
-                                ),
-                              ],
+                            child: Text(
+                              isOpenNow ? 'مفتوح الآن' : 'مغلق',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: isOpenNow
+                                    ? AppColors.primary
+                                    : Colors.grey.shade600,
+                              ),
                             ),
                           ),
-                          if (!contactOnly && onFavorite != null) ...[
-                            const Spacer(),
+                          if (!contactOnly && onFavorite != null)
                             Material(
-                              color: Colors.white.withValues(alpha: 0.9),
-                              shape: const CircleBorder(),
+                              color: Colors.transparent,
                               child: InkWell(
                                 customBorder: const CircleBorder(),
                                 onTap: onFavorite,
                                 child: Padding(
-                                  padding: const EdgeInsets.all(6),
+                                  padding: const EdgeInsetsDirectional.only(
+                                    start: 4,
+                                  ),
                                   child: Icon(
                                     isFavorite
                                         ? Icons.favorite_rounded
                                         : Icons.favorite_border_rounded,
                                     color: isFavorite
                                         ? const Color(0xFFE53935)
-                                        : _brandOrange.withValues(alpha: 0.7),
-                                    size: 20,
+                                        : AppColors.accent,
+                                    size: 22,
                                   ),
                                 ),
                               ),
                             ),
-                          ],
                         ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        typeLabel,
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.grey.shade600,
+                        ),
                       ),
                       if (description.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         Text(
                           description,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontFamily: 'Cairo',
-                            fontSize: 12,
-                            color: const Color(0xFF6B4E2E).withValues(alpha: 0.75),
+                            fontSize: 12.5,
+                            height: 1.35,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
                           ),
+                        ),
+                      ],
+                      if (address.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.location_on_outlined,
+                              size: 15,
+                              color: AppColors.textSecondary,
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                address,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ],
                   ),
                 ),
                 const SizedBox(width: 12),
-                // الشعار على اليسار بإطار برتقالي فاتح
-                Container(
-                  width: 76,
-                  height: 76,
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(18),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        _softOrange,
-                        _brandOrange.withValues(alpha: 0.55),
-                      ],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _brandOrange.withValues(alpha: 0.18),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(15),
-                    child: ColoredBox(
-                      color: Colors.white,
-                      child: AppImage(
-                        imageData: logo,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
+                // صورة مربعة على يسار الشاشة
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: SizedBox(
+                    width: 92,
+                    height: 92,
+                    child: logo != null && logo.toString().trim().isNotEmpty
+                        ? AppImage(
+                            imageData: logo,
+                            width: 92,
+                            height: 92,
+                            fit: BoxFit.cover,
+                          )
+                        : ColoredBox(
+                            color: AppColors.primary.withValues(alpha: 0.08),
+                            child: Icon(
+                              isRestaurant
+                                  ? Icons.restaurant_rounded
+                                  : Icons.storefront_rounded,
+                              color: AppColors.primary,
+                              size: 34,
+                            ),
+                          ),
                   ),
                 ),
               ],

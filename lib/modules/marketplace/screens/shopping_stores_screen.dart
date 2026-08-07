@@ -116,9 +116,9 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
           widget.storeKind == MerchantStoreKind.shopping);
 
   final List<Map<String, String>> _bazaarFilters = [
-    {'label': 'الكل', 'key': 'all'},
-    {'label': '🍽 مطاعم وكوفيات', 'key': 'restaurant'},
-    {'label': '🛍 متاجر', 'key': 'shopping'},
+    {'label': 'الكل', 'key': 'all', 'icon': 'all'},
+    {'label': 'مطاعم وكوفيات', 'key': 'restaurant', 'icon': 'restaurant'},
+    {'label': 'متاجر', 'key': 'shopping', 'icon': 'shopping'},
   ];
 
   @override
@@ -870,7 +870,46 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     required bool selected,
     required VoidCallback onTap,
     Color selectedColor = const Color(0xFF1A1A1A),
+    bool outlineStyle = false,
   }) {
+    if (outlineStyle) {
+      return GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected
+                ? AppColors.primary.withValues(alpha: 0.08)
+                : Colors.white,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: selected
+                  ? AppColors.primary
+                  : AppColors.primary.withValues(alpha: 0.35),
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: AppColors.primary),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                  color: Color(0xFF1A1A1A),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -937,75 +976,136 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
     return Scaffold(
       backgroundColor: Colors.white,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            // العنوان في وسط الشاشة، والأزرار على الجانبين
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              child: SizedBox(
-                height: 64,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+      body: Column(
+        children: [
+          if (_isBazaarChannel)
+            ColoredBox(
+              color: AppColors.primary,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: SizedBox(
+                    height: 52,
+                    child: Stack(
+                      alignment: Alignment.center,
                       children: [
                         Text(
                           headerTitle,
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontFamily: 'Cairo',
-                            fontSize: 20,
+                            fontSize: 18,
                             fontWeight: FontWeight.w900,
-                            color: Color(0xFF1A1A1A),
+                            color: AppColors.accent,
                           ),
                         ),
-                        Text(
-                          headerSubtitle,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 11,
-                            color: Colors.grey.shade600,
-                          ),
+                        Row(
+                          children: [
+                            ShopBackButton(
+                              hide: widget.hideBack,
+                              onPrimary: true,
+                            ),
+                            const Spacer(),
+                            Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                onTap: _openSearchSheet,
+                                borderRadius: BorderRadius.circular(16),
+                                child: const SizedBox(
+                                  width: 48,
+                                  height: 48,
+                                  child: Icon(
+                                    CupertinoIcons.search,
+                                    color: AppColors.accent,
+                                    size: 22,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                    Row(
-                      children: [
-                        ShopBackButton(hide: widget.hideBack),
-                        const Spacer(),
-                        Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: _openSearchSheet,
-                            borderRadius: BorderRadius.circular(16),
-                            child: Ink(
-                              width: 48,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF8F8F8),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: Colors.grey.shade200),
+                  ),
+                ),
+              ),
+            )
+          else
+            SafeArea(
+              bottom: false,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                child: SizedBox(
+                  height: 64,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            headerTitle,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 20,
+                              fontWeight: FontWeight.w900,
+                              color: Color(0xFF1A1A1A),
+                            ),
+                          ),
+                          if (headerSubtitle.isNotEmpty)
+                            Text(
+                              headerSubtitle,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 11,
+                                color: Colors.grey.shade600,
                               ),
-                              child: const Icon(
-                                CupertinoIcons.search,
-                                color: Color(0xFFF5A01D),
-                                size: 22,
+                            ),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          ShopBackButton(hide: widget.hideBack),
+                          const Spacer(),
+                          Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: _openSearchSheet,
+                              borderRadius: BorderRadius.circular(16),
+                              child: Ink(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF8F8F8),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border:
+                                      Border.all(color: Colors.grey.shade200),
+                                ),
+                                child: const Icon(
+                                  CupertinoIcons.search,
+                                  color: Color(0xFFF5A01D),
+                                  size: 22,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-            // المحتوى القابل للتمرير — أول 4 ثم تحميل المزيد عند التمرير
-            Expanded(
+          // المحتوى القابل للتمرير — أول 4 ثم تحميل المزيد عند التمرير
+          Expanded(
+            child: SafeArea(
+              top: false,
+              bottom: false,
               child: NotificationListener<ScrollNotification>(
                 onNotification: (notification) {
                   final total = _visibleStores(customer).length;
@@ -1024,44 +1124,43 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                   if (_isBazaarChannel)
                     SliverToBoxAdapter(
                       child: Container(
-                        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        padding: const EdgeInsets.all(14),
+                        margin: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                        padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              const Color(0xFF007A7A).withValues(alpha: 0.08),
-                              const Color(0xFFF5A01D).withValues(alpha: 0.08),
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: const Color(0xFFF5A01D).withValues(alpha: 0.2),
-                          ),
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.circular(16),
                         ),
-                        child: Row(
+                        child: const Row(
                           children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFF5A01D),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.shopping_cart_checkout_rounded,
-                                color: Colors.white,
-                                size: 18,
-                              ),
+                            Icon(
+                              Icons.shopping_bag_outlined,
+                              color: AppColors.accent,
+                              size: 36,
                             ),
-                            const SizedBox(width: 12),
-                            const Expanded(
-                              child: Text(
-                                'يمكنك التسوق من كافة متاجر ومطاعم هذا القسم في سلة واحدة وبكلفة توصيل واحدة فقط.',
-                                style: TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF1A1A1A),
-                                  height: 1.4,
+                            SizedBox(width: 14),
+                            Expanded(
+                              child: Text.rich(
+                                TextSpan(
+                                  style: TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                    height: 1.45,
+                                  ),
+                                  children: [
+                                    TextSpan(
+                                      text:
+                                          'يمكنك التسوق من كل متاجر ومطاعم هذا القسم ',
+                                    ),
+                                    TextSpan(
+                                      text: 'بكلفة توصيل واحدة',
+                                      style: TextStyle(
+                                        color: AppColors.accent,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -1074,15 +1173,22 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                   if (_isBazaarChannel)
                     SliverToBoxAdapter(
                       child: Container(
-                        height: 45,
-                        margin: const EdgeInsets.symmetric(vertical: 6),
+                        height: 48,
+                        margin: const EdgeInsets.symmetric(vertical: 4),
                         child: ListView.builder(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           itemCount: _bazaarFilters.length,
                           itemBuilder: (context, index) {
                             final filter = _bazaarFilters[index];
-                            final isSelected = _bazaarKindFilter == filter['key'];
+                            final isSelected =
+                                _bazaarKindFilter == filter['key'];
+                            final iconKey = filter['icon'];
+                            final IconData? icon = iconKey == 'restaurant'
+                                ? Icons.restaurant_rounded
+                                : iconKey == 'shopping'
+                                    ? Icons.shopping_bag_outlined
+                                    : null;
                             return GestureDetector(
                               onTap: () => setState(() {
                                 _bazaarKindFilter = filter['key']!;
@@ -1090,24 +1196,50 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                               }),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 300),
-                                margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
-                                padding: const EdgeInsets.symmetric(horizontal: 20),
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 5,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
                                 decoration: BoxDecoration(
-                                  color: isSelected ? AppColors.accent : Colors.grey.shade100,
-                                  borderRadius: BorderRadius.circular(20),
+                                  color: isSelected
+                                      ? AppColors.accent
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(22),
                                   border: Border.all(
-                                    color: isSelected ? AppColors.accent : Colors.grey.shade200,
+                                    color: isSelected
+                                        ? AppColors.accent
+                                        : const Color(0xFFD7DEE0),
                                   ),
                                 ),
                                 alignment: Alignment.center,
-                                child: Text(
-                                  filter['label']!,
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: isSelected ? Colors.white : Colors.black87,
-                                  ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (icon != null) ...[
+                                      Icon(
+                                        icon,
+                                        size: 16,
+                                        color: isSelected
+                                            ? const Color(0xFF1A1A1A)
+                                            : AppColors.primary,
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
+                                    Text(
+                                      filter['label']!,
+                                      style: TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: isSelected
+                                            ? const Color(0xFF1A1A1A)
+                                            : const Color(0xFF1A1A1A),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             );
@@ -1179,18 +1311,20 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                           children: [
                             _buildPracticalFilterChip(
                               label: 'مفتوح الآن',
-                              icon: Icons.circle,
+                              icon: Icons.schedule_rounded,
                               selected: _openNowOnly,
                               selectedColor: const Color(0xFF2E7D32),
+                              outlineStyle: _isBazaarChannel,
                               onTap: () => setState(() {
                                 _openNowOnly = !_openNowOnly;
                                 _resetVisiblePage();
                               }),
                             ),
                             _buildPracticalFilterChip(
-                              label: 'الأقرب إليك',
+                              label: _isBazaarChannel ? 'الأقرب' : 'الأقرب إليك',
                               icon: Icons.near_me_outlined,
                               selected: _sortMode == _StoreSortMode.nearest,
+                              outlineStyle: _isBazaarChannel,
                               onTap: () =>
                                   _selectSortMode(_StoreSortMode.nearest),
                             ),
@@ -1199,13 +1333,15 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                               icon: Icons.star_rounded,
                               selected: _sortMode == _StoreSortMode.rating,
                               selectedColor: const Color(0xFFF5A01D),
+                              outlineStyle: _isBazaarChannel,
                               onTap: () =>
                                   _selectSortMode(_StoreSortMode.rating),
                             ),
                             _buildPracticalFilterChip(
                               label: 'الأحدث',
-                              icon: Icons.schedule_rounded,
+                              icon: Icons.calendar_today_outlined,
                               selected: _sortMode == _StoreSortMode.newest,
+                              outlineStyle: _isBazaarChannel,
                               onTap: () =>
                                   _selectSortMode(_StoreSortMode.newest),
                             ),
@@ -1472,10 +1608,10 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
               ),
               ),
               ),
+              ),
             ),
           ],
         ),
-      ),
     );
   }
 }

@@ -78,6 +78,28 @@ class DeliveryService extends ChangeNotifier {
   List<ActiveOrder> get visibleDeliveryCompletedOrders =>
       deliveryCompletedOrders;
 
+  /// هل لدى المندوب توصيل نشط يمنع قبول طلب جديد؟
+  bool get hasBlockingActiveDelivery => deliveryActiveOrders.isNotEmpty;
+
+  /// يُسمح بقبول طلب/مجموعة جديدة فقط إن لم يوجد توصيل نشط،
+  /// أو إن كان النشط من نفس المجموعة (قبول باقي أعضاء المجموعة).
+  bool canAcceptNewDelivery({String? groupId}) {
+    final active = deliveryActiveOrders;
+    if (active.isEmpty) return true;
+    final gid = groupId?.trim() ?? '';
+    if (gid.isEmpty) return false;
+    return active.every((order) => (order.groupId ?? '').trim() == gid);
+  }
+
+  static const busyDeliveryMessage =
+      'لديك طلب توصيل نشط. أكمله قبل قبول طلب جديد.';
+
+  void _ensureCanAcceptNewDelivery({String? groupId}) {
+    if (!canAcceptNewDelivery(groupId: groupId)) {
+      throw Exception(busyDeliveryMessage);
+    }
+  }
+
   List<RoleBannerData> pollCourierBanners() => const [];
 
   void updateSession({String? authPhone, String? customerPhone, String? userRole}) {
@@ -154,6 +176,8 @@ class DeliveryService extends ChangeNotifier {
       return;
     }
 
+    _ensureCanAcceptNewDelivery(groupId: target?.groupId);
+
     try {
       await SupabaseService.acceptDeliveryOrder(
         phone,
@@ -174,6 +198,9 @@ class DeliveryService extends ChangeNotifier {
     final related =
         _courierPoolOrders.where((o) => o.groupId == groupId).toList();
     if (related.isEmpty) return;
+
+    _ensureCanAcceptNewDelivery(groupId: groupId);
+
     try {
       for (final order in related) {
         await SupabaseService.acceptDeliveryOrder(

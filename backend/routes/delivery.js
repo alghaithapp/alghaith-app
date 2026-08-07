@@ -48,11 +48,12 @@ router.put('/delivery-order/accept', async (req, res) => {
   } catch (error) {
     console.error('accept delivery-order error:', error);
     const message = error?.message || 'Failed to accept delivery order.';
-    const status = message.includes('not available')
-      ? 409
-      : message.includes('not eligible')
-        ? 403
-        : 500;
+    const status =
+      message.includes('not available') || message.includes('طلب توصيل نشط')
+        ? 409
+        : message.includes('not eligible')
+          ? 403
+          : 500;
     return res.status(status).json({ message });
   }
 });

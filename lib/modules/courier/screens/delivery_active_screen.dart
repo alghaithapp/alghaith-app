@@ -1,16 +1,22 @@
-﻿import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+﻿import 'package:flutter/material.dart';
 
-import '../../../models/app_models.dart';
-import '../../courier/providers/courier_provider_context.dart';
-import '../services/delivery_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../models/app_models.dart';
 import '../../../utils/extensions.dart';
-import '../../chat/utils/chat_navigation.dart';
 import '../../../utils/helpers.dart';
-import 'delivery_shared_widgets.dart';
+import '../../chat/utils/chat_navigation.dart';
+import '../../courier/providers/courier_provider_context.dart';
 import 'delivery_requests_screen.dart';
+import 'delivery_shared_widgets.dart';
+
+const _bg = Color(0xFFF2F2F7);
+const _shadowSoft = [
+  BoxShadow(
+    color: Color(0x10000000),
+    blurRadius: 18,
+    offset: Offset(0, 6),
+  ),
+];
 
 // ── Screen ───────────────────────────────────────────────────────
 
@@ -25,44 +31,165 @@ class DeliveryActiveScreen extends StatelessWidget {
     final courier = context.watchCourierProvider();
     final grouped = courier.deliveryActiveOrders.groupForCourier();
 
-    final body = grouped.isEmpty
-        ? const DeliveryEmptyCard(
-            text: 'لا توجد طلبات نشطة حالياً',
-          )
-        : RefreshIndicator(
-            onRefresh: courier.refreshCourierOrders,
-            child: ListView.builder(
+    final listBody = RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: courier.refreshCourierOrders,
+      child: grouped.isEmpty
+          ? ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
-              itemCount: grouped.length,
+              children: const [
+                DeliveryEmptyCard(
+                  text: 'لا توجد طلبات نشطة حالياً',
+                ),
+              ],
+            )
+          : ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                embedded ? 8 : 0,
+                16,
+                28,
+              ),
+              itemCount: grouped.length + (embedded ? 0 : 1),
               itemBuilder: (context, index) {
-                return DeliveryActiveGroupCard(group: grouped[index]);
+                if (!embedded && index == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _ActiveBanner(count: grouped.length),
+                  );
+                }
+                final groupIndex = embedded ? index : index - 1;
+                return DeliveryActiveGroupCard(group: grouped[groupIndex]);
               },
             ),
-          );
+    );
 
     if (embedded) {
-      return ColoredBox(
-        color: const Color(0xFFF2F2F7),
-        child: body,
-      );
+      return ColoredBox(color: _bg, child: listBody);
     }
 
-    return CupertinoPageScaffold(
-      backgroundColor: const Color(0xFFF2F2F7),
-      navigationBar: CupertinoNavigationBar(
-        middle: const Text(
-          'الطلبات النشطة',
-          style: TextStyle(fontWeight: FontWeight.bold, fontFamily: 'Cairo'),
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: ColoredBox(
+        color: _bg,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: _ActiveHeader(
+                onRefresh: () => courier.refreshCourierOrders(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Expanded(child: listBody),
+          ],
         ),
-        trailing: CupertinoButton(
-          padding: EdgeInsets.zero,
-          onPressed: () => courier.refreshCourierOrders(),
-          child: const Icon(CupertinoIcons.refresh, size: 22),
-        ),
-        border: null,
       ),
-      child: SafeArea(child: body),
+    );
+  }
+}
+
+class _ActiveHeader extends StatelessWidget {
+  final VoidCallback onRefresh;
+
+  const _ActiveHeader({required this.onRefresh});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'نشطة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 26,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.primary,
+                  height: 1.1,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Container(
+                width: 36,
+                height: 3.5,
+                decoration: BoxDecoration(
+                  color: AppColors.accent,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onRefresh,
+            borderRadius: BorderRadius.circular(14),
+            child: Ink(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: _shadowSoft,
+              ),
+              child: const Icon(
+                Icons.refresh_rounded,
+                color: AppColors.primary,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ActiveBanner extends StatelessWidget {
+  final int count;
+
+  const _ActiveBanner({required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    final label = count == 1
+        ? 'لديك توصيل واحد قيد التنفيذ'
+        : 'لديك $count توصيلات قيد التنفيذ';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.12)),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.delivery_dining_rounded,
+            color: AppColors.primary,
+            size: 22,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: AppColors.primary,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -96,118 +223,427 @@ class DeliveryActiveGroupCard extends StatelessWidget {
     }
   }
 
+  int get _stepIndex {
+    if (group.isDelivered) return 2;
+    if (group.allPickedUp) return 2;
+    if (group.orders.any((o) =>
+        o.deliveryStatusKey == 'picked_up' ||
+        o.deliveryStatusKey == 'on_way')) {
+      return 1;
+    }
+    return 1; // accepted → مرحلة الاستلام
+  }
+
+  String get _statusLabel {
+    if (group.isOnWay || (group.allPickedUp && group.isOnWay)) {
+      return 'في الطريق للزبون';
+    }
+    if (group.allPickedUp) return 'جاهز للتسليم';
+    return group.isSingle ? 'جاري الاستلام' : 'جاري تجميع الطلبات';
+  }
+
+  String get _title {
+    if (!group.isSingle) return 'مجموعة طلبات (${group.orders.length})';
+    final store = group.orders.first.merchantStoreName?.trim();
+    if (store != null && store.isNotEmpty) return store;
+    return 'طلب #${group.orderNumber}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final courier = context.courierProvider;
     final allPicked = group.allPickedUp;
+    final isRestaurant = group.isRestaurantGroup;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(18),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: _shadowSoft,
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildGroupHeader(),
-          const SizedBox(height: 16),
-          if (!allPicked) ...[
-            const Text(
-              'مرحلة التجميع (Pick-up):',
-              style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontWeight: FontWeight.bold,
-                  color: Colors.blueGrey),
-            ),
-            const SizedBox(height: 10),
-            ...group.orders
-                .map((order) => _buildPickupStep(context, order, courier)),
-          ] else ...[
-            _buildDeliveryToCustomerSection(context, courier),
-          ],
-          const Divider(height: 32),
-          _buildFooterInfo(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGroupHeader() {
-    final allPicked = group.allPickedUp;
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: (allPicked ? Colors.blue : AppColors.accent)
-                .withValues(alpha: 0.1),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(
-            allPicked ? Icons.local_shipping : Icons.store_mall_directory,
-            color: allPicked ? Colors.blue : AppColors.accent,
-            size: 20,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Row(
             children: [
-              Text(
-                allPicked ? 'في الطريق للزبون' : 'جاري تجميع الطلبات',
-                style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontWeight: FontWeight.w900,
-                    fontSize: 16),
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  allPicked
+                      ? Icons.local_shipping_rounded
+                      : (isRestaurant
+                          ? Icons.restaurant_rounded
+                          : Icons.shopping_bag_rounded),
+                  color: AppColors.primary,
+                  size: 22,
+                ),
               ),
-              Text(
-                'مجموعة #${group.orderNumber}',
-                style: const TextStyle(
-                    fontFamily: 'Cairo', fontSize: 12, color: Colors.grey),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontWeight: FontWeight.w900,
+                        fontSize: 16,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      group.isSingle
+                          ? 'طلب #${group.orderNumber} · COD'
+                          : 'طلبات مجمّعة · COD',
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.accent,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  _statusLabel,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 14),
+          _ProgressSteps(currentIndex: _stepIndex),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              const Icon(
+                Icons.location_on_outlined,
+                size: 16,
+                color: AppColors.textSecondary,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  group.customerAddress,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          CourierOrderAmountsBreakdown(
+            itemsPrice: group.totalItemsPrice,
+            deliveryFee: group.totalDeliveryFee,
+            collectTotal: group.totalCollectAmount,
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _OutlineAction(
+                  icon: Icons.phone_rounded,
+                  label: 'اتصال',
+                  onTap: () {
+                    final phone = group.customerPhone.trim();
+                    if (phone.isEmpty) return;
+                    AppHelpers.makePhoneCall(phone);
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _OutlineAction(
+                  icon: Icons.chat_bubble_outline_rounded,
+                  label: 'محادثة',
+                  onTap: () => ChatNavigation.openOrderChat(
+                    context,
+                    orderId: group.orders.first.id,
+                    otherPartyName: group.customerName,
+                    receiverPhone: group.customerPhone,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (!allPicked) ...[
+            Text(
+              group.isSingle ? 'استلام من المتجر' : 'مرحلة التجميع',
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w900,
+                fontSize: 13,
+                color: AppColors.primary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            ...group.orders.map(
+              (order) => _PickupOrderBlock(
+                order: order,
+                onMap: () => _openMapToMerchant(context, order),
+                onPickedUp: () async {
+                  try {
+                    await courier.markDeliveryPickedUp(order.id);
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'خطأ: $e',
+                            style: const TextStyle(fontFamily: 'Cairo'),
+                          ),
+                        ),
+                      );
+                    }
+                  }
+                },
+                onChatMerchant: () {
+                  final phone = order.merchantPhone?.trim() ?? '';
+                  if (phone.isEmpty) return;
+                  ChatNavigation.openOrderChat(
+                    context,
+                    orderId: order.id,
+                    otherPartyName: order.merchantStoreName ?? 'التاجر',
+                    receiverPhone: phone,
+                  );
+                },
+              ),
+            ),
+          ] else
+            _CustomerDeliveryBlock(
+              group: group,
+              onMap: () => _openMapToCustomer(context),
+              onStartTrip: () async {
+                try {
+                  await courier.markDeliveryOnTheWay(group.orders.first.id);
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'خطأ: $e',
+                          style: const TextStyle(fontFamily: 'Cairo'),
+                        ),
+                      ),
+                    );
+                  }
+                }
+              },
+              onComplete: () async {
+                try {
+                  await courier.markDeliveryCompleted(group.orders.first.id);
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'خطأ: $e',
+                          style: const TextStyle(fontFamily: 'Cairo'),
+                        ),
+                      ),
+                    );
+                  }
+                }
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProgressSteps extends StatelessWidget {
+  final int currentIndex;
+
+  const _ProgressSteps({required this.currentIndex});
+
+  @override
+  Widget build(BuildContext context) {
+    const labels = ['قبول', 'استلام', 'تسليم'];
+    return Row(
+      children: [
+        for (var i = 0; i < labels.length; i++) ...[
+          if (i > 0)
+            Expanded(
+              child: Container(
+                height: 2,
+                margin: const EdgeInsets.symmetric(horizontal: 4),
+                color: i <= currentIndex
+                    ? AppColors.primary.withValues(alpha: 0.35)
+                    : const Color(0xFFE5E5EA),
+              ),
+            ),
+          _StepPill(
+            label: labels[i],
+            done: i < currentIndex,
+            current: i == currentIndex,
+          ),
+        ],
       ],
     );
   }
+}
 
-  Widget _buildPickupStep(
-      BuildContext context, ActiveOrder order, DeliveryService provider) {
+class _StepPill extends StatelessWidget {
+  final String label;
+  final bool done;
+  final bool current;
+
+  const _StepPill({
+    required this.label,
+    required this.done,
+    required this.current,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = done
+        ? AppColors.primary
+        : current
+            ? AppColors.accent
+            : const Color(0xFFF2F2F7);
+    final fg = done || current ? Colors.white : AppColors.textSecondary;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (done) ...[
+            const Icon(Icons.check_rounded, size: 14, color: Colors.white),
+            const SizedBox(width: 3),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: fg,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OutlineAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _OutlineAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      onPressed: onTap,
+      icon: Icon(icon, size: 18),
+      label: Text(
+        label,
+        style: const TextStyle(
+          fontFamily: 'Cairo',
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.primary,
+        side: BorderSide(color: AppColors.primary.withValues(alpha: 0.3)),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
+      ),
+    );
+  }
+}
+
+class _PickupOrderBlock extends StatelessWidget {
+  final ActiveOrder order;
+  final VoidCallback onMap;
+  final VoidCallback onPickedUp;
+  final VoidCallback onChatMerchant;
+
+  const _PickupOrderBlock({
+    required this.order,
+    required this.onMap,
+    required this.onPickedUp,
+    required this.onChatMerchant,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     final picked = order.deliveryStatusKey == 'picked_up' ||
         order.deliveryStatusKey == 'on_way' ||
         order.deliveryStatusKey == 'delivered';
+    final hasMerchantPhone =
+        (order.merchantPhone?.trim().isNotEmpty ?? false);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: picked
-            ? Colors.green.withValues(alpha: 0.03)
-            : const Color(0xFFF9FAFB),
+            ? const Color(0xFFE8F5E9)
+            : AppColors.primary.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-            color: picked
-                ? Colors.green.withValues(alpha: 0.2)
-                : Colors.grey.shade200),
+          color: picked
+              ? Colors.green.withValues(alpha: 0.25)
+              : AppColors.primary.withValues(alpha: 0.1),
+        ),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Icon(picked ? Icons.check_circle : Icons.radio_button_unchecked,
-                  color: picked ? Colors.green : Colors.grey),
-              const SizedBox(width: 10),
+              Icon(
+                picked ? Icons.check_circle_rounded : Icons.storefront_rounded,
+                color: picked ? Colors.green : AppColors.primary,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -216,219 +652,203 @@ class DeliveryActiveGroupCard extends StatelessWidget {
                       order.merchantStoreName ?? 'متجر',
                       style: TextStyle(
                         fontFamily: 'Cairo',
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w800,
                         decoration: picked ? TextDecoration.lineThrough : null,
                       ),
                     ),
-                    Text(order.itemsNameAr,
-                        style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 11,
-                            color: Colors.grey)),
+                    Text(
+                      order.itemsNameAr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              if (!picked && order.merchantPhone != null && order.merchantPhone!.isNotEmpty)
-                CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  onPressed: () => ChatNavigation.openOrderChat(
-                    context,
-                    orderId: order.id,
-                    otherPartyName: order.merchantStoreName ?? 'التاجر',
-                    receiverPhone: order.merchantPhone,
+              if (!picked && hasMerchantPhone)
+                IconButton(
+                  onPressed: onChatMerchant,
+                  icon: const Icon(
+                    Icons.chat_bubble_outline_rounded,
+                    color: AppColors.primary,
+                    size: 20,
                   ),
-                  child: const Icon(CupertinoIcons.chat_bubble_text_fill, size: 20),
                 ),
             ],
           ),
           if (!picked) ...[
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: CupertinoButton(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    color: Colors.red,
-                    borderRadius: BorderRadius.circular(8),
-                    onPressed: () => _openMapToMerchant(context, order),
-                    child: const Text('موقع المتجر',
-                        style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 12,
-                            color: Colors.white)),
-                  ),
+            OutlinedButton.icon(
+              onPressed: onMap,
+              icon: const Icon(Icons.map_outlined, size: 18),
+              label: const Text(
+                'فتح الخريطة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w800,
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: CupertinoButton(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    color: Colors.red,
-                    borderRadius: BorderRadius.circular(8),
-                    onPressed: () async {
-                      try {
-                        await provider.markDeliveryPickedUp(order.id);
-                      } catch (e) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('خطأ: $e', style: const TextStyle(fontFamily: 'Cairo'))),
-                          );
-                        }
-                      }
-                    },
-                    child: const Text('تم الاستلام',
-                        style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 12,
-                            color: Colors.white)),
-                  ),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: BorderSide(
+                  color: AppColors.primary.withValues(alpha: 0.35),
                 ),
-              ],
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            ElevatedButton(
+              onPressed: onPickedUp,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.accent,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text(
+                'تم الاستلام من المتجر',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
             ),
           ],
         ],
       ),
     );
   }
+}
 
-  Widget _buildDeliveryToCustomerSection(
-      BuildContext context, DeliveryService provider) {
+class _CustomerDeliveryBlock extends StatelessWidget {
+  final CourierGroupedOrder group;
+  final VoidCallback onMap;
+  final VoidCallback onStartTrip;
+  final VoidCallback onComplete;
+
+  const _CustomerDeliveryBlock({
+    required this.group,
+    required this.onMap,
+    required this.onStartTrip,
+    required this.onComplete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     final onWay = group.isOnWay;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'مرحلة التسليم للزبون:',
-          style: TextStyle(
-              fontFamily: 'Cairo',
-              fontWeight: FontWeight.bold,
-              color: Colors.blue),
-        ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.blue.withValues(alpha: 0.05),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.blue.withValues(alpha: 0.2)),
-          ),
-          child: Column(
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.12)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  const Icon(CupertinoIcons.person_fill, color: Colors.blue),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      group.customerName,
-                      style: const TextStyle(
-                          fontFamily: 'Cairo', fontWeight: FontWeight.bold),
-                    ),
+              const Icon(Icons.person_rounded, color: AppColors.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  group.customerName,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w900,
+                    fontSize: 15,
                   ),
-                  CupertinoButton(
-                    padding: EdgeInsets.zero,
-                    onPressed: () => ChatNavigation.openOrderChat(
-                      context,
-                      orderId: group.orders.first.id,
-                      otherPartyName: group.customerName,
-                      receiverPhone: group.customerPhone,
-                    ),
-                    child: const Icon(CupertinoIcons.chat_bubble_text_fill, size: 22),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Icon(CupertinoIcons.location_solid,
-                      size: 16, color: Colors.grey),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(group.customerAddress,
-                        style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 13,
-                            color: Colors.grey)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              if (!onWay)
-                SizedBox(
-                  width: double.infinity,
-                  child: CupertinoButton(
-                    color: Colors.red,
-                    borderRadius: BorderRadius.circular(12),
-                    onPressed: () async {
-                      try {
-                        await provider.markDeliveryOnTheWay(group.orders.first.id);
-                      } catch (e) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('خطأ: $e', style: const TextStyle(fontFamily: 'Cairo'))),
-                          );
-                        }
-                      }
-                    },
-                    child: const Text('بدء التحرك للزبون',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
-                  ),
-                )
-              else
-                Row(
-                  children: [
-                    Expanded(
-                      child: CupertinoButton(
-                        color: Colors.red,
-                        padding: EdgeInsets.zero,
-                        borderRadius: BorderRadius.circular(12),
-                        onPressed: () => _openMapToCustomer(context),
-                        child: const Text('خرائط الزبون',
-                            style:
-                                TextStyle(color: Colors.white, fontFamily: 'Cairo', fontSize: 14)),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: CupertinoButton(
-                        color: Colors.red,
-                        padding: EdgeInsets.zero,
-                        borderRadius: BorderRadius.circular(12),
-                        onPressed: () async {
-                          try {
-                            await provider.markDeliveryCompleted(group.orders.first.id);
-                          } catch (e) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('خطأ: $e', style: const TextStyle(fontFamily: 'Cairo'))),
-                              );
-                            }
-                          }
-                        },
-                        child: const Text('تسليم وتحصيل الكاش',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontFamily: 'Cairo',
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14)),
-                      ),
-                    ),
-                  ],
                 ),
+              ),
             ],
           ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildFooterInfo() {
-    return CourierOrderAmountsBreakdown(
-      itemsPrice: group.totalItemsPrice,
-      deliveryFee: group.totalDeliveryFee,
-      collectTotal: group.totalCollectAmount,
+          const SizedBox(height: 6),
+          Text(
+            group.customerAddress,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 12.5,
+              color: AppColors.textSecondary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (!onWay)
+            ElevatedButton(
+              onPressed: onStartTrip,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.accent,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text(
+                'بدء التحرك للزبون',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            )
+          else ...[
+            OutlinedButton.icon(
+              onPressed: onMap,
+              icon: const Icon(Icons.map_outlined, size: 18),
+              label: const Text(
+                'فتح الخريطة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: BorderSide(
+                  color: AppColors.primary.withValues(alpha: 0.35),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            ElevatedButton(
+              onPressed: onComplete,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.accent,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(
+                'تسليم وتحصيل ${group.totalCollectAmount.toPrice()} د.ع',
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

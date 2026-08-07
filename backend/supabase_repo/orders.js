@@ -394,6 +394,37 @@ async function getCourierAssignedOrders(courierPhone) {
   });
 }
 
+const ACTIVE_DELIVERY_STATUS_KEYS = new Set([
+  'accepted',
+  'picked_up',
+  'on_way',
+  'delivering',
+]);
+
+/**
+ * يمنع قبول طلب جديد إن كان للمندوب توصيل نشط غير مكتمل.
+ * يُستثنى أعضاء نفس المجموعة (قبول مجموعة دفعة واحدة).
+ */
+async function assertCourierCanAcceptNewDelivery(
+  courierPhone,
+  { incomingGroupId = '' } = {}
+) {
+  const assigned = await getCourierAssignedOrders(courierPhone);
+  const groupId = String(incomingGroupId || '').trim();
+  for (const row of assigned) {
+    const meta = readOrderMeta(row);
+    const status = String(meta.deliveryStatusKey || '').trim().toLowerCase();
+    if (!ACTIVE_DELIVERY_STATUS_KEYS.has(status)) continue;
+    const existingGroupId = String(meta.payload?.groupId || '').trim();
+    if (groupId && existingGroupId && existingGroupId === groupId) {
+      continue;
+    }
+    throw new Error(
+      'لديك طلب توصيل نشط. أكمله قبل قبول طلب جديد.'
+    );
+  }
+}
+
 async function acceptDeliveryOrder(courierPhone, orderId, data = {}) {
   const actor = await resolveDeliveryActor(courierPhone);
   const normalizedCourier = actor.phone;
@@ -414,6 +445,11 @@ async function acceptDeliveryOrder(courierPhone, orderId, data = {}) {
   if (!canActorTakeDeliveryOrder(actor, meta)) {
     throw new Error('You are not eligible to accept this delivery order.');
   }
+
+  const incomingGroupId = String(meta.payload?.groupId || '').trim();
+  await assertCourierCanAcceptNewDelivery(normalizedCourier, {
+    incomingGroupId,
+  });
 
   const requestedName =
     String(data.courierName ?? data.courier_name ?? '').trim();
