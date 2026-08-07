@@ -113,7 +113,7 @@ async function collectTokensForPhones(phones) {
  * إرسال إشعار لكل السائقين المتصلين من نفس النوع.
  * الأولوية للأقرب جغرافياً، ثم بقية السائقين المتصلين.
  */
-async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = []) {
+async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {}) {
   const emptyAudit = {
     targetCount: 0,
     targets: [],
@@ -123,6 +123,8 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = []) {
   const requestId = String(requestMeta?.id || requestMeta?.requestId || '').trim();
   if (!requestId) return emptyAudit;
 
+  const serviceKind = String(requestMeta.serviceKind || options.serviceKind || '').trim();
+  const isDelivery = serviceKind === 'taxi_delivery';
   const taxiTypeAr = { economic: 'تكسي', tuktuk: 'تكتك', wazz: 'واز' }[requestMeta.taxiType] || 'تكسي';
   const isAdminCustomer = Boolean(
     requestMeta?.isAdminCustomer ??
@@ -131,10 +133,16 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = []) {
   );
 
   const driverPayload = buildPushPayload({
-    title: isAdminCustomer ? `🚕 طلب ${taxiTypeAr} من الإدارة` : `🚕 طلب ${taxiTypeAr}`,
-    body: isAdminCustomer
-      ? 'طلب من إدارة الغيث — افتح التطبيق لعرض التفاصيل.'
-      : 'لديك طلب خدمة توصيل، افتح التطبيق لعرض التفاصيل.',
+    title: isDelivery
+      ? '🚕 طلب تكسي توصيل للبازار'
+      : isAdminCustomer
+        ? `🚕 طلب ${taxiTypeAr} من الإدارة`
+        : `🚕 طلب ${taxiTypeAr}`,
+    body: isDelivery
+      ? 'طلب توصيل إلى بازار ومطاعم الغيث — افتح التطبيق لعرض التفاصيل.'
+      : isAdminCustomer
+        ? 'طلب من إدارة الغيث — افتح التطبيق لعرض التفاصيل.'
+        : 'لديك طلب خدمة توصيل، افتح التطبيق لعرض التفاصيل.',
     data: {
       audience: 'driver',
       eventKey: 'taxi:pool_new',
@@ -146,6 +154,7 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = []) {
       distanceKm: String(requestMeta.distanceKm || requestMeta.distance_km || '0'),
       taxiType: String(requestMeta.taxiType || requestMeta.taxi_type || 'economic').trim(),
       isAdminCustomer: isAdminCustomer ? '1' : '0',
+      serviceKind: isDelivery ? 'taxi_delivery' : '',
     },
   });
 
@@ -156,39 +165,53 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = []) {
   const orderedPhones = [];
   const tierByPhone = new Map();
 
-  const nearbyList = Array.isArray(nearbyDrivers) ? nearbyDrivers : [];
-  for (const driver of nearbyList) {
-    const phone = String(driver?.driverPhone || driver?.phone || '').trim();
-    if (!phone || seenPhones.has(phone)) continue;
-    seenPhones.add(phone);
-    orderedPhones.push(phone);
-    tierByPhone.set(phone, 'nearby');
-  }
+  const restrictToPhones = Array.isArray(options.restrictToPhones)
+    ? options.restrictToPhones
+    : null;
 
-  const activePhones = await getActiveDriverPhonesByTaxiType(taxiType);
-  for (const phone of activePhones) {
-    const normalized = String(phone || '').trim();
-    if (!normalized || seenPhones.has(normalized)) continue;
-    seenPhones.add(normalized);
-    orderedPhones.push(normalized);
-    tierByPhone.set(normalized, 'active_online');
-  }
+  if (restrictToPhones) {
+    for (const phone of restrictToPhones) {
+      const normalized = String(phone || '').trim();
+      if (!normalized || seenPhones.has(normalized)) continue;
+      seenPhones.add(normalized);
+      orderedPhones.push(normalized);
+      tierByPhone.set(normalized, 'designated');
+    }
+  } else {
+    const nearbyList = Array.isArray(nearbyDrivers) ? nearbyDrivers : [];
+    for (const driver of nearbyList) {
+      const phone = String(driver?.driverPhone || driver?.phone || '').trim();
+      if (!phone || seenPhones.has(phone)) continue;
+      seenPhones.add(phone);
+      orderedPhones.push(phone);
+      tierByPhone.set(phone, 'nearby');
+    }
 
-  if (orderedPhones.length === 0) {
-    for (const fallbackType of ['economic', 'tuktuk', 'wazz', 'super']) {
-      if (fallbackType === taxiType) continue;
-      const fallbackPhones = await getActiveDriverPhonesByTaxiType(fallbackType);
-      for (const phone of fallbackPhones) {
-        const normalized = String(phone || '').trim();
-        if (!normalized || seenPhones.has(normalized)) continue;
-        seenPhones.add(normalized);
-        orderedPhones.push(normalized);
-        tierByPhone.set(normalized, 'fallback_type');
+    const activePhones = await getActiveDriverPhonesByTaxiType(taxiType);
+    for (const phone of activePhones) {
+      const normalized = String(phone || '').trim();
+      if (!normalized || seenPhones.has(normalized)) continue;
+      seenPhones.add(normalized);
+      orderedPhones.push(normalized);
+      tierByPhone.set(normalized, 'active_online');
+    }
+
+    if (orderedPhones.length === 0) {
+      for (const fallbackType of ['economic', 'tuktuk', 'wazz', 'super']) {
+        if (fallbackType === taxiType) continue;
+        const fallbackPhones = await getActiveDriverPhonesByTaxiType(fallbackType);
+        for (const phone of fallbackPhones) {
+          const normalized = String(phone || '').trim();
+          if (!normalized || seenPhones.has(normalized)) continue;
+          seenPhones.add(normalized);
+          orderedPhones.push(normalized);
+          tierByPhone.set(normalized, 'fallback_type');
+        }
       }
     }
   }
 
-  const maxTargets = 40;
+  const maxTargets = restrictToPhones ? Math.max(restrictToPhones.length, 40) : 40;
   const targetPhones = orderedPhones.slice(0, maxTargets);
   const { tokens, phonesWithoutTokens } = await collectTokensForPhones(targetPhones);
   const noTokenKeys = new Set(
@@ -210,6 +233,7 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = []) {
   console.log('taxi push notifyNewTaxiRequest summary:', {
     requestId,
     taxiType,
+    serviceKind: serviceKind || 'standard',
     targets: targetPhones.length,
     tokenCount: [...new Set(tokens)].length,
     sent: Number(result?.sent || 0),

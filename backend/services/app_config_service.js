@@ -66,6 +66,87 @@ async function getTaxiConfig() {
   });
 }
 
+const TAXI_DELIVERY_DEFAULTS = {
+  enabled: true,
+  destinationNameAr: 'بازار ومطاعم الغيث',
+  destinationLat: 32.9488919,
+  destinationLng: 44.7766857,
+  mapsUrl: 'https://maps.app.goo.gl/fKHmcxYr5gbx3omT6',
+  designatedDriverPhones: [],
+};
+
+function normalizePhoneLast10(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length < 10) return '';
+  return digits.slice(-10);
+}
+
+function normalizeDesignatedDriverPhones(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const raw of list) {
+    const last10 = normalizePhoneLast10(raw);
+    if (!last10 || seen.has(last10)) continue;
+    seen.add(last10);
+    const digits = String(raw || '').replace(/\D/g, '');
+    // خزّن بصيغة محلية شائعة 07XXXXXXXXX إن أمكن
+    const stored =
+      digits.length >= 11 && digits.endsWith(last10)
+        ? `0${last10}`
+        : digits.startsWith('0')
+          ? digits
+          : `0${last10}`;
+    out.push(stored);
+  }
+  return out;
+}
+
+function isPhoneInDesignatedList(phone, designatedPhones) {
+  const key = normalizePhoneLast10(phone);
+  if (!key) return false;
+  const set = new Set(
+    (designatedPhones || []).map(normalizePhoneLast10).filter(Boolean)
+  );
+  return set.has(key);
+}
+
+async function getTaxiDeliveryConfig() {
+  const configs = await _getConfigs();
+  const merged = _mergeWithDefaults(
+    'taxi_delivery',
+    configs['taxi_delivery'],
+    TAXI_DELIVERY_DEFAULTS
+  );
+  return {
+    ...merged,
+    enabled: merged.enabled !== false,
+    destinationNameAr:
+      String(merged.destinationNameAr || TAXI_DELIVERY_DEFAULTS.destinationNameAr).trim() ||
+      TAXI_DELIVERY_DEFAULTS.destinationNameAr,
+    destinationLat: Number(merged.destinationLat) || TAXI_DELIVERY_DEFAULTS.destinationLat,
+    destinationLng: Number(merged.destinationLng) || TAXI_DELIVERY_DEFAULTS.destinationLng,
+    mapsUrl:
+      String(merged.mapsUrl || TAXI_DELIVERY_DEFAULTS.mapsUrl).trim() ||
+      TAXI_DELIVERY_DEFAULTS.mapsUrl,
+    designatedDriverPhones: normalizeDesignatedDriverPhones(
+      merged.designatedDriverPhones
+    ),
+  };
+}
+
+/** إعدادات عامة للتطبيق (بدون أرقام السائقين). */
+async function getTaxiDeliveryPublicConfig() {
+  const full = await getTaxiDeliveryConfig();
+  return {
+    enabled: full.enabled,
+    destinationNameAr: full.destinationNameAr,
+    destinationLat: full.destinationLat,
+    destinationLng: full.destinationLng,
+    mapsUrl: full.mapsUrl,
+  };
+}
+
 // ── Map Defaults ──────────────────────────────────────────────────
 async function getMapDefaults() {
   const configs = await _getConfigs();
@@ -163,6 +244,12 @@ async function getAllConfigs() {
 module.exports = {
   getTaxiPricing,
   getTaxiConfig,
+  getTaxiDeliveryConfig,
+  getTaxiDeliveryPublicConfig,
+  normalizeDesignatedDriverPhones,
+  normalizePhoneLast10,
+  isPhoneInDesignatedList,
+  TAXI_DELIVERY_DEFAULTS,
   getMapDefaults,
   getHomeCategories,
   getSubCategories,

@@ -242,6 +242,7 @@ class TaxiProvider extends ChangeNotifier {
     List<TaxiWaypoint> waypoints = const [],
     bool isRoundTrip = false,
     int? waitingMinutes,
+    String? serviceKind,
   }) async {
     _isLoading = true;
     _error = null;
@@ -266,6 +267,7 @@ class TaxiProvider extends ChangeNotifier {
         waypoints: waypoints,
         isRoundTrip: isRoundTrip,
         waitingMinutes: waitingMinutes,
+        serviceKind: serviceKind,
       );
       _currentRequest = request;
       _requests.insert(0, request);

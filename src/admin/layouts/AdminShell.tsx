@@ -65,6 +65,7 @@ const navSections: NavSection[] = [
       { to: '/admin/orders', label: 'الطلبات', icon: ShoppingBag },
       { to: '/admin/taxi', label: 'تشغيل التكسي', icon: Car },
       { to: '/admin/taxi-places', label: 'أماكن التكسي', icon: MapPin },
+      { to: '/admin/taxi-delivery', label: 'تكسي توصيل البازار', icon: Car },
     ],
   },
   {

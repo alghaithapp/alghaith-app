@@ -35,6 +35,7 @@ class TaxiTripCreateParams {
     this.waypoints = const [],
     this.isRoundTrip = false,
     this.waitingMinutes,
+    this.serviceKind,
   });
 
   final String pickupAddress;
@@ -50,6 +51,8 @@ class TaxiTripCreateParams {
   final List<TaxiWaypoint> waypoints;
   final bool isRoundTrip;
   final int? waitingMinutes;
+  /// مثل `taxi_delivery` لطلبات توصيل البازار.
+  final String? serviceKind;
 }
 
 class TaxiWaitingScreen extends StatefulWidget {
@@ -188,6 +191,7 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
       waypoints: params.waypoints,
       isRoundTrip: params.isRoundTrip,
       waitingMinutes: params.waitingMinutes,
+      serviceKind: params.serviceKind,
     );
 
     if (!mounted) return;

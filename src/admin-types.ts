@@ -34,12 +34,13 @@ export interface HomeCategoriesConfig {
   updatedAt: string | null;
 }
 
-export const DEFAULT_HOME_CATEGORY_IDS = new Set(['restaurant', 'cars', 'product', 'gen_services', 'professionals', 'beauty', 'tourism', 'real_estate', 'offers', 'used', 'eden_printing', 'global_shopping']);
+export const DEFAULT_HOME_CATEGORY_IDS = new Set(['restaurant', 'cars', 'product', 'gen_services', 'professionals', 'beauty', 'tourism', 'real_estate', 'offers', 'used', 'eden_printing', 'global_shopping', 'taxi_delivery']);
 
 export const TOGGLEABLE_HOME_CATEGORIES = [
   { id: 'restaurant', titleAr: 'مطاعم · كوفيات · مرطبات' },
   { id: 'product', titleAr: 'التسوق' },
   { id: 'cars', titleAr: 'السيارات' },
+  { id: 'taxi_delivery', titleAr: 'تكسي توصيل' },
   { id: 'gen_services', titleAr: 'خدمات عامة' },
   { id: 'global_shopping', titleAr: 'التسوق من الخارج' },
   { id: 'professionals', titleAr: 'المهنيين' },
@@ -53,7 +54,7 @@ export const TOGGLEABLE_HOME_CATEGORIES = [
 
 /** أقسام يمكن اختيارها عند تسجيل التاجر (باستثناء الأقسام المُدارة من المنصة). */
 export const MERCHANT_SIGNUP_CATEGORIES = TOGGLEABLE_HOME_CATEGORIES.filter(
-  (category) => category.id !== 'eden_printing',
+  (category) => category.id !== 'eden_printing' && category.id !== 'taxi_delivery',
 );
 
 export interface MerchantPreRegisterPayload {
@@ -831,4 +832,13 @@ export interface TaxiSavedPlace {
 export interface TaxiPlacesListResponse {
   places: TaxiSavedPlace[];
   count: number;
+}
+
+export interface TaxiDeliveryConfig {
+  enabled: boolean;
+  destinationNameAr: string;
+  destinationLat: number;
+  destinationLng: number;
+  mapsUrl: string;
+  designatedDriverPhones: string[];
 }

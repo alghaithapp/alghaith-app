@@ -14,6 +14,7 @@ class AppConfigService {
       final results = await Future.wait([
         _fetch('taxi-pricing'),
         _fetch('taxi-config'),
+        _fetch('taxi-delivery'),
         _fetch('map-defaults'),
         _fetch('home-categories'),
         _fetch('sub-categories'),
@@ -26,7 +27,22 @@ class AppConfigService {
         _fetch('error-messages'),
         _fetchPublic('professional-categories'),
       ]);
-      final keys = ['taxiPricing', 'taxiConfig', 'mapDefaults', 'homeCategories', 'subCategories', 'neighborhoods', 'notificationTexts', 'appTheme', 'cartConfig', 'categoryConfig', 'deliveryConfig', 'errorMessages', 'professionalCategories'];
+      final keys = [
+        'taxiPricing',
+        'taxiConfig',
+        'taxiDelivery',
+        'mapDefaults',
+        'homeCategories',
+        'subCategories',
+        'neighborhoods',
+        'notificationTexts',
+        'appTheme',
+        'cartConfig',
+        'categoryConfig',
+        'deliveryConfig',
+        'errorMessages',
+        'professionalCategories',
+      ];
       for (var i = 0; i < results.length; i++) {
         if (results[i] != null) _configs[keys[i]] = results[i];
       }
@@ -100,6 +116,31 @@ class AppConfigService {
       _i(taxiConfig, 'activeTripPollIntervalSeconds', 5);
   int get driverIncomingPollIntervalSeconds =>
       _i(taxiConfig, 'driverIncomingPollIntervalSeconds', 8);
+
+  // ═══════════════ Taxi Delivery (Bazaar) ═══════════════
+  Map<String, dynamic> get taxiDeliveryConfig =>
+      _configs['taxiDelivery'] as Map<String, dynamic>? ?? {};
+
+  bool get taxiDeliveryEnabled => taxiDeliveryConfig['enabled'] != false;
+
+  String get taxiDeliveryDestinationName => _s(
+        taxiDeliveryConfig,
+        'destinationNameAr',
+        'بازار ومطاعم الغيث',
+      );
+
+  double get taxiDeliveryDestinationLat =>
+      _d(taxiDeliveryConfig, 'destinationLat', 32.9488919);
+
+  double get taxiDeliveryDestinationLng =>
+      _d(taxiDeliveryConfig, 'destinationLng', 44.7766857);
+
+  Future<void> refreshTaxiDelivery() async {
+    final data = await _fetch('taxi-delivery');
+    if (data != null) {
+      _configs['taxiDelivery'] = data;
+    }
+  }
 
   // ═══════════════ Map Defaults ═══════════════
   Map<String, dynamic> get mapDefaults => _configs['mapDefaults'] as Map<String, dynamic>? ?? {};

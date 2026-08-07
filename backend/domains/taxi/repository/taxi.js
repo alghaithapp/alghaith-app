@@ -411,16 +411,50 @@ async function createTaxiRequest(customerPhone, data = {}) {
   let taxiType = normalizeTaxiType(data.taxiType);
   const tripType = String(data.tripType || 'one_way').trim();
   const waitingMinutes = null;
-  const waypoints = Array.isArray(data.waypoints)
-    ? data.waypoints
-        .map((wp) => ({
-          address: String(wp?.address ?? wp?.addressAr ?? '').trim(),
-          lat: Number(wp?.lat ?? wp?.latitude ?? 0),
-          lng: Number(wp?.lng ?? wp?.longitude ?? 0),
-        }))
-        .filter((wp) => wp.address && wp.lat && wp.lng)
-        .slice(0, 3)
-    : [];
+  const serviceKind = String(data.serviceKind || '').trim() === 'taxi_delivery'
+    ? 'taxi_delivery'
+    : '';
+
+  let pickupAddress = String(data.pickupAddress || '').trim();
+  let dropoffAddress = String(data.dropoffAddress || '').trim();
+  let pickupLat = Number(data.pickupLat) || 0;
+  let pickupLng = Number(data.pickupLng) || 0;
+  let dropoffLat = Number(data.dropoffLat) || 0;
+  let dropoffLng = Number(data.dropoffLng) || 0;
+
+  if (serviceKind === 'taxi_delivery') {
+    const {
+      getTaxiDeliveryConfig,
+    } = require('../../../services/app_config_service');
+    const deliveryCfg = await getTaxiDeliveryConfig();
+    if (!deliveryCfg.enabled) {
+      throw new Error('خدمة تكسي توصيل البازار غير مفعّلة حالياً.');
+    }
+    if (!Array.isArray(deliveryCfg.designatedDriverPhones) ||
+        deliveryCfg.designatedDriverPhones.length === 0) {
+      throw new Error('لا يوجد سائقون مخصّصون لهذه الخدمة حالياً. تواصل مع الإدارة.');
+    }
+    dropoffLat = Number(deliveryCfg.destinationLat) || 0;
+    dropoffLng = Number(deliveryCfg.destinationLng) || 0;
+    dropoffAddress = String(deliveryCfg.destinationNameAr || 'بازار ومطاعم الغيث').trim();
+    taxiType = 'economic';
+    if (!pickupLat || !pickupLng) {
+      throw new Error('يرجى تحديد نقطة الانطلاق.');
+    }
+  }
+
+  const waypoints = serviceKind === 'taxi_delivery'
+    ? []
+    : Array.isArray(data.waypoints)
+      ? data.waypoints
+          .map((wp) => ({
+            address: String(wp?.address ?? wp?.addressAr ?? '').trim(),
+            lat: Number(wp?.lat ?? wp?.latitude ?? 0),
+            lng: Number(wp?.lng ?? wp?.longitude ?? 0),
+          }))
+          .filter((wp) => wp.address && wp.lat && wp.lng)
+          .slice(0, 3)
+      : [];
 
   const { sumWaypointDistanceKm } = require('../../../services/taxi_trip_service');
 
@@ -429,13 +463,13 @@ async function createTaxiRequest(customerPhone, data = {}) {
   const clientDistanceKm = Number(data.distanceKm) || 0;
   const haversineDistanceKm = sumWaypointDistanceKm([
     {
-      lat: Number(data.pickupLat) || 0,
-      lng: Number(data.pickupLng) || 0,
+      lat: pickupLat,
+      lng: pickupLng,
     },
     ...waypoints.map((wp) => ({ lat: wp.lat, lng: wp.lng })),
     {
-      lat: Number(data.dropoffLat) || 0,
-      lng: Number(data.dropoffLng) || 0,
+      lat: dropoffLat,
+      lng: dropoffLng,
     },
   ]);
   const distanceKm = Math.max(
@@ -443,7 +477,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
     0
   );
   const economicOnlyTrip = isEconomicOnlyDistance(distanceKm);
-  if (economicOnlyTrip) {
+  if (economicOnlyTrip || serviceKind === 'taxi_delivery') {
     taxiType = 'economic';
   }
 
@@ -452,7 +486,18 @@ async function createTaxiRequest(customerPhone, data = {}) {
   // في حال عدم إرسال confirmedFare (طلبات قديمة/API خارجي)، نحسبه من الـ Backend.
   const clientFare = Number(data.confirmedFare) || 0;
   let fareEconomic, fareSuper, fare;
-  if (clientFare > 0 && !economicOnlyTrip) {
+  let fareBeforeDiscount = null;
+  if (serviceKind === 'taxi_delivery') {
+    const calculated = await calculateFare(distanceKm, 'economic', 'one_way');
+    fareBeforeDiscount = calculated.fare;
+    const { roundFareToNearestStep } = require('../../../services/taxi_pricing_service');
+    const { getTaxiPricing } = require('../../../services/app_config_service');
+    const pricing = await getTaxiPricing();
+    const step = Number(pricing.roundingStep) || 250;
+    fare = roundFareToNearestStep(Math.round(fareBeforeDiscount / 2), step);
+    fareEconomic = fare;
+    fareSuper = fare;
+  } else if (clientFare > 0 && !economicOnlyTrip) {
     // السعر المؤكد من Flutter — يُستخدم مباشرة (هو ما رآه المستخدم وأكده)
     fare = clientFare;
     fareSuper = clientFare;
@@ -466,7 +511,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
     fareEconomic = calculated.fareEconomic;
     fareSuper = calculated.fareSuper;
   }
-  console.log(`[TAXI_CREATE] distance=${distanceKm} type=${taxiType} trip=${tripType} fare=${fare} eco=${fareEconomic} clientFare=${clientFare}`);
+  console.log(`[TAXI_CREATE] distance=${distanceKm} type=${taxiType} trip=${tripType} fare=${fare} eco=${fareEconomic} clientFare=${clientFare} serviceKind=${serviceKind || 'standard'}${fareBeforeDiscount != null ? ` fullFare=${fareBeforeDiscount}` : ''}`);
 
   const isAdminCustomer = isPlatformAdminCustomerPhone(normalizedPhone);
   const customerIdentity = await resolveCustomerPublicIdentity(
@@ -480,12 +525,12 @@ async function createTaxiRequest(customerPhone, data = {}) {
     customerPhone: normalizedPhone,
     customerName: customerIdentity.name,
     customerPhoto: customerIdentity.photo,
-    pickupAddress: String(data.pickupAddress || '').trim(),
-    dropoffAddress: String(data.dropoffAddress || '').trim(),
-    pickupLat: Number(data.pickupLat) || 0,
-    pickupLng: Number(data.pickupLng) || 0,
-    dropoffLat: Number(data.dropoffLat) || 0,
-    dropoffLng: Number(data.dropoffLng) || 0,
+    pickupAddress,
+    dropoffAddress,
+    pickupLat,
+    pickupLng,
+    dropoffLat,
+    dropoffLng,
     distanceKm,
     taxiType,
     fareEconomic,
@@ -495,9 +540,13 @@ async function createTaxiRequest(customerPhone, data = {}) {
     statusAr: 'بانتظار سائق',
     rejectedByDriverIds: [],
     waypoints,
-    tripType,
+    tripType: serviceKind === 'taxi_delivery' ? 'one_way' : tripType,
     waitingMinutes,
     isAdminCustomer,
+    ...(serviceKind ? { serviceKind } : {}),
+    ...(fareBeforeDiscount != null
+      ? { fareBeforeDiscount, deliveryDiscountPercent: 50 }
+      : {}),
     createdAt: nowIso(),
     updatedAt: nowIso(),
   };
@@ -545,6 +594,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
     fareEconomic,
     fareSuper,
     customerPhone: normalizedPhone,
+    serviceKind: serviceKind || undefined,
   };
 }
 
@@ -592,6 +642,16 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
   } catch (_) {}
 
   const meta = readTaxiMeta(row);
+  if (String(meta.payload.serviceKind || '').trim() === 'taxi_delivery') {
+    const {
+      getTaxiDeliveryConfig,
+      isPhoneInDesignatedList,
+    } = require('../../../services/app_config_service');
+    const deliveryCfg = await getTaxiDeliveryConfig();
+    if (!isPhoneInDesignatedList(normalizedDriver, deliveryCfg.designatedDriverPhones)) {
+      throw new Error('هذا الطلب مخصّص لسائقين محددين من الإدارة.');
+    }
+  }
   const acceptedAt = nowIso();
 
   let driverLatAtAccept = 0;
@@ -721,30 +781,60 @@ async function rejectTaxiRequest(driverPhone, requestId) {
 
   // البحث عن سائق بديل تلقائياً
   try {
-    const { findNextAvailableDriver } = require('../../../services/taxi_matching_service');
-    findNextAvailableDriver(
-      id,
-      meta.pickupLat,
-      meta.pickupLng,
-      meta.taxiType,
-      rejectedIds
-    ).then(async (nextDriver) => {
-      if (nextDriver?.driverPhone) {
+    const serviceKind = String(meta.payload.serviceKind || '').trim();
+    if (serviceKind === 'taxi_delivery') {
+      const {
+        getTaxiDeliveryConfig,
+        isPhoneInDesignatedList,
+        normalizePhoneLast10,
+      } = require('../../../services/app_config_service');
+      const deliveryCfg = await getTaxiDeliveryConfig();
+      const rejectedKeys = new Set(
+        rejectedIds.map(normalizePhoneLast10).filter(Boolean)
+      );
+      const nextPhone = (deliveryCfg.designatedDriverPhones || []).find((p) => {
+        const key = normalizePhoneLast10(p);
+        return key && !rejectedKeys.has(key);
+      });
+      if (nextPhone) {
         const refreshed = await selectSingle('taxi_requests', 'id', id);
         const formatted = formatTaxiRequestForClient(refreshed);
         const { notifySingleDriver } = require('../../../push/taxi_push_events');
         notifySingleDriver(
-          { ...formatted, taxiType: meta.taxiType },
-          nextDriver.driverPhone
+          { ...formatted, taxiType: meta.taxiType, serviceKind: 'taxi_delivery' },
+          nextPhone
         )
           .then((waveResult) =>
-            appendDriverPushAudit(id, { trigger: 'reject_rematch', ...waveResult })
+            appendDriverPushAudit(id, { trigger: 'reject_rematch_delivery', ...waveResult })
           )
-          .catch((e) => console.error('taxi reject push notify error:', e));
+          .catch((e) => console.error('taxi delivery reject push notify error:', e));
       }
-    }).catch((e) => {
-      console.error('taxi auto-match background error:', e?.message || e);
-    });
+    } else {
+      const { findNextAvailableDriver } = require('../../../services/taxi_matching_service');
+      findNextAvailableDriver(
+        id,
+        meta.pickupLat,
+        meta.pickupLng,
+        meta.taxiType,
+        rejectedIds
+      ).then(async (nextDriver) => {
+        if (nextDriver?.driverPhone) {
+          const refreshed = await selectSingle('taxi_requests', 'id', id);
+          const formatted = formatTaxiRequestForClient(refreshed);
+          const { notifySingleDriver } = require('../../../push/taxi_push_events');
+          notifySingleDriver(
+            { ...formatted, taxiType: meta.taxiType },
+            nextDriver.driverPhone
+          )
+            .then((waveResult) =>
+              appendDriverPushAudit(id, { trigger: 'reject_rematch', ...waveResult })
+            )
+            .catch((e) => console.error('taxi reject push notify error:', e));
+        }
+      }).catch((e) => {
+        console.error('taxi auto-match background error:', e?.message || e);
+      });
+    }
   } catch (e) {
     console.error('taxi auto-match error:', e?.message || e);
   }
@@ -1400,6 +1490,44 @@ async function notifyDriversForNewRequest(saved, requestPayload, taxiType, trigg
   const rejectedIds = Array.isArray(requestPayload.rejectedByDriverIds)
     ? requestPayload.rejectedByDriverIds
     : [];
+  const serviceKind = String(requestPayload.serviceKind || '').trim();
+  const excludePhones = rejectedIds;
+
+  if (serviceKind === 'taxi_delivery') {
+    const {
+      getTaxiDeliveryConfig,
+      normalizePhoneLast10,
+    } = require('../../../services/app_config_service');
+    const deliveryCfg = await getTaxiDeliveryConfig();
+    const rejectedKeys = new Set(
+      rejectedIds.map(normalizePhoneLast10).filter(Boolean)
+    );
+    const designated = (deliveryCfg.designatedDriverPhones || []).filter((p) => {
+      const key = normalizePhoneLast10(p);
+      return key && !rejectedKeys.has(key);
+    });
+    const waveResult = await notifyNewTaxiRequest(
+      {
+        ...saved,
+        taxiType,
+        excludePhones,
+        isAdminCustomer: Boolean(requestPayload.isAdminCustomer),
+        pickupAddress: requestPayload.pickupAddress,
+        dropoffAddress: requestPayload.dropoffAddress,
+        fare: requestPayload.fare,
+        distanceKm: requestPayload.distanceKm,
+        serviceKind: 'taxi_delivery',
+      },
+      [],
+      { restrictToPhones: designated }
+    );
+    await appendDriverPushAudit(saved.id || requestPayload.id, {
+      trigger,
+      ...waveResult,
+    });
+    return;
+  }
+
   let nearbyDrivers = await getNearbyDrivers(
     requestPayload.pickupLat,
     requestPayload.pickupLng,
@@ -1416,7 +1544,6 @@ async function notifyDriversForNewRequest(saved, requestPayload, taxiType, trigg
       25
     );
   }
-  const excludePhones = rejectedIds;
   const waveResult = await notifyNewTaxiRequest(
     {
       ...saved,
@@ -1522,6 +1649,15 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
   const normalizedDriver = await resolvePhoneKey(driverPhone);
   const hasLocation = Number(lat) && Number(lng);
   const driverType = normalizeTaxiType(taxiType);
+  const {
+    getTaxiDeliveryConfig,
+    isPhoneInDesignatedList,
+  } = require('../../../services/app_config_service');
+  const deliveryCfg = await getTaxiDeliveryConfig();
+  const isDesignatedDeliveryDriver = isPhoneInDesignatedList(
+    normalizedDriver,
+    deliveryCfg.designatedDriverPhones
+  );
 
   const rows = await selectMany(
     'taxi_requests',
@@ -1557,7 +1693,14 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
 
   for (const row of rows) {
     const meta = readTaxiMeta(row);
-    if (!matchesType(row, meta)) continue;
+    const serviceKind = String(meta.payload.serviceKind || '').trim();
+    const isDeliveryRequest = serviceKind === 'taxi_delivery';
+
+    if (isDeliveryRequest) {
+      if (!isDesignatedDeliveryDriver) continue;
+    } else if (!matchesType(row, meta)) {
+      continue;
+    }
 
     const rejectedIds = Array.isArray(meta.payload.rejectedByDriverIds)
       ? meta.payload.rejectedByDriverIds
@@ -1572,7 +1715,8 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
     if (hasLocation && meta.pickupLat && meta.pickupLng) {
       const distance = haversineDistance(lat, lng, meta.pickupLat, meta.pickupLng);
       roundedDistance = Math.round(distance * 100) / 100;
-      if (distance > radiusKm) continue;
+      // طلبات توصيل البازار: لا نخفيها بنطاق جغرافي ضيق
+      if (!isDeliveryRequest && distance > radiusKm) continue;
     } else if (!hasLocation) {
       // بدون موقع نعرض الطلب مع مسافة 0
     } else {

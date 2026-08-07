@@ -1,7 +1,25 @@
 const express = require('express');
 const router = express.Router();
 
-const { getAllConfigs, updateConfig, getTaxiPricing, getTaxiConfig, getMapDefaults, getHomeCategories, getSubCategories, getNeighborhoods, getNotificationTexts, getAppTheme, getCartConfig, getCategoryConfig, getDeliveryConfig, getErrorMessages } = require('../services/app_config_service');
+const {
+  getAllConfigs,
+  updateConfig,
+  getTaxiPricing,
+  getTaxiConfig,
+  getTaxiDeliveryConfig,
+  getTaxiDeliveryPublicConfig,
+  normalizeDesignatedDriverPhones,
+  getMapDefaults,
+  getHomeCategories,
+  getSubCategories,
+  getNeighborhoods,
+  getNotificationTexts,
+  getAppTheme,
+  getCartConfig,
+  getCategoryConfig,
+  getDeliveryConfig,
+  getErrorMessages,
+} = require('../services/app_config_service');
 
 // ── Public: قراءة إعدادات محددة ────────────────────────────────────
 
@@ -17,6 +35,15 @@ router.get('/taxi-pricing', async (_req, res) => {
 router.get('/taxi-config', async (_req, res) => {
   try {
     const data = await getTaxiConfig();
+    return res.json(data);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+router.get('/taxi-delivery', async (_req, res) => {
+  try {
+    const data = await getTaxiDeliveryPublicConfig();
     return res.json(data);
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -181,6 +208,87 @@ router.delete('/admin/taxi-places/:id', async (req, res) => {
   } catch (error) {
     const message = error?.message || 'Failed to delete taxi place.';
     const status = message.includes('غير موجود') ? 404 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.get('/admin/taxi-delivery', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('./_middleware');
+    const { assertAdminPermission } = require('../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const data = await getTaxiDeliveryConfig();
+    return res.json(data);
+  } catch (error) {
+    return res.status(403).json({ message: error.message });
+  }
+});
+
+router.put('/admin/taxi-delivery', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('./_middleware');
+    const { assertAdminPermission } = require('../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+
+    const body = req.body || {};
+    const current = await getTaxiDeliveryConfig();
+    const next = {
+      enabled: body.enabled !== false,
+      destinationNameAr:
+        String(body.destinationNameAr || current.destinationNameAr || '').trim() ||
+        current.destinationNameAr,
+      destinationLat:
+        Number(body.destinationLat) || current.destinationLat,
+      destinationLng:
+        Number(body.destinationLng) || current.destinationLng,
+      mapsUrl:
+        String(body.mapsUrl || current.mapsUrl || '').trim() || current.mapsUrl,
+      designatedDriverPhones: normalizeDesignatedDriverPhones(
+        body.designatedDriverPhones ?? current.designatedDriverPhones
+      ),
+    };
+    await updateConfig('taxi_delivery', next);
+    return res.json(next);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+router.post('/admin/taxi-delivery/from-maps-url', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('./_middleware');
+    const { assertAdminPermission } = require('../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+
+    const { mapsUrl, name } = req.body || {};
+    const { resolveGoogleMapsUrl } = require('../lib/maps_url_resolver');
+    const resolved = await resolveGoogleMapsUrl(mapsUrl);
+    const current = await getTaxiDeliveryConfig();
+    const next = {
+      ...current,
+      destinationNameAr:
+        String(name || resolved.name || current.destinationNameAr || '')
+          .trim()
+          .replace(/[\u200e\u200f\u202a-\u202e]/g, '') ||
+        current.destinationNameAr,
+      destinationLat: Number(resolved.latitude) || current.destinationLat,
+      destinationLng: Number(resolved.longitude) || current.destinationLng,
+      mapsUrl: String(mapsUrl || current.mapsUrl || '').trim() || current.mapsUrl,
+      designatedDriverPhones: current.designatedDriverPhones,
+    };
+    await updateConfig('taxi_delivery', next);
+    return res.json(next);
+  } catch (error) {
+    const message = error?.message || 'Failed to update taxi delivery destination.';
+    const status =
+      error?.statusCode ||
+      (message.includes('رابط') || message.includes('اسم') ? 400 : 500);
     return res.status(status).json({ message });
   }
 });

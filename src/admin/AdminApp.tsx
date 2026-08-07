@@ -22,6 +22,7 @@ import { PushNotificationsPage } from './features/notifications/PushNotification
 import { MaintenancePage } from './features/settings/MaintenancePage';
 import { TaxiPlacesPage } from './features/taxi/TaxiPlacesPage';
 import { TaxiOpsPage } from './features/taxi/TaxiOpsPage';
+import { TaxiDeliveryPage } from './features/taxi/TaxiDeliveryPage';
 import { SupportChatPage } from './features/support-chat/SupportChatPage';
 import { OrdersOpsPage } from './features/orders/OrdersOpsPage';
 import { LiveOpsPage } from './features/live/LiveOpsPage';
@@ -88,6 +89,7 @@ function ProtectedRoutes() {
         <Route path="drivers/new" element={<RegisterDriverPage />} />
         <Route path="drivers/:phone" element={<OperatorDetailPage kind="driver" />} />
         <Route path="taxi-places" element={<TaxiPlacesPage />} />
+        <Route path="taxi-delivery" element={<TaxiDeliveryPage />} />
         <Route path="couriers" element={<OperatorsListPage kind="courier" />} />
         <Route path="couriers/new" element={<RegisterCourierPage />} />
         <Route path="couriers/:phone" element={<OperatorDetailPage kind="courier" />} />

@@ -86,6 +86,17 @@ class TaxiFareCalculator {
     return FareResult(fareEconomic: economicFare, fareSuper: fare, fare: fare);
   }
 
+  /// أجرة تكسي توصيل البازار بعد خصم 50٪ (مع تقريب خطوة التسعير).
+  static int bazaarDeliveryDiscountedFare(double distanceKm) {
+    final full = calculateFare(distanceKm, taxiType: TaxiType.economic).fare;
+    return roundFareToNearestStep((full / 2).round());
+  }
+
+  /// السعر الكامل قبل خصم توصيل البازار.
+  static int bazaarDeliveryFullFare(double distanceKm) {
+    return calculateFare(distanceKm, taxiType: TaxiType.economic).fare;
+  }
+
   static int fareForTypeWithRoundTrip(double distanceKm, TaxiType type, bool isRoundTrip) {
     final effectiveDistance = isRoundTrip ? distanceKm * 2 : distanceKm;
     return fareForType(effectiveDistance, type);

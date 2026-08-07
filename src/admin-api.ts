@@ -40,6 +40,7 @@ import type {
   ToggleBazaarResponse,
   TaxiPlacesListResponse,
   TaxiSavedPlace,
+  TaxiDeliveryConfig,
 } from './admin-types';
 
 const DEFAULT_DATABASE_API_BASE = 'https://alghaith-app-production.up.railway.app';
@@ -789,6 +790,36 @@ export async function deleteTaxiPlace(token: string, id: string) {
     {
       method: 'DELETE',
       token,
+    },
+  );
+}
+
+export async function loadTaxiDeliveryConfig(token: string) {
+  return request<TaxiDeliveryConfig>(DATABASE_API_BASE_URL, '/app/config/admin/taxi-delivery', {
+    method: 'GET',
+    token,
+  });
+}
+
+export async function saveTaxiDeliveryConfig(token: string, value: TaxiDeliveryConfig) {
+  return request<TaxiDeliveryConfig>(DATABASE_API_BASE_URL, '/app/config/admin/taxi-delivery', {
+    method: 'PUT',
+    token,
+    body: JSON.stringify(value),
+  });
+}
+
+export async function updateTaxiDeliveryFromMapsUrl(
+  token: string,
+  payload: { mapsUrl: string; name?: string },
+) {
+  return request<TaxiDeliveryConfig>(
+    DATABASE_API_BASE_URL,
+    '/app/config/admin/taxi-delivery/from-maps-url',
+    {
+      method: 'POST',
+      token,
+      body: JSON.stringify(payload),
     },
   );
 }

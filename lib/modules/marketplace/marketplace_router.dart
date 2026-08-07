@@ -7,6 +7,7 @@ import 'screens/eden_printing_screen.dart';
 import 'screens/professionals_directory_screen.dart';
 import '../real_estate/screens/real_estate_deal_hub_screen.dart';
 import '../taxi/screens/customer/taxi_customer_shell.dart';
+import '../taxi/screens/customer/taxi_bazaar_delivery_screen.dart';
 import 'screens/catalog_products_screen.dart';
 import 'screens/category_hub_screen.dart';
 import 'screens/offers_catalog_screen.dart';
@@ -42,6 +43,8 @@ class MarketplaceRouter {
         return CategoryHubScreen(category: def, hideBack: hideBack);
       case CategoryEntryMode.salaryCashout:
         return CategoryHubScreen(category: def, hideBack: hideBack);
+      case CategoryEntryMode.taxiDelivery:
+        return const TaxiBazaarDeliveryScreen();
       case CategoryEntryMode.subCategoryHub:
       case CategoryEntryMode.directCatalog:
         if (def.subCategories.isEmpty &&
@@ -80,6 +83,20 @@ class MarketplaceRouter {
           builder: (_) => _ComingSoonFeatureScreen(
             title: sub.titleAr,
             subtitle: 'خدمة ${sub.titleAr} قيد التطوير وستكون متاحة قريباً.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (category.id == 'global_shopping' &&
+        (sub.id == 'china' || sub.id == 'iran')) {
+      Navigator.of(context).push(
+        CupertinoPageRoute(
+          builder: (_) => _ComingSoonFeatureScreen(
+            title: 'التسوق من ${sub.titleAr}',
+            subtitle:
+                'خدمة التسوق من ${sub.titleAr} قيد التطوير وستكون متاحة قريباً.',
           ),
         ),
       );

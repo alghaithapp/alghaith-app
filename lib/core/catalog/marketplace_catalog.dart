@@ -43,6 +43,9 @@ enum CategoryEntryMode {
 
   /// صرف مستحقات الرواتب وشحن بطاقة
   salaryCashout,
+
+  /// تكسي توصيل إلى بازار ومطاعم الغيث (وجهة ثابتة)
+  taxiDelivery,
 }
 
 class MarketplaceSubCategory extends ServiceCategory {
@@ -144,6 +147,19 @@ class MarketplaceCatalog {
       storeSubtitleAr: 'تصفح إعلانات السيارات',
       defaultSubBrowseMode: SubCategoryBrowseMode.catalog,
       subCategories: _carsSubCategories,
+    ),
+    MarketplaceCategoryDefinition(
+      id: 'taxi_delivery',
+      titleAr: 'تكسي توصيل',
+      titleEn: 'Taxi Delivery',
+      image: 'assets/images/cat_taxi_bazaar_delivery.png',
+      entryMode: CategoryEntryMode.taxiDelivery,
+      apiServiceId: 'taxi_delivery',
+      apiProductCategory: 'taxi_delivery',
+      hubTitleAr: 'تكسي توصيل',
+      hubSubtitleAr: 'من مكانك إلى بازار ومطاعم الغيث',
+      storeTitleAr: 'تكسي توصيل',
+      storeSubtitleAr: 'توصيل إلى البازار فقط',
     ),
     MarketplaceCategoryDefinition(
       id: 'product',
@@ -317,6 +333,7 @@ class MarketplaceCatalog {
   static const Set<String> customerHomeCategoryIds = {
     'restaurant',
     'cars',
+    'taxi_delivery',
     'product',
     'professionals',
     'beauty',
@@ -372,7 +389,10 @@ class MarketplaceCatalog {
 
   /// أقسام لا يختارها التاجر عند التسجيل (إدارية أو مُدارة من المنصة).
   static Set<String> get merchantExcludedCategoryIds =>
-      Set<String>.from(AppConfigService.instance.professionalExcludedCategoryIds)..add('bazar_ghaith');
+      Set<String>.from(AppConfigService.instance.professionalExcludedCategoryIds)
+        ..add('bazar_ghaith')
+        ..add('taxi_delivery')
+        ..add('salary_cashout');
 
   /// الأقسام المتاحة للتجار للتسجيل فيها (باستثناء الأقسام الإدارية أو الخاصة).
   static List<ServiceCategory> get merchantAvailableCategories => categories
