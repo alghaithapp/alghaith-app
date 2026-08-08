@@ -37,7 +37,7 @@ export function TaxiDeliveryPage() {
       setMapsUrl(data.mapsUrl || '');
       setDestinationName(data.destinationNameAr || '');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'تعذر تحميل إعدادات تكسي التوصيل.');
+      setError(err instanceof Error ? err.message : 'تعذر تحميل إعدادات تكسي البازار.');
     } finally {
       setLoading(false);
     }
@@ -54,7 +54,7 @@ export function TaxiDeliveryPage() {
     try {
       const saved = await saveTaxiDeliveryConfig(token, next);
       setConfig(saved);
-      setSuccess('تم حفظ إعدادات تكسي توصيل البازار.');
+      setSuccess('تم حفظ إعدادات تكسي البازار.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'فشل الحفظ.');
     } finally {
@@ -107,7 +107,7 @@ export function TaxiDeliveryPage() {
 
   const removePhone = async (phone: string) => {
     if (!config) return;
-    if (!window.confirm(`إزالة ${phone} من قائمة سائقي تكسي التوصيل؟`)) return;
+    if (!window.confirm(`إزالة ${phone} من قائمة سائقي تكسي البازار؟`)) return;
     await persist({
       ...config,
       designatedDriverPhones: (config.designatedDriverPhones || []).filter((p) => p !== phone),
@@ -137,7 +137,7 @@ export function TaxiDeliveryPage() {
             <Car size={22} />
           </div>
           <div>
-            <h1 style={{ margin: 0 }}>تكسي توصيل البازار</h1>
+            <h1 style={{ margin: 0 }}>تكسي البازار</h1>
             <p style={{ margin: '4px 0 0', color: 'var(--adm-muted)', fontSize: '0.9rem' }}>
               ذهاب بأجرة عادية + عودة مجانية بكود 3 أرقام. الإشعارات محصورة على أرقام السائقين هنا.
             </p>
@@ -199,7 +199,7 @@ export function TaxiDeliveryPage() {
       <div className="adm-card" style={{ marginBottom: 20 }}>
         <h2 style={{ margin: '0 0 12px', fontSize: '1.05rem' }}>سائقو التكسي المخصّصون</h2>
         <p style={{ color: 'var(--adm-muted)', fontSize: '0.9rem', marginTop: 0 }}>
-          فقط هذه الأرقام تستلم إشعارات وطلبات «تكسي توصيل». السائق يبقى كابتن تكسي عادياً لباقي الطلبات.
+          فقط هذه الأرقام تستلم إشعارات وطلبات «تكسي البازار». السائق يبقى كابتن تكسي عادياً لباقي الطلبات.
         </p>
 
         <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>

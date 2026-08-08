@@ -115,7 +115,8 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
           children: [
             TaxiRequestScreen(
               onOpenCurrentOrderTab: () => _openBottomTab(0),
-              bottomNavInset: _bottomNavHeight,
+              // body أصلاً فوق bottomNavigationBar — لا نضيف ارتفاعه مرة ثانية
+              bottomNavInset: 8,
             ),
             _TaxiTabPage(
               title: 'طلبي الحالي',

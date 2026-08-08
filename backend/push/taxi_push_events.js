@@ -134,7 +134,7 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
 
   const driverPayload = buildPushPayload({
     title: isDelivery
-      ? '🚕 طلب تكسي توصيل للبازار'
+      ? '🚕 طلب تكسي البازار'
       : isAdminCustomer
         ? `🚕 طلب ${taxiTypeAr} من الإدارة`
         : `🚕 طلب ${taxiTypeAr}`,

@@ -507,7 +507,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
             Positioned(
               left: 12,
               right: 12,
-              bottom: widget.bottomNavInset + 3.5,
+              bottom: widget.bottomNavInset,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -572,7 +572,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
               Positioned(
                 left: 0,
                 right: 0,
-                bottom: widget.bottomNavInset + 10,
+                bottom: widget.bottomNavInset,
                 child: ClipRRect(
                   borderRadius: const BorderRadius.only(
                     topLeft: Radius.circular(28),
@@ -603,8 +603,9 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                       ),
                       child: SafeArea(
                     top: false,
+                    bottom: false,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -612,7 +613,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                           Container(
                             height: 4,
                             width: 60,
-                            margin: const EdgeInsets.only(top: 10, bottom: 14),
+                            margin: const EdgeInsets.only(top: 8, bottom: 10),
                             decoration: BoxDecoration(
                               gradient: AppColors.accentGradientLinear,
                               borderRadius: BorderRadius.circular(2),
@@ -710,7 +711,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 10),
 
                           if (!_draft.isEconomicOnlyTrip) ...[
                             _FareOptionCard(
@@ -719,14 +720,14 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                               isSelected: _draft.selectedTaxiType == TaxiType.tuktuk,
                               onTap: () => _draft.setSelectedTaxiType(TaxiType.tuktuk),
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 6),
                             _FareOptionCard(
                               type: TaxiType.wazz,
                               price: '${_draft.fareWazz} د.ع',
                               isSelected: _draft.selectedTaxiType == TaxiType.wazz,
                               onTap: () => _draft.setSelectedTaxiType(TaxiType.wazz),
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 6),
                           ] else ...[
                             Container(
                               width: double.infinity,
@@ -1391,7 +1392,7 @@ class _FareOptionCard extends StatelessWidget {
       onTap: onTap,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
@@ -1402,8 +1403,8 @@ class _FareOptionCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            TaxiTypeImage(type: type, width: 64, height: 64),
-            const SizedBox(width: 16),
+            TaxiTypeImage(type: type, width: 48, height: 48),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1412,7 +1413,7 @@ class _FareOptionCard extends StatelessWidget {
                     type.labelAr,
                     style: const TextStyle(
                       fontFamily: 'Cairo',
-                      fontSize: 16,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -1423,7 +1424,7 @@ class _FareOptionCard extends StatelessWidget {
               price,
               style: TextStyle(
                 fontFamily: 'Cairo',
-                fontSize: 16,
+                fontSize: 15,
                 fontWeight: FontWeight.w700,
                 color: isSelected ? AppColors.primary : Colors.black87,
               ),

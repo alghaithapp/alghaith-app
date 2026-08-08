@@ -18,7 +18,7 @@ import '../../utils/taxi_fare_calculator.dart';
 import '../../widgets/taxi_map_widget.dart';
 import 'taxi_waiting_screen.dart';
 
-/// طلب تكسي توصيل من مكان الزبون إلى بازار ومطاعم الغيث (وجهة مقفلة).
+/// طلب تكسي البازار من مكان الزبون إلى بازار ومطاعم الغيث (وجهة مقفلة).
 class TaxiBazaarDeliveryScreen extends StatefulWidget {
   const TaxiBazaarDeliveryScreen({super.key});
 
@@ -181,7 +181,7 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
   }
 
   Future<void> _confirm() async {
-    if (!GuestGate.requireAccount(context, message: 'سجّل دخولك لطلب تكسي التوصيل.')) {
+    if (!GuestGate.requireAccount(context, message: 'سجّل دخولك لطلب تكسي البازار.')) {
       return;
     }
     final pickup = _pickupCoord;
@@ -228,7 +228,7 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
       child: Scaffold(
         backgroundColor: Colors.white,
         appBar: AppBar(
-          title: const Text('تكسي توصيل'),
+          title: const Text('تكسي البازار'),
           centerTitle: true,
           backgroundColor: Colors.white,
           foregroundColor: Colors.black,
@@ -284,13 +284,28 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
                         color: AppColors.primary.withValues(alpha: 0.06),
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Text(
-                        'أجرة الذهاب كطلب تكسي عادي. العودة مجانية إلى نقطة انطلاقك عبر كود من 3 أرقام (حتى 2 صباحاً).',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                        ),
+                      child: const Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'خدمة تكسي من المنزل إلى البازار مع عودة مجانية',
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                          SizedBox(height: 6),
+                          Text(
+                            'ملاحظة: الحد الأقصى 4 ركاب فقط — السيارات تحمل 4 ركاب.',
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontWeight: FontWeight.w600,
+                              fontSize: 12,
+                              color: Color(0xFF5A5A5A),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 12),

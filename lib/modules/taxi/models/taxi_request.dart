@@ -177,7 +177,7 @@ class TaxiRequest {
   /// طلب صادر من رقم إدارة المنصة — يظهر للكابتن كشارة فقط.
   final bool isAdminCustomer;
 
-  /// تكسي توصيل البازار
+  /// تكسي البازار
   final String? serviceKind;
   final String? tripCode;
   final int outboundFareDue;

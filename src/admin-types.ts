@@ -40,7 +40,7 @@ export const TOGGLEABLE_HOME_CATEGORIES = [
   { id: 'restaurant', titleAr: 'مطاعم · كوفيات · مرطبات' },
   { id: 'product', titleAr: 'التسوق' },
   { id: 'cars', titleAr: 'السيارات' },
-  { id: 'taxi_delivery', titleAr: 'تكسي توصيل' },
+  { id: 'taxi_delivery', titleAr: 'تكسي البازار' },
   { id: 'gen_services', titleAr: 'خدمات عامة' },
   { id: 'global_shopping', titleAr: 'التسوق من الخارج' },
   { id: 'professionals', titleAr: 'المهنيين' },

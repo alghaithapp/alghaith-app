@@ -478,7 +478,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
     } = require('../../../services/app_config_service');
     const deliveryCfg = await getTaxiDeliveryConfig();
     if (!deliveryCfg.enabled) {
-      throw new Error('خدمة تكسي توصيل البازار غير مفعّلة حالياً.');
+      throw new Error('خدمة تكسي البازار غير مفعّلة حالياً.');
     }
     if (!Array.isArray(deliveryCfg.designatedDriverPhones) ||
         deliveryCfg.designatedDriverPhones.length === 0) {

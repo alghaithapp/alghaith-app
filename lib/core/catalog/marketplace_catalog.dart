@@ -44,7 +44,7 @@ enum CategoryEntryMode {
   /// صرف مستحقات الرواتب وشحن بطاقة
   salaryCashout,
 
-  /// تكسي توصيل إلى بازار ومطاعم الغيث (وجهة ثابتة)
+  /// تكسي البازار إلى بازار ومطاعم الغيث (وجهة ثابتة)
   taxiDelivery,
 }
 
@@ -150,16 +150,16 @@ class MarketplaceCatalog {
     ),
     MarketplaceCategoryDefinition(
       id: 'taxi_delivery',
-      titleAr: 'تكسي توصيل',
-      titleEn: 'Taxi Delivery',
+      titleAr: 'تكسي البازار',
+      titleEn: 'Bazaar Taxi',
       image: 'assets/images/cat_taxi_bazaar_delivery.png',
       entryMode: CategoryEntryMode.taxiDelivery,
       apiServiceId: 'taxi_delivery',
       apiProductCategory: 'taxi_delivery',
-      hubTitleAr: 'تكسي توصيل',
-      hubSubtitleAr: 'من مكانك إلى بازار ومطاعم الغيث',
-      storeTitleAr: 'تكسي توصيل',
-      storeSubtitleAr: 'توصيل إلى البازار فقط',
+      hubTitleAr: 'تكسي البازار',
+      hubSubtitleAr: 'خدمة تكسي من المنزل إلى البازار مع عودة مجانية',
+      storeTitleAr: 'تكسي البازار',
+      storeSubtitleAr: 'خدمة تكسي من المنزل إلى البازار مع عودة مجانية',
     ),
     MarketplaceCategoryDefinition(
       id: 'product',

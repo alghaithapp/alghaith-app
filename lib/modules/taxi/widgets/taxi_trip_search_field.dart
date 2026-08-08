@@ -212,34 +212,12 @@ class TaxiTripRouteFieldsCard extends StatelessWidget {
             onTap: onPickupTap,
             onClear: onPickupClear,
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 28),
-            child: Row(
-              children: [
-                Container(
-                  width: 2,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        AppColors.primary.withValues(alpha: 0.7),
-                        AppColors.accent.withValues(alpha: 0.7),
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Container(
-                    height: 1,
-                    color: const Color(0xFFF1F5F9),
-                  ),
-                ),
-              ],
-            ),
+          Divider(
+            height: 1,
+            thickness: 1,
+            indent: 56,
+            endIndent: 14,
+            color: const Color(0xFFF1F5F9),
           ),
           _RouteFieldRow(
             controller: dropoffController,
@@ -313,28 +291,31 @@ class _RouteFieldRowState extends State<_RouteFieldRow> {
         onTap: widget.onTap,
         borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: Row(
             children: [
               Container(
-                width: 36,
-                height: 36,
+                width: 28,
+                height: 28,
                 decoration: BoxDecoration(
                   color: widget.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(9),
                 ),
-                child: Icon(widget.icon, color: widget.accent, size: 18),
+                child: Icon(widget.icon, color: widget.accent, size: 15),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: TextField(
                   controller: widget.controller,
                   focusNode: widget.focusNode,
+                  maxLines: 1,
+                  textAlignVertical: TextAlignVertical.center,
                   style: const TextStyle(
                     fontFamily: 'Cairo',
-                    fontSize: 15,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                     color: Color(0xFF0F172A),
+                    height: 1.15,
                   ),
                   decoration: InputDecoration(
                     border: InputBorder.none,
@@ -343,11 +324,13 @@ class _RouteFieldRowState extends State<_RouteFieldRow> {
                     hintText: widget.hint,
                     hintStyle: TextStyle(
                       fontFamily: 'Cairo',
-                      fontSize: 14,
+                      fontSize: 13,
                       fontWeight: FontWeight.w500,
                       color: Colors.grey.shade500,
+                      height: 1.15,
                     ),
                     isDense: true,
+                    isCollapsed: true,
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
@@ -356,15 +339,15 @@ class _RouteFieldRowState extends State<_RouteFieldRow> {
                 GestureDetector(
                   onTap: widget.onClear,
                   child: Container(
-                    width: 28,
-                    height: 28,
+                    width: 24,
+                    height: 24,
                     decoration: BoxDecoration(
                       color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(7),
                     ),
                     child: Icon(
                       Icons.close_rounded,
-                      size: 16,
+                      size: 14,
                       color: Colors.grey.shade600,
                     ),
                   ),
