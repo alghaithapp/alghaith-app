@@ -1,4 +1,6 @@
-﻿import 'package:flutter/cupertino.dart';
+﻿import 'dart:math' as math;
+
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/catalog/food_venue_types.dart';
@@ -151,7 +153,19 @@ class ShopBackButton extends StatelessWidget {
   }
 }
 
-// ── بطاقة متجر/مطعم عصرية (برتقالي فاتح ~50%) ─────────────
+// ── بطاقة متجر/مطعم مطابقة لموكابات القائمة الأفقية ─────────────
+
+enum ShopCardTrailingStyle { favorite, chevron, none }
+
+enum ShopHoursRowStyle {
+  none,
+  /// مثل الصيدلية: أيقونة ساعة + الساعات فقط
+  plain,
+  /// مثل المهنيين: الدوام …
+  dutyPrefix,
+  /// مثل المطابع: خط منقط + تفتح اليوم + الساعات
+  openToday,
+}
 
 class ShopRestaurantCard extends StatelessWidget {
   final Map<String, dynamic> data;
@@ -162,6 +176,10 @@ class ShopRestaurantCard extends StatelessWidget {
   final bool healthBeautySubtitle;
   final bool printingAdsSubtitle;
   final bool showDoctorSpecialty;
+  /// أسلوب قائمة الموكاب (عنوان تركوازي، أيقونات تركواز، شارة بقطة)
+  final bool directoryMockupStyle;
+  final ShopCardTrailingStyle trailingStyle;
+  final ShopHoursRowStyle hoursRowStyle;
   final VoidCallback onTap;
   final bool isFavorite;
   final VoidCallback? onFavorite;
@@ -176,6 +194,9 @@ class ShopRestaurantCard extends StatelessWidget {
     this.healthBeautySubtitle = false,
     this.printingAdsSubtitle = false,
     this.showDoctorSpecialty = false,
+    this.directoryMockupStyle = false,
+    this.trailingStyle = ShopCardTrailingStyle.favorite,
+    this.hoursRowStyle = ShopHoursRowStyle.none,
     required this.onTap,
     this.isFavorite = false,
     this.onFavorite,
@@ -198,6 +219,44 @@ class ShopRestaurantCard extends StatelessWidget {
     return 'مطبعة';
   }
 
+  static List<String> _typeParts({
+    required bool isRestaurant,
+    required Map<String, dynamic> profile,
+    required bool printingAdsSubtitle,
+    required bool contactOnly,
+    required bool showDoctorSpecialty,
+    required bool healthBeautySubtitle,
+    required String providerTitle,
+    required String specialty,
+  }) {
+    if (isRestaurant) {
+      return [
+        FoodVenueTypes.displayVenueLabel(
+          restaurantCategory: profile['restaurantCategory'] ??
+              profile['restaurant_category']?.toString(),
+          serviceSubCategory: profile['serviceSubCategory'] ??
+              profile['service_sub_category']?.toString(),
+        ),
+      ];
+    }
+    if (printingAdsSubtitle) {
+      final section =
+          providerTitle.isNotEmpty ? providerTitle : 'مطابع وإعلانات';
+      return [_printingKindLabel(profile), section];
+    }
+    if (contactOnly) {
+      if (providerTitle.isEmpty) return ['خدمة'];
+      if (showDoctorSpecialty && specialty.isNotEmpty) {
+        return [specialty, providerTitle];
+      }
+      if (healthBeautySubtitle) {
+        return [providerTitle, 'صحة وجمال'];
+      }
+      return [providerTitle];
+    }
+    return ['متجر'];
+  }
+
   @override
   Widget build(BuildContext context) {
     final profile = Map<String, dynamic>.from(data['profile'] as Map);
@@ -208,49 +267,45 @@ class ShopRestaurantCard extends StatelessWidget {
     final hours = MerchantProfileFields.workingHoursLabel(profile);
     final specialty = MerchantProfileFields.specialty(profile);
     final providerTitle = (providerTitleAr ?? '').trim();
-    final String typeLabel;
-    if (isRestaurant) {
-      typeLabel = FoodVenueTypes.displayVenueLabel(
-        restaurantCategory: profile['restaurantCategory'] ??
-            profile['restaurant_category']?.toString(),
-        serviceSubCategory: profile['serviceSubCategory'] ??
-            profile['service_sub_category']?.toString(),
-      );
-    } else if (printingAdsSubtitle) {
-      final section =
-          providerTitle.isNotEmpty ? providerTitle : 'مطابع وإعلانات';
-      typeLabel = '${_printingKindLabel(profile)} · $section';
-    } else if (contactOnly) {
-      if (providerTitle.isEmpty) {
-        typeLabel = 'خدمة';
-      } else if (showDoctorSpecialty && specialty.isNotEmpty) {
-        typeLabel = '$specialty · $providerTitle';
-      } else if (healthBeautySubtitle) {
-        typeLabel = '$providerTitle · صحة وجمال';
-      } else {
-        typeLabel = providerTitle;
-      }
-    } else {
-      typeLabel = 'متجر';
-    }
+    final typeParts = _typeParts(
+      isRestaurant: isRestaurant,
+      profile: profile,
+      printingAdsSubtitle: printingAdsSubtitle,
+      contactOnly: contactOnly,
+      showDoctorSpecialty: showDoctorSpecialty,
+      healthBeautySubtitle: healthBeautySubtitle,
+      providerTitle: providerTitle,
+      specialty: specialty,
+    );
+    final typeLabel = typeParts.join(' · ');
     final logo = ImageStorageService.merchantUploadedImageRef(
       profile['logo_image_url'] ??
           profile['logoImageBase64'] ??
           profile['profile_image_base64'] ??
           profile['cover_image_url'],
     );
+    final resolvedHoursStyle = hoursRowStyle != ShopHoursRowStyle.none
+        ? hoursRowStyle
+        : (showHours ? ShopHoursRowStyle.plain : ShopHoursRowStyle.none);
+    final showHoursRow =
+        resolvedHoursStyle != ShopHoursRowStyle.none && hours != 'غير محدد';
+    final titleColor =
+        directoryMockupStyle ? AppColors.primary : AppColors.textPrimary;
+    final iconColor =
+        directoryMockupStyle ? AppColors.primary : AppColors.textSecondary;
+    final effectiveTrailing = trailingStyle;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFE8EEF0)),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x10000000),
-            blurRadius: 14,
-            offset: Offset(0, 5),
+            color: Color(0x14000000),
+            blurRadius: 12,
+            offset: Offset(0, 4),
           ),
         ],
       ),
@@ -258,7 +313,7 @@ class ShopRestaurantCard extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
           splashColor: AppColors.primary.withValues(alpha: 0.06),
           highlightColor: AppColors.primary.withValues(alpha: 0.03),
           child: Padding(
@@ -266,7 +321,6 @@ class ShopRestaurantCard extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // التفاصيل على اليمين (RTL)، الصورة على اليسار
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -276,21 +330,21 @@ class ShopRestaurantCard extends StatelessWidget {
                         children: [
                           Expanded(
                             child: Text(
-                              storeName.isNotEmpty
-                                  ? storeName
-                                  : typeLabel,
+                              storeName.isNotEmpty ? storeName : typeLabel,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: 'Cairo',
                                 fontWeight: FontWeight.w900,
                                 fontSize: 15,
-                                color: AppColors.textPrimary,
+                                color: titleColor,
                                 height: 1.25,
                               ),
                             ),
                           ),
-                          if (!contactOnly && onFavorite != null)
+                          if (effectiveTrailing ==
+                                  ShopCardTrailingStyle.favorite &&
+                              onFavorite != null)
                             Material(
                               color: Colors.transparent,
                               child: InkWell(
@@ -311,22 +365,24 @@ class ShopRestaurantCard extends StatelessWidget {
                                   ),
                                 ),
                               ),
+                            )
+                          else if (effectiveTrailing ==
+                              ShopCardTrailingStyle.chevron)
+                            const Padding(
+                              padding: EdgeInsetsDirectional.only(start: 2),
+                              child: Icon(
+                                Icons.chevron_left_rounded,
+                                color: AppColors.primary,
+                                size: 22,
+                              ),
                             ),
                         ],
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                        typeLabel,
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.grey.shade600,
-                        ),
-                      ),
+                      _GoldDotTypeLine(parts: typeParts),
                       if (description.isNotEmpty &&
                           !((contactOnly || printingAdsSubtitle) &&
-                              showHours)) ...[
+                              showHoursRow)) ...[
                         const SizedBox(height: 8),
                         Text(
                           description,
@@ -345,10 +401,10 @@ class ShopRestaurantCard extends StatelessWidget {
                         const SizedBox(height: 8),
                         Row(
                           children: [
-                            const Icon(
-                              Icons.location_on_outlined,
+                            Icon(
+                              Icons.location_on_rounded,
                               size: 15,
-                              color: AppColors.textSecondary,
+                              color: iconColor,
                             ),
                             const SizedBox(width: 4),
                             Expanded(
@@ -367,37 +423,87 @@ class ShopRestaurantCard extends StatelessWidget {
                           ],
                         ),
                       ],
-                      if (showHours && hours != 'غير محدد') ...[
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.access_time_rounded,
-                              size: 15,
-                              color: AppColors.textSecondary,
+                      if (showHoursRow) ...[
+                        if (resolvedHoursStyle ==
+                            ShopHoursRowStyle.openToday) ...[
+                          const SizedBox(height: 8),
+                          CustomPaint(
+                            painter: _DottedLinePainter(
+                              color: const Color(0xFFD5DEE2),
                             ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                'الدوام: $hours',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                            child: const SizedBox(
+                              width: double.infinity,
+                              height: 1,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.access_time_rounded,
+                                size: 15,
+                                color: const Color(0xFF2E7D32),
+                              ),
+                              const SizedBox(width: 4),
+                              const Text(
+                                'تفتح اليوم',
+                                style: TextStyle(
                                   fontFamily: 'Cairo',
                                   fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textSecondary,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF2E7D32),
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  hours,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ] else ...[
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.access_time_rounded,
+                                size: 15,
+                                color: iconColor,
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  resolvedHoursStyle ==
+                                          ShopHoursRowStyle.dutyPrefix
+                                      ? 'الدوام $hours'
+                                      : hours,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
                     ],
                   ),
                 ),
                 const SizedBox(width: 12),
-                // صورة مربعة على يسار الشاشة + حالة الفتح أسفل المنتصف
                 ClipRRect(
                   borderRadius: BorderRadius.circular(14),
                   child: SizedBox(
@@ -452,16 +558,36 @@ class ShopRestaurantCard extends StatelessWidget {
                                     : Colors.black.withValues(alpha: 0.62),
                                 borderRadius: BorderRadius.circular(20),
                               ),
-                              child: Text(
-                                isOpenNow ? 'مفتوح الآن' : 'مغلق',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
-                                  height: 1.1,
-                                ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (directoryMockupStyle && isOpenNow) ...[
+                                    Container(
+                                      width: 6,
+                                      height: 6,
+                                      decoration: const BoxDecoration(
+                                        color: Color(0xFF4CAF50),
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                  ],
+                                  Text(
+                                    isOpenNow
+                                        ? (printingAdsSubtitle
+                                            ? 'مفتوح الآن'
+                                            : 'مفتوح')
+                                        : 'مغلق',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontFamily: 'Cairo',
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
+                                      height: 1.1,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -477,6 +603,81 @@ class ShopRestaurantCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _GoldDotTypeLine extends StatelessWidget {
+  const _GoldDotTypeLine({required this.parts});
+
+  final List<String> parts;
+
+  @override
+  Widget build(BuildContext context) {
+    if (parts.isEmpty) return const SizedBox.shrink();
+    if (parts.length == 1) {
+      return Text(
+        parts.first,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: Colors.grey.shade600,
+        ),
+      );
+    }
+    return Text.rich(
+      TextSpan(
+        style: TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: Colors.grey.shade600,
+        ),
+        children: [
+          for (var i = 0; i < parts.length; i++) ...[
+            if (i > 0)
+              const TextSpan(
+                text: ' • ',
+                style: TextStyle(
+                  color: AppColors.accent,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            TextSpan(text: parts[i]),
+          ],
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+}
+
+class _DottedLinePainter extends CustomPainter {
+  _DottedLinePainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1
+      ..style = PaintingStyle.stroke;
+    const dash = 3.0;
+    const gap = 3.0;
+    var x = 0.0;
+    final y = size.height / 2;
+    while (x < size.width) {
+      canvas.drawLine(Offset(x, y), Offset(math.min(x + dash, size.width), y), paint);
+      x += dash + gap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DottedLinePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 // ── Stat Item ──────────────────────────────────────────────

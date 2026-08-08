@@ -122,7 +122,7 @@ class _UsedProductsScreenState extends State<UsedProductsScreen> {
         .replaceAll(' مستعملة', '')
         .replaceAll('مستعملة', '')
         .trim();
-    return '${short.isEmpty ? 'منتج' : short} · المستعمل';
+    return '${short.isEmpty ? 'منتج' : short} • المستعمل';
   }
 
   @override
@@ -153,7 +153,7 @@ class _UsedProductsScreenState extends State<UsedProductsScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontFamily: 'Cairo',
-                            fontSize: 17,
+                            fontSize: 18,
                             fontWeight: FontWeight.w900,
                             color: Colors.white,
                           ),
@@ -382,13 +382,12 @@ class _UsedProductCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE8EEF0)),
-        boxShadow: const [
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
           BoxShadow(
-            color: Color(0x10000000),
+            color: Colors.black.withValues(alpha: 0.06),
             blurRadius: 14,
-            offset: Offset(0, 5),
+            offset: const Offset(0, 5),
           ),
         ],
       ),
@@ -397,7 +396,7 @@ class _UsedProductCard extends StatelessWidget {
         children: [
           InkWell(
             onTap: onOpen,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -425,14 +424,13 @@ class _UsedProductCard extends StatelessWidget {
                           GestureDetector(
                             onTap: onToggleFavorite,
                             child: Padding(
-                              padding: const EdgeInsetsDirectional.only(start: 4),
+                              padding:
+                                  const EdgeInsetsDirectional.only(start: 4),
                               child: Icon(
                                 item.isFavorite
                                     ? Icons.favorite_rounded
                                     : Icons.favorite_border_rounded,
-                                color: item.isFavorite
-                                    ? const Color(0xFFE53935)
-                                    : AppColors.accent,
+                                color: AppColors.accent,
                                 size: 22,
                               ),
                             ),
@@ -453,28 +451,16 @@ class _UsedProductCard extends StatelessWidget {
                       ),
                       if (storeLine.isNotEmpty) ...[
                         const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.storefront_outlined,
-                              size: 15,
-                              color: AppColors.primary,
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                storeLine,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF5A6B6E),
-                                ),
-                              ),
-                            ),
-                          ],
+                        Text(
+                          storeLine,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF5A6B6E),
+                          ),
                         ),
                       ],
                       if (item.price > 0) ...[
@@ -484,7 +470,7 @@ class _UsedProductCard extends StatelessWidget {
                           style: const TextStyle(
                             fontFamily: 'Cairo',
                             fontWeight: FontWeight.w900,
-                            fontSize: 15,
+                            fontSize: 16,
                             color: AppColors.primary,
                           ),
                         ),
@@ -494,53 +480,43 @@ class _UsedProductCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 SizedBox(
-                  width: 92,
-                  height: 92,
+                  width: 96,
+                  height: 96,
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(12),
                         child: ColoredBox(
                           color: AppColors.primary.withValues(alpha: 0.08),
                           child: AppImage(
                             imageData: item.image,
-                            width: 92,
-                            height: 92,
+                            width: 96,
+                            height: 96,
                             fit: BoxFit.cover,
                           ),
                         ),
                       ),
                       Positioned(
                         left: 6,
-                        right: 6,
                         bottom: 6,
-                        child: Center(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.92),
-                              borderRadius: BorderRadius.circular(20),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.18),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: const Text(
-                              'مستعمل',
-                              style: TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                                height: 1.1,
-                              ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Text(
+                            'مستعمل',
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                              height: 1.1,
                             ),
                           ),
                         ),

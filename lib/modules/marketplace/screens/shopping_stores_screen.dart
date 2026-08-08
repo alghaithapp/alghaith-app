@@ -916,7 +916,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: selected ? const Color(0xFFF5A01D) : Colors.white,
           borderRadius: BorderRadius.circular(22),
@@ -926,14 +926,40 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
           ),
         ),
         alignment: Alignment.center,
-        child: Text(
-          chip,
-          style: TextStyle(
-            fontFamily: 'Cairo',
-            fontWeight: FontWeight.w800,
-            fontSize: 13,
-            color: selected ? Colors.white : idleText,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (beautyListStyle && !selected && chip == 'مفتوح الآن') ...[
+              if (_isEdenPrintingChannel)
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF4CAF50),
+                    shape: BoxShape.circle,
+                  ),
+                )
+              else
+                Icon(Icons.access_time_rounded, size: 14, color: idleText),
+              const SizedBox(width: 6),
+            ] else if (beautyListStyle && !selected && chip == 'قريب منك') ...[
+              Icon(
+                Icons.location_on_rounded,
+                size: 14,
+                color: idleText,
+              ),
+              const SizedBox(width: 4),
+            ],
+            Text(
+              chip,
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w800,
+                fontSize: 13,
+                color: selected ? Colors.white : idleText,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1890,10 +1916,36 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                       _isBeautyProvidersSection,
                                   printingAdsSubtitle: _isEdenPrintingChannel,
                                   showDoctorSpecialty: _isDoctorsBrowse,
+                                  directoryMockupStyle: _isPharmacyBrowse ||
+                                      _isDoctorsBrowse ||
+                                      _isSalonBrowse ||
+                                      _isEdenPrintingChannel ||
+                                      _isContactOnlyService,
+                                  trailingStyle: _isEdenPrintingChannel
+                                      ? ShopCardTrailingStyle.chevron
+                                      : (_isPharmacyBrowse ||
+                                              _isSalonBrowse ||
+                                              _isDoctorsBrowse)
+                                          ? ShopCardTrailingStyle.favorite
+                                          : (_isContactOnlyService
+                                              ? ShopCardTrailingStyle.chevron
+                                              : ShopCardTrailingStyle.favorite),
+                                  hoursRowStyle: _isEdenPrintingChannel
+                                      ? ShopHoursRowStyle.openToday
+                                      : (_isPharmacyBrowse ||
+                                              _isDoctorsBrowse ||
+                                              _isSalonBrowse ||
+                                              _isContactOnlyService)
+                                          ? ShopHoursRowStyle.plain
+                                          : ShopHoursRowStyle.none,
                                   onTap: () => _openStore(store),
                                   isFavorite:
                                       customer.isFavoriteId(favoriteId),
-                                  onFavorite: _isContactOnlyService
+                                  onFavorite: (_isContactOnlyService &&
+                                              !_isPharmacyBrowse &&
+                                              !_isSalonBrowse &&
+                                              !_isDoctorsBrowse) ||
+                                          _isEdenPrintingChannel
                                       ? null
                                       : () {
                                           if (!GuestGate.requireAccount(

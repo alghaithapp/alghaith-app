@@ -6,7 +6,6 @@ import '../../../utils/helpers.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/internal_contact_buttons.dart';
-import '../../../widgets/merchant_store_location_block.dart';
 import '../../../widgets/whatsapp_icon.dart';
 import 'shopping_shared_widgets.dart';
 
@@ -397,14 +396,7 @@ class ServiceProviderDetailScreen extends StatelessWidget {
                                   _address,
                                 ),
                             ],
-                            if (MerchantProfileFields.hasMapLocation(profile) ||
-                                _address.trim().isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              MerchantStoreLocationBlock.fromProfile(
-                                profile,
-                                compact: true,
-                              ),
-                            ],
+                            // لا خريطة في موكابات بروفايل الصحة/الجمال
                             const SizedBox(height: 14),
                             if (canWhatsApp) ...[
                               SizedBox(
@@ -441,6 +433,7 @@ class ServiceProviderDetailScreen extends StatelessWidget {
                                 merchantProfile: profile,
                                 chatLabel: 'مراسلة',
                                 callLabel: 'اتصال',
+                                filledPair: true,
                               ),
                           ],
                         ),

@@ -50,12 +50,6 @@ class _ProfessionalsDirectoryScreenState
     );
   }
 
-  void _reload() {
-    setState(() {
-      _futureProfiles = _loadProfiles();
-    });
-  }
-
   String _profileName(Map<String, dynamic> profile) {
     final storeName = profile['store_name']?.toString().trim();
     final fullName = profile['full_name']?.toString().trim();
@@ -106,9 +100,9 @@ class _ProfessionalsDirectoryScreenState
     if (experience != null && experience.isNotEmpty) {
       final digits = experience.replaceAll(RegExp(r'[^0-9]'), '');
       if (digits.isNotEmpty) {
-        return '$profession · خبرة +$digits سنوات';
+        return '$profession - خبرة +$digits سنوات';
       }
-      return '$profession · $experience';
+      return '$profession - $experience';
     }
     return profession.isEmpty ? 'مهني' : profession;
   }
@@ -209,22 +203,6 @@ class _ProfessionalsDirectoryScreenState
                               ),
                             ),
                           ),
-                          Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              onTap: _reload,
-                              borderRadius: BorderRadius.circular(16),
-                              child: const SizedBox(
-                                width: 40,
-                                height: 48,
-                                child: Icon(
-                                  CupertinoIcons.refresh,
-                                  color: AppColors.accent,
-                                  size: 20,
-                                ),
-                              ),
-                            ),
-                          ),
                         ],
                       ),
                     ],
@@ -309,7 +287,7 @@ class _ProfessionalsDirectoryScreenState
                             _ProfessionalsFilter.available,
                           ),
                           _filterChip('بغداد', _ProfessionalsFilter.baghdad),
-                          _filterChip('قربك', _ProfessionalsFilter.nearby),
+                          _filterChip('قريب', _ProfessionalsFilter.nearby),
                         ],
                       ),
                     ),
@@ -381,8 +359,8 @@ class _ProfessionalsDirectoryScreenState
           color: selected ? AppColors.accent : Colors.white,
           borderRadius: BorderRadius.circular(22),
           border: Border.all(
-            color: selected ? AppColors.accent : AppColors.primary,
-            width: selected ? 1 : 1.2,
+            color: selected ? AppColors.accent : const Color(0xFFD1D5DB),
+            width: 1.2,
           ),
         ),
         child: Text(
@@ -391,7 +369,7 @@ class _ProfessionalsDirectoryScreenState
             fontFamily: 'Cairo',
             fontWeight: FontWeight.w800,
             fontSize: 13,
-            color: selected ? Colors.white : AppColors.primary,
+            color: selected ? Colors.white : const Color(0xFF4B5563),
           ),
         ),
       ),
@@ -410,7 +388,7 @@ class _ProfessionalDisclaimer extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFFFFF8E8),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.accent.withValues(alpha: 0.35)),
+        border: Border.all(color: const Color(0xFFF5A01D), width: 1),
       ),
       child: const Text(
         'التطبيق وسيط للتواصل فقط — الاتفاق والدفع مباشرة مع المهني عبر واتساب، بدون عمولة.',
@@ -420,7 +398,7 @@ class _ProfessionalDisclaimer extends StatelessWidget {
           fontSize: 11.5,
           fontWeight: FontWeight.w700,
           height: 1.45,
-          color: Color(0xFF8A5A00),
+          color: Color(0xFFE67E00),
         ),
       ),
     );
@@ -491,23 +469,22 @@ class _ProfessionalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hours = MerchantProfileFields.workingHoursLabel(profile);
-    final isAvailable =
-        MerchantProfileFields.isAcceptingCustomerCalls(profile);
     final canWhatsApp =
         whatsapp.trim().isNotEmpty || phone.trim().isNotEmpty;
+    const metaIconColor = Color(0xFF9CA3AF);
+    const metaTextColor = Color(0xFF6B7280);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE8EEF0)),
-        boxShadow: const [
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
           BoxShadow(
-            color: Color(0x10000000),
+            color: Colors.black.withValues(alpha: 0.06),
             blurRadius: 14,
-            offset: Offset(0, 5),
+            offset: const Offset(0, 5),
           ),
         ],
       ),
@@ -565,7 +542,7 @@ class _ProfessionalCard extends StatelessWidget {
                           const Icon(
                             Icons.location_on_outlined,
                             size: 15,
-                            color: AppColors.primary,
+                            color: metaIconColor,
                           ),
                           const SizedBox(width: 4),
                           Expanded(
@@ -577,7 +554,7 @@ class _ProfessionalCard extends StatelessWidget {
                                 fontFamily: 'Cairo',
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF5A6B6E),
+                                color: metaTextColor,
                               ),
                             ),
                           ),
@@ -591,19 +568,19 @@ class _ProfessionalCard extends StatelessWidget {
                           const Icon(
                             Icons.access_time_rounded,
                             size: 15,
-                            color: AppColors.primary,
+                            color: metaIconColor,
                           ),
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
-                              'الدوام: $hours',
+                              'الدوام $hours',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontFamily: 'Cairo',
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF5A6B6E),
+                                color: metaTextColor,
                               ),
                             ),
                           ),
@@ -621,66 +598,22 @@ class _ProfessionalCard extends StatelessWidget {
                           profileImageBase64 ?? '',
                         )
                     : null,
-                child: SizedBox(
-                  width: 92,
-                  height: 92,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: ColoredBox(
-                          color: AppColors.primary.withValues(alpha: 0.08),
-                          child: AppImage(
-                            imageData: profileImageBase64,
-                            width: 92,
-                            height: 92,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                      ),
-                      if (isAvailable)
-                        Positioned(
-                          left: 6,
-                          right: 6,
-                          bottom: 6,
-                          child: Center(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 0.92),
-                                borderRadius: BorderRadius.circular(20),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.18),
-                                    blurRadius: 6,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: const Text(
-                                'متاح',
-                                style: TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
-                                  height: 1.1,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: ColoredBox(
+                    color: AppColors.primary.withValues(alpha: 0.08),
+                    child: AppImage(
+                      imageData: profileImageBase64,
+                      width: 92,
+                      height: 92,
+                      fit: BoxFit.cover,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           if (!canWhatsApp)
             const Text(
               'لا يتوفر تواصل مع مزوّد الخدمة حالياً.',
@@ -695,22 +628,23 @@ class _ProfessionalCard extends StatelessWidget {
               width: double.infinity,
               child: FilledButton.icon(
                 onPressed: _openWhatsApp,
-                icon: const WhatsAppIcon(size: 16),
+                icon: const WhatsAppIcon(size: 18),
                 label: const Text(
                   'واتساب',
                   style: TextStyle(
                     fontFamily: 'Cairo',
-                    fontSize: 12.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF25D366),
                   foregroundColor: Colors.white,
+                  elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
                 ),
               ),
             ),

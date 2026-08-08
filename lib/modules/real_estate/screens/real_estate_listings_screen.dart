@@ -361,8 +361,8 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
           color: selected ? AppColors.accent : Colors.white,
           borderRadius: BorderRadius.circular(22),
           border: Border.all(
-            color: selected ? AppColors.accent : AppColors.primary,
-            width: selected ? 1 : 1.2,
+            color: selected ? AppColors.accent : const Color(0xFF374151),
+            width: 1.2,
           ),
         ),
         child: Text(
@@ -371,7 +371,7 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
             fontFamily: 'Cairo',
             fontWeight: FontWeight.w800,
             fontSize: 13,
-            color: selected ? Colors.white : AppColors.primary,
+            color: selected ? Colors.white : const Color(0xFF1A1A1A),
           ),
         ),
       ),
@@ -492,13 +492,12 @@ class _PropertyCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE8EEF0)),
-        boxShadow: const [
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
           BoxShadow(
-            color: Color(0x10000000),
+            color: Colors.black.withValues(alpha: 0.06),
             blurRadius: 14,
-            offset: Offset(0, 5),
+            offset: const Offset(0, 5),
           ),
         ],
       ),
@@ -540,54 +539,30 @@ class _PropertyCard extends StatelessWidget {
                     ],
                     if (neighborhood != null && neighborhood.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.location_on_outlined,
-                            size: 15,
-                            color: AppColors.primary,
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              'الحي: $neighborhood',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF5A6B6E),
-                              ),
-                            ),
-                          ),
-                        ],
+                      Text(
+                        'الحي: $neighborhood',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF5A6B6E),
+                        ),
                       ),
                     ],
                     if (detailParts.isNotEmpty) ...[
                       const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.home_work_outlined,
-                            size: 15,
-                            color: AppColors.primary,
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              detailParts.join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF5A6B6E),
-                              ),
-                            ),
-                          ),
-                        ],
+                      Text(
+                        detailParts.join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF5A6B6E),
+                        ),
                       ),
                     ],
                     const SizedBox(height: 10),
@@ -596,7 +571,7 @@ class _PropertyCard extends StatelessWidget {
                       style: const TextStyle(
                         fontFamily: 'Cairo',
                         fontWeight: FontWeight.w900,
-                        fontSize: 15,
+                        fontSize: 16,
                         color: AppColors.primary,
                       ),
                     ),
@@ -605,53 +580,43 @@ class _PropertyCard extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               SizedBox(
-                width: 92,
-                height: 92,
+                width: 96,
+                height: 96,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       child: ColoredBox(
                         color: AppColors.primary.withValues(alpha: 0.08),
                         child: AppImage(
                           imageData: imageData,
-                          width: 92,
-                          height: 92,
+                          width: 96,
+                          height: 96,
                           fit: BoxFit.cover,
                         ),
                       ),
                     ),
                     Positioned(
                       left: 6,
-                      right: 6,
                       bottom: 6,
-                      child: Center(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.92),
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.18),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Text(
-                            dealLabel,
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.white,
-                              height: 1.1,
-                            ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          dealLabel,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                            height: 1.1,
                           ),
                         ),
                       ),

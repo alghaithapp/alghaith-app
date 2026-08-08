@@ -174,7 +174,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
             fontFamily: 'Cairo',
             fontWeight: FontWeight.w800,
             fontSize: 13,
-            color: selected ? Colors.white : AppColors.primary,
+            color: selected ? Colors.white : const Color(0xFF1A1A1A),
           ),
         ),
       ),
@@ -271,7 +271,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         label,
@@ -298,28 +298,40 @@ class _OrdersScreenState extends State<OrdersScreen> {
             color: Colors.transparent,
             child: InkWell(
               onTap: onTap,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(14),
               child: Ink(
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: const BorderDirectional(
-                    top: BorderSide(color: AppColors.accent, width: 2.5),
-                    start: BorderSide(color: AppColors.accent, width: 2.5),
-                    end: BorderSide(color: Color(0xFFE8EEF0), width: 1),
-                    bottom: BorderSide(color: Color(0xFFE8EEF0), width: 1),
-                  ),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE8EEF0)),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
+                      color: Colors.black.withValues(alpha: 0.05),
                       blurRadius: 10,
                       offset: const Offset(0, 3),
                     ),
                   ],
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-                  child: child,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      textDirection: TextDirection.ltr,
+                      children: [
+                        Container(
+                          width: 4,
+                          color: AppColors.accent,
+                        ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                            child: child,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -380,29 +392,35 @@ class _OrdersScreenState extends State<OrdersScreen> {
               color: Color(0xFF1A1A1A),
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 12,
-              color: Color(0xFF6B7280),
-            ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    color: Color(0xFF6B7280),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${request.fare.toLocaleString()} د.ع',
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w900,
+                  fontSize: 15,
+                  color: AppColors.primary,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
-          Text(
-            '${request.fare.toLocaleString()} د.ع',
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontWeight: FontWeight.w900,
-              fontSize: 15,
-              color: AppColors.primary,
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Divider(height: 1, color: Color(0xFFE8EEF0)),
+          const Divider(height: 1, thickness: 1, color: Color(0xFFE8EEF0)),
           const SizedBox(height: 8),
           Row(
             children: [
@@ -645,27 +663,33 @@ class _OrdersScreenState extends State<OrdersScreen> {
               color: Color(0xFF1A1A1A),
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            itemsLabel,
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 12,
-              color: Color(0xFF6B7280),
-            ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  itemsLabel,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    color: Color(0xFF6B7280),
+                  ),
+                ),
+              ),
+              Text(
+                '${order.price.toLocaleString()} د.ع',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w900,
+                  fontSize: 15,
+                  color:
+                      isRejected ? const Color(0xFFC62828) : AppColors.primary,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
-          Text(
-            '${order.price.toLocaleString()} د.ع',
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontWeight: FontWeight.w900,
-              fontSize: 15,
-              color: isRejected ? const Color(0xFFC62828) : AppColors.primary,
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Divider(height: 1, color: Color(0xFFE8EEF0)),
+          const Divider(height: 1, thickness: 1, color: Color(0xFFE8EEF0)),
           const SizedBox(height: 8),
           Row(
             children: [

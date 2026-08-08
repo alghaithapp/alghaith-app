@@ -15,6 +15,8 @@ class InternalContactButtons extends StatelessWidget {
   final String chatLabel;
   final String callLabel;
   final Map<String, dynamic>? merchantProfile;
+  /// true = زرّان ممتلئان تركوازيان (موكاب الصيدلية/العيادة/الصالون)
+  final bool filledPair;
 
   const InternalContactButtons({
     super.key,
@@ -25,6 +27,7 @@ class InternalContactButtons extends StatelessWidget {
     this.chatLabel = 'مراسلة',
     this.callLabel = 'اتصال',
     this.merchantProfile,
+    this.filledPair = false,
   });
 
   factory InternalContactButtons.order({
@@ -69,6 +72,7 @@ class InternalContactButtons extends StatelessWidget {
     Map<String, dynamic>? merchantProfile,
     String chatLabel = 'مراسلة',
     String callLabel = 'اتصال',
+    bool filledPair = false,
   }) {
     final phone = merchantPhone.trim();
     return InternalContactButtons(
@@ -79,6 +83,7 @@ class InternalContactButtons extends StatelessWidget {
       merchantProfile: merchantProfile,
       chatLabel: chatLabel,
       callLabel: callLabel,
+      filledPair: filledPair,
     );
   }
 
@@ -157,57 +162,98 @@ class InternalContactButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final blockedMessage = _callsBlockedMessage;
+    final chatBtn = filledPair
+        ? FilledButton.icon(
+            onPressed: () => _openChat(context),
+            icon: const Icon(Icons.chat_bubble_outline, size: 16),
+            label: Text(
+              chatLabel,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+            ),
+          )
+        : OutlinedButton.icon(
+            onPressed: () => _openChat(context),
+            icon: const Icon(Icons.chat_bubble_outline, size: 16),
+            label: Text(
+              chatLabel,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primary,
+              side: const BorderSide(color: AppColors.primary),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+            ),
+          );
+    final callBtn = filledPair
+        ? FilledButton.icon(
+            onPressed: () => _startCall(context),
+            icon: const Icon(Icons.call, size: 16),
+            label: Text(
+              callLabel,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+            ),
+          )
+        : OutlinedButton.icon(
+            onPressed: () => _startCall(context),
+            icon: const Icon(Icons.call, size: 16),
+            label: Text(
+              callLabel,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primary,
+              side: const BorderSide(color: AppColors.primary),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+            ),
+          );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => _openChat(context),
-                icon: const Icon(Icons.chat_bubble_outline, size: 16),
-                label: Text(
-                  chatLabel,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.primary,
-                  side: const BorderSide(color: AppColors.primary),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                ),
-              ),
-            ),
+            Expanded(child: chatBtn),
             if (_canCall) ...[
               const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () => _startCall(context),
-                  icon: const Icon(Icons.call, size: 16),
-                  label: Text(
-                    callLabel,
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                  ),
-                ),
-              ),
+              Expanded(child: callBtn),
             ],
           ],
         ),

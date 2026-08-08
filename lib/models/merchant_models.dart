@@ -19,6 +19,17 @@ class MerchantOffer {
     required this.isActive,
   });
 
+  /// عدد أيام ظهور العرض (شامل يوم البداية والنهاية).
+  int get durationDays {
+    final start = DateTime.tryParse(startDate);
+    final end = DateTime.tryParse(endDate);
+    if (start == null || end == null) return 0;
+    final s = DateTime(start.year, start.month, start.day);
+    final e = DateTime(end.year, end.month, end.day);
+    final days = e.difference(s).inDays + 1;
+    return days < 1 ? 0 : days;
+  }
+
   MerchantOffer copyWith({
     String? id,
     String? titleAr,

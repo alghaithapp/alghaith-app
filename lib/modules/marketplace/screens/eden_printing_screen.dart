@@ -586,34 +586,29 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
+                        horizontal: 14,
+                        vertical: 12,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFF8E8),
+                        color: AppColors.accent,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppColors.accent.withValues(alpha: 0.35),
-                        ),
                       ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: const Row(
                         children: [
                           Icon(
-                            Icons.warning_amber_rounded,
+                            Icons.verified_user_outlined,
                             size: 18,
-                            color: Colors.amber.shade800,
+                            color: AppColors.primary,
                           ),
-                          const SizedBox(width: 8),
-                          const Expanded(
+                          SizedBox(width: 8),
+                          Expanded(
                             child: Text(
-                              'التطبيق وسيط للتواصل فقط — الاتفاق على الطباعة والإعلانات مباشرة مع المطبعة عبر المراسلة أو واتساب.',
+                              'التطبيق وسيط للتواصل فقط',
                               style: TextStyle(
                                 fontFamily: 'Cairo',
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                height: 1.45,
-                                color: Color(0xFF8A5A00),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primary,
                               ),
                             ),
                           ),
@@ -623,6 +618,12 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
                     const SizedBox(height: 18),
                     Row(
                       children: [
+                        const Icon(
+                          Icons.photo_library_outlined,
+                          size: 20,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 8),
                         const Expanded(
                           child: Text(
                             'نماذج الأعمال',
@@ -630,7 +631,7 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
                               fontFamily: 'Cairo',
                               fontSize: 17,
                               fontWeight: FontWeight.w900,
-                              color: AppColors.textPrimary,
+                              color: AppColors.primary,
                             ),
                           ),
                         ),
@@ -678,6 +679,73 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
                       )
                     else if (samples.isEmpty)
                       _buildEmpty(isOwner)
+                    else if (samples.length <= 4)
+                      SizedBox(
+                        height: 132,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: samples.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(width: 10),
+                          itemBuilder: (context, index) {
+                            final sample = samples[index];
+                            final image =
+                                (sample.imageBase64?.trim().isNotEmpty == true)
+                                    ? sample.imageBase64!
+                                    : sample.image;
+                            return GestureDetector(
+                              onTap: () {
+                                Navigator.of(context).push(
+                                  CupertinoPageRoute(
+                                    builder: (_) => ProductDetailsScreen(
+                                      item: sample,
+                                      footer: SizedBox(
+                                        width: double.infinity,
+                                        child: FilledButton(
+                                          onPressed: () =>
+                                              _openWhatsAppForSample(sample),
+                                          style: FilledButton.styleFrom(
+                                            backgroundColor:
+                                                const Color(0xFF25D366),
+                                            foregroundColor: Colors.white,
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 14,
+                                            ),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                          ),
+                                          child: const Text(
+                                            'تواصل عبر واتساب',
+                                            style: TextStyle(
+                                              fontFamily: 'Cairo',
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(14),
+                                child: SizedBox(
+                                  width: 168,
+                                  height: 132,
+                                  child: AppImage(
+                                    imageData: image,
+                                    fit: BoxFit.cover,
+                                    width: 168,
+                                    height: 132,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      )
                     else
                       for (final sample in samples)
                         Padding(

@@ -2248,6 +2248,8 @@ async function listOfferCatalogProducts() {
         discountPercent: Number(row.discount_percent || 0),
         productNamesAr: normalizeArray(row.product_names_ar),
         isActive: row.is_active !== false,
+        startDate: String(row.start_date || '').trim(),
+        endDate: String(row.end_date || '').trim(),
       });
       offersByPhone.set(phone, list);
     }
@@ -2308,6 +2310,8 @@ async function listOfferCatalogProducts() {
       offer_discount_percent: discount,
       original_price: price,
       discounted_price: discountedPrice,
+      offer_start_date: bestOffer.startDate || '',
+      offer_end_date: bestOffer.endDate || '',
     });
   }
 

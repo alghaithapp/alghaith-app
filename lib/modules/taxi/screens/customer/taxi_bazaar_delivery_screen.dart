@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' as gmaps;
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
@@ -287,6 +288,12 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
                     dropoffLocation: _dropoffCoord,
                     routePoints: _routePoints,
                     showCrosshair: _pickupCoord == null,
+                    routeColor: AppColors.primary,
+                    pickupInfoTitle: 'نقطة الانطلاق',
+                    dropoffInfoTitle: _destinationName,
+                    dropoffDraggable: false,
+                    pickupMarkerHue: gmaps.BitmapDescriptor.hueCyan,
+                    dropoffMarkerHue: gmaps.BitmapDescriptor.hueOrange,
                     onMapTap: hasActive
                         ? null
                         : (latlng) => _setPickup(latlng),
@@ -348,12 +355,8 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
                                   vertical: 10,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFFFF8E8),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: AppColors.accent
-                                        .withValues(alpha: 0.4),
-                                  ),
+                                  color: const Color(0xFFFFF4DE),
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: const Row(
                                   children: [
@@ -365,12 +368,12 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
                                     SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
-                                        'العودة مجانية · حد أقصى 4 ركاب',
+                                        'العودة مجانية • حد أقصى 4 ركاب',
                                         style: TextStyle(
                                           fontFamily: 'Cairo',
                                           fontWeight: FontWeight.w800,
                                           fontSize: 13,
-                                          color: Color(0xFF8A5A00),
+                                          color: AppColors.accent,
                                         ),
                                       ),
                                     ),
@@ -378,59 +381,109 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
                                 ),
                               ),
                               const SizedBox(height: 12),
-                              _LockedField(
+                              _BazaarLocationField(
                                 label: 'نقطة الانطلاق',
                                 value: _pickupController.text.isEmpty
                                     ? 'اضغط على الخريطة أو استخدم موقعك'
                                     : _pickupController.text,
-                                icon: Icons.my_location,
-                                trailing: IconButton(
-                                  onPressed:
-                                      hasActive ? null : _useCurrentLocation,
-                                  icon: const Icon(
-                                    Icons.gps_fixed,
-                                    color: AppColors.accent,
-                                  ),
-                                ),
+                                icon: Icons.location_on_rounded,
+                                accent: AppColors.primary,
+                                trailing: hasActive
+                                    ? null
+                                    : IconButton(
+                                        onPressed: _useCurrentLocation,
+                                        visualDensity: VisualDensity.compact,
+                                        padding: EdgeInsets.zero,
+                                        constraints: const BoxConstraints(
+                                          minWidth: 36,
+                                          minHeight: 36,
+                                        ),
+                                        icon: const Icon(
+                                          Icons.my_location_rounded,
+                                          size: 20,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
                               ),
                               const SizedBox(height: 10),
-                              _LockedField(
+                              _BazaarLocationField(
                                 label: 'نقطة الوصول',
                                 value: _destinationName,
-                                icon: Icons.storefront_rounded,
-                                locked: true,
+                                icon: Icons.lock_rounded,
+                                accent: AppColors.accent,
                               ),
-                              const SizedBox(height: 14),
-                              if (_fare > 0) ...[
-                                Text(
-                                  '${_distanceKm.toStringAsFixed(1)} كم · ${_fare.toLocaleString()} د.ع',
-                                  style: const TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 16,
-                                    color: AppColors.primary,
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: const Color(0xFFE8EEF0),
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                const Text(
-                                  'الذهاب مدفوع · العودة مجانية',
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF5A6B6E),
-                                  ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: _fare > 0
+                                          ? Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  '${_distanceKm.toStringAsFixed(1)} كم • ${_fare.toLocaleString()} د.ع',
+                                                  style: const TextStyle(
+                                                    fontFamily: 'Cairo',
+                                                    fontWeight: FontWeight.w900,
+                                                    fontSize: 16,
+                                                    color: AppColors.primary,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                const Text(
+                                                  'الذهاب مدفوع • العودة مجانية',
+                                                  style: TextStyle(
+                                                    fontFamily: 'Cairo',
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xFF5A6B6E),
+                                                  ),
+                                                ),
+                                              ],
+                                            )
+                                          : const Text(
+                                              'اختر نقطة الانطلاق لحساب الأجرة',
+                                              style: TextStyle(
+                                                fontFamily: 'Cairo',
+                                                fontWeight: FontWeight.w700,
+                                                fontSize: 13,
+                                                color: Color(0xFF7A8A8D),
+                                              ),
+                                            ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Container(
+                                      width: 42,
+                                      height: 42,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF2F2F7),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: const Color(0xFFE8EEF0),
+                                        ),
+                                      ),
+                                      child: const Icon(
+                                        Icons.account_balance_wallet_outlined,
+                                        color: AppColors.primary,
+                                        size: 22,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ] else
-                                const Text(
-                                  'اختر نقطة الانطلاق لحساب الأجرة',
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13,
-                                    color: Color(0xFF7A8A8D),
-                                  ),
-                                ),
+                              ),
                               const SizedBox(height: 14),
                               SizedBox(
                                 width: double.infinity,
@@ -478,73 +531,62 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
   }
 }
 
-class _LockedField extends StatelessWidget {
+class _BazaarLocationField extends StatelessWidget {
   final String label;
   final String value;
   final IconData icon;
-  final bool locked;
+  final Color accent;
   final Widget? trailing;
 
-  const _LockedField({
+  const _BazaarLocationField({
     required this.label,
     required this.value,
     required this.icon,
-    this.locked = false,
+    required this.accent,
     this.trailing,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       decoration: BoxDecoration(
+        color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: locked
-              ? AppColors.accent.withValues(alpha: 0.35)
-              : const Color(0xFFE8EEF0),
-        ),
-        color: locked ? const Color(0xFFFFF8E8) : Colors.white,
+        border: Border.all(color: const Color(0xFFE8EEF0)),
       ),
       child: Row(
         children: [
-          Icon(
-            icon,
-            color: locked ? AppColors.accent : AppColors.primary,
-            size: 20,
+          Icon(icon, color: accent, size: 20),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              color: accent,
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF7A8A8D),
-                  ),
-                ),
-                Text(
-                  value,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ],
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
             ),
           ),
-          if (locked)
-            const Icon(Icons.lock_outline, size: 18, color: AppColors.accent)
-          else if (trailing != null)
+          if (trailing != null) ...[
+            const SizedBox(width: 4),
             trailing!,
+          ],
         ],
       ),
     );

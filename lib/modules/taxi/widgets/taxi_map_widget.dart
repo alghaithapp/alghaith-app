@@ -42,6 +42,24 @@ class TaxiMapWidget extends StatefulWidget {
   /// استدعاء عند اكتمال سحب علامة الوصول
   final void Function(latlong2.LatLng latlng)? onDropoffDragEnd;
 
+  /// لون خط المسار (افتراضي ذهبي العلامة التجارية)
+  final Color routeColor;
+
+  /// عنوان نافذة معلومة الانطلاق
+  final String pickupInfoTitle;
+
+  /// عنوان نافذة معلومة الوصول
+  final String dropoffInfoTitle;
+
+  /// السماح بسحب علامة الوصول
+  final bool dropoffDraggable;
+
+  /// درجة لون دبوس الانطلاق (Google Maps hue)
+  final double pickupMarkerHue;
+
+  /// درجة لون دبوس الوصول (Google Maps hue)
+  final double dropoffMarkerHue;
+
   const TaxiMapWidget({
     super.key,
     this.onMapCreated,
@@ -55,6 +73,12 @@ class TaxiMapWidget extends StatefulWidget {
     this.onMapTap,
     this.onPickupDragEnd,
     this.onDropoffDragEnd,
+    this.routeColor = const Color(0xFFF5A01D),
+    this.pickupInfoTitle = 'نقطة الانطلاق',
+    this.dropoffInfoTitle = 'الوجهة',
+    this.dropoffDraggable = true,
+    this.pickupMarkerHue = gmaps.BitmapDescriptor.hueAzure,
+    this.dropoffMarkerHue = gmaps.BitmapDescriptor.hueOrange,
   });
 
   @override
@@ -179,7 +203,13 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
     super.didUpdateWidget(oldWidget);
     final pickupChanged = widget.pickupLocation != oldWidget.pickupLocation;
     final dropoffChanged = widget.dropoffLocation != oldWidget.dropoffLocation;
-    final routeChanged = widget.routePoints != oldWidget.routePoints;
+    final routeChanged = widget.routePoints != oldWidget.routePoints ||
+        widget.routeColor != oldWidget.routeColor ||
+        widget.pickupInfoTitle != oldWidget.pickupInfoTitle ||
+        widget.dropoffInfoTitle != oldWidget.dropoffInfoTitle ||
+        widget.dropoffDraggable != oldWidget.dropoffDraggable ||
+        widget.pickupMarkerHue != oldWidget.pickupMarkerHue ||
+        widget.dropoffMarkerHue != oldWidget.dropoffMarkerHue;
     final driverChanged =
         !_sameLatLng(widget.driverLocation, oldWidget.driverLocation);
     if (driverChanged && widget.driverLocation != null && _lastDriverLocation != null) {
@@ -213,9 +243,9 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
           markerId: gmaps.MarkerId('pickup_${markerIdCounter++}'),
           position: g,
           icon: gmaps.BitmapDescriptor.defaultMarkerWithHue(
-            gmaps.BitmapDescriptor.hueAzure,
+            widget.pickupMarkerHue,
           ),
-          infoWindow: const gmaps.InfoWindow(title: 'نقطة الانطلاق'),
+          infoWindow: gmaps.InfoWindow(title: widget.pickupInfoTitle),
           draggable: true,
           onDragEnd: (gmaps.LatLng pos) {
             widget.onPickupDragEnd?.call(
@@ -235,15 +265,17 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
           markerId: gmaps.MarkerId('dropoff_${markerIdCounter++}'),
           position: g,
           icon: gmaps.BitmapDescriptor.defaultMarkerWithHue(
-            gmaps.BitmapDescriptor.hueOrange,
+            widget.dropoffMarkerHue,
           ),
-          infoWindow: const gmaps.InfoWindow(title: 'الوجهة'),
-          draggable: true,
-          onDragEnd: (gmaps.LatLng pos) {
-            widget.onDropoffDragEnd?.call(
-              latlong2.LatLng(pos.latitude, pos.longitude),
-            );
-          },
+          infoWindow: gmaps.InfoWindow(title: widget.dropoffInfoTitle),
+          draggable: widget.dropoffDraggable,
+          onDragEnd: widget.dropoffDraggable
+              ? (gmaps.LatLng pos) {
+                  widget.onDropoffDragEnd?.call(
+                    latlong2.LatLng(pos.latitude, pos.longitude),
+                  );
+                }
+              : null,
         ),
       );
     }
@@ -283,7 +315,7 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
         gmaps.Polyline(
           polylineId: const gmaps.PolylineId('route'),
           points: _lastRoutePoints!,
-          color: const Color(0xFFF5A01D),
+          color: widget.routeColor,
           width: 5,
           geodesic: true,
         ),

@@ -113,8 +113,17 @@ class MerchantOffersScreen extends StatelessWidget {
     final selectedProducts = <String>{...?offer?.productNamesAr};
 
     DateTime startDate = _parseDate(offer?.startDate) ?? DateTime.now();
-    DateTime endDate = _parseDate(offer?.endDate) ??
-        DateTime.now().add(const Duration(days: 7));
+    final existingEnd = _parseDate(offer?.endDate);
+    final initialDurationDays = existingEnd != null
+        ? (existingEnd
+                    .difference(DateTime(
+                        startDate.year, startDate.month, startDate.day))
+                    .inDays +
+                1)
+            .clamp(1, 365)
+        : 7;
+    final durationController =
+        TextEditingController(text: initialDurationDays.toString());
     bool isActive = offer?.isActive ?? true;
     bool isSaving = false;
 
@@ -123,33 +132,28 @@ class MerchantOffersScreen extends StatelessWidget {
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
+            int parseDurationDays() {
+              final parsed = int.tryParse(durationController.text.trim());
+              if (parsed == null || parsed < 1) return 7;
+              return parsed.clamp(1, 365);
+            }
+
+            DateTime computedEndDate() {
+              final days = parseDurationDays();
+              return DateTime(startDate.year, startDate.month, startDate.day)
+                  .add(Duration(days: days - 1));
+            }
+
             Future<void> pickStartDate() async {
               final picked = await showDatePicker(
                 context: context,
                 initialDate: startDate,
-                firstDate: DateTime(2020),
+                firstDate: DateTime.now().subtract(const Duration(days: 1)),
                 lastDate: DateTime(2100),
               );
               if (picked != null) {
                 setDialogState(() {
                   startDate = picked;
-                  if (endDate.isBefore(startDate)) {
-                    endDate = startDate.add(const Duration(days: 7));
-                  }
-                });
-              }
-            }
-
-            Future<void> pickEndDate() async {
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: endDate.isBefore(startDate) ? startDate : endDate,
-                firstDate: startDate,
-                lastDate: DateTime(2100),
-              );
-              if (picked != null) {
-                setDialogState(() {
-                  endDate = picked;
                 });
               }
             }
@@ -204,6 +208,35 @@ class MerchantOffersScreen extends StatelessWidget {
                           return null;
                         },
                       ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: durationController,
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) => setDialogState(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'مدة ظهور العرض (بالأيام)',
+                          helperText:
+                              'بعد انتهاء الأيام يختفي العرض تلقائياً من الزبائن',
+                          suffixText: 'يوم',
+                        ),
+                        validator: (value) {
+                          final parsed = int.tryParse((value ?? '').trim());
+                          if (parsed == null || parsed < 1 || parsed > 365) {
+                            return 'أدخل عدد أيام بين 1 و365';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'سيظهر من ${_formatDate(startDate)} حتى ${_formatDate(computedEndDate())}',
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12.5,
+                          color: Colors.grey,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                       const SizedBox(height: 14),
                       Text(
                         'اختر من قائمة المنتجات',
@@ -254,27 +287,13 @@ class MerchantOffersScreen extends StatelessWidget {
                         contentPadding: EdgeInsets.zero,
                       ),
                       const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: pickStartDate,
-                            icon: const Icon(Icons.calendar_today_rounded),
-                            label: Text(
-                              'البداية: ${_formatDate(startDate)}',
-                              style: const TextStyle(fontFamily: 'Cairo'),
-                            ),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: pickEndDate,
-                            icon: const Icon(Icons.event_available_rounded),
-                            label: Text(
-                              'النهاية: ${_formatDate(endDate)}',
-                              style: const TextStyle(fontFamily: 'Cairo'),
-                            ),
-                          ),
-                        ],
+                      OutlinedButton.icon(
+                        onPressed: pickStartDate,
+                        icon: const Icon(Icons.calendar_today_rounded),
+                        label: Text(
+                          'تاريخ البداية: ${_formatDate(startDate)}',
+                          style: const TextStyle(fontFamily: 'Cairo'),
+                        ),
                       ),
                     ],
                   ),
@@ -301,6 +320,7 @@ class MerchantOffersScreen extends StatelessWidget {
 
                     final parsedDiscount =
                         int.parse(discountController.text.trim());
+                    final endDate = computedEndDate();
                     final payload = MerchantOffer(
                       id: offer?.id ??
                           DateTime.now().millisecondsSinceEpoch.toString(),
@@ -461,7 +481,7 @@ class _OfferCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'من ${offer.startDate} إلى ${offer.endDate}',
+            'مدة ${offer.durationDays} يوم · من ${offer.startDate} إلى ${offer.endDate}',
             style: const TextStyle(
               fontFamily: 'Cairo',
               color: Colors.grey,
