@@ -2,12 +2,10 @@
 class FoodVenueTypes {
   FoodVenueTypes._();
 
-  static const String sectionTitleAr = 'مطاعم · كوفيات · مرطبات';
-  static const String sectionTitleEn = 'Restaurants · Cafés · Beverages';
-  static const String sectionSubtitleAr =
-      'اطلب من مطعم أو كوفي أو محل مرطبات قريب منك';
-  static const String sectionSubtitleEn =
-      'Order from a restaurant, café, or beverage shop near you';
+  static const String sectionTitleAr = 'مطاعم - كوفيات - مرطبات';
+  static const String sectionTitleEn = 'Restaurants - Cafés - Beverages';
+  static const String sectionSubtitleAr = '';
+  static const String sectionSubtitleEn = '';
 
   static const String filterAll = 'الكل';
   static const String restaurants = 'مطاعم';
@@ -111,8 +109,23 @@ class FoodVenueTypes {
     );
     if (parsed.venue.isEmpty) return '—';
     if (parsed.venue == restaurants && parsed.cuisine.isNotEmpty) {
-      return '${parsed.venue} · ${parsed.cuisine}';
+      return parsed.cuisine == grills ? 'مشاوي' : parsed.cuisine;
     }
+    if (parsed.venue == restaurants) return 'مطعم';
+    if (parsed.venue == cafes) return 'كوفي';
+    if (parsed.venue == beverages) return 'مرطبات';
     return parsed.venue;
   }
+
+  /// فلاتر شاشة المطاعم كما في الموكاب المعتمد.
+  static const String filterOpenNow = 'مفتوح الآن';
+  static const String filterGrillsChip = 'مشاوي';
+
+  static const List<String> restaurantsScreenFilterChips = [
+    filterAll,
+    filterOpenNow,
+    filterGrillsChip,
+    cafes,
+    beverages,
+  ];
 }

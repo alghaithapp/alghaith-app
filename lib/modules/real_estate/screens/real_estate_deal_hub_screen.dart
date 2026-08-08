@@ -94,9 +94,9 @@ class RealEstateDealHubScreen extends StatelessWidget {
     if (deal.id == 'buy') {
       Navigator.of(context).push(
         CupertinoPageRoute(
-          builder: (_) => RealEstateTypeHubScreen(
-            dealId: 'buy',
-            dealTitleAr: deal.titleAr,
+          builder: (_) => const RealEstateListingsScreen(
+            listingMode: 'sell',
+            titleAr: 'العقارات',
           ),
         ),
       );
@@ -107,7 +107,7 @@ class RealEstateDealHubScreen extends StatelessWidget {
         CupertinoPageRoute(
           builder: (_) => const RealEstateListingsScreen(
             listingMode: 'rent',
-            titleAr: 'إيجار عقار',
+            titleAr: 'العقارات',
           ),
         ),
       );

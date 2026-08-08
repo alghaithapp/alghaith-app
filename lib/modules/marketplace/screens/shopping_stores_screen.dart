@@ -109,8 +109,39 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     return EdenPrinting.pinStoresInOrder(openStores);
   }
 
+  bool get _isRestaurantsSection =>
+      widget.storeKind == MerchantStoreKind.restaurant && !_isBazaarChannel;
+
+  bool get _isShoppingStoresSection =>
+      widget.storeKind == MerchantStoreKind.shopping &&
+      !_isBazaarChannel &&
+      !_isContactOnlyService;
+
+  bool get _isBeautyProvidersSection {
+    final serviceId = widget.serviceId?.trim() ?? '';
+    final channel = widget.marketplaceCategory?.trim() ?? '';
+    return !_isBazaarChannel &&
+        (serviceId == 'beauty' || channel == 'beauty');
+  }
+
+  bool get _usesTealStoreHeader =>
+      _isRestaurantsSection ||
+      _isShoppingStoresSection ||
+      _isBeautyProvidersSection;
+
+  bool get _showShoppingStyleFilterChips =>
+      (_isShoppingStoresSection || _isBeautyProvidersSection) &&
+      !_isDoctorsBrowse;
+
+  /// فلاتر القائمة المعتمدة للصيدليات/الصالونات/المطابع: الكل · مفتوح الآن · قريب منك
+  bool get _usesNearbyOpenChips =>
+      _isPharmacyBrowse || _isSalonBrowse || _isEdenPrintingChannel;
+
   bool get _showPracticalFilters =>
       !_isContactOnlyService &&
+      !_isRestaurantsSection &&
+      !_isShoppingStoresSection &&
+      !_isBeautyProvidersSection &&
       (widget.storeKind == MerchantStoreKind.restaurant ||
           widget.showCuisineFilters ||
           widget.storeKind == MerchantStoreKind.shopping);
@@ -155,6 +186,13 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   }
 
   bool get _isDoctorsBrowse => widget.subCategory?.id == 'أطباء وعيادات';
+
+  bool get _isPharmacyBrowse => widget.subCategory?.id == 'صيدلية';
+
+  bool get _isSalonBrowse {
+    final id = widget.subCategory?.id ?? '';
+    return id == 'صالون نسائي' || id == 'صالون رجالي';
+  }
 
   String get _storesCacheBucket {
     final parts = <String>[
@@ -378,11 +416,13 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
   void _openStore(Map<String, dynamic> store) {
     final profile = Map<String, dynamic>.from(store['profile'] as Map);
-    final printingStore = EdenPrinting.storeForProfile(profile);
-    if (_isEdenPrintingChannel && printingStore != null) {
+    if (_isEdenPrintingChannel) {
       Navigator.of(context).push(
         CupertinoPageRoute(
-          builder: (_) => EdenPrintingScreen(store: printingStore),
+          builder: (_) => EdenPrintingScreen(
+            store: EdenPrinting.storeForProfile(profile),
+            profile: profile,
+          ),
         ),
       );
       return;
@@ -864,6 +904,149 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     return list;
   }
 
+  Widget _buildShoppingStoresChip(String chip) {
+    final selected = _shoppingSelectedChip == chip;
+    final beautyListStyle = _usesNearbyOpenChips;
+    final idleBorder =
+        beautyListStyle ? AppColors.primary : const Color(0xFFD7DEE0);
+    final idleText =
+        beautyListStyle ? AppColors.primary : const Color(0xFF1A1A1A);
+    return GestureDetector(
+      onTap: () => _selectShoppingChip(chip),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFF5A01D) : Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: selected ? const Color(0xFFF5A01D) : idleBorder,
+            width: selected ? 1 : (beautyListStyle ? 1.2 : 1),
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          chip,
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontWeight: FontWeight.w800,
+            fontSize: 13,
+            color: selected ? Colors.white : idleText,
+          ),
+        ),
+      ),
+    );
+  }
+
+  String get _shoppingSelectedChip {
+    if (_openNowOnly) return 'مفتوح الآن';
+    if (_sortMode == _StoreSortMode.nearest) {
+      return _usesNearbyOpenChips ? 'قريب منك' : 'الأقرب';
+    }
+    if (_sortMode == _StoreSortMode.newest && !_usesNearbyOpenChips) {
+      return 'الأحدث';
+    }
+    return 'الكل';
+  }
+
+  void _selectShoppingChip(String chip) {
+    setState(() {
+      switch (chip) {
+        case 'مفتوح الآن':
+          _openNowOnly = true;
+          _sortMode = _StoreSortMode.defaults;
+          break;
+        case 'الأقرب':
+        case 'قريب منك':
+          _openNowOnly = false;
+          _sortMode = _StoreSortMode.nearest;
+          break;
+        case 'الأحدث':
+          _openNowOnly = false;
+          _sortMode = _StoreSortMode.newest;
+          break;
+        default:
+          _openNowOnly = false;
+          _sortMode = _StoreSortMode.defaults;
+      }
+      _resetVisiblePage();
+    });
+  }
+
+  Widget _buildRestaurantsScreenChip(String chip) {
+    final selected = _restaurantsSelectedChip == chip;
+    return GestureDetector(
+      onTap: () => _selectRestaurantsChip(chip),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFF5A01D) : Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: selected ? const Color(0xFFF5A01D) : const Color(0xFFD7DEE0),
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          chip,
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontWeight: FontWeight.w800,
+            fontSize: 13,
+            color: selected ? Colors.white : const Color(0xFF1A1A1A),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String get _restaurantsSelectedChip {
+    if (_openNowOnly) return FoodVenueTypes.filterOpenNow;
+    if (_selectedCuisineFilter == FoodVenueTypes.grills) {
+      return FoodVenueTypes.filterGrillsChip;
+    }
+    if (_selectedFilter == FoodVenueTypes.cafes) return FoodVenueTypes.cafes;
+    if (_selectedFilter == FoodVenueTypes.beverages) {
+      return FoodVenueTypes.beverages;
+    }
+    return FoodVenueTypes.filterAll;
+  }
+
+  void _selectRestaurantsChip(String chip) {
+    setState(() {
+      switch (chip) {
+        case FoodVenueTypes.filterOpenNow:
+          _openNowOnly = true;
+          _selectedFilter = FoodVenueTypes.filterAll;
+          _selectedCuisineFilter = FoodVenueTypes.filterAll;
+          break;
+        case FoodVenueTypes.filterGrillsChip:
+          _openNowOnly = false;
+          _selectedFilter = FoodVenueTypes.restaurants;
+          _selectedCuisineFilter = FoodVenueTypes.grills;
+          break;
+        case FoodVenueTypes.cafes:
+          _openNowOnly = false;
+          _selectedFilter = FoodVenueTypes.cafes;
+          _selectedCuisineFilter = FoodVenueTypes.filterAll;
+          break;
+        case FoodVenueTypes.beverages:
+          _openNowOnly = false;
+          _selectedFilter = FoodVenueTypes.beverages;
+          _selectedCuisineFilter = FoodVenueTypes.filterAll;
+          break;
+        default:
+          _openNowOnly = false;
+          _selectedFilter = FoodVenueTypes.filterAll;
+          _selectedCuisineFilter = FoodVenueTypes.filterAll;
+      }
+      _resetVisiblePage();
+    });
+  }
+
   Widget _buildPracticalFilterChip({
     required String label,
     required IconData icon,
@@ -975,7 +1158,9 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
         .trim();
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: _usesTealStoreHeader
+          ? const Color(0xFFF2F2F7)
+          : Colors.white,
       body: Column(
         children: [
           if (_isBazaarChannel)
@@ -1019,6 +1204,65 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                   child: Icon(
                                     CupertinoIcons.search,
                                     color: AppColors.accent,
+                                    size: 22,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else if (_usesTealStoreHeader)
+            ColoredBox(
+              color: AppColors.primary,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  child: SizedBox(
+                    height: 52,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 52),
+                          child: Text(
+                            headerTitle,
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        Row(
+                          children: [
+                            ShopBackButton(
+                              hide: widget.hideBack,
+                              onPrimary: true,
+                            ),
+                            const Spacer(),
+                            Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                onTap: _openSearchSheet,
+                                borderRadius: BorderRadius.circular(16),
+                                child: const SizedBox(
+                                  width: 48,
+                                  height: 48,
+                                  child: Icon(
+                                    CupertinoIcons.search,
+                                    color: Colors.white,
                                     size: 22,
                                   ),
                                 ),
@@ -1251,50 +1495,108 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                   if (_isDoctorsBrowse)
                     SliverToBoxAdapter(
                       child: Container(
-                        height: 55,
-                        margin: const EdgeInsets.symmetric(vertical: 10),
+                        height: 48,
+                        margin: const EdgeInsets.only(top: 10, bottom: 6),
                         child: ListView.builder(
                           scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          itemCount: MarketplaceCatalog.doctorSpecialties.length + 1,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          itemCount:
+                              MarketplaceCatalog.doctorSpecialties.length + 1,
                           itemBuilder: (context, index) {
                             final filter = index == 0
                                 ? 'الكل'
-                                : MarketplaceCatalog.doctorSpecialties[index - 1];
-                            final isSelected = _selectedDoctorSpecialty == filter;
+                                : MarketplaceCatalog
+                                    .doctorSpecialties[index - 1];
+                            final isSelected =
+                                _selectedDoctorSpecialty == filter;
                             return GestureDetector(
                               onTap: () => setState(() {
                                 _selectedDoctorSpecialty = filter;
                                 _resetVisiblePage();
                               }),
                               child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 300),
+                                duration: const Duration(milliseconds: 220),
                                 margin: const EdgeInsets.symmetric(
                                   horizontal: 5,
                                   vertical: 5,
                                 ),
-                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 8,
+                                ),
                                 decoration: BoxDecoration(
                                   color: isSelected
-                                      ? primaryRed
-                                      : const Color(0xFFF5F5F5),
-                                  borderRadius: BorderRadius.circular(25),
+                                      ? AppColors.accent
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(22),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? AppColors.accent
+                                        : AppColors.primary,
+                                    width: isSelected ? 1 : 1.2,
+                                  ),
                                 ),
                                 alignment: Alignment.center,
                                 child: Text(
                                   filter,
                                   style: TextStyle(
                                     fontFamily: 'Cairo',
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13,
                                     color: isSelected
                                         ? Colors.white
-                                        : const Color(0xFF4A4A4A),
+                                        : AppColors.primary,
                                   ),
                                 ),
                               ),
                             );
                           },
+                        ),
+                      ),
+                    ),
+
+                  // فلاتر قسم المطاعم (موكاب معتمد)
+                  if (_isRestaurantsSection)
+                    SliverToBoxAdapter(
+                      child: Container(
+                        height: 48,
+                        margin: const EdgeInsets.only(top: 10, bottom: 6),
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          children: [
+                            for (final chip
+                                in FoodVenueTypes.restaurantsScreenFilterChips)
+                              _buildRestaurantsScreenChip(chip),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                  // فلاتر قائمة متاجر التسوق / الصحة والجمال (موكاب معتمد)
+                  if (_showShoppingStyleFilterChips)
+                    SliverToBoxAdapter(
+                      child: Container(
+                        height: 48,
+                        margin: const EdgeInsets.only(top: 10, bottom: 6),
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          children: [
+                            for (final chip in _usesNearbyOpenChips
+                                ? const [
+                                    'الكل',
+                                    'مفتوح الآن',
+                                    'قريب منك',
+                                  ]
+                                : const [
+                                    'الكل',
+                                    'مفتوح الآن',
+                                    'الأقرب',
+                                    'الأحدث',
+                                  ])
+                              _buildShoppingStoresChip(chip),
+                          ],
                         ),
                       ),
                     ),
@@ -1351,7 +1653,9 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                     ),
 
                   // فلاتر نوع المطبخ (تبقى كما هي)
-                  if (widget.showCuisineFilters && !_isBazaarChannel)
+                  if (widget.showCuisineFilters &&
+                      !_isBazaarChannel &&
+                      !_isRestaurantsSection)
                       SliverToBoxAdapter(
                         child: Container(
                           height: 55,
@@ -1418,6 +1722,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
                   if (widget.showCuisineFilters &&
                       !_isBazaarChannel &&
+                      !_isRestaurantsSection &&
                       _selectedFilter == FoodVenueTypes.restaurants)
                     SliverToBoxAdapter(
                       child: Container(
@@ -1572,9 +1877,19 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                   data: store,
                                   isRestaurant: isRestaurant,
                                   contactOnly: _isContactOnlyService,
-                                  providerTitleAr:
-                                      widget.subCategory?.titleAr ??
-                                          widget.titleAr,
+                                  providerTitleAr: _isEdenPrintingChannel
+                                      ? 'مطابع وإعلانات'
+                                      : (widget.subCategory?.titleAr ??
+                                          widget.titleAr),
+                                  showHours: _isPharmacyBrowse ||
+                                      _isDoctorsBrowse ||
+                                      _isSalonBrowse ||
+                                      _isEdenPrintingChannel ||
+                                      _isContactOnlyService,
+                                  healthBeautySubtitle:
+                                      _isBeautyProvidersSection,
+                                  printingAdsSubtitle: _isEdenPrintingChannel,
+                                  showDoctorSpecialty: _isDoctorsBrowse,
                                   onTap: () => _openStore(store),
                                   isFavorite:
                                       customer.isFavoriteId(favoriteId),

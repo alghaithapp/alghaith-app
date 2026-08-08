@@ -13,6 +13,7 @@ import 'screens/category_hub_screen.dart';
 import 'screens/offers_catalog_screen.dart';
 import 'screens/shopping_stores_screen.dart';
 import 'screens/shopping_shared_widgets.dart';
+import 'screens/used_products_screen.dart';
 
 class MarketplaceRouter {
   const MarketplaceRouter._();
@@ -47,6 +48,9 @@ class MarketplaceRouter {
         return const TaxiBazaarDeliveryScreen();
       case CategoryEntryMode.subCategoryHub:
       case CategoryEntryMode.directCatalog:
+        if (def.id == 'used') {
+          return UsedProductsScreen(hideBack: hideBack);
+        }
         if (def.subCategories.isEmpty &&
             def.entryMode == CategoryEntryMode.directCatalog) {
           return CatalogProductsScreen(
@@ -153,6 +157,18 @@ class MarketplaceRouter {
         );
         return;
       }
+    }
+
+    if (category.id == 'used') {
+      Navigator.of(context).push(
+        CupertinoPageRoute(
+          builder: (_) => UsedProductsScreen(
+            initialSubCategoryId: sub.id,
+            hideBack: false,
+          ),
+        ),
+      );
+      return;
     }
 
     final mode = sub.browseMode;

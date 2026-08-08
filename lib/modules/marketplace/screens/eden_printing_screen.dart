@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/eden_printing.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
 import '../../auth/providers/auth_provider_context.dart';
 import '../../auth/services/auth_service.dart';
@@ -17,24 +18,26 @@ import '../../../services/image_storage_service.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/guest_gate.dart';
 import '../../../utils/helpers.dart';
+import '../../../utils/merchant_profile_fields.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/internal_contact_buttons.dart';
 import '../../../widgets/service_navigation_buttons.dart';
+import '../../../widgets/whatsapp_icon.dart';
 import 'product_details_screen.dart';
+import 'shopping_shared_widgets.dart';
 
-/// معرض نماذج أعمال مطابع مثبتة (جنة عدن، الغيث للإعلانات، …).
-/// الزبائن يتصفحون النماذج ويتواصلون عبر واتساب.
-/// كل مطبعة مثبتة تنشر من رقمها فقط.
+/// بروفايل مطبعة/دعاية + نماذج أعمال (مثبتة أو مسجّلة).
 class EdenPrintingScreen extends StatefulWidget {
   const EdenPrintingScreen({
     super.key,
     this.store,
+    this.profile,
     this.hideBack = false,
   });
 
   final EdenPrintingStore? store;
+  final Map<String, dynamic>? profile;
   final bool hideBack;
-
-  EdenPrintingStore get resolvedStore => store ?? EdenPrinting.jannatAden;
 
   @override
   State<EdenPrintingScreen> createState() => _EdenPrintingScreenState();
@@ -42,6 +45,85 @@ class EdenPrintingScreen extends StatefulWidget {
 
 class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
   late Future<List<ListItem>> _samplesFuture;
+
+  Map<String, dynamic> get _profile {
+    final map = Map<String, dynamic>.from(widget.profile ?? const {});
+    final store = _pinnedStore;
+    if (store == null) return map;
+    map.putIfAbsent('name', () => store.storeName);
+    map.putIfAbsent('store_name', () => store.storeName);
+    map.putIfAbsent('phone', () => store.ownerPhone);
+    map.putIfAbsent('description', () => store.description);
+    if (store.address.isNotEmpty) {
+      map.putIfAbsent('address', () => store.address);
+    }
+    map.putIfAbsent('cover_image_url', () => store.headerImageAsset);
+    map.putIfAbsent('logo_image_url', () => store.coverImageAsset);
+    map.putIfAbsent('is_open', () => true);
+    map.putIfAbsent('primary_service_id', () => EdenPrinting.categoryId);
+    return map;
+  }
+
+  EdenPrintingStore? get _pinnedStore =>
+      widget.store ?? EdenPrinting.storeForProfile(widget.profile);
+
+  EdenPrintingStore get _managementStore {
+    final pinned = _pinnedStore;
+    if (pinned != null) return pinned;
+    final profile = _profile;
+    final phone = MerchantProfileFields.merchantInternalContactPhone(profile);
+    final digits = EdenPrinting.digitsOnly(phone);
+    final core = digits.length >= 10
+        ? digits.substring(digits.length - 10)
+        : (digits.isEmpty ? '0000000000' : digits);
+    final name = MerchantProfileFields.name(profile);
+    return EdenPrintingStore(
+      id: 'registered_$core',
+      storeName: name.isNotEmpty ? name : 'مطبعة',
+      ownerPhone: phone.isNotEmpty ? phone : '0',
+      ownerPhoneCore: core,
+      description: profile['description']?.toString() ?? '',
+      address: MerchantProfileFields.addressFromMap(profile),
+    );
+  }
+
+  String get _storeName {
+    final name = MerchantProfileFields.name(_profile);
+    if (name.isNotEmpty) return name;
+    return _managementStore.storeName;
+  }
+
+  String get _kindLabel {
+    final pinned = _pinnedStore;
+    if (pinned != null) {
+      if (pinned.id == EdenPrinting.alghaithAds.id) return 'دعاية وإعلان';
+      return 'مطبعة';
+    }
+    final blob =
+        '$_storeName ${_profile['description'] ?? ''}'.toLowerCase();
+    if (blob.contains('دعاي') ||
+        blob.contains('اعلان') ||
+        blob.contains('إعلان')) {
+      return 'دعاية وإعلان';
+    }
+    return 'مطبعة';
+  }
+
+  String get _typeLine => '$_kindLabel · مطابع وإعلانات';
+
+  String get _contactPhone {
+    final pinned = _pinnedStore;
+    if (pinned != null) return pinned.ownerPhone;
+    final visible = MerchantProfileFields.customerVisiblePhone(_profile);
+    if (visible.isNotEmpty) return visible;
+    return MerchantProfileFields.merchantInternalContactPhone(_profile);
+  }
+
+  String get _whatsappPhone {
+    final wa = MerchantProfileFields.customerVisibleWhatsApp(_profile);
+    if (wa.isNotEmpty) return wa;
+    return _contactPhone;
+  }
 
   @override
   void initState() {
@@ -55,7 +137,7 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
     );
     if (!mounted) return const [];
     final customer = context.read<CustomerService>();
-    final store = widget.resolvedStore;
+    final store = _managementStore;
     return rows
         .where(
           (row) => store.isOwnerPhone(
@@ -73,8 +155,11 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
   }
 
   bool _isOwner(
-      AuthService auth, CustomerService customer, MerchantService merchant) {
-    final store = widget.resolvedStore;
+    AuthService auth,
+    CustomerService customer,
+    MerchantService merchant,
+  ) {
+    final store = _managementStore;
     return store.isOwnerPhone(auth.authPhone) ||
         store.isOwnerPhone(customer.customerPhone) ||
         store.isOwnerPhone(merchant.merchantPhone);
@@ -85,7 +170,7 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
     CustomerService customer,
     MerchantService merchant,
   ) {
-    final store = widget.resolvedStore;
+    final store = _managementStore;
     for (final phone in [
       auth.authPhone,
       customer.customerPhone,
@@ -96,8 +181,14 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
     return null;
   }
 
+  Future<void> _openWhatsApp() async {
+    final target = _whatsappPhone;
+    if (target.isEmpty) return;
+    await AppHelpers.launchWhatsApp(target, 'مرحباً $_storeName');
+  }
+
   Future<void> _openWhatsAppForSample(ListItem sample) async {
-    final store = widget.resolvedStore;
+    final store = _managementStore;
     await AppHelpers.launchWhatsApp(
       store.ownerPhone,
       EdenPrinting.whatsappMessageForSample(
@@ -123,7 +214,7 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'النشر في ${widget.resolvedStore.storeName} مخصص لرقم المطبعة فقط.',
+            'النشر في $_storeName مخصص لرقم المطبعة فقط.',
             style: const TextStyle(fontFamily: 'Cairo'),
           ),
         ),
@@ -134,7 +225,7 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
     final changed = await Navigator.of(context).push<bool>(
       CupertinoPageRoute(
         builder: (_) => _EdenSampleFormScreen(
-          store: widget.resolvedStore,
+          store: _managementStore,
           sample: sample,
         ),
       ),
@@ -190,244 +281,471 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
     final auth = context.watchAuthProvider();
     final merchant = context.watchMerchantProvider();
     final customer = context.watchCustomerProvider();
-    final store = widget.resolvedStore;
     final isOwner = _isOwner(auth, customer, merchant);
+    final profile = _profile;
+    final description = profile['description']?.toString().trim() ?? '';
+    final isOpen = MerchantProfileFields.isAcceptingCustomerCalls(profile);
+    final hours = MerchantProfileFields.workingHoursLabel(profile);
+    final address = MerchantProfileFields.addressFromMap(profile);
+    final phone = _contactPhone;
+    final coverRef = ImageStorageService.merchantUploadedImageRef(
+      profile['cover_image_url'] ??
+          profile['coverImageBase64'] ??
+          _pinnedStore?.headerImageAsset,
+    );
+    final logoRef = ImageStorageService.merchantUploadedImageRef(
+      profile['logo_image_url'] ??
+          profile['logoImageBase64'] ??
+          profile['profile_image_url'] ??
+          profile['profile_image_base64'] ??
+          _pinnedStore?.coverImageAsset,
+    );
+    final canWhatsApp = _whatsappPhone.isNotEmpty;
 
-    return CupertinoPageScaffold(
-      backgroundColor: const Color(0xFFF8F5F2),
-      navigationBar: ServiceNavigationBar(
-        title: store.storeName,
-        hideBack: widget.hideBack,
-        trailing: isOwner
-            ? CupertinoButton(
-                padding: EdgeInsets.zero,
-                onPressed: () => _openAddOrEdit(),
-                child: const Icon(CupertinoIcons.add_circled_solid, size: 28),
-              )
-            : null,
-      ),
-      child: SafeArea(
-        child: FutureBuilder<List<ListItem>>(
-          future: _samplesFuture,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CupertinoActivityIndicator());
-            }
-            if (snapshot.hasError) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+    return Scaffold(
+      backgroundColor: AppColors.scaffold,
+      body: Column(
+        children: [
+          ColoredBox(
+            color: AppColors.primary,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: SizedBox(
+                  height: 52,
+                  child: Stack(
+                    alignment: Alignment.center,
                     children: [
-                      const Text(
-                        'تعذر تحميل نماذج الأعمال.',
-                        style: TextStyle(fontFamily: 'Cairo'),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 52),
+                        child: Text(
+                          'مطابع وإعلانات',
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: 12),
-                      CupertinoButton(
-                        onPressed: _reload,
-                        child: const Text('إعادة المحاولة'),
+                      Row(
+                        children: [
+                          ShopBackButton(
+                            hide: widget.hideBack,
+                            onPrimary: true,
+                          ),
+                          const Spacer(),
+                          if (isOwner)
+                            IconButton(
+                              onPressed: () => _openAddOrEdit(),
+                              icon: const Icon(
+                                Icons.add_circle_outline_rounded,
+                                color: AppColors.accent,
+                              ),
+                              tooltip: 'إضافة نموذج',
+                            ),
+                        ],
                       ),
                     ],
                   ),
                 ),
-              );
-            }
+              ),
+            ),
+          ),
+          Expanded(
+            child: FutureBuilder<List<ListItem>>(
+              future: _samplesFuture,
+              builder: (context, snapshot) {
+                final loading =
+                    snapshot.connectionState == ConnectionState.waiting;
+                final samples = snapshot.data ?? const <ListItem>[];
 
-            final samples = snapshot.data ?? const <ListItem>[];
-
-            return CustomScrollView(
-              physics: const BouncingScrollPhysics(),
-              slivers: [
-                SliverToBoxAdapter(child: _buildHeader(store, isOwner)),
-                if (samples.isEmpty)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: _buildEmpty(isOwner),
-                  )
-                else
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-                    sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) {
-                          final sample = samples[index];
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 14),
-                            child: _SampleCard(
-                              sample: sample,
-                              isOwner: isOwner,
-                              onWhatsApp: () => _openWhatsAppForSample(sample),
-                              onEdit: () => _openAddOrEdit(sample: sample),
-                              onDelete: () => _deleteSample(sample),
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
+                  children: [
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: const Color(0xFFE8EEF0)),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x10000000),
+                            blurRadius: 14,
+                            offset: Offset(0, 5),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              ClipRRect(
+                                borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(22),
+                                ),
+                                child: SizedBox(
+                                  height: 168,
+                                  width: double.infinity,
+                                  child: coverRef != null &&
+                                          coverRef.toString().trim().isNotEmpty
+                                      ? AppImage(
+                                          imageData: coverRef,
+                                          fit: BoxFit.cover,
+                                        )
+                                      : ColoredBox(
+                                          color: AppColors.primary
+                                              .withValues(alpha: 0.12),
+                                          child: const Center(
+                                            child: Icon(
+                                              Icons.print_rounded,
+                                              size: 48,
+                                              color: AppColors.primary,
+                                            ),
+                                          ),
+                                        ),
+                                ),
+                              ),
+                              Positioned(
+                                bottom: -36,
+                                right: 16,
+                                child: Container(
+                                  width: 84,
+                                  height: 84,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(18),
+                                    border: Border.all(
+                                      color: Colors.white,
+                                      width: 3,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black
+                                            .withValues(alpha: 0.12),
+                                        blurRadius: 10,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(15),
+                                    child: logoRef != null &&
+                                            logoRef
+                                                .toString()
+                                                .trim()
+                                                .isNotEmpty
+                                        ? AppImage(
+                                            imageData: logoRef,
+                                            width: 84,
+                                            height: 84,
+                                            fit: BoxFit.cover,
+                                          )
+                                        : ColoredBox(
+                                            color: AppColors.primary
+                                                .withValues(alpha: 0.1),
+                                            child: const Icon(
+                                              Icons.print_rounded,
+                                              color: AppColors.primary,
+                                              size: 36,
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 44),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _storeName,
+                                  style: const TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 20,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  _typeLine,
+                                  style: const TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF7A8A8D),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isOpen
+                                        ? AppColors.primary
+                                        : const Color(0xFF6B7280),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    isOpen ? 'مفتوح الآن' : 'مغلق',
+                                    style: const TextStyle(
+                                      fontFamily: 'Cairo',
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                                if (description.isNotEmpty) ...[
+                                  const SizedBox(height: 14),
+                                  Text(
+                                    description,
+                                    style: const TextStyle(
+                                      fontFamily: 'Cairo',
+                                      fontSize: 13.5,
+                                      height: 1.55,
+                                      color: Color(0xFF374151),
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 14),
+                                _infoTile(
+                                  Icons.access_time_rounded,
+                                  'الدوام',
+                                  hours,
+                                ),
+                                if (address.trim().isNotEmpty)
+                                  _infoTile(
+                                    Icons.location_on_outlined,
+                                    'الموقع',
+                                    address,
+                                  ),
+                                if (phone.isNotEmpty)
+                                  _infoTile(
+                                    Icons.phone_outlined,
+                                    'الهاتف',
+                                    phone,
+                                  ),
+                                const SizedBox(height: 14),
+                                if (canWhatsApp) ...[
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: FilledButton.icon(
+                                      onPressed: _openWhatsApp,
+                                      icon: const WhatsAppIcon(size: 18),
+                                      label: const Text(
+                                        'واتساب',
+                                        style: TextStyle(
+                                          fontFamily: 'Cairo',
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor:
+                                            const Color(0xFF25D366),
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 13,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                ],
+                                if (phone.isNotEmpty)
+                                  InternalContactButtons.store(
+                                    merchantPhone: phone,
+                                    storeName: _storeName,
+                                    merchantProfile: profile,
+                                    chatLabel: 'مراسلة',
+                                    callLabel: 'اتصال',
+                                  ),
+                              ],
                             ),
-                          );
-                        },
-                        childCount: samples.length,
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-              ],
-            );
-          },
-        ),
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF8E8),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppColors.accent.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.warning_amber_rounded,
+                            size: 18,
+                            color: Colors.amber.shade800,
+                          ),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              'التطبيق وسيط للتواصل فقط — الاتفاق على الطباعة والإعلانات مباشرة مع المطبعة عبر المراسلة أو واتساب.',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                height: 1.45,
+                                color: Color(0xFF8A5A00),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'نماذج الأعمال',
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 17,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        if (isOwner)
+                          TextButton.icon(
+                            onPressed: () => _openAddOrEdit(),
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text(
+                              'إضافة',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppColors.primary,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (loading)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 40),
+                        child: Center(child: CupertinoActivityIndicator()),
+                      )
+                    else if (snapshot.hasError)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        child: Column(
+                          children: [
+                            const Text(
+                              'تعذر تحميل نماذج الأعمال.',
+                              style: TextStyle(fontFamily: 'Cairo'),
+                            ),
+                            TextButton(
+                              onPressed: _reload,
+                              child: const Text(
+                                'إعادة المحاولة',
+                                style: TextStyle(fontFamily: 'Cairo'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else if (samples.isEmpty)
+                      _buildEmpty(isOwner)
+                    else
+                      for (final sample in samples)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: _SampleCard(
+                            sample: sample,
+                            isOwner: isOwner,
+                            onWhatsApp: () => _openWhatsAppForSample(sample),
+                            onEdit: () => _openAddOrEdit(sample: sample),
+                            onDelete: () => _deleteSample(sample),
+                          ),
+                        ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildHeader(EdenPrintingStore store, bool isOwner) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _infoTile(IconData icon, String label, String value) {
+    if (value.trim().isEmpty || value == 'غير محدد') {
+      return const SizedBox.shrink();
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 8),
+      decoration: const BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: Color(0xFFE8EEF0)),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: AppImage(
-              imageData: store.headerImageAsset,
-              width: double.infinity,
-              height: 180,
-              fit: BoxFit.contain,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF2A1A17), Color(0xFF4A3028)],
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
-              ),
-              borderRadius: BorderRadius.circular(18),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF2A1A17).withValues(alpha: 0.2),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          Icon(icon, size: 18, color: AppColors.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFB74D),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Text(
-                        'رسمي · الغيث',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF2A1A17),
-                        ),
-                      ),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF7A8A8D),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    value,
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      height: 1.35,
+                      color: AppColors.textPrimary,
                     ),
-                    const Spacer(),
-                    if (isOwner)
-                      const Text(
-                        'وضع الإدارة',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          color: Color(0xFFFFCC80),
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  store.storeName,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  store.description,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 13,
-                    color: Color(0xFFE8D5C8),
-                    height: 1.45,
-                  ),
-                ),
-                if (store.address.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      const Icon(CupertinoIcons.location_solid,
-                          size: 14, color: Color(0xFFFFCC80)),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          store.address,
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 12,
-                            color: Color(0xFFD7C4B8),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
               ],
             ),
           ),
-          const SizedBox(height: 18),
-          const Text(
-            'نماذج الأعمال',
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              color: Color(0xFF2A1A17),
-            ),
-          ),
-          if (isOwner) ...[
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 48,
-              child: CupertinoButton(
-                color: const Color(0xFF2A1A17),
-                borderRadius: BorderRadius.circular(14),
-                padding: EdgeInsets.zero,
-                onPressed: () => _openAddOrEdit(),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(CupertinoIcons.add, color: Colors.white, size: 18),
-                    SizedBox(width: 8),
-                    Text(
-                      'إضافة نموذج عمل',
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 8),
         ],
       ),
     );
@@ -435,16 +753,15 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
 
   Widget _buildEmpty(bool isOwner) {
     return Padding(
-      padding: const EdgeInsets.all(32),
+      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 12),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
-            CupertinoIcons.photo_on_rectangle,
-            size: 56,
-            color: Colors.brown.shade200,
+            Icons.photo_library_outlined,
+            size: 48,
+            color: AppColors.primary.withValues(alpha: 0.35),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Text(
             isOwner
                 ? 'لا توجد نماذج بعد.\nأضف أول نموذج عمل لعرضه للزبائن.'
@@ -452,16 +769,26 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontFamily: 'Cairo',
-              fontSize: 15,
-              color: Color(0xFF8A7A72),
+              fontSize: 14,
+              color: Color(0xFF7A8A8D),
               height: 1.5,
             ),
           ),
           if (isOwner) ...[
-            const SizedBox(height: 20),
-            CupertinoButton.filled(
+            const SizedBox(height: 16),
+            FilledButton(
               onPressed: () => _openAddOrEdit(),
-              child: const Text('إضافة نموذج'),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text(
+                'إضافة نموذج',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ),
           ],
         ],
@@ -497,16 +824,21 @@ class _SampleCard extends StatelessWidget {
             item: sample,
             footer: SizedBox(
               width: double.infinity,
-              child: CupertinoButton(
-                color: const Color(0xFF25D366),
-                borderRadius: BorderRadius.circular(12),
+              child: FilledButton(
                 onPressed: onWhatsApp,
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF25D366),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
                 child: const Text(
                   'تواصل عبر واتساب',
                   style: TextStyle(
                     fontFamily: 'Cairo',
                     fontWeight: FontWeight.w800,
-                    color: Colors.white,
                   ),
                 ),
               ),
@@ -520,11 +852,12 @@ class _SampleCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        boxShadow: [
+        border: Border.all(color: const Color(0xFFE8EEF0)),
+        boxShadow: const [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: Color(0x10000000),
             blurRadius: 12,
-            offset: const Offset(0, 4),
+            offset: Offset(0, 4),
           ),
         ],
       ),
@@ -557,7 +890,7 @@ class _SampleCard extends StatelessWidget {
                       fontFamily: 'Cairo',
                       fontSize: 16,
                       fontWeight: FontWeight.w900,
-                      color: Color(0xFF2A1A17),
+                      color: AppColors.textPrimary,
                     ),
                   ),
                 ),
@@ -570,49 +903,41 @@ class _SampleCard extends StatelessWidget {
                     style: const TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 13,
-                      color: Color(0xFF6B5C55),
+                      color: Color(0xFF6B7280),
                       height: 1.45,
                     ),
                   ),
                 ],
                 const SizedBox(height: 12),
                 SizedBox(
-                  height: 46,
                   width: double.infinity,
-                  child: CupertinoButton(
-                    color: const Color(0xFF25D366),
-                    borderRadius: BorderRadius.circular(12),
-                    padding: EdgeInsets.zero,
+                  child: FilledButton.icon(
                     onPressed: onWhatsApp,
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          CupertinoIcons.chat_bubble_2_fill,
-                          color: Colors.white,
-                          size: 18,
-                        ),
-                        SizedBox(width: 8),
-                        Text(
-                          'تواصل عبر واتساب',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
+                    icon: const WhatsAppIcon(size: 18),
+                    label: const Text(
+                      'تواصل عبر واتساب',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF25D366),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                   ),
                 ),
                 if (isOwner) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 4),
                   Row(
                     children: [
                       Expanded(
-                        child: CupertinoButton(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: TextButton(
                           onPressed: onEdit,
                           child: const Text(
                             'تعديل',
@@ -624,15 +949,16 @@ class _SampleCard extends StatelessWidget {
                         ),
                       ),
                       Expanded(
-                        child: CupertinoButton(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: TextButton(
                           onPressed: onDelete,
+                          style: TextButton.styleFrom(
+                            foregroundColor: const Color(0xFFC62828),
+                          ),
                           child: const Text(
                             'حذف',
                             style: TextStyle(
                               fontFamily: 'Cairo',
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFFC62828),
                             ),
                           ),
                         ),
@@ -794,7 +1120,7 @@ class _EdenSampleFormScreenState extends State<_EdenSampleFormScreen> {
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
-      backgroundColor: const Color(0xFFF8F5F2),
+      backgroundColor: AppColors.scaffold,
       navigationBar: ServiceNavigationBar(
         title: widget.sample == null ? 'إضافة نموذج' : 'تعديل نموذج',
       ),
@@ -809,7 +1135,7 @@ class _EdenSampleFormScreenState extends State<_EdenSampleFormScreen> {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE8E0DA)),
+                  border: Border.all(color: const Color(0xFFE8EEF0)),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: _imageUrl == null
@@ -875,14 +1201,14 @@ class _EdenSampleFormScreenState extends State<_EdenSampleFormScreen> {
               style: TextStyle(
                 fontFamily: 'Cairo',
                 fontSize: 12,
-                color: Color(0xFF8A7A72),
+                color: Color(0xFF7A8A8D),
               ),
             ),
             const SizedBox(height: 24),
             SizedBox(
               height: 52,
               child: CupertinoButton(
-                color: const Color(0xFF2A1A17),
+                color: AppColors.primary,
                 borderRadius: BorderRadius.circular(14),
                 onPressed: _saving ? null : _save,
                 child: _saving

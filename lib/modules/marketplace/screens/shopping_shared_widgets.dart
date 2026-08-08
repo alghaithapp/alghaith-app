@@ -1,6 +1,8 @@
 ﻿import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/catalog/food_venue_types.dart';
+import '../../../core/eden_printing.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
 import '../../../services/image_storage_service.dart';
@@ -156,6 +158,10 @@ class ShopRestaurantCard extends StatelessWidget {
   final bool isRestaurant;
   final bool contactOnly;
   final String? providerTitleAr;
+  final bool showHours;
+  final bool healthBeautySubtitle;
+  final bool printingAdsSubtitle;
+  final bool showDoctorSpecialty;
   final VoidCallback onTap;
   final bool isFavorite;
   final VoidCallback? onFavorite;
@@ -166,10 +172,31 @@ class ShopRestaurantCard extends StatelessWidget {
     required this.isRestaurant,
     this.contactOnly = false,
     this.providerTitleAr,
+    this.showHours = false,
+    this.healthBeautySubtitle = false,
+    this.printingAdsSubtitle = false,
+    this.showDoctorSpecialty = false,
     required this.onTap,
     this.isFavorite = false,
     this.onFavorite,
   });
+
+  static String _printingKindLabel(Map<String, dynamic> profile) {
+    final pinned = EdenPrinting.storeForProfile(profile);
+    if (pinned != null) {
+      if (pinned.id == EdenPrinting.alghaithAds.id) return 'دعاية وإعلان';
+      return 'مطبعة';
+    }
+    final blob =
+        '${MerchantProfileFields.name(profile)} ${profile['description'] ?? ''}'
+            .toLowerCase();
+    if (blob.contains('دعاي') ||
+        blob.contains('اعلان') ||
+        blob.contains('إعلان')) {
+      return 'دعاية وإعلان';
+    }
+    return 'مطبعة';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -178,7 +205,34 @@ class ShopRestaurantCard extends StatelessWidget {
     final storeName = MerchantProfileFields.name(profile);
     final description = profile['description']?.toString().trim() ?? '';
     final address = MerchantProfileFields.addressFromMap(profile);
-    final typeLabel = isRestaurant ? 'مطعم' : 'متجر';
+    final hours = MerchantProfileFields.workingHoursLabel(profile);
+    final specialty = MerchantProfileFields.specialty(profile);
+    final providerTitle = (providerTitleAr ?? '').trim();
+    final String typeLabel;
+    if (isRestaurant) {
+      typeLabel = FoodVenueTypes.displayVenueLabel(
+        restaurantCategory: profile['restaurantCategory'] ??
+            profile['restaurant_category']?.toString(),
+        serviceSubCategory: profile['serviceSubCategory'] ??
+            profile['service_sub_category']?.toString(),
+      );
+    } else if (printingAdsSubtitle) {
+      final section =
+          providerTitle.isNotEmpty ? providerTitle : 'مطابع وإعلانات';
+      typeLabel = '${_printingKindLabel(profile)} · $section';
+    } else if (contactOnly) {
+      if (providerTitle.isEmpty) {
+        typeLabel = 'خدمة';
+      } else if (showDoctorSpecialty && specialty.isNotEmpty) {
+        typeLabel = '$specialty · $providerTitle';
+      } else if (healthBeautySubtitle) {
+        typeLabel = '$providerTitle · صحة وجمال';
+      } else {
+        typeLabel = providerTitle;
+      }
+    } else {
+      typeLabel = 'متجر';
+    }
     final logo = ImageStorageService.merchantUploadedImageRef(
       profile['logo_image_url'] ??
           profile['logoImageBase64'] ??
@@ -236,35 +290,6 @@ class ShopRestaurantCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isOpenNow
-                                  ? AppColors.primary.withValues(alpha: 0.06)
-                                  : const Color(0xFFF0F0F0),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: isOpenNow
-                                    ? AppColors.primary.withValues(alpha: 0.45)
-                                    : Colors.grey.shade300,
-                              ),
-                            ),
-                            child: Text(
-                              isOpenNow ? 'مفتوح الآن' : 'مغلق',
-                              style: TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                color: isOpenNow
-                                    ? AppColors.primary
-                                    : Colors.grey.shade600,
-                              ),
-                            ),
-                          ),
                           if (!contactOnly && onFavorite != null)
                             Material(
                               color: Colors.transparent,
@@ -299,7 +324,9 @@ class ShopRestaurantCard extends StatelessWidget {
                           color: Colors.grey.shade600,
                         ),
                       ),
-                      if (description.isNotEmpty) ...[
+                      if (description.isNotEmpty &&
+                          !((contactOnly || printingAdsSubtitle) &&
+                              showHours)) ...[
                         const SizedBox(height: 8),
                         Text(
                           description,
@@ -340,33 +367,107 @@ class ShopRestaurantCard extends StatelessWidget {
                           ],
                         ),
                       ],
+                      if (showHours && hours != 'غير محدد') ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.access_time_rounded,
+                              size: 15,
+                              color: AppColors.textSecondary,
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                'الدوام: $hours',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
                 const SizedBox(width: 12),
-                // صورة مربعة على يسار الشاشة
+                // صورة مربعة على يسار الشاشة + حالة الفتح أسفل المنتصف
                 ClipRRect(
                   borderRadius: BorderRadius.circular(14),
                   child: SizedBox(
                     width: 92,
                     height: 92,
-                    child: logo != null && logo.toString().trim().isNotEmpty
-                        ? AppImage(
-                            imageData: logo,
-                            width: 92,
-                            height: 92,
-                            fit: BoxFit.cover,
-                          )
-                        : ColoredBox(
-                            color: AppColors.primary.withValues(alpha: 0.08),
-                            child: Icon(
-                              isRestaurant
-                                  ? Icons.restaurant_rounded
-                                  : Icons.storefront_rounded,
-                              color: AppColors.primary,
-                              size: 34,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        logo != null && logo.toString().trim().isNotEmpty
+                            ? AppImage(
+                                imageData: logo,
+                                width: 92,
+                                height: 92,
+                                fit: BoxFit.cover,
+                              )
+                            : ColoredBox(
+                                color: AppColors.primary.withValues(alpha: 0.08),
+                                child: Icon(
+                                  isRestaurant
+                                      ? Icons.restaurant_rounded
+                                      : printingAdsSubtitle ||
+                                              providerTitle.contains('مطابع')
+                                          ? Icons.print_rounded
+                                          : providerTitle.contains('صالون')
+                                              ? Icons.content_cut_rounded
+                                              : providerTitle.contains('أطب')
+                                                  ? Icons
+                                                      .medical_services_outlined
+                                                  : providerTitle
+                                                          .contains('صيدل')
+                                                      ? Icons
+                                                          .local_pharmacy_outlined
+                                                      : Icons
+                                                          .storefront_rounded,
+                                  color: AppColors.primary,
+                                  size: 34,
+                                ),
+                              ),
+                        Positioned(
+                          left: 6,
+                          right: 6,
+                          bottom: 6,
+                          child: Center(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isOpenNow
+                                    ? AppColors.primary.withValues(alpha: 0.92)
+                                    : Colors.black.withValues(alpha: 0.62),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                isOpenNow ? 'مفتوح الآن' : 'مغلق',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                  height: 1.1,
+                                ),
+                              ),
                             ),
                           ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
