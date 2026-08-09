@@ -459,6 +459,12 @@ async function createTaxiRequest(customerPhone, data = {}) {
   const requestId = uuidv4();
   const requestNumber = generateRequestNumber();
   let taxiType = normalizeTaxiType(data.taxiType);
+  // التحقق من تفعيل نوع التكسي (تُدار من لوحة الإعدادات بدون تحديث التطبيق)
+  const { isTaxiTypeEnabled } = require('../../../services/app_config_service');
+  if (!(await isTaxiTypeEnabled(taxiType))) {
+    const typeName = { tuktuk: 'التكتك', wazz: 'الواز', economic: 'التكسي' }[taxiType] || taxiType;
+    throw new Error(`خدمة ${typeName} غير متاحة حالياً. اختر نوعاً آخر.`);
+  }
   const tripType = String(data.tripType || 'one_way').trim();
   const waitingMinutes = null;
   const serviceKind = String(data.serviceKind || '').trim() === 'taxi_delivery'

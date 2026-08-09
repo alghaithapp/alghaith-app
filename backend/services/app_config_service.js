@@ -63,7 +63,22 @@ async function getTaxiConfig() {
     pendingPollIntervalSeconds: 3,
     activeTripPollIntervalSeconds: 5,
     driverIncomingPollIntervalSeconds: 8,
+    enabledTaxiTypes: ['economic', 'wazz', 'tuktuk'],
   });
+}
+
+async function isTaxiTypeEnabled(taxiType) {
+  const cfg = await getTaxiConfig();
+  const enabled = cfg.enabledTaxiTypes;
+  if (!Array.isArray(enabled) || enabled.length === 0) return true;
+  return enabled.includes(String(taxiType || '').trim().toLowerCase());
+}
+
+async function getEnabledTaxiTypes() {
+  const cfg = await getTaxiConfig();
+  const enabled = cfg.enabledTaxiTypes;
+  if (!Array.isArray(enabled) || enabled.length === 0) return ['economic', 'wazz', 'tuktuk'];
+  return enabled;
 }
 
 const TAXI_DELIVERY_DEFAULTS = {
@@ -244,6 +259,8 @@ async function getAllConfigs() {
 module.exports = {
   getTaxiPricing,
   getTaxiConfig,
+  isTaxiTypeEnabled,
+  getEnabledTaxiTypes,
   getTaxiDeliveryConfig,
   getTaxiDeliveryPublicConfig,
   normalizeDesignatedDriverPhones,
