@@ -129,6 +129,46 @@ export default function AppConfigView({ token }: Props) {
       {section === 'taxiConfig' && (
         <div>
           <h3 style={{ marginBottom: 16 }}>إعدادات التكسي</h3>
+          <div style={{ marginBottom: 20 }}>
+            <div style={{ fontWeight: 700, marginBottom: 8 }}>أنواع التكسي المتاحة</div>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              {[
+                { id: 'economic', label: '🚗 تكسي اقتصادي' },
+                { id: 'wazz', label: '🚙 واز' },
+                { id: 'tuktuk', label: '🛺 تكتك' },
+              ].map((type) => {
+                const enabled = Array.isArray(tc.enabledTaxiTypes)
+                  ? tc.enabledTaxiTypes.includes(type.id)
+                  : true;
+                return (
+                  <button
+                    key={type.id}
+                    type="button"
+                    onClick={() => {
+                      const current = Array.isArray(tc.enabledTaxiTypes) ? [...tc.enabledTaxiTypes] : ['economic', 'wazz', 'tuktuk'];
+                      const next = enabled ? current.filter((t) => t !== type.id) : [...current, type.id];
+                      set('taxiConfig', { enabledTaxiTypes: next });
+                    }}
+                    style={{
+                      padding: '10px 16px',
+                      borderRadius: 10,
+                      border: enabled ? '2px solid #22c55e' : '2px solid #ef4444',
+                      background: enabled ? '#f0fdf4' : '#fef2f2',
+                      cursor: 'pointer',
+                      fontWeight: 700,
+                      fontSize: 14,
+                      color: enabled ? '#15803d' : '#b91c1c',
+                    }}
+                  >
+                    {type.label} {enabled ? '✓ مفعّل' : '✗ موقوف'}
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 8 }}>
+              عند إيقاف نوع، سيظهر للزبون "الخدمة غير متاحة حالياً" فوراً بدون تحديث التطبيق.
+            </div>
+          </div>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             <NumField label="مهلة البحث (ثانية)" value={tc.searchTimeoutSeconds ?? 300} onChange={(v) => set('taxiConfig', { searchTimeoutSeconds: v })} />
             <NumField label="حد التوقف" value={tc.maxStops ?? 3} onChange={(v) => set('taxiConfig', { maxStops: v })} />
