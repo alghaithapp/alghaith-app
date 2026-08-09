@@ -5,7 +5,6 @@
  */
 
 const { sendPushToPhone } = require('../push_events');
-const { getActiveDriverPhonesByTaxiType } = require('../supabase_repo/taxi');
 const { getDeviceTokensForPhone, removeDeviceTokens } = require('../supabase_repo');
 const { sendPushToTokensDirect } = require('../services/notification_delivery');
 
@@ -186,16 +185,8 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
       orderedPhones.push(phone);
       tierByPhone.set(phone, 'nearby');
     }
-
-    const activePhones = await getActiveDriverPhonesByTaxiType(taxiType);
-    for (const phone of activePhones) {
-      const normalized = String(phone || '').trim();
-      if (!normalized || seenPhones.has(normalized)) continue;
-      seenPhones.add(normalized);
-      orderedPhones.push(normalized);
-      tierByPhone.set(normalized, 'active_online');
-    }
-    // لا نوسّع الإشعار لأنواع أخرى (تكتك/واز/اقتصادي) — كل نوع يستلم طلباته فقط.
+    // الإشعار يصل فقط للسائقين القريبين ضمن نطاق الكيلومترات المحدد.
+    // لا يُعمّم على جميع السائقين المتصلين من نفس النوع.
   }
 
   const maxTargets = restrictToPhones ? Math.max(restrictToPhones.length, 40) : 40;
