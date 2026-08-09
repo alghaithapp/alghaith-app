@@ -42,7 +42,9 @@ String merchantPublishLabel(String serviceId) {
     case 'professionals':
       return 'تحديث الملف';
     case 'cars':
-      return 'نشر سيارة';
+      return 'نشر سيارة للبيع';
+    case 'cars_request':
+      return 'نشر خدمة طلب';
     case 'tourism':
       return 'نشر باقة';
     case 'used':
@@ -65,7 +67,9 @@ String merchantPublishSubtitle(String serviceId) {
     case 'professionals':
       return 'حدّث ملفك المهني وبيانات التواصل.';
     case 'cars':
-      return 'أنشئ إعلانًا أو خدمة خاصة بالسيارات.';
+      return 'انشر سيارات المعرض المعروضة للبيع فقط.';
+    case 'cars_request':
+      return 'انشر خدمات طلب سيارة 4 راكب أو 11 أو حمل أو باص.';
     case 'tourism':
       return 'أضف باقاتك وعروض السفر.';
     case 'used':

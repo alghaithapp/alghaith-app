@@ -128,6 +128,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       _selectedSubCategoryId = 'school';
       return;
     }
+    // التاجر ينشر بيع فقط — أي إعلان شراء قديم يُحوَّل لبيع عند التعديل.
+    if (sub == 'car_buy') {
+      _selectedSubCategoryId = 'car_sell';
+      return;
+    }
     _selectedSubCategoryId = sub;
   }
 
@@ -162,7 +167,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     final isBazaarChannel = serviceId == 'bazar_ghaith';
     final showShoppingSubCategoryPicker =
         serviceId == 'product' || isBazaarChannel;
-    final showCarsSubCategoryPicker = serviceId == 'cars';
+    final showCarsSubCategoryPicker = serviceId == 'cars_request';
+    final showCarsSellFixed = serviceId == 'cars';
     final showOffersSubCategoryPicker = serviceId == 'offers';
     final showRestaurantSectionPicker = serviceId == 'restaurant';
     final showSubCategoryPicker = showShoppingSubCategoryPicker ||
@@ -174,7 +180,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         ? DummyData.shoppingSubCategories
         : const <ServiceCategory>[];
     final carsSubCategories = showCarsSubCategoryPicker
-        ? MarketplaceCatalog.carsPublishSubCategories
+        ? MarketplaceCatalog.carsRequestPublishSubCategories
             .map(
               (sub) => ServiceCategory(
                 id: sub.id,
@@ -209,7 +215,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         ? 'قسم داخل مطعمك'
         : 'قسم داخل متجرك';
     final isEdit = widget.item != null;
-    final isCarService = serviceId == 'cars';
+    final isCarService = MarketplaceCatalog.isCarsMerchantService(serviceId);
+    final isCarShowroom = serviceId == 'cars';
+    final carSubCategoryId =
+        (_selectedSubCategoryId ?? widget.item?.subCategory)?.trim();
+    final isCarSaleOrBuy = isCarShowroom ||
+        MarketplaceCatalog.isCarSaleOrBuySubCategory(carSubCategoryId);
     final title = isEdit
         ? labels.editItemAr
         : labels.addItemAr;
@@ -313,13 +324,43 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       ),
                       const SizedBox(height: 16),
                     ],
+                    if (showCarsSellFixed) ...[
+                      const Text(
+                        'نوع الإعلان',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          fontFamily: 'Cairo',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 14,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF7F8FC),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Text(
+                          'بيع سيارة',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     if (showSubCategoryPicker) ...[
                       Text(
                         showShoppingSubCategoryPicker
                             ? 'اختر قسم التسوق'
                             : showOffersSubCategoryPicker
                                 ? 'نوع العرض'
-                                : 'اختر نوع خدمة السيارات',
+                                : 'اختر نوع طلب السيارة',
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
@@ -361,7 +402,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                             if (showOffersSubCategoryPicker) {
                               return 'اختر نوع العرض: خصم أو عرض يومي';
                             }
-                            return 'اختر نوع الخدمة (4 راكب، حمل، باص، …)';
+                            return 'اختر نوع طلب السيارة (4 راكب، حمل، باص، …)';
                           }
                           return null;
                         },
@@ -584,76 +625,106 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                             value?.isEmpty ?? true ? 'أدخل مكان السيارة' : null,
                       ),
                       const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildField(
-                              label: 'سعر السيارة (بالدولار \$)',
-                              controller: _priceController,
-                              keyboardType: TextInputType.number,
-                              validator: (value) {
-                                final parsed = int.tryParse(value?.trim() ?? '');
-                                if (parsed == null || parsed <= 0) {
-                                  return 'أدخل السعر';
-                                }
-                                return null;
-                              },
+                      if (isCarSaleOrBuy) ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildField(
+                                label: 'سعر السيارة (بالدولار \$)',
+                                controller: _priceController,
+                                keyboardType: TextInputType.number,
+                                validator: (value) {
+                                  final parsed =
+                                      int.tryParse(value?.trim() ?? '');
+                                  if (parsed == null || parsed <= 0) {
+                                    return 'أدخل السعر';
+                                  }
+                                  return null;
+                                },
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _buildField(
-                              label: 'موديل السيارة (السنة)',
-                              controller: _carYearController,
-                              keyboardType: TextInputType.number,
-                              validator: (value) =>
-                                  value?.isEmpty ?? true ? 'أدخل الموديل' : null,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _buildField(
+                                label: 'موديل السيارة (السنة)',
+                                controller: _carYearController,
+                                keyboardType: TextInputType.number,
+                                validator: (value) => value?.isEmpty ?? true
+                                    ? 'أدخل الموديل'
+                                    : null,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      _buildField(
-                        label: 'لون السيارة',
-                        controller: _carColorController,
-                        validator: (value) =>
-                            value?.isEmpty ?? true ? 'أدخل لون السيارة' : null,
-                      ),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'طريقة البيع',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Colors.grey,
-                          fontFamily: 'Cairo',
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: RadioListTile<String>(
-                              title: const Text('نقداً',
-                                  style: TextStyle(fontFamily: 'Cairo')),
-                              value: 'نقداً',
-                              groupValue: _selectedPaymentMethod,
-                              onChanged: (val) => setState(
-                                  () => _selectedPaymentMethod = val!),
-                            ),
+                        const SizedBox(height: 14),
+                        _buildField(
+                          label: 'لون السيارة',
+                          controller: _carColorController,
+                          validator: (value) =>
+                              value?.isEmpty ?? true ? 'أدخل لون السيارة' : null,
+                        ),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'طريقة البيع',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.grey,
+                            fontFamily: 'Cairo',
                           ),
-                          Expanded(
-                            child: RadioListTile<String>(
-                              title: const Text('أقساط',
-                                  style: TextStyle(fontFamily: 'Cairo')),
-                              value: 'أقساط',
-                              groupValue: _selectedPaymentMethod,
-                              onChanged: (val) => setState(
-                                  () => _selectedPaymentMethod = val!),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: RadioListTile<String>(
+                                title: const Text('نقداً',
+                                    style: TextStyle(fontFamily: 'Cairo')),
+                                value: 'نقداً',
+                                groupValue: _selectedPaymentMethod,
+                                onChanged: (val) => setState(
+                                    () => _selectedPaymentMethod = val!),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
+                            Expanded(
+                              child: RadioListTile<String>(
+                                title: const Text('أقساط',
+                                    style: TextStyle(fontFamily: 'Cairo')),
+                                value: 'أقساط',
+                                groupValue: _selectedPaymentMethod,
+                                onChanged: (val) => setState(
+                                    () => _selectedPaymentMethod = val!),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                      ] else ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _buildField(
+                                label: 'موديل السيارة (السنة)',
+                                controller: _carYearController,
+                                keyboardType: TextInputType.number,
+                                validator: (value) => value?.isEmpty ?? true
+                                    ? 'أدخل الموديل'
+                                    : null,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _buildField(
+                                label: 'لون السيارة',
+                                controller: _carColorController,
+                                validator: (value) => value?.isEmpty ?? true
+                                    ? 'أدخل لون السيارة'
+                                    : null,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                      ],
                       _buildField(
                         label: 'وصف إضافي',
                         controller: _descController,
@@ -1220,6 +1291,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     return switch (serviceId) {
       'restaurant' => 'assets/images/cat_restaurant.png',
       'cars' => 'assets/images/cat_cars.png',
+      'cars_request' => 'assets/images/car_request.png',
       'real_estate' => 'assets/images/re_house.png',
       _ => 'assets/images/cat_shopping.png',
     };
@@ -1326,12 +1398,14 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
     final preResolvedSubCategory = isPizza
         ? _pizzaSize
-        : (serviceId == 'product' ||
-                serviceId == 'cars' ||
-                serviceId == 'bazar_ghaith' ||
-                serviceId == 'offers')
-            ? (_resolvedSubCategoryForSave() ?? widget.item?.subCategory)
-            : null;
+        : (serviceId == 'cars'
+            ? 'car_sell'
+            : (serviceId == 'product' ||
+                    serviceId == 'cars_request' ||
+                    serviceId == 'bazar_ghaith' ||
+                    serviceId == 'offers')
+                ? (_resolvedSubCategoryForSave() ?? widget.item?.subCategory)
+                : null);
     if (serviceId == 'offers' &&
         (preResolvedSubCategory == null ||
             preResolvedSubCategory.trim().isEmpty)) {
@@ -1345,14 +1419,31 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       );
       return;
     }
+    if (serviceId == 'cars_request' &&
+        (preResolvedSubCategory == null ||
+            preResolvedSubCategory.trim().isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'اختر نوع طلب السيارة قبل النشر.',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+      return;
+    }
 
     setState(() => _isPublishing = true);
     await Future<void>.delayed(Duration.zero);
 
     final isEdit = widget.item != null;
-    final isCarService = serviceId == 'cars';
+    final isCarService = MarketplaceCatalog.isCarsMerchantService(serviceId);
+    final isCarSaleOrBuy = serviceId == 'cars' ||
+        MarketplaceCatalog.isCarSaleOrBuySubCategory(preResolvedSubCategory);
     final labels = merchantServiceLabels(serviceId);
-    final price = int.parse(_priceController.text.trim());
+    final price = isCarService && !isCarSaleOrBuy
+        ? 0
+        : int.parse(_priceController.text.trim());
     final name = _nameController.text.trim();
     final description = _descController.text.trim();
     final tracksStock =
@@ -1400,7 +1491,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       descriptionEn: widget.item?.descriptionEn ?? description,
       price: price,
       rating: widget.item?.rating ?? 4.8,
-      category: serviceId,
+      category: MarketplaceCatalog.isCarsMerchantService(serviceId)
+          ? 'cars'
+          : serviceId,
       subCategory: resolvedSubCategory,
       sectionId: resolvedSectionId,
       categoryLabelAr: (serviceId == 'product' ||
@@ -1421,14 +1514,18 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       prepMinutes: widget.item?.prepMinutes,
       stockQuantity: stockQuantity,
       isAvailable: resolvedAvailable,
-      avgPriceLabelAr: isCarService ? 'سعر البيع' : 'السعر',
-      avgPriceLabelEn: isCarService ? 'Selling Price' : 'Price',
+      avgPriceLabelAr: isCarSaleOrBuy
+          ? 'سعر البيع'
+          : (isCarService ? 'تواصل' : 'السعر'),
+      avgPriceLabelEn: isCarSaleOrBuy
+          ? 'Selling Price'
+          : (isCarService ? 'Contact' : 'Price'),
       actionLabelAr: labels.actionLabelAr,
       actionLabelEn: labels.actionLabelEn,
       address: isCarService ? _carLocationController.text.trim() : null,
       carYear: isCarService ? int.tryParse(_carYearController.text.trim()) : null,
       carColor: isCarService ? _carColorController.text.trim() : null,
-      paymentMethod: isCarService ? _selectedPaymentMethod : null,
+      paymentMethod: isCarSaleOrBuy ? _selectedPaymentMethod : null,
       availableUntil: availableUntil,
     );
 

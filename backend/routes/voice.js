@@ -31,6 +31,36 @@ const {
   phonesOverlap,
 } = require('../supabase_repo/common');
 
+const VOICE_EXPIRE_THROTTLE_MS = 45_000;
+let lastVoiceExpireAt = 0;
+let voiceExpireInFlight = null;
+
+function isTransientUpstreamError(error) {
+  return /upstream request timeout|timeout|aborted|ECONNRESET|ETIMEDOUT|fetch failed/i.test(
+    String(error?.message || error || '')
+  );
+}
+
+async function maybeExpireStaleRingingCallLogs(options) {
+  const now = Date.now();
+  if (now - lastVoiceExpireAt < VOICE_EXPIRE_THROTTLE_MS) {
+    return [];
+  }
+  if (voiceExpireInFlight) {
+    return voiceExpireInFlight;
+  }
+  lastVoiceExpireAt = now;
+  voiceExpireInFlight = expireStaleRingingCallLogs(options)
+    .catch((error) => {
+      console.warn('voice expire stale soft-fail:', error?.message || error);
+      return [];
+    })
+    .finally(() => {
+      voiceExpireInFlight = null;
+    });
+  return voiceExpireInFlight;
+}
+
 async function assertValidCallReceiver({
   threadType,
   threadId,
@@ -96,7 +126,7 @@ router.get('/pending', async (req, res) => {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
 
-    const expiredCalls = await expireStaleRingingCallLogs({ olderThanSeconds: 45 });
+    const expiredCalls = await maybeExpireStaleRingingCallLogs({ olderThanSeconds: 45 });
     for (const expired of expiredCalls) {
       if (!expired.receiver_phone) continue;
       notifyCallCancelled(expired.receiver_phone, {
@@ -123,6 +153,10 @@ router.get('/pending', async (req, res) => {
       .limit(5);
 
     if (error) {
+      if (isTransientUpstreamError(error)) {
+        console.warn('voice pending soft-fail:', error.message);
+        return res.json([]);
+      }
       const status = String(error.message || '').includes('does not exist') ? 503 : 500;
       return res.status(status).json({ message: error.message });
     }
@@ -139,6 +173,10 @@ router.get('/pending', async (req, res) => {
       started_at: row.started_at,
     })));
   } catch (error) {
+    if (isTransientUpstreamError(error)) {
+      console.warn('voice pending soft-fail:', error?.message || error);
+      return res.json([]);
+    }
     console.error('voice pending error:', error);
     return res.status(500).json({ message: error?.message || 'Failed to load pending calls.' });
   }

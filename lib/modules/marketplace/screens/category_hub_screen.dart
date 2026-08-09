@@ -178,43 +178,45 @@ class _CarsHubBody extends StatelessWidget {
   final MarketplaceCategoryDefinition category;
 
   static const double _cardGap = 14;
+  static const double _cardHeight = 155;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-          child: Text(
-            hubSubtitle,
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 14,
-              color: CupertinoColors.systemGrey,
+    return CustomScrollView(
+      physics: const BouncingScrollPhysics(),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+            child: Text(
+              hubSubtitle,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 14,
+                color: CupertinoColors.systemGrey,
+              ),
             ),
           ),
         ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-            child: Column(
-              children: [
-                for (var index = 0; index < subs.length; index++) ...[
-                  if (index > 0) const SizedBox(height: _cardGap),
-                  Expanded(
-                    child: _VerticalSubCategoryCard(
-                      sub: subs[index],
-                      onTap: () => MarketplaceRouter.openSubCategory(
-                        context,
-                        category,
-                        subs[index],
-                      ),
-                    ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          sliver: SliverList.separated(
+            itemCount: subs.length,
+            separatorBuilder: (_, __) => const SizedBox(height: _cardGap),
+            itemBuilder: (context, index) {
+              final sub = subs[index];
+              return SizedBox(
+                height: _cardHeight,
+                child: _VerticalSubCategoryCard(
+                  sub: sub,
+                  onTap: () => MarketplaceRouter.openSubCategory(
+                    context,
+                    category,
+                    sub,
                   ),
-                ],
-              ],
-            ),
+                ),
+              );
+            },
           ),
         ),
       ],

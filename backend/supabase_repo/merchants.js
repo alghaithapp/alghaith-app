@@ -673,6 +673,31 @@ function shoppingSubCategoryMatches(productSub, filterSub) {
     );
   }
   if (rawProduct === 'school' && filter.startsWith('school_')) return true;
+
+  // السيارات: التاجر ينشر «بيع سيارة»، والزبون يتصفح «شراء سيارة».
+  if (
+    (rawFilter === 'car_buy' || filter === 'car_buy') &&
+    (rawProduct === 'car_sell' ||
+      product === 'car_sell' ||
+      rawProduct === 'car_buy' ||
+      product === 'car_buy')
+  ) {
+    return true;
+  }
+  // طلب سيارة (صفحة الزبون) يعرض كل أنواع الطلب المنشورة من التاجر.
+  const carRequestTypes = new Set([
+    'car_4seat',
+    'car_starx11',
+    'car_truck',
+    'car_bus',
+  ]);
+  if (
+    (rawFilter === 'car_request' || filter === 'car_request') &&
+    (carRequestTypes.has(rawProduct) || carRequestTypes.has(product))
+  ) {
+    return true;
+  }
+
   return false;
 }
 
@@ -808,6 +833,16 @@ function merchantQualifiesForServiceListing(profile, serviceId) {
   if (normalizedServiceId === 'beauty') {
     const primary = String(profile?.primary_service_id || '').trim();
     if (primary === 'pharmacy') return true;
+  }
+  // كتالوج السيارات يشمل منتجات المعرض وخدمات طلب السيارة.
+  if (normalizedServiceId === 'cars') {
+    const hasCars =
+      profileHasService(profile, 'cars') &&
+      isMerchantServiceEnabled(profile, 'cars');
+    const hasRequest =
+      profileHasService(profile, 'cars_request') &&
+      isMerchantServiceEnabled(profile, 'cars_request');
+    return hasCars || hasRequest;
   }
   if (!profileHasService(profile, normalizedServiceId)) return false;
   return isMerchantServiceEnabled(profile, normalizedServiceId);

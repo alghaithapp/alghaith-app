@@ -527,6 +527,9 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                     dropoffFocusNode: _dropoffFocus,
                     onPickupTap: _draft.focusPickupSearch,
                     onDropoffTap: _draft.focusDropoffSearch,
+                    onPickupLocate: () =>
+                        _getCurrentLocation(focusDropoffOnSuccess: true),
+                    isLocatingPickup: _isGettingLocation,
                     onPickupClear: () {
                       _draft.clearPickupField();
                       FocusScope.of(context).unfocus();

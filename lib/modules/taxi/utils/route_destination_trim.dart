@@ -2,15 +2,19 @@ import 'package:latlong2/latlong.dart';
 
 import 'taxi_distance_calculator.dart';
 
-/// عند الاقتراب من الوجهة على الجانب الآخر من الشارع قد يُطيل الموجّه المسار
-/// لاستدارة قانونية. نقطع الذيل الطويل ونُنهي عند أقرب نقطة منطقية للوجهة.
-const double routeNearDestinationTrimMeters = 350;
+/// عند الاقتراب من الوجهة/الانطلاق على الجانب الآخر من الشارع قد يُطيل الموجّه
+/// المسار لاستدارة قانونية بعيدة. نقصّ الذيل الطويل ونُنهي عند أقرب نقطة منطقية.
+const double routeNearEndpointTrimMeters = 450;
 
 /// لا نقص إلا إذا وفّرنا على الأقل هذه المسافة من ذيل الاستدارة.
-const double routeUTurnMinSavingsMeters = 150;
+const double routeUTurnMinSavingsMeters = 120;
 
-/// أقصى طول للوصلة المستقيمة بين نقطة القطع والوجهة — يمنع رسم خط يقطع الأبنية.
-const double routeMaxStraightTailMeters = 60;
+/// أقصى طول للوصلة المستقيمة بين نقطة القطع والنقطة الهدف.
+/// رُفع من 60→180م ليشمل الشوارع المزدوجة/الجزر الوسطية الشائعة في المناطق المسجّلة.
+const double routeMaxStraightTailMeters = 180;
+
+@Deprecated('Use routeNearEndpointTrimMeters')
+const double routeNearDestinationTrimMeters = routeNearEndpointTrimMeters;
 
 class RouteDestinationTrimResult {
   final List<LatLng> points;
@@ -29,7 +33,7 @@ class RouteDestinationTrimResult {
 RouteDestinationTrimResult trimRouteNearDestination({
   required List<LatLng> points,
   required LatLng destination,
-  double thresholdMeters = routeNearDestinationTrimMeters,
+  double thresholdMeters = routeNearEndpointTrimMeters,
   double? distanceMeters,
   int? durationSeconds,
 }) {
@@ -46,7 +50,7 @@ RouteDestinationTrimResult trimRouteNearDestination({
       ? distanceMeters
       : _distanceAlongPolyline(points);
 
-  final cut = _findBestCutNearDestination(
+  final cut = _findBestCutNearEndpoint(
     points,
     destination,
     thresholdMeters,
@@ -89,6 +93,42 @@ RouteDestinationTrimResult trimRouteNearDestination({
   );
 }
 
+/// يقصّ استدارات بعيدة عند الانطلاق والوجهة معاً (مشكلة الأماكن المسجّلة).
+RouteDestinationTrimResult trimRouteNearEndpoints({
+  required List<LatLng> points,
+  required LatLng origin,
+  required LatLng destination,
+  double thresholdMeters = routeNearEndpointTrimMeters,
+  double? distanceMeters,
+  int? durationSeconds,
+}) {
+  final afterDropoff = trimRouteNearDestination(
+    points: points,
+    destination: destination,
+    thresholdMeters: thresholdMeters,
+    distanceMeters: distanceMeters,
+    durationSeconds: durationSeconds,
+  );
+
+  if (afterDropoff.points.length < 2) return afterDropoff;
+
+  final reversed = afterDropoff.points.reversed.toList();
+  final afterPickup = trimRouteNearDestination(
+    points: reversed,
+    destination: origin,
+    thresholdMeters: thresholdMeters,
+    distanceMeters: afterDropoff.distanceMeters,
+    durationSeconds: afterDropoff.durationSeconds,
+  );
+
+  return RouteDestinationTrimResult(
+    points: afterPickup.points.reversed.toList(),
+    distanceMeters: afterPickup.distanceMeters,
+    durationSeconds: afterPickup.durationSeconds,
+    trimmed: afterDropoff.trimmed || afterPickup.trimmed,
+  );
+}
+
 class _RouteCut {
   final LatLng cutPoint;
   final double trimmedDistance;
@@ -101,11 +141,9 @@ class _RouteCut {
   });
 }
 
-/// يختار نقطة القطع التي تُقلّل (المسافة على المسار + المسافة المباشرة للوجهة)
-/// ضمن عتبة القرب — هذا يقطع حلقات الاستدارة الطويلة عند الوجهة.
-_RouteCut? _findBestCutNearDestination(
+_RouteCut? _findBestCutNearEndpoint(
   List<LatLng> points,
-  LatLng destination,
+  LatLng endpoint,
   double thresholdMeters,
 ) {
   var accumulatedMeters = 0.0;
@@ -113,14 +151,14 @@ _RouteCut? _findBestCutNearDestination(
   var bestCost = double.infinity;
 
   void consider(LatLng sample, int cutIndex, double alongMeters) {
-    final toDest = _distanceMeters(sample, destination);
-    if (toDest > thresholdMeters || toDest > routeMaxStraightTailMeters) return;
-    final cost = alongMeters + toDest;
+    final toEnd = _distanceMeters(sample, endpoint);
+    if (toEnd > thresholdMeters || toEnd > routeMaxStraightTailMeters) return;
+    final cost = alongMeters + toEnd;
     if (cost >= bestCost) return;
     bestCost = cost;
     best = _RouteCut(
       cutPoint: sample,
-      trimmedDistance: alongMeters + toDest,
+      trimmedDistance: alongMeters + toEnd,
       cutIndex: cutIndex,
     );
   }

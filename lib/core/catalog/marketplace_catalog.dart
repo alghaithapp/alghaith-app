@@ -43,9 +43,6 @@ enum CategoryEntryMode {
 
   /// صرف مستحقات الرواتب وشحن بطاقة
   salaryCashout,
-
-  /// تكسي البازار إلى بازار ومطاعم الغيث (وجهة ثابتة)
-  taxiDelivery,
 }
 
 class MarketplaceSubCategory extends ServiceCategory {
@@ -147,19 +144,6 @@ class MarketplaceCatalog {
       storeSubtitleAr: 'تصفح إعلانات السيارات',
       defaultSubBrowseMode: SubCategoryBrowseMode.catalog,
       subCategories: _carsSubCategories,
-    ),
-    MarketplaceCategoryDefinition(
-      id: 'taxi_delivery',
-      titleAr: 'تكسي البازار',
-      titleEn: 'Bazaar Taxi',
-      image: 'assets/images/cat_taxi_bazaar_delivery.png',
-      entryMode: CategoryEntryMode.taxiDelivery,
-      apiServiceId: 'taxi_delivery',
-      apiProductCategory: 'taxi_delivery',
-      hubTitleAr: 'تكسي البازار',
-      hubSubtitleAr: 'خدمة تكسي من المنزل إلى البازار مع عودة مجانية',
-      storeTitleAr: 'تكسي البازار',
-      storeSubtitleAr: 'خدمة تكسي من المنزل إلى البازار مع عودة مجانية',
     ),
     MarketplaceCategoryDefinition(
       id: 'product',
@@ -333,7 +317,6 @@ class MarketplaceCatalog {
   static const Set<String> customerHomeCategoryIds = {
     'restaurant',
     'cars',
-    'taxi_delivery',
     'product',
     'professionals',
     'beauty',
@@ -522,6 +505,13 @@ class MarketplaceCatalog {
 
   static const List<MarketplaceSubCategory> _carsSubCategories = [
     MarketplaceSubCategory(id: 'taxi_request', titleAr: 'طلب تكسي', titleEn: 'Taxi Request', image: 'assets/images/car_taxi_request.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(
+      id: 'taxi_delivery',
+      titleAr: 'تكسي البازار',
+      titleEn: 'Bazaar Taxi',
+      image: 'assets/images/cat_taxi_bazaar_delivery.png',
+      browseMode: SubCategoryBrowseMode.catalog,
+    ),
     MarketplaceSubCategory(id: 'car_request', titleAr: 'طلب سيارة', titleEn: 'Request Car', image: 'assets/images/car_request.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'car_buy', titleAr: 'شراء سيارة', titleEn: 'Buy Car', image: 'assets/images/car_buy.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'car_sell', titleAr: 'بيع سيارة', titleEn: 'Sell Car', image: 'assets/images/car_sell.png', browseMode: SubCategoryBrowseMode.catalog),
@@ -692,16 +682,54 @@ class MarketplaceCatalog {
     'car_starx11',
   };
 
+  /// بيع أو شراء سيارة — يظهر فيها السعر وطريقة البيع.
+  /// التاجر ينشر تحت «بيع سيارة» فقط؛ الزبون يتصفح «شراء سيارة».
+  static bool isCarSaleOrBuySubCategory(String? id) {
+    final key = (id ?? '').trim();
+    return key == 'car_sell' || key == 'car_buy';
+  }
+
+  /// طلب سيارة (4 راكب / 11 / حمل / باص) — بدون سعر أو طريقة بيع.
+  static bool isCarRequestSubCategory(String? id) {
+    return carServiceSubCategoryIds.contains((id ?? '').trim());
+  }
+
   /// أقسام السيارات للزبون (بدون بيع — النشر من حساب التاجر).
   static List<MarketplaceSubCategory> get carsCustomerSubCategories =>
       _carsSubCategories.where((sub) => sub.id != 'car_sell').toList(growable: false);
 
-  /// أقسام السيارات التي ينشر فيها التاجر.
-  static List<MarketplaceSubCategory> get carsPublishSubCategories => [
-    ..._carRequestSubCategories,
-    const MarketplaceSubCategory(id: 'car_sell', titleAr: 'بيع سيارة', titleEn: 'Sell Car', image: 'assets/images/car_sell.png', browseMode: SubCategoryBrowseMode.catalog),
-    const MarketplaceSubCategory(id: 'car_buy', titleAr: 'شراء سيارة', titleEn: 'Buy Car', image: 'assets/images/car_buy.png', browseMode: SubCategoryBrowseMode.catalog),
+  /// نشر معرض السيارات: بيع فقط.
+  static List<MarketplaceSubCategory> get carsSellPublishSubCategories => const [
+    MarketplaceSubCategory(
+      id: 'car_sell',
+      titleAr: 'بيع سيارة',
+      titleEn: 'Sell Car',
+      image: 'assets/images/car_sell.png',
+      browseMode: SubCategoryBrowseMode.catalog,
+    ),
   ];
+
+  /// نشر خدمات طلب السيارة: 4 راكب / 11 / حمل / باص.
+  static List<MarketplaceSubCategory> get carsRequestPublishSubCategories =>
+      _carRequestSubCategories;
+
+  /// توافق قديم — لا تستخدم للنشر المختلط.
+  @Deprecated('Use carsSellPublishSubCategories or carsRequestPublishSubCategories')
+  static List<MarketplaceSubCategory> get carsPublishSubCategories => [
+    ...carsRequestPublishSubCategories,
+    ...carsSellPublishSubCategories,
+  ];
+
+  /// خدمة تاجر معرض (بيع) أو خدمة طلب سيارة.
+  static bool isCarsMerchantService(String? serviceId) {
+    final id = (serviceId ?? '').trim();
+    return id == 'cars' || id == 'cars_request';
+  }
+
+  /// منتجات كلا الحسابين تُحفظ تحت فئة كتالوج السيارات للزبون.
+  static String carsCatalogCategoryId(String? merchantServiceId) {
+    return isCarsMerchantService(merchantServiceId) ? 'cars' : (merchantServiceId ?? '');
+  }
 
   /// رسالة فارغة مناسبة لكل قسم (بدل «متاجر» في الصيدليات والعيادات وغيرها).
   static String emptyStoresMessage({

@@ -91,6 +91,8 @@ String merchantChatLabelAr(String serviceId) {
       return 'مراسلة المنشأة';
     case 'cars':
       return 'مراسلة المعرض';
+    case 'cars_request':
+      return 'مراسلة مزود الخدمة';
     case 'real_estate':
       return 'مراسلة المكتب';
     case 'professionals':
@@ -204,15 +206,15 @@ MerchantServiceLabels merchantServiceLabels(String categoryId) {
         dashboardGreetingAr: 'هذا معرضك على الغيث',
         dashboardGreetingEn: 'Your showroom on Al-Ghaith',
         dashboardIntroAr:
-            'أدر السيارات المعروضة، والاستفسارات، والتواصل من مكان واحد.',
+            'أدر السيارات المعروضة للبيع، والاستفسارات، والتواصل من مكان واحد.',
         dashboardIntroEn:
-            'Manage listed cars, inquiries and contact in one place.',
-        productsTitleAr: 'السيارات',
-        productsTitleEn: 'Cars',
-        addItemAr: 'إضافة إعلان',
-        addItemEn: 'Add Advertisement',
-        editItemAr: 'تعديل إعلان',
-        editItemEn: 'Edit Car',
+            'Manage cars for sale, inquiries and contact in one place.',
+        productsTitleAr: 'سيارات للبيع',
+        productsTitleEn: 'Cars for sale',
+        addItemAr: 'إضافة سيارة للبيع',
+        addItemEn: 'Add car for sale',
+        editItemAr: 'تعديل إعلان البيع',
+        editItemEn: 'Edit sale listing',
         itemSingularAr: 'سيارة',
         itemSingularEn: 'Car',
         itemPluralAr: 'سيارات',
@@ -237,8 +239,53 @@ MerchantServiceLabels merchantServiceLabels(String categoryId) {
         deliveryAreasLabelEn: 'Service areas',
         deliveryFeeLabelAr: 'رسوم النقل',
         deliveryFeeLabelEn: 'Transport fee',
-        businessDescriptionAr: 'معرض سيارات',
-        businessDescriptionEn: 'Showroom',
+        businessDescriptionAr: 'معرض سيارات للبيع',
+        businessDescriptionEn: 'Car showroom',
+      );
+    case 'cars_request':
+      return const MerchantServiceLabels(
+        storeLabelAr: 'خدمات طلب سيارة',
+        storeLabelEn: 'Car request services',
+        accountTitleAr: 'حساب طلب سيارة',
+        accountTitleEn: 'Car request account',
+        dashboardGreetingAr: 'هذه خدمات طلب السيارة على الغيث',
+        dashboardGreetingEn: 'Your car-request services on Al-Ghaith',
+        dashboardIntroAr:
+            'انشر خدمات طلب سيارة 4 راكب أو 11 راكب أو حمل أو باص.',
+        dashboardIntroEn:
+            'Publish 4-seat, 11-seat, truck or bus request services.',
+        productsTitleAr: 'خدمات الطلب',
+        productsTitleEn: 'Request services',
+        addItemAr: 'إضافة خدمة طلب',
+        addItemEn: 'Add request service',
+        editItemAr: 'تعديل خدمة الطلب',
+        editItemEn: 'Edit request service',
+        itemSingularAr: 'خدمة طلب',
+        itemSingularEn: 'Request service',
+        itemPluralAr: 'خدمات الطلب',
+        itemPluralEn: 'Request services',
+        actionLabelAr: 'تواصل',
+        actionLabelEn: 'Contact',
+        searchPlaceholderAr: 'ابحث عن خدمة',
+        searchPlaceholderEn: 'Search service',
+        storeSettingsTitleAr: 'إعدادات الخدمة',
+        storeSettingsTitleEn: 'Service settings',
+        storeNameLabelAr: 'اسم مزود الخدمة',
+        storeNameLabelEn: 'Provider name',
+        descriptionLabelAr: 'وصف الخدمة',
+        descriptionLabelEn: 'Service description',
+        coverLabelAr: 'صورة الغلاف',
+        coverLabelEn: 'Cover image',
+        logoLabelAr: 'الشعار',
+        logoLabelEn: 'Logo',
+        workingHoursLabelAr: 'أوقات العمل',
+        workingHoursLabelEn: 'Working hours',
+        deliveryAreasLabelAr: 'مناطق الخدمة',
+        deliveryAreasLabelEn: 'Service areas',
+        deliveryFeeLabelAr: 'رسوم الخدمة',
+        deliveryFeeLabelEn: 'Service fee',
+        businessDescriptionAr: 'خدمات طلب سيارة',
+        businessDescriptionEn: 'Car request services',
       );
     case 'product':
       return const MerchantServiceLabels(

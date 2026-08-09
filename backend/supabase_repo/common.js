@@ -44,6 +44,103 @@ const isLikelyServiceRoleKey = supabaseKeyRole === 'service_role';
 
 let supabaseAdmin = null;
 const schemaColumnCache = new Map();
+/** @type {Map<string, { value: string, expiresAt: number }>} */
+const phoneKeyCache = new Map();
+const PHONE_KEY_TTL_MS = 15 * 60_000;
+const SUPABASE_FETCH_TIMEOUT_MS = 12_000;
+const SUPABASE_FETCH_MAX_ATTEMPTS = 3;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isTransientSupabaseFailure(message, status) {
+  if ([502, 503, 504].includes(Number(status) || 0)) return true;
+  return /upstream request timeout|timeout|aborted|ECONNRESET|ETIMEDOUT|fetch failed|network/i.test(
+    String(message || '')
+  );
+}
+
+/**
+ * Fetch مع مهلة واضحة وإعادة محاولة للأخطاء العابرة من بوابة Supabase.
+ * @param {RequestInfo | URL} input
+ * @param {RequestInit} [init]
+ */
+async function resilientSupabaseFetch(input, init = {}) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= SUPABASE_FETCH_MAX_ATTEMPTS; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), SUPABASE_FETCH_TIMEOUT_MS);
+    try {
+      const response = await fetch(input, {
+        ...init,
+        signal: controller.signal,
+      });
+
+      if (response.ok) return response;
+
+      const text = await response.text().catch(() => '');
+      const retryable =
+        attempt < SUPABASE_FETCH_MAX_ATTEMPTS &&
+        isTransientSupabaseFailure(text || response.statusText, response.status);
+      if (retryable) {
+        await sleep(150 * attempt + Math.floor(Math.random() * 120));
+        continue;
+      }
+
+      return new Response(text, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    } catch (error) {
+      lastError = error;
+      const retryable =
+        attempt < SUPABASE_FETCH_MAX_ATTEMPTS &&
+        isTransientSupabaseFailure(error?.message || error, 0);
+      if (!retryable) throw error;
+      await sleep(150 * attempt + Math.floor(Math.random() * 120));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw lastError || new Error('Supabase fetch failed');
+}
+
+function phoneKeyCacheIndex(phone) {
+  const raw = String(phone || '').trim();
+  const canonical = canonicalPhone(phone);
+  return [...new Set([...getPhoneVariants(phone), raw, canonical].filter(Boolean))];
+}
+
+function readCachedPhoneKey(phone) {
+  const now = Date.now();
+  for (const key of phoneKeyCacheIndex(phone)) {
+    const entry = phoneKeyCache.get(key);
+    if (!entry) continue;
+    if (entry.expiresAt <= now) {
+      phoneKeyCache.delete(key);
+      continue;
+    }
+    return entry.value;
+  }
+  return null;
+}
+
+function writeCachedPhoneKey(phone, resolved) {
+  const value = String(resolved || '').trim();
+  if (!value) return;
+  const expiresAt = Date.now() + PHONE_KEY_TTL_MS;
+  for (const key of new Set([...phoneKeyCacheIndex(phone), ...phoneKeyCacheIndex(value)])) {
+    phoneKeyCache.set(key, { value, expiresAt });
+  }
+}
+
+function invalidatePhoneKeyCache(phone) {
+  for (const key of phoneKeyCacheIndex(phone)) {
+    phoneKeyCache.delete(key);
+  }
+}
 
 /** @returns {import('@supabase/supabase-js').SupabaseClient | null} */
 function getSupabaseAdmin() {
@@ -55,6 +152,9 @@ function getSupabaseAdmin() {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
+    },
+    global: {
+      fetch: resilientSupabaseFetch,
     },
     realtime: {
       transport: WebSocket,
@@ -189,17 +289,22 @@ async function resolvePhoneKey(phone) {
   const raw = String(phone || '').trim();
   if (!raw) return raw;
 
+  const cached = readCachedPhoneKey(phone);
+  if (cached) return cached;
+
   const tables = ['app_users', 'driver_profiles', 'customer_profiles', 'merchant_profiles', 'app_state'];
   for (const table of tables) {
     const existing = await selectSingleByPhone(table, phone);
     if (existing?.phone) {
+      writeCachedPhoneKey(phone, existing.phone);
       return existing.phone;
     }
   }
   const canonical = canonicalPhone(phone);
   // مفاتيح نظامية غير رقمية (مثل إعدادات المنصة) تُحفظ كما هي.
-  if (canonical) return canonical;
-  return raw;
+  const resolved = canonical || raw;
+  writeCachedPhoneKey(phone, resolved);
+  return resolved;
 }
 
 async function selectSingle(table, column, value) {
@@ -305,6 +410,7 @@ async function saveRow(table, payload, conflictColumn) {
   if (conflictColumn === 'phone') {
     conflictValue = await resolvePhoneKey(conflictValue);
     payload.phone = conflictValue;
+    invalidatePhoneKeyCache(conflictValue);
 
     const existing = await selectSingleByPhone(table, conflictValue);
     if (existing?.phone) {
@@ -397,6 +503,7 @@ module.exports = {
   phonesOverlap,
   selectSingleByPhone,
   resolvePhoneKey,
+  invalidatePhoneKeyCache,
   selectSingle,
   selectMany,
   selectManyColumns,

@@ -547,31 +547,48 @@ class TaxiPlacesService {
   /// مسار القيادة — الخادم أولاً ثم Google ثم Mapbox ثم خط مباشر.
   static Future<TaxiDrivingRoute> fetchDrivingRoute(LatLng from, LatLng to) async {
     final backend = await _backendDirections(from, to);
-    if (backend.points.length >= 2) return _finalizeDrivingRoute(backend, to);
+    if (backend.points.length >= 2) return _finalizeDrivingRoute(backend, from, to);
 
     final google = await _googleDirections(from, to, alternatives: false);
-    if (google.points.length >= 2) return _finalizeDrivingRoute(google, to);
-
-    final mapbox = await _mapboxDirections(from, to);
-    if (mapbox.points.length >= 2) return _finalizeDrivingRoute(mapbox, to);
-
-    return _finalizeDrivingRoute(_straightLineRoute(from, to), to);
-  }
-
-  static Future<List<TaxiDrivingRoute>> fetchDrivingRouteAlternatives(LatLng from, LatLng to) async {
-    if (!isGoogleConfigured) return [await fetchDrivingRoute(from, to)];
-    final main = await _googleDirections(from, to, alternatives: true);
-    if (main.points.length < 2) return [await fetchDrivingRoute(from, to)];
-
-    final rawRoutes = <TaxiDrivingRoute>[main];
-    if (main.alternatives != null) {
-      rawRoutes.addAll(main.alternatives!);
+    if (google.points.length >= 2) {
+      return _finalizeDrivingRoute(google, from, to);
     }
 
-    // قصّ ذيل الاستدارة عند الوجهة لكل بديل، ثم اختر الأقصر أولاً.
+    final mapbox = await _mapboxDirections(from, to);
+    if (mapbox.points.length >= 2) {
+      return _finalizeDrivingRoute(mapbox, from, to);
+    }
+
+    return _finalizeDrivingRoute(_straightLineRoute(from, to), from, to);
+  }
+
+  static Future<List<TaxiDrivingRoute>> fetchDrivingRouteAlternatives(
+    LatLng from,
+    LatLng to,
+  ) async {
+    final rawRoutes = <TaxiDrivingRoute>[];
+
+    // Mapbox عبر الخادم يستخدم approaches=unrestricted — يقلّل الاستدارات البعيدة.
+    final backend = await _backendDirections(from, to);
+    if (backend.points.length >= 2) rawRoutes.add(backend);
+
+    if (isGoogleConfigured) {
+      final main = await _googleDirections(from, to, alternatives: true);
+      if (main.points.length >= 2) {
+        rawRoutes.add(main);
+        if (main.alternatives != null) {
+          rawRoutes.addAll(main.alternatives!);
+        }
+      }
+    }
+
+    if (rawRoutes.isEmpty) {
+      return [await fetchDrivingRoute(from, to)];
+    }
+
     final routes = rawRoutes
         .where((route) => route.points.length >= 2)
-        .map((route) => _finalizeDrivingRoute(route, to))
+        .map((route) => _finalizeDrivingRoute(route, from, to))
         .toList()
       ..sort((a, b) {
         final da = a.distanceMeters ?? double.infinity;
@@ -586,11 +603,13 @@ class TaxiPlacesService {
 
   static TaxiDrivingRoute _finalizeDrivingRoute(
     TaxiDrivingRoute route,
+    LatLng origin,
     LatLng destination,
   ) {
     if (route.points.length < 2) return route;
-    final trimmed = trimRouteNearDestination(
+    final trimmed = trimRouteNearEndpoints(
       points: route.points,
+      origin: origin,
       destination: destination,
       distanceMeters: route.distanceMeters,
       durationSeconds: route.durationSeconds,

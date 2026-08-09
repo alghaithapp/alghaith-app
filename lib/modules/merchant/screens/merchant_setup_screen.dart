@@ -90,14 +90,17 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       _isBeautySetup && _selectedServiceSubCategory == 'أطباء وعيادات';
 
   bool get _hasServiceSubCategories =>
-      const {'beauty', 'cars', 'real_estate', 'tourism'}.contains(_primaryServiceId);
+      const {'beauty', 'cars', 'cars_request', 'real_estate', 'tourism'}
+          .contains(_primaryServiceId);
 
   List<String> get _serviceSubCategories {
     switch (_primaryServiceId) {
       case 'beauty':
         return ['صالون رجالي', 'صالون نسائي', 'أطباء وعيادات', 'صيدلية'];
       case 'cars':
-        return ['بيع وشراء', 'تأجير', 'قطع غيار', 'صيانة'];
+        return ['بيع سيارات', 'قطع غيار', 'صيانة'];
+      case 'cars_request':
+        return ['4 راكب', '11 راكب', 'حمل', 'باص'];
       case 'real_estate':
         return ['بيع', 'إيجار', 'مكتب عقاري'];
       case 'tourism':
@@ -110,7 +113,8 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   String get _serviceSubCategoryLabel {
     switch (_primaryServiceId) {
       case 'beauty': return 'تخصص النشاط';
-      case 'cars': return 'نوع النشاط';
+      case 'cars': return 'نوع نشاط المعرض';
+      case 'cars_request': return 'نوع خدمة الطلب';
       case 'real_estate': return 'نوع الخدمة العقارية';
       case 'tourism': return 'نوع الخدمة السياحية';
       default: return 'التخصص';
@@ -1310,6 +1314,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       _BusinessTypeOption(id: 'beauty', icon: Icons.spa_rounded, titleAr: 'الصحة والجمال', color: const Color(0xFFE91E8C)),
       _BusinessTypeOption(id: 'pharmacy', icon: Icons.medical_services_rounded, titleAr: 'صيدليات', color: const Color(0xFF00BCD4)),
       _BusinessTypeOption(id: 'cars', icon: Icons.directions_car_rounded, titleAr: 'معرض سيارات', color: const Color(0xFF1565C0)),
+      _BusinessTypeOption(id: 'cars_request', icon: Icons.airport_shuttle_rounded, titleAr: 'خدمات طلب سيارة', color: const Color(0xFF0277BD)),
       _BusinessTypeOption(id: 'real_estate', icon: Icons.home_work_rounded, titleAr: 'العقارات', color: const Color(0xFF43A047)),
       _BusinessTypeOption(id: 'tourism', icon: Icons.travel_explore_rounded, titleAr: 'السياحة والسفر', color: const Color(0xFF00897B)),
       _BusinessTypeOption(id: 'used', icon: Icons.recycling_rounded, titleAr: 'المستعمل', color: const Color(0xFF6D4C41)),
@@ -1608,6 +1613,8 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         return Icons.travel_explore_rounded;
       case 'cars':
         return Icons.directions_car_rounded;
+      case 'cars_request':
+        return Icons.airport_shuttle_rounded;
       default:
         return Icons.category_rounded;
     }

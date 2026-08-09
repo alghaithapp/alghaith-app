@@ -170,6 +170,8 @@ class TaxiTripRouteFieldsCard extends StatelessWidget {
     required this.onDropoffTap,
     required this.onPickupClear,
     required this.onDropoffClear,
+    this.onPickupLocate,
+    this.isLocatingPickup = false,
     this.dropoffFocusNode,
   });
 
@@ -179,6 +181,9 @@ class TaxiTripRouteFieldsCard extends StatelessWidget {
   final VoidCallback onDropoffTap;
   final VoidCallback onPickupClear;
   final VoidCallback onDropoffClear;
+  /// تحديد موقع المستخدم الحالي كنقطة انطلاق (نفس زر my_location).
+  final VoidCallback? onPickupLocate;
+  final bool isLocatingPickup;
   final FocusNode? dropoffFocusNode;
 
   @override
@@ -207,10 +212,13 @@ class TaxiTripRouteFieldsCard extends StatelessWidget {
           _RouteFieldRow(
             controller: pickupController,
             hint: 'نقطة الانطلاق',
-            icon: Icons.radio_button_checked,
+            icon: Icons.my_location,
             accent: AppColors.primary,
             onTap: onPickupTap,
             onClear: onPickupClear,
+            onIconTap: onPickupLocate,
+            isIconLoading: isLocatingPickup,
+            liveIcon: true,
           ),
           Divider(
             height: 1,
@@ -243,6 +251,9 @@ class _RouteFieldRow extends StatefulWidget {
     required this.onTap,
     required this.onClear,
     this.focusNode,
+    this.onIconTap,
+    this.isIconLoading = false,
+    this.liveIcon = false,
   });
 
   final TextEditingController controller;
@@ -252,16 +263,28 @@ class _RouteFieldRow extends StatefulWidget {
   final VoidCallback onTap;
   final VoidCallback onClear;
   final FocusNode? focusNode;
+  final VoidCallback? onIconTap;
+  final bool isIconLoading;
+  final bool liveIcon;
 
   @override
   State<_RouteFieldRow> createState() => _RouteFieldRowState();
 }
 
-class _RouteFieldRowState extends State<_RouteFieldRow> {
+class _RouteFieldRowState extends State<_RouteFieldRow>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _pulse;
+
   @override
   void initState() {
     super.initState();
     widget.controller.addListener(_refresh);
+    if (widget.liveIcon) {
+      _pulse = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 1400),
+      )..repeat(reverse: true);
+    }
   }
 
   @override
@@ -271,16 +294,96 @@ class _RouteFieldRowState extends State<_RouteFieldRow> {
       oldWidget.controller.removeListener(_refresh);
       widget.controller.addListener(_refresh);
     }
+    if (widget.liveIcon && _pulse == null) {
+      _pulse = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 1400),
+      )..repeat(reverse: true);
+    } else if (!widget.liveIcon && _pulse != null) {
+      _pulse!.dispose();
+      _pulse = null;
+    }
   }
 
   @override
   void dispose() {
     widget.controller.removeListener(_refresh);
+    _pulse?.dispose();
     super.dispose();
   }
 
   void _refresh() {
     if (mounted) setState(() {});
+  }
+
+  Widget _buildLeadingIcon() {
+    final loading = widget.isIconLoading;
+    final child = loading
+        ? Padding(
+            padding: const EdgeInsets.all(6),
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: widget.accent,
+            ),
+          )
+        : Icon(widget.icon, color: widget.accent, size: 15);
+
+    Widget iconBox = Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(
+        color: widget.accent.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(9),
+        border: widget.onIconTap != null
+            ? Border.all(color: widget.accent.withValues(alpha: 0.35), width: 1)
+            : null,
+      ),
+      child: child,
+    );
+
+    if (widget.liveIcon && _pulse != null && !loading) {
+      iconBox = AnimatedBuilder(
+        animation: _pulse!,
+        builder: (context, child) {
+          final t = _pulse!.value;
+          return Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: widget.accent.withValues(alpha: 0.12 + (0.1 * t)),
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: widget.accent.withValues(alpha: 0.3 + (0.45 * t)),
+                width: 1.2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: widget.accent.withValues(alpha: 0.18 * t),
+                  blurRadius: 8 + (4 * t),
+                  spreadRadius: t,
+                ),
+              ],
+            ),
+            child: child,
+          );
+        },
+        child: Icon(widget.icon, color: widget.accent, size: 15),
+      );
+    }
+
+    if (widget.onIconTap == null) return iconBox;
+
+    return Tooltip(
+      message: 'موقعي الحالي',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: loading ? null : widget.onIconTap,
+          borderRadius: BorderRadius.circular(9),
+          child: iconBox,
+        ),
+      ),
+    );
   }
 
   @override
@@ -294,15 +397,7 @@ class _RouteFieldRowState extends State<_RouteFieldRow> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: Row(
             children: [
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: widget.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Icon(widget.icon, color: widget.accent, size: 15),
-              ),
+              _buildLeadingIcon(),
               const SizedBox(width: 10),
               Expanded(
                 child: TextField(

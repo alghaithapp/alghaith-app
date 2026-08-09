@@ -208,7 +208,9 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
       case 'real_estate':
         return 'إدارة عقاراتك وخدماتك بسهولة';
       case 'cars':
-        return 'إدارة سياراتك وخدماتك بسهولة';
+        return 'إدارة سيارات المعرض المعروضة للبيع';
+      case 'cars_request':
+        return 'إدارة خدمات طلب السيارة';
       case 'professionals':
         return 'إدارة ملفك المهني وخدماتك بسهولة';
       default:
@@ -1006,8 +1008,13 @@ class _ServiceChipsRow extends StatelessWidget {
         );
       case 'cars':
         return const _ServiceChipStyle(
-          label: 'سيارات',
+          label: 'معرض',
           icon: Icons.directions_car_rounded,
+        );
+      case 'cars_request':
+        return const _ServiceChipStyle(
+          label: 'طلب سيارة',
+          icon: Icons.airport_shuttle_rounded,
         );
       case 'professionals':
         return const _ServiceChipStyle(

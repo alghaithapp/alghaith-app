@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { trimRouteNearDestination } = require('../lib/route_destination_trim');
+const { trimRouteNearEndpoints } = require('../lib/route_destination_trim');
 
 // ── Config ──────────────────────────────────────────────────────────────
 const mapboxAccessToken = String(process.env.MAPBOX_ACCESS_TOKEN || '').trim();
@@ -151,7 +151,7 @@ async function computeDrivingRoute(origin, destination) {
 
   const rawDistance = Number(route.distance) || 0;
   const rawDuration = Math.round(Number(route.duration) || 0);
-  const trimmed = trimRouteNearDestination(points, destination, {
+  const trimmed = trimRouteNearEndpoints(points, origin, destination, {
     distanceMeters: rawDistance,
     durationSeconds: rawDuration,
   });

@@ -1,21 +1,21 @@
 /**
- * عند الاقتراب من الوجهة (على الجانب الآخر من الشارع) قد يُطيل الموجّه المسار
- * لاستدارة قانونية. نقطع الذيل الطويل ونُنهي عند أقرب نقطة منطقية للوجهة.
+ * عند الاقتراب من الوجهة/الانطلاق على الجانب الآخر من الشارع قد يُطيل الموجّه
+ * المسار لاستدارة قانونية بعيدة. نقصّ الذيل الطويل ونُنهي عند أقرب نقطة منطقية.
  */
 
 const NEAR_DESTINATION_THRESHOLD_METERS = Number.parseInt(
-  process.env.ROUTE_NEAR_DESTINATION_METERS || '350',
+  process.env.ROUTE_NEAR_DESTINATION_METERS || '450',
   10
 );
 
 const MIN_UTURN_SAVINGS_METERS = Number.parseInt(
-  process.env.ROUTE_UTURN_MIN_SAVINGS_METERS || '150',
+  process.env.ROUTE_UTURN_MIN_SAVINGS_METERS || '120',
   10
 );
 
-/** أقصى طول للوصلة المستقيمة بين نقطة القطع والوجهة — يمنع رسم خط يقطع الأبنية. */
+/** أقصى طول للوصلة المستقيمة — رُفع ليشمل الشوارع المزدوجة والجزر الوسطية. */
 const MAX_STRAIGHT_TAIL_METERS = Number.parseInt(
-  process.env.ROUTE_MAX_STRAIGHT_TAIL_METERS || '60',
+  process.env.ROUTE_MAX_STRAIGHT_TAIL_METERS || '180',
   10
 );
 
@@ -51,16 +51,12 @@ function distanceAlongPolyline(points) {
   return total;
 }
 
-/**
- * يختار نقطة القطع التي تُقلّل (المسافة على المسار + المسافة المباشرة للوجهة)
- * ضمن عتبة القرب — هذا يقطع حلقات الاستدارة الطويلة عند الوجهة.
- */
-function findBestCutNearDestination(points, destination, thresholdMeters) {
+function findBestCutNearEndpoint(points, endpoint, thresholdMeters) {
   if (!Array.isArray(points) || points.length === 0) return null;
 
-  const dest = {
-    latitude: Number(destination.latitude),
-    longitude: Number(destination.longitude),
+  const end = {
+    latitude: Number(endpoint.latitude),
+    longitude: Number(endpoint.longitude),
   };
 
   let accumulatedMeters = 0;
@@ -68,14 +64,14 @@ function findBestCutNearDestination(points, destination, thresholdMeters) {
   let bestCost = Number.POSITIVE_INFINITY;
 
   const consider = (sample, cutIndex, alongMeters) => {
-    const toDest = haversineDistanceMeters(sample, dest);
-    if (toDest > thresholdMeters || toDest > MAX_STRAIGHT_TAIL_METERS) return;
-    const cost = alongMeters + toDest;
+    const toEnd = haversineDistanceMeters(sample, end);
+    if (toEnd > thresholdMeters || toEnd > MAX_STRAIGHT_TAIL_METERS) return;
+    const cost = alongMeters + toEnd;
     if (cost >= bestCost) return;
     bestCost = cost;
     best = {
       cutPoint: sample,
-      trimmedDistance: alongMeters + toDest,
+      trimmedDistance: alongMeters + toEnd,
       cutIndex,
     };
   };
@@ -151,7 +147,7 @@ function trimRouteNearDestination(
     };
   }
 
-  const cut = findBestCutNearDestination(
+  const cut = findBestCutNearEndpoint(
     normalizedPoints,
     dest,
     thresholdMeters
@@ -177,8 +173,7 @@ function trimRouteNearDestination(
 
   const head = normalizedPoints.slice(0, cut.cutIndex + 1);
   const lastHead = head[head.length - 1];
-  const needCutPoint =
-    haversineDistanceMeters(lastHead, cut.cutPoint) > 1;
+  const needCutPoint = haversineDistanceMeters(lastHead, cut.cutPoint) > 1;
   const trimmedPoints = needCutPoint
     ? [...head, cut.cutPoint, dest]
     : [...head, dest];
@@ -197,10 +192,37 @@ function trimRouteNearDestination(
   };
 }
 
+function trimRouteNearEndpoints(
+  points,
+  origin,
+  destination,
+  options = {}
+) {
+  const afterDropoff = trimRouteNearDestination(points, destination, options);
+  if (!Array.isArray(afterDropoff.points) || afterDropoff.points.length < 2) {
+    return afterDropoff;
+  }
+
+  const reversed = [...afterDropoff.points].reverse();
+  const afterPickup = trimRouteNearDestination(reversed, origin, {
+    ...options,
+    distanceMeters: afterDropoff.distanceMeters,
+    durationSeconds: afterDropoff.durationSeconds,
+  });
+
+  return {
+    points: [...afterPickup.points].reverse(),
+    distanceMeters: afterPickup.distanceMeters,
+    durationSeconds: afterPickup.durationSeconds,
+    trimmed: Boolean(afterDropoff.trimmed || afterPickup.trimmed),
+  };
+}
+
 module.exports = {
   NEAR_DESTINATION_THRESHOLD_METERS,
   MIN_UTURN_SAVINGS_METERS,
   MAX_STRAIGHT_TAIL_METERS,
   haversineDistanceMeters,
   trimRouteNearDestination,
+  trimRouteNearEndpoints,
 };

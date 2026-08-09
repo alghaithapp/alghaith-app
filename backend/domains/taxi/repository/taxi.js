@@ -2101,6 +2101,29 @@ async function expireDueBazaarReturnTrips() {
   }
 }
 
+const BAZAAR_EXPIRE_THROTTLE_MS = 45_000;
+let lastBazaarExpireAt = 0;
+let bazaarExpireInFlight = null;
+
+async function maybeExpireDueBazaarReturnTrips() {
+  const now = Date.now();
+  if (now - lastBazaarExpireAt < BAZAAR_EXPIRE_THROTTLE_MS) {
+    return;
+  }
+  if (bazaarExpireInFlight) {
+    return bazaarExpireInFlight;
+  }
+  lastBazaarExpireAt = now;
+  bazaarExpireInFlight = expireDueBazaarReturnTrips()
+    .catch((error) => {
+      console.warn('expire bazaar return soft-fail:', error?.message || error);
+    })
+    .finally(() => {
+      bazaarExpireInFlight = null;
+    });
+  return bazaarExpireInFlight;
+}
+
 
 // ── الحصول على السائقين النشيطين حسب النوع ───────────────────────
 
@@ -2149,7 +2172,7 @@ async function getActiveDriverPhonesByTaxiType(taxiType = 'economic') {
 // ── استعلامات ─────────────────────────────────────────────────────
 
 async function getCustomerActiveRequest(customerPhone) {
-  await expireDueBazaarReturnTrips();
+  await maybeExpireDueBazaarReturnTrips();
   const normalizedPhone = await resolvePhoneKey(customerPhone);
   const variants = getPhoneVariants(normalizedPhone);
   if (variants.length === 0) return null;
@@ -2193,7 +2216,7 @@ async function getCustomerRecentRequest(customerPhone) {
 }
 
 async function getDriverActiveRequest(driverPhone) {
-  await expireDueBazaarReturnTrips();
+  await maybeExpireDueBazaarReturnTrips();
   const normalizedDriver = await resolvePhoneKey(driverPhone);
   const variants = getPhoneVariants(normalizedDriver);
   if (variants.length === 0) return null;

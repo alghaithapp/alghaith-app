@@ -9,6 +9,7 @@ const {
   deleteTaxiFavoritePlace,
 } = require('../../supabase_repo/taxi_favorites');
 const { requireOptionalAuthorizedPhone } = require('../../routes/_middleware');
+const { resolvePhoneKey } = require('../../supabase_repo/common');
 
 function formatRequestRow(row) {
   return repo.formatTaxiRequestForClient(row);
@@ -208,11 +209,12 @@ router.get('/active', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const request = await repo.getCustomerActiveRequest(phone);
+    const phoneKey = await resolvePhoneKey(phone);
+    const request = await repo.getCustomerActiveRequest(phoneKey);
     if (request) return res.json(await formatRequestRowEnriched(request));
 
     // إذا لم يكن هناك طلب نشط، نُرجع آخر طلب منتهٍ (ملغى/مكتمل) لمسح الحالة المحلية فوراً.
-    const recent = await repo.getCustomerRecentRequest(phone);
+    const recent = await repo.getCustomerRecentRequest(phoneKey);
     if (!recent) return res.json(null);
 
     const meta = repo.readTaxiMeta(recent);

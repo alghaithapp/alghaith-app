@@ -44,8 +44,6 @@ class MarketplaceRouter {
         return CategoryHubScreen(category: def, hideBack: hideBack);
       case CategoryEntryMode.salaryCashout:
         return CategoryHubScreen(category: def, hideBack: hideBack);
-      case CategoryEntryMode.taxiDelivery:
-        return const TaxiBazaarDeliveryScreen();
       case CategoryEntryMode.subCategoryHub:
       case CategoryEntryMode.directCatalog:
         if (def.id == 'used') {
@@ -112,6 +110,14 @@ class MarketplaceRouter {
         Navigator.of(context, rootNavigator: true).push(
           CupertinoPageRoute(
             builder: (_) => const TaxiCustomerShell(),
+          ),
+        );
+        return;
+      }
+      if (sub.id == 'taxi_delivery') {
+        Navigator.of(context, rootNavigator: true).push(
+          CupertinoPageRoute(
+            builder: (_) => const TaxiBazaarDeliveryScreen(),
           ),
         );
         return;
