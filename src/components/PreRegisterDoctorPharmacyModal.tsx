@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { LoaderCircle, UserPlus, Stethoscope, Pill } from 'lucide-react';
+import { LoaderCircle, UserPlus, Stethoscope, Pill, X } from 'lucide-react';
 import type { DoctorPharmacyPreRegisterPayload } from '../admin-types';
-import { DOCTOR_SPECIALTIES } from '../admin-types';
+import { DOCTOR_SPECIALTIES, DOCTOR_WORKING_DAYS } from '../admin-types';
 
 interface Props {
   open: boolean;
@@ -19,7 +19,8 @@ export default function PreRegisterDoctorPharmacyModal({ open, isBusy, onClose, 
   const [phone, setPhone] = useState('');
   const [fullName, setFullName] = useState('');
   const [subCategoryId, setSubCategoryId] = useState<string>('أطباء وعيادات');
-  const [specialty, setSpecialty] = useState('');
+  const [specialties, setSpecialties] = useState<string[]>([]);
+  const [workingDays, setWorkingDays] = useState<string[]>([]);
   const [openTime, setOpenTime] = useState('');
   const [closeTime, setCloseTime] = useState('');
   const [description, setDescription] = useState('');
@@ -31,20 +32,31 @@ export default function PreRegisterDoctorPharmacyModal({ open, isBusy, onClose, 
   useEffect(() => {
     if (!open) return;
     setPhone(''); setFullName(''); setSubCategoryId('أطباء وعيادات');
-    setSpecialty(''); setOpenTime(''); setCloseTime(''); setDescription(''); setAddress(''); setContactPhone(''); setWhatsapp('');
+    setSpecialties([]); setWorkingDays([]); setOpenTime(''); setCloseTime(''); setDescription(''); setAddress(''); setContactPhone(''); setWhatsapp('');
     setError('');
   }, [open]);
+
+  function toggleSpecialty(id: string) {
+    setSpecialties((prev) => prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]);
+  }
+
+  function toggleDay(id: string) {
+    setWorkingDays((prev) => prev.includes(id) ? prev.filter((d) => d !== id) : [...prev, id]);
+  }
 
   async function handleSubmit() {
     if (!phone.trim()) { setError('رقم الهاتف مطلوب.'); return; }
     if (!fullName.trim()) { setError('الاسم مطلوب.'); return; }
-    if (subCategoryId === 'أطباء وعيادات' && !specialty.trim()) {
-      setError('يرجى اختيار التخصص.');
+    if (subCategoryId === 'أطباء وعيادات' && specialties.length === 0) {
+      setError('يرجى اختيار تخصص واحد على الأقل.');
       return;
     }
     setError('');
     await onSubmit({ subscriberPhone: phone.trim(), fullName: fullName.trim(), subCategoryId: subCategoryId as 'أطباء وعيادات' | 'صيدلية',
-      ...(subCategoryId === 'أطباء وعيادات' ? { specialty: specialty.trim() as DoctorPharmacyPreRegisterPayload['specialty'] } : {}),
+      ...(subCategoryId === 'أطباء وعيادات'
+        ? { specialty: specialties[0] as DoctorPharmacyPreRegisterPayload['specialty'], specialties }
+        : {}),
+      ...(workingDays.length ? { workingDays } : {}),
       ...(openTime.trim() ? { openTime: openTime.trim() } : {}),
       ...(closeTime.trim() ? { closeTime: closeTime.trim() } : {}),
       ...(description.trim() ? { description: description.trim() } : {}),
@@ -95,27 +107,93 @@ export default function PreRegisterDoctorPharmacyModal({ open, isBusy, onClose, 
           </label>
 
           {subCategoryId === 'أطباء وعيادات' && (
-            <label className="reject-message-field">
-              <span>التخصص <span style={{ color: 'var(--error-text)' }}>*</span></span>
-              <select value={specialty} onChange={(event) => setSpecialty(event.target.value)} disabled={isBusy}>
-                <option value="">اختر التخصص...</option>
-                {DOCTOR_SPECIALTIES.map((item) => (
-                  <option key={item.id} value={item.id}>{item.labelAr}</option>
-                ))}
-              </select>
-            </label>
-          )}
-          {subCategoryId === 'أطباء وعيادات' && (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <label className="reject-message-field" style={{ flex: 1 }}>
-                <span>وقت الفتح</span>
-                <input type="time" value={openTime} onChange={(event) => setOpenTime(event.target.value)} disabled={isBusy} />
-              </label>
-              <label className="reject-message-field" style={{ flex: 1 }}>
-                <span>وقت الإغلاق</span>
-                <input type="time" value={closeTime} onChange={(event) => setCloseTime(event.target.value)} disabled={isBusy} />
-              </label>
-            </div>
+            <>
+              <div className="reject-message-field">
+                <span>التخصصات <span style={{ color: 'var(--error-text)' }}>*</span></span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                  {DOCTOR_SPECIALTIES.map((item) => {
+                    const selected = specialties.includes(item.id);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => toggleSpecialty(item.id)}
+                        disabled={isBusy}
+                        style={{
+                          padding: '6px 12px',
+                          borderRadius: 8,
+                          border: selected ? '2px solid var(--primary)' : '1px solid var(--border)',
+                          background: selected ? 'var(--primary-light)' : 'var(--surface)',
+                          cursor: 'pointer',
+                          fontSize: 13,
+                          fontWeight: 600,
+                          color: selected ? 'var(--primary)' : 'var(--text-secondary)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                      >
+                        {selected && <X size={12} />}
+                        {item.labelAr}
+                      </button>
+                    );
+                  })}
+                </div>
+                {specialties.length > 0 && (
+                  <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-secondary)' }}>
+                    المحدد: {specialties.map((id) => DOCTOR_SPECIALTIES.find((s) => s.id === id)?.labelAr).join('، ')}
+                  </div>
+                )}
+              </div>
+
+              <div className="reject-message-field">
+                <span>أيام التواجد في العيادة</span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                  {DOCTOR_WORKING_DAYS.map((day) => {
+                    const selected = workingDays.includes(day.id);
+                    return (
+                      <button
+                        key={day.id}
+                        type="button"
+                        onClick={() => toggleDay(day.id)}
+                        disabled={isBusy}
+                        style={{
+                          padding: '6px 12px',
+                          borderRadius: 8,
+                          border: selected ? '2px solid #22c55e' : '1px solid var(--border)',
+                          background: selected ? '#f0fdf4' : 'var(--surface)',
+                          cursor: 'pointer',
+                          fontSize: 13,
+                          fontWeight: 600,
+                          color: selected ? '#15803d' : 'var(--text-secondary)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                      >
+                        {day.labelAr}
+                      </button>
+                    );
+                  })}
+                </div>
+                {workingDays.length > 0 && (
+                  <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-secondary)' }}>
+                    أيام العمل: {workingDays.map((id) => DOCTOR_WORKING_DAYS.find((d) => d.id === id)?.labelAr).join('، ')}
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <label className="reject-message-field" style={{ flex: 1 }}>
+                  <span>وقت الفتح</span>
+                  <input type="time" value={openTime} onChange={(event) => setOpenTime(event.target.value)} disabled={isBusy} />
+                </label>
+                <label className="reject-message-field" style={{ flex: 1 }}>
+                  <span>وقت الإغلاق</span>
+                  <input type="time" value={closeTime} onChange={(event) => setCloseTime(event.target.value)} disabled={isBusy} />
+                </label>
+              </div>
+            </>
           )}
           <label className="reject-message-field">
             <span>رقم تواصل (اختياري)</span>

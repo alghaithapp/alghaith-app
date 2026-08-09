@@ -2793,14 +2793,25 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
   const phone = String(payload.phone ?? payload.contactPhone ?? '').trim();
   const whatsapp = String(payload.whatsapp ?? '').trim();
   const specialty = String(payload.specialty ?? '').trim();
+  const rawSpecialties = Array.isArray(payload.specialties) ? payload.specialties : [];
+  const specialties = rawSpecialties.length
+    ? rawSpecialties.map((s) => String(s).trim()).filter(Boolean)
+    : specialty
+      ? [specialty]
+      : [];
+  const workingDays = Array.isArray(payload.workingDays)
+    ? payload.workingDays.map((d) => String(d).trim()).filter(Boolean)
+    : [];
   const doctorPhone = String(payload.doctorPhone ?? payload.doctor_phone ?? '').trim();
   const clinicPhone = String(payload.clinicPhone ?? payload.clinic_phone ?? '').trim();
   if (subCategoryId === 'أطباء وعيادات') {
-    if (!specialty) {
+    if (specialties.length === 0) {
       throw new Error('يرجى اختيار التخصص الطبي.');
     }
-    if (!isValidDoctorSpecialty(specialty)) {
-      throw new Error('التخصص الطبي غير صالح.');
+    for (const sp of specialties) {
+      if (!isValidDoctorSpecialty(sp)) {
+        throw new Error('التخصص الطبي غير صالح: ' + sp);
+      }
     }
   }
   const openTimeRaw = String(payload.openTime ?? payload.open_time ?? '').trim();
@@ -2903,6 +2914,8 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
     ...(subCategoryId === 'أطباء وعيادات' ? {
       professional_info: {
         specialty,
+        specialties,
+        workingDays: workingDays.length ? workingDays : undefined,
         doctorPhone: doctorPhone || undefined,
         clinicPhone: clinicPhone || undefined,
         profileImageUrl: profileImageUrl || undefined,
@@ -2955,6 +2968,8 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
       whatsapp: whatsapp || undefined,
       ...(subCategoryId === 'أطباء وعيادات' ? {
         specialty,
+        specialties,
+        workingDays: workingDays.length ? workingDays : undefined,
         doctorPhone: doctorPhone || undefined,
         clinicPhone: clinicPhone || undefined,
         profileImageUrl: profileImageUrl || undefined,
@@ -2964,6 +2979,8 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
         ...doctorShiftFields,
         professionalInfo: {
           specialty,
+          specialties,
+          workingDays: workingDays.length ? workingDays : undefined,
           doctorPhone: doctorPhone || undefined,
           clinicPhone: clinicPhone || undefined,
           profileImageUrl: profileImageUrl || undefined,

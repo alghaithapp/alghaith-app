@@ -138,6 +138,16 @@ export function isDoctorSpecialtyId(value: string): value is DoctorSpecialtyId {
   return DOCTOR_SPECIALTIES.some((item) => item.id === value);
 }
 
+export const DOCTOR_WORKING_DAYS = [
+  { id: 'saturday', labelAr: 'السبت' },
+  { id: 'sunday', labelAr: 'الأحد' },
+  { id: 'monday', labelAr: 'الاثنين' },
+  { id: 'tuesday', labelAr: 'الثلاثاء' },
+  { id: 'wednesday', labelAr: 'الأربعاء' },
+  { id: 'thursday', labelAr: 'الخميس' },
+  { id: 'friday', labelAr: 'الجمعة' },
+] as const;
+
 export interface MerchantPreRegisterResponse {
   success: boolean;
   phone: string;
@@ -189,6 +199,8 @@ export interface DoctorPharmacyPreRegisterPayload {
   contactPhone?: string;
   whatsapp?: string;
   specialty?: DoctorSpecialtyId;
+  specialties?: DoctorSpecialtyId[];
+  workingDays?: string[];
   doctorPhone?: string;
   clinicPhone?: string;
   openTime?: string;
