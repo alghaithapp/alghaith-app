@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { preRegisterDoctor } from '../../../admin-api';
-import { DOCTOR_SPECIALTIES } from '../../../admin-types';
+import { DOCTOR_SPECIALTIES, DOCTOR_WORKING_DAYS } from '../../../admin-types';
 import {
   DoctorWorkingHoursField,
   defaultDoctorShiftHours,
@@ -18,23 +18,32 @@ export function RegisterDoctorPage() {
   const [form, setForm] = useState({
     subscriberPhone: '',
     fullName: '',
-    specialty: '',
     doctorPhone: '',
     clinicPhone: '',
     address: '',
     profileImageUrl: '',
     clinicImageUrl: '',
   });
+  const [specialties, setSpecialties] = useState<string[]>([]);
+  const [workingDays, setWorkingDays] = useState<string[]>([]);
   const [shifts, setShifts] = useState<DoctorShiftHours>(defaultDoctorShiftHours);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const set = (key: keyof typeof form, value: string) => setForm((f) => ({ ...f, [key]: value }));
 
+  const toggleSpecialty = (id: string) => {
+    setSpecialties((prev) => prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]);
+  };
+
+  const toggleDay = (id: string) => {
+    setWorkingDays((prev) => prev.includes(id) ? prev.filter((d) => d !== id) : [...prev, id]);
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.specialty.trim()) {
-      setError('يرجى اختيار التخصص.');
+    if (specialties.length === 0) {
+      setError('يرجى اختيار تخصص واحد على الأقل.');
       return;
     }
     if (!shifts.morningEnabled && !shifts.eveningEnabled) {
@@ -57,7 +66,9 @@ export function RegisterDoctorPage() {
       await preRegisterDoctor(token, {
         subscriberPhone: form.subscriberPhone.trim(),
         fullName: form.fullName.trim(),
-        specialty: form.specialty.trim(),
+        specialty: specialties[0],
+        specialties,
+        workingDays: workingDays.length ? workingDays : undefined,
         doctorPhone: form.doctorPhone.trim(),
         clinicPhone: form.clinicPhone.trim(),
         address: form.address.trim(),
@@ -96,20 +107,68 @@ export function RegisterDoctorPage() {
             <input className="adm-input" required value={form.fullName} onChange={(e) => set('fullName', e.target.value)} />
           </div>
           <div className="adm-field">
-            <label className="adm-label">التخصص *</label>
-            <select
-              className="adm-select"
-              required
-              value={form.specialty}
-              onChange={(e) => set('specialty', e.target.value)}
-            >
-              <option value="">اختر التخصص...</option>
-              {DOCTOR_SPECIALTIES.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.labelAr}
-                </option>
-              ))}
-            </select>
+            <label className="adm-label">التخصصات * (اختر واحداً أو أكثر)</label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+              {DOCTOR_SPECIALTIES.map((item) => {
+                const selected = specialties.includes(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => toggleSpecialty(item.id)}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 8,
+                      border: selected ? '2px solid var(--adm-primary)' : '1px solid var(--adm-border)',
+                      background: selected ? 'var(--adm-primary-light)' : 'var(--adm-surface)',
+                      cursor: 'pointer',
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: selected ? 'var(--adm-primary)' : 'var(--adm-muted)',
+                    }}
+                  >
+                    {item.labelAr}
+                  </button>
+                );
+              })}
+            </div>
+            {specialties.length > 0 && (
+              <div style={{ marginTop: 6, fontSize: 12, color: 'var(--adm-muted)' }}>
+                المحدد: {specialties.map((id) => DOCTOR_SPECIALTIES.find((s) => s.id === id)?.labelAr).join('، ')}
+              </div>
+            )}
+          </div>
+          <div className="adm-field">
+            <label className="adm-label">أيام التواجد في العيادة</label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+              {DOCTOR_WORKING_DAYS.map((day) => {
+                const selected = workingDays.includes(day.id);
+                return (
+                  <button
+                    key={day.id}
+                    type="button"
+                    onClick={() => toggleDay(day.id)}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 8,
+                      border: selected ? '2px solid #22c55e' : '1px solid var(--adm-border)',
+                      background: selected ? '#f0fdf4' : 'var(--adm-surface)',
+                      cursor: 'pointer',
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: selected ? '#15803d' : 'var(--adm-muted)',
+                    }}
+                  >
+                    {day.labelAr}
+                  </button>
+                );
+              })}
+            </div>
+            {workingDays.length > 0 && (
+              <div style={{ marginTop: 6, fontSize: 12, color: 'var(--adm-muted)' }}>
+                أيام العمل: {workingDays.map((id) => DOCTOR_WORKING_DAYS.find((d) => d.id === id)?.labelAr).join('، ')}
+              </div>
+            )}
           </div>
           <div className="adm-field">
             <label className="adm-label">رقم الدكتور (تواصل) *</label>
