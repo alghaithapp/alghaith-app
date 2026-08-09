@@ -1671,6 +1671,23 @@ async function notifyDriversForNewRequest(saved, requestPayload, taxiType, trigg
       25
     );
   }
+  // Fallback: إذا لم يوجد سائق من النوع المطلوب، ابحث في الأنواع الأخرى
+  if (!nearbyDrivers.length) {
+    const fallbackTypes = ['economic', 'wazz', 'tuktuk'].filter((t) => t !== taxiType);
+    for (const fallbackType of fallbackTypes) {
+      const altDrivers = await getNearbyDrivers(
+        requestPayload.pickupLat,
+        requestPayload.pickupLng,
+        fallbackType,
+        rejectedIds,
+        25
+      );
+      if (altDrivers.length) {
+        nearbyDrivers = altDrivers;
+        break;
+      }
+    }
+  }
   const waveResult = await notifyNewTaxiRequest(
     {
       ...saved,
