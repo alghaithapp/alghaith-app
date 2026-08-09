@@ -210,6 +210,7 @@ export function TaxiOpsPage() {
                   <tr>
                     <th>الوقت</th>
                     <th>الرحلة</th>
+                    <th>النوع</th>
                     <th>الزبون</th>
                     <th>الكابتن</th>
                     <th>المسار</th>
@@ -229,12 +230,31 @@ export function TaxiOpsPage() {
                         <tr>
                           <td dir="ltr">{formatAdminDateTime(t.createdAt || t.acceptedAt)}</td>
                           <td dir="ltr">{t.requestNumber || t.id.slice(0, 8)}</td>
+                          <td>
+                            {t.taxiType === 'wazz'
+                              ? '🚙 واز'
+                              : t.taxiType === 'tuktuk'
+                                ? '🛺 تكتك'
+                                : '🚗 اقتصادي'}
+                          </td>
                           <td dir="ltr">{t.customerPhone || '—'}</td>
                           <td>{t.driverName || t.driverPhone || '—'}</td>
                           <td style={{ maxWidth: 220 }}>
                             {t.pickupAddress} ← {t.dropoffAddress}
                           </td>
-                          <td>{t.statusAr || t.statusKey}</td>
+                          <td>
+                            {t.statusAr || t.statusKey}
+                            {t.statusKey === 'cancelled' && t.cancelledBy && (
+                              <div style={{ fontSize: 11, color: 'var(--adm-danger)', marginTop: 2 }}>
+                                {t.cancelledBy === 'driver'
+                                  ? 'ألغاها الكابتن'
+                                  : t.cancelledBy === 'customer'
+                                    ? 'ألغاها الزبون'
+                                    : 'إلغاء تلقائي'}
+                                {t.cancellationReason ? ` — ${t.cancellationReason}` : ''}
+                              </div>
+                            )}
+                          </td>
                           <td>{formatAdminMoney(t.fare)}</td>
                           <td>
                             {audit.length > 0 ? (
@@ -283,7 +303,7 @@ export function TaxiOpsPage() {
                         </tr>
                         {expanded && (
                           <tr>
-                            <td colSpan={9} style={{ background: 'rgba(0,0,0,0.02)' }}>
+                            <td colSpan={10} style={{ background: 'rgba(0,0,0,0.02)' }}>
                               {audit.map((wave) => (
                                 <div key={wave.id} style={{ marginBottom: 12 }}>
                                   <div style={{ fontWeight: 600, marginBottom: 4 }}>
@@ -335,7 +355,7 @@ export function TaxiOpsPage() {
                   })}
                   {trips.length === 0 && (
                     <tr>
-                      <td colSpan={9} style={{ color: 'var(--adm-muted)' }}>
+                      <td colSpan={10} style={{ color: 'var(--adm-muted)' }}>
                         لا توجد رحلات
                       </td>
                     </tr>

@@ -328,6 +328,7 @@ export interface AdminTaxiTrip {
   acceptedAt?: string | null;
   createdAt?: string | null;
   cancellationReason?: string | null;
+  cancelledBy?: string | null;
   ratingComment?: string | null;
   complaintNote?: string | null;
   adminComplaintNote?: string | null;

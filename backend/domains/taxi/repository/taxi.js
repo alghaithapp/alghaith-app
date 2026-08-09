@@ -138,6 +138,7 @@ function formatTaxiRequestForClient(row) {
     acceptedAt: row.accepted_at ?? payload.acceptedAt ?? null,
     completedAt: row.completed_at ?? payload.completedAt ?? null,
     cancellationReason: row.cancellation_reason ?? payload.cancellationReason ?? null,
+    cancelledBy: payload.cancelledBy ?? null,
     isPaid: Boolean(row.is_paid ?? payload.isPaid ?? false),
     ratingComment: String(payload.ratingComment ?? '').trim() || null,
     complaintNote: String(payload.complaintNote ?? '').trim() || null,
@@ -1198,6 +1199,13 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
       ? 'ألغى الزبون الطلب'
       : nextPayload.cancellationReason || 'ملغي';
     nextPayload.statusAr = 'ملغي';
+    if (!nextPayload.cancelledBy) {
+      nextPayload.cancelledBy = isDriver
+        ? 'driver'
+        : isCustomer
+          ? 'customer'
+          : 'system';
+    }
     dbUpdate.cancellation_reason = nextPayload.cancellationReason;
   }
 
@@ -1333,6 +1341,7 @@ async function cancelTaxiRequest(customerPhone, requestId, reason) {
     statusKey: 'cancelled',
     statusAr: 'ملغي',
     cancellationReason: reason || 'ألغى الزبون الطلب',
+    cancelledBy: 'customer',
     cancelledAt,
     updatedAt: cancelledAt,
   };
@@ -1544,6 +1553,7 @@ async function expireStalePendingTaxiRequests() {
       statusKey: 'cancelled',
       statusAr: 'ملغي تلقائياً',
       cancellationReason: 'لم يقبل أي سائق خلال المهلة المحددة',
+      cancelledBy: 'system',
       cancelledAt,
       autoCancelled: true,
       updatedAt: cancelledAt,
