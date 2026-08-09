@@ -1,5 +1,6 @@
 const logger = require('../lib/logger');
 const { expireStalePendingTaxiRequests } = require('../supabase_repo/taxi');
+const { maybeExpireDueBazaarReturnTrips } = require('../domains/taxi/repository/taxi');
 const { expireStaleOnlineDrivers } = require('../domains/taxi/repository/driver_locations');
 
 const TAXI_SCHEDULER_INTERVAL_MS = 30 * 1000;
@@ -15,6 +16,12 @@ async function runTaxiSchedulerTick() {
     }
   } catch (error) {
     logger.error('Taxi scheduler tick failed:', error?.message || error);
+  }
+
+  try {
+    await maybeExpireDueBazaarReturnTrips();
+  } catch (error) {
+    logger.error('Taxi scheduler bazaar expire failed:', error?.message || error);
   }
 }
 

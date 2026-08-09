@@ -681,14 +681,20 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
   }
 
   try {
-  const row = await selectSingle('taxi_requests', 'id', id);
+  // تنفيذ الاستعلامات المستقلة بالتوازي لتسريع الرد
+  const { getDriverProfile } = require('../../../supabase_repo/operator_profiles');
+  const [row, driverActive, driverProfile, fastLocation] = await Promise.all([
+    selectSingle('taxi_requests', 'id', id),
+    getDriverActiveRequest(normalizedDriver).catch(() => null),
+    getDriverProfile(normalizedDriver).catch(() => null),
+    driverLocations.getFreshDriverLocation(normalizedDriver).catch(() => null),
+  ]);
   if (!row) throw new Error('Request not found.');
 
   if (row.status_key !== 'pending') {
     throw new Error('Request is not available for acceptance.');
   }
 
-  const driverActive = await getDriverActiveRequest(normalizedDriver);
   if (driverActive && String(driverActive.id) !== id) {
     throw new Error('لديك رحلة نشطة بالفعل. أكملها قبل قبول طلب جديد.');
   }
@@ -700,16 +706,12 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
 
   let driverPhoto = String(data.driverPhoto || '').trim();
   let carImage = String(data.carImage || '').trim();
-  try {
-    const { getDriverProfile } = require('../../../supabase_repo/operator_profiles');
-    const driverProfile = await getDriverProfile(normalizedDriver);
-    if (!driverPhoto && driverProfile?.profileImage) {
-      driverPhoto = String(driverProfile.profileImage).trim();
-    }
-    if (!carImage) {
-      carImage = String(driverProfile?.carImage ?? driverProfile?.vehicleImage ?? '').trim();
-    }
-  } catch (_) {}
+  if (!driverPhoto && driverProfile?.profileImage) {
+    driverPhoto = String(driverProfile.profileImage).trim();
+  }
+  if (!carImage) {
+    carImage = String(driverProfile?.carImage ?? driverProfile?.vehicleImage ?? '').trim();
+  }
 
   const meta = readTaxiMeta(row);
   if (String(meta.payload.serviceKind || '').trim() === 'taxi_delivery') {
@@ -728,7 +730,6 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
   let driverLngAtAccept = 0;
   let initialPickupEtaSeconds = 0;
   try {
-    const fastLocation = await driverLocations.getFreshDriverLocation(normalizedDriver);
     if (fastLocation) {
       driverLatAtAccept = Number(fastLocation.lat ?? 0);
       driverLngAtAccept = Number(fastLocation.lng ?? 0);
@@ -1671,23 +1672,6 @@ async function notifyDriversForNewRequest(saved, requestPayload, taxiType, trigg
       25
     );
   }
-  // Fallback: إذا لم يوجد سائق من النوع المطلوب، ابحث في الأنواع الأخرى
-  if (!nearbyDrivers.length) {
-    const fallbackTypes = ['economic', 'wazz', 'tuktuk'].filter((t) => t !== taxiType);
-    for (const fallbackType of fallbackTypes) {
-      const altDrivers = await getNearbyDrivers(
-        requestPayload.pickupLat,
-        requestPayload.pickupLng,
-        fallbackType,
-        rejectedIds,
-        25
-      );
-      if (altDrivers.length) {
-        nearbyDrivers = altDrivers;
-        break;
-      }
-    }
-  }
   const waveResult = await notifyNewTaxiRequest(
     {
       ...saved,
@@ -2189,7 +2173,7 @@ async function getActiveDriverPhonesByTaxiType(taxiType = 'economic') {
 // ── استعلامات ─────────────────────────────────────────────────────
 
 async function getCustomerActiveRequest(customerPhone) {
-  await maybeExpireDueBazaarReturnTrips();
+  void maybeExpireDueBazaarReturnTrips().catch(() => {});
   const normalizedPhone = await resolvePhoneKey(customerPhone);
   const variants = getPhoneVariants(normalizedPhone);
   if (variants.length === 0) return null;
@@ -2233,7 +2217,7 @@ async function getCustomerRecentRequest(customerPhone) {
 }
 
 async function getDriverActiveRequest(driverPhone) {
-  await maybeExpireDueBazaarReturnTrips();
+  void maybeExpireDueBazaarReturnTrips().catch(() => {});
   const normalizedDriver = await resolvePhoneKey(driverPhone);
   const variants = getPhoneVariants(normalizedDriver);
   if (variants.length === 0) return null;
@@ -2585,6 +2569,7 @@ module.exports = {
   updateDriverTripLocation,
   updateDriverPresenceLocation,
   expireStalePendingTaxiRequests,
+  maybeExpireDueBazaarReturnTrips,
   getAdminTaxiTrips,
   getAdminTaxiComplaints,
   getNearbyDrivers,
