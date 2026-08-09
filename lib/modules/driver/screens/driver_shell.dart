@@ -86,7 +86,8 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         unawaited(_ensurePushBinding(phone));
         _initDriverLocation(phone);
         _startDriverLocationUpdates();
-        context.read<TaxiProvider>().loadDriverActiveRequest();
+        // استطلاع دوري للرحلة النشطة (احتياطي قوي إذا انقطع Realtime)
+        context.read<TaxiProvider>().startPolling(isDriver: true, phone: phone);
         context.read<TaxiProvider>().loadDriverHistory();
         unawaited(context.courierProvider.refreshCourierOrders());
         unawaited(_checkBazaarDesignation());
