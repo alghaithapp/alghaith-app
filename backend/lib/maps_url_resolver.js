@@ -2,6 +2,9 @@
  * استخراج اسم وإحداثيات من رابط Google Maps (مشاركة قصيرة أو كاملة).
  */
 
+// مرجع افتراضي لفك أكواد Plus القصيرة (العراق — سوق التطبيق).
+const DEFAULT_SHORT_CODE_REFERENCE = { latitude: 33.0, longitude: 44.0 };
+
 function decodePlaceName(url) {
   const placeMatch = String(url).match(/\/maps\/place\/([^/@]+)/i);
   if (!placeMatch) return '';
@@ -27,7 +30,35 @@ function coordsFromUrl(url) {
   return null;
 }
 
-async function resolveGoogleMapsUrl(inputUrl) {
+function plusCodeFromUrl(url) {
+  const text = String(url);
+  // الكود مشفر مثل WQMJ%2BWJ4 أو مباشر WQMJ+WJ4
+  const encoded = text.match(/\/place\/([A-Z0-9%]{2,8}%2B[A-Z0-9%]{2,7})/i);
+  if (encoded) return decodeURIComponent(encoded[1]);
+  const direct = text.match(/\/place\/([A-Z0-9]{2,4}\+[A-Z0-9]{2,7})/i);
+  if (direct) return direct[1];
+  return null;
+}
+
+function coordsFromPlusCode(code, referenceLatitude, referenceLongitude) {
+  if (!code) return null;
+  try {
+    const { OpenLocationCode } = require('open-location-code');
+    const olc = new OpenLocationCode();
+    const refLat = Number(referenceLatitude) || DEFAULT_SHORT_CODE_REFERENCE.latitude;
+    const refLng = Number(referenceLongitude) || DEFAULT_SHORT_CODE_REFERENCE.longitude;
+    const full = olc.recoverNearest(code, refLat, refLng);
+    const area = olc.decode(full);
+    return {
+      latitude: area.latitudeCenter,
+      longitude: area.longitudeCenter,
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+async function resolveGoogleMapsUrl(inputUrl, options = {}) {
   const raw = String(inputUrl || '').trim();
   if (!raw) {
     throw new Error('رابط Google Maps مطلوب.');
@@ -41,7 +72,15 @@ async function resolveGoogleMapsUrl(inputUrl) {
     throw new Error('تعذر فتح رابط الخريطة. تحقق من الرابط والإنترنت.');
   }
 
-  const coords = coordsFromUrl(finalUrl);
+  let coords = coordsFromUrl(finalUrl);
+  if (!coords) {
+    // جرب Plus Code (روابط مشاركة Google القصيرة تعيد كوداً قصيراً).
+    coords = coordsFromPlusCode(
+      plusCodeFromUrl(finalUrl),
+      options.referenceLatitude,
+      options.referenceLongitude
+    );
+  }
   if (!coords || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) {
     throw new Error('تعذر استخراج الإحداثيات من الرابط.');
   }
@@ -59,4 +98,5 @@ module.exports = {
   resolveGoogleMapsUrl,
   decodePlaceName,
   coordsFromUrl,
+  coordsFromPlusCode,
 };

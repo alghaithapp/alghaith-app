@@ -820,6 +820,43 @@ export async function deleteTaxiPlace(token: string, id: string) {
   );
 }
 
+export interface ExtractedTaxiPlace {
+  name: string;
+  latitude: number;
+  longitude: number;
+  category: string;
+}
+
+export async function extractTaxiPlaces(
+  token: string,
+  payload: { latitude: number; longitude: number; radiusKm: number; types: string[] },
+) {
+  return request<{ results: ExtractedTaxiPlace[]; count: number }>(
+    DATABASE_API_BASE_URL,
+    '/app/config/admin/taxi-places/extract',
+    {
+      method: 'POST',
+      token,
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export async function addTaxiPlacesBatch(
+  token: string,
+  places: ExtractedTaxiPlace[],
+) {
+  return request<{ added: TaxiSavedPlace[]; skipped: Array<{ name: string; reason: string }>; count: number }>(
+    DATABASE_API_BASE_URL,
+    '/app/config/admin/taxi-places/batch',
+    {
+      method: 'POST',
+      token,
+      body: JSON.stringify({ places }),
+    },
+  );
+}
+
 export async function loadTaxiDeliveryConfig(token: string) {
   return request<TaxiDeliveryConfig>(DATABASE_API_BASE_URL, '/app/config/admin/taxi-delivery', {
     method: 'GET',

@@ -160,6 +160,8 @@ const {
   listTaxiPlaces,
   addTaxiPlaceFromMapsUrl,
   deleteTaxiPlace,
+  extractPlacesAround,
+  addTaxiPlacesBatch,
 } = require('../services/taxi_places_config');
 
 router.get('/admin/taxi-places', async (req, res) => {
@@ -209,6 +211,45 @@ router.delete('/admin/taxi-places/:id', async (req, res) => {
     const message = error?.message || 'Failed to delete taxi place.';
     const status = message.includes('غير موجود') ? 404 : 500;
     return res.status(status).json({ message });
+  }
+});
+
+// POST /db/app/config/admin/taxi-places/extract — استخراج أماكن من منطقة (Overpass)
+router.post('/admin/taxi-places/extract', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('./_middleware');
+    const { assertAdminPermission } = require('../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const { latitude, longitude, radiusKm, types } = req.body || {};
+    const results = await extractPlacesAround({
+      latitude,
+      longitude,
+      radiusKm,
+      types,
+    });
+    return res.json({ results, count: results.length });
+  } catch (error) {
+    const message = error?.message || 'Failed to extract places.';
+    return res.status(400).json({ message });
+  }
+});
+
+// POST /db/app/config/admin/taxi-places/batch — إضافة أماكن متعددة دفعة واحدة
+router.post('/admin/taxi-places/batch', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('./_middleware');
+    const { assertAdminPermission } = require('../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const { places } = req.body || {};
+    const result = await addTaxiPlacesBatch(places);
+    return res.json(result);
+  } catch (error) {
+    const message = error?.message || 'Failed to add places.';
+    return res.status(500).json({ message });
   }
 });
 
