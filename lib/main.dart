@@ -18,6 +18,7 @@ import 'services/app_config_service.dart';
 import 'modules/ads/admob_service.dart';
 import 'modules/notifications/services/push_notification_inbox.dart';
 import 'modules/taxi/providers/taxi_provider.dart';
+import 'modules/taxi/models/taxi_request.dart';
 import 'providers/app_provider.dart';
 import 'modules/merchant/services/merchant_service.dart';
 import 'modules/marketplace/services/customer_service.dart';
@@ -246,16 +247,76 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
   void initState() {
     super.initState();
     PushNotificationService.setRootNavigatorKey(_navigatorKey);
-    PushNotificationInbox.onTaxiNotificationTapped = (requestId) {
+    PushNotificationInbox.onTaxiNotificationTapped = (data) {
       final nav = _navigatorKey.currentState;
       if (nav == null || !nav.mounted) return;
+      final requestId = (data['id'] ?? data['requestId'] ?? '')
+          .toString()
+          .trim();
       nav.context.read<AppShellProvider>().handleNotificationOpen({
         'eventKey': 'taxi:pool_new',
         'role': 'driver',
         'orderId': requestId,
         'audience': 'driver',
       });
-      unawaited(nav.context.read<TaxiProvider>().fetchIncomingRequests());
+      // عرض فوري من بيانات الإشعار — دون انتظار "متصل" أو جلب من الخادم.
+      final taxi = nav.context.read<TaxiProvider>();
+      final request = TaxiRequest.fromMap(Map<String, dynamic>.from(data));
+      final hasCoreData =
+          (request.pickupAddress.isNotEmpty ||
+              request.dropoffAddress.isNotEmpty) &&
+          (request.pickupLat != 0 || request.dropoffLat != 0);
+      if (request.id.isNotEmpty) {
+        if (hasCoreData) {
+          taxi.injectIncomingRequest(request);
+        } else {
+          // بيانات الإشعار غير مكتملة (نسخة قديمة/مشهد ضغط مباشر):
+          // نجلب الطلب من الخادم فوراً ونحقنه — بدل شاشة انتظار صامتة.
+          unawaited(() async {
+            try {
+              final remote = await taxi.getTaxiRequestById(request.id);
+              if (remote != null && remote.id.isNotEmpty) {
+                taxi.injectIncomingRequest(remote);
+              }
+            } catch (_) {}
+          }());
+        }
+      }
+      unawaited(taxi.fetchIncomingRequests());
+    };
+    PushNotificationInbox.onTaxiRequestAction = (requestId, accepted, success) {
+      final nav = _navigatorKey.currentState;
+      if (nav == null || !nav.mounted) return;
+      final taxi = nav.context.read<TaxiProvider>();
+      unawaited(taxi.fetchIncomingRequests());
+      if (accepted) {
+        unawaited(taxi.loadDriverActiveRequest());
+      }
+      if (success) {
+        ScaffoldMessenger.of(nav.context).showSnackBar(
+          SnackBar(
+            content: Text(
+              accepted ? 'تم قبول الطلب بنجاح ✅' : 'تم رفض الطلب',
+              style: const TextStyle(fontFamily: 'Cairo'),
+            ),
+            backgroundColor: accepted ? Colors.green.shade600 : Colors.grey.shade700,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(nav.context).showSnackBar(
+          SnackBar(
+            content: Text(
+              accepted
+                  ? 'تعذر قبول الطلب. افتح التطبيق للمحاولة.'
+                  : 'تعذر رفض الطلب. افتح التطبيق للمحاولة.',
+              style: const TextStyle(fontFamily: 'Cairo'),
+            ),
+            backgroundColor: Colors.red.shade600,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
     };
     PushNotificationInbox.onDeliveryNotificationTapped = (data) {
       final nav = _navigatorKey.currentState;
@@ -310,6 +371,20 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
           MaterialPageRoute(builder: (_) => const NotificationsScreen()),
         );
         return;
+      }
+      // عرض فوري لطلب التكسي عند فتح التطبيق من الإشعار (إغلاق سابق).
+      if (eventKey == 'taxi:pool_new' &&
+          data['audience']?.toString() == 'driver') {
+        final requestId = (data['requestId'] ?? data['orderId'] ?? '')
+            .toString()
+            .trim();
+        final requestData =
+            PushNotificationInbox.taxiRequestDataFromMessageData(data, requestId);
+        if (requestData != null && (requestData['id'] as String? ?? '').isNotEmpty) {
+          final taxi = context.read<TaxiProvider>();
+          final request = TaxiRequest.fromMap(requestData);
+          if (request.id.isNotEmpty) taxi.injectIncomingRequest(request);
+        }
       }
       try {
         context.read<AppShellProvider>().handleNotificationOpen(data);

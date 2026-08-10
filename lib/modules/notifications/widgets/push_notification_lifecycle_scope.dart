@@ -94,6 +94,27 @@ class _PushNotificationLifecycleScopeState
       title: title,
       body: body,
       isAdminCustomer: isAdmin,
+      requestData: {
+        'id': primary.id,
+        'requestNumber': primary.requestNumber,
+        'customerName': primary.customerName,
+        'pickupAddress': primary.pickupAddress,
+        'dropoffAddress': primary.dropoffAddress,
+        'pickupLat': primary.pickupLat,
+        'pickupLng': primary.pickupLng,
+        'dropoffLat': primary.dropoffLat,
+        'dropoffLng': primary.dropoffLng,
+        'distanceKm': primary.distanceKm,
+        'taxiType': primary.taxiType.toApiName,
+        'fare': primary.fare,
+        'fareEconomic': primary.fareEconomic,
+        'fareSuper': primary.fareSuper,
+        'noteAr': primary.noteAr ?? '',
+        'isAdminCustomer': primary.isAdminCustomer,
+        'serviceKind': primary.serviceKind ?? '',
+        'statusKey': primary.statusKey,
+        'statusAr': primary.statusAr,
+      },
     ));
 
     final shell = context.shellProvider;
@@ -141,6 +162,24 @@ class _PushNotificationLifecycleScopeState
               autoHide: const Duration(seconds: 6),
             ));
           }
+        }
+      } else if (eventKey == 'taxi:cancelled') {
+        // أزل إشعار الطلب وأظهر تنبيهاً أحمر واضحاً بالإلغاء.
+        final requestId = (data['requestId'] ?? data['orderId'] ?? '')
+            .toString()
+            .trim();
+        if (requestId.isNotEmpty) {
+          PushNotificationInbox.cancelTaxiRequestNotification(requestId);
+        }
+        if (context.shellProvider.inAppAlertsEnabled) {
+          unawaited(showInAppNotificationBanner(
+            context: context,
+            title: 'تم إلغاء الرحلة',
+            body: 'ألغى الزبون الطلب — أنت الآن متاح لطلبات جديدة.',
+            accentColor: const Color(0xFFDC2626),
+            icon: Icons.cancel_rounded,
+            autoHide: const Duration(seconds: 5),
+          ));
         }
       }
       await taxi.loadDriverActiveRequest();

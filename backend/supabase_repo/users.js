@@ -41,6 +41,11 @@ async function saveAppUser(phone, data = {}) {
   }
 
   const payload = { phone: phoneKey, updated_at: nowIso() };
+  // المستخدمون الجدد يحصلون على id فوراً — بدونه يفشل ربط driver_profiles
+  // (user_id) ويظهر للسائق "بانتظار الموافقة" بينما لا يُحفظ شيء لدى الإدارة.
+  if (!existing) {
+    payload.id = require('crypto').randomUUID();
+  }
   assignIfDefined(payload, 'full_name', data.fullName ?? data.full_name);
   assignIfDefined(payload, 'role', data.role);
   assignIfDefined(payload, 'account_type', incomingType);

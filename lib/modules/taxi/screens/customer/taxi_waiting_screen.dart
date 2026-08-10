@@ -86,6 +86,8 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
   bool _navigatingToTracking = false;
   String _errorMessage = '';
   String _status = 'جار البحث عن كابتن...';
+  Timer? _nearbyTimer;
+  int _nearbyCount = -1;
 
   /// لقطة ثابتة لمعلومات الرحلة — لا تعتمد على استطلاع قد يُفرّغ الطلب مؤقتاً.
   TaxiTripCreateParams? _tripSnapshot;
@@ -128,6 +130,7 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
         taxi.startPolling(phone: phone);
         taxi.boostCustomerTripPolling(phone: phone);
       }
+      _startNearbyCountPolling();
       if (widget.resumeExisting || widget.transferred) {
         _submitted = true;
         _startCountdown();
@@ -135,6 +138,32 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
         _submitRequest();
       }
     });
+  }
+
+  /// استطلاع دوري لعدد الكباتن المتاحين قرب نقطة الانطلاق.
+  void _startNearbyCountPolling() {
+    _nearbyTimer?.cancel();
+    _loadNearbyCount();
+    _nearbyTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (mounted && !_driverFound) _loadNearbyCount();
+    });
+  }
+
+  Future<void> _loadNearbyCount() async {
+    final params = _tripSnapshot ?? widget.createParams;
+    if (params == null || params.pickupLat == 0 || params.pickupLng == 0) return;
+    try {
+      final count = await context
+          .read<TaxiProvider>()
+          .getNearbyDriverCount(
+            lat: params.pickupLat,
+            lng: params.pickupLng,
+            taxiType: params.taxiType,
+          );
+      if (mounted && !_driverFound) {
+        setState(() => _nearbyCount = count);
+      }
+    } catch (_) {}
   }
 
   TaxiTripCreateParams? _resolveTripParams(TaxiRequest? activeRequest) {
@@ -165,6 +194,7 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
   @override
   void dispose() {
     _timer?.cancel();
+    _nearbyTimer?.cancel();
     _pulseController.dispose();
     _orbitController.dispose();
     _dotController.dispose();
@@ -585,6 +615,53 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
                                               : Colors.grey.shade500,
                                         ),
                                       ),
+                                      if (_nearbyCount >= 0) ...[
+                                        const SizedBox(height: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 12, vertical: 6),
+                                          decoration: BoxDecoration(
+                                            color: _nearbyCount > 0
+                                                ? (isDark
+                                                    ? const Color(0xFF14532D)
+                                                        .withValues(alpha: 0.5)
+                                                    : const Color(0xFFE8F5E9))
+                                                : (isDark
+                                                    ? Colors.orange
+                                                        .withValues(alpha: 0.15)
+                                                    : Colors.orange.shade50),
+                                            borderRadius: BorderRadius.circular(999),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                _nearbyCount > 0
+                                                    ? Icons.directions_car_filled_rounded
+                                                    : Icons.warning_amber_rounded,
+                                                size: 14,
+                                                color: _nearbyCount > 0
+                                                    ? AppColors.success
+                                                    : Colors.orange.shade700,
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                _nearbyCount > 0
+                                                    ? '$_nearbyCount كابتن متاح قربك الآن'
+                                                    : 'لا يوجد كابتن قريب — قد يتأخر الطلب',
+                                                style: TextStyle(
+                                                  fontFamily: 'Cairo',
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: _nearbyCount > 0
+                                                      ? AppColors.success
+                                                      : Colors.orange.shade700,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
                                       const SizedBox(height: 10),
                                       if (p != null) ...[
                                         _buildTripInfoCard(isDark, p),

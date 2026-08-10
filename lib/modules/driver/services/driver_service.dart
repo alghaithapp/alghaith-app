@@ -1,5 +1,6 @@
 ﻿import 'dart:async';
 import 'package:flutter/foundation.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/driver_profile_fields.dart';
 
@@ -106,26 +107,40 @@ class DriverService extends ChangeNotifier {
     normalized.remove('rejectionMessageAr');
     normalized.remove('rejectedAt');
 
-    _driverProfile = {
+    final nextProfile = <String, dynamic>{
       ...?_driverProfile,
       ...normalized,
       'isApproved': wasApproved,
     };
     if (!wasApproved) {
-      _driverProfile!['approvalStatus'] = 'pending';
-      _driverProfile!.remove('rejectionReasonKey');
-      _driverProfile!.remove('rejectionMessageAr');
-      _driverProfile!.remove('rejectedAt');
+      nextProfile['approvalStatus'] = 'pending';
+      nextProfile.remove('rejectionReasonKey');
+      nextProfile.remove('rejectionMessageAr');
+      nextProfile.remove('rejectedAt');
     }
-    if (_authPhone != null && _authPhone!.isNotEmpty) {
-      await SupabaseService.saveDriverProfile(_authPhone!, _driverProfile ?? {});
+
+    // لا نعتمد الحالة المحلية إلا بعد نجاح الحفظ على السيرفر — وإلا تظهر
+    // شاشة "بانتظار الموافقة" بينما لا يوجد أي سجل لدى الإدارة أبداً.
+    final authPhone = _authPhone?.trim();
+    if (authPhone == null || authPhone.isEmpty) {
+      throw ApiException(
+        'تعذر إرسال البيانات الآن. سجّل الخروج ثم الدخول وحاول مجدداً.',
+      );
+    }
+    await SupabaseService.saveDriverProfile(authPhone, nextProfile);
+    _driverProfile = nextProfile;
+    try {
       await _persistLocalBackup();
-    }
+    } catch (_) {}
     notifyListeners();
   }
 
   Future<void> setDriverAvailability(bool available) async {
-    await setDriverProfile({'available': available});
+    try {
+      await setDriverProfile({'available': available});
+    } catch (error) {
+      debugPrint('setDriverAvailability error: $error');
+    }
   }
 
   Future<void> setDriverServiceEnabled(
@@ -140,10 +155,35 @@ class DriverService extends ChangeNotifier {
     if (service == 'delivery' && enabled) {
       currentServices['taxi'] = true;
     }
-    await setDriverProfile({
-      'type': 'taxi',
-      'services': currentServices,
-    });
+    try {
+      await setDriverProfile({
+        'type': 'taxi',
+        'services': currentServices,
+      });
+    } catch (error) {
+      debugPrint('setDriverServiceEnabled error: $error');
+    }
+  }
+
+  /// يزامن ملف السائق مع السيرفر. إن لم يوجد أي سجل لدى الإدارة (فشل الحفظ
+  /// سابقاً) تُمسح الحالة المحلية ليعود السائق لشاشة إكمال البيانات
+  /// بدل البقاء في "بانتظار الموافقة" بلا أي طلب لدى الإدارة.
+  Future<void> reconcileWithServerProfile() async {
+    final phone = _authPhone?.trim();
+    if (phone == null || phone.isEmpty) return;
+    try {
+      final serverProfile = await SupabaseService.loadDriverProfile(phone);
+      if (serverProfile == null || serverProfile.isEmpty) {
+        if (_driverProfile != null) {
+          debugPrint('Driver: no server profile — clearing local pending state.');
+          _driverProfile = null;
+          _driverType = null;
+          notifyListeners();
+        }
+      }
+    } catch (error) {
+      debugPrint('Driver: reconcileWithServerProfile error: $error');
+    }
   }
 
   void notifyDriverApprovalTransition({

@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>المهنيين — بازار الغيث</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --teal: #145B66;
+      --teal-soft: rgba(20, 91, 102, 0.08);
+      --gold: #F5A01D;
+      --gold-soft: rgba(245, 160, 29, 0.16);
+      --page: #F2F2F7;
+      --card: #FFFFFF;
+      --border: #E8EEF0;
+      --text: #1A1A1A;
+      --text-secondary: #5A6B6E;
+      --muted: #7A8A8D;
+      --shadow: 0 5px 14px rgba(0, 0, 0, 0.06);
+      --wa: #25D366;
+      --phone-w: 390px;
+      --radius-card: 18px;
+      --radius-img: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      font-family: "Cairo", sans-serif;
+      background:
+        radial-gradient(ellipse 80% 50% at 20% 0%, rgba(245, 160, 29, 0.12), transparent 55%),
+        radial-gradient(ellipse 70% 45% at 90% 10%, rgba(20, 91, 102, 0.1), transparent 50%),
+        linear-gradient(165deg, #E8EEF0 0%, #D4DDE0 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 16px;
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .phone {
+      width: var(--phone-w);
+      max-width: 100%;
+      height: 844px;
+      max-height: calc(100vh - 40px);
+      background: var(--page);
+      border-radius: 36px;
+      box-shadow:
+        0 0 0 10px #1a1f22,
+        0 0 0 12px #3a4246,
+        0 28px 60px rgba(0, 0, 0, 0.28);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .status-bar {
+      height: 44px;
+      background: var(--teal);
+      color: #fff;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding: 0 22px 8px;
+      font-size: 14px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .status-bar .icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .app-bar {
+      background: var(--teal);
+      height: 52px;
+      display: grid;
+      grid-template-columns: 48px 1fr 48px;
+      align-items: center;
+      padding: 0 6px;
+      flex-shrink: 0;
+      animation: fadeDown 0.35s ease both;
+    }
+
+    .app-bar h1 {
+      text-align: center;
+      font-size: 18px;
+      font-weight: 900;
+      color: #fff;
+      letter-spacing: 0;
+    }
+
+    .icon-btn {
+      width: 44px;
+      height: 44px;
+      border: none;
+      background: transparent;
+      color: var(--gold);
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.15s;
+    }
+
+    .icon-btn:hover { background: rgba(255, 255, 255, 0.08); }
+    .icon-btn:active { transform: scale(0.94); }
+
+    .scroll {
+      flex: 1;
+      overflow-y: auto;
+      scrollbar-width: thin;
+    }
+
+    .disclaimer {
+      margin: 12px 14px 0;
+      padding: 10px 12px;
+      background: #FFF8E8;
+      border: 1px solid rgba(245, 160, 29, 0.35);
+      border-radius: 12px;
+      font-size: 11.5px;
+      font-weight: 700;
+      line-height: 1.45;
+      color: #8A5A00;
+      animation: fadeUp 0.4s ease both;
+    }
+
+    .filters {
+      display: flex;
+      gap: 8px;
+      padding: 12px 14px 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      animation: fadeUp 0.45s ease 0.08s both;
+    }
+
+    .filters::-webkit-scrollbar { display: none; }
+
+    .chip {
+      flex-shrink: 0;
+      border: 1.5px solid var(--teal);
+      background: #fff;
+      color: var(--teal);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 800;
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s, border-color 0.2s, transform 0.15s;
+      white-space: nowrap;
+    }
+
+    .chip.is-active {
+      background: var(--gold);
+      border-color: var(--gold);
+      color: #fff;
+    }
+
+    .chip:active { transform: scale(0.96); }
+
+    .list {
+      padding: 10px 14px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card {
+      display: flex;
+      flex-direction: row;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      color: inherit;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s;
+      animation: fadeUp 0.5s ease both;
+    }
+
+    .card:nth-child(1) { animation-delay: 0.12s; }
+    .card:nth-child(2) { animation-delay: 0.2s; }
+    .card:nth-child(3) { animation-delay: 0.28s; }
+    .card:nth-child(4) { animation-delay: 0.36s; }
+
+    .card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 22px rgba(20, 91, 102, 0.12);
+      border-color: rgba(20, 91, 102, 0.22);
+    }
+
+    .card-body {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .card-title-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 4px;
+    }
+
+    .card-title {
+      flex: 1;
+      min-width: 0;
+      font-size: 15px;
+      font-weight: 900;
+      line-height: 1.25;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .type-line {
+      margin-top: 4px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .desc {
+      margin-top: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.35;
+      color: var(--text-secondary);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .meta {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .meta-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      min-width: 0;
+    }
+
+    .meta-row span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .meta-row svg {
+      flex-shrink: 0;
+      color: var(--teal);
+      opacity: 0.85;
+    }
+
+    .actions {
+      margin-top: 10px;
+      display: flex;
+      gap: 8px;
+    }
+
+    .wa-btn {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 10px;
+      border: none;
+      border-radius: 12px;
+      background: var(--wa);
+      color: #fff;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: filter 0.15s, transform 0.15s;
+    }
+
+    .wa-btn:active { transform: scale(0.97); }
+    .wa-btn:hover { filter: brightness(1.05); }
+
+    .thumb {
+      position: relative;
+      flex-shrink: 0;
+      width: 92px;
+      height: 92px;
+      border-radius: var(--radius-img);
+      overflow: hidden;
+      background: var(--teal-soft);
+    }
+
+    .thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .status-pill {
+      position: absolute;
+      left: 6px;
+      right: 6px;
+      bottom: 6px;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .status-pill span {
+      padding: 3px 8px;
+      border-radius: 20px;
+      font-size: 10px;
+      font-weight: 800;
+      color: #fff;
+      line-height: 1.1;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+      background: rgba(20, 91, 102, 0.92);
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes fadeDown {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 440px) {
+      body {
+        padding: 0;
+        background: var(--page);
+        align-items: stretch;
+      }
+      .phone {
+        width: 100%;
+        height: 100vh;
+        max-height: none;
+        border-radius: 0;
+        box-shadow: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="phone" role="application" aria-label="قسم المهنيين">
+    <div class="status-bar">
+      <span>9:41</span>
+      <div class="icons" aria-hidden="true">
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><rect x="0" y="3" width="3" height="9" rx="0.5"/><rect x="4.5" y="1.5" width="3" height="10.5" rx="0.5"/><rect x="9" y="0" width="3" height="12" rx="0.5"/><rect x="13.5" y="4" width="2.5" height="8" rx="0.5" opacity="0.4"/></svg>
+        <svg width="15" height="12" viewBox="0 0 15 12" fill="currentColor"><path d="M7.5 2.2c2.4 0 4.6.9 6.3 2.4l-1.3 1.3A6.9 6.9 0 007.5 4.2 6.9 6.9 0 002.5 5.9L1.2 4.6A9 9 0 017.5 2.2zm0 3.2c1.4 0 2.7.5 3.7 1.4L9.9 8.1a3.7 3.7 0 00-4.8 0L3.8 6.8A5.5 5.5 0 017.5 5.4zm0 3.2c.6 0 1.1.2 1.5.6L7.5 11 6 9.2c.4-.4.9-.6 1.5-.6z"/></svg>
+        <svg width="24" height="12" viewBox="0 0 24 12" fill="currentColor"><rect x="0" y="1" width="20" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="21.5" y="3.5" width="2" height="5" rx="0.6"/><rect x="2" y="3" width="14" height="6" rx="1"/></svg>
+      </div>
+    </div>
+
+    <header class="app-bar">
+      <button class="icon-btn" type="button" aria-label="رجوع">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
+      <h1>سباكة</h1>
+      <button class="icon-btn" type="button" aria-label="بحث">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      </button>
+    </header>
+
+    <main class="scroll">
+      <p class="disclaimer">
+        التطبيق وسيط للتواصل فقط — الاتفاق والدفع مباشرة مع المهني عبر واتساب، بدون عمولة.
+      </p>
+
+      <div class="filters" role="tablist" aria-label="تصفية">
+        <button class="chip is-active" type="button" role="tab" aria-selected="true">الكل</button>
+        <button class="chip" type="button" role="tab" aria-selected="false">متاح الآن</button>
+        <button class="chip" type="button" role="tab" aria-selected="false">بغداد</button>
+        <button class="chip" type="button" role="tab" aria-selected="false">قربك</button>
+      </div>
+
+      <section class="list" aria-label="قائمة المهنيين">
+        <article class="card" tabindex="0">
+          <div class="card-body">
+            <div class="card-title-row">
+              <h2 class="card-title">أحمد السباك</h2>
+            </div>
+            <p class="type-line">سباك · خبرة +8 سنوات</p>
+            <p class="desc">صيانة وتركيب سباكة منزلية، كشف تسريبات، وتركيب سخانات فورية.</p>
+            <div class="meta">
+              <p class="meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-4.5 7-11a7 7 0 10-14 0c0 6.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                <span>الكرادة — بغداد</span>
+              </p>
+              <p class="meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <span>الدوام: 8 ص — 8 م</span>
+              </p>
+            </div>
+            <div class="actions">
+              <button class="wa-btn" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20.5 3.5A11 11 0 003.4 17.7L2 22l4.4-1.3A11 11 0 0020.5 3.5zm-8.5 17a9 9 0 01-4.6-1.3l-.3-.2-2.6.8.8-2.5-.2-.3A9 9 0 1112 20.5zm5.1-6.7c-.3-.1-1.7-.8-1.9-.9s-.5-.1-.7.1-.8.9-1 1.1-.4.2-.7.1a7.4 7.4 0 01-2.2-1.4 8.2 8.2 0 01-1.5-1.9c-.2-.3 0-.5.1-.6l.4-.5c.1-.1.2-.3.3-.5s0-.4 0-.5-.7-1.7-.9-2.3-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4s-1 1-1 2.4 1.1 2.8 1.2 3 .2.4.3.5a10 10 0 004.4 3.7c.6.3 1.1.4 1.5.5.6.2 1.2.2 1.7.1.5-.1 1.7-.7 1.9-1.4s.2-1.2.2-1.3-.2-.2-.5-.3z"/></svg>
+                واتساب
+              </button>
+            </div>
+          </div>
+          <div class="thumb">
+            <img src="assets/prof_plumber.png" alt="أحمد السباك" width="92" height="92" />
+            <div class="status-pill"><span>متاح</span></div>
+          </div>
+        </article>
+
+        <article class="card" tabindex="0">
+          <div class="card-body">
+            <div class="card-title-row">
+              <h2 class="card-title">ورشة النهرين</h2>
+            </div>
+            <p class="type-line">سباك · خدمة طوارئ</p>
+            <p class="desc">تصريف مجاري، مضخات ماء، وتركيب شبكات منزلية بسرعة.</p>
+            <div class="meta">
+              <p class="meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-4.5 7-11a7 7 0 10-14 0c0 6.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                <span>المنصور — قرب ساحة الواثق</span>
+              </p>
+              <p class="meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <span>الدوام: 24 ساعة</span>
+              </p>
+            </div>
+            <div class="actions">
+              <button class="wa-btn" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20.5 3.5A11 11 0 003.4 17.7L2 22l4.4-1.3A11 11 0 0020.5 3.5zm-8.5 17a9 9 0 01-4.6-1.3l-.3-.2-2.6.8.8-2.5-.2-.3A9 9 0 1112 20.5zm5.1-6.7c-.3-.1-1.7-.8-1.9-.9s-.5-.1-.7.1-.8.9-1 1.1-.4.2-.7.1a7.4 7.4 0 01-2.2-1.4 8.2 8.2 0 01-1.5-1.9c-.2-.3 0-.5.1-.6l.4-.5c.1-.1.2-.3.3-.5s0-.4 0-.5-.7-1.7-.9-2.3-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4s-1 1-1 2.4 1.1 2.8 1.2 3 .2.4.3.5a10 10 0 004.4 3.7c.6.3 1.1.4 1.5.5.6.2 1.2.2 1.7.1.5-.1 1.7-.7 1.9-1.4s.2-1.2.2-1.3-.2-.2-.5-.3z"/></svg>
+                واتساب
+              </button>
+            </div>
+          </div>
+          <div class="thumb">
+            <img src="assets/prof_plumber.png" alt="ورشة النهرين" width="92" height="92" style="filter: hue-rotate(20deg) saturate(1.1);" />
+            <div class="status-pill"><span>متاح</span></div>
+          </div>
+        </article>
+
+        <article class="card" tabindex="0">
+          <div class="card-body">
+            <div class="card-title-row">
+              <h2 class="card-title">مصطفى للصيانة</h2>
+            </div>
+            <p class="type-line">سباك · منازل ومكاتب</p>
+            <p class="desc">تمديدات جديدة، صيانة حمامات، وتركيب خلاطات وسيفونات.</p>
+            <div class="meta">
+              <p class="meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-4.5 7-11a7 7 0 10-14 0c0 6.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                <span>الجادرية — بغداد</span>
+              </p>
+              <p class="meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <span>الدوام: 9 ص — 6 م</span>
+              </p>
+            </div>
+            <div class="actions">
+              <button class="wa-btn" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20.5 3.5A11 11 0 003.4 17.7L2 22l4.4-1.3A11 11 0 0020.5 3.5zm-8.5 17a9 9 0 01-4.6-1.3l-.3-.2-2.6.8.8-2.5-.2-.3A9 9 0 1112 20.5zm5.1-6.7c-.3-.1-1.7-.8-1.9-.9s-.5-.1-.7.1-.8.9-1 1.1-.4.2-.7.1a7.4 7.4 0 01-2.2-1.4 8.2 8.2 0 01-1.5-1.9c-.2-.3 0-.5.1-.6l.4-.5c.1-.1.2-.3.3-.5s0-.4 0-.5-.7-1.7-.9-2.3-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4s-1 1-1 2.4 1.1 2.8 1.2 3 .2.4.3.5a10 10 0 004.4 3.7c.6.3 1.1.4 1.5.5.6.2 1.2.2 1.7.1.5-.1 1.7-.7 1.9-1.4s.2-1.2.2-1.3-.2-.2-.5-.3z"/></svg>
+                واتساب
+              </button>
+            </div>
+          </div>
+          <div class="thumb">
+            <img src="assets/prof_home_appliance_repair.png" alt="مصطفى للصيانة" width="92" height="92" />
+            <div class="status-pill"><span>متاح</span></div>
+          </div>
+        </article>
+
+        <article class="card" tabindex="0">
+          <div class="card-body">
+            <div class="card-title-row">
+              <h2 class="card-title">أبو علي — سباكة فورية</h2>
+            </div>
+            <p class="type-line">سباك · كشف تسريبات</p>
+            <p class="desc">كشف تسريبات بالكاميرا، إصلاح طارئ، وتركيب خزانات.</p>
+            <div class="meta">
+              <p class="meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-4.5 7-11a7 7 0 10-14 0c0 6.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                <span>الأعظمية — شارع الرشيد</span>
+              </p>
+              <p class="meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <span>الدوام: 7 ص — 10 م</span>
+              </p>
+            </div>
+            <div class="actions">
+              <button class="wa-btn" type="button">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20.5 3.5A11 11 0 003.4 17.7L2 22l4.4-1.3A11 11 0 0020.5 3.5zm-8.5 17a9 9 0 01-4.6-1.3l-.3-.2-2.6.8.8-2.5-.2-.3A9 9 0 1112 20.5zm5.1-6.7c-.3-.1-1.7-.8-1.9-.9s-.5-.1-.7.1-.8.9-1 1.1-.4.2-.7.1a7.4 7.4 0 01-2.2-1.4 8.2 8.2 0 01-1.5-1.9c-.2-.3 0-.5.1-.6l.4-.5c.1-.1.2-.3.3-.5s0-.4 0-.5-.7-1.7-.9-2.3-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4s-1 1-1 2.4 1.1 2.8 1.2 3 .2.4.3.5a10 10 0 004.4 3.7c.6.3 1.1.4 1.5.5.6.2 1.2.2 1.7.1.5-.1 1.7-.7 1.9-1.4s.2-1.2.2-1.3-.2-.2-.5-.3z"/></svg>
+                واتساب
+              </button>
+            </div>
+          </div>
+          <div class="thumb">
+            <img src="assets/prof_builder.png" alt="أبو علي" width="92" height="92" />
+            <div class="status-pill"><span>متاح</span></div>
+          </div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    document.querySelectorAll(".filters .chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.querySelectorAll(".filters .chip").forEach((c) => {
+          c.classList.remove("is-active");
+          c.setAttribute("aria-selected", "false");
+        });
+        chip.classList.add("is-active");
+        chip.setAttribute("aria-selected", "true");
+      });
+    });
+
+    document.querySelectorAll(".wa-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => e.stopPropagation());
+    });
+  </script>
+</body>
+</html>

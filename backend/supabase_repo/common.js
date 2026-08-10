@@ -268,6 +268,13 @@ function phonesOverlap(left, right) {
   return false;
 }
 
+/** مقارنة دقيقة لرقمين بأي صيغة (+964 / 964 / 07) — تعادل رقمياً. */
+function phonesEqual(left, right) {
+  const a = canonicalPhone(left);
+  const b = canonicalPhone(right);
+  return Boolean(a && b && a === b);
+}
+
 async function selectSingleByPhone(table, phone) {
   const raw = String(phone || '').trim();
   const variants = getPhoneVariants(phone);
@@ -501,6 +508,7 @@ module.exports = {
   isUuid,
   getPhoneVariants,
   phonesOverlap,
+  phonesEqual,
   selectSingleByPhone,
   resolvePhoneKey,
   invalidatePhoneKeyCache,

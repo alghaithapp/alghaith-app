@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../taxi/models/taxi_request.dart';
 import '../../taxi/widgets/taxi_type_image.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/phone_utils.dart';
 import '../../../core/utils/western_digits_input_formatter.dart';
@@ -405,14 +406,17 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
       }
     } catch (e) {
       if (!mounted) return;
+      final rawMessage = e is ApiException
+          ? e.message
+          : e.toString().replaceFirst('Exception: ', '');
+      final message = (rawMessage ?? '').trim().isNotEmpty &&
+              rawMessage != 'Exception'
+          ? rawMessage
+          : 'تعذر إرسال الطلب. تحقق من اتصالك ثم أعد المحاولة.';
       if (_isDriver) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('$e', style: const TextStyle(fontFamily: 'Cairo')),
-          ),
-        );
+        _showMessage('فشل إرسال البيانات: $message');
       } else {
-        _showMessage('حدث خطأ أثناء الحفظ: $e');
+        _showMessage('حدث خطأ أثناء الحفظ: $message');
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);

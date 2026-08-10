@@ -658,11 +658,14 @@ async function getAdminMerchantDetails(adminPhone, merchantPhone) {
     throw new Error('Merchant not found.');
   }
 
-  const [orders, products, appUser] = await Promise.all([
+  const [orders, products, appUser, merchantState] = await Promise.all([
     getMerchantIncomingOrders(profile.phone),
     getMerchantProducts(profile.phone),
     getAppUser(profile.phone),
+    getUserState(profile.phone).catch(() => null),
   ]);
+  const storeInfo = normalizeObject(merchantState?.merchantStore || {});
+  const profInfo = normalizeObject(storeInfo.professionalInfo || storeInfo.professional_info || {});
 
   let totalRevenue = 0;
   let completedOrders = 0;
@@ -758,6 +761,14 @@ async function getAdminMerchantDetails(adminPhone, merchantPhone) {
       avatarImageUrl: media.avatarImageUrl,
       workSampleUrls: media.workSamples,
       productSections,
+      // حقول الأطباء والعيادات (من merchantStore.professionalInfo بشكل أساسي)
+      specialty: profInfo.specialty || profile.professional_info?.specialty || storeInfo.specialty || null,
+      specialties: profInfo.specialties || storeInfo.specialties || profile.professional_info?.specialties || null,
+      workingDays: profInfo.workingDays || storeInfo.workingDays || profile.professional_info?.workingDays || null,
+      doctorPhone: profInfo.doctorPhone || storeInfo.doctorPhone || profile.professional_info?.doctorPhone || null,
+      clinicPhone: profInfo.clinicPhone || storeInfo.clinicPhone || profile.professional_info?.clinicPhone || null,
+      openTime: profInfo.openTime || storeInfo.openTime || profile.professional_info?.openTime || null,
+      closeTime: profInfo.closeTime || storeInfo.closeTime || profile.professional_info?.closeTime || null,
     },
     stats: {
       totalOrders,
@@ -1365,6 +1376,8 @@ async function toggleDriverApprovalStatus(adminPhone, driverPhone, isApproved) {
   await assertAdminAccess(adminPhone);
 
   const phoneKey = await resolvePhoneKey(driverPhone);
+  const { invalidateDriverProfileCache } = require('./operator_profiles');
+  invalidateDriverProfileCache(phoneKey);
 
   // Try atomic RPC first
   try {
@@ -1449,6 +1462,8 @@ async function rejectDriverApplication(
   const { message, key: normalizedReason } = resolved;
 
   const phoneKey = await resolvePhoneKey(driverPhone);
+  const { invalidateDriverProfileCache } = require('./operator_profiles');
+  invalidateDriverProfileCache(phoneKey);
 
   // Try atomic RPC first
   try {
@@ -2452,6 +2467,93 @@ async function updateMerchantCategoryByAdmin(adminPhone, payload = {}) {
     serviceSubCategory: serviceSubCategory || null,
     isBazaarMember: refreshed?.is_bazaar_member === true,
     storeName: String(refreshed?.store_name ?? '').trim(),
+  };
+}
+
+async function updateMerchantProfileByAdmin(adminPhone, merchantPhone, patch = {}) {
+  await assertAdminAccess(adminPhone);
+  const phoneKey = await resolvePhoneKey(merchantPhone);
+  const profile = await getMerchantProfile(phoneKey);
+  if (!profile) {
+    throw new Error('التاجر غير موجود.');
+  }
+
+  const state = (await getUserState(phoneKey)) || {};
+  const store = normalizeObject(state.merchantStore || {});
+
+  const storeName = String(patch.storeName ?? patch.store_name ?? '').trim();
+  if (storeName) {
+    store.store_name = storeName;
+    store.name = storeName;
+  }
+
+  const address = String(patch.address ?? '').trim();
+  if (address) store.address = address;
+
+  const description = String(patch.description ?? '').trim();
+  if (description) {
+    store.description = description;
+    if (store.professionalInfo) store.professionalInfo.description = description;
+  }
+
+  const doctorPhone = String(patch.doctorPhone ?? patch.doctor_phone ?? '').trim();
+  if (doctorPhone) store.doctorPhone = doctorPhone;
+  const clinicPhone = String(patch.clinicPhone ?? patch.clinic_phone ?? '').trim();
+  if (clinicPhone) store.clinicPhone = clinicPhone;
+  const contactPhone = String(patch.contactPhone ?? patch.phone ?? '').trim();
+  if (contactPhone) {
+    store.phone = contactPhone;
+    store.doctorPhone = doctorPhone || contactPhone;
+  }
+
+  // التخصصات المتعددة
+  if (Array.isArray(patch.specialties)) {
+    const specialties = patch.specialties.map((s) => String(s).trim()).filter(Boolean);
+    if (specialties.length) {
+      store.specialty = specialties[0];
+      store.specialties = specialties;
+      if (store.professionalInfo) {
+        store.professionalInfo.specialty = specialties[0];
+        store.professionalInfo.specialties = specialties;
+      }
+    }
+  }
+
+  // أيام التواجد
+  if (Array.isArray(patch.workingDays)) {
+    const workingDays = patch.workingDays.map((d) => String(d).trim()).filter(Boolean);
+    store.workingDays = workingDays.length ? workingDays : undefined;
+    if (store.professionalInfo) {
+      store.professionalInfo.workingDays = workingDays.length ? workingDays : undefined;
+    }
+  }
+
+  // أوقات الدوام
+  const openTime = String(patch.openTime ?? '').trim();
+  const closeTime = String(patch.closeTime ?? '').trim();
+  if (openTime) store.openTime = openTime;
+  if (closeTime) store.closeTime = closeTime;
+
+  await saveUserState(phoneKey, {
+    ...state,
+    merchantStore: store,
+    multiRoleAccount: true,
+  });
+
+  const profilePatch = {};
+  if (storeName) profilePatch.store_name = storeName;
+  if (Object.keys(profilePatch).length) {
+    profilePatch._adminModerationBypass = true;
+    await saveMerchantProfile(phoneKey, profilePatch);
+  }
+
+  return {
+    success: true,
+    phone: phoneKey,
+    storeName: storeName || String(profile.store_name ?? '').trim(),
+    specialty: store.specialty || null,
+    specialties: store.specialties || null,
+    workingDays: store.workingDays || null,
   };
 }
 
@@ -3771,6 +3873,7 @@ module.exports = {
   preRegisterCourierAccount,
   preRegisterProfessionalAccount,
   preRegisterBeautyAccount,
+  updateMerchantProfileByAdmin,
   getProfessionalCategoriesConfig,
   saveAdminProfessionalCategoriesConfig,
   getHomeCategoriesConfig,

@@ -545,6 +545,80 @@ router.get('/bazaar/is-designated', async (req, res) => {
   }
 });
 
+// GET /db/taxi/request/:id — جلب طلب واحد (للعرض الفوري عند فتح الإشعار)
+router.get('/request/:id', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const request = await repo.getTaxiRequestForActor(phone, req.params.id);
+    return res.json(request);
+  } catch (error) {
+    return res.status(404).json({ message: error?.message || 'Request not found.' });
+  }
+});
+
+// GET /db/taxi/nearby-count — عدد الكباتن المتاحين قرب نقطة معينة (لشاشة الزبون)
+router.get('/nearby-count', async (req, res) => {
+  try {
+    const lat = Number(req.query.lat || 0);
+    const lng = Number(req.query.lng || 0);
+    const taxiType = normalizeTaxiType(
+      req.query.taxiType || 'economic'
+    );
+    if (!lat || !lng) {
+      return res.json({ count: 0, radiusKm: 0, within: 'any' });
+    }
+    const { findNearbyDrivers } = require('./repository/driver_locations');
+    const drivers = await findNearbyDrivers({
+      pickupLat: lat,
+      pickupLng: lng,
+      taxiType,
+      radiusKm: 10,
+      limit: 100,
+    });
+    return res.json({
+      count: Array.isArray(drivers) ? drivers.length : 0,
+      radiusKm: 10,
+      within: taxiType,
+    });
+  } catch (error) {
+    return res.json({ count: 0, radiusKm: 0, within: 'any' });
+  }
+});
+router.get('/admin/metrics', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('../../routes/_middleware');
+    const { assertAdminPermission } = require('../../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const { getTaxiMetrics } = require('../../services/taxi_metrics_service');
+    return res.json(getTaxiMetrics());
+  } catch (error) {
+    return res.status(403).json({ message: error?.message || 'Admin access required.' });
+  }
+});
+
+// POST /db/taxi/bazaar/complete-outbound — إكمال رحلة الذهاب وإنشاء طلب عودة مستقل
+router.post('/bazaar/complete-outbound', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const requestId = String(req.body?.requestId || req.body?.id || '').trim();
+    if (!requestId) {
+      return res.status(400).json({ message: 'Request id is required.' });
+    }
+    const result = await repo.completeBazaarOutbound(phone, requestId);
+    return res.json(result);
+  } catch (error) {
+    console.error('taxi bazaar complete-outbound error:', error);
+    const status = String(error?.message || '').includes('لا يمكنك')
+      ? 403
+      : 500;
+    return res.status(status).json({ message: error?.message || 'Failed to complete outbound.' });
+  }
+});
+
 // POST /db/taxi/bazaar/claim-return — التقاط عودة عبر كود 3 أرقام
 router.post('/bazaar/claim-return', async (req, res) => {
   try {

@@ -407,19 +407,32 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
                           borderRadius: BorderRadius.circular(18),
                           padding: const EdgeInsets.symmetric(vertical: 15),
                           onPressed: () async {
-                            await driver.setDriverProfile({
-                              'type': 'taxi',
-                              'services': {'taxi': true, 'delivery': false},
-                              'name': nameController.text.trim(),
-                              'phone': phoneController.text.trim(),
-                              'vehicle': vehicleController.text.trim(),
-                              'plate': plateController.text.trim(),
-                              'area': areaController.text.trim(),
-                              'notes': notesController.text.trim(),
-                              'available': isAvailable,
-                              'profileImage': profileImage,
-                              'carImage': carImage,
-                            });
+                            try {
+                              await driver.setDriverProfile({
+                                'type': 'taxi',
+                                'services': {'taxi': true, 'delivery': false},
+                                'name': nameController.text.trim(),
+                                'phone': phoneController.text.trim(),
+                                'vehicle': vehicleController.text.trim(),
+                                'plate': plateController.text.trim(),
+                                'area': areaController.text.trim(),
+                                'notes': notesController.text.trim(),
+                                'available': isAvailable,
+                                'profileImage': profileImage,
+                                'carImage': carImage,
+                              });
+                            } catch (error) {
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'تعذر حفظ التعديلات. تحقق من اتصالك ثم أعد المحاولة.',
+                                    style: const TextStyle(fontFamily: 'Cairo'),
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
                             if (context.mounted) Navigator.pop(sheetContext);
                           },
                           child: Text(

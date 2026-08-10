@@ -37,10 +37,22 @@ function normalizeDriverLocation(row) {
   };
 }
 
+let _hasDriverLocationsTable = null;
+let _hasDriverLocationsTableAt = 0;
+const HAS_DRIVER_LOCATIONS_TABLE_CACHE_MS = 10 * 60_000;
+
 async function hasDriverLocationsTable() {
+  if (
+    _hasDriverLocationsTable !== null &&
+    Date.now() - _hasDriverLocationsTableAt < HAS_DRIVER_LOCATIONS_TABLE_CACHE_MS
+  ) {
+    return _hasDriverLocationsTable;
+  }
   const supabase = assertSupabaseAdmin();
   const { error } = await supabase.from('driver_locations').select('phone').limit(1);
-  return !error;
+  _hasDriverLocationsTable = !error;
+  _hasDriverLocationsTableAt = Date.now();
+  return _hasDriverLocationsTable;
 }
 
 async function upsertDriverLocation(driverPhone, data = {}) {
@@ -237,6 +249,36 @@ async function expireStaleOnlineDrivers() {
   }
 }
 
+/**
+ * جلب كل الكباتن المتصلين من النوع المحدد بدون أي قيد مسافة.
+ * يُستخدم عند طلب تكسي ليصل الإشعار لجميع كباتن النوع أينما كانوا.
+ */
+async function getActiveDriversByTaxiType({
+  taxiType = 'economic',
+  excludeDriverIds = [],
+  limit = 200,
+}) {
+  if (!(await hasDriverLocationsTable())) return [];
+  const supabase = assertSupabaseAdmin();
+  const excludeSet = new Set(
+    (excludeDriverIds || []).flatMap((id) => getPhoneVariants(id)).filter(Boolean)
+  );
+  const { data, error } = await supabase
+    .from('driver_locations')
+    .select('*')
+    .eq('is_online', true)
+    .eq('available', true)
+    .eq('is_approved', true)
+    .eq('taxi_type', normalizeTaxiType(taxiType))
+    .order('location_updated_at', { ascending: false })
+    .limit(Math.min(Math.max(Number(limit) || 200, 1), 500));
+  if (error) throw new Error(error.message);
+  return (data || [])
+    .map(normalizeDriverLocation)
+    .filter(Boolean)
+    .filter((driver) => !excludeSet.has(driver.phone));
+}
+
 async function getActiveDriverPhonesByTaxiType(taxiType = 'economic') {
   if (!(await hasDriverLocationsTable())) return null;
   const supabase = assertSupabaseAdmin();
@@ -258,6 +300,7 @@ module.exports = {
   setDriverOnline,
   getFreshDriverLocation,
   findNearbyDrivers,
+  getActiveDriversByTaxiType,
   getActiveDriverPhonesByTaxiType,
   expireStaleOnlineDrivers,
 };

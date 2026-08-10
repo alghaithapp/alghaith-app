@@ -447,6 +447,32 @@ export async function updateMerchantCategory(
   );
 }
 
+export interface AdminMerchantProfilePatch {
+  merchantPhone: string;
+  storeName?: string;
+  address?: string;
+  description?: string;
+  doctorPhone?: string;
+  clinicPhone?: string;
+  contactPhone?: string;
+  specialty?: string;
+  specialties?: string[];
+  workingDays?: string[];
+  openTime?: string;
+  closeTime?: string;
+}
+
+export async function updateAdminMerchantProfile(
+  token: string,
+  patch: AdminMerchantProfilePatch,
+) {
+  return request<{ success: boolean }>(DATABASE_API_BASE_URL, '/db/admin/merchant-profile', {
+    method: 'PUT',
+    token,
+    body: JSON.stringify(patch),
+  });
+}
+
 export async function preRegisterDriver(
   token: string,
   payload: DriverPreRegisterPayload,

@@ -302,6 +302,38 @@ class TaxiApiService {
     return list;
   }
 
+  /// عدد الكباتن المتاحين قرب نقطة الانطلاق (لشاشة انتظار الزبون).
+  static Future<int> getNearbyDriverCount({
+    required double lat,
+    required double lng,
+    String taxiType = 'economic',
+  }) async {
+    try {
+      final result = await ApiClient.instance.get(
+        '$_basePath/nearby-count',
+        queryParameters: {
+          'lat': lat.toString(),
+          'lng': lng.toString(),
+          'taxiType': taxiType,
+        },
+      );
+      if (result is Map) return (result['count'] as num?)?.toInt() ?? 0;
+      return 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// جلب طلب واحد بالمعرّف (للعرض الفوري عند فتح الإشعار بدون بيانات).
+  static Future<TaxiRequest?> getTaxiRequestById(String requestId) async {
+    final result = await ApiClient.instance
+        .get('$_basePath/request/${Uri.encodeComponent(requestId)}');
+    if (result is Map) {
+      return TaxiRequest.fromMap(Map<String, dynamic>.from(result));
+    }
+    return null;
+  }
+
   static Future<List<TaxiRequest>> getBazaarIncomingRequests() async {
     final result = await ApiClient.instance.get('$_basePath/bazaar/incoming');
     if (result is! List) return [];
@@ -315,6 +347,19 @@ class TaxiApiService {
     final result = await ApiClient.instance.get('$_basePath/bazaar/is-designated');
     if (result is Map) return result['designated'] == true;
     return false;
+  }
+
+  /// إكمال رحلة الذهاب عند البازار — يُكمل طلب الذهاب وينشئ طلب عودة مستقلاً
+  /// يُستلم حصرياً بكود الرحلة من أي كابتن بازار.
+  static Future<Map<String, dynamic>> completeBazaarOutbound(
+    String requestId,
+  ) async {
+    final result = await ApiClient.instance.post(
+      '$_basePath/bazaar/complete-outbound',
+      body: {'requestId': requestId},
+    );
+    if (result is Map) return Map<String, dynamic>.from(result);
+    return {'success': true};
   }
 
   static Future<TaxiRequest> claimBazaarReturnByCode(

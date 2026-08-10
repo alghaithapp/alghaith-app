@@ -40,6 +40,7 @@ const {
   deleteUserState,
   preRegisterMerchantAccount,
   updateMerchantCategoryByAdmin,
+  updateMerchantProfileByAdmin,
   preRegisterCustomerAccount,
   preRegisterDriverAccount,
   preRegisterCourierAccount,
@@ -247,6 +248,25 @@ router.get('/admin/merchant-details', async (req, res) => {
         : message.includes('not found')
           ? 404
           : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.put('/admin/merchant-profile', async (req, res) => {
+  try {
+    const adminPhone = requireOptionalAuthorizedPhone(req, res);
+    if (!adminPhone) return;
+    await assertAdminPermission(adminPhone, 'canApprove');
+    const merchantPhone = String(req.body?.merchantPhone ?? req.body?.phone ?? '').trim();
+    if (!merchantPhone) {
+      return res.status(400).json({ message: 'رقم التاجر مطلوب.' });
+    }
+    const result = await updateMerchantProfileByAdmin(adminPhone, merchantPhone, req.body || {});
+    return res.json(result);
+  } catch (error) {
+    console.error('admin merchant-profile update error:', error);
+    const message = error?.message || 'Failed to update merchant profile.';
+    const status = message.includes('Admin access') ? 403 : 400;
     return res.status(status).json({ message });
   }
 });

@@ -24,6 +24,7 @@ import {
   type AdminMerchantProductRow,
   type AdminProductSection,
 } from './AdminMerchantProductEditModal';
+import { EditMerchantModal } from './EditMerchantModal';
 
 export function MerchantDetailPage() {
   const { phone = '' } = useParams();
@@ -34,6 +35,7 @@ export function MerchantDetailPage() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<'info' | 'products'>('info');
   const [editingProduct, setEditingProduct] = useState<AdminMerchantProductRow | null>(null);
+  const [editingMerchant, setEditingMerchant] = useState(false);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['merchant-details', merchantPhone],
@@ -159,7 +161,14 @@ export function MerchantDetailPage() {
 
       {tab === 'info' && (
         <div className="adm-card">
-          <h3 style={{ marginTop: 0 }}>الصور</h3>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+            <h3 style={{ margin: 0, flex: 1 }}>الصور</h3>
+            {hasPermission('canApprove') && (
+              <button type="button" className="adm-btn adm-btn-primary" onClick={() => setEditingMerchant(true)}>
+                ✏️ تعديل المعلومات
+              </button>
+            )}
+          </div>
           <AdminMediaGallery
             items={[
               { label: 'صورة البروفايل', url: m.profileImageUrl },
@@ -421,6 +430,17 @@ export function MerchantDetailPage() {
             if (!saveProductMut.isPending) setEditingProduct(null);
           }}
           onSave={(draft) => saveProductMut.mutate({ product: editingProduct, draft })}
+        />
+      )}
+
+      {editingMerchant && (
+        <EditMerchantModal
+          merchant={m}
+          isDoctor={
+            m.primaryServiceId === 'beauty' &&
+            (m.serviceSubCategory === 'أطباء وعيادات' || (m as { subCategoryId?: string }).subCategoryId === 'أطباء وعيادات')
+          }
+          onClose={() => setEditingMerchant(false)}
         />
       )}
     </div>

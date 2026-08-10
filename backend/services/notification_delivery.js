@@ -53,6 +53,10 @@ async function sendPushToTokensDirect(
       eventKey === 'taxi:pool_returned' ||
       eventKey === 'taxi:test_push' ||
       String(data?.audience || '').trim() === 'driver');
+  // إشعارات الكابتن تذهب data-only على أندرويد (بلا إشعار نظام جاهز)
+  // حتى يبني التطبيق إشعاره المحلي بأزرار قبول/رفض حتى في الخلفية.
+  const isTaxiDriver = isTaxiRequest &&
+    String(data?.audience || '').trim() === 'driver';
   const wantsBanner = !dataOnly && (showSystemBanner || isIncomingCall || isTaxiRequest);
 
   function buildBatchMessage(batchTokens) {
@@ -99,7 +103,7 @@ async function sendPushToTokensDirect(
       },
     };
 
-    if (wantsBanner) {
+    if (wantsBanner && !isTaxiDriver) {
       msg.notification = { title: safeTitle, body: safeBody };
       msg.android.notification = {
         channelId: isIncomingCall

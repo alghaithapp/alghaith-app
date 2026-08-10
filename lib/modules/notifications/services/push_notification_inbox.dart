@@ -6,6 +6,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/network/api_client.dart';
+import '../../auth/storage/local_session_store.dart';
+import '../../taxi/services/taxi_api_service.dart';
 import 'notification_sound.dart';
 
 class PushNotificationInbox {
@@ -117,6 +120,7 @@ class PushNotificationInbox {
         title: displayTitle,
         body: displayBody,
         requestId: requestId,
+        requestData: taxiRequestDataFromMessageData(message.data, requestId),
       );
       return;
     }
@@ -210,11 +214,63 @@ class PushNotificationInbox {
   }
 
   /// إظهار إشعار طلب تكسي خارجي (شريط الإشعارات) حتى والتطبيق مفتوح.
+  static double _toDoubleOrZero(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString().trim() ?? '') ?? 0;
+  }
+
+  static int _toIntOrZero(dynamic value) {
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString().trim() ?? '') ?? 0;
+  }
+
+  /// تحويل بيانات رسالة FCM إلى خريطة متوافقة مع TaxiRequest.fromMap.
+  /// عامة — تُستخدم عند فتح التطبيق من إشعار (FCM) للعرض الفوري.
+  static Map<String, dynamic>? taxiRequestDataFromMessageData(
+    Map<String, dynamic> data,
+    String requestId,
+  ) {
+    final pickupAddress = (data['pickupAddress']?.toString() ?? '').trim();
+    final dropoffAddress = (data['dropoffAddress']?.toString() ?? '').trim();
+    // إن لم تتوفر البيانات الأساسية نكتفي بالمعرّف.
+    if (pickupAddress.isEmpty && dropoffAddress.isEmpty) {
+      return {'id': requestId, 'requestId': requestId};
+    }
+    return {
+      'id': requestId,
+      'requestNumber': (data['requestNumber']?.toString() ?? '').trim(),
+      'customerName': (data['customerName']?.toString() ?? '').trim(),
+      'pickupAddress': pickupAddress,
+      'dropoffAddress': dropoffAddress,
+      'pickupLat': _toDoubleOrZero(data['pickupLat']),
+      'pickupLng': _toDoubleOrZero(data['pickupLng']),
+      'dropoffLat': _toDoubleOrZero(data['dropoffLat']),
+      'dropoffLng': _toDoubleOrZero(data['dropoffLng']),
+      'distanceKm': _toDoubleOrZero(data['distanceKm']),
+      'taxiType': (data['taxiType']?.toString() ?? 'economic').trim(),
+      'fare': _toIntOrZero(data['fare']),
+      'fareEconomic': _toIntOrZero(data['fareEconomic']),
+      'fareSuper': _toIntOrZero(data['fareSuper']),
+      'noteAr': (data['noteAr']?.toString() ?? '').trim(),
+      'isAdminCustomer': _isTruthyFlag(data['isAdminCustomer']),
+      'serviceKind': (data['serviceKind']?.toString() ?? '').trim(),
+      'statusKey': (data['statusKey']?.toString() ?? 'pending').trim(),
+      'statusAr': (data['statusAr']?.toString() ?? 'بانتظار سائق').trim(),
+    };
+  }
+
+  /// ترميز payload الإشعار ببيانات الطلب كاملة للعرض الفوري عند الفتح.
+  static String _encodeTaxiPayload(Map<String, dynamic>? data, String requestId) {
+    final map = data ?? {'id': requestId, 'requestId': requestId};
+    return 'taxi_request:${jsonEncode(map)}';
+  }
+
   static Future<void> _showTaxiNotification({
     required int id,
     required String title,
     required String body,
     required String requestId,
+    Map<String, dynamic>? requestData,
   }) async {
     await ensureInitialized();
     if (Platform.isAndroid) {
@@ -231,6 +287,23 @@ class PushNotificationInbox {
     final safeBody = body.isNotEmpty
         ? body
         : 'لديك طلب خدمة توصيل، افتح التطبيق لعرض التفاصيل.';
+
+    final actions = Platform.isAndroid
+        ? <AndroidNotificationAction>[
+            const AndroidNotificationAction(
+              'taxi_accept',
+              'قبول',
+              showsUserInterface: true,
+              cancelNotification: true,
+            ),
+            const AndroidNotificationAction(
+              'taxi_reject',
+              'رفض',
+              showsUserInterface: true,
+              cancelNotification: true,
+            ),
+          ]
+        : null;
 
     await _localNotifications.show(
       id,
@@ -252,6 +325,7 @@ class PushNotificationInbox {
           onlyAlertOnce: false,
           channelShowBadge: true,
           autoCancel: true,
+          actions: actions,
           styleInformation: BigTextStyleInformation(
             safeBody,
             contentTitle: safeTitle,
@@ -265,7 +339,7 @@ class PushNotificationInbox {
           interruptionLevel: InterruptionLevel.timeSensitive,
         ),
       ),
-      payload: 'taxi_request:$requestId',
+      payload: _encodeTaxiPayload(requestData, requestId),
     );
 
     // تخزين الإشعار في صندوق الإشعارات أيضاً
@@ -292,6 +366,7 @@ class PushNotificationInbox {
     String? title,
     String? body,
     bool isAdminCustomer = false,
+    Map<String, dynamic>? requestData,
   }) async {
     final id = requestId.trim();
     if (id.isEmpty) return;
@@ -308,17 +383,67 @@ class PushNotificationInbox {
       title: safeTitle,
       body: safeBody,
       requestId: id,
+      requestData: requestData,
     );
+  }
+
+  /// يُستدعى عند نتيجة قبول/رفض من زر الإشعار — يحدّث الواجهة.
+  static void Function(String requestId, bool accepted, bool success)? onTaxiRequestAction;
+
+  /// استخراج معرّف الطلب من payload الإشعار (يدعم JSON و الصيغة القديمة).
+  static String _taxiRequestIdFromPayload(String payload) {
+    final decoded = _decodeTaxiPayload(payload);
+    if (decoded != null) {
+      return (decoded['id'] ?? decoded['requestId'] ?? '').toString().trim();
+    }
+    return payload.replaceFirst('taxi_request:', '').trim();
+  }
+
+  /// فك ترميز بيانات الطلب من payload الإشعار (JSON).
+  static Map<String, dynamic>? _decodeTaxiPayload(String payload) {
+    if (!payload.startsWith('taxi_request:')) return null;
+    final raw = payload.replaceFirst('taxi_request:', '');
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return null;
   }
 
   /// معالج الضغط على الإشعار — فتح نافذة طلب التكسي
   static void _onNotificationAction(NotificationResponse response) {
     final payload = response.payload ?? '';
-    if (payload.startsWith('taxi_request:')) {
-      final reqId = payload.replaceFirst('taxi_request:', '');
+    final actionId = response.actionId ?? '';
+
+    // أزرار قبول/رفض داخل إشعار طلب التكسي
+    if (actionId == 'taxi_accept' && payload.startsWith('taxi_request:')) {
+      final reqId = _taxiRequestIdFromPayload(payload);
       if (reqId.isNotEmpty) {
-        debugPrint('PushAction: فتح طلب تكسي $reqId من الإشعار');
-        onTaxiNotificationTapped?.call(reqId);
+        debugPrint('PushAction: قبول الطلب $reqId من زر الإشعار');
+        _handleTaxiAction(reqId, accepted: true);
+      }
+      return;
+    }
+    if (actionId == 'taxi_reject' && payload.startsWith('taxi_request:')) {
+      final reqId = _taxiRequestIdFromPayload(payload);
+      if (reqId.isNotEmpty) {
+        debugPrint('PushAction: رفض الطلب $reqId من زر الإشعار');
+        _handleTaxiAction(reqId, accepted: false);
+      }
+      return;
+    }
+
+    if (payload.startsWith('taxi_request:')) {
+      final decoded = _decodeTaxiPayload(payload);
+      if (decoded != null) {
+        debugPrint('PushAction: فتح طلب تكسي ${decoded['id']} من الإشعار');
+        onTaxiNotificationTapped?.call(decoded);
+      } else {
+        final reqId = _taxiRequestIdFromPayload(payload);
+        if (reqId.isNotEmpty) {
+          debugPrint('PushAction: فتح طلب تكسي $reqId من الإشعار (قديم)');
+          onTaxiNotificationTapped?.call({'id': reqId, 'requestId': reqId});
+        }
       }
       return;
     }
@@ -359,10 +484,51 @@ class PushNotificationInbox {
     }
   }
 
+  /// تنفيذ قبول/رفض الطلب مباشرة من زر الإشعار — حتى لو التطبيق في الخلفية.
+  static Future<void> _handleTaxiAction(String requestId, {required bool accepted}) async {
+    var success = false;
+    try {
+      // استعادة الجلسة المخزنة لتتمكن من استدعاء API
+      final session = await LocalSessionStore.instance.readSession();
+      if (session != null && session.token != null && session.token!.isNotEmpty) {
+        ApiClient.instance.setSessionToken(session.token);
+      } else {
+        debugPrint('PushAction: لا توجد جلسة مخزنة لتنفيذ القبول/الرفض.');
+        onTaxiRequestAction?.call(requestId, accepted, false);
+        return;
+      }
+
+      if (accepted) {
+        await TaxiApiService.acceptRequest(requestId);
+      } else {
+        await TaxiApiService.rejectRequest(requestId);
+      }
+      success = true;
+      debugPrint('PushAction: نجح ${accepted ? 'قبول' : 'رفض'} الطلب $requestId');
+      // أزل إشعار الطلب من الشريط بعد القبول/الرفض.
+      cancelTaxiRequestNotification(requestId);
+    } catch (error) {
+      debugPrint('PushAction: فشل ${accepted ? 'قبول' : 'رفض'} الطلب $requestId: $error');
+    }
+    onTaxiRequestAction?.call(requestId, accepted, success);
+  }
+
   static void Function(Map<String, dynamic> data)? onChatMessageTapped;
 
-  /// Callback عندما يضغط السائق على الإشعار لفتح نافذة الطلب
-  static void Function(String requestId)? onTaxiNotificationTapped;
+  /// إزالة إشعار طلب التكسي من شريط الإشعارات (عند القبول/الإلغاء/انتهاء الصلاحية).
+  static void cancelTaxiRequestNotification(String requestId) {
+    final id = requestId.trim();
+    if (id.isEmpty) return;
+    try {
+      _localNotifications.cancel(id.hashCode);
+    } catch (error) {
+      debugPrint('cancelTaxiRequestNotification error: $error');
+    }
+  }
+
+  /// Callback عندما يضغط السائق على الإشعار لفتح نافذة الطلب.
+  /// يحمل بيانات الطلب كاملة للعرض الفوري دون انتظار الخادم.
+  static void Function(Map<String, dynamic> data)? onTaxiNotificationTapped;
   static void Function(Map<String, dynamic> data)? onIncomingCallTapped;
   static void Function(Map<String, dynamic> data)? onDeliveryNotificationTapped;
 

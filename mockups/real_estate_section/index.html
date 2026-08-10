@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>العقارات — بازار الغيث</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --teal: #145B66;
+      --teal-soft: rgba(20, 91, 102, 0.08);
+      --gold: #F5A01D;
+      --page: #F2F2F7;
+      --card: #fff;
+      --border: #E8EEF0;
+      --text: #1A1A1A;
+      --muted: #7A8A8D;
+      --secondary: #5A6B6E;
+      --shadow: 0 5px 14px rgba(0, 0, 0, 0.06);
+      --phone-w: 390px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: "Cairo", sans-serif;
+      background: linear-gradient(165deg, #E8EEF0 0%, #D4DDE0 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 16px;
+      color: var(--text);
+    }
+    .phone {
+      width: var(--phone-w);
+      height: 844px;
+      max-height: calc(100vh - 40px);
+      background: var(--page);
+      border-radius: 36px;
+      box-shadow: 0 0 0 10px #1a1f22, 0 0 0 12px #3a4246, 0 28px 60px rgba(0,0,0,.28);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .status-bar {
+      height: 44px;
+      background: var(--teal);
+      color: #fff;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding: 0 22px 8px;
+      font-size: 14px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .status-bar .icons { display: flex; gap: 6px; align-items: center; }
+    .app-bar {
+      background: var(--teal);
+      height: 52px;
+      display: grid;
+      grid-template-columns: 48px 1fr 48px;
+      align-items: center;
+      padding: 0 6px;
+      flex-shrink: 0;
+    }
+    .app-bar h1 {
+      text-align: center;
+      font-size: 18px;
+      font-weight: 900;
+      color: #fff;
+    }
+    .icon-btn {
+      width: 44px; height: 44px;
+      border: none; background: transparent;
+      color: var(--gold);
+      border-radius: 14px;
+      display: grid; place-items: center;
+      cursor: pointer;
+    }
+    .scroll { flex: 1; overflow-y: auto; }
+    .mode-row {
+      display: flex; gap: 8px;
+      padding: 12px 14px 0;
+    }
+    .mode {
+      flex: 1;
+      text-align: center;
+      padding: 10px 8px;
+      border-radius: 14px;
+      font-size: 13px;
+      font-weight: 800;
+      border: 1.5px solid var(--border);
+      background: #fff;
+      color: var(--secondary);
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .mode.is-active {
+      background: var(--teal);
+      border-color: var(--teal);
+      color: #fff;
+    }
+    .filters {
+      display: flex; gap: 8px;
+      padding: 12px 14px 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .filters::-webkit-scrollbar { display: none; }
+    .chip {
+      flex-shrink: 0;
+      border: 1.5px solid var(--teal);
+      background: #fff;
+      color: var(--teal);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 800;
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .chip.is-active {
+      background: var(--gold);
+      border-color: var(--gold);
+      color: #fff;
+    }
+    .list {
+      padding: 10px 14px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card {
+      display: flex;
+      gap: 12px;
+      padding: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+    }
+    .card-body { flex: 1; min-width: 0; }
+    .card-title {
+      font-size: 15px;
+      font-weight: 900;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .type-line {
+      margin-top: 4px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .meta {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .meta-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--secondary);
+      min-width: 0;
+    }
+    .meta-row span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .meta-row svg { flex-shrink: 0; color: var(--teal); opacity: .85; }
+    .price {
+      margin-top: 10px;
+      font-size: 15px;
+      font-weight: 900;
+      color: var(--teal);
+    }
+    .thumb {
+      position: relative;
+      flex-shrink: 0;
+      width: 92px;
+      height: 92px;
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--teal-soft);
+    }
+    .thumb img {
+      width: 100%; height: 100%;
+      object-fit: cover; display: block;
+    }
+    .badge {
+      position: absolute;
+      left: 6px; right: 6px; bottom: 6px;
+      display: flex; justify-content: center;
+    }
+    .badge span {
+      padding: 3px 8px;
+      border-radius: 20px;
+      font-size: 10px;
+      font-weight: 800;
+      color: #fff;
+      background: rgba(20, 91, 102, 0.92);
+      box-shadow: 0 2px 6px rgba(0,0,0,.18);
+    }
+  </style>
+</head>
+<body>
+  <div class="phone" role="application" aria-label="قسم العقارات">
+    <div class="status-bar">
+      <span>9:41</span>
+      <div class="icons" aria-hidden="true">
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><rect x="0" y="3" width="3" height="9" rx="0.5"/><rect x="4.5" y="1.5" width="3" height="10.5" rx="0.5"/><rect x="9" y="0" width="3" height="12" rx="0.5"/><rect x="13.5" y="4" width="2.5" height="8" rx="0.5" opacity="0.4"/></svg>
+        <svg width="24" height="12" viewBox="0 0 24 12" fill="currentColor"><rect x="0" y="1" width="20" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="21.5" y="3.5" width="2" height="5" rx="0.6"/><rect x="2" y="3" width="14" height="6" rx="1"/></svg>
+      </div>
+    </div>
+
+    <header class="app-bar">
+      <button class="icon-btn" type="button" aria-label="رجوع">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
+      <h1>العقارات</h1>
+      <button class="icon-btn" type="button" aria-label="بحث">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      </button>
+    </header>
+
+    <main class="scroll">
+      <div class="mode-row">
+        <button class="mode is-active" type="button">شراء</button>
+        <button class="mode" type="button">إيجار</button>
+      </div>
+
+      <div class="filters" role="tablist" aria-label="نوع العقار">
+        <button class="chip is-active" type="button">الكل</button>
+        <button class="chip" type="button">دار</button>
+        <button class="chip" type="button">شقة</button>
+        <button class="chip" type="button">أرض</button>
+        <button class="chip" type="button">محلات</button>
+        <button class="chip" type="button">مزرعة</button>
+      </div>
+
+      <section class="list" aria-label="قائمة العقارات">
+        <article class="card">
+          <div class="card-body">
+            <h2 class="card-title">دار طابو زراعي — الكرادة</h2>
+            <p class="type-line">دار · للبيع</p>
+            <div class="meta">
+              <p class="meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-4.5 7-11a7 7 0 10-14 0c0 6.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                <span>الحي: الكرادة داخل</span>
+              </p>
+              <p class="meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16M6 20V8l6-4 6 4v12M10 20v-6h4v6"/></svg>
+                <span>المساحة: 200 م² · نزال: 2</span>
+              </p>
+            </div>
+            <p class="price">185,000,000 د.ع</p>
+          </div>
+          <div class="thumb">
+            <img src="assets/re_house.png" alt="دار" width="92" height="92" />
+            <div class="badge"><span>للبيع</span></div>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-body">
+            <h2 class="card-title">شقة مفروشة — المنصور</h2>
+            <p class="type-line">شقة · للبيع</p>
+            <div class="meta">
+              <p class="meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-4.5 7-11a7 7 0 10-14 0c0 6.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                <span>الحي: المنصور</span>
+              </p>
+              <p class="meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16M6 20V8l6-4 6 4v12M10 20v-6h4v6"/></svg>
+                <span>المساحة: 120 م² · واجهة: جنوبية</span>
+              </p>
+            </div>
+            <p class="price">95,000,000 د.ع</p>
+          </div>
+          <div class="thumb">
+            <img src="assets/re_apartment.png" alt="شقة" width="92" height="92" />
+            <div class="badge"><span>للبيع</span></div>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-body">
+            <h2 class="card-title">أرض سكنية — الجادرية</h2>
+            <p class="type-line">أرض · للبيع</p>
+            <div class="meta">
+              <p class="meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-4.5 7-11a7 7 0 10-14 0c0 6.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                <span>الحي: الجادرية</span>
+              </p>
+              <p class="meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16M6 20V8l6-4 6 4v12M10 20v-6h4v6"/></svg>
+                <span>المساحة: 400 م²</span>
+              </p>
+            </div>
+            <p class="price">320,000,000 د.ع</p>
+          </div>
+          <div class="thumb">
+            <img src="assets/re_land.png" alt="أرض" width="92" height="92" />
+            <div class="badge"><span>للبيع</span></div>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-body">
+            <h2 class="card-title">محل تجاري — الأعظمية</h2>
+            <p class="type-line">محلات تجارية · للبيع</p>
+            <div class="meta">
+              <p class="meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-4.5 7-11a7 7 0 10-14 0c0 6.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                <span>الحي: الأعظمية</span>
+              </p>
+              <p class="meta-row">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16M6 20V8l6-4 6 4v12M10 20v-6h4v6"/></svg>
+                <span>المساحة: 45 م² · واجهة: شارع عام</span>
+              </p>
+            </div>
+            <p class="price">75,000,000 د.ع</p>
+          </div>
+          <div class="thumb">
+            <img src="assets/re_shops.png" alt="محل" width="92" height="92" />
+            <div class="badge"><span>للبيع</span></div>
+          </div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    document.querySelectorAll(".mode").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".mode").forEach((b) => b.classList.remove("is-active"));
+        btn.classList.add("is-active");
+      });
+    });
+    document.querySelectorAll(".filters .chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.querySelectorAll(".filters .chip").forEach((c) => c.classList.remove("is-active"));
+        chip.classList.add("is-active");
+      });
+    });
+  </script>
+</body>
+</html>

@@ -556,8 +556,14 @@ class TaxiPlacesService {
     final rawRoutes = <TaxiDrivingRoute>[];
 
     // Mapbox عبر الخادم يستخدم approaches=unrestricted — يقلّل الاستدارات البعيدة.
+    // الآن يعيد أيضاً المسارات البديلة لنختار منها الأقصر.
     final backend = await _backendDirections(from, to);
-    if (backend.points.length >= 2) rawRoutes.add(backend);
+    if (backend.points.length >= 2) {
+      rawRoutes.add(backend);
+      if (backend.alternatives != null) {
+        rawRoutes.addAll(backend.alternatives!);
+      }
+    }
 
     if (isGoogleConfigured) {
       final main = await _googleDirections(from, to, alternatives: true);
@@ -588,6 +594,20 @@ class TaxiPlacesService {
     return routes;
   }
 
+  /// نسبة المسافة القصوى المقبولة مقارنةً بالخط المستقيم.
+  /// يمنع التضخم عند وجود نقطة على الجهة المعاكسة من الطريق
+  /// (استدارة طويلة حول طريق أحادي الاتجاه / جسر).
+  static const double maxRouteDistanceMultiplier = 2.8;
+
+  /// حدّ متكيّف: الرحلات القصيرة أكثر عرضة لمشكلة "الجهة المعاكسة"
+  /// (تقاطع مع جسر/حاجز وسطي) فتضبط بنسبة أدق، أما الطويلة فقد تحتاج
+  /// التفافاً مشروعاً أكبر (أنهار/جسور) فتسمح بهامش أوسع.
+  static double maxDistanceMultiplierFor(double straightMeters) {
+    if (straightMeters < 3000) return 2.5;
+    if (straightMeters < 10000) return 2.8;
+    return 3.2;
+  }
+
   static TaxiDrivingRoute _finalizeDrivingRoute(
     TaxiDrivingRoute route,
     LatLng origin,
@@ -601,11 +621,32 @@ class TaxiPlacesService {
       distanceMeters: route.distanceMeters,
       durationSeconds: route.durationSeconds,
     );
+
+    // حدّ ذكاء: إذا كانت مسافة الطريق أطول بشكل غير طبيعي من الخط المستقيم
+    // (نقطة على الجهة المعاكسة) نضبطها إلى حد معقول بدل تضخم الأجرة.
+    var distanceMeters = trimmed.distanceMeters;
+    var isApproximate = route.isApproximate;
+    if (distanceMeters != null && distanceMeters > 0) {
+      final straightMeters = TaxiDistanceCalculator.calculateDistance(
+            origin.latitude,
+            origin.longitude,
+            destination.latitude,
+            destination.longitude,
+          ) *
+          1000;
+      final maxReasonable =
+          straightMeters * maxDistanceMultiplierFor(straightMeters);
+      if (distanceMeters > maxReasonable) {
+        distanceMeters = maxReasonable;
+        isApproximate = true;
+      }
+    }
+
     return TaxiDrivingRoute(
       points: trimmed.points,
-      distanceMeters: trimmed.distanceMeters,
+      distanceMeters: distanceMeters,
       durationSeconds: trimmed.durationSeconds,
-      isApproximate: route.isApproximate,
+      isApproximate: isApproximate,
     );
   }
 
@@ -623,28 +664,67 @@ class TaxiPlacesService {
       );
       if (result is! Map) return const TaxiDrivingRoute();
 
-      final rawPoints = result['points'];
-      if (rawPoints is! List || rawPoints.length < 2) {
-        return const TaxiDrivingRoute();
+      TaxiDrivingRoute? mainRoute;
+      final altRoutes = <TaxiDrivingRoute>[];
+
+      // استلام كل المسارات (الرئيسية + البدائل) واختيار الأقصر
+      final routesPayload = result['routes'];
+      if (routesPayload is List && routesPayload.isNotEmpty) {
+        final parsed = routesPayload.whereType<Map>().map((r) {
+          final rawPoints = r['points'];
+          final points = <LatLng>[];
+          if (rawPoints is List) {
+            for (final entry in rawPoints) {
+              if (entry is! Map) continue;
+              final lat = (entry['latitude'] as num?)?.toDouble();
+              final lng = (entry['longitude'] as num?)?.toDouble();
+              if (lat == null || lng == null) continue;
+              points.add(LatLng(lat, lng));
+            }
+          }
+          return TaxiDrivingRoute(
+            points: points,
+            durationSeconds: (r['durationSeconds'] as num?)?.toInt(),
+            distanceMeters: (r['distanceMeters'] as num?)?.toDouble(),
+          );
+        }).where((r) => r.points.length >= 2).toList();
+
+        parsed.sort(
+          (a, b) => (a.distanceMeters ?? double.infinity).compareTo(b.distanceMeters ?? double.infinity),
+        );
+
+        if (parsed.isNotEmpty) {
+          mainRoute = parsed.first;
+          if (parsed.length > 1) altRoutes.addAll(parsed.skip(1));
+        }
+      } else {
+        // التوافق القديم: نقاط مفردة
+        final rawPoints = result['points'];
+        final points = <LatLng>[];
+        if (rawPoints is List) {
+          for (final entry in rawPoints) {
+            if (entry is! Map) continue;
+            final lat = (entry['latitude'] as num?)?.toDouble();
+            final lng = (entry['longitude'] as num?)?.toDouble();
+            if (lat == null || lng == null) continue;
+            points.add(LatLng(lat, lng));
+          }
+        }
+        if (points.length >= 2) {
+          mainRoute = TaxiDrivingRoute(
+            points: points,
+            durationSeconds: (result['durationSeconds'] as num?)?.toInt(),
+            distanceMeters: (result['distanceMeters'] as num?)?.toDouble(),
+          );
+        }
       }
 
-      final points = <LatLng>[];
-      for (final entry in rawPoints) {
-        if (entry is! Map) continue;
-        final lat = (entry['latitude'] as num?)?.toDouble();
-        final lng = (entry['longitude'] as num?)?.toDouble();
-        if (lat == null || lng == null) continue;
-        points.add(LatLng(lat, lng));
-      }
-      if (points.length < 2) return const TaxiDrivingRoute();
-
-      final distanceMeters = (result['distanceMeters'] as num?)?.toDouble();
-      final durationSeconds = (result['durationSeconds'] as num?)?.toInt();
-
+      if (mainRoute == null) return const TaxiDrivingRoute();
       return TaxiDrivingRoute(
-        points: points,
-        durationSeconds: durationSeconds,
-        distanceMeters: distanceMeters,
+        points: mainRoute.points,
+        durationSeconds: mainRoute.durationSeconds,
+        distanceMeters: mainRoute.distanceMeters,
+        alternatives: altRoutes.isNotEmpty ? altRoutes : null,
       );
     } catch (_) {
       return const TaxiDrivingRoute();

@@ -381,7 +381,12 @@ router.post('/register-admin', async (req, res) => {
       if (error.message.includes('already registered') || error.message.includes('already exists')) {
         const { data: listData, error: listError } = await supabase.auth.admin.listUsers();
         if (listError) throw listError;
-        const existingUser = listData.users.find(u => u.email === email || u.phone === phone);
+        const { phonesEqual } = require('../supabase_repo/common');
+        const existingUser = listData.users.find(
+          (u) =>
+            u.email === email ||
+            phonesEqual(u.phone || '', phone),
+        );
         if (existingUser) {
           const { error: updateError } = await supabase.auth.admin.updateUserById(existingUser.id, {
             password,
@@ -452,7 +457,10 @@ router.post('/register-email', async (req, res) => {
       if (error.message.includes('already registered') || error.message.includes('already exists')) {
         const { data: listData, error: listError } = await supabase.auth.admin.listUsers();
         if (listError) throw listError;
-        const existingUser = listData.users.find(u => u.email === email || u.phone === phone);
+        const { phonesEqual } = require('../supabase_repo/common');
+        const existingUser = listData.users.find(
+          (u) => u.email === email || phonesEqual(u.phone || '', phone),
+        );
         if (existingUser) {
           const { error: updateError } = await supabase.auth.admin.updateUserById(existingUser.id, {
             password,

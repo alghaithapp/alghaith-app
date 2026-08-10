@@ -173,6 +173,7 @@ class TaxiTripRouteFieldsCard extends StatelessWidget {
     this.onPickupLocate,
     this.isLocatingPickup = false,
     this.dropoffFocusNode,
+    this.showDropoff = true,
   });
 
   final TextEditingController pickupController;
@@ -185,6 +186,8 @@ class TaxiTripRouteFieldsCard extends StatelessWidget {
   final VoidCallback? onPickupLocate;
   final bool isLocatingPickup;
   final FocusNode? dropoffFocusNode;
+  /// إظهار حقل الوجهة فقط بعد تحديد نقطة الانطلاق.
+  final bool showDropoff;
 
   @override
   Widget build(BuildContext context) {
@@ -220,22 +223,24 @@ class TaxiTripRouteFieldsCard extends StatelessWidget {
             isIconLoading: isLocatingPickup,
             liveIcon: true,
           ),
-          Divider(
-            height: 1,
-            thickness: 1,
-            indent: 56,
-            endIndent: 14,
-            color: const Color(0xFFF1F5F9),
-          ),
-          _RouteFieldRow(
-            controller: dropoffController,
-            hint: 'نقطة الوصول',
-            icon: Icons.location_on_rounded,
-            accent: AppColors.accent,
-            focusNode: dropoffFocusNode,
-            onTap: onDropoffTap,
-            onClear: onDropoffClear,
-          ),
+          if (showDropoff) ...[
+            Divider(
+              height: 1,
+              thickness: 1,
+              indent: 56,
+              endIndent: 14,
+              color: const Color(0xFFF1F5F9),
+            ),
+            _RouteFieldRow(
+              controller: dropoffController,
+              hint: 'نقطة الوصول',
+              icon: Icons.location_on_rounded,
+              accent: AppColors.accent,
+              focusNode: dropoffFocusNode,
+              onTap: onDropoffTap,
+              onClear: onDropoffClear,
+            ),
+          ],
         ],
       ),
     );

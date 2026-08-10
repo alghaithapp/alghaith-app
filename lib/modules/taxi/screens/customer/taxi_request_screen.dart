@@ -15,7 +15,7 @@ import 'taxi_live_tracking_screen.dart';
 import '../../controllers/taxi_trip_draft_controller.dart';
 import '../../../../services/app_config_service.dart';
 import '../../../../services/app_location_service.dart';
-import '../../widgets/taxi_place_suggestions_panel.dart';
+import '../../widgets/taxi_search_bottom_sheet.dart';
 import '../../widgets/taxi_trip_search_field.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/providers/auth_provider_context.dart';
@@ -163,9 +163,8 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
       final dropoff = _draft.dropoffCoord;
       if (dropoff != null) {
         await _fetchRoute(place.coord, dropoff);
-      } else {
-        _dropoffFocus.requestFocus();
       }
+      FocusScope.of(context).unfocus();
     }
 
     if (mounted) setState(() {});
@@ -240,6 +239,26 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     if (result.unfocusKeyboard) {
       FocusScope.of(context).unfocus();
     }
+  }
+
+  /// فتح Bottom Sheet منبثق للبحث عن الانطلاق/الوجهة (نمط أوبر).
+  Future<void> _openSearchSheet({required bool isPickup}) async {
+    _draft.clearSuggestions();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => TaxiSearchBottomSheet(
+        draft: _draft,
+        isPickup: isPickup,
+        onSelected: (suggestion) {
+          unawaited(_selectSuggestion(suggestion));
+        },
+      ),
+    );
+    // بعد الإغلاق: إخفاء أي اقتراحات متبقية وإغلاق لوحة المفاتيح
+    _draft.clearSuggestions();
+    if (mounted) FocusScope.of(context).unfocus();
   }
 
   Future<void> _fetchRoute(LatLng from, LatLng to) async {
@@ -511,12 +530,6 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TaxiPlaceSuggestionsPanel(
-                    suggestions: _draft.suggestions,
-                    isSearching: _draft.isSearching,
-                    onSelect: _selectSuggestion,
-                    maxHeight: 200,
-                  ),
                   TaxiFavoritePlacesRow(
                     onSelected: (place) => _promptAndApplySavedPlace(place),
                   ),
@@ -525,8 +538,9 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                     pickupController: _draft.pickupController,
                     dropoffController: _draft.dropoffController,
                     dropoffFocusNode: _dropoffFocus,
-                    onPickupTap: _draft.focusPickupSearch,
-                    onDropoffTap: _draft.focusDropoffSearch,
+                    showDropoff: _draft.pickupCoord != null,
+                    onPickupTap: () => _openSearchSheet(isPickup: true),
+                    onDropoffTap: () => _openSearchSheet(isPickup: false),
                     onPickupLocate: () =>
                         _getCurrentLocation(focusDropoffOnSuccess: true),
                     isLocatingPickup: _isGettingLocation,
@@ -1026,7 +1040,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
         _fetchRoute(coord, _draft.dropoffCoord!);
       } else {
         _draft.setSettingPickupByTap(false);
-        _dropoffFocus.requestFocus();
+        FocusScope.of(context).unfocus();
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1130,8 +1144,8 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
         );
         if (existingDropoff != null) {
           unawaited(_fetchRoute(latlng, existingDropoff));
-        } else if (focusDropoffOnSuccess) {
-          _dropoffFocus.requestFocus();
+        } else {
+          FocusScope.of(context).unfocus();
         }
       }
     } catch (e) {

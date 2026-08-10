@@ -51,6 +51,10 @@ class SupabaseService {
   static Future<Map<String, dynamic>?> loadMerchantProfile(String phone) =>
       _db.loadMerchantProfile(phone);
 
+  /// جلب ملف السائق من السيرفر (driver_profiles) — يُرجع null إن لم يوجد.
+  static Future<Map<String, dynamic>?> loadDriverProfile(String phone) =>
+      _db.loadDriverProfile(phone);
+
   static Future<List<Map<String, dynamic>>> loadMerchantProducts(
           String phone) =>
       _db.loadMerchantProducts(phone);

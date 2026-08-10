@@ -72,7 +72,21 @@ function rowToCourierProfileMap(row) {
 
 async function attachUserIdIfRequired(table, phoneKey, row) {
   if (!(await hasColumn(table, 'user_id'))) return row;
-  const userId = await getAppUserId(phoneKey);
+  let userId = await getAppUserId(phoneKey);
+  if (!userId) {
+    // تأمين: إن كان app_users.id فارغاً (مستخدم قديم) نولّد له id بدل
+    // إفشال حفظ الملف بالكامل — وإلا يبقى السائق "بانتظار الموافقة"
+    // بينما لا يظهر أي طلب لدى الإدارة.
+    try {
+      await ensureAppUser(phoneKey);
+      const supabase = assertSupabaseAdmin();
+      await supabase
+        .from('app_users')
+        .update({ id: require('crypto').randomUUID() })
+        .eq('phone', phoneKey);
+      userId = await getAppUserId(phoneKey);
+    } catch (_) {}
+  }
   if (!userId) {
     throw new Error('تعذر ربط الملف بحساب المستخدم. تأكد من تسجيل الحساب أولاً.');
   }
@@ -122,15 +136,48 @@ function buildCourierRow(phoneKey, merged) {
   };
 }
 
+// كاش قصير الأمد لملف السائق (30 ثانية) — يخفّض استعلامات القبول/التفاصيل
+// المتكررة. يُبطَل فوراً عند الحفظ/الحذف/الموافقة عبر saveDriverProfile.
+const DRIVER_PROFILE_CACHE_TTL_MS = 30_000;
+const _driverProfileCache = new Map(); // phoneKey -> { at, value }
+
+function driverProfileCacheKey(phone) {
+  return String(phone || '').replace(/\D/g, '').slice(-10);
+}
+
+function invalidateDriverProfileCache(phone) {
+  const key = driverProfileCacheKey(phone);
+  if (key) _driverProfileCache.delete(key);
+}
+
 async function getDriverProfile(phone) {
   const phoneKey = await resolvePhoneKey(phone);
+  const cacheKey = driverProfileCacheKey(phoneKey);
+  const cached = cacheKey ? _driverProfileCache.get(cacheKey) : null;
+  if (cached && Date.now() - cached.at < DRIVER_PROFILE_CACHE_TTL_MS) {
+    return cached.value;
+  }
   const row = await selectSingleByPhone('driver_profiles', phoneKey);
-  if (row) return rowToDriverProfileMap(row);
-  return readLegacyAppStateProfile(phoneKey, 'driverProfile');
+  const value = row
+    ? rowToDriverProfileMap(row)
+    : await readLegacyAppStateProfile(phoneKey, 'driverProfile');
+  if (cacheKey) {
+    _driverProfileCache.set(cacheKey, { at: Date.now(), value });
+    if (_driverProfileCache.size > 600) {
+      const now = Date.now();
+      for (const [key, entry] of _driverProfileCache) {
+        if (now - entry.at > DRIVER_PROFILE_CACHE_TTL_MS) {
+          _driverProfileCache.delete(key);
+        }
+      }
+    }
+  }
+  return value;
 }
 
 async function saveDriverProfile(phone, patch = {}) {
   const phoneKey = await resolvePhoneKey(phone);
+  invalidateDriverProfileCache(phoneKey);
   await ensureAppUser(phoneKey);
   const existing = (await getDriverProfile(phoneKey)) || {};
   const merged = stripBase64Deep({ ...existing, ...normalizeObject(patch) });
@@ -160,6 +207,7 @@ async function saveDriverProfile(phone, patch = {}) {
 
 async function deleteDriverProfile(phone) {
   const phoneKey = await resolvePhoneKey(phone);
+  invalidateDriverProfileCache(phoneKey);
   const supabase = assertSupabaseAdmin();
   const { error } = await supabase.from('driver_profiles').delete().eq('phone', phoneKey);
   if (error && !/does not exist/i.test(error.message || '')) {
@@ -247,6 +295,7 @@ module.exports = {
   getDriverProfile,
   saveDriverProfile,
   deleteDriverProfile,
+  invalidateDriverProfileCache,
   getCourierProfile,
   saveCourierProfile,
   deleteCourierProfile,

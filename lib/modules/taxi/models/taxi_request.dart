@@ -124,6 +124,12 @@ class TaxiWaypoint {
 
 /// نموذج طلب التكسي
 class TaxiRequest {
+  static DateTime? _parseDate(dynamic value) {
+    if (value == null) return null;
+    if (value is DateTime) return value;
+    return DateTime.tryParse(value.toString());
+  }
+
   final String id;
   final String requestNumber; // TX-XXXXXX
   final String customerName; // فقط اسم أول + أب
@@ -158,6 +164,7 @@ class TaxiRequest {
   final String? carImage;
   final double? driverLat;
   final double? driverLng;
+  final DateTime? driverLocationUpdatedAt;
   final List<String> rejectedByDriverIds;
   final String? cancellationReason;
   final bool isPaid;
@@ -223,6 +230,7 @@ class TaxiRequest {
     this.carImage,
     this.driverLat,
     this.driverLng,
+    this.driverLocationUpdatedAt,
     this.rejectedByDriverIds = const [],
     this.cancellationReason,
     this.isPaid = false,
@@ -472,6 +480,8 @@ class TaxiRequest {
       if (carImage != null && carImage!.isNotEmpty) 'carImage': carImage,
       'driverLat': driverLat,
       'driverLng': driverLng,
+      if (driverLocationUpdatedAt != null)
+        'driverLocationUpdatedAt': driverLocationUpdatedAt!.toIso8601String(),
       'rejectedByDriverIds': rejectedByDriverIds,
       'cancellationReason': cancellationReason,
       'isPaid': isPaid,
@@ -530,6 +540,7 @@ class TaxiRequest {
       carImage: (map['carImage'] as String?)?.trim(),
       driverLat: (map['driverLat'] as num?)?.toDouble(),
       driverLng: (map['driverLng'] as num?)?.toDouble(),
+      driverLocationUpdatedAt: _parseDate(map['driverLocationUpdatedAt']),
       rejectedByDriverIds: map['rejectedByDriverIds'] is List
           ? (map['rejectedByDriverIds'] as List)
               .map((e) => e.toString())
@@ -609,6 +620,7 @@ class TaxiRequest {
     String? carImage,
     double? driverLat,
     double? driverLng,
+    DateTime? driverLocationUpdatedAt,
     List<String>? rejectedByDriverIds,
     String? cancellationReason,
     bool? isPaid,
@@ -669,6 +681,8 @@ class TaxiRequest {
       carImage: carImage ?? this.carImage,
       driverLat: driverLat ?? this.driverLat,
       driverLng: driverLng ?? this.driverLng,
+      driverLocationUpdatedAt:
+          driverLocationUpdatedAt ?? this.driverLocationUpdatedAt,
       rejectedByDriverIds: rejectedByDriverIds ?? this.rejectedByDriverIds,
       cancellationReason: cancellationReason ?? this.cancellationReason,
       isPaid: isPaid ?? this.isPaid,

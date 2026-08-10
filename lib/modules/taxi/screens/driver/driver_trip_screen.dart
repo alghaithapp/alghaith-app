@@ -147,9 +147,8 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
     final req = widget.request;
     switch (req.statusKey) {
       case 'accepted':
-        return 'في الطريق للزبون';
       case 'on_way':
-        return 'وصلت للموقع';
+        return 'في الطريق للزبون';
       case 'arrived':
         return 'استلام الزبون';
       case 'picked_up':
@@ -185,8 +184,6 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
       final req = widget.request;
       switch (req.statusKey) {
         case 'accepted':
-          await taxi.markTaxiOnWay(id);
-          break;
         case 'on_way':
           await taxi.markTaxiArrived(id);
           break;
@@ -196,7 +193,21 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
         case 'picked_up':
         case 'in_progress':
           if (req.isBazaarDelivery) {
-            await taxi.markTaxiReturnWaiting(id);
+            // إكمال رحلة الذهاب عند البازار — يحرّر الكابتن وينشئ طلب عودة
+            // مستقلاً يُستلم حصرياً بكود الرحلة من أي كابتن بازار.
+            final ok = await taxi.completeBazaarOutbound(id);
+            if (ok && mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: const Text(
+                    'اكتملت رحلة الذهاب — سيعيدك كابتن آخر بكود الرحلة.',
+                    style: TextStyle(fontFamily: 'Cairo'),
+                  ),
+                  backgroundColor: AppColors.success,
+                  duration: const Duration(seconds: 3),
+                ),
+              );
+            }
           } else {
             await taxi.completeTaxiRequest(id);
           }

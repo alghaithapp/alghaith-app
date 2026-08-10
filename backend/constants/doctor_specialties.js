@@ -9,6 +9,9 @@ const DOCTOR_SPECIALTIES = Object.freeze([
   'طب الأسنان',
   'الأمراض الجلدية',
   'جراحة العظام',
+  'جراحة الدماغ',
+  'العمود الفقري',
+  'رعاية حوامل',
 ]);
 
 function normalizeDoctorSpecialty(value) {

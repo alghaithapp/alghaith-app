@@ -73,6 +73,9 @@ class _DriverPendingApprovalScreenState
       final app = context.read<AppProvider>();
       final driver = context.driverProvider;
       final wasApproved = driver.isDriverApproved;
+      // تحقق من وجود سجل فعلي لدى الإدارة — إن لم يوجد نعيد السائق لشاشة
+      // إكمال البيانات بدل البقاء في "بانتظار الموافقة" بلا طلب.
+      await driver.reconcileWithServerProfile();
       await app.refreshAccountFromCloud();
       if (!mounted) return;
       final approved = context.driverProvider.isDriverApproved;

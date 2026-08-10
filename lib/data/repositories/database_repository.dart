@@ -421,7 +421,7 @@ class DatabaseRepository {
     final addresses = await safe(_loadCustomerAddresses(normalized), <String>[]);
     final favoriteIds = await safe(_loadCustomerFavoriteIds(normalized), <String>[]);
     final merchantProfile = await safe(loadMerchantProfile(normalized), null);
-    final driverProfile = await safe(_loadDriverProfile(normalized), null);
+    final driverProfile = await safe(loadDriverProfile(normalized), null);
     final courierProfile = await safe(_loadCourierProfile(normalized), null);
     final userState = await safe(loadUserState(normalized), null);
     final orders = await safe(_loadCustomerOrders(normalized), <ActiveOrder>[]);
@@ -441,7 +441,7 @@ class DatabaseRepository {
     );
   }
 
-  Future<Map<String, dynamic>?> _loadDriverProfile(String phone) async {
+  Future<Map<String, dynamic>?> loadDriverProfile(String phone) async {
     final result = await ApiClient.instance.get(
       '/db/driver-profile',
       queryParameters: {'phone': phone},

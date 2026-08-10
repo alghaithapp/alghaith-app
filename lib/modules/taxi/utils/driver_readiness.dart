@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -97,15 +98,15 @@ abstract final class DriverReadiness {
     bool captureLocationIfMissing = true,
     bool retryPushToken = true,
   }) async {
-    final notificationsOk = await checkNotificationsAuthorized();
-    final push = PushNotificationService.instance;
-
-    var pushTokenOk = push.hasToken;
-    if (phone.isNotEmpty) {
-      pushTokenOk = await push.ensureUserBinding(phone);
-    }
-
-    final permission = await Geolocator.checkPermission();
+    // الفحوصات المستقلة بالتوازي — لا ننتظرها تسلسلياً (يسرّع "غير متصل → متصل").
+    final checks = await Future.wait<Object>([
+      checkNotificationsAuthorized(),
+      _resolvePushBinding(phone, retryPushToken),
+      Geolocator.checkPermission(),
+    ]);
+    final notificationsOk = checks[0] as bool;
+    final pushTokenOk = checks[1] as bool;
+    final permission = checks[2] as LocationPermission;
     final locationPermissionOk = permission == LocationPermission.always ||
         permission == LocationPermission.whileInUse;
 
@@ -119,7 +120,11 @@ abstract final class DriverReadiness {
         profile['longitude'] = pos.longitude;
         profile['lat'] = pos.latitude;
         profile['lng'] = pos.longitude;
-        await driver.setDriverProfile(profile);
+        try {
+          await driver.setDriverProfile(profile);
+        } catch (error) {
+          debugPrint('DriverReadiness: location save failed: $error');
+        }
       }
     }
 
@@ -129,6 +134,17 @@ abstract final class DriverReadiness {
       pushTokenOk: pushTokenOk,
       locationPermissionOk: locationPermissionOk,
     );
+  }
+
+  static Future<bool> _resolvePushBinding(String phone, bool retryPushToken) async {
+    try {
+      final push = PushNotificationService.instance;
+      if (push.hasToken && phone.isEmpty) return true;
+      if (phone.isNotEmpty) return await push.ensureUserBinding(phone);
+      return false;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// مصدر واحد لمزامنة «متصل / غير متصل» مع الخادم حسب الجاهزية الفعلية.

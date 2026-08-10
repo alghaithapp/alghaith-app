@@ -1,5 +1,20 @@
 require('dotenv').config({ path: require('path').join(__dirname, '.env') });
 
+// توسيع تجمع اتصالات HTTP (undici) — يمنع تزاحم طلبات قاعدة البيانات
+// المتزامنة (حضور السائقين كل 5 ثوانٍ) وانتظار كل طلب لاتصال شاغر.
+try {
+  const { Agent, setGlobalDispatcher } = require('undici');
+  setGlobalDispatcher(
+    new Agent({
+      connections: 64,
+      pipelining: 1,
+      keepAliveTimeout: 10_000,
+    })
+  );
+} catch (error) {
+  console.error('undici dispatcher setup failed:', error?.message || error);
+}
+
 const cors = require('cors');
 const express = require('express');
 const helmet = require('helmet');

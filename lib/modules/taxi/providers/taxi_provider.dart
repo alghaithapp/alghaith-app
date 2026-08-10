@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show PostgresChangeEvent
 import '../../../services/app_config_service.dart';
 import '../../../services/supabase_service.dart';
 import '../../../modules/notifications/services/notification_hub.dart';
+import '../../../modules/notifications/services/push_notification_inbox.dart';
 import '../models/taxi_request.dart';
 import '../models/taxi_favorite_place.dart';
 import '../models/taxi_saved_place_use.dart';
@@ -44,8 +45,34 @@ class TaxiProvider extends ChangeNotifier {
   bool _incomingSnapshotReady = false;
   final Set<String> _seenIncomingRequestIds = {};
 
+  /// طلبات مُحقونة من الإشعارات للعرض الفوري — تبقى مؤقتاً حتى يرد الخادم.
+  final Map<String, DateTime> _injectedIncomingRequests = {};
+  static const Duration _injectedGracePeriod = Duration(seconds: 60);
+
   /// يُستدعى عند ظهور طلبات واردة جديدة بعد أول لقطة (Polling / Realtime).
   void Function(List<TaxiRequest> requests)? onNewIncomingRequests;
+
+  /// عرض فوري للطلب من بيانات الإشعار دون انتظار "متصل" أو جلب الخادم.
+  void injectIncomingRequest(TaxiRequest request) {
+    final id = request.id.trim();
+    if (id.isEmpty) return;
+    final index = _incomingRequests.indexWhere((r) => r.id == id);
+    if (index >= 0) {
+      _incomingRequests[index] = request;
+    } else {
+      _incomingRequests.add(request);
+    }
+    _injectedIncomingRequests[id] = DateTime.now();
+    _sortIncomingRequests();
+    notifyListeners();
+  }
+
+  void _sortIncomingRequests() {
+    _incomingRequests.sort((a, b) {
+      if (a.isAdminCustomer == b.isAdminCustomer) return 0;
+      return a.isAdminCustomer ? -1 : 1;
+    });
+  }
 
   // ── Getters ──
 
@@ -321,6 +348,7 @@ class TaxiProvider extends ChangeNotifier {
       );
       _currentRequest = accepted;
       _incomingRequests.removeWhere((r) => r.id == trimmedId);
+      _injectedIncomingRequests.remove(trimmedId);
       // أضف الرحلة فوراً لقائمة الكابتن حتى تظهر في تبويب الرحلات
       // دون الاعتماد فقط على مزامنة لاحقة قد تفشل إن لم تُحدَّث الجلسة.
       _syncedDriverAssignedRequests = _dedupeTaxiByStatusSource([
@@ -354,6 +382,7 @@ class TaxiProvider extends ChangeNotifier {
     try {
       await TaxiApiService.rejectRequest(trimmedId);
       _incomingRequests.removeWhere((r) => r.id == trimmedId);
+      _injectedIncomingRequests.remove(trimmedId);
       return true;
     } catch (e) {
       _error = e.toString().replaceFirst('ApiException: ', '');
@@ -883,7 +912,38 @@ class TaxiProvider extends ChangeNotifier {
         lng: _incomingPollLng,
         taxiType: _incomingPollTaxiType,
       );
-      final next = _dedupeTaxiRequestsList(requests);
+      var next = _dedupeTaxiRequestsList(requests);
+
+      // دمج الطلبات المحقونة من الإشعارات مؤقتاً (حتى يرد الخادم بحالتها).
+      if (_injectedIncomingRequests.isNotEmpty) {
+        final now = DateTime.now();
+        _injectedIncomingRequests.removeWhere(
+          (_, injectedAt) => now.difference(injectedAt) > _injectedGracePeriod,
+        );
+        final liveIds = next.map((r) => r.id.trim()).toSet();
+        final retained = _injectedIncomingRequests.keys
+            .where((id) => !liveIds.contains(id))
+            .toList();
+        if (retained.isNotEmpty) {
+          final kept = _incomingRequests
+              .where((r) => retained.contains(r.id.trim()))
+              .toList();
+          if (kept.isNotEmpty) next = [...kept, ...next];
+        }
+      }
+
+      // أزل إشعارات الطلبات التي اختفت (قبلها كابتن آخر / أُلغي الطلب).
+      if (_incomingRequests.isNotEmpty) {
+        final liveIds = next.map((r) => r.id.trim()).where((id) => id.isNotEmpty).toSet();
+        for (final old in _incomingRequests) {
+          final oldId = old.id.trim();
+          if (oldId.isNotEmpty && !liveIds.contains(oldId)) {
+            PushNotificationInbox.cancelTaxiRequestNotification(oldId);
+          }
+        }
+      }
+
+      next = _dedupeTaxiRequestsList(next);
       next.sort((a, b) {
         if (a.isAdminCustomer == b.isAdminCustomer) return 0;
         return a.isAdminCustomer ? -1 : 1;
@@ -955,6 +1015,7 @@ class TaxiProvider extends ChangeNotifier {
     _incomingPoolTimer?.cancel();
     _incomingPoolTimer = null;
     _incomingRequests = [];
+    _injectedIncomingRequests.clear();
     _incomingRequestChannel?.unsubscribe();
     _incomingRequestChannel = null;
   }
@@ -1203,6 +1264,22 @@ class TaxiProvider extends ChangeNotifier {
         'Return on way',
       );
 
+  /// إكمال رحلة الذهاب عند البازار — يحرّر الكابتن ويُنشئ طلب عودة مستقلاً
+  /// يُستلم حصرياً بكود الرحلة من أي كابتن بازار.
+  Future<bool> completeBazaarOutbound(String id) async {
+    try {
+      final result = await TaxiApiService.completeBazaarOutbound(id);
+      await refreshTaxiRequests();
+      if (_currentRequest?.id == id) {
+        await loadDriverActiveRequest();
+      }
+      return result['success'] != false;
+    } catch (error) {
+      debugPrint('completeBazaarOutbound error: $error');
+      rethrow;
+    }
+  }
+
   Future<void> markTaxiReturnArrived(String id) => _updateSyncedTaxiStatus(
         id,
         'return_arrived',
@@ -1217,6 +1294,20 @@ class TaxiProvider extends ChangeNotifier {
     final list = await TaxiApiService.getBazaarIncomingRequests();
     return list;
   }
+
+  Future<TaxiRequest?> getTaxiRequestById(String requestId) =>
+      TaxiApiService.getTaxiRequestById(requestId);
+
+  Future<int> getNearbyDriverCount({
+    required double lat,
+    required double lng,
+    String taxiType = 'economic',
+  }) =>
+      TaxiApiService.getNearbyDriverCount(
+        lat: lat,
+        lng: lng,
+        taxiType: taxiType,
+      );
 
   Future<bool> isDesignatedBazaarDriver() =>
       TaxiApiService.isDesignatedBazaarDriver();

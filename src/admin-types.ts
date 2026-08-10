@@ -130,6 +130,9 @@ export const DOCTOR_SPECIALTIES = [
   { id: 'طب الأسنان', labelAr: 'طب الأسنان' },
   { id: 'الأمراض الجلدية', labelAr: 'الأمراض الجلدية' },
   { id: 'جراحة العظام', labelAr: 'جراحة العظام' },
+  { id: 'جراحة الدماغ', labelAr: 'جراحة الدماغ' },
+  { id: 'العمود الفقري', labelAr: 'العمود الفقري' },
+  { id: 'رعاية حوامل', labelAr: 'رعاية حوامل' },
 ] as const;
 
 export type DoctorSpecialtyId = (typeof DOCTOR_SPECIALTIES)[number]['id'];
@@ -562,6 +565,13 @@ export interface MerchantDetails {
     clinicImageUrl?: string;
     avatarImageUrl?: string;
     workSampleUrls?: string[];
+    specialty?: string | null;
+    specialties?: string[] | null;
+    workingDays?: string[] | null;
+    doctorPhone?: string | null;
+    clinicPhone?: string | null;
+    openTime?: string | null;
+    closeTime?: string | null;
   };
   stats: {
     totalOrders: number;

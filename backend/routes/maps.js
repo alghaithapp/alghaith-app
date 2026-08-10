@@ -116,7 +116,7 @@ async function computeDrivingRoute(origin, destination) {
   const coordinates =
     `${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}`;
   const params = new URLSearchParams({
-    alternatives: 'false',
+    alternatives: 'true',
     overview: 'full',
     geometries: 'geojson',
     language: 'ar',
@@ -135,33 +135,41 @@ async function computeDrivingRoute(origin, destination) {
   }
 
   const payload = await response.json();
-  const route = Array.isArray(payload?.routes) ? payload.routes[0] : null;
-  const geometry = route?.geometry;
-  const routeCoordinates = Array.isArray(geometry?.coordinates)
-    ? geometry.coordinates
-    : [];
-  if (!route || routeCoordinates.length < 2) {
+  const routes = Array.isArray(payload?.routes) ? payload.routes : [];
+  if (routes.length === 0) {
     throw new Error('No route geometry available between the selected points.');
   }
 
-  const points = routeCoordinates.map((entry) => ({
-    latitude: Number(entry[1]),
-    longitude: Number(entry[0]),
-  }));
-
-  const rawDistance = Number(route.distance) || 0;
-  const rawDuration = Math.round(Number(route.duration) || 0);
-  const trimmed = trimRouteNearEndpoints(points, origin, destination, {
-    distanceMeters: rawDistance,
-    durationSeconds: rawDuration,
+  // تحويل كل المسارات (الرئيسية + البدائل) إلى نقاط موحدة
+  const mapped = routes.map((route) => {
+    const geometry = route?.geometry;
+    const routeCoordinates = Array.isArray(geometry?.coordinates)
+      ? geometry.coordinates
+      : [];
+    const points = routeCoordinates.map((entry) => ({
+      latitude: Number(entry[1]),
+      longitude: Number(entry[0]),
+    }));
+    const rawDistance = Number(route.distance) || 0;
+    const rawDuration = Math.round(Number(route.duration) || 0);
+    const trimmed = trimRouteNearEndpoints(points, origin, destination, {
+      distanceMeters: rawDistance,
+      durationSeconds: rawDuration,
+    });
+    return {
+      points: trimmed.points,
+      distanceMeters: trimmed.distanceMeters,
+      durationSeconds: trimmed.durationSeconds ?? rawDuration,
+      trimmedNearDestination: trimmed.trimmed,
+    };
   });
 
-  return {
-    points: trimmed.points,
-    distanceMeters: trimmed.distanceMeters,
-    durationSeconds: trimmed.durationSeconds ?? rawDuration,
-    trimmedNearDestination: trimmed.trimmed,
-  };
+  // ترتيب من الأقصر إلى الأطول
+  mapped.sort(
+    (a, b) => (Number(a.distanceMeters) || Infinity) - (Number(b.distanceMeters) || Infinity)
+  );
+
+  return mapped;
 }
 
 async function computeRoadDistanceMeters(origin, destination, profile = 'driving') {
@@ -455,13 +463,22 @@ router.post('/driving-route', async (req, res) => {
       });
     }
 
-    const route = await computeDrivingRoute(origin, destination);
-    return res.json({
+    const routes = await computeDrivingRoute(origin, destination);
+    const routesPayload = (Array.isArray(routes) ? routes : [routes]).map((route) => ({
       points: route.points,
       distanceMeters: route.distanceMeters,
-      distanceKm: route.distanceMeters / 1000,
+      distanceKm: (Number(route.distanceMeters) || 0) / 1000,
       durationSeconds: route.durationSeconds,
       trimmedNearDestination: Boolean(route.trimmedNearDestination),
+    }));
+    return res.json({
+      routes: routesPayload,
+      // للتوافق القديم: المسار الأقصر
+      points: routesPayload[0]?.points || [],
+      distanceMeters: routesPayload[0]?.distanceMeters || 0,
+      distanceKm: routesPayload[0]?.distanceKm || 0,
+      durationSeconds: routesPayload[0]?.durationSeconds || 0,
+      trimmedNearDestination: Boolean(routesPayload[0]?.trimmedNearDestination),
     });
   } catch (error) {
     console.error('driving-route error:', error);

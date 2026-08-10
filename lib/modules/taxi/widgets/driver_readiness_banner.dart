@@ -308,7 +308,11 @@ Future<void> bootstrapDriverReadiness({
     driver.driverProfile,
   );
   if (normalized.changed) {
-    await driver.setDriverProfile(normalized.profile);
+    try {
+      await driver.setDriverProfile(normalized.profile);
+    } catch (error) {
+      debugPrint('bootstrapDriverReadiness profile save failed: $error');
+    }
   }
 
   // الاتصال فقط بعد اكتمال الإشعارات والجاهزية (مع استعادة نية الخادم).

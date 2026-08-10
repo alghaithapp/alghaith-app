@@ -131,6 +131,23 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
       false
   );
 
+  // بناء نص إشعار مفيد للكابتن (الأجرة + المسافة + العنوانين)
+  const fareValue = Number(requestMeta.fare) || 0;
+  const distanceValue = Number(requestMeta.distanceKm || requestMeta.distance_km) || 0;
+  const pickupText = String(requestMeta.pickupAddress || requestMeta.pickup_address || '').trim();
+  const dropoffText = String(requestMeta.dropoffAddress || requestMeta.dropoff_address || '').trim();
+
+  const detailParts = [];
+  if (distanceValue > 0) {
+    detailParts.push(`المسافة: ${distanceValue.toFixed(1)} كم`);
+  }
+  if (fareValue > 0) {
+    detailParts.push(`الأجرة: ${fareValue.toLocaleString('en-US')} د.ع`);
+  }
+  if (pickupText) detailParts.push(`من: ${pickupText}`);
+  if (dropoffText) detailParts.push(`إلى: ${dropoffText}`);
+  const richBody = detailParts.join(' · ');
+
   const driverPayload = buildPushPayload({
     title: isDelivery
       ? '🚕 طلب تكسي البازار'
@@ -141,21 +158,111 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
       ? 'طلب توصيل إلى بازار ومطاعم الغيث — افتح التطبيق لعرض التفاصيل.'
       : isAdminCustomer
         ? 'طلب من إدارة الغيث — افتح التطبيق لعرض التفاصيل.'
-        : 'لديك طلب خدمة توصيل، افتح التطبيق لعرض التفاصيل.',
+        : richBody
+          ? richBody
+          : 'لديك طلب خدمة توصيل، افتح التطبيق لعرض التفاصيل.',
     data: {
       audience: 'driver',
       eventKey: 'taxi:pool_new',
       orderId: requestId,
       requestId,
-      pickupAddress: String(requestMeta.pickupAddress || requestMeta.pickup_address || '').trim(),
-      dropoffAddress: String(requestMeta.dropoffAddress || requestMeta.dropoff_address || '').trim(),
-      fare: String(requestMeta.fare || '0'),
-      distanceKm: String(requestMeta.distanceKm || requestMeta.distance_km || '0'),
-      taxiType: String(requestMeta.taxiType || requestMeta.taxi_type || 'economic').trim(),
+      // بيانات الطلب كاملة — لعرض فوري عند فتح الإشعار دون انتظار الخادم.
+      requestNumber: String(
+        requestMeta.payload?.requestNumber ||
+          requestMeta.requestNumber ||
+          ''
+      ).trim(),
+      customerName: String(
+        requestMeta.payload?.customerName ||
+          requestMeta.customerName ||
+          ''
+      ).trim(),
+      pickupAddress: String(
+        requestMeta.pickupAddress ||
+          requestMeta.pickup_address ||
+          requestMeta.payload?.pickupAddress ||
+          ''
+      ).trim(),
+      dropoffAddress: String(
+        requestMeta.dropoffAddress ||
+          requestMeta.dropoff_address ||
+          requestMeta.payload?.dropoffAddress ||
+          ''
+      ).trim(),
+      pickupLat: String(
+        requestMeta.pickupLat ||
+          requestMeta.pickup_lat ||
+          requestMeta.payload?.pickupLat ||
+          '0'
+      ),
+      pickupLng: String(
+        requestMeta.pickupLng ||
+          requestMeta.pickup_lng ||
+          requestMeta.payload?.pickupLng ||
+          '0'
+      ),
+      dropoffLat: String(
+        requestMeta.dropoffLat ||
+          requestMeta.dropoff_lat ||
+          requestMeta.payload?.dropoffLat ||
+          '0'
+      ),
+      dropoffLng: String(
+        requestMeta.dropoffLng ||
+          requestMeta.dropoff_lng ||
+          requestMeta.payload?.dropoffLng ||
+          '0'
+      ),
+      fare: String(
+        requestMeta.fare ||
+          requestMeta.payload?.fare ||
+          '0'
+      ),
+      fareEconomic: String(
+        requestMeta.fareEconomic ||
+          requestMeta.payload?.fareEconomic ||
+          '0'
+      ),
+      fareSuper: String(
+        requestMeta.fareSuper ||
+          requestMeta.payload?.fareSuper ||
+          '0'
+      ),
+      distanceKm: String(
+        requestMeta.distanceKm ||
+          requestMeta.distance_km ||
+          requestMeta.payload?.distanceKm ||
+          '0'
+      ),
+      taxiType: String(
+        requestMeta.taxiType ||
+          requestMeta.taxi_type ||
+          requestMeta.payload?.taxiType ||
+          'economic'
+      ).trim(),
+      noteAr: String(
+        requestMeta.payload?.noteAr ||
+          requestMeta.noteAr ||
+          requestMeta.payload?.note ||
+          ''
+      ).trim(),
       isAdminCustomer: isAdminCustomer ? '1' : '0',
       serviceKind: isDelivery ? 'taxi_delivery' : '',
+      statusKey: 'pending',
+      statusAr: String(
+        requestMeta.payload?.statusAr ||
+          requestMeta.statusAr ||
+          'بانتظار سائق'
+      ).trim(),
     },
   });
+
+  console.log('[TAXI_PUSH] request', requestId,
+    'fare=', requestMeta.fare,
+    'distance=', requestMeta.distanceKm,
+    'pickup=', requestMeta.pickupAddress,
+    'dropoff=', requestMeta.dropoffAddress,
+    'body=', driverPayload.body);
 
   const taxiType = String(requestMeta.taxiType || 'economic').trim();
   const excludePhones = Array.isArray(requestMeta.excludePhones) ? requestMeta.excludePhones : [];
@@ -259,11 +366,78 @@ async function notifySingleDriver(requestMeta, driverPhone) {
       eventKey: 'taxi:pool_new',
       orderId: requestId,
       requestId,
-      pickupAddress: String(requestMeta.pickupAddress || '').trim(),
-      dropoffAddress: String(requestMeta.dropoffAddress || '').trim(),
-      fare: String(requestMeta.fare || '0'),
-      distanceKm: String(requestMeta.distanceKm || '0'),
-      taxiType: String(requestMeta.taxiType || 'economic').trim(),
+      requestNumber: String(
+        requestMeta.payload?.requestNumber || requestMeta.requestNumber || ''
+      ).trim(),
+      customerName: String(
+        requestMeta.payload?.customerName || requestMeta.customerName || ''
+      ).trim(),
+      pickupAddress: String(
+        requestMeta.pickupAddress ||
+          requestMeta.pickup_address ||
+          requestMeta.payload?.pickupAddress ||
+          ''
+      ).trim(),
+      dropoffAddress: String(
+        requestMeta.dropoffAddress ||
+          requestMeta.dropoff_address ||
+          requestMeta.payload?.dropoffAddress ||
+          ''
+      ).trim(),
+      pickupLat: String(
+        requestMeta.pickupLat ||
+          requestMeta.pickup_lat ||
+          requestMeta.payload?.pickupLat ||
+          '0'
+      ),
+      pickupLng: String(
+        requestMeta.pickupLng ||
+          requestMeta.pickup_lng ||
+          requestMeta.payload?.pickupLng ||
+          '0'
+      ),
+      dropoffLat: String(
+        requestMeta.dropoffLat ||
+          requestMeta.dropoff_lat ||
+          requestMeta.payload?.dropoffLat ||
+          '0'
+      ),
+      dropoffLng: String(
+        requestMeta.dropoffLng ||
+          requestMeta.dropoff_lng ||
+          requestMeta.payload?.dropoffLng ||
+          '0'
+      ),
+      fare: String(requestMeta.fare || requestMeta.payload?.fare || '0'),
+      fareEconomic: String(
+        requestMeta.fareEconomic || requestMeta.payload?.fareEconomic || '0'
+      ),
+      fareSuper: String(
+        requestMeta.fareSuper || requestMeta.payload?.fareSuper || '0'
+      ),
+      distanceKm: String(
+        requestMeta.distanceKm ||
+          requestMeta.distance_km ||
+          requestMeta.payload?.distanceKm ||
+          '0'
+      ),
+      taxiType: String(
+        requestMeta.taxiType ||
+          requestMeta.taxi_type ||
+          requestMeta.payload?.taxiType ||
+          'economic'
+      ).trim(),
+      noteAr: String(
+        requestMeta.payload?.noteAr || requestMeta.noteAr || ''
+      ).trim(),
+      isAdminCustomer: requestMeta.isAdminCustomer ? '1' : '0',
+      serviceKind: String(requestMeta.serviceKind || '').trim(),
+      statusKey: 'pending',
+      statusAr: String(
+        requestMeta.payload?.statusAr ||
+          requestMeta.statusAr ||
+          'بانتظار سائق'
+      ).trim(),
     },
   });
 
