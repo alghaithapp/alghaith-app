@@ -231,22 +231,9 @@ class TaxiPlacesService {
     return resolved.displayName;
   }
 
-  /// عند النقر على الخريطة: يفضّل أقرب مكان (مشفى/مطعم/سوق…) ثم عنواناً مقروءاً.
-  ///
-  /// Google أولاً، ثم الخادم (Mapbox) لأن مفتاح Google قد لا يشمل
-  /// خدمتي Places/Geocoding — عندها كانت النتيجة إحداثيات رقمية فقط.
+  /// عند النقر على الخريطة: يعرض إحداثيات رقمية مباشرة
+  /// (بدلاً من اسم أقرب حي أو مكان — بناءً على طلب المستخدم).
   static Future<TaxiPlaceSuggestion> resolveMapTapPlace(LatLng point) async {
-    if (isGoogleConfigured) {
-      final nearby = await _nearbyPlace(point);
-      if (nearby != null) return nearby;
-
-      final geocoded = await _reverseGeocodeDetailed(point);
-      if (geocoded != null) return geocoded;
-    }
-
-    final backend = await _backendReverseGeocode(point);
-    if (backend != null) return backend;
-
     return TaxiPlaceSuggestion(
       displayName: _fallbackCoordsLabel(point),
       latLng: point,
