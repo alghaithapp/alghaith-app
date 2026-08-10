@@ -42,6 +42,11 @@ export function TaxiPlacesPage() {
   const [extracted, setExtracted] = useState<ExtractedTaxiPlace[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [addingBatch, setAddingBatch] = useState(false);
+  const [page, setPage] = useState(0);
+  const pageSize = 25;
+  const totalPages = Math.max(1, Math.ceil(places.length / pageSize));
+  const safePage = Math.min(page, totalPages - 1);
+  const pageItems = places.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -49,6 +54,7 @@ export function TaxiPlacesPage() {
     try {
       const data = await loadTaxiPlaces(token);
       setPlaces(data.places ?? []);
+      setPage(0);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'تعذر تحميل الأماكن.');
     } finally {
@@ -362,7 +368,7 @@ export function TaxiPlacesPage() {
                 </tr>
               </thead>
               <tbody>
-                {places.map((place) => (
+                {pageItems.map((place) => (
                   <tr key={place.id}>
                     <td>
                       <strong>{place.name}</strong>
@@ -401,6 +407,49 @@ export function TaxiPlacesPage() {
             </table>
           </div>
         )}
+        {totalPages > 1 ? (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              marginTop: 14,
+              flexWrap: 'wrap',
+            }}
+          >
+            <button
+              type="button"
+              className="adm-btn adm-btn-secondary adm-btn-sm"
+              disabled={safePage === 0}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+            >
+              السابق
+            </button>
+            {Array.from({ length: totalPages }, (_, i) => i).map((i) => (
+              <button
+                key={i}
+                type="button"
+                className={`adm-btn adm-btn-sm ${i === safePage ? 'adm-btn-primary' : 'adm-btn-secondary'}`}
+                style={{ minWidth: 34 }}
+                onClick={() => setPage(i)}
+              >
+                {i + 1}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="adm-btn adm-btn-secondary adm-btn-sm"
+              disabled={safePage >= totalPages - 1}
+              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+            >
+              التالي
+            </button>
+            <span style={{ color: 'var(--adm-muted)', fontSize: '0.85rem', marginInlineStart: 6 }}>
+              {safePage * pageSize + 1}–{Math.min((safePage + 1) * pageSize, places.length)} من {places.length}
+            </span>
+          </div>
+        ) : null}
       </div>
     </div>
   );
