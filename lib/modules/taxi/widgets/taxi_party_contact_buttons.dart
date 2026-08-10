@@ -148,8 +148,30 @@ class TaxiPartyContactButtons extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8),
       );
 
+  Future<void> _openWhatsApp(BuildContext context) async {
+    final phone = externalPhone?.trim() ?? '';
+    if (phone.isEmpty) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'رقم الزبون غير متوفر حالياً',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+      return;
+    }
+    await AppHelpers.launchWhatsApp(
+      phone,
+      'مرحباً، أنا كابتن رحلتك في تطبيق الغيث.',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final phone = externalPhone?.trim() ?? '';
+
     final callButton = bothOutlined
         ? OutlinedButton.icon(
             onPressed: () => _showCallOptions(context),
@@ -184,6 +206,26 @@ class TaxiPartyContactButtons extends StatelessWidget {
             ),
           );
 
+    final whatsappButton = FilledButton.icon(
+      onPressed: () => _openWhatsApp(context),
+      icon: const Icon(Icons.chat, size: 16),
+      label: const Text(
+        'واتساب',
+        style: TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      style: FilledButton.styleFrom(
+        backgroundColor: const Color(0xFF25D366),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+      ),
+    );
+
     return Row(
       children: [
         Expanded(
@@ -203,6 +245,10 @@ class TaxiPartyContactButtons extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Expanded(child: callButton),
+        if (phone.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          Expanded(child: whatsappButton),
+        ],
       ],
     );
   }
