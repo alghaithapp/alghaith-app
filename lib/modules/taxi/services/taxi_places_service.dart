@@ -33,11 +33,13 @@ class TaxiPlaceSuggestion {
   String? get sourceLabelAr {
     switch (source) {
       case 'server':
-        return 'محفوظ — يُحدَّث بدون تحديث التطبيق';
+        return 'محفوظ — يُحدَّث بدون تحديث التطبيق';
       case 'builtin':
         return 'حي أو معلم محلي';
       case 'extra':
         return 'مكان مهم';
+      case 'saved':
+        return 'محفوظ';
       case 'google':
         return 'خرائط Google';
       default:

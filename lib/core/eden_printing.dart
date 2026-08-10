@@ -48,8 +48,8 @@ class EdenPrinting {
   static const EdenPrintingStore alghaithAds = EdenPrintingStore(
     id: 'alghaith_ads',
     storeName: 'مطبعة الغيث للأعلانات',
-    ownerPhone: '9647705308114',
-    ownerPhoneCore: '7705308114',
+    ownerPhone: '9647750853104',
+    ownerPhoneCore: '7750853104',
     description: 'للدعاية والاعلان',
   );
 

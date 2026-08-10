@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../controllers/taxi_trip_draft_controller.dart';
+import '../providers/taxi_provider.dart';
 import '../services/taxi_places_service.dart';
 
 /// Bottom Sheet منبثق للبحث عن الانطلاق/الوجهة (نمط أوبر).
@@ -220,54 +221,107 @@ class _TaxiSearchBottomSheetState extends State<TaxiSearchBottomSheet> {
                 padding: EdgeInsets.only(top: 24),
                 child: CircularProgressIndicator(strokeWidth: 2.5),
               )
-            else if (suggestions.isEmpty && _searchController.text.trim().isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 32, bottom: 24),
-                child: Text(
-                  'لا توجد نتائج مطابقة',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 14,
-                    color: isDark ? Colors.white38 : Colors.grey.shade500,
+            else ...[
+              _buildSavedPlacesSection(isDark),
+              if (suggestions.isEmpty && _searchController.text.trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 32, bottom: 24),
+                  child: Text(
+                    'لا توجد نتائج مطابقة',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 14,
+                      color: isDark ? Colors.white38 : Colors.grey.shade500,
+                    ),
+                  ),
+                )
+              else if (suggestions.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 32, bottom: 24),
+                  child: Text(
+                    'ابدأ بكتابة اسم المكان للبحث',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 14,
+                      color: isDark ? Colors.white38 : Colors.grey.shade500,
+                    ),
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.only(bottom: 16),
+                    itemCount: suggestions.length,
+                    separatorBuilder: (_, __) => const Divider(
+                      height: 1,
+                      indent: 62,
+                      endIndent: 16,
+                      color: Color(0xFFF1F5F9),
+                    ),
+                    itemBuilder: (context, index) {
+                      final item = suggestions[index];
+                      return _SuggestionTile(
+                        item: item,
+                        onTap: () => _onSelect(item),
+                      );
+                    },
                   ),
                 ),
-              )
-            else if (suggestions.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 32, bottom: 24),
-                child: Text(
-                  'ابدأ بكتابة اسم المكان للبحث',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 14,
-                    color: isDark ? Colors.white38 : Colors.grey.shade500,
-                  ),
-                ),
-              )
-            else
-              Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.only(bottom: 16),
-                  itemCount: suggestions.length,
-                  separatorBuilder: (_, __) => const Divider(
-                    height: 1,
-                    indent: 62,
-                    endIndent: 16,
-                    color: Color(0xFFF1F5F9),
-                  ),
-                  itemBuilder: (context, index) {
-                    final item = suggestions[index];
-                    return _SuggestionTile(
-                      item: item,
-                      onTap: () => _onSelect(item),
-                    );
-                  },
-                ),
-              ),
+            ],
           ],
         ),
       ),
+    );
+  }
+  /// قسم الأماكن المحفوظة (المفضلة) — يظهر أعلى النتائج أثناء الكتابة.
+  Widget _buildSavedPlacesSection(bool isDark) {
+    final query = _searchController.text.trim().toLowerCase();
+    final favorites = context.watch<TaxiProvider>().favoritePlaces;
+    final matched = favorites.where((place) {
+      if (query.isEmpty) return true;
+      return place.label.toLowerCase().contains(query) ||
+          place.address.toLowerCase().contains(query);
+    }).toList();
+    if (matched.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 6, 18, 4),
+          child: Row(
+            children: [
+              Icon(Icons.bookmark_rounded,
+                  size: 15,
+                  color: isDark ? Colors.white38 : Colors.grey.shade500),
+              const SizedBox(width: 6),
+              Text(
+                'الأماكن المحفوظة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white38 : Colors.grey.shade500,
+                ),
+              ),
+            ],
+          ),
+        ),
+        ...matched.map((place) {
+          final suggestion = TaxiPlaceSuggestion(
+            displayName: place.label,
+            subtitle: place.address,
+            latLng: place.coord,
+            source: 'saved',
+          );
+          return _SuggestionTile(
+            item: suggestion,
+            onTap: () => _onSelect(suggestion),
+          );
+        }),
+        const SizedBox(height: 6),
+      ],
     );
   }
 }
@@ -281,11 +335,13 @@ class _SuggestionTile extends StatelessWidget {
   IconData get _icon {
     if (item.isGoogle) return Icons.place_outlined;
     if (item.source == 'server') return Icons.bookmark_outline;
+    if (item.source == 'saved') return Icons.bookmark_rounded;
     return Icons.location_city_outlined;
   }
 
   Color get _iconColor {
     if (item.source == 'server') return Colors.teal.shade700;
+    if (item.source == 'saved') return const Color(0xFF0EA5E9);
     return AppColors.primary;
   }
 
