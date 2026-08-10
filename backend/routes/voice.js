@@ -370,6 +370,12 @@ router.post('/call', async (req, res) => {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
 
+    // إيقاف المكالمات الداخلية مؤقتاً (يُدار من الإعدادات بدون تحديث التطبيق)
+    const { getVoiceCallsEnabled } = require('../services/app_config_service');
+    if (!(await getVoiceCallsEnabled())) {
+      return res.status(403).json({ message: 'المكالمات الداخلية غير متاحة حالياً. استخدم المحادثة أو الاتصال العادي.' });
+    }
+
     const threadType = String(req.body?.threadType || 'order').trim();
     const threadId = String(req.body?.threadId || '').trim();
     let receiverPhone = String(req.body?.receiverPhone || '').trim();

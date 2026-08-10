@@ -67,6 +67,12 @@ async function getTaxiConfig() {
   });
 }
 
+async function getVoiceCallsEnabled() {
+  const configs = await _getConfigs();
+  const merged = _mergeWithDefaults('voice_calls', configs['voice_calls'], { enabled: true });
+  return merged.enabled !== false;
+}
+
 async function isTaxiTypeEnabled(taxiType) {
   const cfg = await getTaxiConfig();
   const enabled = cfg.enabledTaxiTypes;
@@ -261,6 +267,7 @@ module.exports = {
   getTaxiConfig,
   isTaxiTypeEnabled,
   getEnabledTaxiTypes,
+  getVoiceCallsEnabled,
   getTaxiDeliveryConfig,
   getTaxiDeliveryPublicConfig,
   normalizeDesignatedDriverPhones,
