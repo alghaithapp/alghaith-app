@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart' as latlong2;
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gmaps;
 
+import '../../../../core/theme/app_colors.dart';
+
 /// مكون خريطة التكسي — Google Maps (Maps SDK) المجاني غير المحدود للموبايل.
 ///
 /// يعرض المسار ونقاط الانطلاق/الوصول وموقع السائق.
@@ -60,6 +62,12 @@ class TaxiMapWidget extends StatefulWidget {
   /// درجة لون دبوس الوصول (Google Maps hue)
   final double dropoffMarkerHue;
 
+  /// عنوان يظهر على علامة الانطلاق (مثال: «نقطة الانطلاق»)
+  final String pickupLabel;
+
+  /// عنوان يظهر على علامة الوصول (مثال: «نقطة الوصول»)
+  final String dropoffLabel;
+
   const TaxiMapWidget({
     super.key,
     this.onMapCreated,
@@ -79,6 +87,8 @@ class TaxiMapWidget extends StatefulWidget {
     this.dropoffDraggable = true,
     this.pickupMarkerHue = gmaps.BitmapDescriptor.hueAzure,
     this.dropoffMarkerHue = gmaps.BitmapDescriptor.hueOrange,
+    this.pickupLabel = 'نقطة الانطلاق',
+    this.dropoffLabel = 'نقطة الوصول',
   });
 
   @override
@@ -191,6 +201,101 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
   gmaps.LatLng _toGmaps(latlong2.LatLng ll) =>
       gmaps.LatLng(ll.latitude, ll.longitude);
 
+  /// دبوس مخصّص بعنوان (نقطة انطلاق/وصول) + أيقونة — أوضح من الدبوس الافتراضي.
+  Future<gmaps.BitmapDescriptor> _buildLabeledPin({
+    required Color color,
+    required IconData icon,
+    required String label,
+  }) async {
+    const dpr = 3.0;
+    const chipHeight = 26.0;
+    const badgeRadius = 15.0;
+    const triangleHeight = 13.0;
+    const totalWidth = 104.0;
+    const totalHeight = chipHeight + badgeRadius * 2 + triangleHeight + 6;
+
+    final w = totalWidth * dpr;
+    final h = totalHeight * dpr;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    final centerX = w / 2;
+
+    // شارة العنوان أعلى الدبوس
+    final labelPainter = TextPainter(
+      textDirection: TextDirection.rtl,
+      text: TextSpan(
+        text: label,
+        style: TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 12 * dpr,
+          fontWeight: FontWeight.w800,
+          color: Colors.white,
+        ),
+      ),
+    )..layout();
+    final chipW = labelPainter.width + 16 * dpr;
+    final chipRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(centerX - chipW / 2, 0, chipW, chipHeight * dpr),
+      Radius.circular(9 * dpr),
+    );
+    canvas.drawRRect(chipRect, Paint()..color = color);
+    labelPainter.paint(
+      canvas,
+      Offset(centerX - labelPainter.width / 2, (chipHeight * dpr - labelPainter.height) / 2),
+    );
+
+    // جسم الدبوس: دائرة + مثلث يصل إلى نقطة التثبيت
+    final badgeCenterY = chipHeight * dpr + badgeRadius * dpr + 4 * dpr;
+    canvas.drawCircle(
+      Offset(centerX, badgeCenterY),
+      badgeRadius * dpr,
+      Paint()..color = color,
+    );
+    canvas.drawCircle(
+      Offset(centerX, badgeCenterY),
+      (badgeRadius - 2.6) * dpr,
+      Paint()..color = Colors.white,
+    );
+
+    // أيقونة داخل الدائرة
+    final iconPainter = TextPainter(textDirection: TextDirection.ltr)
+      ..text = TextSpan(
+        text: String.fromCharCode(icon.codePoint),
+        style: TextStyle(
+          fontSize: 17 * dpr,
+          fontFamily: icon.fontFamily,
+          package: icon.fontPackage,
+          color: color,
+        ),
+      )
+      ..layout();
+    iconPainter.paint(
+      canvas,
+      Offset(centerX - iconPainter.width / 2, badgeCenterY - iconPainter.height / 2),
+    );
+
+    // المثلث السفلي نحو نقطة التثبيت
+    final triangleTipY = h;
+    final trianglePath = Path()
+      ..moveTo(centerX - 8 * dpr, badgeCenterY + (badgeRadius - 2) * dpr)
+      ..lineTo(centerX + 8 * dpr, badgeCenterY + (badgeRadius - 2) * dpr)
+      ..lineTo(centerX, triangleTipY)
+      ..close();
+    canvas.drawPath(trianglePath, Paint()..color = color);
+
+    final image = await recorder.endRecording().toImage(w.round(), h.round());
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    final data = bytes?.buffer.asUint8List();
+    if (data == null || data.isEmpty) {
+      return gmaps.BitmapDescriptor.defaultMarkerWithHue(
+        color == AppColors.primary
+            ? gmaps.BitmapDescriptor.hueAzure
+            : gmaps.BitmapDescriptor.hueOrange,
+      );
+    }
+    return gmaps.BitmapDescriptor.bytes(data, imagePixelRatio: dpr);
+  }
+
   // المركز الأساسي: موقع الانطلاق، أو موقع السائق، أو نقطة افتراضية (بغداد)
   gmaps.LatLng get _center => widget.pickupLocation != null
       ? _toGmaps(widget.pickupLocation!)
@@ -229,22 +334,26 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
     return a.latitude == b.latitude && a.longitude == b.longitude;
   }
 
-  void _rebuildMarkersAndPolylines() {
+  Future<void> _rebuildMarkersAndPolylines() async {
     final markers = <gmaps.Marker>{};
     final polylines = <gmaps.Polyline>{};
     int markerIdCounter = 0;
 
-    // علامة موقع الانطلاق
+    // علامة موقع الانطلاق (دبوس بعنوان واضح)
     if (widget.pickupLocation != null) {
       final g = _toGmaps(widget.pickupLocation!);
       _lastPickupCoord = g;
+      final labeledIcon = await _buildLabeledPin(
+        color: AppColors.primary,
+        icon: Icons.flag_rounded,
+        label: widget.pickupLabel,
+      );
       markers.add(
         gmaps.Marker(
           markerId: gmaps.MarkerId('pickup_${markerIdCounter++}'),
           position: g,
-          icon: gmaps.BitmapDescriptor.defaultMarkerWithHue(
-            widget.pickupMarkerHue,
-          ),
+          icon: labeledIcon,
+          anchor: const Offset(0.5, 1.0),
           infoWindow: gmaps.InfoWindow(title: widget.pickupInfoTitle),
           draggable: true,
           onDragEnd: (gmaps.LatLng pos) {
@@ -256,17 +365,21 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
       );
     }
 
-    // علامة موقع الوصول
+    // علامة موقع الوصول (دبوس بعنوان واضح)
     if (widget.dropoffLocation != null) {
       final g = _toGmaps(widget.dropoffLocation!);
       _lastDropoffCoord = g;
+      final labeledIcon = await _buildLabeledPin(
+        color: AppColors.accent,
+        icon: Icons.place_rounded,
+        label: widget.dropoffLabel,
+      );
       markers.add(
         gmaps.Marker(
           markerId: gmaps.MarkerId('dropoff_${markerIdCounter++}'),
           position: g,
-          icon: gmaps.BitmapDescriptor.defaultMarkerWithHue(
-            widget.dropoffMarkerHue,
-          ),
+          icon: labeledIcon,
+          anchor: const Offset(0.5, 1.0),
           infoWindow: gmaps.InfoWindow(title: widget.dropoffInfoTitle),
           draggable: widget.dropoffDraggable,
           onDragEnd: widget.dropoffDraggable

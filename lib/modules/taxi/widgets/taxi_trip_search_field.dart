@@ -174,6 +174,7 @@ class TaxiTripRouteFieldsCard extends StatelessWidget {
     this.isLocatingPickup = false,
     this.dropoffFocusNode,
     this.showDropoff = true,
+    this.showPickup = true,
   });
 
   final TextEditingController pickupController;
@@ -188,6 +189,8 @@ class TaxiTripRouteFieldsCard extends StatelessWidget {
   final FocusNode? dropoffFocusNode;
   /// إظهار حقل الوجهة فقط بعد تحديد نقطة الانطلاق.
   final bool showDropoff;
+  /// إخفاء حقل الانطلاق بعد تحديده (تدفق خطوة-بخطوة).
+  final bool showPickup;
 
   @override
   Widget build(BuildContext context) {
@@ -212,18 +215,19 @@ class TaxiTripRouteFieldsCard extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _RouteFieldRow(
-            controller: pickupController,
-            hint: 'نقطة الانطلاق',
-            icon: Icons.my_location,
-            accent: AppColors.primary,
-            onTap: onPickupTap,
-            onClear: onPickupClear,
-            onIconTap: onPickupLocate,
-            isIconLoading: isLocatingPickup,
-            liveIcon: true,
-          ),
-          if (showDropoff) ...[
+          if (showPickup)
+            _RouteFieldRow(
+              controller: pickupController,
+              hint: 'نقطة الانطلاق',
+              icon: Icons.my_location,
+              accent: AppColors.primary,
+              onTap: onPickupTap,
+              onClear: onPickupClear,
+              onIconTap: onPickupLocate,
+              isIconLoading: isLocatingPickup,
+              liveIcon: true,
+            ),
+          if (showDropoff && showPickup) ...[
             Divider(
               height: 1,
               thickness: 1,
@@ -231,6 +235,8 @@ class TaxiTripRouteFieldsCard extends StatelessWidget {
               endIndent: 14,
               color: const Color(0xFFF1F5F9),
             ),
+          ],
+          if (showDropoff)
             _RouteFieldRow(
               controller: dropoffController,
               hint: 'نقطة الوصول',
@@ -240,7 +246,6 @@ class TaxiTripRouteFieldsCard extends StatelessWidget {
               onTap: onDropoffTap,
               onClear: onDropoffClear,
             ),
-          ],
         ],
       ),
     );
@@ -399,7 +404,7 @@ class _RouteFieldRowState extends State<_RouteFieldRow>
         onTap: widget.onTap,
         borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           child: Row(
             children: [
               _buildLeadingIcon(),
