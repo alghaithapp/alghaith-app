@@ -571,7 +571,13 @@ class TaxiProvider extends ChangeNotifier {
 
   // ── تحميل الطلب النشط للزبون ──
 
+  bool _activeRequestInFlight = false;
+
   Future<void> loadActiveRequest() async {
+    // منع تداخل الطلبات المتزامنة (polling + realtime + boost timers)
+    // — هذا التداخل هو سبب التجمّد والانسحاب المتكرر.
+    if (_activeRequestInFlight) return;
+    _activeRequestInFlight = true;
     try {
       final previous = _currentRequest;
       final remote = await TaxiApiService.getActiveRequest();
@@ -581,6 +587,8 @@ class TaxiProvider extends ChangeNotifier {
     } catch (e) {
       _error = e.toString();
       notifyListeners();
+    } finally {
+      _activeRequestInFlight = false;
     }
   }
 
@@ -665,7 +673,11 @@ class TaxiProvider extends ChangeNotifier {
 
   // ── تحميل الطلب النشط للسائق ──
 
+  bool _driverActiveRequestInFlight = false;
+
   Future<void> loadDriverActiveRequest() async {
+    if (_driverActiveRequestInFlight) return;
+    _driverActiveRequestInFlight = true;
     try {
       final request = await TaxiApiService.getDriverActiveRequest();
       _currentRequest = request;
@@ -673,6 +685,8 @@ class TaxiProvider extends ChangeNotifier {
     } catch (e) {
       _error = e.toString();
       notifyListeners();
+    } finally {
+      _driverActiveRequestInFlight = false;
     }
   }
 
