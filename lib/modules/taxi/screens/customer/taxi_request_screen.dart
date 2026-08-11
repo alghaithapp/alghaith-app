@@ -54,7 +54,8 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
   /// عند الإيقاف: يفتح البحث اليدوي لنقطة الانطلاق (لا يعتمد على الموقع الحالي).
   bool _autoLocateEnabled = true;
 
-  bool get _hasBothLocations => _draft.hasBothLocations;
+  bool get _hasBothLocations =>
+      _draft.pickupCoord != null && _draft.dropoffCoord != null;
   bool get _hasTripDraft => _draft.hasTripDraft;
   String get _tripEtaLabel => _draft.tripEtaLabel;
   int get _selectedFare => _draft.selectedFare;
