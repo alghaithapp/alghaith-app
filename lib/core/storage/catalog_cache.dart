@@ -11,6 +11,10 @@ class CatalogCache {
   static const String _catalogKey = 'cached_catalog_data_v1';
   static const String _storesKey = 'cached_stores_data_v1';
 
+  /// مدة صلاحية كاش المتاجر — يمنع بقاء قوائم قديمة (تاجر جديد يظهر بعد انتهائها).
+  static const Duration _cacheTtl = Duration(minutes: 15);
+  static const String _metaSeparator = '\n__CATALOG_META__\n';
+
   static Box<String>? _box;
   static bool _initialized = false;
 
@@ -60,9 +64,21 @@ class CatalogCache {
       await _ensureReady();
       final raw = _box?.get(key);
       if (raw == null || raw.trim().isEmpty) return null;
-      final decoded = jsonDecode(raw);
-      if (decoded is List) {
-        return decoded
+      List<dynamic>? list;
+      if (raw.contains(_metaSeparator)) {
+        final parts = raw.split(_metaSeparator);
+        final savedAt = DateTime.tryParse(parts.first.trim());
+        if (savedAt == null || DateTime.now().difference(savedAt) > _cacheTtl) {
+          return null;
+        }
+        final decoded = jsonDecode(parts.last);
+        if (decoded is List) list = decoded;
+      } else {
+        // بيانات قديمة بلا وقت حفظ → تعامل كمنتهية الصلاحية ليعيد التطبيق الجلب.
+        return null;
+      }
+      if (list != null) {
+        return list
             .whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
             .toList();
@@ -79,7 +95,9 @@ class CatalogCache {
   ) async {
     try {
       await _ensureReady();
-      await _box?.put(key, jsonEncode(data));
+      final payload =
+          '${DateTime.now().toIso8601String()}$_metaSeparator${jsonEncode(data)}';
+      await _box?.put(key, payload);
     } catch (_) {}
   }
 

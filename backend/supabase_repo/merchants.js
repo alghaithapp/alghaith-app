@@ -2177,8 +2177,9 @@ async function listMerchantStoresByService({
       })
     );
 
-    // يظهر المتجر فقط إن وُجد منتج واحد على الأقل يطابق القسم/النشاط.
-    if (filteredProducts.length === 0) continue;
+    // المتجر الذي لديه منتجات لكن لا شيء منها يطابق القسم → لا يظهر هنا.
+    // المتجر بلا منتجات إطلاقاً (متجر جديد) → يظهر في تصنيفه حتى يضيف منتجاته.
+    if (filteredProducts.length === 0 && products.length > 0) continue;
 
     result.push({
       profile: serializeMerchantProfileForClient(
