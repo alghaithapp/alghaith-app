@@ -339,7 +339,11 @@ router.post('/place-search', async (req, res) => {
       params.proximity = `${longitude},${latitude}`;
     }
 
-    const features = await mapboxGeocode(encodeURIComponent(query), params);
+    const [features, merchantResults] = await Promise.all([
+      mapboxGeocode(encodeURIComponent(query), params).catch(() => []),
+      searchRegisteredMerchants(query, latitude, longitude),
+    ]);
+
     const results = features
       .map((feature) => {
         const center = Array.isArray(feature?.center) ? feature.center : null;
@@ -349,11 +353,23 @@ router.post('/place-search', async (req, res) => {
           address: String(feature.place_name || '').trim(),
           latitude: Number(center[1]),
           longitude: Number(center[0]),
+          source: 'maps',
         };
       })
       .filter((entry) => entry && entry.name);
 
-    return res.json({ results });
+    // المتاجر المسجّلة أولاً (نتائج دقيقة من قاعدة البيانات).
+    const merged = [...(merchantResults || []), ...results];
+    const seen = new Set();
+    const deduped = [];
+    for (const entry of merged) {
+      const key = String(entry?.name || '').trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      deduped.push(entry);
+    }
+
+    return res.json({ results: deduped.slice(0, 12) });
   } catch (error) {
     console.error('place-search error:', error);
     return res.status(500).json({
@@ -361,6 +377,38 @@ router.post('/place-search', async (req, res) => {
     });
   }
 });
+
+/** بحث في المتاجر المسجّلة (merchant_profiles) حسب الاسم — نتائج دقيقة محلية. */
+async function searchRegisteredMerchants(query, fallbackLat, fallbackLng) {
+  try {
+    const { assertSupabaseAdmin } = require('../supabase_repo/common');
+    const supabase = assertSupabaseAdmin();
+    const { data, error } = await supabase
+      .from('merchant_profiles')
+      .select('store_name, address, latitude, longitude')
+      .ilike('store_name', `%${query}%`)
+      .limit(12);
+    if (error) return [];
+    const fbLat = Number.isFinite(Number(fallbackLat)) ? Number(fallbackLat) : 32.94;
+    const fbLng = Number.isFinite(Number(fallbackLng)) ? Number(fallbackLng) : 44.78;
+    return (data || [])
+      .filter((m) => m.store_name)
+      .map((m) => {
+        const lat = Number(m.latitude);
+        const lng = Number(m.longitude);
+        // المتاجر بلا إحداثيات تُرجع بموقع الزبون كاحتياط (يُعدّل لاحقاً عند الاختيار).
+        return {
+          name: String(m.store_name).trim(),
+          address: String(m.address || '').trim() || 'متجر مسجّل',
+          latitude: Number.isFinite(lat) && lat ? lat : fbLat,
+          longitude: Number.isFinite(lng) && lng ? lng : fbLng,
+          source: 'merchant',
+        };
+      });
+  } catch (_) {
+    return [];
+  }
+}
 
 router.post('/route-distance', async (req, res) => {
   try {

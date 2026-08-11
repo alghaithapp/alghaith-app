@@ -16,6 +16,7 @@ import '../../controllers/taxi_trip_draft_controller.dart';
 import '../../../../services/app_config_service.dart';
 import '../../../../services/app_location_service.dart';
 import '../../widgets/taxi_search_bottom_sheet.dart';
+import '../../widgets/taxi_place_suggestions_panel.dart';
 import '../../widgets/taxi_trip_search_field.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/providers/auth_provider_context.dart';
@@ -570,6 +571,16 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                   ),
                   requestButton: _hasBothLocations
                       ? _RequestRideButton(onPressed: _onRequestTrip)
+                      : null,
+                  suggestionsPanel: _draft.suggestions.isNotEmpty
+                      ? TaxiPlaceSuggestionsPanel(
+                          suggestions: _draft.suggestions,
+                          isSearching: _draft.isSearching,
+                          onSelect: (suggestion) {
+                            unawaited(_selectSuggestion(suggestion));
+                            _draft.clearSuggestions();
+                          },
+                        )
                       : null,
                 ),
               ),
@@ -1185,6 +1196,7 @@ class _TaxiRequestFlowPanel extends StatelessWidget {
     required this.favoritesRow,
     required this.fieldsCard,
     this.requestButton,
+    this.suggestionsPanel,
   });
 
   final bool autoLocateEnabled;
@@ -1195,6 +1207,7 @@ class _TaxiRequestFlowPanel extends StatelessWidget {
   final Widget favoritesRow;
   final Widget fieldsCard;
   final Widget? requestButton;
+  final Widget? suggestionsPanel;
 
   @override
   Widget build(BuildContext context) {
@@ -1219,6 +1232,10 @@ class _TaxiRequestFlowPanel extends StatelessWidget {
         const SizedBox(height: 8),
         if (!pickupSet) ...[favoritesRow, const SizedBox(height: 8)],
         if (!pickupSet || !dropoffSet) fieldsCard,
+        if (suggestionsPanel != null) ...[
+          const SizedBox(height: 8),
+          suggestionsPanel!,
+        ],
         if (requestButton != null) ...[
           const SizedBox(height: 12),
           requestButton!,
