@@ -2178,8 +2178,14 @@ async function listMerchantStoresByService({
     );
 
     // المتجر الذي لديه منتجات لكن لا شيء منها يطابق القسم → لا يظهر هنا.
-    // المتجر بلا منتجات إطلاقاً (متجر جديد) → يظهر في تصنيفه حتى يضيف منتجاته.
     if (filteredProducts.length === 0 && products.length > 0) continue;
+
+    // متجر بلا منتجات إطلاقاً (متجر جديد): يظهر فقط في تصنيفه الأساسي
+    // حتى لا يتكرر في كل التصنيفات المفعلة لديه.
+    if (filteredProducts.length === 0) {
+      const primary = String(profile.primary_service_id || '').trim();
+      if (primary && primary !== normalizedServiceId) continue;
+    }
 
     result.push({
       profile: serializeMerchantProfileForClient(

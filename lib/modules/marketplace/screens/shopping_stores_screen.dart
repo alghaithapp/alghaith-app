@@ -728,9 +728,11 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
       return true;
     }
     final products = store['products'];
-    if (products is! List || products.isEmpty) return false;
     final subId = widget.subCategory?.id.trim() ?? '';
+    // بدون قسم فرعي: الخادم هو من قرر ظهور المتجر — لا نعيد إخفاءه.
     if (subId.isEmpty) return true;
+    // متجر بلا منتجات (متجر جديد): يظهر حتى يضيف منتجاته.
+    if (products is! List || products.isEmpty) return true;
     return products.any((entry) {
       if (entry is! Map) return false;
       final map = Map<String, dynamic>.from(entry);
