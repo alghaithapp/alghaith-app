@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -26,8 +27,6 @@ class TaxiCustomerShell extends StatefulWidget {
 }
 
 class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
-  static const double _bottomNavHeight = 64;
-
   /// 0 = شاشة طلب الرحلة (الخريطة)، 1–4 = التبويبات السفلية.
   int _currentIndex = 0;
 
@@ -157,18 +156,14 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
         bottomNavigationBar: SafeBottomBar(
           color: Colors.transparent,
           child: Container(
-            margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-            height: _bottomNavHeight,
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            height: 62,
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Colors.white,
-                  const Color(0xFF145B66).withValues(alpha: 0.04),
-                ],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
+              color: Colors.white.withValues(alpha: 0.78),
+              borderRadius: BorderRadius.circular(32),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.6),
               ),
-              borderRadius: BorderRadius.circular(30),
               boxShadow: [
                 BoxShadow(
                   color: const Color(0xFF145B66).withValues(alpha: 0.10),
@@ -177,22 +172,45 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
                 ),
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
                 ),
               ],
-              border: Border.all(
-                color: const Color(0xFF145B66).withValues(alpha: 0.08),
-              ),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _buildNavItem(0, CupertinoIcons.car_detailed, 'طلبي الحالي'),
-                _buildNavItem(1, CupertinoIcons.time, 'سجل الطلبات'),
-                _buildNavItem(2, CupertinoIcons.headphones, 'تواصل معنا'),
-                _buildNavItem(3, CupertinoIcons.person_fill, 'حسابي'),
-              ],
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(32),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _buildNavItem(
+                      0,
+                      Icons.directions_car_filled_rounded,
+                      Icons.directions_car_rounded,
+                      'طلبي الحالي',
+                    ),
+                    _buildNavItem(
+                      1,
+                      Icons.history_rounded,
+                      Icons.history,
+                      'سجل الطلبات',
+                    ),
+                    _buildNavItem(
+                      2,
+                      Icons.headset_rounded,
+                      Icons.headset,
+                      'تواصل معنا',
+                    ),
+                    _buildNavItem(
+                      3,
+                      Icons.person_rounded,
+                      Icons.person_outline_rounded,
+                      'حسابي',
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -201,7 +219,12 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
     );
   }
 
-  Widget _buildNavItem(int tabIndex, IconData icon, String label) {
+  Widget _buildNavItem(
+    int tabIndex,
+    IconData activeIcon,
+    IconData inactiveIcon,
+    String label,
+  ) {
     final shellIndex = tabIndex + 1;
     final isActive = _currentIndex == shellIndex;
     return Expanded(
@@ -211,47 +234,35 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // أيقونة في دائرة مرتفعة عند النشاط (نمط iOS الحديث)
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeOutBack,
-              width: isActive ? 46 : 38,
-              height: isActive ? 46 : 38,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
+            // الأيقونة النشطة ممتلئة بلون التطبيق، وغير النشطة بخط رفيع
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              switchInCurve: Curves.easeOut,
+              switchOutCurve: Curves.easeIn,
+              transitionBuilder: (child, animation) =>
+                  ScaleTransition(scale: animation, child: child),
+              child: Icon(
+                isActive ? activeIcon : inactiveIcon,
+                key: ValueKey<bool>(isActive),
+                size: 24,
                 color: isActive
                     ? AppColors.primary
-                    : const Color(0xFFF1F5F9),
-                boxShadow: isActive
-                    ? [
-                        BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.35),
-                          blurRadius: 14,
-                          offset: const Offset(0, 6),
-                        ),
-                      ]
-                    : const [],
-              ),
-              child: Icon(
-                icon,
-                size: isActive ? 23 : 20,
-                color: isActive ? Colors.white : Colors.grey.shade500,
+                    : Colors.grey.shade500,
               ),
             ),
-            const SizedBox(height: 3),
-            AnimatedOpacity(
+            const SizedBox(height: 4),
+            AnimatedDefaultTextStyle(
               duration: const Duration(milliseconds: 200),
-              opacity: isActive ? 1 : 0.55,
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 10,
+                fontWeight: isActive ? FontWeight.w800 : FontWeight.w500,
+                color: isActive ? AppColors.primary : Colors.grey.shade500,
+              ),
               child: Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 10,
-                  fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
-                  color: isActive ? AppColors.primary : Colors.grey.shade600,
-                ),
               ),
             ),
           ],
