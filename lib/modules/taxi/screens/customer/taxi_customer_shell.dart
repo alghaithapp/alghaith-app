@@ -5,9 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/ui/app_bottom_nav_style.dart';
 import '../../../auth/providers/auth_provider_context.dart';
-import '../../../../providers/app_provider.dart';
 import '../../../../widgets/safe_bottom_bar.dart';
 import '../../providers/taxi_provider.dart';
 import '../../services/taxi_socket_service.dart';
@@ -157,27 +155,37 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
           ],
         ),
         bottomNavigationBar: SafeBottomBar(
-          color: Colors.white.withValues(alpha: 0.95),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 20,
-              offset: const Offset(0, -5),
-            ),
-          ],
-          child: SizedBox(
+          color: Colors.transparent,
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
             height: _bottomNavHeight,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _buildNavItem(0, CupertinoIcons.car_detailed, 'طلبي الحالي'),
-                  _buildNavItem(1, CupertinoIcons.time, 'سجل الطلبات'),
-                  _buildNavItem(2, CupertinoIcons.headphones, 'تواصل معنا'),
-                  _buildNavItem(3, CupertinoIcons.person_fill, 'حسابي'),
-                ],
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.08),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
+                ),
+                BoxShadow(
+                  color: AppColors.primary.withValues(alpha: 0.06),
+                  blurRadius: 12,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+              border: Border.all(
+                color: const Color(0xFF145B66).withValues(alpha: 0.06),
               ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _buildNavItem(0, CupertinoIcons.car_detailed, 'طلبي الحالي'),
+                _buildNavItem(1, CupertinoIcons.time, 'سجل الطلبات'),
+                _buildNavItem(2, CupertinoIcons.headphones, 'تواصل معنا'),
+                _buildNavItem(3, CupertinoIcons.person_fill, 'حسابي'),
+              ],
             ),
           ),
         ),
@@ -193,31 +201,59 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
       child: GestureDetector(
         onTap: () => _openBottomTab(tabIndex),
         behavior: HitTestBehavior.opaque,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 24,
-              color: isActive
-                  ? AppBottomNavStyle.activeColor
-                  : CupertinoColors.systemGrey,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 10,
-                fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
-                color: isActive
-                    ? AppBottomNavStyle.activeColor
-                    : CupertinoColors.systemGrey,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOut,
+          margin: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          decoration: BoxDecoration(
+            color: isActive
+                ? AppColors.primary.withValues(alpha: 0.10)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOut,
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: isActive
+                      ? const LinearGradient(
+                          colors: [Color(0xFF145B66), Color(0xFF0EA5E9)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        )
+                      : null,
+                  color: isActive ? null : Colors.transparent,
+                ),
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: isActive ? Colors.white : Colors.grey.shade500,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 4),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 10,
+                  fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+                  color: isActive
+                      ? AppColors.primary
+                      : Colors.grey.shade500,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
