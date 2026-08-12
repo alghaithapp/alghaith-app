@@ -1,12 +1,14 @@
 const logger = require('../lib/logger');
 const { expireStalePendingTaxiRequests } = require('../supabase_repo/taxi');
-const { maybeExpireDueBazaarReturnTrips } = require('../domains/taxi/repository/taxi');
+const { maybeExpireDueBazaarReturnTrips, remindDriversToCompleteTrips } = require('../domains/taxi/repository/taxi');
 const { expireStaleOnlineDrivers } = require('../domains/taxi/repository/driver_locations');
 
 const TAXI_SCHEDULER_INTERVAL_MS = 30 * 1000;
+const COMPLETION_REMINDER_INTERVAL_MS = 5 * 60 * 1000; // فحص التذكير كل 5 دقائق
 const STALE_DRIVER_CLEANUP_INTERVAL_MS = 30 * 60 * 1000; // كل 30 دقيقة
 let running = false;
 let staleDriverCleanupTimer = null;
+let completionReminderTimer = null;
 
 async function runTaxiSchedulerTick() {
   try {
@@ -34,11 +36,29 @@ async function runStaleDriverCleanup() {
   }
 }
 
+async function runCompletionReminder() {
+  try {
+    const sent = await remindDriversToCompleteTrips();
+    if (sent > 0) {
+      logger.info(`Taxi scheduler: sent ${sent} trip completion reminder(s)`);
+    }
+  } catch (error) {
+    logger.error('Taxi scheduler completion reminder failed:', error?.message || error);
+  }
+}
+
 function startTaxiScheduler() {
   if (running) return;
   running = true;
   void runTaxiSchedulerTick();
   setInterval(runTaxiSchedulerTick, TAXI_SCHEDULER_INTERVAL_MS);
+
+  // تذكير الكباتن بإنهاء الرحلات القديمة (بعد 30 دقيقة) كل 5 دقائق
+  void runCompletionReminder();
+  completionReminderTimer = setInterval(
+    runCompletionReminder,
+    COMPLETION_REMINDER_INTERVAL_MS
+  );
 
   // تنظيف السائقين الخاملين كل 30 دقيقة
   void runStaleDriverCleanup();

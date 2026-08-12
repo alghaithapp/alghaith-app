@@ -1798,6 +1798,73 @@ async function expireStalePendingTaxiRequests() {
   return count;
 }
 
+const COMPLETION_REMINDER_MS = 30 * 60 * 1000; // بعد 30 دقيقة من الموافقة
+const COMPLETION_REMINDER_ACTIVE_STATUSES = [
+  'accepted',
+  'on_way',
+  'arrived',
+  'picked_up',
+  'in_progress',
+  'return_waiting',
+  'return_on_way',
+  'return_arrived',
+];
+
+/**
+ * يذكّر الكابتن بإنهاء الرحلة إذا مضى 30 دقيقة على قبولها ولم تُنهَ بعد.
+ * يُرسل مرة واحدة فقط لكل رحلة (يُعلَّم في الحمولة completionReminderSentAt).
+ */
+async function remindDriversToCompleteTrips() {
+  const cutoff = new Date(Date.now() - COMPLETION_REMINDER_MS).toISOString();
+  const supabase = assertSupabaseAdmin();
+  const { data: rows, error } = await supabase
+    .from('taxi_requests')
+    .select('*')
+    .in('status_key', COMPLETION_REMINDER_ACTIVE_STATUSES)
+    .lt('accepted_at', cutoff)
+    .limit(50);
+  if (error) {
+    console.error('taxi complete reminder query error:', error.message);
+    return 0;
+  }
+
+  let sent = 0;
+  for (const row of rows || []) {
+    const meta = readTaxiMeta(row);
+    if (meta.payload?.completionReminderSentAt) continue;
+    const driverPhone = meta.driverPhone;
+    if (!driverPhone) continue;
+
+    try {
+      const { sendPushToPhone, buildPushPayload } = require('../../../push_events');
+      await sendPushToPhone(
+        driverPhone,
+        buildPushPayload({
+          title: 'هل أنهيت الرحلة؟',
+          body: 'مضى وقت على قبول الرحلة. إن كنت أكملتها اضغط «إنهاء الرحلة».',
+          audience: 'driver',
+          orderId: meta.id,
+          eventKey: `taxi:${meta.id}:complete_reminder`,
+          category: 'taxi',
+        }),
+        { immediate: true }
+      );
+    } catch (pushError) {
+      console.error('taxi complete reminder push error:', pushError?.message || pushError);
+    }
+
+    const sentAt = nowIso();
+    await updateRow('taxi_requests', 'id', meta.id, {
+      request_payload: { ...meta.payload, completionReminderSentAt: sentAt },
+      updated_at: sentAt,
+    }).catch((updateError) =>
+      console.error('taxi complete reminder mark error:', updateError?.message || updateError)
+    );
+    sent += 1;
+  }
+  return sent;
+}
+
 async function getAdminTaxiTrips(adminPhone, { status, limit = 100 } = {}) {
   await ensureAppUser(adminPhone, {});
   const { assertAdminAccess } = require('../../../supabase_repo/users');
@@ -2962,6 +3029,7 @@ module.exports = {
   updateDriverTripLocation,
   updateDriverPresenceLocation,
   expireStalePendingTaxiRequests,
+  remindDriversToCompleteTrips,
   maybeExpireDueBazaarReturnTrips,
   getAdminTaxiTrips,
   getAdminTaxiComplaints,
