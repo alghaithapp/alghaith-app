@@ -157,25 +157,32 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
         bottomNavigationBar: SafeBottomBar(
           color: Colors.transparent,
           child: Container(
-            margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
             height: _bottomNavHeight,
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(24),
+              gradient: LinearGradient(
+                colors: [
+                  Colors.white,
+                  const Color(0xFF145B66).withValues(alpha: 0.04),
+                ],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
+              borderRadius: BorderRadius.circular(30),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 24,
-                  offset: const Offset(0, 8),
+                  color: const Color(0xFF145B66).withValues(alpha: 0.10),
+                  blurRadius: 30,
+                  offset: const Offset(0, 12),
                 ),
                 BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.06),
-                  blurRadius: 12,
-                  offset: const Offset(0, 2),
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
                 ),
               ],
               border: Border.all(
-                color: const Color(0xFF145B66).withValues(alpha: 0.06),
+                color: const Color(0xFF145B66).withValues(alpha: 0.08),
               ),
             ),
             child: Row(
@@ -201,35 +208,41 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
       child: GestureDetector(
         onTap: () => _openBottomTab(tabIndex),
         behavior: HitTestBehavior.opaque,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOut,
-          margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-          decoration: BoxDecoration(
-            color: isActive ? AppColors.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: isActive
-                ? [
-                    BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.32),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            // أيقونة في دائرة مرتفعة عند النشاط (نمط iOS الحديث)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutBack,
+              width: isActive ? 46 : 38,
+              height: isActive ? 46 : 38,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isActive
+                    ? AppColors.primary
+                    : const Color(0xFFF1F5F9),
+                boxShadow: isActive
+                    ? [
+                        BoxShadow(
+                          color: AppColors.primary.withValues(alpha: 0.35),
+                          blurRadius: 14,
+                          offset: const Offset(0, 6),
+                        ),
+                      ]
+                    : const [],
+              ),
+              child: Icon(
                 icon,
-                size: 21,
+                size: isActive ? 23 : 20,
                 color: isActive ? Colors.white : Colors.grey.shade500,
               ),
-              const SizedBox(height: 4),
-              Text(
+            ),
+            const SizedBox(height: 3),
+            AnimatedOpacity(
+              duration: const Duration(milliseconds: 200),
+              opacity: isActive ? 1 : 0.55,
+              child: Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -237,11 +250,11 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
                   fontFamily: 'Cairo',
                   fontSize: 10,
                   fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
-                  color: isActive ? Colors.white : Colors.grey.shade500,
+                  color: isActive ? AppColors.primary : Colors.grey.shade600,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
