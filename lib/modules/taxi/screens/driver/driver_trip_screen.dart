@@ -1,8 +1,10 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../utils/helpers.dart';
 import '../../providers/taxi_provider.dart';
 import '../../models/taxi_request.dart';
 import '../../widgets/taxi_navigation_sheet.dart';
@@ -406,6 +408,12 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
               ],
             ),
             const SizedBox(height: 12),
+            if (req.customerPhone.trim().isNotEmpty)
+              _CustomerPhoneRow(
+                phone: req.customerPhone,
+                isBazaar: req.isBazaarDelivery,
+              ),
+            const SizedBox(height: 10),
             TaxiPartyContactButtons(
               requestId: req.id,
               otherPartyName: req.customerNameAr,
@@ -1206,6 +1214,120 @@ class _DriverTransferButton extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// صف رقم الزبون — يعرض الرقم + زر نسخ + زر واتساب مباشر.
+class _CustomerPhoneRow extends StatelessWidget {
+  const _CustomerPhoneRow({required this.phone, this.isBazaar = false});
+
+  final String phone;
+  final bool isBazaar;
+
+  void _copy(BuildContext context) {
+    Clipboard.setData(ClipboardData(text: phone));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'تم نسخ رقم الزبون',
+          style: TextStyle(fontFamily: 'Cairo'),
+        ),
+        backgroundColor: Colors.black87,
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<void> _openWhatsApp(BuildContext context) async {
+    // تطبيع الرقم لصيغة wa.me: أرقام فقط + رمز الدولة 964.
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
+    final waPhone = digits.startsWith('964')
+        ? digits
+        : '964${digits.length > 10 ? digits.substring(digits.length - 10) : digits}';
+    await AppHelpers.launchWhatsApp(
+      waPhone,
+      'مرحباً، أنا كابتن رحلتك في تطبيق الغيث.',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFF25D366).withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: const Color(0xFF25D366).withValues(alpha: 0.3),
+        ),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.phone_in_talk_rounded,
+              size: 16, color: Color(0xFF1DA851)),
+          const SizedBox(width: 8),
+          Text(
+            isBazaar ? 'رقم الزبون:' : 'رقم الزبون:',
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey.shade600,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              phone,
+              textDirection: TextDirection.ltr,
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 14,
+                fontWeight: FontWeight.w900,
+                color: AppColors.textPrimary,
+                letterSpacing: 0.4,
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: () => _copy(context),
+            icon: const Icon(Icons.copy_rounded,
+                size: 17, color: Colors.grey),
+            tooltip: 'نسخ الرقم',
+            visualDensity: VisualDensity.compact,
+          ),
+          Material(
+            color: const Color(0xFF25D366),
+            borderRadius: BorderRadius.circular(10),
+            child: InkWell(
+              onTap: () => _openWhatsApp(context),
+              borderRadius: BorderRadius.circular(10),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.chat_rounded, size: 16, color: Colors.white),
+                    SizedBox(width: 6),
+                    Text(
+                      'واتساب',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
