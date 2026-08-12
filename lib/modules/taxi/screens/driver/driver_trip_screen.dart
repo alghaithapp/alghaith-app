@@ -422,6 +422,7 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                   : null,
               chatLabel: 'مراسلة',
               callLabel: TaxiLabels.driverCallLabel,
+              externalCallDefault: true,
             ),
             const SizedBox(height: 14),
 

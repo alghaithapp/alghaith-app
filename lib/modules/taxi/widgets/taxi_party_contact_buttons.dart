@@ -19,6 +19,8 @@ class TaxiPartyContactButtons extends StatelessWidget {
   final String callLabel;
   /// كلا الزرين بإطار فقط (مثل بطاقة الرحلات المكتملة).
   final bool bothOutlined;
+  /// عند تفعيله: زر الاتصال يتصل بالرقم الخارجي مباشرة (بدون نافذة اختيار).
+  final bool externalCallDefault;
 
   const TaxiPartyContactButtons({
     super.key,
@@ -28,6 +30,7 @@ class TaxiPartyContactButtons extends StatelessWidget {
     this.chatLabel = 'مراسلة',
     this.callLabel = 'اتصال',
     this.bothOutlined = false,
+    this.externalCallDefault = false,
   });
 
   String _resolveChatThreadId(BuildContext context) {
@@ -73,6 +76,17 @@ class TaxiPartyContactButtons extends StatelessWidget {
     );
   }
 
+  /// معالج زر الاتصال: خارجي مباشر عند التفعيل (الافتراضي للكابتن)،
+  /// وإلا نافذة اختيار (داخلي VoIP أو خارجي برقم الزبون).
+  Future<void> _onCallPressed(BuildContext context) async {
+    final phone = externalPhone?.trim() ?? '';
+    if (externalCallDefault && phone.isNotEmpty) {
+      await AppHelpers.makePhoneCall(phone);
+      return;
+    }
+    await _showCallOptions(context);
+  }
+
   Future<void> _showCallOptions(BuildContext context) async {
     if (!GuestGate.requireAccount(
       context,
@@ -82,8 +96,7 @@ class TaxiPartyContactButtons extends StatelessWidget {
     }
 
     final phone = externalPhone?.trim() ?? '';
-    final choice = await showModalBottomSheet<_TaxiCallChoice>(
-      context: context,
+    final choice = await showModalBottomSheet<_TaxiCallChoice>(      context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -174,7 +187,7 @@ class TaxiPartyContactButtons extends StatelessWidget {
 
     final callButton = bothOutlined
         ? OutlinedButton.icon(
-            onPressed: () => _showCallOptions(context),
+            onPressed: () => _onCallPressed(context),
             icon: const Icon(Icons.call, size: 16),
             label: Text(
               callLabel,
@@ -187,7 +200,7 @@ class TaxiPartyContactButtons extends StatelessWidget {
             style: _outlinedStyle,
           )
         : FilledButton.icon(
-            onPressed: () => _showCallOptions(context),
+            onPressed: () => _onCallPressed(context),
             icon: const Icon(Icons.call, size: 16),
             label: Text(
               callLabel,
