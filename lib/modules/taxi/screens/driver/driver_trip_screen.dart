@@ -963,6 +963,7 @@ class _DriverHistoryTripCard extends StatelessWidget {
                     chatLabel: 'مراسلة الزبون',
                     callLabel: TaxiLabels.driverCallLabel,
                     bothOutlined: true,
+                    externalCallDefault: true,
                   ),
                 ],
               ],
