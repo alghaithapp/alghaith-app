@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gmaps;
@@ -20,6 +21,7 @@ import '../../widgets/taxi_search_bottom_sheet.dart';
 import '../../widgets/taxi_place_suggestions_panel.dart';
 import '../../widgets/taxi_trip_search_field.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/taxi_design_system.dart';
 import '../../../auth/providers/auth_provider_context.dart';
 import '../../../../utils/guest_gate.dart';
 import '../../services/taxi_places_service.dart';
@@ -51,6 +53,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
   gmaps.GoogleMapController? _mapController;
   bool _clearedForActiveTrip = false;
   bool _isGettingLocation = false;
+  bool _isRequesting = false;
   /// عند التشغيل: زر تحديد الموقع يحدد موقعي الحالي تلقائياً.
   /// عند الإيقاف: يفتح البحث اليدوي لنقطة الانطلاق (لا يعتمد على الموقع الحالي).
   bool _autoLocateEnabled = true;
@@ -334,7 +337,9 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     if (!mounted) return;
     if (error != null) {
       _showSnackBar(error);
+      return;
     }
+    HapticFeedback.heavyImpact();
   }
 
   void _onDismissCarSelection() => _draft.dismissCarSelection();
@@ -361,26 +366,32 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     final fare = _selectedFare;
 
     // لقطة ثابتة قبل أي مسح لاحق لحالة الشاشة.
-    final params = TaxiTripCreateParams(
-      pickupAddress: _draft.pickupController.text.trim(),
-      dropoffAddress: _draft.dropoffController.text.trim(),
-      pickupLat: pickup.latitude,
-      pickupLng: pickup.longitude,
-      dropoffLat: dropoff.latitude,
-      dropoffLng: dropoff.longitude,
-      distanceKm: _draft.distanceKm,
-      taxiType: _draft.selectedTaxiType.toApiName,
-      confirmedFare: fare,
-      waypoints: _draft.buildWaypoints(),
-      isRoundTrip: _draft.isRoundTrip,
-      waitingMinutes: null,
-    );
+    if (_isRequesting) return;
+    setState(() => _isRequesting = true);
+    try {
+      final params = TaxiTripCreateParams(
+        pickupAddress: _draft.pickupController.text.trim(),
+        dropoffAddress: _draft.dropoffController.text.trim(),
+        pickupLat: pickup.latitude,
+        pickupLng: pickup.longitude,
+        dropoffLat: dropoff.latitude,
+        dropoffLng: dropoff.longitude,
+        distanceKm: _draft.distanceKm,
+        taxiType: _draft.selectedTaxiType.toApiName,
+        confirmedFare: fare,
+        waypoints: _draft.buildWaypoints(),
+        isRoundTrip: _draft.isRoundTrip,
+        waitingMinutes: null,
+      );
 
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => TaxiWaitingScreen(createParams: params),
-      ),
-    );
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => TaxiWaitingScreen(createParams: params),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isRequesting = false);
+    }
   }
 
   @override
@@ -425,44 +436,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
         },
         child: Scaffold(
         resizeToAvoidBottomInset: false,
-        appBar: AppBar(
-          title: const Text('طلب تكسي'),
-          centerTitle: true,
-          backgroundColor: Colors.white,
-          foregroundColor: Colors.black,
-          elevation: 0,
-          automaticallyImplyLeading: false,
-          leading: _TaxiBackButton(onPressed: _handleBackPressed),
-          actions: [
-            if (!tripLocked)
-              GestureDetector(
-                onTap: _isGettingLocation ? null : _handleLocateTap,
-                child: Container(
-                  margin: const EdgeInsets.all(8),
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: _autoLocateEnabled
-                        ? AppColors.primary
-                        : Colors.grey.shade400,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: _isGettingLocation
-                      ? const Padding(
-                          padding: EdgeInsets.all(10),
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                        )
-                      : Icon(
-                          _autoLocateEnabled
-                              ? Icons.my_location
-                              : Icons.search_rounded,
-                          size: 20,
-                          color: Colors.white,
-                        ),
-                ),
-              ),
-          ],
-        ),
+        backgroundColor: TaxiD.background,
         body: Stack(
           children: [
             // ── خلفية الخريطة (مع الإحداثيات والمسار) ──
@@ -476,6 +450,21 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
               onPickupDragEnd: tripLocked ? null : _onPickupDragEnd,
               onDropoffDragEnd: tripLocked ? null : _onDropoffDragEnd,
             ),
+
+            // ── الرأس العائم فوق الخريطة (بدل AppBar التقليدي) ──
+            if (!tripLocked)
+              Positioned(
+                top: MediaQuery.of(context).padding.top + 8,
+                left: 14,
+                right: 14,
+                child: _FloatingTopBar(
+                  onBack: _handleBackPressed,
+                  isLocating: _isGettingLocation,
+                  autoLocateEnabled: _autoLocateEnabled,
+                  onLocate: _handleLocateTap,
+                  title: 'طلب تكسي',
+                ),
+              ),
 
             if (showAcceptedBanner)
               Positioned(
@@ -543,73 +532,87 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                 ),
               ),
 
-            // ── حقول البحث أسفل الخريطة (فوق شريط التنقل بمسافة) ──
+            // ── الورقة السفلية القابلة للسحب (مطوية/ممتدة) فوق الخريطة ──
             if (!tripLocked && !_draft.showCarSelection)
-              Positioned(
-                left: 12,
-                right: 12,
-                bottom: widget.bottomNavInset,
-                child: _TaxiRequestFlowPanel(
-                  autoLocateEnabled: _autoLocateEnabled,
-                  onAutoLocateChanged: (value) =>
-                      setState(() => _autoLocateEnabled = value),
-                  withStop: _withStop,
-                  onTripModeChanged: (value) {
-                    if (_withStop != value) {
-                      setState(() {
-                        _withStop = value;
-                        if (!value) {
-                          // إزالة التوقفات عند التحويل للرحلة العادية
-                          while (_draft.stops.isNotEmpty) {
-                            _draft.removeStopField(0);
-                          }
+              Positioned.fill(
+                child: DraggableScrollableSheet(
+                  initialChildSize: 0.30,
+                  minChildSize: 0.24,
+                  maxChildSize: 0.78,
+                  snap: true,
+                  snapSizes: const [0.30, 0.55, 0.78],
+                  builder: (context, scrollController) {
+                    return _TaxiRequestBottomSheet(
+                      scrollController: scrollController,
+                      autoLocateEnabled: _autoLocateEnabled,
+                      onAutoLocateChanged: (value) =>
+                          setState(() => _autoLocateEnabled = value),
+                      withStop: _withStop,
+                      onTripModeChanged: (value) {
+                        if (_withStop != value) {
+                          setState(() {
+                            _withStop = value;
+                            if (!value) {
+                              while (_draft.stops.isNotEmpty) {
+                                _draft.removeStopField(0);
+                              }
+                            }
+                          });
                         }
-                      });
-                    }
+                      },
+                      pickupSet: _draft.pickupCoord != null,
+                      dropoffSet: _draft.dropoffCoord != null,
+                      pickupAddress: _draft.pickupController.text.trim(),
+                      dropoffAddress: _draft.dropoffController.text.trim(),
+                      fare: _hasBothLocations ? _selectedFare : 0,
+                      fareLoading: _draft.isCalculatingFares,
+                      onReset: _resetTripData,
+                      favoritesRow: TaxiFavoritePlacesRow(
+                        onSelected: (place) =>
+                            _promptAndApplySavedPlace(place),
+                      ),
+                      fieldsCard: TaxiTripRouteFieldsCard(
+                        pickupController: _draft.pickupController,
+                        dropoffController: _draft.dropoffController,
+                        dropoffFocusNode: _dropoffFocus,
+                        showPickup: _draft.pickupCoord == null,
+                        showDropoff: _draft.pickupCoord != null &&
+                            _draft.dropoffCoord == null,
+                        onPickupTap: () => _openSearchSheet(isPickup: true),
+                        onDropoffTap: () => _openSearchSheet(isPickup: false),
+                        onPickupLocate: _handleLocateTap,
+                        isLocatingPickup: _isGettingLocation,
+                        onPickupClear: () {
+                          _draft.clearPickupField();
+                          FocusScope.of(context).unfocus();
+                        },
+                        onDropoffClear: () {
+                          _draft.clearDropoffField();
+                          FocusScope.of(context).unfocus();
+                        },
+                      ),
+                      requestButton: _hasBothLocations
+                          ? _RequestRideButton(
+                              onPressed: _onRequestTrip,
+                              loading: _isRequesting,
+                            )
+                          : null,
+                      stops: _draft.stops,
+                      onStopTap: (index) => _draft.focusStopSearch(index),
+                      onRemoveStop: (index) => _draft.removeStopField(index),
+                      onAddStop: _draft.addStopField,
+                      suggestionsPanel: _draft.suggestions.isNotEmpty
+                          ? TaxiPlaceSuggestionsPanel(
+                              suggestions: _draft.suggestions,
+                              isSearching: _draft.isSearching,
+                              onSelect: (suggestion) {
+                                unawaited(_selectSuggestion(suggestion));
+                                _draft.clearSuggestions();
+                              },
+                            )
+                          : null,
+                    );
                   },
-                  pickupSet: _draft.pickupCoord != null,
-                  dropoffSet: _draft.dropoffCoord != null,
-                  onReset: _resetTripData,
-                  favoritesRow: TaxiFavoritePlacesRow(
-                    onSelected: (place) => _promptAndApplySavedPlace(place),
-                  ),
-                  fieldsCard: TaxiTripRouteFieldsCard(
-                    pickupController: _draft.pickupController,
-                    dropoffController: _draft.dropoffController,
-                    dropoffFocusNode: _dropoffFocus,
-                    showPickup: _draft.pickupCoord == null,
-                    showDropoff:
-                        _draft.pickupCoord != null && _draft.dropoffCoord == null,
-                    onPickupTap: () => _openSearchSheet(isPickup: true),
-                    onDropoffTap: () => _openSearchSheet(isPickup: false),
-                    onPickupLocate: _handleLocateTap,
-                    isLocatingPickup: _isGettingLocation,
-                    onPickupClear: () {
-                      _draft.clearPickupField();
-                      FocusScope.of(context).unfocus();
-                    },
-                    onDropoffClear: () {
-                      _draft.clearDropoffField();
-                      FocusScope.of(context).unfocus();
-                    },
-                  ),
-                  requestButton: _hasBothLocations
-                      ? _RequestRideButton(onPressed: _onRequestTrip)
-                      : null,
-                  stops: _draft.stops,
-                  onStopTap: (index) => _draft.focusStopSearch(index),
-                  onRemoveStop: (index) => _draft.removeStopField(index),
-                  onAddStop: _draft.addStopField,
-                  suggestionsPanel: _draft.suggestions.isNotEmpty
-                      ? TaxiPlaceSuggestionsPanel(
-                          suggestions: _draft.suggestions,
-                          isSearching: _draft.isSearching,
-                          onSelect: (suggestion) {
-                            unawaited(_selectSuggestion(suggestion));
-                            _draft.clearSuggestions();
-                          },
-                        )
-                      : null,
                 ),
               ),
 
@@ -1043,6 +1046,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
 
   /// عند النقر على الخريطة أو أيقونة مكان (مشفى/مطعم…) — يُعيَّن حسب الحقل النشط
   void _onMapTapped(LatLng latlng) async {
+    HapticFeedback.selectionClick();
     final place = await TaxiPlacesService.resolveMapTapPlace(latlng);
     if (!mounted) return;
     final coord = place.latLng ?? latlng;
@@ -1243,14 +1247,19 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
 
 /// لوحة الطلب السفلية — تدفق خطوة-بخطوة:
 /// انطلاق ← وصول ← زر طلب رحلة، مع تبديل الموقع التلقائي وزر تصفير.
-class _TaxiRequestFlowPanel extends StatelessWidget {
-  const _TaxiRequestFlowPanel({
+class _TaxiRequestBottomSheet extends StatelessWidget {
+  const _TaxiRequestBottomSheet({
+    required this.scrollController,
     required this.autoLocateEnabled,
     required this.onAutoLocateChanged,
     required this.withStop,
     required this.onTripModeChanged,
     required this.pickupSet,
     required this.dropoffSet,
+    required this.pickupAddress,
+    required this.dropoffAddress,
+    required this.fare,
+    required this.fareLoading,
     required this.onReset,
     required this.favoritesRow,
     required this.fieldsCard,
@@ -1262,12 +1271,17 @@ class _TaxiRequestFlowPanel extends StatelessWidget {
     this.onAddStop,
   });
 
+  final ScrollController scrollController;
   final bool autoLocateEnabled;
   final ValueChanged<bool> onAutoLocateChanged;
   final bool withStop;
   final ValueChanged<bool> onTripModeChanged;
   final bool pickupSet;
   final bool dropoffSet;
+  final String pickupAddress;
+  final String dropoffAddress;
+  final int fare;
+  final bool fareLoading;
   final VoidCallback onReset;
   final Widget favoritesRow;
   final Widget fieldsCard;
@@ -1283,59 +1297,306 @@ class _TaxiRequestFlowPanel extends StatelessWidget {
     final hasDraft = pickupSet || dropoffSet;
     // في وضع "مع نقطة توقف": يظهر حقل التوقف بعد تحديد الانطلاق (اختياري).
     final showStops = withStop && pickupSet;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // اختيار نوع الرحلة: عادية / مع نقطة توقف
-        _TripModeSelector(
-          withStop: withStop,
-          onChanged: onTripModeChanged,
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(TaxiD.radiusXLarge),
         ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            if (!pickupSet)
-              _AutoLocateToggle(
-                enabled: autoLocateEnabled,
-                onChanged: onAutoLocateChanged,
-              )
-            else
-              const SizedBox.shrink(),
-            const Spacer(),
-            if (hasDraft)
-              _ResetButton(onTap: onReset),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (!pickupSet) ...[favoritesRow, const SizedBox(height: 8)],
-        if (!pickupSet || !dropoffSet) fieldsCard,
-        if (suggestionsPanel != null) ...[
+        boxShadow: TaxiD.shadowFloating,
+      ),
+      child: ListView(
+        controller: scrollController,
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+        children: [
+          // مقبض السحب
+          Center(
+            child: Container(
+              width: 44,
+              height: 5,
+              decoration: BoxDecoration(
+                color: const Color(0xFFD5DDE3),
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // ═══ الـ Hero (المطوي): ملخص المسار + السعر ═══
+          _TripHeroRow(
+            pickupAddress: pickupAddress,
+            dropoffAddress: dropoffAddress,
+            fare: fare,
+            fareLoading: fareLoading,
+            bothSet: pickupSet && dropoffSet,
+          ),
+          const SizedBox(height: 14),
+
+          // ═══ المحتوى الممتد ═══
+          _TripModeSelector(
+            withStop: withStop,
+            onChanged: onTripModeChanged,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              if (!pickupSet)
+                _AutoLocateToggle(
+                  enabled: autoLocateEnabled,
+                  onChanged: onAutoLocateChanged,
+                )
+              else
+                const SizedBox.shrink(),
+              const Spacer(),
+              if (hasDraft) _ResetButton(onTap: onReset),
+            ],
+          ),
           const SizedBox(height: 8),
-          suggestionsPanel!,
-        ],
-        if (showStops) ...[
-          const SizedBox(height: 12),
-          for (var i = 0; i < stops.length; i++) ...[
-            _StopFieldRow(
-              controller: stops[i].controller,
-              hasCoord: stops[i].coord != null,
-              index: i,
-              onTap: onStopTap != null ? () => onStopTap!(i) : null,
-              onRemove: onRemoveStop != null ? () => onRemoveStop!(i) : null,
-            ),
+          if (!pickupSet) ...[favoritesRow, const SizedBox(height: 8)],
+          if (!pickupSet || !dropoffSet) fieldsCard,
+          if (suggestionsPanel != null) ...[
             const SizedBox(height: 8),
+            suggestionsPanel!,
           ],
-          if (onAddStop != null)
-            _AddStopButton(
-              onTap: onAddStop!,
-              enabled: stops.length < 3,
-            ),
+          if (showStops) ...[
+            const SizedBox(height: 12),
+            for (var i = 0; i < stops.length; i++) ...[
+              _StopFieldRow(
+                controller: stops[i].controller,
+                hasCoord: stops[i].coord != null,
+                index: i,
+                onTap: onStopTap != null ? () => onStopTap!(i) : null,
+                onRemove:
+                    onRemoveStop != null ? () => onRemoveStop!(i) : null,
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (onAddStop != null)
+              _AddStopButton(
+                onTap: onAddStop!,
+                enabled: stops.length < 3,
+              ),
+          ],
+          if (requestButton != null) ...[
+            const SizedBox(height: 14),
+            requestButton!,
+          ],
         ],
-        if (requestButton != null) ...[
-          const SizedBox(height: 12),
-          requestButton!,
-        ],
+      ),
+    );
+  }
+}
+
+/// صف الـ Hero المطوي — ملخص الرحلة (انطلاق → وصول) + السعر.
+class _TripHeroRow extends StatelessWidget {
+  const _TripHeroRow({
+    required this.pickupAddress,
+    required this.dropoffAddress,
+    required this.fare,
+    required this.fareLoading,
+    required this.bothSet,
+  });
+
+  final String pickupAddress;
+  final String dropoffAddress;
+  final int fare;
+  final bool fareLoading;
+  final bool bothSet;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        // مسار عمودي (انطلاق → وصول) مع خط رابط
+        SizedBox(
+          width: 18,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: TaxiD.primary,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                  boxShadow: [
+                    BoxShadow(
+                      color: TaxiD.primary.withValues(alpha: 0.35),
+                      blurRadius: 6,
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                width: 2,
+                height: 26,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(2),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      TaxiD.primary.withValues(alpha: 0.4),
+                      TaxiD.accent.withValues(alpha: 0.7),
+                    ],
+                  ),
+                ),
+              ),
+              Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: TaxiD.accent,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                pickupAddress.trim().isNotEmpty ? pickupAddress : 'نقطة الانطلاق',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TaxiText.h3,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                dropoffAddress.trim().isNotEmpty ? dropoffAddress : 'نقطة الوصول',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TaxiText.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        // السعر المتوقع
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          child: fareLoading
+              ? const SizedBox(
+                  width: 52,
+                  height: 34,
+                  child: Center(
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2.5),
+                    ),
+                  ),
+                )
+              : bothSet
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        const Text(
+                          'الأجرة المتوقعة',
+                          style: TaxiText.caption,
+                        ),
+                        Text(
+                          '$fare',
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                            color: TaxiD.primary,
+                          ),
+                        ),
+                      ],
+                    )
+                  : const SizedBox.shrink(),
+        ),
       ],
+    );
+  }
+}
+
+/// رأس عائم فوق الخريطة (بدل AppBar التقليدي) — زجاج مصنفر.
+class _FloatingTopBar extends StatelessWidget {
+  const _FloatingTopBar({
+    required this.onBack,
+    required this.isLocating,
+    required this.autoLocateEnabled,
+    required this.onLocate,
+    required this.title,
+  });
+
+  final VoidCallback onBack;
+  final bool isLocating;
+  final bool autoLocateEnabled;
+  final VoidCallback onLocate;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return TaxiFloatingPanel(
+      radius: TaxiD.radiusPill,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: Row(
+        children: [
+          // زر رجوع
+          Material(
+            color: Colors.white.withValues(alpha: 0.7),
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onBack,
+              child: const Padding(
+                padding: EdgeInsets.all(9),
+                child: Icon(Icons.arrow_forward_rounded,
+                    size: 20, color: TaxiD.textPrimary),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TaxiText.h2,
+            ),
+          ),
+          const SizedBox(width: 10),
+          // زر الموقع
+          Material(
+            color: autoLocateEnabled
+                ? TaxiD.primary
+                : Colors.grey.shade400,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: isLocating ? null : onLocate,
+              child: Padding(
+                padding: const EdgeInsets.all(9),
+                child: isLocating
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white),
+                      )
+                    : Icon(
+                        autoLocateEnabled
+                            ? Icons.my_location_rounded
+                            : Icons.search_rounded,
+                        size: 20,
+                        color: Colors.white,
+                      ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1676,9 +1937,13 @@ class _ResetButton extends StatelessWidget {
 
 /// زر "اطلب رحلة" — تركوازي بنص أبيض وتصميم عصري.
 class _RequestRideButton extends StatelessWidget {
-  const _RequestRideButton({required this.onPressed});
+  const _RequestRideButton({
+    required this.onPressed,
+    this.loading = false,
+  });
 
   final VoidCallback onPressed;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -1688,11 +1953,7 @@ class _RequestRideButton extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(18),
-          gradient: const LinearGradient(
-            colors: [Color(0xFF145B66), Color(0xFF0EA5E9)],
-            begin: Alignment.centerRight,
-            end: Alignment.centerLeft,
-          ),
+          gradient: TaxiD.primaryGradient,
           boxShadow: [
             BoxShadow(
               color: const Color(0xFF145B66).withValues(alpha: 0.35),
@@ -1704,23 +1965,36 @@ class _RequestRideButton extends StatelessWidget {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: onPressed,
+            onTap: loading ? null : onPressed,
             borderRadius: BorderRadius.circular(18),
-            child: const Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.local_taxi_rounded, size: 22, color: Colors.white),
-                SizedBox(width: 10),
-                Text(
-                  'اطلب رحلة',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 19,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              child: loading
+                  ? const SizedBox(
+                      width: 26,
+                      height: 26,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.local_taxi_rounded,
+                            size: 22, color: Colors.white),
+                        SizedBox(width: 10),
+                        Text(
+                          'اطلب رحلة',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 19,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
             ),
           ),
         ),

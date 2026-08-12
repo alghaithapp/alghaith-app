@@ -66,6 +66,9 @@ class TaxiTripDraftController extends ChangeNotifier {
   int _searchGeneration = 0;
   /// يمنع تشغيل البحث عند تعيين النص برمجياً (خريطة / اقتراح / GPS).
   bool _ignoreTextEvents = false;
+  bool _isCalculatingFares = false;
+
+  bool get isCalculatingFares => _isCalculatingFares;
 
   bool get hasBothLocations =>
       pickupController.text.trim().isNotEmpty &&
@@ -544,9 +547,15 @@ class TaxiTripDraftController extends ChangeNotifier {
   }
 
   Future<void> calculateFares() async {
+    _isCalculatingFares = true;
+    notifyListeners();
     ensureDistanceReady();
     final distance = distanceKm;
-    if (distance <= 0) return;
+    if (distance <= 0) {
+      _isCalculatingFares = false;
+      notifyListeners();
+      return;
+    }
 
     if (isEconomicOnlyTrip && selectedTaxiType != TaxiType.economic) {
       selectedTaxiType = TaxiType.economic;
@@ -589,6 +598,11 @@ class TaxiTripDraftController extends ChangeNotifier {
       notifyListeners();
     } catch (_) {
       // الإبقاء على السعر المحلي
+    } finally {
+      if (token == _fareEstimateToken) {
+        _isCalculatingFares = false;
+        notifyListeners();
+      }
     }
   }
 
