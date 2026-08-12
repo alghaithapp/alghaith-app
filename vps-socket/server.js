@@ -2,9 +2,11 @@
  * Socket.io server — يُشغَّل على VPS لتوفير الاتصال الفوري (WebSocket).
  *
  * متغيرات البيئة:
- *   BROADCAST_KEY  — إلزامي (≥ 24 حرفاً، بدون افتراضي؛ المفتاح القديم المرفوض)
- *   PORT           — افتراضي 3001 (يستمع على 127.0.0.1 فقط خلف nginx TLS)
- *   REDIS_URL      — افتراضي redis://127.0.0.1:6379
+ *   BROADCAST_KEY       — إلزامي (≥ 24 حرفاً). يطابق SOCKET_BROADCAST_KEY على Railway.
+ *   PORT                — افتراضي 3001 (يستمع على 127.0.0.1 فقط خلف nginx TLS)
+ *   REDIS_URL           — افتراضي redis://127.0.0.1:6379
+ *   SUPABASE_URL        — (اختياري) لمراقبة طلبات التكسي لحظياً
+ *   SUPABASE_SERVICE_ROLE_KEY — (اختياري) — يُفعّل بث الطلبات من قاعدة البيانات مباشرة
  */
 
 const crypto = require('crypto');
@@ -37,6 +39,83 @@ function timingSafeEqualString(a, b) {
   const left = crypto.createHash('sha256').update(String(a ?? ''), 'utf8').digest();
   const right = crypto.createHash('sha256').update(String(b ?? ''), 'utf8').digest();
   return crypto.timingSafeEqual(left, right);
+}
+
+/** تطبيع الرقم إلى صيغة غرف موحدة: +964XXXXXXXXXX */
+function normalizeRoomPhone(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  if (!digits) return '';
+  const core = digits.startsWith('964') ? digits : `964${digits}`;
+  return `+${core}`;
+}
+
+/**
+ * مراقبة طلبات التكسي من Supabase (Realtime) — تُبث للعملاء المتصلين فوراً.
+ * لا يعتمد على Railway للبث، فالخادم يرى تغييرات قاعدة البيانات بنفسه.
+ */
+async function watchTaxiRequests(io) {
+  let supabase;
+  try {
+    const { createClient } = require('@supabase/supabase-js');
+    supabase = createClient(
+      String(process.env.SUPABASE_URL || ''),
+      String(process.env.SUPABASE_SERVICE_ROLE_KEY || ''),
+      { auth: { persistSession: false, autoRefreshToken: false } }
+    );
+  } catch (error) {
+    console.warn('[alghaith-socket] Supabase watcher disabled:', error?.message || error);
+    return;
+  }
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    console.warn('[alghaith-socket] SUPABASE_URL/SERVICE_ROLE_KEY not set — taxi watcher disabled.');
+    return;
+  }
+
+  const channel = supabase
+    .channel('taxi-requests-realtime')
+    .on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'taxi_requests' },
+      (payload) => {
+        const row = payload?.new || {};
+        if (!row.id) return;
+        const taxiType = String(row.taxi_type || 'economic').trim() || 'economic';
+        const payloadOut = {
+          id: row.id,
+          requestId: row.id,
+          statusKey: row.status_key || 'pending',
+          taxiType,
+        };
+        io.to(`drivers:${taxiType}`).emit('taxi:pool_new', payloadOut);
+        const customerPhone = normalizeRoomPhone(row.phone);
+        if (customerPhone) {
+          io.to(`customer:${customerPhone}`).emit('taxi:pool_new', payloadOut);
+        }
+      }
+    )
+    .on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'taxi_requests' },
+      (payload) => {
+        const row = payload?.new || {};
+        if (!row.id) return;
+        const payloadOut = {
+          id: row.id,
+          requestId: row.id,
+          statusKey: row.status_key || '',
+          taxiType: String(row.taxi_type || 'economic').trim(),
+        };
+        const customerPhone = normalizeRoomPhone(row.phone);
+        if (customerPhone) {
+          io.to(`customer:${customerPhone}`).emit('taxi:status', payloadOut);
+        }
+        io.to(`trip:${row.id}`).emit('taxi:status', payloadOut);
+      }
+    )
+    .subscribe();
+
+  console.log('[alghaith-socket] Taxi realtime watcher subscribed');
+  channel.on('error', (e) => console.warn('[alghaith-socket] realtime error:', e?.message || e));
 }
 
 async function main() {
@@ -102,6 +181,9 @@ async function main() {
     pingInterval: 10000,
     pingTimeout: 5000,
   });
+
+  // بث طلبات التكسي لحظياً من قاعدة البيانات مباشرة.
+  void watchTaxiRequests(io);
 
   io.on('connection', (socket) => {
     console.log(`Client connected: ${socket.id}`);

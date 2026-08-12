@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:socket_io_client/socket_io_client.dart' as io;
@@ -49,7 +48,9 @@ class TaxiSocketService {
     required String phone,
     required void Function(Map<String, dynamic> data) onStatus,
   }) {
-    final room = 'customer:${phone.trim()}';
+    final digits = phone.trim().replaceAll(RegExp(r'\D'), '');
+    final normalized = digits.startsWith('964') ? digits : '964$digits';
+    final room = 'customer:+$normalized';
     _addOnConnect(() {
       _socket?.emit('join', room);
     });
