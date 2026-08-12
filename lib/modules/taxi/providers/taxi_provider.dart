@@ -10,6 +10,7 @@ import '../../../modules/notifications/services/push_notification_inbox.dart';
 import '../models/taxi_request.dart';
 import '../models/taxi_favorite_place.dart';
 import '../models/taxi_saved_place_use.dart';
+import '../services/taxi_active_trip_store.dart';
 import '../models/driver_model.dart';
 import '../services/taxi_api_service.dart';
 import '../services/taxi_favorites_service.dart';
@@ -347,6 +348,7 @@ class TaxiProvider extends ChangeNotifier {
         carImage: carImage,
       );
       _currentRequest = accepted;
+      unawaited(TaxiActiveTripStore.instance.save(accepted));
       _incomingRequests.removeWhere((r) => r.id == trimmedId);
       _injectedIncomingRequests.remove(trimmedId);
       // أضف الرحلة فوراً لقائمة الكابتن حتى تظهر في تبويب الرحلات
@@ -410,6 +412,7 @@ class TaxiProvider extends ChangeNotifier {
       await TaxiApiService.transferRequest(trimmedId, reason: reason);
       if (_currentRequest?.id == trimmedId) {
         _currentRequest = null;
+        unawaited(TaxiActiveTripStore.instance.clear());
       }
       _syncedDriverAssignedRequests = _syncedDriverAssignedRequests
           .where((r) => r.id != trimmedId)
@@ -524,6 +527,7 @@ class TaxiProvider extends ChangeNotifier {
       final updated = await TaxiApiService.cancelRequest(trimmedId, reason: reason);
       if (updated == null || updated.isCancelled) {
         _currentRequest = null;
+        unawaited(TaxiActiveTripStore.instance.clear());
         _requests.removeWhere((r) => r.id == trimmedId);
         return true;
       }
@@ -650,6 +654,7 @@ class TaxiProvider extends ChangeNotifier {
       _tripAwaitingRating = null;
       _dismissedRatingIds.remove(updated.id);
       _currentRequest = null;
+      unawaited(TaxiActiveTripStore.instance.clear());
       final index = _requests.indexWhere((r) => r.id == updated.id);
       if (index >= 0) {
         _requests[index] = updated;
@@ -705,11 +710,18 @@ class TaxiProvider extends ChangeNotifier {
   bool _driverActiveRequestInFlight = false;
 
   Future<void> loadDriverActiveRequest() async {
+    // استعادة فورية من الذاكرة المحلية — الرحلة تظهر دون انتظار الخادم.
+    await _restoreLocalActiveTrip();
     if (_driverActiveRequestInFlight) return;
     _driverActiveRequestInFlight = true;
     try {
       final request = await TaxiApiService.getDriverActiveRequest();
       _currentRequest = request;
+      if (request != null) {
+        await TaxiActiveTripStore.instance.save(request);
+      } else {
+        await TaxiActiveTripStore.instance.clear();
+      }
       notifyListeners();
     } catch (e) {
       _error = e.toString();
@@ -717,6 +729,20 @@ class TaxiProvider extends ChangeNotifier {
     } finally {
       _driverActiveRequestInFlight = false;
     }
+  }
+
+  /// استعادة الرحلة النشطة المحفوظة محلياً (تظهر فوراً ثم تُحل مع الخادم).
+  Future<void> _restoreLocalActiveTrip() async {
+    if (_currentRequest != null && !_currentRequest!.isCompleted && !_currentRequest!.isCancelled) {
+      return;
+    }
+    try {
+      final local = await TaxiActiveTripStore.instance.read();
+      if (local != null && !local.isCompleted && !local.isCancelled) {
+        _currentRequest = local;
+        notifyListeners();
+      }
+    } catch (_) {}
   }
 
   // ── تحميل تاريخ الطلبات للزبون ──
