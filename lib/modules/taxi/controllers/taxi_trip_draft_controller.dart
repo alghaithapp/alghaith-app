@@ -179,8 +179,8 @@ class TaxiTripDraftController extends ChangeNotifier {
   }
 
   void setSelectedTaxiType(TaxiType type) {
-    selectedTaxiType =
-        isEconomicOnlyTrip ? TaxiType.economic : type;
+    // حالياً التكسي الاقتصادي هو الوحيد الفعّال — تكتك وواز غير متاحين.
+    selectedTaxiType = TaxiType.economic;
     notifyListeners();
   }
 

@@ -32,6 +32,9 @@ import '../../widgets/taxi_saved_place_role_sheet.dart';
 import '../../widgets/taxi_customer_trip_actions.dart';
 import '../../utils/taxi_labels.dart';
 
+/// هدف اختيار الموقع من الخريطة.
+enum _MapPickTarget { pickup, dropoff, stop }
+
 /// شاشة طلب التكسي (مستوى الزبون)
 class TaxiRequestScreen extends StatefulWidget {
   const TaxiRequestScreen({
@@ -59,6 +62,16 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
   bool _autoLocateEnabled = true;
   /// وضع الرحلة: false = عادية (انطلاق + وصول)، true = مع نقطة توقف.
   bool _withStop = false;
+  /// وضع اختيار الموقع من الخريطة (Crosshair).
+  _MapPickTarget? _mapPickTarget;
+  int _mapPickStopIndex = -1;
+
+  /// هل هناك حقل موقع قيد التحديد يستحق زر "تحديد من الخريطة"؟
+  bool get _mapEditingAField =>
+      (_draft.pickupCoord == null) ||
+      (_draft.pickupCoord != null && _draft.dropoffCoord == null) ||
+      (_draft.editingStopIndex != null &&
+          _draft.editingStopIndex! < _draft.stops.length);
 
   bool get _hasBothLocations =>
       _draft.pickupCoord != null && _draft.dropoffCoord != null;
@@ -762,50 +775,30 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                           ),
                           const SizedBox(height: 10),
 
-                          if (!_draft.isEconomicOnlyTrip) ...[
-                            _FareOptionCard(
-                              type: TaxiType.tuktuk,
-                              price: '${_draft.fareTuktuk} د.ع',
-                              isSelected: _draft.selectedTaxiType == TaxiType.tuktuk,
-                              onTap: () => _draft.setSelectedTaxiType(TaxiType.tuktuk),
-                            ),
-                            const SizedBox(height: 6),
-                            _FareOptionCard(
-                              type: TaxiType.wazz,
-                              price: '${_draft.fareWazz} د.ع',
-                              isSelected: _draft.selectedTaxiType == TaxiType.wazz,
-                              onTap: () => _draft.setSelectedTaxiType(TaxiType.wazz),
-                            ),
-                            const SizedBox(height: 6),
-                          ] else ...[
-                            Container(
-                              width: double.infinity,
-                              margin: const EdgeInsets.only(bottom: 10),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.accent.withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Text(
-                                'للرحلات التي تتجاوز 10 كم يتوفر التكسي الاقتصادي فقط.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.accent,
-                                ),
-                              ),
-                            ),
-                          ],
+                          // ── المركبات: تكتك/واز معروضان لكن غير متاحين، اقتصادي فقط فعّال ──
+                          _FareOptionCard(
+                            type: TaxiType.tuktuk,
+                            price: '${_draft.fareTuktuk} د.ع',
+                            isSelected: false,
+                            enabled: false,
+                            onTap: () {},
+                          ),
+                          const SizedBox(height: 6),
+                          _FareOptionCard(
+                            type: TaxiType.wazz,
+                            price: '${_draft.fareWazz} د.ع',
+                            isSelected: false,
+                            enabled: false,
+                            onTap: () {},
+                          ),
+                          const SizedBox(height: 6),
                           _FareOptionCard(
                             type: TaxiType.economic,
                             price: '${_draft.fareEconomic} د.ع',
-                            isSelected: _draft.selectedTaxiType == TaxiType.economic,
-                            onTap: () => _draft.setSelectedTaxiType(TaxiType.economic),
+                            isSelected: _draft.selectedTaxiType ==
+                                TaxiType.economic,
+                            onTap: () =>
+                                _draft.setSelectedTaxiType(TaxiType.economic),
                           ),
                           // ── Toggle: ذهاب فقط / ذهاب وعودة ──
                           Container(
@@ -996,16 +989,50 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                         ],
                       ),
                     ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
+              ),
+
+            // ── زر عائم: تحديد من الخريطة ──
+            if (!tripLocked &&
+                !_draft.showCarSelection &&
+                _mapPickTarget == null &&
+                _mapEditingAField)
+              Positioned(
+                left: 16,
+                bottom: widget.bottomNavInset + 220,
+                child: _MapPickButton(
+                  onTap: () {
+                    if (_draft.pickupCoord == null) {
+                      _enterMapPick(_MapPickTarget.pickup);
+                    } else if (_draft.editingStopIndex != null &&
+                        _draft.editingStopIndex! < _draft.stops.length) {
+                      _enterMapPick(
+                        _MapPickTarget.stop,
+                        stopIndex: _draft.editingStopIndex!,
+                      );
+                    } else {
+                      _enterMapPick(_MapPickTarget.dropoff);
+                    }
+                  },
+                ),
+              ),
+
+            // ── Overlay اختيار الموقع من الخريطة (Crosshair + تأكيد) ──
+            if (_mapPickTarget != null)
+              Positioned.fill(
+                child: _MapPickerOverlay(
+                  onCancel: _exitMapPick,
+                  onConfirm: _confirmMapPick,
+                ),
+              ),
           ],
         ),
       ),
-      ),
-    );
+    ),
+  );
   }
 
   /// الضغط لفترة طويلة على علامة الانطلاق → تحديث الإحداثيات والعنوان
@@ -1045,10 +1072,95 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
   }
 
   /// عند النقر على الخريطة أو أيقونة مكان (مشفى/مطعم…) — يُعيَّن حسب الحقل النشط
+  void _enterMapPick(_MapPickTarget target, {int stopIndex = -1}) {
+    setState(() {
+      _mapPickTarget = target;
+      _mapPickStopIndex = stopIndex;
+    });
+    HapticFeedback.mediumImpact();
+  }
+
+  void _exitMapPick() {
+    if (mounted) setState(() {
+      _mapPickTarget = null;
+      _mapPickStopIndex = -1;
+    });
+  }
+
+  /// تطبيق مركز الخريطة كنقطة (عند الضغط على تأكيد في وضع الاختيار).
+  Future<void> _confirmMapPick() async {
+    final target = _mapPickTarget;
+    final controller = _mapController;
+    if (target == null || controller == null) return;
+    try {
+      final region = await controller.getVisibleRegion();
+      final center = LatLng(
+        (region.northeast.latitude + region.southwest.latitude) / 2,
+        (region.northeast.longitude + region.southwest.longitude) / 2,
+      );
+      if (!mounted) return;
+      await _applyMapPoint(center, target, stopIndex: _mapPickStopIndex);
+      _exitMapPick();
+    } catch (_) {
+      _exitMapPick();
+    }
+  }
+
+  /// تطبيق إحداثيات من الخريطة على الانطلاق/الوصول/التوقف.
+  Future<void> _applyMapPoint(
+    LatLng coord,
+    _MapPickTarget target, {
+    int stopIndex = -1,
+  }) async {
+    final place = await TaxiPlacesService.resolveMapTapPlace(coord);
+    if (!mounted) return;
+    final resolvedCoord = place.latLng ?? coord;
+    final address = place.displayName;
+    HapticFeedback.mediumImpact();
+
+    switch (target) {
+      case _MapPickTarget.pickup:
+        setState(() {
+          _draft.setAddressSilently(isPickup: true, address: address);
+          _draft.pickupCoord = resolvedCoord;
+          if (_draft.dropoffCoord == null) {
+            _draft.routePoints = null;
+            _draft.distanceKm = 0;
+          }
+        });
+        if (_draft.dropoffCoord != null) {
+          await _fetchRoute(resolvedCoord, _draft.dropoffCoord!);
+        }
+        break;
+      case _MapPickTarget.dropoff:
+        setState(() {
+          _draft.setAddressSilently(isPickup: false, address: address);
+          _draft.dropoffCoord = resolvedCoord;
+        });
+        if (_draft.pickupCoord != null) {
+          await _fetchRoute(_draft.pickupCoord!, resolvedCoord);
+        }
+        break;
+      case _MapPickTarget.stop:
+        if (stopIndex >= 0 && stopIndex < _draft.stops.length) {
+          setState(() {
+            _draft.stops[stopIndex].controller.value = TextEditingValue(
+              text: address,
+              selection: TextSelection.collapsed(offset: address.length),
+            );
+            _draft.stops[stopIndex].coord = resolvedCoord;
+          });
+          await _draft.refreshRouteWithStops();
+        }
+        break;
+    }
+    _showSnackBar('تم تعيين الموقع: $address');
+    await _fitMapToLocations();
+  }
+
   void _onMapTapped(LatLng latlng) async {
     HapticFeedback.selectionClick();
-    final place = await TaxiPlacesService.resolveMapTapPlace(latlng);
-    if (!mounted) return;
+    final place = await TaxiPlacesService.resolveMapTapPlace(latlng);    if (!mounted) return;
     final coord = place.latLng ?? latlng;
     final address = place.displayName;
 
@@ -1513,6 +1625,151 @@ class _TripHeroRow extends StatelessWidget {
                       ],
                     )
                   : const SizedBox.shrink(),
+        ),
+      ],
+    );
+  }
+}
+
+/// زر عائم: تحديد الموقع من الخريطة.
+class _MapPickButton extends StatelessWidget {
+  const _MapPickButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(TaxiD.radiusPill),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: TaxiD.frosted(radius: TaxiD.radiusPill),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.add_location_alt_rounded,
+                  size: 18, color: TaxiD.primary),
+              SizedBox(width: 8),
+              Text(
+                'تحديد من الخريطة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: TaxiD.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Overlay اختيار الموقع من الخريطة — تقاطع مركزي + تعليمات + زر تأكيد.
+class _MapPickerOverlay extends StatelessWidget {
+  const _MapPickerOverlay({required this.onCancel, required this.onConfirm});
+
+  final VoidCallback onCancel;
+  final VoidCallback onConfirm;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Center(
+          child: Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: TaxiD.primary.withValues(alpha: 0.15),
+              shape: BoxShape.circle,
+              border: Border.all(color: TaxiD.primary, width: 2.5),
+            ),
+            child: const Icon(Icons.location_on_rounded,
+                color: TaxiD.primary, size: 22),
+          ),
+        ),
+        Positioned(
+          top: MediaQuery.of(context).padding.top + 74,
+          left: 0,
+          right: 0,
+          child: Center(
+            child: TaxiFloatingPanel(
+              radius: TaxiD.radiusPill,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: const Text(
+                'حرّك الخريطة لتحديد الموقع',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: TaxiD.textPrimary,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 20,
+          right: 20,
+          bottom: MediaQuery.of(context).padding.bottom + 24,
+          child: Row(
+            children: [
+              Expanded(
+                child: Material(
+                  color: Colors.black.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    onTap: onCancel,
+                    borderRadius: BorderRadius.circular(16),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 14),
+                      child: Text(
+                        'إلغاء',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: Material(
+                  color: TaxiD.primary,
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    onTap: onConfirm,
+                    borderRadius: BorderRadius.circular(16),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 14),
+                      child: Text(
+                        'تأكيد الموقع',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -2234,58 +2491,95 @@ class _FareOptionCard extends StatelessWidget {
   final String price;
   final bool isSelected;
   final VoidCallback onTap;
+  final bool enabled;
 
   const _FareOptionCard({
     required this.type,
     required this.price,
     required this.isSelected,
     required this.onTap,
+    this.enabled = true,
   });
 
   @override
   Widget build(BuildContext context) {
+    final borderColor = !enabled
+        ? const Color(0xFFE2E8F0)
+        : (isSelected ? TaxiD.primary : const Color(0xFFE2E8F0));
     return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isSelected ? AppColors.primary : const Color(0xFFCFC4C5),
-            width: isSelected ? 2 : 1,
+      onTap: enabled ? onTap : null,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 200),
+        opacity: enabled ? 1 : 0.5,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(TaxiD.radiusMedium),
+            border: Border.all(
+              color: borderColor,
+              width: isSelected && enabled ? 2 : 1,
+            ),
+            boxShadow: isSelected && enabled ? TaxiD.shadowSoft : null,
           ),
-        ),
-        child: Row(
-          children: [
-            TaxiTypeImage(type: type, width: 48, height: 48),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    type.labelAr,
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
+          child: Row(
+            children: [
+              Opacity(
+                opacity: enabled ? 1 : 0.55,
+                child: TaxiTypeImage(type: type, width: 44, height: 44),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      type.labelAr,
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: enabled ? TaxiD.textPrimary : TaxiD.textMuted,
+                      ),
                     ),
-                  ),
-                ],
+                    if (!enabled) ...[
+                      const SizedBox(height: 2),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: TaxiD.divider,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'غير متاح حالياً',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: TaxiD.textMuted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
-            ),
-            Text(
-              price,
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: isSelected ? AppColors.primary : Colors.black87,
+              Text(
+                price,
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: enabled
+                      ? (isSelected ? TaxiD.primary : TaxiD.textPrimary)
+                      : TaxiD.textMuted,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
