@@ -202,41 +202,31 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
         onTap: () => _openBottomTab(tabIndex),
         behavior: HitTestBehavior.opaque,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 260),
+          duration: const Duration(milliseconds: 220),
           curve: Curves.easeOut,
-          margin: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
-          padding: const EdgeInsets.symmetric(vertical: 6),
+          margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
           decoration: BoxDecoration(
-            color: isActive
-                ? AppColors.primary.withValues(alpha: 0.10)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(18),
+            color: isActive ? AppColors.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: isActive
+                ? [
+                    BoxShadow(
+                      color: AppColors.primary.withValues(alpha: 0.32),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : null,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOut,
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: isActive
-                      ? const LinearGradient(
-                          colors: [Color(0xFF145B66), Color(0xFF0EA5E9)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        )
-                      : null,
-                  color: isActive ? null : Colors.transparent,
-                ),
-                child: Icon(
-                  icon,
-                  size: 20,
-                  color: isActive ? Colors.white : Colors.grey.shade500,
-                ),
+              Icon(
+                icon,
+                size: 21,
+                color: isActive ? Colors.white : Colors.grey.shade500,
               ),
               const SizedBox(height: 4),
               Text(
@@ -247,9 +237,7 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
                   fontFamily: 'Cairo',
                   fontSize: 10,
                   fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
-                  color: isActive
-                      ? AppColors.primary
-                      : Colors.grey.shade500,
+                  color: isActive ? Colors.white : Colors.grey.shade500,
                 ),
               ),
             ],
