@@ -1,103 +1,62 @@
-const crypto = require('crypto');
-const http = require('http');
-const https = require('https');
+/**
+ * بث الأحداث لحظياً عبر خادم Socket.io (VPS).
+ *
+ * المتغيرات:
+ *   SOCKET_URL            — افتراضي https://socket.alghaithst.com
+ *   SOCKET_BROADCAST_KEY  — يجب أن يطابق BROADCAST_KEY في خادم VPS.
+ *
+ * يُستدعى من مسارات التكسي لإعلام العملاء/الكباتن فوراً
+ * (أسرع من الاستطلاع) دون إفشال الطلب الأصلي إن فشل البث.
+ */
 
-const MIN_KEY_LENGTH = 24;
-/** مفاتيح معروفة/قديمة — مرفوضة حتى لو طُبّقت يدوياً في البيئة */
-const BLOCKED_KEYS = new Set([
-  'alghaith-socket-broadcast-key',
-]);
-
-let _warnedMissingConfig = false;
-
-function timingSafeEqualString(a, b) {
-  const left = crypto.createHash('sha256').update(String(a ?? ''), 'utf8').digest();
-  const right = crypto.createHash('sha256').update(String(b ?? ''), 'utf8').digest();
-  return crypto.timingSafeEqual(left, right);
-}
-
-function getBroadcastConfig(env = process.env) {
-  const key = String(env.SOCKET_BROADCAST_KEY || '').trim();
-  const baseUrl = String(env.SOCKET_BROADCAST_URL || '').trim().replace(/\/+$/, '');
-
-  if (!key || key.length < MIN_KEY_LENGTH) {
-    return { ok: false, reason: 'SOCKET_BROADCAST_KEY missing or shorter than 24 chars' };
-  }
-  if (BLOCKED_KEYS.has(key)) {
-    return { ok: false, reason: 'SOCKET_BROADCAST_KEY is a known/compromised default — rotate it' };
-  }
-  if (!baseUrl) {
-    return { ok: false, reason: 'SOCKET_BROADCAST_URL missing' };
-  }
-
-  let url;
-  try {
-    url = new URL(baseUrl.includes('/api/') ? baseUrl : `${baseUrl}/api/broadcast`);
-  } catch {
-    return { ok: false, reason: 'SOCKET_BROADCAST_URL is not a valid URL' };
-  }
-
-  if (url.protocol !== 'https:') {
-    return { ok: false, reason: 'SOCKET_BROADCAST_URL must use https://' };
-  }
-
-  return { ok: true, key, url };
-}
+const SOCKET_URL = String(
+  process.env.SOCKET_URL || 'https://socket.alghaithst.com'
+).replace(/\/+$/, '');
+const SOCKET_BROADCAST_KEY = String(process.env.SOCKET_BROADCAST_KEY || '').trim();
 
 /**
- * بث رسالة إلى غرفة Socket عبر HTTPS فقط.
- * بدون إعداد كامل في البيئة: لا يبث شيئاً (لا fallback لمفتاح/IP).
+ * يبث حدثاً إلى غرفة معينة في خادم Socket.io.
+ * fire-and-forget — أي فشل يُسجّل فقط ولا يعطل العملية.
  */
-function broadcastChatMessage(threadType, threadId, savedMessage, env = process.env) {
-  const config = getBroadcastConfig(env);
-  if (!config.ok) {
-    if (!_warnedMissingConfig) {
-      _warnedMissingConfig = true;
-      console.warn(`[socket_broadcast] disabled: ${config.reason}`);
-    }
-    return false;
-  }
-
-  const body = JSON.stringify({
-    key: config.key,
-    room: `${threadType}:${threadId}`,
-    event: 'message',
-    payload: savedMessage,
-  });
-
-  const { url } = config;
-  const transport = url.protocol === 'https:' ? https : http;
-  const req = transport.request(
-    {
-      protocol: url.protocol,
-      hostname: url.hostname,
-      port: url.port || 443,
-      path: `${url.pathname}${url.search}`,
+async function socketBroadcast({ room, event, payload }) {
+  if (!SOCKET_BROADCAST_KEY) return;
+  const r = String(room || '').trim();
+  const e = String(event || '').trim();
+  if (!r || !e) return;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    await fetch(`${SOCKET_URL}/api/broadcast`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Content-Length': Buffer.byteLength(body),
-      },
-      timeout: 4000,
-    },
-    (res) => {
-      res.resume();
-    },
-  );
-  req.on('timeout', () => {
-    req.destroy();
-  });
-  req.on('error', (err) => {
-    console.warn('[socket_broadcast] request failed:', err?.message || err);
-  });
-  req.write(body);
-  req.end();
-  return true;
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: SOCKET_BROADCAST_KEY, room: r, event: e, payload: payload || {} }),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+  } catch (error) {
+    console.warn(`socket broadcast ${e} -> ${r}:`, error?.message || error);
+  }
+}
+
+/** غرفة الكباتن من نفس النوع (economic/tuktuk/wazz...). */
+function driverTypeRoom(taxiType) {
+  const type = String(taxiType || 'economic').trim() || 'economic';
+  return `drivers:${type}`;
+}
+
+/** غرفة الزبون (تُحجز عند تسجيل دخول الزبون في التطبيق). */
+function customerRoom(phone) {
+  return `customer:${String(phone || '').trim()}`;
+}
+
+/** غرفة رحلة محددة (التتبع اللحظي للكابتن). */
+function tripRoom(requestId) {
+  return `trip:${String(requestId || '').trim()}`;
 }
 
 module.exports = {
-  MIN_KEY_LENGTH,
-  timingSafeEqualString,
-  getBroadcastConfig,
-  broadcastChatMessage,
+  socketBroadcast,
+  driverTypeRoom,
+  customerRoom,
+  tripRoom,
 };

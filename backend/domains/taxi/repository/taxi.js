@@ -650,6 +650,19 @@ async function createTaxiRequest(customerPhone, data = {}) {
   // Push + بحث السائقين في الخلفية — الرد للزبون فوراً بعد الحفظ (Realtime يُطلق مع INSERT).
   scheduleNewTaxiRequestNotifications(saved, requestPayload, taxiType);
 
+  // بث لحظي للكباتن المتصلين من نفس النوع عبر Socket.io — يظهر الطلب < 1 ثانية.
+  try {
+    const { socketBroadcast, driverTypeRoom } = require('../../../lib/socket_broadcast');
+    const formatted = formatTaxiRequestForClient(savedRow);
+    void socketBroadcast({
+      room: driverTypeRoom(taxiType),
+      event: 'taxi:pool_new',
+      payload: formatted,
+    });
+  } catch (socketError) {
+    console.error('taxi socket broadcast pool_new error:', socketError?.message || socketError);
+  }
+
   const { recordRequestCreated } = require('../../../services/taxi_metrics_service');
   recordRequestCreated();
 
@@ -909,6 +922,18 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
   const { recordRequestAccepted, recordDriverAccepted } = require('../../../services/taxi_metrics_service');
   recordRequestAccepted(id, row.created_at);
   recordDriverAccepted(normalizedDriver);
+
+  // بث لحظي للزبون المتصل: تم قبول طلبك.
+  try {
+    const { socketBroadcast, customerRoom } = require('../../../lib/socket_broadcast');
+    void socketBroadcast({
+      room: customerRoom(meta.customerPhone),
+      event: 'taxi:status',
+      payload: formatTaxiRequestForClient(updated),
+    });
+  } catch (socketError) {
+    console.error('taxi socket broadcast accept error:', socketError?.message || socketError);
+  }
 
   return formatTaxiRequestForClient(updated);
   } finally {
@@ -1401,6 +1426,24 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
     }
   } catch (e) {
     console.error('taxi status push error:', e?.message || e);
+  }
+
+  // بث لحظي للزبون (وللكابتن) عند أي تغيير حالة عبر Socket.io.
+  try {
+    const { socketBroadcast, customerRoom, tripRoom } = require('../../../lib/socket_broadcast');
+    const statusPayload = formatTaxiRequestForClient(updatedRow);
+    void socketBroadcast({
+      room: customerRoom(meta.customerPhone),
+      event: 'taxi:status',
+      payload: statusPayload,
+    });
+    void socketBroadcast({
+      room: tripRoom(id),
+      event: 'taxi:status',
+      payload: statusPayload,
+    });
+  } catch (socketError) {
+    console.error('taxi socket broadcast status error:', socketError?.message || socketError);
   }
 
   return formatTaxiRequestForClient(updatedRow);

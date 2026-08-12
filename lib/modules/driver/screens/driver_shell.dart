@@ -9,11 +9,13 @@ import '../../../core/realtime/realtime_subscription_mixin.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../notifications/services/push_notification_service.dart';
 import '../../taxi/providers/taxi_provider.dart';
+import '../../taxi/models/taxi_request.dart';
 import '../../taxi/screens/driver/driver_home_screen.dart';
 import '../../taxi/screens/driver/driver_request_screen.dart';
 import '../../taxi/screens/driver/driver_bazaar_screen.dart';
 import '../../taxi/screens/driver/driver_earnings_screen.dart';
 import '../../taxi/services/driver_presence_service.dart';
+import '../../taxi/services/taxi_socket_service.dart';
 import '../../taxi/services/taxi_api_service.dart';
 import '../../taxi/utils/driver_readiness.dart';
 import '../../taxi/widgets/driver_readiness_banner.dart';
@@ -151,6 +153,20 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
       lat: lat?.toDouble(),
       lng: lng?.toDouble(),
       taxiType: taxiType,
+    );
+
+    // اتصال Socket.io لحظي: الكابتن يستقبل الطلبات الجديدة فوراً.
+    TaxiSocketService.instance.connectDriver(
+      taxiType: taxiType,
+      onPoolNew: (data) {
+        if (!mounted) return;
+        final taxiProvider = context.read<TaxiProvider>();
+        final request = TaxiRequest.fromMap(data);
+        if (request.id.isNotEmpty) {
+          taxiProvider.injectIncomingRequest(request);
+        }
+        unawaited(taxiProvider.fetchIncomingRequests());
+      },
     );
   }
 

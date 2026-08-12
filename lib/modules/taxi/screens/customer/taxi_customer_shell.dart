@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +10,7 @@ import '../../../auth/providers/auth_provider_context.dart';
 import '../../../../providers/app_provider.dart';
 import '../../../../widgets/safe_bottom_bar.dart';
 import '../../providers/taxi_provider.dart';
+import '../../services/taxi_socket_service.dart';
 import '../../models/taxi_favorite_place.dart';
 import '../../models/taxi_saved_place_use.dart';
 import '../../models/taxi_request.dart';
@@ -45,6 +48,17 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
     await provider.loadHistory();
     await provider.loadFavoritePlaces();
     await provider.checkPendingRating();
+
+    // اتصال Socket.io لحظي: الزبون يستقبل تحديثات حالة الرحلة فوراً.
+    if (phone != null && phone.trim().isNotEmpty) {
+      TaxiSocketService.instance.connectCustomer(
+        phone: phone,
+        onStatus: (data) {
+          if (!mounted) return;
+          unawaited(context.read<TaxiProvider>().loadActiveRequest());
+        },
+      );
+    }
   }
 
   @override
