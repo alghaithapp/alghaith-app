@@ -5,6 +5,7 @@ import '../../driver/providers/driver_provider_context.dart';
 import '../../../utils/driver_profile_fields.dart';
 import '../models/taxi_request.dart';
 import '../providers/taxi_provider.dart';
+import '../screens/driver/driver_trip_screen.dart';
 
 Future<bool> handleDriverAcceptRequest(
   BuildContext context,
@@ -42,15 +43,21 @@ Future<bool> handleDriverAcceptRequest(
 
   if (ok) {
     await taxi.refreshDriverTaxiRequests();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'تم قبول الطلب بنجاح',
-          style: TextStyle(fontFamily: 'Cairo'),
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تم قبول الطلب بنجاح',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+          backgroundColor: Colors.green,
         ),
-        backgroundColor: Colors.green,
-      ),
-    );
+      );
+      // انتقل تلقائياً لشاشة الرحلة النشطة — لا يحتاج الكابتن للتنقل يدوياً.
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const DriverTripScreen()),
+      );
+    }
   } else {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

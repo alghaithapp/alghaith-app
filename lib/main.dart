@@ -19,6 +19,7 @@ import 'modules/ads/admob_service.dart';
 import 'modules/notifications/services/push_notification_inbox.dart';
 import 'modules/taxi/providers/taxi_provider.dart';
 import 'modules/taxi/models/taxi_request.dart';
+import 'modules/taxi/screens/driver/driver_trip_screen.dart';
 import 'providers/app_provider.dart';
 import 'modules/merchant/services/merchant_service.dart';
 import 'modules/marketplace/services/customer_service.dart';
@@ -303,6 +304,12 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
             duration: const Duration(seconds: 2),
           ),
         );
+        if (accepted) {
+          // انتقل تلقائياً لشاشة الرحلة النشطة من الإشعار.
+          unawaited(nav.push(
+            MaterialPageRoute(builder: (_) => const DriverTripScreen()),
+          ));
+        }
       } else {
         ScaffoldMessenger.of(nav.context).showSnackBar(
           SnackBar(
