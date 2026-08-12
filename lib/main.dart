@@ -46,6 +46,7 @@ import 'modules/common/screens/operator_setup_screen.dart';
 import 'modules/driver/screens/driver_shell.dart';
 import 'utils/driver_profile_fields.dart';
 import 'services/supabase_service.dart';
+import 'core/network/api_client.dart';
 import 'services/app_location_service.dart';
 import 'utils/call_navigation.dart';
 import 'modules/chat/utils/chat_navigation.dart';
@@ -89,6 +90,13 @@ Future<void> main() async {
       final deliveryService = DeliveryService();
       final adminService = AdminService();
       final appShellProvider = AppShellProvider(authService: authService);
+
+      // عند انتهاء صلاحية توكن الجلسة (401): تسجيل خروج تلقائي
+      // والانتقال لشاشة الدخول — المستخدم لا يحتاج أي إجراء يدوي.
+      ApiClient.onSessionExpired = () {
+        debugPrint('SESSION_EXPIRED: auto logout triggered');
+        authService.resetAll();
+      };
       runApp(
         MultiProvider(
           providers: [

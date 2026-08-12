@@ -14,11 +14,17 @@ class ApiClient {
   static final ApiClient instance = ApiClient._();
 
   String? _sessionToken;
+  bool _sessionExpiredNotified = false;
+
+  /// يُستدعى عند اكتشاف انتهاء صلاحية توكن الجلسة (401) — يسجّل الخروج
+  /// تلقائياً ويوجه المستخدم لشاشة الدخول بدل ظهور نص تقني.
+  static void Function()? onSessionExpired;
 
   void setSessionToken(String? token) {
     final normalized = token?.trim();
     _sessionToken =
         normalized == null || normalized.isEmpty ? null : normalized;
+    _sessionExpiredNotified = false;
   }
 
   String? get sessionToken => _sessionToken;
@@ -141,6 +147,27 @@ class ApiClient {
         if (backendCode.isNotEmpty) code = backendCode;
       }
     } catch (_) {}
+
+    // انتهاء صلاحية الجلسة: سجّل خروجاً تلقائياً + رسالة ودية بدل النص التقني.
+    if (response.statusCode == 401) {
+      final lower = response.body.toLowerCase();
+      final isTokenIssue = lower.contains('token expired') ||
+          lower.contains('invalid authorization') ||
+          lower.contains('missing authorization') ||
+          lower.contains('jwt expired') ||
+          lower.contains('jwt malformed') ||
+          lower.contains('unauthorized');
+      if (isTokenIssue) {
+        if (!_sessionExpiredNotified) {
+          _sessionExpiredNotified = true;
+          onSessionExpired?.call();
+        }
+        throw ApiException(
+          'انتهت جلسة الدخول — سيتم إعادة تسجيل الدخول تلقائياً.',
+          statusCode: 401,
+        );
+      }
+    }
 
     throw ApiException(message, statusCode: response.statusCode, code: code);
   }

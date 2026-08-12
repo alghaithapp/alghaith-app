@@ -16,7 +16,7 @@ String syncErrorMessage(Object error) {
       (error is ApiException && error.statusCode == 401);
 
   if (isSessionExpired) {
-    return 'انتهت جلسة الدخول. سجّل الخروج ثم ادخل مرة أخرى.';
+    return 'انتهت جلسة الدخول — سيتم إعادة تسجيل الدخول تلقائياً.';
   }
   if (raw.contains('Network error') ||
       lower.contains('socketexception') ||
@@ -37,7 +37,7 @@ String syncErrorMessage(Object error) {
   if (cleaned.toLowerCase().contains('authorization') ||
       cleaned.toLowerCase().contains('token expired') ||
       cleaned.toLowerCase().contains('unauthorized')) {
-    return 'انتهت جلسة الدخول. سجّل الخروج ثم ادخل مرة أخرى.';
+    return 'انتهت جلسة الدخول — سيتم إعادة تسجيل الدخول تلقائياً.';
   }
 
   if (cleaned.isNotEmpty) return cleaned;
