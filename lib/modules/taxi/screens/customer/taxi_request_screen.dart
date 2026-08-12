@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../../models/taxi_request.dart';
 import '../../models/taxi_favorite_place.dart';
 import '../../models/taxi_saved_place_use.dart';
+import '../../models/taxi_trip_stop_draft.dart';
 import '../../providers/taxi_provider.dart';
 import 'taxi_waiting_screen.dart';
 import 'taxi_live_tracking_screen.dart';
@@ -247,8 +248,14 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
   }
 
   /// فتح Bottom Sheet منبثق للبحث عن الانطلاق/الوجهة (نمط أوبر).
-  Future<void> _openSearchSheet({required bool isPickup}) async {
+  Future<void> _openSearchSheet({
+    required bool isPickup,
+    int? stopIndex,
+  }) async {
     _draft.clearSuggestions();
+    if (stopIndex != null) {
+      _draft.focusStopSearch(stopIndex);
+    }
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -362,7 +369,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
       distanceKm: _draft.distanceKm,
       taxiType: _draft.selectedTaxiType.toApiName,
       confirmedFare: fare,
-      waypoints: const [],
+      waypoints: _draft.buildWaypoints(),
       isRoundTrip: _draft.isRoundTrip,
       waitingMinutes: null,
     );
@@ -573,6 +580,11 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                   requestButton: _hasBothLocations
                       ? _RequestRideButton(onPressed: _onRequestTrip)
                       : null,
+                  stops: _draft.stops,
+                  onStopTap: (index) =>
+                      _openSearchSheet(isPickup: false, stopIndex: index),
+                  onRemoveStop: (index) => _draft.removeStopField(index),
+                  onAddStop: _draft.addStopField,
                   suggestionsPanel: _draft.suggestions.isNotEmpty
                       ? TaxiPlaceSuggestionsPanel(
                           suggestions: _draft.suggestions,
@@ -1198,6 +1210,10 @@ class _TaxiRequestFlowPanel extends StatelessWidget {
     required this.fieldsCard,
     this.requestButton,
     this.suggestionsPanel,
+    this.stops = const [],
+    this.onStopTap,
+    this.onRemoveStop,
+    this.onAddStop,
   });
 
   final bool autoLocateEnabled;
@@ -1209,10 +1225,15 @@ class _TaxiRequestFlowPanel extends StatelessWidget {
   final Widget fieldsCard;
   final Widget? requestButton;
   final Widget? suggestionsPanel;
+  final List<TaxiTripStopDraft> stops;
+  final ValueChanged<int>? onStopTap;
+  final ValueChanged<int>? onRemoveStop;
+  final VoidCallback? onAddStop;
 
   @override
   Widget build(BuildContext context) {
     final hasDraft = pickupSet || dropoffSet;
+    final showStops = pickupSet && dropoffSet;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1237,11 +1258,154 @@ class _TaxiRequestFlowPanel extends StatelessWidget {
           const SizedBox(height: 8),
           suggestionsPanel!,
         ],
+        if (showStops) ...[
+          const SizedBox(height: 12),
+          for (var i = 0; i < stops.length; i++) ...[
+            _StopFieldRow(
+              controller: stops[i].controller,
+              hasCoord: stops[i].coord != null,
+              index: i,
+              onTap: onStopTap != null ? () => onStopTap!(i) : null,
+              onRemove: onRemoveStop != null ? () => onRemoveStop!(i) : null,
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (onAddStop != null)
+            _AddStopButton(
+              onTap: onAddStop!,
+              enabled: stops.length < 3,
+            ),
+        ],
         if (requestButton != null) ...[
           const SizedBox(height: 12),
           requestButton!,
         ],
       ],
+    );
+  }
+}
+
+/// حقل نقطة توقف وسيطة.
+class _StopFieldRow extends StatelessWidget {
+  const _StopFieldRow({
+    required this.controller,
+    required this.hasCoord,
+    required this.index,
+    this.onTap,
+    this.onRemove,
+  });
+
+  final TextEditingController controller;
+  final bool hasCoord;
+  final int index;
+  final VoidCallback? onTap;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0), width: 1.3),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            hasCoord ? Icons.flag_circle_rounded : Icons.flag_outlined,
+            size: 20,
+            color: hasCoord ? AppColors.accent : Colors.grey.shade400,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: GestureDetector(
+              onTap: onTap,
+              child: IgnorePointer(
+                child: TextField(
+                  controller: controller,
+                  readOnly: true,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'نقطة توقف ${index + 1}',
+                    hintStyle: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 14,
+                      color: Colors.grey.shade400,
+                    ),
+                    isDense: true,
+                    border: InputBorder.none,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: onRemove,
+            icon: const Icon(Icons.close_rounded, size: 18, color: Colors.grey),
+            visualDensity: VisualDensity.compact,
+            tooltip: 'حذف التوقف',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// زر إضافة نقطة توقف.
+class _AddStopButton extends StatelessWidget {
+  const _AddStopButton({required this.onTap, required this.enabled});
+
+  final VoidCallback onTap;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: enabled
+                    ? AppColors.primary.withValues(alpha: 0.4)
+                    : Colors.grey.shade300,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.add_location_alt_outlined,
+                  size: 16,
+                  color: enabled ? AppColors.primary : Colors.grey.shade400,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  enabled ? 'إضافة نقطة توقف' : 'الحد الأقصى 3 توقفات',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: enabled ? AppColors.primary : Colors.grey.shade400,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

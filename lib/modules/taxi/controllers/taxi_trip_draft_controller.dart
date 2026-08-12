@@ -383,7 +383,9 @@ class TaxiTripDraftController extends ChangeNotifier {
   }
 
   void addStopField() {
-    // خاصية التوقفات معطّلة مؤقتاً.
+    if (stops.length >= 3) return; // الحد الأقصى 3 توقفات (كما في الخادم)
+    stops.add(TaxiTripStopDraft());
+    notifyListeners();
   }
 
   void removeStopField(int index) {
@@ -396,7 +398,19 @@ class TaxiTripDraftController extends ChangeNotifier {
   }
 
   List<TaxiWaypoint> buildWaypoints() {
-    return const [];
+    final result = <TaxiWaypoint>[];
+    for (final stop in stops) {
+      final coord = stop.coord;
+      final address = stop.controller.text.trim();
+      if (coord != null && address.isNotEmpty) {
+        result.add(TaxiWaypoint(
+          address: address,
+          lat: coord.latitude,
+          lng: coord.longitude,
+        ));
+      }
+    }
+    return result;
   }
 
   Future<void> fetchRoute(LatLng from, LatLng to) async {
