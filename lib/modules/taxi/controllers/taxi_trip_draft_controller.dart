@@ -384,7 +384,24 @@ class TaxiTripDraftController extends ChangeNotifier {
 
   void addStopField() {
     if (stops.length >= 3) return; // الحد الأقصى 3 توقفات (كما في الخادم)
-    stops.add(TaxiTripStopDraft());
+    final index = stops.length;
+    final stop = TaxiTripStopDraft();
+    stops.add(stop);
+    // الكتابة في حقل التوقف → اقتراحات فورية (نفس سلوك الانطلاق/الوصول)
+    stop.controller.addListener(() => _onStopTextChanged(index));
+    notifyListeners();
+  }
+
+  void _onStopTextChanged(int index) {
+    if (index < 0 || index >= stops.length) return;
+    editingStopIndex = index;
+    isPickupField = false;
+    final text = stops[index].controller.text.trim();
+    if (text.isEmpty) {
+      _cancelSuggestionSearch();
+      return;
+    }
+    unawaited(fetchSuggestions(text));
     notifyListeners();
   }
 

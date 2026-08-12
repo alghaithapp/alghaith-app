@@ -54,6 +54,8 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
   /// عند التشغيل: زر تحديد الموقع يحدد موقعي الحالي تلقائياً.
   /// عند الإيقاف: يفتح البحث اليدوي لنقطة الانطلاق (لا يعتمد على الموقع الحالي).
   bool _autoLocateEnabled = true;
+  /// وضع الرحلة: false = عادية (انطلاق + وصول)، true = مع نقطة توقف.
+  bool _withStop = false;
 
   bool get _hasBothLocations =>
       _draft.pickupCoord != null && _draft.dropoffCoord != null;
@@ -551,6 +553,20 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                   autoLocateEnabled: _autoLocateEnabled,
                   onAutoLocateChanged: (value) =>
                       setState(() => _autoLocateEnabled = value),
+                  withStop: _withStop,
+                  onTripModeChanged: (value) {
+                    if (_withStop != value) {
+                      setState(() {
+                        _withStop = value;
+                        if (!value) {
+                          // إزالة التوقفات عند التحويل للرحلة العادية
+                          while (_draft.stops.isNotEmpty) {
+                            _draft.removeStopField(0);
+                          }
+                        }
+                      });
+                    }
+                  },
                   pickupSet: _draft.pickupCoord != null,
                   dropoffSet: _draft.dropoffCoord != null,
                   onReset: _resetTripData,
@@ -581,8 +597,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                       ? _RequestRideButton(onPressed: _onRequestTrip)
                       : null,
                   stops: _draft.stops,
-                  onStopTap: (index) =>
-                      _openSearchSheet(isPickup: false, stopIndex: index),
+                  onStopTap: (index) => _draft.focusStopSearch(index),
                   onRemoveStop: (index) => _draft.removeStopField(index),
                   onAddStop: _draft.addStopField,
                   suggestionsPanel: _draft.suggestions.isNotEmpty
@@ -1033,6 +1048,35 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     final coord = place.latLng ?? latlng;
     final address = place.displayName;
 
+    // تعيين نقطة توقف من الخريطة (عند تحرير حقل توقف)
+    if (_draft.editingStopIndex != null) {
+      final index = _draft.editingStopIndex!;
+      if (index >= 0 && index < _draft.stops.length) {
+        setState(() {
+          _draft.stops[index].controller.value = TextEditingValue(
+            text: address,
+            selection: TextSelection.collapsed(offset: address.length),
+          );
+          _draft.stops[index].coord = coord;
+        });
+        await _draft.refreshRouteWithStops();
+        _draft.editingStopIndex = null;
+        FocusScope.of(context).unfocus();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'تم تعيين نقطة التوقف: $address',
+                style: const TextStyle(fontFamily: 'Cairo'),
+              ),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
+      }
+      return;
+    }
+
     if (_draft.isSettingPickupByTap) {
       setState(() {
         _draft.setAddressSilently(isPickup: true, address: address);
@@ -1203,6 +1247,8 @@ class _TaxiRequestFlowPanel extends StatelessWidget {
   const _TaxiRequestFlowPanel({
     required this.autoLocateEnabled,
     required this.onAutoLocateChanged,
+    required this.withStop,
+    required this.onTripModeChanged,
     required this.pickupSet,
     required this.dropoffSet,
     required this.onReset,
@@ -1218,6 +1264,8 @@ class _TaxiRequestFlowPanel extends StatelessWidget {
 
   final bool autoLocateEnabled;
   final ValueChanged<bool> onAutoLocateChanged;
+  final bool withStop;
+  final ValueChanged<bool> onTripModeChanged;
   final bool pickupSet;
   final bool dropoffSet;
   final VoidCallback onReset;
@@ -1233,10 +1281,17 @@ class _TaxiRequestFlowPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasDraft = pickupSet || dropoffSet;
-    final showStops = pickupSet && dropoffSet;
+    // في وضع "مع نقطة توقف": يظهر حقل التوقف بعد تحديد الانطلاق (اختياري).
+    final showStops = withStop && pickupSet;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // اختيار نوع الرحلة: عادية / مع نقطة توقف
+        _TripModeSelector(
+          withStop: withStop,
+          onChanged: onTripModeChanged,
+        ),
+        const SizedBox(height: 10),
         Row(
           children: [
             if (!pickupSet)
@@ -1285,7 +1340,118 @@ class _TaxiRequestFlowPanel extends StatelessWidget {
   }
 }
 
-/// حقل نقطة توقف وسيطة.
+/// اختيار نوع الرحلة: عادية / مع نقطة توقف.
+class _TripModeSelector extends StatelessWidget {
+  const _TripModeSelector({
+    required this.withStop,
+    required this.onChanged,
+  });
+
+  final bool withStop;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: const Color(0xFF145B66).withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _ModeOption(
+              label: 'رحلة طلب تكسي',
+              icon: Icons.local_taxi_rounded,
+              selected: !withStop,
+              onTap: () => onChanged(false),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: _ModeOption(
+              label: 'رحلة مع نقطة توقف',
+              icon: Icons.alt_route_rounded,
+              selected: withStop,
+              onTap: () => onChanged(true),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ModeOption extends StatelessWidget {
+  const _ModeOption({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+      decoration: BoxDecoration(
+        color: selected ? AppColors.primary : Colors.transparent,
+        borderRadius: BorderRadius.circular(13),
+        boxShadow: selected
+            ? [
+                BoxShadow(
+                  color: AppColors.primary.withValues(alpha: 0.3),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(13),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 20,
+                  color: selected ? Colors.white : Colors.grey.shade500,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color:
+                        selected ? Colors.white : Colors.grey.shade600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// حقل نقطة توقف وسيطة — يدعم الكتابة المباشرة (اقتراحات) والنقر على الخريطة.
 class _StopFieldRow extends StatelessWidget {
   const _StopFieldRow({
     required this.controller,
@@ -1304,11 +1470,16 @@ class _StopFieldRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0), width: 1.3),
+        border: Border.all(
+          color: hasCoord
+              ? AppColors.accent.withValues(alpha: 0.5)
+              : const Color(0xFFE2E8F0),
+          width: 1.3,
+        ),
       ),
       child: Row(
         children: [
@@ -1321,34 +1492,33 @@ class _StopFieldRow extends StatelessWidget {
           Expanded(
             child: GestureDetector(
               onTap: onTap,
-              child: IgnorePointer(
-                child: TextField(
-                  controller: controller,
-                  readOnly: true,
-                  style: const TextStyle(
+              behavior: HitTestBehavior.opaque,
+              child: TextField(
+                controller: controller,
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+                decoration: InputDecoration(
+                  hintText: 'نقطة توقف ${index + 1}',
+                  hintStyle: TextStyle(
                     fontFamily: 'Cairo',
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                    color: Colors.grey.shade400,
                   ),
-                  decoration: InputDecoration(
-                    hintText: 'نقطة توقف ${index + 1}',
-                    hintStyle: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 14,
-                      color: Colors.grey.shade400,
-                    ),
-                    isDense: true,
-                    border: InputBorder.none,
+                  isDense: true,
+                  border: InputBorder.none,
+                  suffixIcon: IconButton(
+                    onPressed: onRemove,
+                    icon: const Icon(Icons.close_rounded,
+                        size: 18, color: Colors.grey),
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'حذف التوقف',
                   ),
                 ),
               ),
             ),
-          ),
-          IconButton(
-            onPressed: onRemove,
-            icon: const Icon(Icons.close_rounded, size: 18, color: Colors.grey),
-            visualDensity: VisualDensity.compact,
-            tooltip: 'حذف التوقف',
           ),
         ],
       ),
