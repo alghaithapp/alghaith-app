@@ -58,6 +58,19 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="@string/default_notification_channel_id" />
+        <!-- استبدال خدمة FCM الافتراضية بخدمة أصلية تلتقط تبديل التوكن حتى
+             عندما يكون التطبيق مقفولاً، وتعيد تسجيله للخادم فوراً. -->
+        <service
+            android:name="io.flutter.plugins.firebase.messaging.FlutterFirebaseMessagingService"
+            android:exported="false"
+            tools:node="remove" />
+        <service
+            android:name=".FcmMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <meta-data
             android:name="com.google.android.geo.API_KEY"
             android:value="AIzaSyBX720zCrccLT6ZKrc_o7r9tr0TAHDsy8c" />

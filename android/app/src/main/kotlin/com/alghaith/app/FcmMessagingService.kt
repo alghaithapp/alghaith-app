@@ -1,0 +1,82 @@
+package com.alghaith.app
+
+import android.content.Context
+import android.content.SharedPreferences
+import io.flutter.plugins.firebase.messaging.FlutterFirebaseMessagingService
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * خدمة FCM الأصلية — تلتقط تبديل التوكن حتى لو التطبيق مقفول/مقتول من النظام.
+ *
+ * المشكلة التي تحلّها: Flutter لا يعمل معالج onTokenRefresh عندما يكون التطبيق ميتاً،
+ * فتبقى التوكنات القديمة عند الخادم وترفض FCM إرسالها. هنا نعيد تسجيل التوكن الجديد
+ * مباشرة من كود أندرويد باستخدام توكن الجلسة المخزّن (SharedPreferences).
+ */
+class FcmMessagingService : FlutterFirebaseMessagingService() {
+
+    override fun onNewToken(token: String) {
+        // يمرّر التوكن لمعالج Flutter (onTokenRefresh) كما كان.
+        super.onNewToken(token)
+
+        val prefs = getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_PENDING_TOKEN, token).apply()
+
+        val sessionToken = prefs.getString(KEY_SESSION_TOKEN, null) ?: ""
+        if (sessionToken.isEmpty()) return
+        registerTokenToBackend(token, sessionToken, prefs)
+    }
+
+    private fun registerTokenToBackend(
+        token: String,
+        sessionToken: String,
+        prefs: SharedPreferences,
+    ) {
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = URL("$BACKEND_BASE_URL/db/device-token")
+                    .openConnection() as HttpURLConnection
+                connection.requestMethod = "PUT"
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("Accept", "application/json")
+                connection.setRequestProperty("Authorization", "Bearer $sessionToken")
+                val body = JSONObject()
+                    .put("token", token)
+                    .put("platform", "android")
+                    .toString()
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                if (code in 200..299) {
+                    prefs.edit().remove(KEY_PENDING_TOKEN).apply()
+                } else {
+                    // اقرأ رسالة الخطأ لتسجيلها (للتحقق لاحقاً).
+                    val reader = BufferedReader(InputStreamReader(connection.errorStream))
+                    val errorBody = reader.use { it.readText() }
+                    android.util.Log.w(TAG, "register token failed: code=$code body=$errorBody")
+                }
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "register token error: ${error.message}")
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
+    }
+
+    companion object {
+        private const val TAG = "AlGhaithFcm"
+
+        // نفس ملف SharedPreferences الذي يستخدمه plugin shared_preferences في Flutter.
+        private const val PREFS_FILE = "FlutterSharedPreferences"
+        private const val KEY_SESSION_TOKEN = "flutter.auth_session_token"
+        private const val KEY_PENDING_TOKEN = "flutter.pending_fcm_token"
+
+        // نفس رابط الـ Backend المستخدم في AppConfig (Cloudflare Worker → Railway).
+        private const val BACKEND_BASE_URL =
+            "https://lively-wind-9d98.alghaithapp.workers.dev/railway"
+    }
+}

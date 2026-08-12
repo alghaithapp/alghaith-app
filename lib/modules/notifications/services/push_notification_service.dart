@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../firebase_options.dart';
 import '../../../services/supabase_service.dart';
@@ -235,6 +236,19 @@ class PushNotificationService {
     final normalized = PhoneUtils.normalize(phone);
     if (normalized.isEmpty) return false;
 
+    // احتياط: توكن حُفظ من كود أندرويد الأصلي عند تبديله والتطبيق مقفول.
+    // إن فشل تسجيله من الخدمة الأصلية (جلسة قديمة) نعيد تسجيله هنا.
+    final pendingToken = await _readNativePendingToken();
+    if (pendingToken != null && pendingToken.isNotEmpty) {
+      _currentToken = pendingToken;
+      _boundPhone = normalized;
+      final registered = await _registerToken(normalized, pendingToken);
+      if (registered) {
+        await _clearNativePendingToken();
+        return true;
+      }
+    }
+
     for (var attempt = 0; attempt < 3; attempt++) {
       final token = _currentToken ?? await _getMessagingTokenWithRetry();
       if (token == null || token.trim().isEmpty) {
@@ -397,6 +411,22 @@ class PushNotificationService {
       }
     }
     _boundPhone = null;
+  }
+
+  Future<String?> _readNativePendingToken() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString('pending_fcm_token');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _clearNativePendingToken() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('pending_fcm_token');
+    } catch (_) {}
   }
 
   Future<bool> _registerToken(String phone, String token) async {
