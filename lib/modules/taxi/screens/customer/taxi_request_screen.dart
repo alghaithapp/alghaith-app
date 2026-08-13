@@ -583,6 +583,20 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                       });
                     }
                   },
+                  mapPickLabel: _mapEditingAField ? _mapPickButtonLabel : null,
+                  onMapPick: () {
+                    if (_draft.pickupCoord == null) {
+                      _enterMapPick(_MapPickTarget.pickup);
+                    } else if (_draft.editingStopIndex != null &&
+                        _draft.editingStopIndex! < _draft.stops.length) {
+                      _enterMapPick(
+                        _MapPickTarget.stop,
+                        stopIndex: _draft.editingStopIndex!,
+                      );
+                    } else {
+                      _enterMapPick(_MapPickTarget.dropoff);
+                    }
+                  },
                   pickupSet: _draft.pickupCoord != null,
                   dropoffSet: _draft.dropoffCoord != null,
                   pickupAddress: _draft.pickupController.text.trim(),
@@ -933,32 +947,6 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                   ),
                 ),
               ),
-              ),
-
-            // ── زر عائم: تحديد من الخريطة (مكمل لنافذة الطلب) ──
-            if (!tripLocked &&
-                !_draft.showCarSelection &&
-                _mapPickTarget == null &&
-                _mapEditingAField)
-              Positioned(
-                left: 16,
-                bottom: widget.bottomNavInset + 210,
-                child: _MapPickButton(
-                  label: _mapPickButtonLabel,
-                  onTap: () {
-                    if (_draft.pickupCoord == null) {
-                      _enterMapPick(_MapPickTarget.pickup);
-                    } else if (_draft.editingStopIndex != null &&
-                        _draft.editingStopIndex! < _draft.stops.length) {
-                      _enterMapPick(
-                        _MapPickTarget.stop,
-                        stopIndex: _draft.editingStopIndex!,
-                      );
-                    } else {
-                      _enterMapPick(_MapPickTarget.dropoff);
-                    }
-                  },
-                ),
               ),
 
             // ── Overlay اختيار الموقع من الخريطة (Crosshair + تأكيد) ──
@@ -1315,6 +1303,8 @@ class _TaxiRequestPanel extends StatelessWidget {
     required this.fieldsCard,
     this.requestButton,
     this.suggestionsPanel,
+    this.mapPickLabel,
+    this.onMapPick,
     this.stops = const [],
     this.onStopTap,
     this.onRemoveStop,
@@ -1334,6 +1324,8 @@ class _TaxiRequestPanel extends StatelessWidget {
   final Widget fieldsCard;
   final Widget? requestButton;
   final Widget? suggestionsPanel;
+  final String? mapPickLabel;
+  final VoidCallback? onMapPick;
   final List<TaxiTripStopDraft> stops;
   final ValueChanged<int>? onStopTap;
   final ValueChanged<int>? onRemoveStop;
@@ -1377,6 +1369,10 @@ class _TaxiRequestPanel extends StatelessWidget {
                   child: suggestionsPanel!,
                 ),
               ],
+              if (mapPickLabel != null && onMapPick != null) ...[
+                const SizedBox(height: 8),
+                _MapPickInlineButton(label: mapPickLabel!, onTap: onMapPick!),
+              ],
             ]
 
             // ═══ حالة B: انطلاق محدد + لا وصول ← اختيار الوصول ═══
@@ -1388,6 +1384,10 @@ class _TaxiRequestPanel extends StatelessWidget {
                   constraints: const BoxConstraints(maxHeight: 220),
                   child: suggestionsPanel!,
                 ),
+              ],
+              if (mapPickLabel != null && onMapPick != null) ...[
+                const SizedBox(height: 8),
+                _MapPickInlineButton(label: mapPickLabel!, onTap: onMapPick!),
               ],
             ]
 
@@ -1416,6 +1416,10 @@ class _TaxiRequestPanel extends StatelessWidget {
                     onTap: onAddStop!,
                     enabled: stops.length < 3,
                   ),
+                if (mapPickLabel != null && onMapPick != null) ...[
+                  const SizedBox(height: 8),
+                  _MapPickInlineButton(label: mapPickLabel!, onTap: onMapPick!),
+                ],
               ],
               if (requestButton != null) ...[
                 const SizedBox(height: 14),
@@ -1527,39 +1531,48 @@ class _TripHeroRow extends StatelessWidget {
   }
 }
 
-/// زر عائم: تحديد الموقع من الخريطة.
-class _MapPickButton extends StatelessWidget {
-  const _MapPickButton({required this.label, required this.onTap});
+/// زر مدمج داخل النافذة: تحديد الموقع من الخريطة.
+class _MapPickInlineButton extends StatelessWidget {
+  const _MapPickInlineButton({required this.label, required this.onTap});
 
   final String label;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(TaxiD.radiusPill),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          decoration: TaxiD.frosted(radius: TaxiD.radiusPill),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.add_location_alt_rounded,
-                  size: 18, color: TaxiD.primary),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: TaxiD.textPrimary,
-                ),
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(TaxiD.radiusPill),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: TaxiD.primary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(TaxiD.radiusPill),
+              border: Border.all(
+                color: TaxiD.primary.withValues(alpha: 0.35),
               ),
-            ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.add_location_alt_rounded,
+                    size: 16, color: TaxiD.primary),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: TaxiD.primary,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
