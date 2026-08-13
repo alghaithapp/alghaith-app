@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:latlong2/latlong.dart' as latlong2;
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/taxi_design_system.dart';
 import '../../../auth/providers/auth_provider_context.dart';
 import '../../../driver/providers/driver_provider_context.dart';
 import '../../../../widgets/app_image.dart';
@@ -15,6 +16,7 @@ import '../../utils/taxi_labels.dart';
 import '../../widgets/taxi_map_widget.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import 'driver_earnings_screen.dart';
+import 'driver_trip_screen.dart';
 
 /// الشاشة الرئيسية للسائق — خريطة + حالة الاتصال + إحصائيات + طلب وارد.
 class DriverHomeScreen extends StatefulWidget {
@@ -102,6 +104,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     final driverRating = driver.driverRating;
     final driverRatingCount = driver.driverRatingCount;
 
+    final activeRequest = taxiProvider.currentRequest;
+    final hasActiveTrip = activeRequest != null &&
+        !activeRequest.isCompleted &&
+        !activeRequest.isCancelled;
+
     latlong2.LatLng? pickup;
     if (pendingRequests.isNotEmpty) {
       final r = pendingRequests.first;
@@ -168,7 +175,25 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               ],
             ),
           ),
-          if (pendingRequests.isNotEmpty)
+          // ── بطاقة الرحلة النشطة (تظهر على الصفحة الرئيسية بعد القبول) ──
+          if (hasActiveTrip)
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                child: _ActiveTripHomeCard(
+                  request: activeRequest,
+                  onOpenTrip: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const DriverTripScreen(),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            )
+          else if (pendingRequests.isNotEmpty)
             SafeArea(
               top: false,
               child: Padding(
@@ -202,8 +227,183 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   }
 }
 
-class _DriverHomeHeader extends StatelessWidget {
-  final String driverName;
+/// بطاقة الرحلة النشطة — تظهر على الصفحة الرئيسية بعد قبول الطلب.
+class _ActiveTripHomeCard extends StatelessWidget {
+  const _ActiveTripHomeCard({
+    required this.request,
+    required this.onOpenTrip,
+  });
+
+  final TaxiRequest request;
+  final VoidCallback onOpenTrip;
+
+  String get _statusLabel {
+    switch (request.statusKey) {
+      case 'accepted':
+      case 'on_way':
+        return 'في الطريق للزبون';
+      case 'arrived':
+        return 'وصلت للموقع';
+      case 'picked_up':
+        return 'في الرحلة';
+      default:
+        return 'رحلة نشطة';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      decoration: TaxiD.surfaceCard(radius: TaxiD.radiusXLarge),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              // شارة الحالة
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: TaxiD.primary,
+                  borderRadius: BorderRadius.circular(TaxiD.radiusPill),
+                ),
+                child: Text(
+                  _statusLabel,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${request.fare} د.ع',
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                  color: TaxiD.primary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // مسار الرحلة (انطلاق → وصول)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // عمود النقاط
+              SizedBox(
+                width: 18,
+                child: Column(
+                  children: [
+                    Container(
+                      width: 11,
+                      height: 11,
+                      decoration: BoxDecoration(
+                        color: TaxiD.primary,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    Container(
+                      width: 2,
+                      height: 24,
+                      color: TaxiD.divider,
+                    ),
+                    Container(
+                      width: 11,
+                      height: 11,
+                      decoration: BoxDecoration(
+                        color: TaxiD.accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      request.pickupAddress.isNotEmpty
+                          ? request.pickupAddress
+                          : 'نقطة الانطلاق',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TaxiText.h3,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      request.dropoffAddress.isNotEmpty
+                          ? request.dropoffAddress
+                          : 'نقطة الوصول',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TaxiText.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // زر إدارة الرحلة
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                color: TaxiD.primary,
+                boxShadow: [
+                  BoxShadow(
+                    color: TaxiD.primary.withValues(alpha: 0.3),
+                    blurRadius: 12,
+                    offset: const Offset(0, 5),
+                  ),
+                ],
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: onOpenTrip,
+                  borderRadius: BorderRadius.circular(16),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.route_rounded,
+                          size: 20, color: Colors.white),
+                      SizedBox(width: 8),
+                      Text(
+                        'إدارة الرحلة',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DriverHomeHeader extends StatelessWidget {  final String driverName;
   final double driverRating;
   final int driverRatingCount;
   final String? profileImage;
