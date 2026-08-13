@@ -36,6 +36,7 @@ class TaxiTripCreateParams {
     this.isRoundTrip = false,
     this.waitingMinutes,
     this.serviceKind,
+    this.tripMode,
   });
 
   final String pickupAddress;
@@ -53,6 +54,8 @@ class TaxiTripCreateParams {
   final int? waitingMinutes;
   /// مثل `taxi_delivery` لطلبات توصيل البازار.
   final String? serviceKind;
+  /// `open` للرحلة المفتوحة (عداد).
+  final String? tripMode;
 }
 
 class TaxiWaitingScreen extends StatefulWidget {
@@ -188,6 +191,7 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
       waypoints: activeRequest.waypoints,
       isRoundTrip: activeRequest.isRoundTrip,
       waitingMinutes: activeRequest.waitingMinutes,
+      tripMode: activeRequest.tripMode,
     );
   }
 
@@ -222,6 +226,7 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
       isRoundTrip: params.isRoundTrip,
       waitingMinutes: params.waitingMinutes,
       serviceKind: params.serviceKind,
+      tripMode: params.tripMode,
     );
 
     if (!mounted) return;
@@ -261,6 +266,9 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
               : (_tripSnapshot?.waypoints ?? const []),
           isRoundTrip: request.isRoundTrip,
           waitingMinutes: request.waitingMinutes,
+          tripMode: request.tripMode.isNotEmpty
+              ? request.tripMode
+              : (_tripSnapshot?.tripMode ?? null),
         );
       }
       if (mounted) setState(() {});
@@ -923,7 +931,9 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
                 ],
               ),
               Text(
-                '${p.confirmedFare.toLocaleString()} د.ع',
+                p.tripMode == 'open'
+                    ? 'يبدأ من ${p.confirmedFare.toLocaleString()} د.ع'
+                    : '${p.confirmedFare.toLocaleString()} د.ع',
                 style: const TextStyle(fontFamily: 'Cairo', fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF0EA5E9)),
               ),
             ],

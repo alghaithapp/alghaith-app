@@ -84,7 +84,8 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
   }
 
   bool get _hasBothLocations =>
-      _draft.pickupCoord != null && _draft.dropoffCoord != null;
+      _draft.pickupCoord != null &&
+      (_draft.isOpenTrip || _draft.dropoffCoord != null);
   bool get _hasTripDraft => _draft.hasTripDraft;
   String get _tripEtaLabel => _draft.tripEtaLabel;
   int get _selectedFare => _draft.selectedFare;
@@ -383,7 +384,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     }
 
     final pickup = _draft.pickupCoord!;
-    final dropoff = _draft.dropoffCoord!;
+    final dropoff = _draft.isOpenTrip ? null : _draft.dropoffCoord!;
     final fare = _selectedFare;
 
     // لقطة ثابتة قبل أي مسح لاحق لحالة الشاشة.
@@ -392,17 +393,20 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     try {
       final params = TaxiTripCreateParams(
         pickupAddress: _draft.pickupController.text.trim(),
-        dropoffAddress: _draft.dropoffController.text.trim(),
+        dropoffAddress: _draft.isOpenTrip
+            ? 'رحلة مفتوحة'
+            : _draft.dropoffController.text.trim(),
         pickupLat: pickup.latitude,
         pickupLng: pickup.longitude,
-        dropoffLat: dropoff.latitude,
-        dropoffLng: dropoff.longitude,
-        distanceKm: _draft.distanceKm,
+        dropoffLat: dropoff?.latitude ?? 0,
+        dropoffLng: dropoff?.longitude ?? 0,
+        distanceKm: _draft.isOpenTrip ? 0 : _draft.distanceKm,
         taxiType: _draft.selectedTaxiType.toApiName,
         confirmedFare: fare,
-        waypoints: _draft.buildWaypoints(),
-        isRoundTrip: _draft.isRoundTrip,
+        waypoints: _draft.isOpenTrip ? const [] : _draft.buildWaypoints(),
+        isRoundTrip: _draft.isOpenTrip ? false : _draft.isRoundTrip,
         waitingMinutes: null,
+        tripMode: _draft.isOpenTrip ? 'open' : null,
       );
 
       Navigator.of(context).push(
@@ -571,10 +575,12 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                   onAutoLocateChanged: (value) =>
                       setState(() => _autoLocateEnabled = value),
                   withStop: _withStop,
+                  isOpenTrip: _draft.isOpenTrip,
                   onTripModeChanged: (value) {
                     if (_withStop != value) {
                       setState(() {
                         _withStop = value;
+                        if (value) _draft.setOpenTrip(false);
                         if (!value) {
                           while (_draft.stops.isNotEmpty) {
                             _draft.removeStopField(0);
@@ -582,6 +588,10 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                         }
                       });
                     }
+                  },
+                  onOpenTripChanged: (value) {
+                    setState(() => _withStop = false);
+                    _draft.setOpenTrip(value);
                   },
                   mapPickLabel: _mapEditingAField ? _mapPickButtonLabel : null,
                   onMapPick: () {
@@ -600,7 +610,9 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                   pickupSet: _draft.pickupCoord != null,
                   dropoffSet: _draft.dropoffCoord != null,
                   pickupAddress: _draft.pickupController.text.trim(),
-                  dropoffAddress: _draft.dropoffController.text.trim(),
+                  dropoffAddress: _draft.isOpenTrip
+                      ? 'رحلة مفتوحة'
+                      : _draft.dropoffController.text.trim(),
                   onReset: _resetTripData,
                   favoritesRow: TaxiFavoritePlacesRow(
                     onSelected: (place) => _promptAndApplySavedPlace(place),
@@ -610,7 +622,8 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                     dropoffController: _draft.dropoffController,
                     dropoffFocusNode: _dropoffFocus,
                     showPickup: _draft.pickupCoord == null,
-                    showDropoff: _draft.pickupCoord != null &&
+                    showDropoff: !_draft.isOpenTrip &&
+                        _draft.pickupCoord != null &&
                         _draft.dropoffCoord == null,
                     onPickupTap: () => _openSearchSheet(isPickup: true),
                     onDropoffTap: () => _openSearchSheet(isPickup: false),
@@ -794,103 +807,162 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                           ),
                           const SizedBox(height: 10),
 
-                          // ── المركبات: تكتك/واز معروضان لكن غير متاحين، اقتصادي فقط فعّال ──
-                          _FareOptionCard(
-                            type: TaxiType.tuktuk,
-                            price: '${_draft.fareTuktuk} د.ع',
-                            isSelected: false,
-                            enabled: false,
-                            onTap: () {},
-                          ),
-                          const SizedBox(height: 6),
-                          _FareOptionCard(
-                            type: TaxiType.wazz,
-                            price: '${_draft.fareWazz} د.ع',
-                            isSelected: false,
-                            enabled: false,
-                            onTap: () {},
-                          ),
-                          const SizedBox(height: 6),
-                          _FareOptionCard(
-                            type: TaxiType.economic,
-                            price: '${_draft.fareEconomic} د.ع',
-                            isSelected: _draft.selectedTaxiType ==
-                                TaxiType.economic,
-                            onTap: () =>
-                                _draft.setSelectedTaxiType(TaxiType.economic),
-                          ),
-                          // ── Toggle: ذهاب فقط / ذهاب وعودة ──
-                          Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF2F2F7),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: GestureDetector(
-                                    onTap: () {
-                                      _draft.setRoundTrip(false);
-                                      unawaited(_calculateFares());
-                                    },
-                                    child: AnimatedContainer(
-                                      duration: const Duration(milliseconds: 200),
-                                      padding: const EdgeInsets.symmetric(vertical: 10),
-                                      decoration: BoxDecoration(
-                                        color: !_draft.isRoundTrip ? Colors.white : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(11),
-                                        boxShadow: !_draft.isRoundTrip
-                                            ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 6, offset: const Offset(0, 2))]
-                                            : null,
+                          if (_draft.isOpenTrip) ...[
+                            // ── الرحلة المفتوحة: العداد بدل بطاقات الأسعار ──
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withValues(alpha: 0.06),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: AppColors.primary
+                                      .withValues(alpha: 0.18),
+                                ),
+                              ),
+                              child: const Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Icon(Icons.speed_rounded,
+                                          color: AppColors.primary, size: 20),
+                                      SizedBox(width: 8),
+                                      Text(
+                                        'تكسي اقتصادي — رحلة مفتوحة',
+                                        style: TextStyle(
+                                          fontFamily: 'Cairo',
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppColors.primary,
+                                        ),
                                       ),
-                                      child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          Icon(Icons.arrow_forward, size: 16, color: !_draft.isRoundTrip ? AppColors.primary : Colors.grey),
-                                          const SizedBox(width: 4),
-                                          Text('ذهاب فقط',
-                                            style: TextStyle(fontFamily: 'Cairo', fontSize: 13, fontWeight: FontWeight.w700,
-                                              color: !_draft.isRoundTrip ? AppColors.primary : Colors.grey),
-                                          ),
-                                        ],
+                                    ],
+                                  ),
+                                  SizedBox(height: 8),
+                                  Text(
+                                    'السعر بالعداد أثناء الرحلة:',
+                                    style: TextStyle(
+                                      fontFamily: 'Cairo',
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                  SizedBox(height: 4),
+                                  Text(
+                                    '• 1,500 د.ع فور انطلاق الرحلة\n'
+                                    '• +400 د.ع لكل كيلومتر مقطوع\n'
+                                    '• +60 د.ع لكل دقيقة',
+                                    style: TextStyle(
+                                      fontFamily: 'Cairo',
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textPrimary,
+                                      height: 1.7,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ] else ...[
+                            // ── المركبات: تكتك/واز معروضان لكن غير متاحين، اقتصادي فقط فعّال ──
+                            _FareOptionCard(
+                              type: TaxiType.tuktuk,
+                              price: '${_draft.fareTuktuk} د.ع',
+                              isSelected: false,
+                              enabled: false,
+                              onTap: () {},
+                            ),
+                            const SizedBox(height: 6),
+                            _FareOptionCard(
+                              type: TaxiType.wazz,
+                              price: '${_draft.fareWazz} د.ع',
+                              isSelected: false,
+                              enabled: false,
+                              onTap: () {},
+                            ),
+                            const SizedBox(height: 6),
+                            _FareOptionCard(
+                              type: TaxiType.economic,
+                              price: '${_draft.fareEconomic} د.ع',
+                              isSelected: _draft.selectedTaxiType ==
+                                  TaxiType.economic,
+                              onTap: () =>
+                                  _draft.setSelectedTaxiType(TaxiType.economic),
+                            ),
+                            // ── Toggle: ذهاب فقط / ذهاب وعودة ──
+                            Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF2F2F7),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: GestureDetector(
+                                      onTap: () {
+                                        _draft.setRoundTrip(false);
+                                        unawaited(_calculateFares());
+                                      },
+                                      child: AnimatedContainer(
+                                        duration: const Duration(milliseconds: 200),
+                                        padding: const EdgeInsets.symmetric(vertical: 10),
+                                        decoration: BoxDecoration(
+                                          color: !_draft.isRoundTrip ? Colors.white : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(11),
+                                          boxShadow: !_draft.isRoundTrip
+                                              ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 6, offset: const Offset(0, 2))]
+                                              : null,
+                                        ),
+                                        child: Row(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Icon(Icons.arrow_forward, size: 16, color: !_draft.isRoundTrip ? AppColors.primary : Colors.grey),
+                                            const SizedBox(width: 4),
+                                            Text('ذهاب فقط',
+                                              style: TextStyle(fontFamily: 'Cairo', fontSize: 13, fontWeight: FontWeight.w700,
+                                                color: !_draft.isRoundTrip ? AppColors.primary : Colors.grey),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                                Expanded(
-                                  child: GestureDetector(
-                                    onTap: () {
-                                      _draft.setRoundTrip(true);
-                                      unawaited(_calculateFares());
-                                    },
-                                    child: AnimatedContainer(
-                                      duration: const Duration(milliseconds: 200),
-                                      padding: const EdgeInsets.symmetric(vertical: 10),
-                                      decoration: BoxDecoration(
-                                        color: _draft.isRoundTrip ? Colors.white : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(11),
-                                        boxShadow: _draft.isRoundTrip
-                                            ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 6, offset: const Offset(0, 2))]
-                                            : null,
-                                      ),
-                                      child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          const Icon(Icons.replay, size: 16, color: AppColors.primary),
-                                          const SizedBox(width: 4),
-                                          Text('ذهاب وعودة',
-                                            style: TextStyle(fontFamily: 'Cairo', fontSize: 13, fontWeight: FontWeight.w700,
-                                              color: _draft.isRoundTrip ? AppColors.primary : Colors.grey),
-                                          ),
-                                        ],
+                                  Expanded(
+                                    child: GestureDetector(
+                                      onTap: () {
+                                        _draft.setRoundTrip(true);
+                                        unawaited(_calculateFares());
+                                      },
+                                      child: AnimatedContainer(
+                                        duration: const Duration(milliseconds: 200),
+                                        padding: const EdgeInsets.symmetric(vertical: 10),
+                                        decoration: BoxDecoration(
+                                          color: _draft.isRoundTrip ? Colors.white : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(11),
+                                          boxShadow: _draft.isRoundTrip
+                                              ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 6, offset: const Offset(0, 2))]
+                                              : null,
+                                        ),
+                                        child: Row(
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            const Icon(Icons.replay, size: 16, color: AppColors.primary),
+                                            const SizedBox(width: 4),
+                                            Text('ذهاب وعودة',
+                                              style: TextStyle(fontFamily: 'Cairo', fontSize: 13, fontWeight: FontWeight.w700,
+                                                color: _draft.isRoundTrip ? AppColors.primary : Colors.grey),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
+                          ],
                           const SizedBox(height: 12),
 
                           const SizedBox(height: 8),
@@ -1294,6 +1366,8 @@ class _TaxiRequestPanel extends StatelessWidget {
     required this.onAutoLocateChanged,
     required this.withStop,
     required this.onTripModeChanged,
+    required this.isOpenTrip,
+    required this.onOpenTripChanged,
     required this.pickupSet,
     required this.dropoffSet,
     required this.pickupAddress,
@@ -1315,6 +1389,8 @@ class _TaxiRequestPanel extends StatelessWidget {
   final ValueChanged<bool> onAutoLocateChanged;
   final bool withStop;
   final ValueChanged<bool> onTripModeChanged;
+  final bool isOpenTrip;
+  final ValueChanged<bool> onOpenTripChanged;
   final bool pickupSet;
   final bool dropoffSet;
   final String pickupAddress;
@@ -1348,7 +1424,9 @@ class _TaxiRequestPanel extends StatelessWidget {
             // ═══ اختيار نوع الرحلة ═══
             _TripModeSelector(
               withStop: withStop,
+              isOpenTrip: isOpenTrip,
               onChanged: onTripModeChanged,
+              onOpenTripChanged: onOpenTripChanged,
             ),
             const SizedBox(height: 12),
 
@@ -1375,8 +1453,8 @@ class _TaxiRequestPanel extends StatelessWidget {
               ],
             ]
 
-            // ═══ حالة B: انطلاق محدد + لا وصول ← اختيار الوصول ═══
-            else if (!dropoffSet) ...[
+            // ═══ حالة B: انطلاق محدد + لا وصول (في الرحلة العادية) ═══
+            else if (!isOpenTrip && !dropoffSet) ...[
               fieldsCard,
               if (suggestionsPanel != null) ...[
                 const SizedBox(height: 8),
@@ -1393,11 +1471,17 @@ class _TaxiRequestPanel extends StatelessWidget {
 
             // ═══ حالة C: اكتمل ← ملخص المسار + التوقفات + زر الطلب ═══
             else ...[
-              _TripHeroRow(
-                pickupAddress: pickupAddress,
-                dropoffAddress: dropoffAddress,
-                onReset: onReset,
-              ),
+              if (isOpenTrip)
+                _OpenTripHeroRow(
+                  pickupAddress: pickupAddress,
+                  onReset: onReset,
+                )
+              else
+                _TripHeroRow(
+                  pickupAddress: pickupAddress,
+                  dropoffAddress: dropoffAddress,
+                  onReset: onReset,
+                ),
               if (showStops) ...[
                 const SizedBox(height: 12),
                 for (var i = 0; i < stops.length; i++) ...[
@@ -1538,6 +1622,124 @@ class _TripHeroRow extends StatelessWidget {
     );
   }
 }
+
+/// صف الـ Hero للرحلة المفتوحة — انطلاق + تسعير العداد + زر تصفير.
+class _OpenTripHeroRow extends StatelessWidget {
+  const _OpenTripHeroRow({
+    required this.pickupAddress,
+    required this.onReset,
+  });
+
+  final String pickupAddress;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 18,
+              child: Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: TaxiD.primary,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                  boxShadow: [
+                    BoxShadow(
+                      color: TaxiD.primary.withValues(alpha: 0.35),
+                      blurRadius: 6,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'رحلة مفتوحة (عداد)',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.accent,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    pickupAddress.trim().isNotEmpty
+                        ? pickupAddress
+                        : 'نقطة الانطلاق',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TaxiText.h3,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            _ResetButton(onTap: onReset),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: AppColors.primary.withValues(alpha: 0.18),
+            ),
+          ),
+          child: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'السعر بالعداد حسب المسافة والوقت',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.primary,
+                ),
+              ),
+              SizedBox(height: 6),
+              Text(
+                'يبدأ من 1,500 د.ع · +400 د.ع لكل كم · +60 د.ع لكل دقيقة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+              SizedBox(height: 4),
+              Text(
+                'بدون وجهة محددة — السعر النهائي يتحدد من العداد أثناء الرحلة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 11,
+                  color: AppColors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 
 /// زر مدمج داخل النافذة: تحديد الموقع من الخريطة.
 class _MapPickInlineButton extends StatelessWidget {
@@ -1780,11 +1982,15 @@ class _FloatingTopBar extends StatelessWidget {
 class _TripModeSelector extends StatelessWidget {
   const _TripModeSelector({
     required this.withStop,
+    required this.isOpenTrip,
     required this.onChanged,
+    required this.onOpenTripChanged,
   });
 
   final bool withStop;
+  final bool isOpenTrip;
   final ValueChanged<bool> onChanged;
+  final ValueChanged<bool> onOpenTripChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1798,16 +2004,28 @@ class _TripModeSelector extends StatelessWidget {
         children: [
           Expanded(
             child: _ModeOption(
-              label: 'رحلة طلب تكسي',
+              label: 'رحلة عادية',
               icon: Icons.local_taxi_rounded,
-              selected: !withStop,
-              onTap: () => onChanged(false),
+              selected: !withStop && !isOpenTrip,
+              onTap: () {
+                onChanged(false);
+                onOpenTripChanged(false);
+              },
             ),
           ),
           const SizedBox(width: 4),
           Expanded(
             child: _ModeOption(
-              label: 'رحلة مع نقطة توقف',
+              label: 'رحلة مفتوحة',
+              icon: Icons.speed_rounded,
+              selected: isOpenTrip,
+              onTap: () => onOpenTripChanged(true),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: _ModeOption(
+              label: 'مع نقطة توقف',
               icon: Icons.alt_route_rounded,
               selected: withStop,
               onTap: () => onChanged(true),

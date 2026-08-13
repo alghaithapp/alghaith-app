@@ -271,6 +271,7 @@ class TaxiProvider extends ChangeNotifier {
     bool isRoundTrip = false,
     int? waitingMinutes,
     String? serviceKind,
+    String? tripMode,
   }) async {
     _isLoading = true;
     _error = null;
@@ -296,6 +297,7 @@ class TaxiProvider extends ChangeNotifier {
         isRoundTrip: isRoundTrip,
         waitingMinutes: waitingMinutes,
         serviceKind: serviceKind,
+        tripMode: tripMode,
       );
       _currentRequest = request;
       _requests.insert(0, request);

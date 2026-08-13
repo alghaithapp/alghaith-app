@@ -196,6 +196,15 @@ class TaxiRequest {
   final double originalPickupLat;
   final double originalPickupLng;
 
+  // ── رحلة مفتوحة (عداد): مسافة + وقت ──
+  final String tripMode;
+  final DateTime? meterStartedAt;
+  final double tripDistanceKm;
+  final int tripMeterBase;
+  final int tripPerKm;
+  final int tripPerMin;
+  final int meterFare;
+
   const TaxiRequest({
     required this.id,
     required this.requestNumber,
@@ -256,6 +265,13 @@ class TaxiRequest {
     this.originalPickupAddress,
     this.originalPickupLat = 0,
     this.originalPickupLng = 0,
+    this.tripMode = '',
+    this.meterStartedAt,
+    this.tripDistanceKm = 0,
+    this.tripMeterBase = 1500,
+    this.tripPerKm = 400,
+    this.tripPerMin = 60,
+    this.meterFare = 0,
   });
 
   bool get isBazaarDelivery => serviceKind == 'taxi_delivery';
@@ -269,6 +285,31 @@ class TaxiRequest {
   int get returnHalfDue => 0;
 
   bool get hasFreeReturn => isBazaarDelivery;
+
+  /// رحلة مفتوحة (عداد): بدون وجهة، والأجرة بالمسافة + الوقت.
+  bool get isOpenTrip => tripMode == 'open' || serviceKind == 'open_trip';
+
+  int get openTripBaseFare => tripMeterBase > 0 ? tripMeterBase : 1500;
+  int get openTripPerKm => tripPerKm > 0 ? tripPerKm : 400;
+  int get openTripPerMin => tripPerMin > 0 ? tripPerMin : 60;
+
+  /// الدقائق المنقضية منذ بدء العداد.
+  int get openTripMinutes {
+    final started = meterStartedAt;
+    if (started == null) return 0;
+    final seconds = DateTime.now().difference(started).inSeconds;
+    return seconds < 0 ? 0 : seconds ~/ 60;
+  }
+
+  /// الأجرة اللحظية للرحلة المفتوحة (تتحرك مع الوقت حتى بدون تحديث الخادم).
+  int get openTripFareNow => meterFare > 0 && meterFare >= _computedLiveFare
+      ? meterFare
+      : _computedLiveFare;
+
+  int get _computedLiveFare => (openTripBaseFare +
+          openTripPerKm * tripDistanceKm +
+          openTripPerMin * openTripMinutes)
+      .round();
 
   String get returnDestinationAddress =>
       (originalPickupAddress ?? '').trim().isNotEmpty
@@ -498,6 +539,14 @@ class TaxiRequest {
       'isRoundTrip': isRoundTrip,
       if (waitingMinutes != null) 'waitingMinutes': waitingMinutes,
       'isAdminCustomer': isAdminCustomer,
+      'tripMode': tripMode,
+      if (meterStartedAt != null)
+        'meterStartedAt': meterStartedAt!.toIso8601String(),
+      'tripDistanceKm': tripDistanceKm,
+      'tripMeterBase': tripMeterBase,
+      'tripPerKm': tripPerKm,
+      'tripPerMin': tripPerMin,
+      'meterFare': meterFare,
     };
   }
 
@@ -583,6 +632,14 @@ class TaxiRequest {
           (map['originalPickupLat'] as num?)?.toDouble() ?? 0,
       originalPickupLng:
           (map['originalPickupLng'] as num?)?.toDouble() ?? 0,
+      tripMode: (map['tripMode'] as String?)?.trim() ?? '',
+      meterStartedAt: _parseDate(map['meterStartedAt']),
+      tripDistanceKm: (map['tripDistanceKm'] as num?)?.toDouble() ?? 0,
+      tripMeterBase:
+          (map['tripMeterBase'] as num?)?.toInt() ?? 1500,
+      tripPerKm: (map['tripPerKm'] as num?)?.toInt() ?? 400,
+      tripPerMin: (map['tripPerMin'] as num?)?.toInt() ?? 60,
+      meterFare: (map['meterFare'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -646,6 +703,13 @@ class TaxiRequest {
     String? originalPickupAddress,
     double? originalPickupLat,
     double? originalPickupLng,
+    String? tripMode,
+    DateTime? meterStartedAt,
+    double? tripDistanceKm,
+    int? tripMeterBase,
+    int? tripPerKm,
+    int? tripPerMin,
+    int? meterFare,
   }) {
     return TaxiRequest(
       id: id ?? this.id,
@@ -709,6 +773,13 @@ class TaxiRequest {
           originalPickupAddress ?? this.originalPickupAddress,
       originalPickupLat: originalPickupLat ?? this.originalPickupLat,
       originalPickupLng: originalPickupLng ?? this.originalPickupLng,
+      tripMode: tripMode ?? this.tripMode,
+      meterStartedAt: meterStartedAt ?? this.meterStartedAt,
+      tripDistanceKm: tripDistanceKm ?? this.tripDistanceKm,
+      tripMeterBase: tripMeterBase ?? this.tripMeterBase,
+      tripPerKm: tripPerKm ?? this.tripPerKm,
+      tripPerMin: tripPerMin ?? this.tripPerMin,
+      meterFare: meterFare ?? this.meterFare,
     );
   }
 }

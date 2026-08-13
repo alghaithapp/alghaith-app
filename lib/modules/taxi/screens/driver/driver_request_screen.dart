@@ -381,7 +381,9 @@ class _RequestCardState extends State<_RequestCard> {
                   ),
                   const Spacer(),
                   Text(
-                    '${req.fare} د.ع',
+                    req.isOpenTrip
+                        ? 'عداد (يبدأ ${req.fare} د.ع)'
+                        : '${req.fare} د.ع',
                     style: const TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 18,

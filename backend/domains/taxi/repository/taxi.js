@@ -471,6 +471,8 @@ async function createTaxiRequest(customerPhone, data = {}) {
   const serviceKind = String(data.serviceKind || '').trim() === 'taxi_delivery'
     ? 'taxi_delivery'
     : '';
+  // رحلة مفتوحة (عداد): بدون وجهة — الأجرة بالمسافة + الوقت.
+  const tripMode = String(data.tripMode || '').trim() === 'open' ? 'open' : '';
 
   let pickupAddress = String(data.pickupAddress || '').trim();
   let dropoffAddress = String(data.dropoffAddress || '').trim();
@@ -500,7 +502,18 @@ async function createTaxiRequest(customerPhone, data = {}) {
     }
   }
 
-  const waypoints = serviceKind === 'taxi_delivery'
+  if (tripMode === 'open') {
+    // رحلة مفتوحة: تكسي اقتصادي، بدون وجهة، والسعر يعمل بالعداد.
+    taxiType = 'economic';
+    dropoffAddress = String(data.dropoffAddress || '').trim() || 'رحلة مفتوحة';
+    dropoffLat = 0;
+    dropoffLng = 0;
+    if (!pickupLat || !pickupLng) {
+      throw new Error('يرجى تحديد نقطة الانطلاق.');
+    }
+  }
+
+  const waypoints = (serviceKind === 'taxi_delivery' || tripMode === 'open')
     ? []
     : Array.isArray(data.waypoints)
       ? data.waypoints
@@ -517,7 +530,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
 
   // نُفضّل distanceKm المُرسلة من Flutter (محسوبة عبر Mapbox على الطرق الفعلية)
   // ونستخدم Haversine كبديل فقط عند عدم وجودها
-  const clientDistanceKm = Number(data.distanceKm) || 0;
+  const clientDistanceKm = tripMode === 'open' ? 0 : Number(data.distanceKm) || 0;
   const haversineDistanceKm = sumWaypointDistanceKm([
     {
       lat: pickupLat,
@@ -543,7 +556,13 @@ async function createTaxiRequest(customerPhone, data = {}) {
   // في حال عدم إرسال confirmedFare (طلبات قديمة/API خارجي)، نحسبه من الـ Backend.
   const clientFare = Number(data.confirmedFare) || 0;
   let fareEconomic, fareSuper, fare;
-  if (serviceKind === 'taxi_delivery') {
+  if (tripMode === 'open') {
+    // الرحلة المفتوحة: الأجرة بادئتها 1,500 د.ع (العداد) — لا سعر مسبق ثابت.
+    const { OPEN_TRIP_PRICING } = require('../../../services/taxi_open_trip_service');
+    fare = clientFare > 0 ? clientFare : OPEN_TRIP_PRICING.base;
+    fareEconomic = fare;
+    fareSuper = fare;
+  } else if (serviceKind === 'taxi_delivery') {
     // أجرة ذهاب عادية مثل طلب تكسي اقتصادي — العودة مجانية.
     if (clientFare > 0) {
       fare = clientFare;
@@ -595,6 +614,22 @@ async function createTaxiRequest(customerPhone, data = {}) {
     };
   }
 
+  let openTripExtras = {};
+  if (tripMode === 'open') {
+    const { OPEN_TRIP_PRICING } = require('../../../services/taxi_open_trip_service');
+    openTripExtras = {
+      tripMode: 'open',
+      tripMeterBase: OPEN_TRIP_PRICING.base,
+      tripPerKm: OPEN_TRIP_PRICING.perKm,
+      tripPerMin: OPEN_TRIP_PRICING.perMin,
+      meterStartedAt: null,
+      tripDistanceKm: 0,
+      tripLastLat: null,
+      tripLastLng: null,
+      meterFare: fare,
+    };
+  }
+
   const requestPayload = {
     id: requestId,
     requestNumber,
@@ -621,6 +656,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
     isAdminCustomer,
     ...(serviceKind ? { serviceKind } : {}),
     ...bazaarExtras,
+    ...openTripExtras,
     createdAt: nowIso(),
     updatedAt: nowIso(),
   };
@@ -1218,6 +1254,9 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
     currentStatusRaw === 'in_progress' ? 'picked_up' : currentStatusRaw;
   const isRoundTrip = meta.payload?.tripType === 'round_trip';
   const isBazaarDelivery = isBazaarDeliveryPayload(meta.payload);
+  const { isOpenTrip: _isOpenTrip, computeOpenTripFare: _computeOpenFare, openTripMinutesSince: _openTripMinutesSince } =
+    require('../../../services/taxi_open_trip_service');
+  const isOpen = _isOpenTrip(meta.payload);
 
   const validTransitions = {
     accepted: ['on_way', 'arrived', 'cancelled', 'cancel_requested'],
@@ -1296,6 +1335,24 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
         nextPayload.outboundFareDue || nextPayload.fare || 0
       );
       nextPayload.statusAr = 'اكتملت الرحلة (ذهاب + عودة مجانية)';
+    } else if (isOpen) {
+      // الرحلة المفتوحة: تثبيت الأجرة النهائية للعداد ووضعها كسعر الرحلة.
+      const minutes = _openTripMinutesSince(nextPayload.meterStartedAt);
+      const finalFare = _computeOpenFare({
+        km: Number(nextPayload.tripDistanceKm) || 0,
+        minutes,
+        pricing: nextPayload,
+      });
+      nextPayload.meterFare = finalFare;
+      nextPayload.fare = finalFare;
+      nextPayload.fareEconomic = finalFare;
+      nextPayload.fareSuper = finalFare;
+      nextPayload.cashCollected = true;
+      nextPayload.fareCollectedAmount = finalFare;
+      nextPayload.statusAr = 'اكتملت الرحلة';
+      dbUpdate.fare = finalFare;
+      dbUpdate.fare_economic = finalFare;
+      dbUpdate.fare_super = finalFare;
     } else {
       nextPayload.cashCollected = true;
       nextPayload.statusAr = 'اكتملت الرحلة';
@@ -1316,6 +1373,20 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
 
   if (statusKey === 'picked_up') {
     nextPayload.pickedUpAt = nowIso();
+    if (isOpen) {
+      // بدء عداد الرحلة المفتوحة لحظة صعود الزبون مع الكابتن.
+      const { OPEN_TRIP_PRICING, computeOpenTripFare } =
+        require('../../../services/taxi_open_trip_service');
+      nextPayload.meterStartedAt = nowIso();
+      nextPayload.tripDistanceKm = 0;
+      nextPayload.tripLastLat = Number(nextPayload.driverLat) || null;
+      nextPayload.tripLastLng = Number(nextPayload.driverLng) || null;
+      nextPayload.meterFare = computeOpenTripFare({
+        km: 0,
+        minutes: 0,
+        pricing: nextPayload,
+      });
+    }
     nextPayload.statusAr = isBazaarDelivery
       ? 'في الطريق إلى البازار'
       : 'أنت في الرحلة';
@@ -1406,7 +1477,11 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
     } else if (statusKey === 'picked_up') {
       push.notifyTripStarted(meta.customerPhone).catch((e) => console.error('taxi status push error picked_up:', e));
     } else if (statusKey === 'completed') {
-      push.notifyTripCompleted(meta.customerPhone, meta.driverPhone, meta.fare).catch((e) => console.error('taxi status push error completed:', e));
+      push.notifyTripCompleted(
+        meta.customerPhone,
+        meta.driverPhone,
+        Number(nextPayload.meterFare) > 0 ? Number(nextPayload.meterFare) : meta.fare
+      ).catch((e) => console.error('taxi status push error completed:', e));
     } else if (statusKey === 'cancel_requested' && isCustomer) {
       push.notifyCancelRequested(meta.driverPhone, meta.customerPhone).catch((e) => console.error('taxi status push error cancel_requested:', e));
     } else if (statusKey === 'cancelled') {
@@ -1632,6 +1707,15 @@ async function updateDriverTripLocation(driverPhone, requestId, lat, lng) {
     });
     nextPayload.liveEtaSeconds = liveBase.liveEtaSeconds;
     nextPayload.liveEtaDistanceKm = liveBase.liveEtaDistanceKm;
+
+    // الرحلة المفتوحة: تجميع المسافة المقطوعة أثناء الرحلة (بعد صعود الزبون).
+    if (meta.statusKey === 'picked_up') {
+      const { isOpenTrip, accumulateOpenTripMeter } =
+        require('../../../services/taxi_open_trip_service');
+      if (isOpenTrip(meta.payload)) {
+        nextPayload = accumulateOpenTripMeter(nextPayload, driverLat, driverLng);
+      }
+    }
 
     await updateRow('taxi_requests', 'id', id, {
       request_payload: nextPayload,

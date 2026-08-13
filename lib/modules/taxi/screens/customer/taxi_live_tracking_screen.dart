@@ -13,6 +13,7 @@ import '../../widgets/taxi_customer_trip_actions.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import '../../widgets/taxi_party_contact_buttons.dart';
 import '../../widgets/taxi_map_widget.dart';
+import '../../widgets/taxi_open_trip_meter.dart';
 import '../../widgets/taxi_plate_badge.dart';
 import '../../../../widgets/app_image.dart';
 import 'taxi_waiting_screen.dart';
@@ -621,6 +622,14 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                               const SizedBox(height: 12),
                             ],
 
+                            // ═══ عداد الرحلة المفتوحة ═══
+                            if (request != null &&
+                                request.isOpenTrip &&
+                                request.isPickedUp) ...[
+                              TaxiOpenTripMeter(request: request),
+                              const SizedBox(height: 12),
+                            ],
+
                             // ═══ مسار الأماكن (خط زمني: انطلاق → وصول) ═══
                             if (request != null) ...[
                               _TripTimeline(
@@ -675,9 +684,12 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                                     ),
                                   ),
                                   Text(
-                                    request != null && request.isBazaarDelivery
-                                        ? '${request.fare} د.ع + عودة مجانية'
-                                        : '${request?.fare ?? 0} د.ع',
+                                    request != null && request.isOpenTrip
+                                        ? 'عداد'
+                                        : request != null &&
+                                                request.isBazaarDelivery
+                                            ? '${request.fare} د.ع + عودة مجانية'
+                                            : '${request?.fare ?? 0} د.ع',
                                     style: const TextStyle(
                                       fontFamily: 'Cairo',
                                       fontSize: 15,

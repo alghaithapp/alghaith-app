@@ -22,6 +22,7 @@ class TaxiApiService {
     bool isRoundTrip = false,
     int? waitingMinutes,
     String? serviceKind,
+    String? tripMode,
   }) async {
     final result = await ApiClient.instance.post('$_basePath/create', body: {
       'pickupAddress': pickupAddress,
@@ -39,6 +40,8 @@ class TaxiApiService {
         'waypoints': waypoints.map((wp) => wp.toApiMap()).toList(),
       if (serviceKind != null && serviceKind.trim().isNotEmpty)
         'serviceKind': serviceKind.trim(),
+      if (tripMode != null && tripMode.trim().isNotEmpty)
+        'tripMode': tripMode.trim(),
     });
     return TaxiRequest.fromMap(Map<String, dynamic>.from(result));
   }

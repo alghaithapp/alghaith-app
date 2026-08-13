@@ -8,6 +8,7 @@ import '../../../../utils/helpers.dart';
 import '../../providers/taxi_provider.dart';
 import '../../models/taxi_request.dart';
 import '../../widgets/taxi_navigation_sheet.dart';
+import '../../widgets/taxi_open_trip_meter.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import '../../widgets/taxi_party_contact_buttons.dart';
 import '../../utils/taxi_labels.dart';
@@ -397,7 +398,7 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                   ),
                 ),
                 Text(
-                  '${req.fare} د.ع',
+                  req.isOpenTrip ? 'عداد' : '${req.fare} د.ع',
                   style: const TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 14,
@@ -434,6 +435,11 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                   ? req.waypoints.first.address
                   : null,
             ),
+
+            if (req.isOpenTrip && req.isPickedUp) ...[
+              const SizedBox(height: 12),
+              TaxiOpenTripMeter(request: req, compact: true),
+            ],
 
             if (isCancelRequested) ...[
               const SizedBox(height: 12),
@@ -724,8 +730,8 @@ class _DriverHistoryTripCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final distance =
-        req.distanceKm > 0 ? '${req.distanceKm.toStringAsFixed(1)} كم' : null;
+    final km = req.isOpenTrip ? req.tripDistanceKm : req.distanceKm;
+    final distance = km > 0 ? '${km.toStringAsFixed(1)} كم' : null;
     final cancelReason = (req.cancellationReason ?? req.cancelRequestReason ?? '')
         .trim();
     final isCancelled = req.statusKey == 'cancelled';
