@@ -107,6 +107,13 @@ class TaxiTripDraftController extends ChangeNotifier {
   bool get isEconomicOnlyTrip =>
       TaxiFareCalculator.isEconomicOnlyDistance(distanceKm);
 
+  /// رسوم نقطة التوقف — 500 د.ع لكل توقف محدد.
+  static const int stopFeePerStop = 500;
+
+  /// إجمالي رسوم التوقفات الحالية.
+  int get stopFee =>
+      stops.where((s) => s.coord != null).length * stopFeePerStop;
+
   int get selectedFare {
     switch (selectedTaxiType) {
       case TaxiType.tuktuk:
@@ -572,22 +579,26 @@ class TaxiTripDraftController extends ChangeNotifier {
 
     final roundTrip = isRoundTrip;
     final token = ++_fareEstimateToken;
+    final stopFee = this.stopFee;
 
     final localTuktuk = TaxiFareCalculator.fareForTypeWithRoundTrip(
-      distance,
-      TaxiType.tuktuk,
-      roundTrip,
-    );
+          distance,
+          TaxiType.tuktuk,
+          roundTrip,
+        ) +
+        stopFee;
     final localWazz = TaxiFareCalculator.fareForTypeWithRoundTrip(
-      distance,
-      TaxiType.wazz,
-      roundTrip,
-    );
+          distance,
+          TaxiType.wazz,
+          roundTrip,
+        ) +
+        stopFee;
     final localEconomic = TaxiFareCalculator.fareForTypeWithRoundTrip(
-      distance,
-      TaxiType.economic,
-      roundTrip,
-    );
+          distance,
+          TaxiType.economic,
+          roundTrip,
+        ) +
+        stopFee;
 
     if (token != _fareEstimateToken) return;
     fareTuktuk = localTuktuk;
@@ -601,9 +612,9 @@ class TaxiTripDraftController extends ChangeNotifier {
         isRoundTrip: roundTrip,
       );
       if (token != _fareEstimateToken || fares.isEmpty) return;
-      fareTuktuk = fares['tuktuk'] ?? fareTuktuk;
-      fareWazz = fares['wazz'] ?? fareWazz;
-      fareEconomic = fares['economic'] ?? fareEconomic;
+      fareTuktuk = (fares['tuktuk'] ?? fareTuktuk) + stopFee;
+      fareWazz = (fares['wazz'] ?? fareWazz) + stopFee;
+      fareEconomic = (fares['economic'] ?? fareEconomic) + stopFee;
       notifyListeners();
     } catch (_) {
       // الإبقاء على السعر المحلي
