@@ -62,6 +62,8 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
   bool _autoLocateEnabled = true;
   /// وضع الرحلة: false = عادية (انطلاق + وصول)، true = مع نقطة توقف.
   bool _withStop = false;
+  /// هل لوحة الطلب مطوية لإظهار الخريطة كاملة؟
+  bool _panelCollapsed = false;
   /// وضع اختيار الموقع من الخريطة (Crosshair).
   _MapPickTarget? _mapPickTarget;
   int _mapPickStopIndex = -1;
@@ -372,6 +374,11 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     );
   }
 
+  /// خدمة الرحلة المفتوحة غير متاحة بعد — تُظهر رسالة "قريباً".
+  void _showOpenTripComingSoon() {
+    _showSnackBar('خدمة الرحلة المفتوحة ستتوفر قريباً.');
+  }
+
   Future<void> _onConfirmRequest() async {
     if (!GuestGate.requireAccount(context, message: 'سجّل دخولك لطلب التكسي.')) {
       return;
@@ -570,7 +577,14 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                 left: 12,
                 right: 12,
                 bottom: widget.bottomNavInset + 8,
-                child: _TaxiRequestPanel(
+                child: _panelCollapsed
+                    ? _CollapsedTripBar(
+                        pickupAddress: _draft.pickupController.text.trim(),
+                        dropoffAddress: _draft.dropoffController.text.trim(),
+                        fareLabel: '${_draft.selectedFare} د.ع',
+                        onExpand: () => setState(() => _panelCollapsed = false),
+                      )
+                    : _TaxiRequestPanel(
                   autoLocateEnabled: _autoLocateEnabled,
                   onAutoLocateChanged: (value) =>
                       setState(() => _autoLocateEnabled = value),
@@ -586,12 +600,16 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                             _draft.removeStopField(0);
                           }
                         }
+                        _panelCollapsed = false;
                       });
                     }
                   },
                   onOpenTripChanged: (value) {
-                    setState(() => _withStop = false);
-                    _draft.setOpenTrip(value);
+                    if (value) {
+                      _showOpenTripComingSoon();
+                      return;
+                    }
+                    _draft.setOpenTrip(false);
                   },
                   mapPickLabel: _mapEditingAField ? _mapPickButtonLabel : null,
                   onMapPick: () {
@@ -648,6 +666,9 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                   onStopTap: (index) => _draft.focusStopSearch(index),
                   onRemoveStop: (index) => _draft.removeStopField(index),
                   onAddStop: _draft.addStopField,
+                  showCollapse: _draft.pickupCoord != null &&
+                      (_draft.isOpenTrip || _draft.dropoffCoord != null),
+                  onCollapse: () => setState(() => _panelCollapsed = true),
                   suggestionsPanel: _draft.suggestions.isNotEmpty
                       ? TaxiPlaceSuggestionsPanel(
                           suggestions: _draft.suggestions,
@@ -1347,6 +1368,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
   void _resetTripData() {
     _draft.reset();
     _draft.showCarSelection = false;
+    _panelCollapsed = false;
     if (mounted) {
       setState(() {});
       FocusScope.of(context).unfocus();
@@ -1383,6 +1405,8 @@ class _TaxiRequestPanel extends StatelessWidget {
     this.onStopTap,
     this.onRemoveStop,
     this.onAddStop,
+    this.showCollapse = false,
+    this.onCollapse,
   });
 
   final bool autoLocateEnabled;
@@ -1406,6 +1430,8 @@ class _TaxiRequestPanel extends StatelessWidget {
   final ValueChanged<int>? onStopTap;
   final ValueChanged<int>? onRemoveStop;
   final VoidCallback? onAddStop;
+  final bool showCollapse;
+  final VoidCallback? onCollapse;
 
   @override
   Widget build(BuildContext context) {
@@ -1471,6 +1497,13 @@ class _TaxiRequestPanel extends StatelessWidget {
 
             // ═══ حالة C: اكتمل ← ملخص المسار + التوقفات + زر الطلب ═══
             else ...[
+              if (showCollapse && onCollapse != null) ...[
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: _CollapsePanelButton(onTap: onCollapse!),
+                ),
+                const SizedBox(height: 8),
+              ],
               if (isOpenTrip)
                 _OpenTripHeroRow(
                   pickupAddress: pickupAddress,
@@ -1740,6 +1773,132 @@ class _OpenTripHeroRow extends StatelessWidget {
   }
 }
 
+
+/// زر طيّ اللوحة — يطوي لوحة الطلب لإظهار الخريطة كاملة.
+class _CollapsePanelButton extends StatelessWidget {
+  const _CollapsePanelButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: TaxiD.primary.withValues(alpha: 0.07),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: TaxiD.primary.withValues(alpha: 0.18),
+            ),
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.keyboard_arrow_down_rounded,
+                  color: TaxiD.primary, size: 20),
+              SizedBox(width: 4),
+              Text(
+                'إخفاء اللوحة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: TaxiD.primary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// شريط عائم عند طيّ اللوحة — يظهر الخريطة كاملة مع ملخص الرحلة.
+class _CollapsedTripBar extends StatelessWidget {
+  const _CollapsedTripBar({
+    required this.pickupAddress,
+    required this.dropoffAddress,
+    required this.fareLabel,
+    required this.onExpand,
+  });
+
+  final String pickupAddress;
+  final String dropoffAddress;
+  final String fareLabel;
+  final VoidCallback onExpand;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onExpand,
+        borderRadius: BorderRadius.circular(20),
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: TaxiD.surfaceCard(radius: 20),
+          child: Row(
+            children: [
+              const Icon(Icons.keyboard_arrow_up_rounded,
+                  color: TaxiD.primary, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'عرض تفاصيل الرحلة',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: TaxiD.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      pickupAddress.trim().isNotEmpty
+                          ? (dropoffAddress.trim().isNotEmpty &&
+                                  dropoffAddress.trim() != 'رحلة مفتوحة'
+                              ? '$pickupAddress ← $dropoffAddress'
+                              : pickupAddress)
+                          : 'رحلة',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                fareLabel,
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                  color: TaxiD.primary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// زر مدمج داخل النافذة: تحديد الموقع من الخريطة.
 class _MapPickInlineButton extends StatelessWidget {
@@ -2019,6 +2178,7 @@ class _TripModeSelector extends StatelessWidget {
               label: 'رحلة مفتوحة',
               icon: Icons.speed_rounded,
               selected: isOpenTrip,
+              badge: 'قريباً',
               onTap: () => onOpenTripChanged(true),
             ),
           ),
@@ -2043,64 +2203,93 @@ class _ModeOption extends StatelessWidget {
     required this.icon,
     required this.selected,
     required this.onTap,
+    this.badge,
   });
 
   final String label;
   final IconData icon;
   final bool selected;
   final VoidCallback onTap;
+  /// شارة صغيرة أعلى الخيار (مثل "قريباً") — الخيار يبقى قابلاً للنقر لكن بدون تفعيل.
+  final String? badge;
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOut,
-      decoration: BoxDecoration(
-        color: selected ? AppColors.primary : Colors.transparent,
-        borderRadius: BorderRadius.circular(13),
-        boxShadow: selected
-            ? [
-                BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.3),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
+    final hasBadge = badge != null && badge!.trim().isNotEmpty;
+    return Stack(
+      children: [
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(13),
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: AppColors.primary.withValues(alpha: 0.3),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(13),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      icon,
+                      size: 20,
+                      color: selected ? Colors.white : Colors.grey.shade500,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color:
+                            selected ? Colors.white : Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
                 ),
-              ]
-            : null,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(13),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: 20,
-                  color: selected ? Colors.white : Colors.grey.shade500,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color:
-                        selected ? Colors.white : Colors.grey.shade600,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),
-      ),
+        if (hasBadge)
+          PositionedDirectional(
+            top: 0,
+            end: 0,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF59E0B),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                badge!,
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 9,
+                  fontWeight: FontWeight.w900,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
