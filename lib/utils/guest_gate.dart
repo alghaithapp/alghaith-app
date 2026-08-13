@@ -12,17 +12,16 @@ import '../providers/app_provider.dart';
 class GuestGate {
   const GuestGate._();
 
-  /// يخرج من وضع الزائر ويعيد المستخدم إلى شاشة تسجيل الدخول.
+  /// يخرج من وضع الزائر ويعرض شاشة تسجيل الدخول.
   ///
   /// يُفرّغ مكدس التنقّل أولاً لأن تغيير [MaterialApp.home] وحده لا يزيل
   /// الشاشات المفتوحة فوق الشاشة الرئيسية.
   static void exitGuestToLogin(BuildContext context) {
-    final provider = context.read<AppProvider>();
     final navigator = Navigator.of(context, rootNavigator: true);
     if (navigator.canPop()) {
       navigator.popUntil((route) => route.isFirst);
     }
-    provider.resetAll();
+    context.authProvider.beginLoginFlow();
   }
 
   /// يعيد `true` إذا كان المستخدم مسجّلاً للدخول (لديه جلسة هاتف فعلية).

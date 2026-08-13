@@ -700,11 +700,21 @@ class AuthService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// يفتح شاشة تسجيل الدخول صراحة (من نافذة GuestGate أو زر الحساب).
+  /// عكس [enterGuestMode] — يوقف التصفح كضيف ليعرض صفحة الدخول.
+  void beginLoginFlow() {
+    _isGuestMode = false;
+    _isHydrating = false;
+    _isRestoring = false;
+    notifyListeners();
+  }
+
   void resetAll() {
     _isRestoring = false;
     _isLoggingIn = false;
     _isHydrating = false;
-    _isGuestMode = false;
+    // بعد تسجيل الخروج أو انتهاء الجلسة: العودة للتصفح كضيف (لا شاشة دخول إجبارية).
+    _isGuestMode = true;
     final previousPhone = _authPhone;
 
     _authPhone = null;

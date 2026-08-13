@@ -439,17 +439,19 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
     final courier = context.watchCourierProvider();
 
     Widget getHome() {
-      if (!auth.hasPhoneSession && !auth.isGuestMode) {
-        return const ExitConfirmScope(child: PhoneLoginScreen());
-      }
-
       Widget wrapLocation(Widget child) {
         // بعد الدخول (أو الضيف) لا يُسمح باستخدام التطبيق دون GPS + صلاحية الموقع.
         return LocationRequiredGate(child: child);
       }
 
-      if (auth.isGuestMode ||
-          (!auth.hasPhoneSession && !auth.hasSelectedRole)) {
+      // دخول صريح (من نافذة "تسجيل الدخول مطلوب" أو زر الحساب) — لا جلسة + ليس ضيفاً.
+      if (!auth.hasPhoneSession && !auth.isGuestMode) {
+        return const ExitConfirmScope(child: PhoneLoginScreen());
+      }
+
+      // حل وسط: بدون جلسة → تصفح كضيف مباشرة (لا شاشة دخول إجبارية).
+      // الدخول يُطلب فقط عند تنفيذ عملية تتطلب حساباً (طلب تكسي / منتج / إلخ).
+      if (!auth.hasPhoneSession || auth.isGuestMode) {
         return wrapLocation(const MainShell());
       }
 
