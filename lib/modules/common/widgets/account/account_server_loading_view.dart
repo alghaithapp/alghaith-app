@@ -29,7 +29,7 @@ class AccountServerLoadingView extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               Text(
-                'جارٍ تحميل بياناتك من السيرفر',
+                'جارٍ إنشاء حساب',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'Cairo',
