@@ -1421,6 +1421,14 @@ class _TaxiRequestPanel extends StatelessWidget {
                   _MapPickInlineButton(label: mapPickLabel!, onTap: onMapPick!),
                 ],
               ],
+              // اقتراحات البحث عند الكتابة في حقل التوقف
+              if (suggestionsPanel != null) ...[
+                const SizedBox(height: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 220),
+                  child: suggestionsPanel!,
+                ),
+              ],
               if (requestButton != null) ...[
                 const SizedBox(height: 14),
                 requestButton!,
