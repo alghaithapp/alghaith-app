@@ -459,35 +459,44 @@ class TaxiTripDraftController extends ChangeNotifier {
     final dropoff = dropoffCoord;
     if (pickup == null || dropoff == null) return;
 
-    final hasStopCoords = stops.any((stop) => stop.coord != null);
-    if (!hasStopCoords) {
+    final stopCoords =
+        stops.map((s) => s.coord).whereType<LatLng>().toList();
+    if (stopCoords.isEmpty) {
       await fetchRoute(pickup, dropoff);
       return;
     }
 
-    final chain = <LatLng>[pickup];
-    for (final stop in stops) {
-      final coord = stop.coord;
-      if (coord != null) chain.add(coord);
-    }
-    chain.add(dropoff);
-
+    // جلب المسار عبر التوقفات (قطعة لكل مقطع) ودمجه — المسار يمر بالتوقف
+    // ويُعرض على الخريطة، والمسافة تُحسب بالمسار الفعلي.
+    final chain = <LatLng>[pickup, ...stopCoords, dropoff];
+    final allPoints = <LatLng>[];
     var totalKm = 0.0;
+    var totalSeconds = 0;
     for (var i = 0; i < chain.length - 1; i++) {
-      totalKm += TaxiDistanceCalculator.calculateDistance(
-        chain[i].latitude,
-        chain[i].longitude,
-        chain[i + 1].latitude,
-        chain[i + 1].longitude,
+      final legs = await TaxiPlacesService.fetchDrivingRouteAlternatives(
+        chain[i],
+        chain[i + 1],
       );
+      final leg = legs.isNotEmpty ? legs.first : const TaxiDrivingRoute();
+      if (leg.points.length >= 2) {
+        allPoints.addAll(leg.points);
+      } else {
+        totalKm += TaxiDistanceCalculator.calculateDistance(
+          chain[i].latitude,
+          chain[i].longitude,
+          chain[i + 1].latitude,
+          chain[i + 1].longitude,
+        );
+      }
+      totalKm += leg.distanceKm ?? 0;
+      totalSeconds += leg.durationSeconds ?? 0;
     }
 
-    await fetchRoute(pickup, dropoff);
-    if (totalKm > distanceKm) {
-      distanceKm = totalKm;
-      notifyListeners();
-      unawaited(calculateFares());
-    }
+    if (allPoints.length >= 2) routePoints = allPoints;
+    distanceKm = totalKm;
+    routeDurationSeconds = totalSeconds > 0 ? totalSeconds : null;
+    notifyListeners();
+    unawaited(calculateFares());
   }
 
   void selectRouteAlternative(int index) {

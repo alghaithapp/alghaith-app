@@ -560,14 +560,17 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
               ),
 
             // ── الورقة السفلية القابلة للسحب (مطوية/ممتدة) فوق الخريطة ──
-            if (!tripLocked && !_draft.showCarSelection)
+            // تُخفى أثناء وضع اختيار الموقع من الخريطة حتى تظهر الخريطة كاملة.
+            if (!tripLocked &&
+                !_draft.showCarSelection &&
+                _mapPickTarget == null)
               Positioned.fill(
                 child: DraggableScrollableSheet(
-                  initialChildSize: 0.30,
+                  initialChildSize: 0.40,
                   minChildSize: 0.24,
-                  maxChildSize: 0.78,
+                  maxChildSize: 0.80,
                   snap: true,
-                  snapSizes: const [0.30, 0.55, 0.78],
+                  snapSizes: const [0.40, 0.60, 0.80],
                   builder: (context, scrollController) {
                     return _TaxiRequestBottomSheet(
                       scrollController: scrollController,
@@ -1378,6 +1381,13 @@ class _TaxiRequestBottomSheet extends StatelessWidget {
           ),
           const SizedBox(height: 12),
 
+          // ═══ اختيار نوع الرحلة (ظاهر بالكامل بدون تمرير) ═══
+          _TripModeSelector(
+            withStop: withStop,
+            onChanged: onTripModeChanged,
+          ),
+          const SizedBox(height: 12),
+
           // ═══ الـ Hero (المطوي): ملخص المسار + زر تصفير ═══
           _TripHeroRow(
             pickupAddress: pickupAddress,
@@ -1386,20 +1396,13 @@ class _TaxiRequestBottomSheet extends StatelessWidget {
           ),
           const SizedBox(height: 12),
 
-          // ═══ الحقل الفعّال (ظاهر دون تمرير) ═══
+          // ═══ الحقل الفعّال ═══
           if (!pickupSet || !dropoffSet) fieldsCard,
           if (suggestionsPanel != null) ...[
             const SizedBox(height: 8),
             suggestionsPanel!,
           ],
 
-          const SizedBox(height: 12),
-
-          // ═══ اختيار نوع الرحلة ═══
-          _TripModeSelector(
-            withStop: withStop,
-            onChanged: onTripModeChanged,
-          ),
           const SizedBox(height: 10),
 
           // ═══ الموقع التلقائي ═══
