@@ -309,8 +309,6 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     }
   }
 
-  void _selectRouteAlternative(int index) => _draft.selectRouteAlternative(index);
-
   Future<void> _calculateFares() => _draft.calculateFares();
 
   Future<void> _fitMapToLocations() async {
@@ -559,88 +557,80 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                 ),
               ),
 
-            // ── الورقة السفلية القابلة للسحب (مطوية/ممتدة) فوق الخريطة ──
+            // ── اللوحة السفلية الثابتة (بدون سحب) — تتغير حسب التقدم ──
             // تُخفى أثناء وضع اختيار الموقع من الخريطة حتى تظهر الخريطة كاملة.
             if (!tripLocked &&
                 !_draft.showCarSelection &&
                 _mapPickTarget == null)
-              Positioned.fill(
-                child: DraggableScrollableSheet(
-                  initialChildSize: 0.40,
-                  minChildSize: 0.24,
-                  maxChildSize: 0.80,
-                  snap: true,
-                  snapSizes: const [0.40, 0.60, 0.80],
-                  builder: (context, scrollController) {
-                    return _TaxiRequestBottomSheet(
-                      scrollController: scrollController,
-                      autoLocateEnabled: _autoLocateEnabled,
-                      onAutoLocateChanged: (value) =>
-                          setState(() => _autoLocateEnabled = value),
-                      withStop: _withStop,
-                      onTripModeChanged: (value) {
-                        if (_withStop != value) {
-                          setState(() {
-                            _withStop = value;
-                            if (!value) {
-                              while (_draft.stops.isNotEmpty) {
-                                _draft.removeStopField(0);
-                              }
-                            }
-                          });
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: widget.bottomNavInset + 8,
+                child: _TaxiRequestPanel(
+                  autoLocateEnabled: _autoLocateEnabled,
+                  onAutoLocateChanged: (value) =>
+                      setState(() => _autoLocateEnabled = value),
+                  withStop: _withStop,
+                  onTripModeChanged: (value) {
+                    if (_withStop != value) {
+                      setState(() {
+                        _withStop = value;
+                        if (!value) {
+                          while (_draft.stops.isNotEmpty) {
+                            _draft.removeStopField(0);
+                          }
                         }
-                      },
-                      pickupSet: _draft.pickupCoord != null,
-                      dropoffSet: _draft.dropoffCoord != null,
-                      pickupAddress: _draft.pickupController.text.trim(),
-                      dropoffAddress: _draft.dropoffController.text.trim(),
-                      onReset: _resetTripData,
-                      favoritesRow: TaxiFavoritePlacesRow(
-                        onSelected: (place) =>
-                            _promptAndApplySavedPlace(place),
-                      ),
-                      fieldsCard: TaxiTripRouteFieldsCard(
-                        pickupController: _draft.pickupController,
-                        dropoffController: _draft.dropoffController,
-                        dropoffFocusNode: _dropoffFocus,
-                        showPickup: _draft.pickupCoord == null,
-                        showDropoff: _draft.pickupCoord != null &&
-                            _draft.dropoffCoord == null,
-                        onPickupTap: () => _openSearchSheet(isPickup: true),
-                        onDropoffTap: () => _openSearchSheet(isPickup: false),
-                        onPickupLocate: _handleLocateTap,
-                        isLocatingPickup: _isGettingLocation,
-                        onPickupClear: () {
-                          _draft.clearPickupField();
-                          FocusScope.of(context).unfocus();
-                        },
-                        onDropoffClear: () {
-                          _draft.clearDropoffField();
-                          FocusScope.of(context).unfocus();
-                        },
-                      ),
-                      requestButton: _hasBothLocations
-                          ? _RequestRideButton(
-                              onPressed: _onRequestTrip,
-                              loading: _isRequesting,
-                            )
-                          : null,
-                      stops: _draft.stops,
-                      onStopTap: (index) => _draft.focusStopSearch(index),
-                      onRemoveStop: (index) => _draft.removeStopField(index),
-                      onAddStop: _draft.addStopField,
-                      suggestionsPanel: _draft.suggestions.isNotEmpty
-                          ? TaxiPlaceSuggestionsPanel(
-                              suggestions: _draft.suggestions,
-                              isSearching: _draft.isSearching,
-                              onSelect: (suggestion) {
-                                unawaited(_selectSuggestion(suggestion));
-                                _draft.clearSuggestions();
-                              },
-                            )
-                          : null,
-                    );
+                      });
+                    }
                   },
+                  pickupSet: _draft.pickupCoord != null,
+                  dropoffSet: _draft.dropoffCoord != null,
+                  pickupAddress: _draft.pickupController.text.trim(),
+                  dropoffAddress: _draft.dropoffController.text.trim(),
+                  onReset: _resetTripData,
+                  favoritesRow: TaxiFavoritePlacesRow(
+                    onSelected: (place) => _promptAndApplySavedPlace(place),
+                  ),
+                  fieldsCard: TaxiTripRouteFieldsCard(
+                    pickupController: _draft.pickupController,
+                    dropoffController: _draft.dropoffController,
+                    dropoffFocusNode: _dropoffFocus,
+                    showPickup: _draft.pickupCoord == null,
+                    showDropoff: _draft.pickupCoord != null &&
+                        _draft.dropoffCoord == null,
+                    onPickupTap: () => _openSearchSheet(isPickup: true),
+                    onDropoffTap: () => _openSearchSheet(isPickup: false),
+                    onPickupLocate: _handleLocateTap,
+                    isLocatingPickup: _isGettingLocation,
+                    onPickupClear: () {
+                      _draft.clearPickupField();
+                      FocusScope.of(context).unfocus();
+                    },
+                    onDropoffClear: () {
+                      _draft.clearDropoffField();
+                      FocusScope.of(context).unfocus();
+                    },
+                  ),
+                  requestButton: _hasBothLocations
+                      ? _RequestRideButton(
+                          onPressed: _onRequestTrip,
+                          loading: _isRequesting,
+                        )
+                      : null,
+                  stops: _draft.stops,
+                  onStopTap: (index) => _draft.focusStopSearch(index),
+                  onRemoveStop: (index) => _draft.removeStopField(index),
+                  onAddStop: _draft.addStopField,
+                  suggestionsPanel: _draft.suggestions.isNotEmpty
+                      ? TaxiPlaceSuggestionsPanel(
+                          suggestions: _draft.suggestions,
+                          isSearching: _draft.isSearching,
+                          onSelect: (suggestion) {
+                            unawaited(_selectSuggestion(suggestion));
+                            _draft.clearSuggestions();
+                          },
+                        )
+                      : null,
                 ),
               ),
 
@@ -1310,9 +1300,8 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
 
 /// لوحة الطلب السفلية — تدفق خطوة-بخطوة:
 /// انطلاق ← وصول ← زر طلب رحلة، مع تبديل الموقع التلقائي وزر تصفير.
-class _TaxiRequestBottomSheet extends StatelessWidget {
-  const _TaxiRequestBottomSheet({
-    required this.scrollController,
+class _TaxiRequestPanel extends StatelessWidget {
+  const _TaxiRequestPanel({
     required this.autoLocateEnabled,
     required this.onAutoLocateChanged,
     required this.withStop,
@@ -1332,7 +1321,6 @@ class _TaxiRequestBottomSheet extends StatelessWidget {
     this.onAddStop,
   });
 
-  final ScrollController scrollController;
   final bool autoLocateEnabled;
   final ValueChanged<bool> onAutoLocateChanged;
   final bool withStop;
@@ -1353,94 +1341,89 @@ class _TaxiRequestBottomSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasDraft = pickupSet || dropoffSet;
-    // في وضع "مع نقطة توقف": يظهر حقل التوقف بعد تحديد الانطلاق (اختياري).
+    // لوحة ثابتة بلا سحب — تتغير محتواها حسب التقدم بحركة ناعمة.
     final showStops = withStop && pickupSet;
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(TaxiD.radiusXLarge),
-        ),
-        boxShadow: TaxiD.shadowFloating,
-      ),
-      child: ListView(
-        controller: scrollController,
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-        children: [
-          // مقبض السحب
-          Center(
-            child: Container(
-              width: 44,
-              height: 5,
-              decoration: BoxDecoration(
-                color: const Color(0xFFD5DDE3),
-                borderRadius: BorderRadius.circular(3),
-              ),
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+        decoration: TaxiD.surfaceCard(radius: TaxiD.radiusXLarge),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // ═══ اختيار نوع الرحلة ═══
+            _TripModeSelector(
+              withStop: withStop,
+              onChanged: onTripModeChanged,
             ),
-          ),
-          const SizedBox(height: 12),
+            const SizedBox(height: 12),
 
-          // ═══ اختيار نوع الرحلة (ظاهر بالكامل بدون تمرير) ═══
-          _TripModeSelector(
-            withStop: withStop,
-            onChanged: onTripModeChanged,
-          ),
-          const SizedBox(height: 12),
-
-          // ═══ الـ Hero (المطوي): ملخص المسار + زر تصفير ═══
-          _TripHeroRow(
-            pickupAddress: pickupAddress,
-            dropoffAddress: dropoffAddress,
-            onReset: onReset,
-          ),
-          const SizedBox(height: 12),
-
-          // ═══ الحقل الفعّال ═══
-          if (!pickupSet || !dropoffSet) fieldsCard,
-          if (suggestionsPanel != null) ...[
-            const SizedBox(height: 8),
-            suggestionsPanel!,
-          ],
-
-          const SizedBox(height: 10),
-
-          // ═══ الموقع التلقائي ═══
-          if (!pickupSet)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: _AutoLocateToggle(
+            // ═══ حالة A: لا انطلاق ← اختيار الانطلاق ═══
+            if (!pickupSet) ...[
+              _AutoLocateToggle(
                 enabled: autoLocateEnabled,
                 onChanged: onAutoLocateChanged,
               ),
-            ),
-          const SizedBox(height: 10),
-
-          if (!pickupSet) ...[favoritesRow, const SizedBox(height: 8)],
-          if (showStops) ...[
-            const SizedBox(height: 12),
-            for (var i = 0; i < stops.length; i++) ...[
-              _StopFieldRow(
-                controller: stops[i].controller,
-                hasCoord: stops[i].coord != null,
-                index: i,
-                onTap: onStopTap != null ? () => onStopTap!(i) : null,
-                onRemove:
-                    onRemoveStop != null ? () => onRemoveStop!(i) : null,
-              ),
               const SizedBox(height: 8),
-            ],
-            if (onAddStop != null)
-              _AddStopButton(
-                onTap: onAddStop!,
-                enabled: stops.length < 3,
+              favoritesRow,
+              const SizedBox(height: 8),
+              fieldsCard,
+              if (suggestionsPanel != null) ...[
+                const SizedBox(height: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 220),
+                  child: suggestionsPanel!,
+                ),
+              ],
+            ]
+
+            // ═══ حالة B: انطلاق محدد + لا وصول ← اختيار الوصول ═══
+            else if (!dropoffSet) ...[
+              fieldsCard,
+              if (suggestionsPanel != null) ...[
+                const SizedBox(height: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 220),
+                  child: suggestionsPanel!,
+                ),
+              ],
+            ]
+
+            // ═══ حالة C: اكتمل ← ملخص المسار + التوقفات + زر الطلب ═══
+            else ...[
+              _TripHeroRow(
+                pickupAddress: pickupAddress,
+                dropoffAddress: dropoffAddress,
+                onReset: onReset,
               ),
+              if (showStops) ...[
+                const SizedBox(height: 12),
+                for (var i = 0; i < stops.length; i++) ...[
+                  _StopFieldRow(
+                    controller: stops[i].controller,
+                    hasCoord: stops[i].coord != null,
+                    index: i,
+                    onTap: onStopTap != null ? () => onStopTap!(i) : null,
+                    onRemove:
+                        onRemoveStop != null ? () => onRemoveStop!(i) : null,
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                if (onAddStop != null)
+                  _AddStopButton(
+                    onTap: onAddStop!,
+                    enabled: stops.length < 3,
+                  ),
+              ],
+              if (requestButton != null) ...[
+                const SizedBox(height: 14),
+                requestButton!,
+              ],
+            ],
           ],
-          if (requestButton != null) ...[
-            const SizedBox(height: 14),
-            requestButton!,
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -2364,37 +2347,6 @@ class _PendingTripBanner extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// زر رجوع — بدون خلفية
-class _TaxiBackButton extends StatelessWidget {
-  const _TaxiBackButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          width: 54,
-          height: 54,
-          decoration: BoxDecoration(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: const Icon(
-            Icons.arrow_forward_ios_rounded,
-            size: 28,
-            color: AppColors.primary,
-          ),
-        ),
       ),
     );
   }
