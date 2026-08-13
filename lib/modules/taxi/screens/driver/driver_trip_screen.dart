@@ -430,6 +430,9 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
             _TripRouteTimeline(
               pickupAddress: req.pickupAddressAr,
               dropoffAddress: req.dropoffAddressAr,
+              stopAddress: req.waypoints.isNotEmpty
+                  ? req.waypoints.first.address
+                  : null,
             ),
 
             if (isCancelRequested) ...[
@@ -869,6 +872,9 @@ class _DriverHistoryTripCard extends StatelessWidget {
                 _TripRouteTimeline(
                   pickupAddress: req.pickupAddressAr,
                   dropoffAddress: req.dropoffAddressAr,
+                  stopAddress: req.waypoints.isNotEmpty
+                      ? req.waypoints.first.address
+                      : null,
                 ),
                 if (distance != null || _whenLabel.isNotEmpty) ...[
                   const SizedBox(height: 14),
@@ -978,14 +984,17 @@ class _DriverHistoryTripCard extends StatelessWidget {
 class _TripRouteTimeline extends StatelessWidget {
   final String pickupAddress;
   final String dropoffAddress;
+  final String? stopAddress;
 
   const _TripRouteTimeline({
     required this.pickupAddress,
     required this.dropoffAddress,
+    this.stopAddress,
   });
 
   @override
   Widget build(BuildContext context) {
+    final hasStop = stopAddress != null && stopAddress!.trim().isNotEmpty;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -997,7 +1006,7 @@ class _TripRouteTimeline extends StatelessWidget {
                   size: 20, color: Color(0xFF22C55E)),
               Container(
                 width: 2,
-                height: 28,
+                height: hasStop ? 26 : 28,
                 margin: const EdgeInsets.symmetric(vertical: 3),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(2),
@@ -1011,6 +1020,26 @@ class _TripRouteTimeline extends StatelessWidget {
                   ),
                 ),
               ),
+              if (hasStop) ...[
+                const Icon(Icons.flag_rounded,
+                    size: 20, color: Color(0xFFF59E0B)),
+                Container(
+                  width: 2,
+                  height: 26,
+                  margin: const EdgeInsets.symmetric(vertical: 3),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(2),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        AppColors.accent.withValues(alpha: 0.55),
+                        AppColors.accent.withValues(alpha: 0.9),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const Icon(Icons.location_on_rounded,
                   size: 20, color: AppColors.accent),
             ],
@@ -1031,9 +1060,7 @@ class _TripRouteTimeline extends StatelessWidget {
                 ),
               ),
               Text(
-                pickupAddress.trim().isNotEmpty
-                    ? pickupAddress
-                    : 'غير محدد',
+                pickupAddress.trim().isNotEmpty ? pickupAddress : 'غير محدد',
                 style: const TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 13,
@@ -1042,6 +1069,28 @@ class _TripRouteTimeline extends StatelessWidget {
                   height: 1.35,
                 ),
               ),
+              if (hasStop) ...[
+                const SizedBox(height: 14),
+                Text(
+                  'نقطة التوقف',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.grey.shade500,
+                  ),
+                ),
+                Text(
+                  stopAddress!,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFFB45309),
+                    height: 1.35,
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
               Text(
                 TaxiLabels.driverDropoffLabel,
@@ -1053,9 +1102,7 @@ class _TripRouteTimeline extends StatelessWidget {
                 ),
               ),
               Text(
-                dropoffAddress.trim().isNotEmpty
-                    ? dropoffAddress
-                    : 'غير محدد',
+                dropoffAddress.trim().isNotEmpty ? dropoffAddress : 'غير محدد',
                 style: const TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 13,

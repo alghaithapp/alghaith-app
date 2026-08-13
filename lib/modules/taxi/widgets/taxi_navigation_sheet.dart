@@ -6,7 +6,7 @@ import '../../../utils/helpers.dart';
 import '../models/taxi_request.dart';
 import '../utils/taxi_labels.dart';
 
-enum TaxiNavigationTarget { pickup, dropoff }
+enum TaxiNavigationTarget { pickup, dropoff, stop }
 
 Future<TaxiNavigationTarget?> showTaxiNavigationTargetSheet(
   BuildContext context, {
@@ -14,8 +14,9 @@ Future<TaxiNavigationTarget?> showTaxiNavigationTargetSheet(
 }) {
   final hasPickup = request.pickupLat.abs() > 0.001 && request.pickupLng.abs() > 0.001;
   final hasDropoff = request.dropoffLat.abs() > 0.001 && request.dropoffLng.abs() > 0.001;
+  final stops = request.waypoints.where((w) => w.lat.abs() > 0.001 && w.lng.abs() > 0.001).toList();
 
-  if (!hasPickup && !hasDropoff) {
+  if (!hasPickup && !hasDropoff && stops.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text(
@@ -27,10 +28,10 @@ Future<TaxiNavigationTarget?> showTaxiNavigationTargetSheet(
     return Future.value(null);
   }
 
-  if (hasPickup && !hasDropoff) {
+  if (hasPickup && !hasDropoff && stops.isEmpty) {
     return Future.value(TaxiNavigationTarget.pickup);
   }
-  if (hasDropoff && !hasPickup) {
+  if (hasDropoff && !hasPickup && stops.isEmpty) {
     return Future.value(TaxiNavigationTarget.dropoff);
   }
 
@@ -62,9 +63,18 @@ Future<TaxiNavigationTarget?> showTaxiNavigationTargetSheet(
             subtitle: request.pickupAddress,
             onTap: () => Navigator.pop(ctx, TaxiNavigationTarget.pickup),
           ),
+          if (stops.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _NavTargetTile(
+              icon: Icons.flag_rounded,
+              title: 'إلى نقطة التوقف',
+              subtitle: stops.first.address,
+              onTap: () => Navigator.pop(ctx, TaxiNavigationTarget.stop),
+            ),
+          ],
           const SizedBox(height: 10),
           _NavTargetTile(
-            icon: Icons.flag_rounded,
+            icon: Icons.place_rounded,
             title: 'إلى ${TaxiLabels.driverDropoffLabel}',
             subtitle: request.dropoffAddress,
             onTap: () => Navigator.pop(ctx, TaxiNavigationTarget.dropoff),
@@ -93,11 +103,17 @@ Future<void> openTaxiNavigation(
   final target = await showTaxiNavigationTargetSheet(context, request: request);
   if (target == null || !context.mounted) return;
 
+  final validStops = request.waypoints
+      .where((w) => w.lat.abs() > 0.001 && w.lng.abs() > 0.001)
+      .toList();
   final LatLng? coords = switch (target) {
     TaxiNavigationTarget.pickup =>
       request.pickupLat.abs() > 0.001 ? LatLng(request.pickupLat, request.pickupLng) : null,
     TaxiNavigationTarget.dropoff =>
       request.dropoffLat.abs() > 0.001 ? LatLng(request.dropoffLat, request.dropoffLng) : null,
+    TaxiNavigationTarget.stop => validStops.isNotEmpty
+        ? LatLng(validStops.first.lat, validStops.first.lng)
+        : null,
   };
 
   if (coords == null) return;
