@@ -73,6 +73,16 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
       (_draft.editingStopIndex != null &&
           _draft.editingStopIndex! < _draft.stops.length);
 
+  /// تسمية زر "تحديد من الخريطة" حسب الحقل النشط.
+  String get _mapPickButtonLabel {
+    if (_draft.pickupCoord == null) return 'تحديد الانطلاق من الخريطة';
+    if (_draft.editingStopIndex != null &&
+        _draft.editingStopIndex! < _draft.stops.length) {
+      return 'تحديد التوقف من الخريطة';
+    }
+    return 'تحديد الوصول من الخريطة';
+  }
+
   bool get _hasBothLocations =>
       _draft.pickupCoord != null && _draft.dropoffCoord != null;
   bool get _hasTripDraft => _draft.hasTripDraft;
@@ -457,6 +467,10 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
               onMapCreated: (controller) => _mapController = controller,
               pickupLocation: mapPickup,
               dropoffLocation: mapDropoff,
+              waypoints: _draft.stops
+                  .where((s) => s.coord != null)
+                  .map((s) => s.coord!)
+                  .toList(),
               routePoints: _draft.routePoints,
               showCrosshair: !tripLocked && _draft.pickupCoord == null,
               onMapTap: tripLocked ? null : _onMapTapped,
@@ -577,8 +591,6 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                       dropoffSet: _draft.dropoffCoord != null,
                       pickupAddress: _draft.pickupController.text.trim(),
                       dropoffAddress: _draft.dropoffController.text.trim(),
-                      fare: _hasBothLocations ? _selectedFare : 0,
-                      fareLoading: _draft.isCalculatingFares,
                       onReset: _resetTripData,
                       favoritesRow: TaxiFavoritePlacesRow(
                         onSelected: (place) =>
@@ -874,71 +886,6 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                           ),
                           const SizedBox(height: 12),
 
-                          // ── Route alternatives ──
-                          if (_draft.routeAlternatives.isNotEmpty) ...[
-                            Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF2F2F7),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: GestureDetector(
-                                      onTap: () => _selectRouteAlternative(0),
-                                      child: AnimatedContainer(
-                                        duration: const Duration(milliseconds: 200),
-                                        padding: const EdgeInsets.symmetric(vertical: 8),
-                                        decoration: BoxDecoration(
-                                          color: _draft.selectedRouteIndex == 0 ? Colors.white : Colors.transparent,
-                                          borderRadius: BorderRadius.circular(9),
-                                          boxShadow: _draft.selectedRouteIndex == 0
-                                              ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 6, offset: const Offset(0, 2))]
-                                              : null,
-                                        ),
-                                        child: Column(
-                                          children: [
-                                            Text('المسار الأول', style: TextStyle(fontFamily: 'Cairo', fontSize: 12, fontWeight: FontWeight.w700,
-                                              color: _draft.selectedRouteIndex == 0 ? AppColors.primary : Colors.grey)),
-                                            Text('${_draft.distanceKm.toStringAsFixed(1)} كم', style: TextStyle(fontFamily: 'Cairo', fontSize: 10,
-                                              color: _draft.selectedRouteIndex == 0 ? AppColors.primary : Colors.grey.shade500)),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: GestureDetector(
-                                      onTap: () => _selectRouteAlternative(1),
-                                      child: AnimatedContainer(
-                                        duration: const Duration(milliseconds: 200),
-                                        padding: const EdgeInsets.symmetric(vertical: 8),
-                                        decoration: BoxDecoration(
-                                          color: _draft.selectedRouteIndex == 1 ? Colors.white : Colors.transparent,
-                                          borderRadius: BorderRadius.circular(9),
-                                          boxShadow: _draft.selectedRouteIndex == 1
-                                              ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 6, offset: const Offset(0, 2))]
-                                              : null,
-                                        ),
-                                        child: Column(
-                                          children: [
-                                            Text('المسار الثاني', style: TextStyle(fontFamily: 'Cairo', fontSize: 12, fontWeight: FontWeight.w700,
-                                              color: _draft.selectedRouteIndex == 1 ? AppColors.accent : Colors.grey)),
-                                            if (_draft.routeAlternatives.isNotEmpty)...[const SizedBox(height: 2)],
-                                            Text('${(_draft.routeAlternatives.length > 0 ? (_draft.routeAlternatives[0].distanceKm ?? _draft.distanceKm) : _draft.distanceKm).toStringAsFixed(1)} كم',
-                                              style: TextStyle(fontFamily: 'Cairo', fontSize: 10, color: _draft.selectedRouteIndex == 1 ? AppColors.accent : Colors.grey.shade500)),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                          ],
-
                           const SizedBox(height: 8),
 
                           // ── زر "تأكيد وطلب" بتدرج احترافي ──
@@ -995,15 +942,16 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
               ),
               ),
 
-            // ── زر عائم: تحديد من الخريطة ──
+            // ── زر عائم: تحديد من الخريطة (مكمل لنافذة الطلب) ──
             if (!tripLocked &&
                 !_draft.showCarSelection &&
                 _mapPickTarget == null &&
                 _mapEditingAField)
               Positioned(
                 left: 16,
-                bottom: widget.bottomNavInset + 220,
+                bottom: widget.bottomNavInset + 210,
                 child: _MapPickButton(
+                  label: _mapPickButtonLabel,
                   onTap: () {
                     if (_draft.pickupCoord == null) {
                       _enterMapPick(_MapPickTarget.pickup);
@@ -1370,8 +1318,6 @@ class _TaxiRequestBottomSheet extends StatelessWidget {
     required this.dropoffSet,
     required this.pickupAddress,
     required this.dropoffAddress,
-    required this.fare,
-    required this.fareLoading,
     required this.onReset,
     required this.favoritesRow,
     required this.fieldsCard,
@@ -1392,8 +1338,6 @@ class _TaxiRequestBottomSheet extends StatelessWidget {
   final bool dropoffSet;
   final String pickupAddress;
   final String dropoffAddress;
-  final int fare;
-  final bool fareLoading;
   final VoidCallback onReset;
   final Widget favoritesRow;
   final Widget fieldsCard;
@@ -1434,42 +1378,42 @@ class _TaxiRequestBottomSheet extends StatelessWidget {
           ),
           const SizedBox(height: 12),
 
-          // ═══ الـ Hero (المطوي): ملخص المسار + السعر ═══
+          // ═══ الـ Hero (المطوي): ملخص المسار + زر تصفير ═══
           _TripHeroRow(
             pickupAddress: pickupAddress,
             dropoffAddress: dropoffAddress,
-            fare: fare,
-            fareLoading: fareLoading,
-            bothSet: pickupSet && dropoffSet,
+            onReset: onReset,
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
-          // ═══ المحتوى الممتد ═══
-          _TripModeSelector(
-            withStop: withStop,
-            onChanged: onTripModeChanged,
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              if (!pickupSet)
-                _AutoLocateToggle(
-                  enabled: autoLocateEnabled,
-                  onChanged: onAutoLocateChanged,
-                )
-              else
-                const SizedBox.shrink(),
-              const Spacer(),
-              if (hasDraft) _ResetButton(onTap: onReset),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (!pickupSet) ...[favoritesRow, const SizedBox(height: 8)],
+          // ═══ الحقل الفعّال (ظاهر دون تمرير) ═══
           if (!pickupSet || !dropoffSet) fieldsCard,
           if (suggestionsPanel != null) ...[
             const SizedBox(height: 8),
             suggestionsPanel!,
           ],
+
+          const SizedBox(height: 12),
+
+          // ═══ اختيار نوع الرحلة ═══
+          _TripModeSelector(
+            withStop: withStop,
+            onChanged: onTripModeChanged,
+          ),
+          const SizedBox(height: 10),
+
+          // ═══ الموقع التلقائي ═══
+          if (!pickupSet)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _AutoLocateToggle(
+                enabled: autoLocateEnabled,
+                onChanged: onAutoLocateChanged,
+              ),
+            ),
+          const SizedBox(height: 10),
+
+          if (!pickupSet) ...[favoritesRow, const SizedBox(height: 8)],
           if (showStops) ...[
             const SizedBox(height: 12),
             for (var i = 0; i < stops.length; i++) ...[
@@ -1499,21 +1443,17 @@ class _TaxiRequestBottomSheet extends StatelessWidget {
   }
 }
 
-/// صف الـ Hero المطوي — ملخص الرحلة (انطلاق → وصول) + السعر.
+/// صف الـ Hero المطوي — ملخص الرحلة (انطلاق → وصول) + زر تصفير.
 class _TripHeroRow extends StatelessWidget {
   const _TripHeroRow({
     required this.pickupAddress,
     required this.dropoffAddress,
-    required this.fare,
-    required this.fareLoading,
-    required this.bothSet,
+    required this.onReset,
   });
 
   final String pickupAddress;
   final String dropoffAddress;
-  final int fare;
-  final bool fareLoading;
-  final bool bothSet;
+  final VoidCallback onReset;
 
   @override
   Widget build(BuildContext context) {
@@ -1574,14 +1514,18 @@ class _TripHeroRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                pickupAddress.trim().isNotEmpty ? pickupAddress : 'نقطة الانطلاق',
+                pickupAddress.trim().isNotEmpty
+                    ? pickupAddress
+                    : 'نقطة الانطلاق',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TaxiText.h3,
               ),
               const SizedBox(height: 8),
               Text(
-                dropoffAddress.trim().isNotEmpty ? dropoffAddress : 'نقطة الوصول',
+                dropoffAddress.trim().isNotEmpty
+                    ? dropoffAddress
+                    : 'نقطة الوصول',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TaxiText.bodySmall,
@@ -1590,42 +1534,8 @@ class _TripHeroRow extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 12),
-        // السعر المتوقع
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 300),
-          child: fareLoading
-              ? const SizedBox(
-                  width: 52,
-                  height: 34,
-                  child: Center(
-                    child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2.5),
-                    ),
-                  ),
-                )
-              : bothSet
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        const Text(
-                          'الأجرة المتوقعة',
-                          style: TaxiText.caption,
-                        ),
-                        Text(
-                          '$fare',
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 20,
-                            fontWeight: FontWeight.w900,
-                            color: TaxiD.primary,
-                          ),
-                        ),
-                      ],
-                    )
-                  : const SizedBox.shrink(),
-        ),
+        // زر تصفير — ظاهر دائماً دون تمرير
+        _ResetButton(onTap: onReset),
       ],
     );
   }
@@ -1633,8 +1543,9 @@ class _TripHeroRow extends StatelessWidget {
 
 /// زر عائم: تحديد الموقع من الخريطة.
 class _MapPickButton extends StatelessWidget {
-  const _MapPickButton({required this.onTap});
+  const _MapPickButton({required this.label, required this.onTap});
 
+  final String label;
   final VoidCallback onTap;
 
   @override
@@ -1647,15 +1558,15 @@ class _MapPickButton extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           decoration: TaxiD.frosted(radius: TaxiD.radiusPill),
-          child: const Row(
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.add_location_alt_rounded,
+              const Icon(Icons.add_location_alt_rounded,
                   size: 18, color: TaxiD.primary),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               Text(
-                'تحديد من الخريطة',
-                style: TextStyle(
+                label,
+                style: const TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
@@ -2210,7 +2121,7 @@ class _RequestRideButton extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(18),
-          gradient: TaxiD.primaryGradient,
+          color: TaxiD.primary,
           boxShadow: [
             BoxShadow(
               color: const Color(0xFF145B66).withValues(alpha: 0.35),

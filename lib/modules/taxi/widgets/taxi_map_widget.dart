@@ -68,11 +68,15 @@ class TaxiMapWidget extends StatefulWidget {
   /// عنوان يظهر على علامة الوصول (مثال: «نقطة الوصول»)
   final String dropoffLabel;
 
+  /// نقاط التوقف الوسيطة — تُعرض كعلامات صغيرة برتقالية.
+  final List<latlong2.LatLng> waypoints;
+
   const TaxiMapWidget({
     super.key,
     this.onMapCreated,
     this.pickupLocation,
     this.dropoffLocation,
+    this.waypoints = const [],
     this.routePoints,
     this.driverLocation,
     this.zoom = 14.0,
@@ -391,6 +395,28 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
               : null,
         ),
       );
+    }
+
+    // علامات نقاط التوقف الوسيطة
+    if (widget.waypoints.isNotEmpty) {
+      for (var i = 0; i < widget.waypoints.length; i++) {
+        final wp = widget.waypoints[i];
+        final g = gmaps.LatLng(wp.latitude, wp.longitude);
+        final labeledIcon = await _buildLabeledPin(
+          color: AppColors.accent,
+          icon: Icons.flag_rounded,
+          label: 'توقف ${i + 1}',
+        );
+        markers.add(
+          gmaps.Marker(
+            markerId: gmaps.MarkerId('waypoint_${i}_${markerIdCounter++}'),
+            position: g,
+            icon: labeledIcon,
+            anchor: const Offset(0.5, 1.0),
+            infoWindow: gmaps.InfoWindow(title: 'نقطة توقف ${i + 1}'),
+          ),
+        );
+      }
     }
 
     // علامة موقع السائق (سيارة)

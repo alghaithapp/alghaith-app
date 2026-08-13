@@ -50,7 +50,7 @@ class TaxiTripDraftController extends ChangeNotifier {
   int fareEconomic = 0;
   int _fareEstimateToken = 0;
 
-  TaxiType selectedTaxiType = TaxiType.tuktuk;
+  TaxiType selectedTaxiType = TaxiType.economic;
   bool showCarSelection = false;
   bool isRoundTrip = false;
 
@@ -166,7 +166,7 @@ class TaxiTripDraftController extends ChangeNotifier {
     fareTuktuk = 0;
     fareWazz = 0;
     fareEconomic = 0;
-    selectedTaxiType = TaxiType.tuktuk;
+    selectedTaxiType = TaxiType.economic;
     isRoundTrip = false;
     isPickupField = false;
     isSettingPickupByTap = true;
@@ -625,9 +625,8 @@ class TaxiTripDraftController extends ChangeNotifier {
     if (distanceKm <= 0) {
       return 'تعذّر حساب مسافة الرحلة. أعد تحديد المواقع.';
     }
-    if (isEconomicOnlyTrip) {
-      selectedTaxiType = TaxiType.economic;
-    }
+    // التكسي الاقتصادي هو الوحيد الفعّال حالياً.
+    selectedTaxiType = TaxiType.economic;
     await calculateFares();
     if (selectedFare <= 0) {
       return 'تعذّر حساب الأجرة. حاول مجدداً.';
