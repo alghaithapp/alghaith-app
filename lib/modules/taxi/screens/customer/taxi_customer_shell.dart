@@ -16,6 +16,7 @@ import '../../models/taxi_request.dart';
 import '../../utils/taxi_rating_navigation.dart';
 import 'taxi_customer_account_screen.dart';
 import 'taxi_customer_tabs.dart';
+import 'taxi_open_trip_screen.dart';
 import 'taxi_request_screen.dart';
 
 /// واجهة خدمة التكسي للزبون — شريط سفلي بدل القائمة الجانبية.
@@ -114,6 +115,13 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
     context.read<TaxiProvider>().loadActiveRequest();
   }
 
+  /// فتح صفحة "رحلة مفتوحة" — صفحة كاملة خاصة بالخدمة.
+  void _openOpenTrip() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const TaxiOpenTripScreen()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Directionality(
@@ -196,6 +204,11 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
                       Icons.history,
                       'سجل الطلبات',
                     ),
+                    _buildNavAction(
+                      Icons.speed_rounded,
+                      'رحلة مفتوحة',
+                      onTap: _openOpenTrip,
+                    ),
                     _buildNavItem(
                       2,
                       Icons.headset_rounded,
@@ -263,6 +276,34 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// زر تنقّل يفتح صفحة (وليس تبويب) — يستخدم للخدمات مثل "رحلة مفتوحة".
+  Widget _buildNavAction(IconData icon, String label, {VoidCallback? onTap}) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 24, color: AppColors.accent),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                color: AppColors.accent,
               ),
             ),
           ],

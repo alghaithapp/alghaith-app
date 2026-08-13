@@ -444,6 +444,7 @@ class TaxiTripDraftController extends ChangeNotifier {
 
   void _onStopTextChanged(int index) {
     if (index < 0 || index >= stops.length) return;
+    if (_ignoreTextEvents) return;
     editingStopIndex = index;
     isPickupField = false;
     final text = stops[index].controller.text.trim();
