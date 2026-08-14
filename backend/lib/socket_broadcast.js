@@ -54,9 +54,32 @@ function tripRoom(requestId) {
   return `trip:${String(requestId || '').trim()}`;
 }
 
+/** غرفة محادثة بين طرفين — تطابق room = threadType:threadId في التطبيق. */
+function chatRoom(threadType, threadId) {
+  return `${String(threadType || '').trim()}:${String(threadId || '').trim()}`;
+}
+
+/**
+ * بث رسالة محادثة لغرفة المحادثة.
+ * best-effort فقط — أي فشل يُسجَّل ولا يمنع حفظ الرسالة أو إطلاق الإشعار.
+ */
+function broadcastChatMessage(threadType, threadId, message) {
+  try {
+    void socketBroadcast({
+      room: chatRoom(threadType, threadId),
+      event: 'message',
+      payload: message || {},
+    });
+  } catch (error) {
+    console.warn('chat broadcast error:', error?.message || error);
+  }
+}
+
 module.exports = {
   socketBroadcast,
   driverTypeRoom,
   customerRoom,
   tripRoom,
+  chatRoom,
+  broadcastChatMessage,
 };

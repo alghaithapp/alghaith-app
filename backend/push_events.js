@@ -436,7 +436,14 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
           eventKey: `customer:${orderId}:delivering`,
         })
       );
-    } else if (nextStatus === 'completed' && nextMeta.customerPhone) {
+    } else if (
+      nextStatus === 'completed' &&
+      nextMeta.customerPhone &&
+      nextDelivery !== 'delivered'
+    ) {
+      // عند التسليم (delivery_status_key = delivered) يرسل فرع التوصيل
+      // إشعار التسليم للزبون والتاجر — نتخطى فرع completed حتى لا تصل
+      // إشعاران متتاليان ("تم التسليم" ثم "تم إكمال الطلب").
       await sendPushToPhone(
         nextMeta.customerPhone,
         buildPushPayload({
@@ -483,16 +490,32 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
 
   if (previousDelivery !== nextDelivery) {
     if (nextDelivery === 'accepted') {
-      await notifyPhones(
-        [nextMeta.customerPhone, nextMeta.merchantPhone],
-        buildPushPayload({
-          title: `${assigneeAr} في الطريق`,
-          body: `تم تعيين ${assigneeAr} لطلب ${orderNumber}`,
-          audience: 'customer',
-          orderId,
-          eventKey: `shared:${orderId}:courier_accepted`,
-        })
-      );
+      if (nextMeta.customerPhone) {
+        await sendPushToPhone(
+          nextMeta.customerPhone,
+          buildPushPayload({
+            title: `${assigneeAr} في الطريق`,
+            body: `تم تعيين ${assigneeAr} لطلب ${orderNumber}`,
+            audience: 'customer',
+            orderId,
+            eventKey: `customer:${orderId}:courier_accepted`,
+          })
+        );
+      }
+
+      // التاجر يستلم إشعاره بدوره الخاص (merchant) حتى لا يفتح تبويب الزبون.
+      if (nextMeta.merchantPhone) {
+        await sendPushToPhone(
+          nextMeta.merchantPhone,
+          buildPushPayload({
+            title: `${assigneeAr} في الطريق`,
+            body: `تم تعيين ${assigneeAr} لطلب ${orderNumber}`,
+            audience: 'merchant',
+            orderId,
+            eventKey: `merchant:${orderId}:courier_accepted`,
+          })
+        );
+      }
 
       if (nextCourier) {
         await sendPushToPhone(

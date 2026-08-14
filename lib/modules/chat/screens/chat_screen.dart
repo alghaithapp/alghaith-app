@@ -77,6 +77,7 @@ class _ChatScreenState extends State<ChatScreen>
 
   final SocketService _socketService = SocketService();
   StreamSubscription? _socketSub;
+  StreamSubscription<bool>? _socketStatusSub;
 
   static const _initialLimit = 30;
   static const _loadMoreLimit = 30;
@@ -111,6 +112,11 @@ class _ChatScreenState extends State<ChatScreen>
     _subscribeToRealtime();
     if (!_isSupportThread) {
       _connectSocketIfEnabled();
+      // عند تغيّر حالة الـ Socket نكيّف سرعة الـ polling الاحتياطي.
+      _socketStatusSub = _socketService.onStatus.listen((connected) {
+        if (!mounted) return;
+        _restartPolling(fast: !connected);
+      });
     }
     _loadInitialMessages();
     _restartPolling(fast: true);
@@ -130,6 +136,7 @@ class _ChatScreenState extends State<ChatScreen>
     _pollTimer?.cancel();
     _callPollTimer?.cancel();
     _socketSub?.cancel();
+    _socketStatusSub?.cancel();
     _socketService.disconnect();
     _scrollController.removeListener(_onScroll);
     disposeRealtime();
@@ -165,6 +172,7 @@ class _ChatScreenState extends State<ChatScreen>
     _pollTimer?.cancel();
     _callPollTimer?.cancel();
     _socketSub?.cancel();
+    _socketStatusSub?.cancel();
     _socketService.disconnect();
     _handledIncomingCallIds.clear();
     _messages = [];
@@ -176,6 +184,10 @@ class _ChatScreenState extends State<ChatScreen>
     _subscribeToRealtime();
     if (!_isSupportThread) {
       _connectSocketIfEnabled();
+      _socketStatusSub = _socketService.onStatus.listen((connected) {
+        if (!mounted) return;
+        _restartPolling(fast: !connected);
+      });
     }
     _loadInitialMessages();
     _restartPolling(fast: true);
@@ -298,8 +310,8 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   void _subscribeToRealtime() {
-    if (_useVpsRealtime) return;
-
+    // الاشتراك بـ Supabase Realtime يعمل دائماً (حتى في وضع VPS) —
+    // طبقة استقبال إضافية بجانب Socket، وdedup الرسائل يعالج أي تكرار.
     try {
       trackChannel(
         SupabaseService.realtime.subscribeToChatMessages(
@@ -313,18 +325,19 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
-  void _restartPolling({required bool fast}) {
+  void _restartPolling({bool fast = false}) {
     _pollTimer?.cancel();
-    if (_useVpsRealtime) return;
-
+    // الـ polling يعمل دائماً كشبكة أمان. Socket متصل → poll بطيء؛
+    // غير متصل أو أثناء الإقلاع → poll سريع (20 ثانية).
+    final effectiveFast = fast || !_socketService.isConnected;
     _pollTimer = Timer.periodic(
-      fast ? _fastPollInterval : _slowPollInterval,
+      effectiveFast ? _fastPollInterval : _slowPollInterval,
       (_) => _pollNewMessages(),
     );
   }
 
   void _refreshFromExternalEvent() {
-    if (!mounted || _useVpsRealtime) return;
+    if (!mounted) return;
     _pollNewMessages();
   }
 
@@ -415,8 +428,13 @@ class _ChatScreenState extends State<ChatScreen>
       if (!mounted || messages.isEmpty) return;
 
       final reversed = messages.reversed.toList();
+      // dedup: الرسالة قد تصل عبر Socket/Realtime وpolling معاً.
+      final existingIds = _messages.map((m) => m.id).toSet();
+      final fresh = reversed.where((m) => !existingIds.contains(m.id)).toList();
+      if (fresh.isEmpty) return;
+
       setState(() {
-        _messages = [..._messages, ...reversed];
+        _messages = [..._messages, ...fresh];
       });
       _scrollToBottom();
       await _markThreadRead();

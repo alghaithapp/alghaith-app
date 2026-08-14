@@ -167,7 +167,12 @@ async function handlePost(req, res, threadType, threadId) {
       }).catch((err) => console.error('support admin push error:', err?.message || err));
     }
   }
-  broadcastChatMessage(threadType, threadId, savedMessage);
+  // best-effort: فشل البث اللحظي لا يمنع حفظ الرسالة ولا إشعار الطرف الآخر.
+  try {
+    broadcastChatMessage(threadType, threadId, savedMessage);
+  } catch (error) {
+    console.error('chat broadcast error:', error?.message || error);
+  }
   return res.json(savedMessage);
 }
 

@@ -581,6 +581,25 @@ async function updateCourierDeliveryStatus(courierPhone, orderId, updates = {}) 
   });
 }
 
+/**
+ * مسح كل حقول تعيين المندوب من البايلود عند إعادة الطلب إلى المجمع.
+ * بدون هذا يبقى payload.courierPhone القديم، فيقرأه readOrderMeta فيختفي
+ * الطلب من المجمع أو يعلق مع مندوب قديم.
+ */
+function clearDeliveryAssignment(payload) {
+  const p = { ...(payload || {}) };
+  delete p.courierPhone;
+  delete p.assignedCourierPhone;
+  delete p.assignedCourierName;
+  delete p.courierName;
+  delete p.deliveryStatusKey;
+  delete p.deliveryStatusAr;
+  delete p.deliveryStatusEn;
+  delete p.estimatedArrivalMinutes;
+  delete p.estimatedArrivalAt;
+  return p;
+}
+
 async function rejectDeliveryOrder(courierPhone, orderId) {
   const actor = await resolveDeliveryActor(courierPhone);
   const normalizedCourier = actor.phone;
@@ -612,7 +631,7 @@ async function rejectDeliveryOrder(courierPhone, orderId) {
   }
 
   const nextOrder = {
-    ...meta.payload,
+    ...clearDeliveryAssignment(meta.payload),
     rejectedByCouriers: rejected,
   };
 
@@ -748,6 +767,14 @@ async function updateIncomingOrderStatus(merchantPhone, orderId, updates = {}) {
     nextOrder.deliveryStatusKey = 'waiting';
     nextOrder.deliveryStatusAr = 'بانتظار مندوب التوصيل';
     nextOrder.deliveryStatusEn = 'Waiting for courier';
+    // العودة إلى المجمع تعني أن الطلب لم يعد معيّناً لأي مندوب —
+    // امسح تعيين المندوب من البايلود حتى يظهر الطلب مجدداً.
+    delete nextOrder.courierPhone;
+    delete nextOrder.assignedCourierPhone;
+    delete nextOrder.assignedCourierName;
+    delete nextOrder.courierName;
+    delete nextOrder.estimatedArrivalMinutes;
+    delete nextOrder.estimatedArrivalAt;
   }
 
   const previousStatus = String(payload.statusKey || '').trim().toLowerCase();
