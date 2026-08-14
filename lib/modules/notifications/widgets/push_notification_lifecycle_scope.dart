@@ -10,6 +10,7 @@ import '../../common/screens/notifications_screen.dart';
 import '../widgets/in_app_notification_banner.dart';
 import '../../taxi/models/taxi_request.dart';
 import '../../taxi/providers/taxi_provider.dart';
+import '../../taxi/utils/taxi_rating_navigation.dart';
 import '../../taxi/services/driver_presence_service.dart';
 import '../../auth/providers/auth_provider_context.dart';
 import '../../../providers/app_shell_context.dart';
@@ -33,6 +34,7 @@ class _PushNotificationLifecycleScopeState
   String? _watchedPhone;
   final Set<String> _alertedIncomingIds = {};
   TaxiProvider? _taxiProvider;
+  Timer? _tokenRebindTimer;
 
   @override
   void initState() {
@@ -49,6 +51,23 @@ class _PushNotificationLifecycleScopeState
       _taxiProvider = context.read<TaxiProvider>();
       _taxiProvider!.onNewIncomingRequests = _handleNewIncomingRequests;
     });
+    // شبكة أمان: إعادة تسجيل توكن FCM دورياً لكل الأدوار — يغطي فشل
+    // التسجيل الأول أو فقدان التوكن من الخادم دون انتظار إعادة التشغيل.
+    _tokenRebindTimer = Timer.periodic(const Duration(minutes: 10), (_) {
+      unawaited(_periodicTokenRebind());
+    });
+  }
+
+  Future<void> _periodicTokenRebind() async {
+    if (!mounted) return;
+    final auth = context.authProvider;
+    final phone = auth.authPhone?.trim() ?? '';
+    if (!auth.hasPhoneSession || phone.isEmpty) return;
+    try {
+      await PushNotificationService.instance.ensureUserBinding(phone);
+    } catch (error) {
+      debugPrint('Push: periodic rebind failed: $error');
+    }
   }
 
   Future<void> _handleTaxiIncomingPush() async {
@@ -191,18 +210,101 @@ class _PushNotificationLifecycleScopeState
     if (!mounted) return;
 
     final eventKey = data['eventKey']?.toString() ?? '';
+    final shell = context.shellProvider;
+
+    // بانر داخلي لمراحل تقدم الرحلة — الزبون يرى التقدم حتى دون فتح الشاشة.
+    if (eventKey.startsWith('taxi:')) {
+      final stage = _tripStageBanner(eventKey, data);
+      if (stage != null && shell.inAppAlertsEnabled) {
+        unawaited(showInAppNotificationBanner(
+          context: context,
+          title: stage.title,
+          body: stage.body,
+          accentColor: const Color(0xFF0EA5E9),
+          icon: stage.icon,
+          autoHide: const Duration(seconds: 5),
+        ));
+      }
+    }
+
+    // عند اكتمال الرحلة: جرّب فتح صفحة التقييم مباشرة.
+    if (eventKey == 'taxi:trip_completed') {
+      await taxi.checkPendingRating();
+      if (!mounted) return;
+      final pending = taxi.tripAwaitingRating;
+      if (pending != null) {
+        unawaited(TaxiRatingNavigation.openIfNeeded(context, pending));
+      }
+      return;
+    }
+
     if (eventKey != 'taxi:trip_transferred') return;
 
-    final shell = context.shellProvider;
-    if (!shell.inAppAlertsEnabled) return;
+    if (shell.inAppAlertsEnabled) {
+      await showInAppNotificationBanner(
+        context: context,
+        title: 'تم تحويل الرحلة لكابتن آخر',
+        body: 'نبحث الآن عن أقرب سائق متاح لرحلتك',
+        accentColor: const Color(0xFF0EA5E9),
+        icon: Icons.swap_horiz_rounded,
+      );
+    }
+  }
 
-    await showInAppNotificationBanner(
-      context: context,
-      title: 'تم تحويل الرحلة لكابتن آخر',
-      body: 'نبحث الآن عن أقرب سائق متاح لرحلتك',
-      accentColor: const Color(0xFF0EA5E9),
-      icon: Icons.swap_horiz_rounded,
-    );
+  /// نص ورمز البانر لكل مرحلة من مراحل الرحلة.
+  ({String title, String body, IconData icon})? _tripStageBanner(
+    String eventKey,
+    Map<String, dynamic> data,
+  ) {
+    switch (eventKey) {
+      case 'taxi:driver_on_way':
+        return (
+          title: 'الكابتن في الطريق',
+          body: 'الكابتن في الطريق إليك الآن — ترقّبه قريباً.',
+          icon: Icons.directions_car_filled_rounded,
+        );
+      case 'taxi:driver_arrived':
+        return (
+          title: 'وصل الكابتن',
+          body: 'الكابتن في مكان الالتقاء وهو بانتظارك.',
+          icon: Icons.place_rounded,
+        );
+      case 'taxi:trip_started':
+        return (
+          title: 'بدأت الرحلة',
+          body: 'تم الاستلام — أنت في الطريق إلى الوجهة.',
+          icon: Icons.navigation_rounded,
+        );
+      case 'taxi:trip_completed':
+        return (
+          title: 'اكتملت الرحلة',
+          body: 'شكراً لاستخدامك تكسي الغيث — قيّم تجربتك مع الكابتن.',
+          icon: Icons.check_circle_rounded,
+        );
+      case 'taxi:return_waiting':
+        final code = (data['tripCode'] ?? '').toString().trim();
+        return (
+          title: 'انتظار العودة',
+          body: code.isNotEmpty
+              ? 'العودة مجانية — الكود $code'
+              : 'الكابتن بانتظارك للعودة.',
+          icon: Icons.hourglass_top_rounded,
+        );
+      case 'taxi:return_on_way':
+        return (
+          title: 'في طريق العودة',
+          body: 'الكابتن في طريق العودة إليك.',
+          icon: Icons.u_turn_left_rounded,
+        );
+      case 'taxi:return_arrived':
+        return (
+          title: 'وصل الكابتن',
+          body: 'العودة مجانية — اكتملت الرحلة تقريباً.',
+          icon: Icons.flag_rounded,
+        );
+      default:
+        return null;
+    }
   }
 
   Future<void> _handleAdminMessage(RemoteMessage message) async {
@@ -287,6 +389,8 @@ class _PushNotificationLifecycleScopeState
 
   @override
   void dispose() {
+    _tokenRebindTimer?.cancel();
+    _tokenRebindTimer = null;
     WidgetsBinding.instance.removeObserver(this);
     IncomingCallWatcher.instance.onIncomingCall = null;
     IncomingCallWatcher.instance.onCallCancelled = null;

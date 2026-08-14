@@ -145,11 +145,6 @@ class _TaxiOpenTripMeterState extends State<TaxiOpenTripMeter> {
                 label: 'الوقت',
                 value: '${minutes.toString().padLeft(2, '0')} دقيقة',
               ),
-              _MeterStat(
-                icon: Icons.info_outline_rounded,
-                label: 'التسعير',
-                value: '+${req.openTripPerKm}/كم · +${req.openTripPerMin}/دقيقة',
-              ),
             ],
           ),
         ],

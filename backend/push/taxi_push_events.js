@@ -494,7 +494,6 @@ async function notifyDriverAccepted(customerPhone, driverName, vehicleInfo) {
  */
 async function notifyDriverArrived(customerPhone) {
   if (!customerPhone) return;
-
   const payload = buildPushPayload({
     title: '🚗 وصل السائق',
     body: 'السائق في مكان الالتقاء',
@@ -503,7 +502,10 @@ async function notifyDriverArrived(customerPhone) {
     },
   });
 
-  await sendPushToPhone(customerPhone, payload);
+  await sendPushToPhone(customerPhone, payload, {
+    showSystemBanner: true,
+    immediate: true,
+  });
 }
 
 /**
@@ -516,7 +518,10 @@ async function notifyDriverOnWay(customerPhone) {
     body: 'الكابتن في الطريق إليك الآن',
     data: { eventKey: 'taxi:driver_on_way' },
   });
-  await sendPushToPhone(customerPhone, payload, { showSystemBanner: true });
+  await sendPushToPhone(customerPhone, payload, {
+    showSystemBanner: true,
+    immediate: true,
+  });
 }
 
 /**
@@ -529,7 +534,10 @@ async function notifyTripStarted(customerPhone) {
     body: 'تم الاستلام — أنت في الطريق إلى الوجهة',
     data: { eventKey: 'taxi:trip_started' },
   });
-  await sendPushToPhone(customerPhone, payload, { showSystemBanner: true });
+  await sendPushToPhone(customerPhone, payload, {
+    showSystemBanner: true,
+    immediate: true,
+  });
 }
 
 /**
@@ -556,7 +564,10 @@ async function notifyTripCompleted(customerPhone, driverPhone, fare) {
 
   if (customerPhone) {
     try {
-      await sendPushToPhone(customerPhone, customerPayload);
+      await sendPushToPhone(customerPhone, customerPayload, {
+        showSystemBanner: true,
+        immediate: true,
+      });
     } catch (error) {
       console.error(
         `taxi push notifyTripCompleted error for ${customerPhone}:`,
@@ -566,7 +577,10 @@ async function notifyTripCompleted(customerPhone, driverPhone, fare) {
   }
   if (driverPhone) {
     try {
-      await sendPushToPhone(driverPhone, driverPayload);
+      await sendPushToPhone(driverPhone, driverPayload, {
+        showSystemBanner: true,
+        immediate: true,
+      });
     } catch (error) {
       console.error(
         `taxi push notifyTripCompleted error for ${driverPhone}:`,
@@ -614,7 +628,10 @@ async function notifyCancellationApproved(customerPhone) {
     body: 'وافق السائق على إلغاء الرحلة',
     data: { eventKey: 'taxi:cancel_approved' },
   });
-  await sendPushToPhone(customerPhone, payload);
+  await sendPushToPhone(customerPhone, payload, {
+    showSystemBanner: true,
+    immediate: true,
+  });
 }
 
 async function notifyCancellationRejected(customerPhone) {
@@ -624,7 +641,10 @@ async function notifyCancellationRejected(customerPhone) {
     body: 'رفض السائق طلب الإلغاء — الرحلة مستمرة',
     data: { eventKey: 'taxi:cancel_rejected' },
   });
-  await sendPushToPhone(customerPhone, payload);
+  await sendPushToPhone(customerPhone, payload, {
+    showSystemBanner: true,
+    immediate: true,
+  });
 }
 
 async function notifyTripCancelled(customerPhone, driverPhone) {
@@ -635,7 +655,10 @@ async function notifyTripCancelled(customerPhone, driverPhone) {
   });
   const targets = [customerPhone, driverPhone].filter(Boolean);
   for (const phone of targets) {
-    await sendPushToPhone(phone, payload);
+    await sendPushToPhone(phone, payload, {
+      showSystemBanner: true,
+      immediate: true,
+    });
   }
 }
 
@@ -657,7 +680,10 @@ async function notifyReturnWaiting(customerPhone, driverPhone, waitingMinutes) {
   const data = { eventKey: 'taxi:return_waiting' };
   for (const phone of targets) {
     try {
-      await sendPushToPhone(phone, buildPushPayload({ title, body, data }));
+      await sendPushToPhone(phone, buildPushPayload({ title, body, data }), {
+        showSystemBanner: true,
+        immediate: true,
+      });
     } catch (e) {
       console.error('taxi push notifyReturnWaiting error:', e?.message || e);
     }
@@ -673,7 +699,10 @@ async function notifyReturnOnWay(customerPhone, driverPhone) {
   const targets = [customerPhone, driverPhone].filter(Boolean);
   for (const phone of targets) {
     try {
-      await sendPushToPhone(phone, payload);
+      await sendPushToPhone(phone, payload, {
+        showSystemBanner: true,
+        immediate: true,
+      });
     } catch (e) {
       console.error('taxi push notifyReturnOnWay error:', e?.message || e);
     }
@@ -689,7 +718,10 @@ async function notifyReturnArrived(customerPhone, driverPhone) {
   const targets = [customerPhone, driverPhone].filter(Boolean);
   for (const phone of targets) {
     try {
-      await sendPushToPhone(phone, payload);
+      await sendPushToPhone(phone, payload, {
+        showSystemBanner: true,
+        immediate: true,
+      });
     } catch (e) {
       console.error('taxi push notifyReturnArrived error:', e?.message || e);
     }
@@ -703,7 +735,10 @@ async function notifyDriverLate(customerPhone, minutesLate) {
     body: `نعتذر عن التأخير — السائق متأخر نحو ${minutesLate} دقيقة`,
     data: { eventKey: 'taxi:driver_late' },
   });
-  await sendPushToPhone(customerPhone, payload);
+  await sendPushToPhone(customerPhone, payload, {
+    showSystemBanner: true,
+    immediate: true,
+  });
 }
 
 /**

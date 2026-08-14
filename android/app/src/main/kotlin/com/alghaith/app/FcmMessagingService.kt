@@ -36,34 +36,50 @@ class FcmMessagingService : FlutterFirebaseMessagingService() {
         prefs: SharedPreferences,
     ) {
         Thread {
-            var connection: HttpURLConnection? = null
-            try {
-                connection = URL("$BACKEND_BASE_URL/db/device-token")
-                    .openConnection() as HttpURLConnection
-                connection.requestMethod = "PUT"
-                connection.doOutput = true
-                connection.setRequestProperty("Content-Type", "application/json")
-                connection.setRequestProperty("Accept", "application/json")
-                connection.setRequestProperty("Authorization", "Bearer $sessionToken")
-                val body = JSONObject()
-                    .put("token", token)
-                    .put("platform", "android")
-                    .toString()
-                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                val code = connection.responseCode
-                if (code in 200..299) {
-                    prefs.edit().remove(KEY_PENDING_TOKEN).apply()
-                } else {
+            var lastError = ""
+            for (attempt in 1..3) {
+                var connection: HttpURLConnection? = null
+                try {
+                    connection = URL("$BACKEND_BASE_URL/db/device-token")
+                        .openConnection() as HttpURLConnection
+                    connection.requestMethod = "PUT"
+                    connection.doOutput = true
+                    connection.connectTimeout = 10_000
+                    connection.readTimeout = 10_000
+                    connection.setRequestProperty("Content-Type", "application/json")
+                    connection.setRequestProperty("Accept", "application/json")
+                    connection.setRequestProperty("Authorization", "Bearer $sessionToken")
+                    val body = JSONObject()
+                        .put("token", token)
+                        .put("platform", "android")
+                        .toString()
+                    connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    val code = connection.responseCode
+                    if (code in 200..299) {
+                        prefs.edit().remove(KEY_PENDING_TOKEN).apply()
+                        return@Thread
+                    }
                     // اقرأ رسالة الخطأ لتسجيلها (للتحقق لاحقاً).
                     val reader = BufferedReader(InputStreamReader(connection.errorStream))
-                    val errorBody = reader.use { it.readText() }
-                    android.util.Log.w(TAG, "register token failed: code=$code body=$errorBody")
+                    lastError = reader.use { it.readText() }
+                    android.util.Log.w(TAG, "register token failed: code=$code body=$lastError")
+                } catch (error: Exception) {
+                    lastError = error.message ?: "unknown"
+                    android.util.Log.w(TAG, "register token error: ${error.message}")
+                } finally {
+                    connection?.disconnect()
                 }
-            } catch (error: Exception) {
-                android.util.Log.w(TAG, "register token error: ${error.message}")
-            } finally {
-                connection?.disconnect()
+                if (attempt < 3) {
+                    try {
+                        Thread.sleep(1_000L * attempt)
+                    } catch (_: InterruptedException) {
+                        return@Thread
+                    }
+                }
             }
+            // بعد الفشل المتكرر يبقى التوكن في pending — سيُعاد تسجيله
+            // عند فتح التطبيق عبر Flutter (ensureUserBinding).
+            android.util.Log.w(TAG, "register token gave up after 3 attempts: $lastError")
         }.start()
     }
 

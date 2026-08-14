@@ -845,29 +845,6 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                                       ),
                                     ],
                                   ),
-                                  SizedBox(height: 8),
-                                  Text(
-                                    'السعر بالعداد أثناء الرحلة:',
-                                    style: TextStyle(
-                                      fontFamily: 'Cairo',
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                  SizedBox(height: 4),
-                                  Text(
-                                    '• 1,500 د.ع فور انطلاق الرحلة\n'
-                                    '• +400 د.ع لكل كيلومتر مقطوع\n'
-                                    '• +60 د.ع لكل دقيقة',
-                                    style: TextStyle(
-                                      fontFamily: 'Cairo',
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.textPrimary,
-                                      height: 1.7,
-                                    ),
-                                  ),
                                 ],
                               ),
                             ),

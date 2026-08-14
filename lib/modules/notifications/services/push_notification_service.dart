@@ -56,6 +56,7 @@ class PushNotificationService {
   String? _lastInitError;
   String? _currentToken;
   String? _boundPhone;
+  DateTime? _lastTokenSelfHealAt;
 
   bool get isAvailable => _initialized;
   String? get boundPhone => _boundPhone;
@@ -147,7 +148,7 @@ class PushNotificationService {
           _currentToken = token;
           final phone = _boundPhone;
           if (phone != null && phone.isNotEmpty) {
-            unawaited(_registerToken(phone, token));
+            unawaited(_registerTokenWithRetry(phone, token));
           }
         });
         _messageListenersAttached = true;
@@ -236,6 +237,10 @@ class PushNotificationService {
     final normalized = PhoneUtils.normalize(phone);
     if (normalized.isEmpty) return false;
 
+    // ثبّت الرقم مبكراً — حتى لو تأخر ظهور التوكن (iOS APNs مثلاً)،
+    // معالج onTokenRefresh سيعرف الرقم ويعيد تسجيل التوكن فور وصوله.
+    _boundPhone = normalized;
+
     // احتياط: توكن حُفظ من كود أندرويد الأصلي عند تبديله والتطبيق مقفول.
     // إن فشل تسجيله من الخدمة الأصلية (جلسة قديمة) نعيد تسجيله هنا.
     final pendingToken = await _readNativePendingToken();
@@ -265,15 +270,33 @@ class PushNotificationService {
       try {
         await SupabaseService.markPushInboxOpened(phone: normalized);
       } catch (_) {}
+      // التحقق من وجود التوكن عند الخادم محدود التكرار — التسجيل (PUT) أعلاه
+      // يضمن الحضور؛ GET الدوري ضروري فقط لكشف الحذف من جهة أخرى.
+      final lastHeal = _lastTokenSelfHealAt;
+      final verifyNow = lastHeal == null ||
+          DateTime.now().difference(lastHeal) > const Duration(minutes: 30);
+      if (!verifyNow) return true;
       try {
-        final status =
-            await SupabaseService.getDeviceTokenStatus(phone: normalized);
+        final status = await SupabaseService.getDeviceTokenStatus(phone: normalized);
+        final serverTokens = (status['tokens'] is List)
+            ? (status['tokens'] as List)
+                  .map((item) => (item ?? '').toString().trim())
+                  .where((item) => item.isNotEmpty)
+                  .toSet()
+            : <String>{};
         final hasToken = status['hasToken'] == true ||
             status['hasToken'] == 1 ||
             status['hasToken']?.toString() == 'true';
-        if (hasToken) return true;
-        // الحفظ نجح — لا نفشل بسبب تأخر ظهور التوكن في الاستعلام.
-        return true;
+        if (hasToken && serverTokens.contains(token)) {
+          _lastTokenSelfHealAt = DateTime.now();
+          return true;
+        }
+        // التوكن الحالي غير مسجل عند الخادم (حُذف أو استُبدل بجهاز آخر) —
+        // أعد تسجيله فوراً بدل انتظار إعادة تشغيل التطبيق.
+        debugPrint('Push: self-heal — re-registering token for $normalized');
+        final reRegistered = await _registerToken(normalized, token);
+        _lastTokenSelfHealAt = DateTime.now();
+        return reRegistered || hasToken;
       } catch (_) {
         return true;
       }
@@ -436,30 +459,40 @@ class PushNotificationService {
         token: token,
         platform: _platformLabel() ?? 'unknown',
       );
+      await _clearNativePendingToken();
       debugPrint('Push: token registered for $phone');
       return true;
     } catch (error) {
       debugPrint('Push: failed to register token: $error');
+      // احتفظ بالتوكن محلياً — يُعاد تسجيله عند أول فرصة
+      // (إعادة تشغيل التطبيق / العودة له / المؤقت الدوري).
+      await _persistNativePendingToken(token);
       return false;
     }
+  }
+
+  /// تسجيل مع إعادة محاولة — يُستخدم عند تبديل التوكن من Firebase
+  /// حيث كان الفشل اللحظي (شبكة) يفقد التوكن الجديد نهائياً.
+  Future<bool> _registerTokenWithRetry(String phone, String token) async {
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final registered = await _registerToken(phone, token);
+      if (registered) return true;
+      await Future<void>.delayed(Duration(seconds: 2 * (attempt + 1)));
+    }
+    return false;
+  }
+
+  Future<void> _persistNativePendingToken(String token) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('pending_fcm_token', token);
+    } catch (_) {}
   }
 
   Future<String?> _getMessagingTokenWithRetry() async {
     final messaging = FirebaseMessaging.instance;
     for (var attempt = 0; attempt < 5; attempt++) {
       try {
-        if (!kIsWeb && Platform.isIOS) {
-          final apnsToken = await messaging.getAPNSToken().timeout(
-            const Duration(seconds: 8),
-            onTimeout: () => null,
-          );
-          debugPrint('Push: iOS APNs token available=${apnsToken != null}');
-          if (apnsToken == null) {
-            debugPrint('Push: iOS APNs token not set yet. Skipping getToken.');
-            continue;
-          }
-        }
-
         final token = await messaging.getToken().timeout(
           const Duration(seconds: 10),
           onTimeout: () => null,
@@ -470,7 +503,16 @@ class PushNotificationService {
       } catch (error) {
         debugPrint('Push: token attempt ${attempt + 1} failed: $error');
       }
-      await Future<void>.delayed(Duration(milliseconds: 600 * (attempt + 1)));
+      if (!kIsWeb && Platform.isIOS) {
+        // iOS: لا نتخطى الحصول على التوكن إذا لم يصل APNs بعد —
+        // نجرب getToken مباشرة في كل محاولة، ونسجل حالة APNs للتشخيص.
+        final apnsToken = await messaging.getAPNSToken().timeout(
+          const Duration(seconds: 5),
+          onTimeout: () => null,
+        );
+        debugPrint('Push: iOS APNs token available=${apnsToken != null}');
+      }
+      await Future<void>.delayed(Duration(seconds: 2 * (attempt + 1)));
     }
     return null;
   }

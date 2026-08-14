@@ -9,6 +9,10 @@ const {
   ensureAppUser,
 } = require('./users');
 
+// عدد التوكنات المحتفظ بها لكل رقم+منصة — القديم يبقى احتياطياً
+// حتى يتأكد الخادم من لاغيته عبر FCM بدل حذفه فوراً.
+const MAX_TOKENS_PER_PLATFORM = 3;
+
 async function saveDeviceToken(phone, data = {}) {
   const phoneKey = await resolvePhoneKey(phone);
   await ensureAppUser(phoneKey);
@@ -25,25 +29,6 @@ async function saveDeviceToken(phone, data = {}) {
     .delete()
     .eq('token', token)
     .neq('phone', phoneKey);
-
-  // حذف التوكنات القديمة لنفس رقم الهاتف بكل الصيغ (للأجهزة السابقة)
-  // نحتفظ فقط بآخر توكن لكل منصة (Android/iOS)
-  const phoneVariants = [...new Set(getPhoneVariants(phoneKey).filter(Boolean))];
-  if (phoneVariants.length > 0) {
-    await supabase
-      .from('device_tokens')
-      .delete()
-      .in('phone', phoneVariants)
-      .eq('platform', platform)
-      .neq('token', token);
-  } else {
-    await supabase
-      .from('device_tokens')
-      .delete()
-      .eq('phone', phoneKey)
-      .eq('platform', platform)
-      .neq('token', token);
-  }
 
   const existing = await supabase
     .from('device_tokens')
@@ -62,6 +47,7 @@ async function saveDeviceToken(phone, data = {}) {
     updated_at: nowIso(),
   };
 
+  let saved;
   if (existing.data?.id) {
     const { data: updated, error } = await supabase
       .from('device_tokens')
@@ -69,15 +55,44 @@ async function saveDeviceToken(phone, data = {}) {
       .eq('id', existing.data.id)
       .select();
     if (error) throw new Error(error.message);
-    return Array.isArray(updated) ? updated[0] || null : updated || null;
+    saved = Array.isArray(updated) ? updated[0] || null : updated || null;
+  } else {
+    const { data: inserted, error } = await supabase
+      .from('device_tokens')
+      .insert(payload)
+      .select();
+    if (error) throw new Error(error.message);
+    saved = Array.isArray(inserted) ? inserted[0] || null : inserted || null;
   }
 
-  const { data: inserted, error } = await supabase
-    .from('device_tokens')
-    .insert(payload)
-    .select();
-  if (error) throw new Error(error.message);
-  return Array.isArray(inserted) ? inserted[0] || null : inserted || null;
+  // نحتفظ بآخر MAX_TOKENS_PER_PLATFORM توكنات فقط لكل رقم+منصة.
+  // لا نحذف القديم فوراً — يبقى كاحتياطي حتى يتأكد الخادم من لاغيته،
+  // لأن حذفه الفوري مع فشل تسجيل التوكن الجديد يترك المستخدم بلا توكن.
+  const phoneVariants = [...new Set(getPhoneVariants(phoneKey).filter(Boolean))];
+  const scope = (query) =>
+    phoneVariants.length > 0
+      ? query.in('phone', phoneVariants)
+      : query.eq('phone', phoneKey);
+
+  const { data: recent, error: listError } = await scope(
+    supabase.from('device_tokens')
+  )
+    .eq('platform', platform)
+    .select('id')
+    .order('updated_at', { ascending: false })
+    .limit(MAX_TOKENS_PER_PLATFORM);
+  if (listError) throw new Error(listError.message);
+
+  const keepIds = (recent || []).map((row) => row.id);
+  if (keepIds.length >= MAX_TOKENS_PER_PLATFORM) {
+    const { error: pruneError } = await scope(supabase.from('device_tokens'))
+      .eq('platform', platform)
+      .delete()
+      .not('id', 'in', keepIds);
+    if (pruneError) throw new Error(pruneError.message);
+  }
+
+  return saved;
 }
 
 async function deleteDeviceToken(phone, token) {

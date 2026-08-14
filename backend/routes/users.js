@@ -95,10 +95,14 @@ router.get('/device-token/status', async (req, res) => {
     if (!phone) return;
     const { getDeviceTokensForPhone } = require('../supabase_repo/push_notifications');
     const rows = await getDeviceTokensForPhone(phone);
+    const tokens = (rows || [])
+      .map((row) => String(row.token || '').trim())
+      .filter(Boolean);
     return res.json({
-      hasToken: Array.isArray(rows) && rows.length > 0,
-      count: Array.isArray(rows) ? rows.length : 0,
+      hasToken: tokens.length > 0,
+      count: tokens.length,
       platforms: [...new Set((rows || []).map((row) => String(row.platform || 'unknown')))],
+      tokens,
     });
   } catch (error) {
     console.error('device-token status error:', error);

@@ -23,14 +23,10 @@ function hideCustomerPhone(request) {
   return repo.hideCustomerPhoneFromTaxiRequest(request);
 }
 
-async function formatRequestRowEnriched(row, { forDriver = false } = {}) {
-  const enriched = await repo.enrichTaxiRequestForClient(row);
-  if (!enriched || !forDriver) return enriched;
-  return {
-    ...enriched,
-    customerPhone: '',
-    phone: '',
-  };
+async function formatRequestRowEnriched(row) {
+  // بعد القبول يرى الكابتن رقم الزبون — إخفاء الرقم يحدث فقط في قائمة
+  // الطلبات الواردة (قبل القبول) داخل getDriverIncomingRequests.
+  return repo.enrichTaxiRequestForClient(row);
 }
 
 // POST /db/taxi/create - إنشاء طلب جديد (يحسب السعر تلقائياً)
@@ -89,7 +85,8 @@ router.post('/accept', async (req, res) => {
       driverPhoto,
       carImage,
     });
-    return res.json(hideCustomerPhone(result));
+    // بعد قبول الكابتن للطلب يظهر له رقم الزبون للتواصل.
+    return res.json(result);
   } catch (error) {
     console.error('taxi accept error:', error);
     return res.status(500).json({ message: error?.message || 'Failed to accept taxi request.' });
@@ -163,7 +160,7 @@ router.post('/driver-location', async (req, res) => {
     const id = String(requestId || '').trim();
     await repo.updateDriverTripLocation(phone, id, Number(lat), Number(lng));
     const row = await require('../../supabase_repo/common').selectSingle('taxi_requests', 'id', id);
-    return res.json(row ? await formatRequestRowEnriched(row, { forDriver: true }) : null);
+    return res.json(row ? await formatRequestRowEnriched(row) : null);
   } catch (error) {
     console.error('taxi driver-location error:', error);
     return res.status(500).json({ message: error?.message || 'Failed to update driver location.' });
@@ -192,10 +189,7 @@ router.post('/status', async (req, res) => {
     const result = await repo.updateTaxiRequestStatus(phone, requestId, statusKey);
     const row = await require('../../supabase_repo/common').selectSingle('taxi_requests', 'id', requestId);
     if (row) {
-      const driverPhone = String(row.driver_phone ?? '').trim();
-      const { phonesOverlap } = require('../../supabase_repo/common');
-      const forDriver = phonesOverlap(phone, driverPhone);
-      return res.json(await formatRequestRowEnriched(row, { forDriver }));
+      return res.json(await formatRequestRowEnriched(row));
     }
     return res.json(formatRequestRow(result));
   } catch (error) {
@@ -236,7 +230,7 @@ router.get('/driver-active', async (req, res) => {
     if (!phone) return;
     const request = await repo.getDriverActiveRequest(phone);
     if (!request) return res.json(null);
-    return res.json(await formatRequestRowEnriched(request, { forDriver: true }));
+    return res.json(await formatRequestRowEnriched(request));
   } catch (error) {
     console.error('taxi driver-active error:', error);
     return res.status(500).json({ message: error?.message || 'Failed to get driver active request.' });

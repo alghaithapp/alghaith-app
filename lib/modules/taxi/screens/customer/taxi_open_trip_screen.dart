@@ -510,16 +510,6 @@ class _OpenTripPricingCard extends StatelessWidget {
             ],
           ),
           SizedBox(height: 10),
-          Row(
-            children: [
-              _PricingStat(value: '1,500 د.ع', label: 'بداية الرحلة'),
-              SizedBox(width: 10),
-              _PricingStat(value: '+400 د.ع', label: 'لكل كيلومتر'),
-              SizedBox(width: 10),
-              _PricingStat(value: '+60 د.ع', label: 'لكل دقيقة'),
-            ],
-          ),
-          SizedBox(height: 10),
           Text(
             'بدون وجهة محددة — تركب وتدفع حسب العداد، والسعر النهائي يتحدد عند نهاية الرحلة.',
             style: TextStyle(
@@ -530,51 +520,6 @@ class _OpenTripPricingCard extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _PricingStat extends StatelessWidget {
-  const _PricingStat({required this.value, required this.label});
-
-  final String value;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE8EEF0)),
-        ),
-        child: Column(
-          children: [
-            Text(
-              value,
-              style: const TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 13,
-                fontWeight: FontWeight.w900,
-                color: AppColors.primary,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: Colors.grey.shade600,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
