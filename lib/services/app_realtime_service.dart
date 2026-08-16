@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:socket_io_client/socket_io_client.dart' as io;
@@ -93,13 +92,13 @@ class AppRealtimeService {
   }
 
   static String merchantRoom(String phone) {
-    final digits = String(phone ?? '').replaceAll(RegExp(r'\D'), '');
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
     final normalized = digits.startsWith('964') ? digits : '964$digits';
     return 'merchant:+$normalized';
   }
 
   static String customerRoom(String phone) {
-    final digits = String(phone ?? '').replaceAll(RegExp(r'\D'), '');
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
     final normalized = digits.startsWith('964') ? digits : '964$digits';
     return 'customer:+$normalized';
   }
@@ -107,7 +106,7 @@ class AppRealtimeService {
   static const String couriersRoom = 'couriers';
 
   static String courierRoom(String phone) {
-    final digits = String(phone ?? '').replaceAll(RegExp(r'\D'), '');
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
     final normalized = digits.startsWith('964') ? digits : '964$digits';
     return 'courier:+$normalized';
   }
@@ -180,7 +179,7 @@ class AppRealtimeService {
 
   Map<String, dynamic>? _asMap(Object? data) {
     if (data is Map) {
-      return Map<String, dynamic>.from(data as Map);
+      return Map<String, dynamic>.from(data);
     }
     if (data is String) {
       try {
