@@ -88,6 +88,11 @@ async function saveDeviceToken(phone, data = {}) {
 
   const keepIds = (recent || []).map((row) => row.id);
   if (keepIds.length >= MAX_TOKENS_PER_PLATFORM) {
+    // مهلة أمان 24 ساعة: لا نحذف التوكنات القديمة فوراً — نحذف فقط
+    // ما لم يُحدَّث خلال آخر 24 ساعة. بهذا يبقى التوكن السابق يعمل
+    // بجانب الجديد أثناء انتقال التوكن بعد التحديث/إعادة التثبيت،
+    // فلا يفقد المستخدم إشعارات في الفترة الانتقالية.
+    const graceCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const pruneBase = supabase.from('device_tokens').delete();
     const pruneFiltered =
       phoneVariants.length > 0
@@ -95,7 +100,8 @@ async function saveDeviceToken(phone, data = {}) {
         : pruneBase.eq('phone', phoneKey);
     const { error: pruneError } = await pruneFiltered
       .eq('platform', platform)
-      .not('id', 'in', keepIds);
+      .not('id', 'in', keepIds)
+      .lt('updated_at', graceCutoff);
     if (pruneError) throw new Error(pruneError.message);
   }
 
