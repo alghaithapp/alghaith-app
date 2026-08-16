@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { io, type Socket } from 'socket.io-client';
 import { loadAdminLiveOverview } from '../../../admin-api';
 import type { AdminLiveOverview } from '../../../admin-types';
 import { useAdminToken } from '../../context/AuthContext';
@@ -12,48 +13,78 @@ export function LiveOpsPage() {
   const [loading, setLoading] = useState(true);
   const [newItems, setNewItems] = useState(0);
   const prevRef = useRef<AdminLiveOverview | null>(null);
+  const socketRef = useRef<Socket | null>(null);
 
-  const refresh = useCallback(async () => {
-    if (!token) return;
-    try {
-      const fresh = await loadAdminLiveOverview(token);
-      const prev = prevRef.current;
-      let added = 0;
-      if (prev) {
-        const prevOrderIds = new Set(prev.orders.map((o) => o.id));
-        const prevTripIds = new Set(prev.taxiTrips.map((t) => t.id));
-        added += fresh.orders.filter((o) => !prevOrderIds.has(o.id)).length;
-        added += fresh.taxiTrips.filter((t) => !prevTripIds.has(t.id)).length;
-        if (
-          fresh.latestComplaintAt &&
-          fresh.latestComplaintAt !== prev.latestComplaintAt &&
-          fresh.openComplaints > 0
-        ) {
-          added += 1;
+  const refresh = useCallback(
+    async (skipDiff = false) => {
+      if (!token) return;
+      try {
+        const fresh = await loadAdminLiveOverview(token);
+        const prev = prevRef.current;
+        let added = 0;
+        if (prev && !skipDiff) {
+          const prevOrderIds = new Set(prev.orders.map((o) => o.id));
+          const prevTripIds = new Set(prev.taxiTrips.map((t) => t.id));
+          added += fresh.orders.filter((o) => !prevOrderIds.has(o.id)).length;
+          added += fresh.taxiTrips.filter((t) => !prevTripIds.has(t.id)).length;
+          if (
+            fresh.latestComplaintAt &&
+            fresh.latestComplaintAt !== prev.latestComplaintAt &&
+            fresh.openComplaints > 0
+          ) {
+            added += 1;
+          }
+          if (
+            fresh.latestTicketAt &&
+            fresh.latestTicketAt !== prev.latestTicketAt &&
+            fresh.openTickets > 0
+          ) {
+            added += 1;
+          }
         }
-        if (
-          fresh.latestTicketAt &&
-          fresh.latestTicketAt !== prev.latestTicketAt &&
-          fresh.openTickets > 0
-        ) {
-          added += 1;
-        }
+        if (!skipDiff && added > 0) setNewItems((n) => n + added);
+        prevRef.current = fresh;
+        setData(fresh);
+        setError('');
+      } catch (e: unknown) {
+        setError(e instanceof Error ? e.message : 'تعذّر التحديث');
+      } finally {
+        setLoading(false);
       }
-      if (added > 0) setNewItems((n) => n + added);
-      prevRef.current = fresh;
-      setData(fresh);
-      setError('');
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'تعذّر التحديث');
-    } finally {
-      setLoading(false);
-    }
-  }, [token]);
+    },
+    [token],
+  );
 
   useEffect(() => {
     void refresh();
     const timer = window.setInterval(() => void refresh(), 18000);
     return () => window.clearInterval(timer);
+  }, [refresh]);
+
+  // اتصال فوري عبر الـ Socket: أحداث جديدة (طلبات/شكاوى/تذاكر/رحلات تكسي)
+  // تُدفع فوراً بدل انتظار دورة الاستطلاع (18 ثانية).
+  useEffect(() => {
+    const url =
+      (import.meta.env.VITE_SOCKET_URL as string | undefined) ||
+      'https://socket.alghaithst.com';
+    const socket = io(url, {
+      transports: ['websocket'],
+      reconnectionAttempts: 1000,
+      reconnectionDelay: 500,
+      reconnectionDelayMax: 3000,
+    });
+    socketRef.current = socket;
+    socket.on('connect', () => {
+      socket.emit('join', 'admin:ops');
+    });
+    socket.on('live:ops', (payload) => {
+      void refresh(true);
+      setNewItems((n) => n + 1);
+    });
+    return () => {
+      socket.disconnect();
+      socketRef.current = null;
+    };
   }, [refresh]);
 
   if (loading && !data) {

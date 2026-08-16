@@ -9,6 +9,7 @@ import '../../../providers/app_provider.dart';
 import '../../marketplace/providers/customer_checkout_context.dart';
 import '../../../providers/app_shell_context.dart';
 import '../../../providers/app_shell_provider.dart';
+import '../../../services/app_realtime_service.dart';
 import '../providers/merchant_provider_context.dart';
 import '../services/merchant_service.dart';
 import '../../../utils/merchant_service_labels.dart';
@@ -141,6 +142,23 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
       merchant.refreshMerchantProductsFromCloud().catchError((error) {
         debugPrint('MERCHANT_PRODUCTS_REFRESH: $error');
       });
+      // طلبات فورية عبر الـ Socket: لا انتظار لدورة الاستطلاع (10 ثوانٍ).
+      final merchantPhone = merchant.merchantPhone.trim();
+      if (merchantPhone.isNotEmpty) {
+        AppRealtimeService.instance.connectMerchant(
+          phone: merchantPhone,
+          onOrderNew: (_) {
+            if (mounted && !_contactOnlyFor(context.merchantProvider)) {
+              unawaited(context.merchantProvider.refreshMerchantIncomingOrders());
+            }
+          },
+          onOrderStatus: (_) {
+            if (mounted && !_contactOnlyFor(context.merchantProvider)) {
+              unawaited(context.merchantProvider.refreshMerchantIncomingOrders());
+            }
+          },
+        );
+      }
       _startOrderPolling(immediate: true);
       RoleSwitchNotificationPresenter.showIfNeeded(context);
     });

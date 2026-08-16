@@ -688,12 +688,17 @@ async function createTaxiRequest(customerPhone, data = {}) {
 
   // بث لحظي للكباتن المتصلين من نفس النوع عبر Socket.io — يظهر الطلب < 1 ثانية.
   try {
-    const { socketBroadcast, driverTypeRoom } = require('../../../lib/socket_broadcast');
+    const { socketBroadcast, driverTypeRoom, adminOpsRoom } = require('../../../lib/socket_broadcast');
     const formatted = formatTaxiRequestForClient(savedRow);
     void socketBroadcast({
       room: driverTypeRoom(taxiType),
       event: 'taxi:pool_new',
       payload: formatted,
+    });
+    void socketBroadcast({
+      room: adminOpsRoom(),
+      event: 'live:ops',
+      payload: { type: 'taxi_request', orderId: saved.id, requestNumber: saved.requestNumber },
     });
   } catch (socketError) {
     console.error('taxi socket broadcast pool_new error:', socketError?.message || socketError);
@@ -3064,6 +3069,17 @@ async function createTaxiComplaint(customerPhone, requestId, note, rating) {
     await require('../../../push_events').notifyAdminsTaxiComplaint(id);
   } catch (e) {
     console.error('taxi complaint admin push error:', e?.message || e);
+  }
+
+  try {
+    const { socketBroadcast, adminOpsRoom } = require('../../../lib/socket_broadcast');
+    void socketBroadcast({
+      room: adminOpsRoom(),
+      event: 'live:ops',
+      payload: { type: 'taxi_complaint', orderId: id },
+    });
+  } catch (e) {
+    console.warn('taxi complaint live broadcast error:', e?.message || e);
   }
 
   return formatTaxiComplaintRow(saved);

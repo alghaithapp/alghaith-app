@@ -264,6 +264,31 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
     }
   }
 
+  // بث فوري عبر الـ Socket: طلب جديد للتاجر + تحديث الحالة للطرفين.
+  try {
+    const { socketBroadcast, merchantRoom, customerRoom, adminOpsRoom } = require('../lib/socket_broadcast');
+    const orderOut = mapOrderRow(savedRow);
+    void socketBroadcast({
+      room: merchantRoom(merchantPhone),
+      event: existingRow ? 'order:status' : 'order:new',
+      payload: orderOut,
+    });
+    void socketBroadcast({
+      room: customerRoom(customerPhone),
+      event: 'order:status',
+      payload: orderOut,
+    });
+    if (!existingRow) {
+      void socketBroadcast({
+        room: adminOpsRoom(),
+        event: 'live:ops',
+        payload: { type: 'order', orderId, orderNumber: orderOut.orderNumber },
+      });
+    }
+  } catch (error) {
+    console.warn('order socket broadcast error:', error?.message || error);
+  }
+
   return savedRow;
 }
 

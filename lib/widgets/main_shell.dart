@@ -8,6 +8,7 @@ import 'package:animate_do/animate_do.dart';
 import 'package:audioplayers/audioplayers.dart';
 import '../core/theme/app_colors.dart';
 import '../core/ui/app_bottom_nav_style.dart';
+import '../services/app_realtime_service.dart';
 import '../models/app_models.dart';
 import '../modules/auth/providers/auth_provider_context.dart';
 import '../modules/marketplace/providers/customer_checkout_context.dart';
@@ -66,6 +67,18 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       _orderRefreshTimer = Timer.periodic(const Duration(seconds: 22), (_) {
         _pollCustomerOrders();
       });
+      // تحديث فوري لطلبات الزبون عبر الـ Socket بدل انتظار دورة الاستطلاع.
+      final authPhone = context.authProvider.authPhone?.trim();
+      if (authPhone != null && authPhone.isNotEmpty) {
+        AppRealtimeService.instance.connectCustomer(
+          phone: authPhone,
+          onOrderStatus: (_) {
+            if (mounted) {
+              context.checkoutProvider.refreshOrders();
+            }
+          },
+        );
+      }
       RoleSwitchNotificationPresenter.showIfNeeded(context);
       _openPendingOrderDetail();
       _guestPromptTimer = Timer(

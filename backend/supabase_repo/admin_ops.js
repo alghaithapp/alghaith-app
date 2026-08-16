@@ -487,7 +487,8 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
   const status = String(query.status || '').trim();
   const phone = String(query.phone || '').trim();
   const requestId = String(query.requestId || '').trim();
-  const limit = Math.min(Math.max(Number(query.limit) || 80, 1), 150);
+  const limit = Math.min(Math.max(Number(query.limit) || 10, 1), 50);
+  const page = Math.max(Number(query.page) || 1, 1);
   const sinceIso = sinceDaysIso(7);
 
   const filters = [{ method: 'gte', column: 'created_at', value: sinceIso }];
@@ -499,7 +500,7 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
     'taxi_requests',
     filters,
     { column: 'created_at', ascending: false },
-    limit
+    2000
   );
 
   const activeOlder = await selectMany(
@@ -516,10 +517,15 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
   for (const row of [...rows, ...activeOlder]) {
     byId.set(String(row.id), row);
   }
-  return Array.from(byId.values())
+  const all = Array.from(byId.values())
     .map(formatTaxiRow)
-    .sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0))
-    .slice(0, limit);
+    .sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
+
+  const total = all.length;
+  const offset = (page - 1) * limit;
+  const items = all.slice(offset, offset + limit);
+
+  return { items, total, page, limit };
 }
 
 async function getAdminLiveOverview(adminPhone) {
@@ -820,6 +826,16 @@ async function createSupportTicket(adminPhone, body = {}) {
   };
   const saved = await saveRow('support_tickets', row, 'id');
   await notifySupportTicketStatus(userPhone, id, row.subject, row.status);
+  try {
+    const { socketBroadcast, adminOpsRoom } = require('../lib/socket_broadcast');
+    void socketBroadcast({
+      room: adminOpsRoom(),
+      event: 'live:ops',
+      payload: { type: 'support_ticket', id },
+    });
+  } catch (e) {
+    console.warn('support ticket live broadcast error:', e?.message || e);
+  }
   return mapTicketRow(saved);
 }
 

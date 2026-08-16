@@ -54,6 +54,16 @@ function tripRoom(requestId) {
   return `trip:${String(requestId || '').trim()}`;
 }
 
+/** غرفة التاجر — طلبات/حالات تصل فوراً بدل الاستطلاع. */
+function merchantRoom(phone) {
+  return `merchant:${String(phone || '').trim()}`;
+}
+
+/** غرفة عمليات الأدمن — أحداث جديدة (طلبات/شكاوى/تذاكر) فوراً. */
+function adminOpsRoom() {
+  return 'admin:ops';
+}
+
 /** غرفة محادثة بين طرفين — تطابق room = threadType:threadId في التطبيق. */
 function chatRoom(threadType, threadId) {
   return `${String(threadType || '').trim()}:${String(threadId || '').trim()}`;
@@ -80,6 +90,8 @@ module.exports = {
   driverTypeRoom,
   customerRoom,
   tripRoom,
+  merchantRoom,
+  adminOpsRoom,
   chatRoom,
   broadcastChatMessage,
 };
