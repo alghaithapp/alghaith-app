@@ -194,7 +194,6 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
       },
     );
   }
-  }
 
   void _startDriverLocationUpdates() {
     _locationTimer?.cancel();
