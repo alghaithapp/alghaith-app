@@ -1,13 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { loadMerchants } from '../../../admin-api';
+import { loadMerchantDetails, loadMerchants } from '../../../admin-api';
 import { DOCTOR_SPECIALTIES } from '../../../admin-types';
 import type { MerchantSummary } from '../../../admin-types';
 import { useAdminToken } from '../../context/AuthContext';
 import { useAuth } from '../../context/AuthContext';
 import { EditMerchantModal } from '../merchants/EditMerchantModal';
 import { MerchantQuickActions } from '../../components/MerchantQuickActions';
+import { AdminPagination } from '../../components/AdminPagination';
 import { AdminAvatar, pickMerchantAvatarUrl } from '../../components/AdminAvatar';
 import {
   type HealthBeautySubCategoryId,
@@ -15,6 +16,21 @@ import {
   matchesHealthBeautySubCategory,
 } from './constants';
 import type { WhatsAppContactRole } from '../../utils/whatsapp';
+
+/** بيانات التعديل الكاملة — تملأ النافذة من الخادم وليس من ملخص القائمة. */
+type EditMerchantData = {
+  phone: string;
+  storeName: string;
+  description: string;
+  address?: string;
+  specialty?: string | null;
+  specialties?: string[] | null;
+  workingDays?: string[] | null;
+  doctorPhone?: string | null;
+  clinicPhone?: string | null;
+  openTime?: string | null;
+  closeTime?: string | null;
+};
 
 type Props = {
   title: string;
@@ -35,8 +51,43 @@ export function HealthBeautyMerchantsPage({
   const { hasPermission } = useAuth();
   const [q, setQ] = useState('');
   const [specialtyFilter, setSpecialtyFilter] = useState('');
-  const [editingMerchant, setEditingMerchant] = useState<MerchantSummary | null>(null);
+  const [editingMerchant, setEditingMerchant] = useState<EditMerchantData | null>(null);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 15;
   const isDoctorsPage = subCategoryId === 'أطباء وعيادات';
+
+  // فتح التعديل: نجلب التفاصيل الكاملة من الخادم حتى تظهر كل بيانات الطبيب
+  // (التخصصات/الأيام/الهواتف/الدوام) بدل تمرير ملخص القائمة الفارغ.
+  const handleEditMerchant = async (m: MerchantSummary) => {
+    try {
+      const detail = await loadMerchantDetails(token, m.phone);
+      const dm = detail?.merchant;
+      if (dm) {
+        setEditingMerchant({
+          phone: dm.phone,
+          storeName: dm.storeName,
+          description: dm.description ?? '',
+          address: (dm as { address?: string }).address,
+          specialty: dm.specialty ?? null,
+          specialties: dm.specialties ?? null,
+          workingDays: dm.workingDays ?? null,
+          doctorPhone: dm.doctorPhone ?? null,
+          clinicPhone: dm.clinicPhone ?? null,
+          openTime: dm.openTime ?? null,
+          closeTime: dm.closeTime ?? null,
+        });
+        return;
+      }
+    } catch (_) {
+      // إن فشل الجلب نفتح ببيانات الملخص المتاحة.
+    }
+    setEditingMerchant({
+      phone: m.phone,
+      storeName: m.storeName,
+      description: m.description ?? '',
+      specialty: m.specialty ?? null,
+    });
+  };
   const { data = [], isLoading } = useQuery({
     queryKey: ['merchants'],
     queryFn: () => loadMerchants(token),
@@ -63,6 +114,11 @@ export function HealthBeautyMerchantsPage({
     );
   }, [data, q, subCategoryId, specialtyFilter]);
 
+  const pageRows = useMemo(() => {
+    const offset = (page - 1) * PAGE_SIZE;
+    return filtered.slice(offset, offset + PAGE_SIZE);
+  }, [filtered, page]);
+
   return (
     <div>
       <div className="adm-page-header">
@@ -76,13 +132,19 @@ export function HealthBeautyMerchantsPage({
           className="adm-input"
           placeholder="بحث بالاسم أو الهاتف..."
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setPage(1);
+          }}
         />
         {isDoctorsPage && (
           <select
             className="adm-select"
             value={specialtyFilter}
-            onChange={(e) => setSpecialtyFilter(e.target.value)}
+            onChange={(e) => {
+              setSpecialtyFilter(e.target.value);
+              setPage(1);
+            }}
           >
             <option value="">كل التخصصات</option>
             {DOCTOR_SPECIALTIES.map((item) => (
@@ -104,12 +166,15 @@ export function HealthBeautyMerchantsPage({
         </div>
       ) : (
         <MerchantsTable
-          rows={filtered}
+          rows={pageRows}
           showSpecialty={isDoctorsPage}
           whatsappRole={subCategoryId === 'صيدلية' ? 'pharmacy' : 'doctor'}
           canEdit={hasPermission('canApprove')}
-          onEdit={setEditingMerchant}
+          onEdit={(m) => void handleEditMerchant(m)}
         />
+      )}
+      {filtered.length > PAGE_SIZE && (
+        <AdminPagination page={page} pageSize={PAGE_SIZE} total={filtered.length} onPageChange={setPage} />
       )}
       {editingMerchant && (
         <EditMerchantModal
