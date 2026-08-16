@@ -53,6 +53,9 @@ class _CartScreenState extends State<CartScreen> {
       if (!context.mounted) return;
       final checkout = context.checkoutProvider;
       final customer = context.customerProvider;
+      // تحديد الموقع تلقائياً في كل دخول للسلة (بصمت — الأخطاء تُعرض
+      // فقط عند الضغط اليدوي على «تحديد موقعي»).
+      unawaited(_detectCurrentLocation(checkout, showErrors: false));
       final appliedPromo = checkout.appliedCartPromo;
       if (appliedPromo != null) {
         _promoController.text = appliedPromo.code;
@@ -378,13 +381,16 @@ class _CartScreenState extends State<CartScreen> {
     });
   }
 
-  Future<void> _detectCurrentLocation(CustomerCheckoutService checkout) async {
+  Future<void> _detectCurrentLocation(
+    CustomerCheckoutService checkout, {
+    bool showErrors = true,
+  }) async {
     if (_isLocating) return;
     setState(() => _isLocating = true);
     try {
       final enabled = await geo.Geolocator.isLocationServiceEnabled();
       if (!enabled) {
-        if (mounted) {
+        if (showErrors && mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
                 content: Text('يرجى تفعيل خدمة الموقع في الهاتف.',
@@ -399,7 +405,7 @@ class _CartScreenState extends State<CartScreen> {
       }
       if (permission == geo.LocationPermission.denied ||
           permission == geo.LocationPermission.deniedForever) {
-        if (mounted) {
+        if (showErrors && mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
                 content: Text('تم رفض إذن الموقع.',
