@@ -1414,8 +1414,7 @@ class TaxiProvider extends ChangeNotifier {
     final before = _findTaxiRequest(requestId);
     final prevKey = before?.statusKey;
     final prevAr = before?.statusAr;
-    final prevEn = before?.statusEn;
-    _applyLocalStatusChange(requestId, statusKey, statusAr, statusEn);
+    _applyLocalStatusChange(requestId, statusKey, statusAr);
     notifyListeners();
 
     try {
@@ -1440,7 +1439,7 @@ class TaxiProvider extends ChangeNotifier {
     } catch (e) {
       // فشل الخادم: نعيد الحالة السابقة ثم نُعلم الواجهة بالخطأ.
       if (prevKey != null && prevKey.isNotEmpty) {
-        _applyLocalStatusChange(requestId, prevKey, prevAr ?? '', prevEn ?? '');
+        _applyLocalStatusChange(requestId, prevKey, prevAr ?? '');
         notifyListeners();
       }
       rethrow;
@@ -1504,11 +1503,10 @@ class TaxiProvider extends ChangeNotifier {
     String requestId,
     String statusKey,
     String statusAr,
-    String statusEn,
   ) {
     TaxiRequest? patch(TaxiRequest? r) {
       if (r == null || r.id != requestId) return r;
-      return r.copyWith(statusKey: statusKey, statusAr: statusAr, statusEn: statusEn);
+      return r.copyWith(statusKey: statusKey, statusAr: statusAr);
     }
 
     final patchedCurrent = patch(_currentRequest);
