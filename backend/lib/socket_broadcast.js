@@ -64,6 +64,16 @@ function adminOpsRoom() {
   return 'admin:ops';
 }
 
+/** غرفة مجمّع المندوبين — طلبات توصيل جديدة/محجوزة فوراً. */
+function couriersRoom() {
+  return 'couriers';
+}
+
+/** غرفة مندوب محدد — تحديثات الطلبات المعيّنة له. */
+function courierRoom(phone) {
+  return `courier:${String(phone || '').trim()}`;
+}
+
 /** غرفة محادثة بين طرفين — تطابق room = threadType:threadId في التطبيق. */
 function chatRoom(threadType, threadId) {
   return `${String(threadType || '').trim()}:${String(threadId || '').trim()}`;
@@ -92,6 +102,8 @@ module.exports = {
   tripRoom,
   merchantRoom,
   adminOpsRoom,
+  couriersRoom,
+  courierRoom,
   chatRoom,
   broadcastChatMessage,
 };

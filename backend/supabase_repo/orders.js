@@ -266,7 +266,14 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
 
   // بث فوري عبر الـ Socket: طلب جديد للتاجر + تحديث الحالة للطرفين.
   try {
-    const { socketBroadcast, merchantRoom, customerRoom, adminOpsRoom } = require('../lib/socket_broadcast');
+    const {
+      socketBroadcast,
+      merchantRoom,
+      customerRoom,
+      adminOpsRoom,
+      couriersRoom,
+      courierRoom,
+    } = require('../lib/socket_broadcast');
     const orderOut = mapOrderRow(savedRow);
     void socketBroadcast({
       room: merchantRoom(merchantPhone),
@@ -278,6 +285,26 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
       event: 'order:status',
       payload: orderOut,
     });
+    // المندوب المعيّن: تحديث فوري لطلبه المعيّن (إلغاء/تعديل من التاجر...).
+    const courierKey = String(nextMeta.courierPhone || '').trim();
+    if (courierKey) {
+      void socketBroadcast({
+        room: courierRoom(courierKey),
+        event: 'order:status',
+        payload: orderOut,
+      });
+    }
+    // مجمّع المندوبين: طلب جديد في المجمع أو تغيّر/حجز.
+    if (String(nextMeta.statusKey || '').trim() === 'delivering') {
+      const isPoolOrder =
+        String(nextMeta.deliveryStatusKey || '').trim() === 'waiting' &&
+        !courierKey;
+      void socketBroadcast({
+        room: couriersRoom(),
+        event: isPoolOrder ? 'delivery:pool_new' : 'delivery:pool_update',
+        payload: orderOut,
+      });
+    }
     if (!existingRow) {
       void socketBroadcast({
         room: adminOpsRoom(),

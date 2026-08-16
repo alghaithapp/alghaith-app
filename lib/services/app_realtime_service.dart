@@ -57,6 +57,32 @@ class AppRealtimeService {
     _connect();
   }
 
+  /// ربط المندوب: ينضم لمجمّع المندوبين (طلبات توصيل جديدة) ولغرفته
+  /// (تحديثات الطلبات المعيّنة له).
+  void connectCourier({
+    required String phone,
+    required void Function(Map<String, dynamic> data) onPoolEvent,
+    required void Function(Map<String, dynamic> data) onOrderStatus,
+  }) {
+    _addOnConnect(() {
+      _joinRoom(couriersRoom);
+      _joinRoom(courierRoom(phone));
+    });
+    _addEventHandler('delivery:pool_new', (data) {
+      final map = _asMap(data);
+      if (map != null) onPoolEvent(map);
+    });
+    _addEventHandler('delivery:pool_update', (data) {
+      final map = _asMap(data);
+      if (map != null) onPoolEvent(map);
+    });
+    _addEventHandler('order:status', (data) {
+      final map = _asMap(data);
+      if (map != null) onOrderStatus(map);
+    });
+    _connect();
+  }
+
   void disconnect() {
     _socket?.dispose();
     _socket = null;
@@ -76,6 +102,14 @@ class AppRealtimeService {
     final digits = String(phone ?? '').replaceAll(RegExp(r'\D'), '');
     final normalized = digits.startsWith('964') ? digits : '964$digits';
     return 'customer:+$normalized';
+  }
+
+  static const String couriersRoom = 'couriers';
+
+  static String courierRoom(String phone) {
+    final digits = String(phone ?? '').replaceAll(RegExp(r'\D'), '');
+    final normalized = digits.startsWith('964') ? digits : '964$digits';
+    return 'courier:+$normalized';
   }
 
   void _joinRoom(String room) {

@@ -8,6 +8,7 @@ import '../../../core/ui/app_bottom_nav_style.dart';
 import '../../../models/app_models.dart';
 import '../../../providers/app_shell_context.dart';
 import '../../../providers/app_shell_provider.dart';
+import '../../../services/app_realtime_service.dart';
 import '../../courier/providers/courier_provider_context.dart';
 import '../../../utils/role_notification_poller.dart';
 import '../../../utils/role_switch_notifications.dart';
@@ -47,6 +48,20 @@ class _DeliveryShellState extends State<DeliveryShell> {
       if (!context.mounted) return;
       RoleSwitchNotificationPresenter.showIfNeeded(context);
       _resolvePendingNavigation(openOrderDetail: true);
+      // طلبات التوصيل فورية عبر الـ Socket: مجمّع جديد/حجز/تحديث طلب معيّن.
+      final courier = context.courierProvider;
+      final courierPhone = courier.courierPhone.trim();
+      if (courierPhone.isNotEmpty) {
+        AppRealtimeService.instance.connectCourier(
+          phone: courierPhone,
+          onPoolEvent: (_) {
+            if (mounted) unawaited(context.courierProvider.refreshCourierOrders());
+          },
+          onOrderStatus: (_) {
+            if (mounted) unawaited(context.courierProvider.refreshCourierOrders());
+          },
+        );
+      }
     });
   }
 
