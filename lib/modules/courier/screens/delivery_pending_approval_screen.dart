@@ -33,7 +33,10 @@ class _DeliveryPendingApprovalScreenState
       final phone = context.authProvider.authPhone;
       if (phone != null && phone.isNotEmpty) {
         unawaited(PushNotificationService.instance.bindToUser(phone)
-            .catchError((e) => debugPrint('bindToUser error: $e')));
+            .catchError((e) {
+          debugPrint('bindToUser error: $e');
+          return true;
+        }));
       }
       unawaited(_refresh(silent: true));
     });

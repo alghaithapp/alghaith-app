@@ -134,7 +134,21 @@ export function OrdersOpsPage() {
                   <td>
                     {o.statusAr || o.statusKey}
                     {o.cancelledByAr ? (
-                      <div style={{ fontSize: 12, color: 'var(--adm-muted)' }}>{o.cancelledByAr}</div>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          fontWeight:
+                            o.cancelReasonKey === 'system_timeout' ? 800 : undefined,
+                          color:
+                            o.cancelReasonKey === 'system_timeout'
+                              ? 'var(--adm-warning)'
+                              : 'var(--adm-muted)',
+                        }}
+                      >
+                        {o.cancelReasonKey === 'system_timeout'
+                          ? 'انتهت المهلة — أُلغي تلقائياً'
+                          : o.cancelledByAr}
+                      </div>
                     ) : null}
                     {o.noteAr &&
                     (o.statusKey === 'cancelled' || o.statusKey === 'rejected') ? (

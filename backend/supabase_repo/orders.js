@@ -29,6 +29,7 @@ const {
 const {
   getDriverProfile,
   getCourierProfile,
+  saveCourierProfile,
 } = require('./operator_profiles');
 const {
   isDriverDeliveryEligible,
@@ -179,6 +180,15 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
 
   const existingRow = await selectSingle('customer_orders', 'id', orderId);
   const previousMeta = existingRow ? readOrderMeta(existingRow) : null;
+
+  if (existingRow && !phonesOverlap(existingRow.phone, customerPhone)) {
+    if (options.allowAdmin) {
+      const { assertAdminAccess } = require('./users');
+      await assertAdminAccess(customerPhone);
+    } else {
+      throw new Error('Unauthorized order update.');
+    }
+  }
 
   const rawMerchantPhone =
     String(
@@ -853,11 +863,58 @@ async function saveMerchantReview({
       }
     }
 
+    if (review) {
+      try {
+        await require('../push_events').notifyMerchantNewReview(mPhone, orderId, stars);
+      } catch (pushError) {
+        console.error('notifyMerchantNewReview error:', pushError?.message || pushError);
+      }
+    }
+
     return review;
   } catch (error) {
     console.error('saveMerchantReview error:', error);
     return { success: false, error: error.message };
   }
+}
+
+/**
+ * تقييم المندوب بعد التوصيل — يحدّث إحصاءات courier_profiles
+ * (rating / ratingCount داخل profile_payload) بنفس نمط تقييم الكابتن.
+ */
+async function rateCourier(customerPhone, courierPhone, stars, comment) {
+  const normalizedPhone = await resolvePhoneKey(customerPhone);
+  const targetPhone = await resolvePhoneKey(courierPhone);
+  const rating = Number(stars);
+  if (!targetPhone) throw new Error('Courier phone is required.');
+  if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+    throw new Error('Rating must be between 1 and 5.');
+  }
+
+  const courierProfile = await getCourierProfile(targetPhone);
+  if (!courierProfile) throw new Error('Courier not found.');
+
+  const prevRating = Number(courierProfile.rating ?? 0);
+  const prevCount = Number(courierProfile.ratingCount ?? 0);
+  const count = prevCount + 1;
+  const avg =
+    prevCount > 0
+      ? Math.round(((prevRating * prevCount + rating) / count) * 10) / 10
+      : rating;
+
+  const trimmedComment = String(comment || '').trim().slice(0, 500);
+  const updated = await saveCourierProfile(targetPhone, {
+    rating: avg,
+    ratingCount: count,
+    lastRatingComment: trimmedComment || undefined,
+  });
+
+  return {
+    success: true,
+    courierPhone: targetPhone,
+    rating: Number(updated.rating ?? avg),
+    ratingCount: Number(updated.ratingCount ?? count),
+  };
 }
 
 module.exports = {
@@ -877,4 +934,5 @@ module.exports = {
   getMerchantIncomingOrders,
   updateIncomingOrderStatus,
   saveMerchantReview,
+  rateCourier,
 };

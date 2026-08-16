@@ -9,6 +9,7 @@ import {
 import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { WhatsAppButton } from '../../components/WhatsAppButton';
 import { accountKindWhatsAppRole } from '../../utils/whatsapp';
+import type { AdminAccountSummary } from '../../../admin-types';
 
 const PAGE_SIZE = 25;
 
@@ -65,6 +66,24 @@ export function AccountsPage() {
   const currentPage = data?.page ?? page;
   const from = total === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const to = total === 0 ? 0 : Math.min(currentPage * PAGE_SIZE, total);
+
+  const [confirmDelete, setConfirmDelete] = useState<AdminAccountSummary | null>(null);
+  const [typedPhone, setTypedPhone] = useState('');
+
+  const openDelete = (a: AdminAccountSummary) => {
+    setTypedPhone('');
+    setConfirmDelete(a);
+  };
+  const closeDelete = () => {
+    setConfirmDelete(null);
+    setTypedPhone('');
+  };
+  const confirmDeleteMatches = () => {
+    if (!confirmDelete) return false;
+    const a = String(confirmDelete.phone || '').replace(/\D/g, '');
+    const t = typedPhone.replace(/\D/g, '');
+    return a.length > 0 && a === t;
+  };
 
   return (
     <div>
@@ -173,16 +192,20 @@ export function AccountsPage() {
                               suspendMut.mutate({ phone: a.phone, suspended: !a.isSuspended })
                             }
                           >
-                            {a.isSuspended ? 'إلغاء التعليق' : 'تعليق'}
+                            {a.kind === 'merchant'
+                              ? a.isSuspended
+                                ? 'إظهار المتجر'
+                                : 'إخفاء المتجر'
+                              : a.isSuspended
+                                ? 'إلغاء التعليق'
+                                : 'تعليق'}
                           </button>
                         )}
                         {hasPermission('canDelete') && a.kind !== 'admin' && (
                           <button
                             type="button"
                             className="adm-btn adm-btn-danger adm-btn-sm"
-                            onClick={() => {
-                              if (confirm('حذف الحساب نهائياً؟')) deleteMut.mutate(a.phone);
-                            }}
+                            onClick={() => openDelete(a)}
                           >
                             حذف
                           </button>
@@ -224,6 +247,67 @@ export function AccountsPage() {
             </button>
           </div>
         </>
+      )}
+
+      {confirmDelete && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1200,
+            background: 'rgba(0,0,0,0.45)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={closeDelete}
+        >
+          <div
+            className="adm-card"
+            style={{ maxWidth: 420, width: '100%' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ marginTop: 0 }}>حذف نهائي للحساب</h3>
+            <p style={{ color: 'var(--adm-danger, #dc2626)', lineHeight: 1.7 }}>
+              سيتم حذف الحساب <strong>{confirmDelete.displayName || confirmDelete.phone}</strong>{' '}
+              نهائياً (المنتجات، الملفات، التوكنات...) ولا يمكن التراجع.
+            </p>
+            <p style={{ color: 'var(--adm-muted)', lineHeight: 1.7 }}>
+              اكتب رقم الحساب لتأكيد الحذف:
+            </p>
+            <input
+              className="adm-input"
+              dir="ltr"
+              placeholder={confirmDelete.phone}
+              value={typedPhone}
+              autoFocus
+              onChange={(e) => setTypedPhone(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && confirmDeleteMatches()) {
+                  deleteMut.mutate(confirmDelete.phone);
+                  closeDelete();
+                }
+              }}
+            />
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}>
+              <button type="button" className="adm-btn adm-btn-secondary" onClick={closeDelete}>
+                إلغاء
+              </button>
+              <button
+                type="button"
+                className="adm-btn adm-btn-danger"
+                disabled={!confirmDeleteMatches() || deleteMut.isPending}
+                onClick={() => {
+                  deleteMut.mutate(confirmDelete.phone);
+                  closeDelete();
+                }}
+              >
+                {deleteMut.isPending ? 'جاري الحذف...' : 'تأكيد الحذف النهائي'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

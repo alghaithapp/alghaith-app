@@ -24,6 +24,7 @@ class TaxiSocketService {
   void connectDriver({
     required String taxiType,
     required void Function(Map<String, dynamic> data) onPoolNew,
+    void Function(Map<String, dynamic> data)? onCancelled,
   }) {
     final type = taxiType.trim().isEmpty ? 'economic' : taxiType.trim();
     _addOnConnect(() {
@@ -40,6 +41,13 @@ class TaxiSocketService {
       final map = _asMap(data);
       if (map != null) onPoolNew(map);
     });
+    if (onCancelled != null) {
+      // عند إلغاء الطلب لحظياً: يزيله الكابتن من قائمة الطلبات فوراً.
+      _addEventHandler('taxi:cancelled', (data) {
+        final map = _asMap(data);
+        if (map != null) onCancelled(map);
+      });
+    }
     _connect();
   }
 
@@ -81,8 +89,9 @@ class TaxiSocketService {
           .setTransports(['websocket'])
           .enableAutoConnect()
           .setReconnectionAttempts(1000)
-          .setReconnectionDelay(3000)
-          .setReconnectionDelayMax(10000)
+          // إعادة اتصال سريعة جداً — الكابتن/الزبون يعود للحظية خلال أقل من ثانية.
+          .setReconnectionDelay(500)
+          .setReconnectionDelayMax(3000)
           .build(),
     );
 

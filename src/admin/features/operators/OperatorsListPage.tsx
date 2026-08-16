@@ -31,7 +31,7 @@ export function OperatorsListPage({ kind }: Props) {
   const [filter, setFilter] = useState<OperatorFilter>('all');
   const isDriver = kind === 'driver';
 
-  const { data = [], isLoading } = useQuery({
+  const { data = [], isLoading } = useQuery<DriverSummary[] | CourierSummary[]>({
     queryKey: [isDriver ? 'drivers' : 'couriers'],
     queryFn: () => (isDriver ? loadDrivers(token) : loadCouriers(token)),
     refetchOnMount: 'always',
@@ -109,6 +109,7 @@ export function OperatorsListPage({ kind }: Props) {
                 <th>الهاتف</th>
                 <th>{isDriver ? 'المركبة / اللوحة' : 'العنوان'}</th>
                 <th>الحالة</th>
+                {!isDriver && <th>التقييم</th>}
                 <th>تواصل</th>
                 <th></th>
               </tr>
@@ -133,6 +134,13 @@ export function OperatorsListPage({ kind }: Props) {
                   <td>
                     <ApprovalStatusBadge row={row} />
                   </td>
+                  {!isDriver && (
+                    <td>
+                      {(row as CourierSummary).rating
+                        ? `${(row as CourierSummary).rating?.toFixed(1) ?? '—'} (${(row as CourierSummary).ratingCount ?? 0})`
+                        : '—'}
+                    </td>
+                  )}
                   <td>
                     <WhatsAppButton
                       phones={[row.contactPhone, row.phone]}

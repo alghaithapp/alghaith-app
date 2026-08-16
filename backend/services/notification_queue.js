@@ -6,9 +6,23 @@ const {
 } = require('../supabase_repo/notification_outbox');
 const { sendPushToTokensDirect } = require('./notification_delivery');
 const { removeDeviceTokens } = require('../supabase_repo');
+const { assertSupabaseAdmin, nowIso } = require('../supabase_repo/common');
 
 let bullQueue = null;
 let bullWorker = null;
+
+async function claimOutboxRow(id) {
+  const supabase = assertSupabaseAdmin();
+  const { data, error } = await supabase
+    .from('notification_outbox')
+    .update({ status: 'processing', updated_at: nowIso() })
+    .eq('id', id)
+    .eq('status', 'pending')
+    .select()
+    .single();
+  if (error) return null;
+  return data || null;
+}
 
 function isQueueEnabled() {
   return Boolean(String(process.env.REDIS_URL || '').trim());
@@ -31,13 +45,7 @@ async function initBullMq() {
     async (job) => {
       const outboxId = job?.data?.outboxId;
       if (outboxId) {
-        const supabase = require('../supabase_repo/common').assertSupabaseAdmin();
-        const { data: row, error } = await supabase
-          .from('notification_outbox')
-          .select('*')
-          .eq('id', outboxId)
-          .maybeSingle();
-        if (error) throw new Error(error.message);
+        const row = await claimOutboxRow(outboxId);
         if (row) await deliverOutboxRow(row);
         return;
       }

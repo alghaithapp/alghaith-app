@@ -102,4 +102,26 @@ router.put('/delivery-order/status', async (req, res) => {
   }
 });
 
+// POST /db/rate-courier - تقييم الزبون للمندوب بعد التسليم
+router.post('/rate-courier', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { rateCourier } = require('../supabase_repo');
+    const courierPhone = String(req.body?.courierPhone || '').trim();
+    const stars = req.body?.rating ?? req.body?.stars;
+    const comment = req.body?.comment;
+    if (!courierPhone) {
+      return res.status(400).json({ message: 'Courier phone is required.' });
+    }
+    const result = await rateCourier(phone, courierPhone, stars, comment);
+    return res.json(result);
+  } catch (error) {
+    console.error('rate-courier error:', error);
+    const message = error?.message || 'Failed to rate courier.';
+    const status = /must be between|is required/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
 module.exports = router;

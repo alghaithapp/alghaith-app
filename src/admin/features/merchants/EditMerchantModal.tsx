@@ -9,7 +9,7 @@ interface Props {
     phone: string;
     storeName: string;
     description: string;
-    address: string;
+    address?: string;
     specialty?: string | null;
     specialties?: string[] | null;
     workingDays?: string[] | null;

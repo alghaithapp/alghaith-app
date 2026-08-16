@@ -40,7 +40,7 @@ export function OperatorDetailPage({ kind }: Props) {
   const basePath = isDriver ? '/admin/drivers' : '/admin/couriers';
   const queryKey = isDriver ? 'drivers' : 'couriers';
 
-  const { data = [], isLoading, error } = useQuery({
+  const { data = [], isLoading, error } = useQuery<DriverSummary[] | CourierSummary[]>({
     queryKey: [queryKey],
     queryFn: () => (isDriver ? loadDrivers(token) : loadCouriers(token)),
     refetchOnMount: 'always',
@@ -181,6 +181,14 @@ export function OperatorDetailPage({ kind }: Props) {
               <div>
                 <span className="adm-stat-label">المختار</span>
                 <div>{courier.mukhtarName || '—'}</div>
+              </div>
+              <div>
+                <span className="adm-stat-label">متوسط التقييم</span>
+                <div>
+                  {courier.rating
+                    ? `${courier.rating.toFixed(1)} (${courier.ratingCount ?? 0} تقييم)`
+                    : '—'}
+                </div>
               </div>
             </>
           )}

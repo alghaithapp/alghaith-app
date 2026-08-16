@@ -53,6 +53,7 @@ function enrichAdminOrder(mapped, meta) {
     statusAr: cancel.displayStatusAr || mapped.statusAr,
     cancelledBy: cancel.cancelledBy,
     cancelledByAr: cancel.cancelledByAr,
+    cancelReasonKey: cancel.cancelReasonKey,
     noteAr: String(p.noteAr || mapped.noteAr || '').trim(),
     noteEn: String(p.noteEn || mapped.noteEn || '').trim(),
     disputeOpen: p.disputeOpen === true,
@@ -292,6 +293,8 @@ async function adminCancelTaxiTrip(adminPhone, requestId, body = {}) {
     cancellationReason: reason,
     adminCancelledAt: nowIso(),
     adminCancelReason: reason,
+    cancelledBy: 'admin',
+    cancelledByAr: 'ألغتها الإدارة',
   };
   const supabase = assertSupabaseAdmin();
   const { data, error } = await supabase
@@ -307,6 +310,17 @@ async function adminCancelTaxiTrip(adminPhone, requestId, body = {}) {
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new Error('Failed to cancel trip.');
+
+  // إشعار فوري للزبون والكابتن بإلغاء الإدارة للرحلة (حتى لو كانت مقبولة/نشطة).
+  try {
+    const customerPhone = String(row.phone ?? payload.customerPhone ?? '').trim();
+    const driverPhone = String(row.driver_phone ?? payload.driverPhone ?? '').trim();
+    const { notifyTripCancelled } = require('../push/taxi_push_events');
+    await notifyTripCancelled(customerPhone, driverPhone, `ألغته الإدارة: ${reason}`, id);
+  } catch (pushError) {
+    console.error('taxi admin cancel push error:', pushError?.message || pushError);
+  }
+
   return formatTaxiRow(data);
 }
 
@@ -346,17 +360,88 @@ async function adminCompleteTaxiTrip(adminPhone, requestId) {
 async function adminResolveTaxiComplaint(adminPhone, requestId, body = {}) {
   await assertAdminAccess(adminPhone);
   const id = String(requestId || '').trim();
+  const note = String(body.note || '').trim();
+  const supabase = assertSupabaseAdmin();
+
+  // الجدول الجديد أولاً (taxi_complaints) — بالمعرّف أو بالرحلة.
+  let complaint = null;
+  try {
+    const { data, error } = await supabase
+      .from('taxi_complaints')
+      .update({
+        status: 'resolved',
+        resolved_at: nowIso(),
+        resolution_note: note,
+        resolved_by: String(adminPhone || '').trim(),
+      })
+      .or(`id.eq.${id},request_id.eq.${id}`)
+      .select()
+      .maybeSingle();
+    if (!error && data) complaint = data;
+  } catch (_) {
+    complaint = null;
+  }
+
+  // مسح علم مراجعة الشكوى من payload الرحلة (توافق مع القديم).
+  if (complaint && complaint.request_id) {
+    const tripRow = await selectSingle('taxi_requests', 'id', complaint.request_id);
+    if (tripRow) {
+      const tripPayload = normalizeObject(tripRow.request_payload);
+      await supabase
+        .from('taxi_requests')
+        .update({
+          request_payload: {
+            ...tripPayload,
+            adminReviewRequired: false,
+            adminComplaintNote: note,
+            adminResolvedAt: nowIso(),
+          },
+          updated_at: nowIso(),
+        })
+        .eq('id', complaint.request_id);
+    }
+  }
+
+  if (complaint) {
+    const row = await selectSingle('taxi_requests', 'id', complaint.request_id);
+    if (row) {
+      try {
+        const { sendPushToPhone } = require('../push_events');
+        const targets = [complaint.customer_phone, complaint.driver_phone].filter(Boolean);
+        for (const phone of targets) {
+          await sendPushToPhone(
+            phone,
+            {
+              title: 'تمت معالجة شكواك',
+              body: 'قامت الإدارة بمعالجة شكواك — شكراً لتعاونك',
+              data: {
+                eventKey: 'taxi:complaint_resolved',
+                orderId: complaint.request_id,
+                requestId: complaint.request_id,
+                category: 'taxi',
+              },
+            },
+            { showSystemBanner: true, immediate: true }
+          );
+        }
+      } catch (pushError) {
+        console.error('taxi complaint resolved push error:', pushError?.message || pushError);
+      }
+      return formatTaxiRow(row);
+    }
+    return { success: true, complaint };
+  }
+
+  // التوافق مع القديم: لا يوجد صف في الجدول الجديد — نحدّث taxi_requests مباشرة.
   const row = await selectSingle('taxi_requests', 'id', id);
   if (!row) throw new Error('Trip not found.');
   const payload = normalizeObject(row.request_payload);
-  const note = String(body.note || '').trim();
   const nextPayload = {
     ...payload,
     adminReviewRequired: false,
     adminComplaintNote: note,
     adminResolvedAt: nowIso(),
   };
-  const supabase = assertSupabaseAdmin();
   const { data, error } = await supabase
     .from('taxi_requests')
     .update({
@@ -368,6 +453,32 @@ async function adminResolveTaxiComplaint(adminPhone, requestId, body = {}) {
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new Error('Failed to resolve complaint.');
+
+  try {
+    const { sendPushToPhone } = require('../push_events');
+    const customerPhone = String(row.phone ?? payload.customerPhone ?? '').trim();
+    const driverPhone = String(row.driver_phone ?? payload.driverPhone ?? '').trim();
+    const targets = [customerPhone, driverPhone].filter(Boolean);
+    for (const phone of targets) {
+      await sendPushToPhone(
+        phone,
+        {
+          title: 'تمت معالجة شكواك',
+          body: 'قامت الإدارة بمعالجة شكواك — شكراً لتعاونك',
+          data: {
+            eventKey: 'taxi:complaint_resolved',
+            orderId: id,
+            requestId: id,
+            category: 'taxi',
+          },
+        },
+        { showSystemBanner: true, immediate: true }
+      );
+    }
+  } catch (pushError) {
+    console.error('taxi complaint resolved push error:', pushError?.message || pushError);
+  }
+
   return formatTaxiRow(data);
 }
 
@@ -454,10 +565,51 @@ async function getAdminLiveOverview(adminPhone) {
     60
   );
 
+  let openComplaints = 0;
+  let openTickets = 0;
+  let latestComplaintAt = null;
+  let latestTicketAt = null;
+  try {
+    const cCount = await supabase
+      .from('taxi_complaints')
+      .select('updated_at', { count: 'exact', head: true })
+      .eq('status', 'open');
+    if (!cCount.error) openComplaints = Number(cCount.count || 0);
+    const cLatest = await supabase
+      .from('taxi_complaints')
+      .select('updated_at')
+      .eq('status', 'open')
+      .order('updated_at', { ascending: false })
+      .limit(1);
+    if (!cLatest.error && cLatest.data?.length) {
+      latestComplaintAt = cLatest.data[0].updated_at;
+    }
+  } catch (_) {}
+  try {
+    const tCount = await supabase
+      .from('support_tickets')
+      .select('updated_at', { count: 'exact', head: true })
+      .eq('status', 'open');
+    if (!tCount.error) openTickets = Number(tCount.count || 0);
+    const tLatest = await supabase
+      .from('support_tickets')
+      .select('updated_at')
+      .eq('status', 'open')
+      .order('updated_at', { ascending: false })
+      .limit(1);
+    if (!tLatest.error && tLatest.data?.length) {
+      latestTicketAt = tLatest.data[0].updated_at;
+    }
+  } catch (_) {}
+
   return {
     driversOnline: drivers.length,
     activeTaxiTrips: taxiActive.length,
     activeOrders: deliveryActive.length,
+    openComplaints,
+    openTickets,
+    latestComplaintAt,
+    latestTicketAt,
     drivers,
     taxiTrips: taxiActive.map(formatTaxiRow),
     orders: deliveryActive.map((row) => {
@@ -620,6 +772,32 @@ async function listSupportTickets(adminPhone, query = {}) {
   return rows.map(mapTicketRow);
 }
 
+async function notifySupportTicketStatus(userPhone, ticketId, subject, status) {
+  const phone = String(userPhone || '').trim();
+  const id = String(ticketId || '').trim();
+  if (!phone || !id) return;
+  try {
+    const { sendPushToPhone } = require('../push_events');
+    const statusLabel =
+      String(status || '').trim() === 'resolved' ? 'تمت معالجتها' : 'تم تحديثها';
+    await sendPushToPhone(
+      phone,
+      {
+        title: 'تحديث على تذكرتك',
+        body: `تذكرتك «${String(subject || 'تذكرة دعم').trim()}» ${statusLabel} — تحقق من التطبيق`,
+        data: {
+          orderId: '',
+          eventKey: `support:${id}:status`,
+          category: 'account',
+        },
+      },
+      { showSystemBanner: true, immediate: true }
+    );
+  } catch (pushError) {
+    console.error('support ticket push error:', pushError?.message || pushError);
+  }
+}
+
 async function createSupportTicket(adminPhone, body = {}) {
   await assertAdminAccess(adminPhone);
   const userPhone = await resolvePhoneKey(String(body.userPhone || '').trim());
@@ -641,6 +819,7 @@ async function createSupportTicket(adminPhone, body = {}) {
     updated_at: now,
   };
   const saved = await saveRow('support_tickets', row, 'id');
+  await notifySupportTicketStatus(userPhone, id, row.subject, row.status);
   return mapTicketRow(saved);
 }
 
@@ -670,7 +849,96 @@ async function updateSupportTicket(adminPhone, ticketId, body = {}) {
     patch.related_taxi_request_id = String(body.relatedTaxiRequestId || '').trim() || null;
   }
   const saved = await saveRow('support_tickets', patch, 'id');
+  const targetUser = String(body.userPhone || existing.user_phone || '').trim();
+  await notifySupportTicketStatus(targetUser, id, saved.subject || existing.subject, saved.status || existing.status);
   return mapTicketRow(saved);
+}
+
+async function listMerchantReviewsForAdmin(
+  adminPhone,
+  { q = '', page = 1, limit = 25, merchantPhone = '' } = {}
+) {
+  await assertAdminAccess(adminPhone);
+  const query = String(q || '').trim();
+  const merchantFilter = String(merchantPhone || '').trim();
+  const pageNum = Math.max(Number(page) || 1, 1);
+  const limitNum = Math.min(Math.max(Number(limit) || 25, 1), 100);
+  const offset = (pageNum - 1) * limitNum;
+
+  const supabase = assertSupabaseAdmin();
+  let supabaseQuery = supabase
+    .from('merchant_reviews')
+    .select('*', { count: 'exact' })
+    .order('created_at', { ascending: false });
+  if (merchantFilter) {
+    supabaseQuery = supabaseQuery.eq('merchant_phone', merchantFilter);
+  }
+  if (query) {
+    supabaseQuery = supabaseQuery.or(
+      `comment.ilike.%${query}%,merchant_phone.ilike.%${query}%,customer_phone.ilike.%${query}%,order_id.ilike.%${query}%`
+    );
+  }
+  const { data, count, error } = await supabaseQuery.range(offset, offset + limitNum - 1);
+  if (error) throw new Error(error.message);
+
+  const merchantPhones = [
+    ...new Set((data || []).map((r) => String(r.merchant_phone || '').trim()).filter(Boolean)),
+  ];
+  const customerPhones = [
+    ...new Set((data || []).map((r) => String(r.customer_phone || '').trim()).filter(Boolean)),
+  ];
+  const merchantsByName = new Map();
+  const customersByName = new Map();
+  if (merchantPhones.length) {
+    const rows = await supabase
+      .from('merchant_profiles')
+      .select('phone, store_name')
+      .in('phone', merchantPhones);
+    for (const row of rows.data || []) {
+      merchantsByName.set(String(row.phone || '').trim(), row.store_name || '');
+    }
+  }
+  if (customerPhones.length) {
+    const rows = await supabase
+      .from('app_users')
+      .select('phone, full_name')
+      .in('phone', customerPhones);
+    for (const row of rows.data || []) {
+      customersByName.set(String(row.phone || '').trim(), row.full_name || '');
+    }
+  }
+
+  const items = (data || []).map((row) => ({
+    id: String(row.id || '').trim(),
+    merchantPhone: String(row.merchant_phone || '').trim(),
+    merchantStoreName: String(merchantsByName.get(String(row.merchant_phone || '').trim()) || '').trim(),
+    customerPhone: String(row.customer_phone || '').trim(),
+    customerName: String(customersByName.get(String(row.customer_phone || '').trim()) || '').trim(),
+    orderId: String(row.order_id || '').trim(),
+    stars: Number(row.stars || 0),
+    comment: String(row.comment || '').trim(),
+    reply: String(row.reply || '').trim(),
+    createdAt: row.created_at || null,
+    updatedAt: row.updated_at || null,
+  }));
+
+  return { items, page: pageNum, limit: limitNum, total: Number(count || 0), q: query };
+}
+
+async function deleteMerchantReviewForAdmin(adminPhone, reviewId) {
+  await assertAdminAccess(adminPhone);
+  const id = String(reviewId || '').trim();
+  if (!id) throw new Error('Review id is required.');
+  const supabase = assertSupabaseAdmin();
+  const { data, error } = await supabase
+    .from('merchant_reviews')
+    .delete()
+    .or(`id.eq.${id},order_id.eq.${id}`)
+    .select()
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('Review not found.');
+  return { success: true, id: String(data.id || id).trim() };
 }
 
 module.exports = {
@@ -690,4 +958,6 @@ module.exports = {
   listSupportTickets,
   createSupportTicket,
   updateSupportTicket,
+  listMerchantReviewsForAdmin,
+  deleteMerchantReviewForAdmin,
 };

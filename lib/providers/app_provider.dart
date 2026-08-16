@@ -82,6 +82,7 @@ class AppProvider extends ChangeNotifier {
     customerCheckout.bindCustomer(() => customer);
     customerCheckout.bindNotificationHub(() => shell.notificationHub);
     delivery.setOnRefreshAccountFromCloud(refreshAccountFromCloud);
+    delivery.setNotificationHub(shell.notificationHub);
 
     _wireCrossServiceCallbacks();
     _propagateCrossDomainState();
@@ -207,6 +208,7 @@ class AppProvider extends ChangeNotifier {
     delivery.setOnRefreshAccountFromCloud(() async {
       await auth.setPhoneSession(auth.authPhone ?? '', sessionToken: auth.sessionToken);
     });
+    delivery.setOnRefreshDriverProfile(() => driver.reconcileWithServerProfile());
 
     // Admin → restore remote session & taxi refresh
     admin.setOnRestoreRemoteSession((phone) async {

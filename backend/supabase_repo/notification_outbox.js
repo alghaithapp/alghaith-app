@@ -45,6 +45,7 @@ async function claimPendingOutboxBatch(limit = 25) {
   const { error: updateError } = await supabase
     .from('notification_outbox')
     .update({ status: 'processing', updated_at: nowIso() })
+    .eq('status', 'pending')
     .in('id', ids);
   if (updateError) throw new Error(updateError.message);
   return rows;

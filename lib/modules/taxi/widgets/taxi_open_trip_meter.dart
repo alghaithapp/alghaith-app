@@ -45,7 +45,11 @@ class _TaxiOpenTripMeterState extends State<TaxiOpenTripMeter> {
     final req = widget.request;
     final fare = req.openTripFareNow;
     final km = req.tripDistanceKm;
-    final minutes = req.openTripMinutes;
+    final seconds = req.openTripElapsedSeconds;
+    final minutesPart = seconds ~/ 60;
+    final secondsPart = seconds % 60;
+    final timeLabel =
+        '${minutesPart.toString().padLeft(2, '0')}:${secondsPart.toString().padLeft(2, '0')}';
 
     final fareText = Text(
       '$fare د.ع',
@@ -90,7 +94,7 @@ class _TaxiOpenTripMeterState extends State<TaxiOpenTripMeter> {
               Icon(Icons.timer_rounded, size: 13, color: Colors.grey.shade500),
               const SizedBox(width: 4),
               Text(
-                '${minutes.toString().padLeft(2, '0')}:00 دقيقة',
+                timeLabel,
                 style: TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 12,
@@ -143,7 +147,7 @@ class _TaxiOpenTripMeterState extends State<TaxiOpenTripMeter> {
               _MeterStat(
                 icon: Icons.timer_rounded,
                 label: 'الوقت',
-                value: '${minutes.toString().padLeft(2, '0')} دقيقة',
+                value: timeLabel,
               ),
             ],
           ),

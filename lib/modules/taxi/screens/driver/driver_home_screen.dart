@@ -281,7 +281,9 @@ class _ActiveTripHomeCard extends StatelessWidget {
               ),
               const Spacer(),
               Text(
-                '${request.fare} د.ع',
+                request.isOpenTrip
+                    ? 'عداد'
+                    : '${request.displayedFare} د.ع',
                 style: const TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 18,

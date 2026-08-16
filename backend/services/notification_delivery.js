@@ -44,6 +44,8 @@ async function sendPushToTokensDirect(
   const safeBody = String(body || '').trim();
   const category = String(data?.category ?? '').trim();
   const eventKey = String(data?.eventKey ?? '').trim();
+  const audienceRole = String(data?.audience ?? '').trim();
+  const orderId = String(data?.orderId ?? '').trim();
   const isIncomingCall =
     category === 'call' || eventKey === 'call:incoming';
   // أي إشعار تكسي موجّه للكابتن (طلب جديد / اختبار) يستخدم قناة التكسي.
@@ -52,19 +54,30 @@ async function sendPushToTokensDirect(
     (eventKey === 'taxi:pool_new' ||
       eventKey === 'taxi:pool_returned' ||
       eventKey === 'taxi:test_push' ||
-      String(data?.audience || '').trim() === 'driver');
+      audienceRole === 'driver');
+  const isDeliveryPool =
+    category === 'delivery' &&
+    (eventKey.includes(':pool_new') || eventKey.includes(':pool_returned'));
   // إشعارات الكابتن تذهب data-only على أندرويد (بلا إشعار نظام جاهز)
   // حتى يبني التطبيق إشعاره المحلي بأزرار قبول/رفض حتى في الخلفية.
-  const isTaxiDriver = isTaxiRequest &&
-    String(data?.audience || '').trim() === 'driver';
-  const wantsBanner = !dataOnly && (showSystemBanner || isIncomingCall || isTaxiRequest);
+  const isTaxiDriver = isTaxiRequest && audienceRole === 'driver';
+  const wantsBanner = !dataOnly &&
+    (showSystemBanner ||
+      isIncomingCall ||
+      isTaxiRequest ||
+      ['courier', 'driver', 'delivery'].includes(audienceRole) ||
+      category === 'order' ||
+      category === 'delivery');
 
   function buildBatchMessage(batchTokens) {
-    const ttlSeconds = isTaxiRequest ? 300 : 45;
+    const ttlSeconds = isTaxiRequest || isDeliveryPool ? 180 : 45;
     const apnsHeaders = {
       // APNs expects an absolute Unix timestamp, not a relative TTL.
       'apns-expiration': String(Math.floor(Date.now() / 1000) + ttlSeconds),
     };
+    if (orderId) {
+      apnsHeaders['apns-collapse-id'] = orderId;
+    }
     const apnsAps = {
       'content-available': 1,
     };
@@ -93,7 +106,7 @@ async function sendPushToTokensDirect(
       }),
       android: {
         priority: 'high',
-        ttl: isTaxiRequest ? 300000 : 45000,
+        ttl: isTaxiRequest || isDeliveryPool ? 180000 : 45000,
       },
       apns: {
         headers: apnsHeaders,
@@ -103,7 +116,11 @@ async function sendPushToTokensDirect(
       },
     };
 
-    if (wantsBanner && !isTaxiDriver) {
+    // إشعار نظام لأي رسالة يريدها بانر — بما فيها طلبات التكسي للكابتن.
+    // سابقاً كانت طلبات التكسي data-only على أندرويد، فلم يظهر إشعار نظام
+    // عندما يكون تطبيق الكابتن في الخلفية/مغلقاً (فيفوته الطلب).
+    // التطبيق يبني إشعاره المحلي فقط عند غياب إشعار النظام (message.notification == null).
+    if (wantsBanner) {
       msg.notification = { title: safeTitle, body: safeBody };
       msg.android.notification = {
         channelId: isIncomingCall
@@ -120,6 +137,9 @@ async function sendPushToTokensDirect(
       if (isIncomingCall) {
         msg.android.collapseKey = 'alghaith_incoming_call';
         msg.android.ttl = 120000;
+      }
+      if (orderId && !isTaxiRequest) {
+        msg.android.collapseKey = `order_${orderId}`;
       }
       // لا نستخدم collapseKey مشتركاً لطلبات التكسي حتى لا يُستبدل إشعار بآخر.
     }

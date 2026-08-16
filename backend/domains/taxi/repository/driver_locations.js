@@ -233,12 +233,16 @@ async function findNearbyDrivers({
 }
 
 /**
- * قطع الاتصال تلقائياً عن السائقين الخاملين بعد 24 ساعة من آخر تحديث.
+ * قطع الاتصال تلقائياً عن السائقين الخاملين بعد 10 دقائق من آخر تحديث.
  * يُستدعى من taxi_scheduler.js كل 30 دقيقة.
+ *
+ * تطبيق الكابتن يحدّث موقعه كل 12 ثانية عبر خدمة أمامية أثناء الاتصال،
+ * فأي كابتن لم يحدّث موقعه منذ 10 دقائق تطبيقه متوقف فعلاً — يُقصى حتى
+ * لا يظهر "متصلاً" ويُرسل له إشعارات لا يراها أحد.
  */
 async function expireStaleOnlineDrivers() {
   const supabase = assertSupabaseAdmin();
-  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const cutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
   const { error } = await supabase
     .from('driver_locations')
     .update({ is_online: false, available: false, updated_at: nowIso() })

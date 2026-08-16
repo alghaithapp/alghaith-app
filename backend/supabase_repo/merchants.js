@@ -40,6 +40,12 @@ const {
 // خدمات التواصل المباشر دون منتجات (جمال، مهنيون، سياحة)
 const CONTACT_ONLY_SERVICES = new Set(['beauty', 'professionals', 'tourism']);
 
+// إصلاحات الهجرة القديمة لملفات الصيدليات — تُنفَّذ بمعدل منخفض جداً
+// (مرة كل 15 دقيقة) لأنها كانت تجري استعلامات لآلاف الملفات في كل طلب
+// وتتسبب في بطء فتح قسم الصيدليات والأقسام الأخرى.
+const PHARMACY_REPAIR_COOLDOWN_MS = 15 * 60 * 1000;
+let lastPharmacyRepairAt = 0;
+
 function resolveMerchantContactVisibility(profile = {}) {
   const info = normalizeObject(profile.professional_info ?? profile.professionalInfo);
   const visibility = normalizeObject(info.contact_visibility ?? info.contactVisibility);
@@ -209,7 +215,19 @@ async function syncProfileSubCategoriesFromAppState(profiles = []) {
 async function repairPharmacyProfilesForListing(profiles = []) {
   let repaired = 0;
 
-  for (const profile of profiles) {
+  // ترشيح سريع بلا استعلامات: مرشحو الصيدلية هم فقط من يجري لهم getUserState.
+  const candidates = (profiles || []).filter((profile) => {
+    if (!String(profile?.phone || '').trim()) return false;
+    const primary = String(profile?.primary_service_id || '').trim();
+    const profileSub = resolveProfileSubCategory(profile);
+    return (
+      profileSub === 'صيدلية' ||
+      primary === 'pharmacy' ||
+      primary === 'beauty'
+    );
+  });
+
+  for (const profile of candidates) {
     const phone = String(profile.phone || '').trim();
     if (!phone) continue;
 
@@ -231,7 +249,6 @@ async function repairPharmacyProfilesForListing(profiles = []) {
 
     const patch = {
       service_sub_category: 'صيدلية',
-      is_open: true,
       _adminModerationBypass: true,
     };
 
@@ -302,6 +319,27 @@ function merchantAccountRequiresApproval(profile) {
     (item) => String(item).trim()
   );
   return serviceIds.some((id) => ACCOUNT_APPROVAL_SERVICES.has(id));
+}
+
+/**
+ * التعديلات الجوهرية (اسم المتجر، الخدمة الأساسية/الهوية) تعيد الحساب المعتمد
+ * إلى المراجعة. التعديلات غير الجوهرية (الوصف، ساعات العمل، الهاتف، الصور،
+ * العناوين، الأقسام الفرعية) لا تعيده إلى pending.
+ */
+function merchantProfileEditIsEssential(data = {}) {
+  const essentialKeys = [
+    'store_name',
+    'storeName',
+    'primary_service_id',
+    'primaryServiceId',
+    'active_service_id',
+    'activeServiceId',
+    'service_ids',
+    'serviceIds',
+    'service_category',
+    'serviceCategory',
+  ];
+  return essentialKeys.some((key) => data[key] !== undefined);
 }
 
 function merchantProfileDisplayName(profile) {
@@ -1168,7 +1206,15 @@ async function saveMerchantProfile(phone, data = {}) {
     );
   }
   if (await hasColumn('merchant_profiles', 'professional_info')) {
-    const info = normalizeObject(data.professional_info ?? data.professionalInfo);
+    // دمج جزئي: التحديثات التي لا ترسل professional_info كاملاً لا تمسح
+    // البيانات الحالية (التخصص، الدوام، التواصل...) — كانت تُمسح إلى {}.
+    const profileKey = await resolvePhoneKey(phone);
+    const currentProfile = (await getMerchantProfile(profileKey)) || {};
+    const existingInfo = normalizeObject(
+      currentProfile.professional_info ?? currentProfile.professionalInfo
+    );
+    const incomingInfo = normalizeObject(data.professional_info ?? data.professionalInfo);
+    const info = { ...existingInfo, ...incomingInfo };
     if (showPhoneToCustomers !== undefined || showWhatsAppToCustomers !== undefined) {
       const visibility = normalizeObject(info.contact_visibility ?? info.contactVisibility);
       if (showPhoneToCustomers !== undefined) {
@@ -1317,7 +1363,7 @@ async function saveMerchantProfile(phone, data = {}) {
     data.approvalStatus === undefined
   ) {
     const merged = { ...existingProfile, ...basePayload };
-    if (merchantAccountRequiresApproval(merged)) {
+    if (merchantAccountRequiresApproval(merged) && merchantProfileEditIsEssential(data)) {
       basePayload.is_approved = false;
       basePayload.approval_status = 'pending';
       if (await hasColumn('merchant_profiles', 'rejection_message_ar')) {
@@ -1636,6 +1682,16 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
   if (existingProduct && !String(payload.image || '').trim()) {
     payload.image = existingProduct.image ?? existingProduct.image_url ?? '';
   }
+  // العقارات: الصور تُرفع كـ Base64 بلا خدمة روابط — احتفظ بالصورة الرئيسية
+  // حتى تُعرض في التطبيق بدل الصورة الافتراضية الثابتة.
+  if (String(payload.category || '').trim() === 'real_estate') {
+    const rawMain = data.image_base64 ?? data.imageBase64;
+    const mainTrimmed = rawMain != null ? String(rawMain).trim() : '';
+    if (mainTrimmed && isBase64Image(mainTrimmed)) {
+      payload.image_base64 = mainTrimmed;
+      payload.image = mainTrimmed;
+    }
+  }
   if (data.is_favorite !== undefined) {
     payload.is_favorite = Boolean(data.is_favorite);
   }
@@ -1685,7 +1741,12 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
       const entries = Array.isArray(raw)
         ? raw.map((entry) => String(entry || '').trim()).filter(Boolean)
         : normalizeArray(raw);
-      payload.gallery_images_base64 = entries.filter((entry) => isRemoteImageUrl(entry));
+      if (String(payload.category || '').trim() === 'real_estate') {
+        // العقارات: صور Base64 مرفوعة من التاجر — احتفظ بها كاملة.
+        payload.gallery_images_base64 = entries;
+      } else {
+        payload.gallery_images_base64 = entries.filter((entry) => isRemoteImageUrl(entry));
+      }
     }
   }
   if (data.prep_minutes !== undefined && data.prep_minutes !== null) {
@@ -2116,8 +2177,18 @@ async function listMerchantStoresByService({
   const isContactOnly = CONTACT_ONLY_SERVICES.has(normalizedServiceId);
 
   if (normalizedServiceId === 'beauty' && normalizedSubCategoryId === 'صيدلية') {
-    await syncProfileSubCategoriesFromAppState(profiles);
-    await repairPharmacyProfilesForListing(profiles);
+    // إصلاحات رحّالية قديمة لملفات الصيدليات — تُنفَّذ مرة كل 15 دقيقة
+    // كحد أقصى (حتى لا تُبطئ الطلبات بآلاف الاستعلامات)، وأي خطأ يُتجاوز.
+    const now = Date.now();
+    if (now - lastPharmacyRepairAt >= PHARMACY_REPAIR_COOLDOWN_MS) {
+      lastPharmacyRepairAt = now;
+      try {
+        await syncProfileSubCategoriesFromAppState(profiles);
+        await repairPharmacyProfilesForListing(profiles);
+      } catch (repairError) {
+        console.error('pharmacy repair skipped:', repairError?.message || repairError);
+      }
+    }
   }
 
   const qualifiedProfiles = [];
@@ -2177,15 +2248,9 @@ async function listMerchantStoresByService({
       })
     );
 
-    // المتجر الذي لديه منتجات لكن لا شيء منها يطابق القسم → لا يظهر هنا.
-    if (filteredProducts.length === 0 && products.length > 0) continue;
-
-    // متجر بلا منتجات إطلاقاً (متجر جديد): يظهر فقط في تصنيفه الأساسي
-    // حتى لا يتكرر في كل التصنيفات المفعلة لديه.
-    if (filteredProducts.length === 0) {
-      const primary = String(profile.primary_service_id || '').trim();
-      if (primary && primary !== normalizedServiceId) continue;
-    }
+    // المتجر بلا منتجات مطابقة للقسم، أو بلا منتجات إطلاقاً،
+    // لا يظهر في القوائم — الحساب الفارغ يبقى مخفياً عن المستخدمين.
+    if (filteredProducts.length === 0) continue;
 
     result.push({
       profile: serializeMerchantProfileForClient(
@@ -2667,11 +2732,12 @@ async function listRealEstateListings(
 ) {
   const target = String(subCategoryId || '').trim();
   const modeFilter = String(listingMode || '').trim();
-  const neighborhoodFilter = String(neighborhood || '').trim();
+  const neighborhoodFilter = String(neighborhood || '').trim().toLowerCase();
   const products = await selectMany(
     'merchant_products',
     [{ method: 'eq', column: 'category', value: 'real_estate' }],
-    { column: 'created_at', ascending: false }
+    { column: 'created_at', ascending: false },
+    300
   );
 
   const filteredProducts = products.filter((row) => {
@@ -2692,30 +2758,51 @@ async function listRealEstateListings(
       if (rowMode !== modeFilter) return false;
     }
     if (neighborhoodFilter) {
-      const rowNeighborhood = String(row.neighborhood || '').trim();
-      if (rowNeighborhood !== neighborhoodFilter) return false;
+      const rowNeighborhood = String(row.neighborhood || '').trim().toLowerCase();
+      if (!rowNeighborhood.includes(neighborhoodFilter)) return false;
     }
     return true;
   });
 
+  // جلب ملفات التجار دفعة واحدة بدل selectSingle داخل الحلقة.
   const profilesByPhone = new Map();
-  for (const product of filteredProducts) {
-    const phone = String(product.phone || '').trim();
-    if (phone) {
-      profilesByPhone.set(phone, null);
+  const phones = [
+    ...new Set(
+      filteredProducts
+        .map((product) => String(product.phone || '').trim())
+        .filter(Boolean)
+    ),
+  ];
+  if (phones.length) {
+    const profileRows = await selectMany('merchant_profiles', [
+      { method: 'in', column: 'phone', value: phones },
+    ]);
+    for (const profile of profileRows || []) {
+      profilesByPhone.set(String(profile.phone || '').trim(), profile);
     }
-  }
-
-  for (const phone of profilesByPhone.keys()) {
-    profilesByPhone.set(phone, await selectSingle('merchant_profiles', 'phone', phone));
   }
 
   return filteredProducts
     .map((product) => {
       const phone = String(product.phone || '').trim();
       const merchant = profilesByPhone.get(phone) || null;
+      // القائمة تعرض أول صورة فقط — قلّل حجم الرد ولا تُرسل المعرض كاملاً.
+      const productForClient = { ...product };
+      if (Array.isArray(productForClient.gallery_images_base64)) {
+        const gallery = productForClient.gallery_images_base64
+          .map((entry) => String(entry || '').trim())
+          .filter((entry) => entry.length > 0);
+        productForClient.gallery_images_base64 = gallery.slice(0, 1);
+      }
+      if (
+        !String(productForClient.image_base64 || '').trim() &&
+        Array.isArray(productForClient.gallery_images_base64) &&
+        productForClient.gallery_images_base64.length > 0
+      ) {
+        productForClient.image_base64 = productForClient.gallery_images_base64[0];
+      }
       return {
-        product,
+        product: productForClient,
         merchant: merchant ? withMerchantCustomerContacts(merchant) : null,
       };
     })

@@ -177,20 +177,23 @@ class PushNotificationInbox {
         category == 'delivery' &&
         requestId.isNotEmpty &&
         (eventKey.contains(':pool_new') || eventKey.contains(':pool_returned'));
-    final notifId = _nextNotificationId();
-    await _showNotificationWithSound(
-      id: notifId,
-      title: title,
-      body: body,
-      payload: isDeliveryPool
-          ? 'delivery_order:${jsonEncode({
-              'eventKey': eventKey,
-              'orderId': requestId,
-              'audience': audience,
-              'category': 'delivery',
-            })}'
-          : message.data['orderId'],
-    );
+    final systemShowsBanner = message.notification != null;
+    if (!systemShowsBanner) {
+      final notifId = _nextNotificationId();
+      await _showNotificationWithSound(
+        id: notifId,
+        title: title,
+        body: body,
+        payload: isDeliveryPool
+            ? 'delivery_order:${jsonEncode({
+                'eventKey': eventKey,
+                'orderId': requestId,
+                'audience': audience,
+                'category': 'delivery',
+              })}'
+            : message.data['orderId'],
+      );
+    }
     await _saveToInbox(title, body, requestId, eventKey);
   }
 

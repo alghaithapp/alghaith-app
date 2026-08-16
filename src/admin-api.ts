@@ -8,7 +8,9 @@ import type {
   AdminSearchResult,
   AdminSession,
   AdminSummary,
+  AdminTaxiComplaint,
   AdminTaxiTrip,
+  AdminMerchantReview,
   AppUpdatePolicy,
   MaintenancePolicy,
   CourierSummary,
@@ -1091,6 +1093,54 @@ export async function adminResolveTaxiComplaint(token: string, tripId: string, n
     DATABASE_API_BASE_URL,
     `/db/admin/taxi/complaints/${encodeURIComponent(tripId)}/resolve`,
     { method: 'PUT', token, body: JSON.stringify({ note }) },
+  );
+}
+
+export async function loadTaxiComplaints(token: string, page = 1, limit = 25) {
+  return request<{
+    items: AdminTaxiComplaint[];
+    page: number;
+    limit: number;
+    total: number;
+  }>(
+    DATABASE_API_BASE_URL,
+    `/db/taxi/complaints?page=${page}&limit=${limit}`,
+    { token },
+  );
+}
+
+export async function resolveTaxiComplaint(token: string, complaintId: string, note?: string) {
+  return request<AdminTaxiComplaint>(
+    DATABASE_API_BASE_URL,
+    `/db/taxi/complaints/${encodeURIComponent(complaintId)}/resolve`,
+    { method: 'PUT', token, body: JSON.stringify({ note }) },
+  );
+}
+
+export async function loadMerchantReviews(
+  token: string,
+  params: { q?: string; page?: number; limit?: number; merchantPhone?: string } = {},
+) {
+  const qs = new URLSearchParams();
+  if (params.q) qs.set('q', params.q);
+  if (params.page) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.merchantPhone) qs.set('merchantPhone', params.merchantPhone);
+  const query = qs.toString() ? `?${qs}` : '';
+  return request<{
+    items: AdminMerchantReview[];
+    page: number;
+    limit: number;
+    total: number;
+    q: string;
+  }>(DATABASE_API_BASE_URL, `/db/admin/merchant-reviews${query}`, { token });
+}
+
+export async function deleteMerchantReview(token: string, reviewId: string) {
+  return request<{ success: boolean; id: string }>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/merchant-reviews/${encodeURIComponent(reviewId)}`,
+    { method: 'DELETE', token },
   );
 }
 

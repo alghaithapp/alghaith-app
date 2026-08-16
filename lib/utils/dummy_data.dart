@@ -211,6 +211,19 @@ class DummyData {
           )
           .toList();
 
+  /// اختصاصات خدمات السيارات (تُعرض عند اختيار مهنة "خدمات سيارات").
+  static List<ServiceCategory> get carServiceSpecialties =>
+      MarketplaceCatalog.carServiceSpecialties
+          .map(
+            (sub) => ServiceCategory(
+              id: sub.id,
+              titleAr: sub.titleAr,
+              titleEn: sub.titleEn,
+              image: sub.image,
+            ),
+          )
+          .toList();
+
   static final List<ServiceCategory> healthSubCategories = [
     ServiceCategory(
       id: 'hospitals',

@@ -23,8 +23,22 @@ class TaxiD {
   static const Color error = Color(0xFFC62828);
   static const Color divider = Color(0xFFE9EEF2);
 
+  // ── تركوازي نقي (شاشات التقييم والإشادة) ──
+  static const Color turquoise = Color(0xFF0D9488); // teal-600
+  static const Color turquoiseLight = Color(0xFF14B8A6); // teal-500
+  static const Color turquoiseBright = Color(0xFF2DD4BF); // teal-400
+  static const Color turquoiseSoft = Color(0xFFCCFBF1); // teal-100
+  static const Color turquoisePale = Color(0xFFF0FDFA); // teal-50
+
   static LinearGradient get primaryGradient => const LinearGradient(
         colors: [Color(0xFF145B66), Color(0xFF0EA5E9)],
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+      );
+
+  /// تدرج تركوازي نقي — من تركوازي عميق إلى فاتح (بلا سكاي أزرق).
+  static LinearGradient get turquoiseGradient => const LinearGradient(
+        colors: [Color(0xFF0D9488), Color(0xFF2DD4BF)],
         begin: Alignment.centerLeft,
         end: Alignment.centerRight,
       );

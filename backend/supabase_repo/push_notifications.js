@@ -57,9 +57,12 @@ async function saveDeviceToken(phone, data = {}) {
     if (error) throw new Error(error.message);
     saved = Array.isArray(updated) ? updated[0] || null : updated || null;
   } else {
+    // upsert بدل insert: تسجيل التوكن يتزامن أحياناً (حلقة إعادة التسجيل
+    // كل 3 دقائق + التسجيل الأولي + إعادة المحاولة) وكان insert يتعثر
+    // بقيد التفرّد device_tokens_phone_token_key في حالات السباق.
     const { data: inserted, error } = await supabase
       .from('device_tokens')
-      .insert(payload)
+      .upsert(payload, { onConflict: 'phone,token' })
       .select();
     if (error) throw new Error(error.message);
     saved = Array.isArray(inserted) ? inserted[0] || null : inserted || null;
@@ -69,25 +72,29 @@ async function saveDeviceToken(phone, data = {}) {
   // لا نحذف القديم فوراً — يبقى كاحتياطي حتى يتأكد الخادم من لاغيته،
   // لأن حذفه الفوري مع فشل تسجيل التوكن الجديد يترك المستخدم بلا توكن.
   const phoneVariants = [...new Set(getPhoneVariants(phoneKey).filter(Boolean))];
-  const scope = (query) =>
-    phoneVariants.length > 0
-      ? query.in('phone', phoneVariants)
-      : query.eq('phone', phoneKey);
 
-  const { data: recent, error: listError } = await scope(
-    supabase.from('device_tokens')
-  )
+  // ملاحظة مهمة: supabase.from() يعيد PostgrestQueryBuilder الذي لا يملك .in/.eq
+  // — يجب استدعاء .select() أو .delete() أولاً ثم تطبيق فلتر الهاتف.
+  const recentBase = supabase.from('device_tokens').select('id');
+  const recentFiltered =
+    phoneVariants.length > 0
+      ? recentBase.in('phone', phoneVariants)
+      : recentBase.eq('phone', phoneKey);
+  const { data: recent, error: listError } = await recentFiltered
     .eq('platform', platform)
-    .select('id')
     .order('updated_at', { ascending: false })
     .limit(MAX_TOKENS_PER_PLATFORM);
   if (listError) throw new Error(listError.message);
 
   const keepIds = (recent || []).map((row) => row.id);
   if (keepIds.length >= MAX_TOKENS_PER_PLATFORM) {
-    const { error: pruneError } = await scope(supabase.from('device_tokens'))
+    const pruneBase = supabase.from('device_tokens').delete();
+    const pruneFiltered =
+      phoneVariants.length > 0
+        ? pruneBase.in('phone', phoneVariants)
+        : pruneBase.eq('phone', phoneKey);
+    const { error: pruneError } = await pruneFiltered
       .eq('platform', platform)
-      .delete()
       .not('id', 'in', keepIds);
     if (pruneError) throw new Error(pruneError.message);
   }

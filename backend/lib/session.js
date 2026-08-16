@@ -63,7 +63,8 @@ function verifySessionToken(token, secret) {
     throw new Error('Token expired or invalid.');
   }
 
-  return { phone, exp };
+  const se = Number(payload?.se || 0);
+  return { phone, exp, se };
 }
 
 module.exports = {

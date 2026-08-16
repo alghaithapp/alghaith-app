@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { loadAdminLiveOverview } from '../../../admin-api';
 import type { AdminLiveOverview } from '../../../admin-types';
@@ -10,11 +10,38 @@ export function LiveOpsPage() {
   const [data, setData] = useState<AdminLiveOverview | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [newItems, setNewItems] = useState(0);
+  const prevRef = useRef<AdminLiveOverview | null>(null);
 
   const refresh = useCallback(async () => {
     if (!token) return;
     try {
-      setData(await loadAdminLiveOverview(token));
+      const fresh = await loadAdminLiveOverview(token);
+      const prev = prevRef.current;
+      let added = 0;
+      if (prev) {
+        const prevOrderIds = new Set(prev.orders.map((o) => o.id));
+        const prevTripIds = new Set(prev.taxiTrips.map((t) => t.id));
+        added += fresh.orders.filter((o) => !prevOrderIds.has(o.id)).length;
+        added += fresh.taxiTrips.filter((t) => !prevTripIds.has(t.id)).length;
+        if (
+          fresh.latestComplaintAt &&
+          fresh.latestComplaintAt !== prev.latestComplaintAt &&
+          fresh.openComplaints > 0
+        ) {
+          added += 1;
+        }
+        if (
+          fresh.latestTicketAt &&
+          fresh.latestTicketAt !== prev.latestTicketAt &&
+          fresh.openTickets > 0
+        ) {
+          added += 1;
+        }
+      }
+      if (added > 0) setNewItems((n) => n + added);
+      prevRef.current = fresh;
+      setData(fresh);
       setError('');
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'تعذّر التحديث');
@@ -36,10 +63,45 @@ export function LiveOpsPage() {
   return (
     <div>
       <div className="adm-page-header">
-        <h1>المراقبة اللحظية</h1>
-        <button type="button" className="adm-btn" onClick={() => void refresh()}>
-          تحديث الآن
-        </button>
+        <h1 style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          المراقبة اللحظية
+          {newItems > 0 && (
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                background: 'rgba(192,57,43,0.12)',
+                color: '#c0392b',
+                borderRadius: 20,
+                padding: '2px 10px',
+                fontSize: 13,
+                fontWeight: 700,
+              }}
+            >
+              <span
+                style={{
+                  width: 10,
+                  height: 10,
+                  borderRadius: '50%',
+                  background: '#c0392b',
+                  boxShadow: '0 0 0 3px rgba(192,57,43,0.25)',
+                }}
+              />
+              {newItems} عنصر جديد
+            </span>
+          )}
+        </h1>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {newItems > 0 && (
+            <button type="button" className="adm-btn" onClick={() => setNewItems(0)}>
+              مسح التنبيه
+            </button>
+          )}
+          <button type="button" className="adm-btn" onClick={() => void refresh()}>
+            تحديث الآن
+          </button>
+        </div>
       </div>
       {error && <p className="adm-error">{error}</p>}
       {data && (
@@ -56,6 +118,26 @@ export function LiveOpsPage() {
             <div className="adm-card">
               <div className="adm-stat-value">{formatAdminNumber(data.activeOrders)}</div>
               <div className="adm-stat-label">طلبات نشطة</div>
+            </div>
+            <div className="adm-card">
+              <div className="adm-stat-value" style={{ color: data.openComplaints ? '#c0392b' : undefined }}>
+                {formatAdminNumber(data.openComplaints)}
+              </div>
+              <div className="adm-stat-label">
+                شكاوى مفتوحة <Link to="/admin/taxi?tab=complaints">→</Link>
+              </div>
+            </div>
+            <div className="adm-card">
+              <div className="adm-stat-value" style={{ color: data.openTickets ? '#c0392b' : undefined }}>
+                {formatAdminNumber(data.openTickets)}
+              </div>
+              <div className="adm-stat-label">تذاكر دعم مفتوحة</div>
+            </div>
+            <div className="adm-card">
+              <div className="adm-stat-value">
+                {formatAdminNumber(data.activeOrders + data.activeTaxiTrips + data.openComplaints + data.openTickets)}
+              </div>
+              <div className="adm-stat-label">إجمالي البنود النشطة</div>
             </div>
           </div>
           <p style={{ color: 'var(--adm-muted)', fontSize: 13 }}>

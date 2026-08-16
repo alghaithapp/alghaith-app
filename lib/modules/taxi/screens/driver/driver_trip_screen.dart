@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../utils/helpers.dart';
 import '../../providers/taxi_provider.dart';
 import '../../models/taxi_request.dart';
 import '../../widgets/taxi_navigation_sheet.dart';
@@ -334,6 +333,12 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 8),
+            // نوع الرحلة: عادية / نقاط توقف / مفتوحة (عداد)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _TripTypeBadge(request: req),
             ),
             const SizedBox(height: 14),
 
@@ -864,7 +869,9 @@ class _DriverHistoryTripCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${req.fare} د.ع',
+                      req.isOpenTrip && req.isPickedUp
+                          ? 'عداد'
+                          : '${req.displayedFare} د.ع',
                       style: const TextStyle(
                         fontFamily: 'Cairo',
                         fontSize: 16,
@@ -1274,7 +1281,7 @@ class _DriverTransferButton extends StatelessWidget {
   }
 }
 
-/// صف رقم الزبون — يعرض الرقم + زر نسخ + زر واتساب مباشر.
+/// صف رقم الزبون — يعرض الرقم + زر نسخ فقط (زر واتساب موجود في أزرار التواصل).
 class _CustomerPhoneRow extends StatelessWidget {
   const _CustomerPhoneRow({required this.phone, this.isBazaar = false});
 
@@ -1293,18 +1300,6 @@ class _CustomerPhoneRow extends StatelessWidget {
         backgroundColor: Colors.black87,
         duration: Duration(seconds: 2),
       ),
-    );
-  }
-
-  Future<void> _openWhatsApp(BuildContext context) async {
-    // تطبيع الرقم لصيغة wa.me: أرقام فقط + رمز الدولة 964.
-    final digits = phone.replaceAll(RegExp(r'\D'), '');
-    final waPhone = digits.startsWith('964')
-        ? digits
-        : '964${digits.length > 10 ? digits.substring(digits.length - 10) : digits}';
-    await AppHelpers.launchWhatsApp(
-      waPhone,
-      'مرحباً، أنا كابتن رحلتك في تطبيق الغيث.',
     );
   }
 
@@ -1355,31 +1350,57 @@ class _CustomerPhoneRow extends StatelessWidget {
             tooltip: 'نسخ الرقم',
             visualDensity: VisualDensity.compact,
           ),
-          Material(
-            color: const Color(0xFF25D366),
-            borderRadius: BorderRadius.circular(10),
-            child: InkWell(
-              onTap: () => _openWhatsApp(context),
-              borderRadius: BorderRadius.circular(10),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.chat_rounded, size: 16, color: Colors.white),
-                    SizedBox(width: 6),
-                    Text(
-                      'واتساب',
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+        ],
+      ),
+    );
+  }
+}
+
+/// شارة نوع الرحلة — تميّز للكابتن بين الرحلة العادية ورحلة نقاط التوقف
+/// والرحلة المفتوحة (عداد) داخل بطاقات الرحلات النشطة.
+class _TripTypeBadge extends StatelessWidget {
+  final TaxiRequest request;
+
+  const _TripTypeBadge({required this.request});
+
+  @override
+  Widget build(BuildContext context) {
+    late final String label;
+    late final Color color;
+    late final IconData icon;
+
+    if (request.isOpenTrip) {
+      label = 'رحلة مفتوحة · عداد';
+      color = const Color(0xFF0D9488);
+      icon = Icons.speed_rounded;
+    } else if (request.waypoints.isNotEmpty) {
+      label = 'رحلة بنقاط توقف';
+      color = const Color(0xFFF5A01D);
+      icon = Icons.multiple_stop_rounded;
+    } else {
+      label = 'رحلة عادية';
+      color = const Color(0xFF5F6B76);
+      icon = Icons.local_taxi_rounded;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: color,
             ),
           ),
         ],

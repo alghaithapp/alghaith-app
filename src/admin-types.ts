@@ -350,6 +350,35 @@ export interface AdminTaxiTrip {
   driverPushAudit?: TaxiPushAuditWave[];
 }
 
+export interface AdminMerchantReview {
+  id: string;
+  merchantPhone: string;
+  merchantStoreName?: string;
+  customerPhone: string;
+  customerName?: string;
+  orderId: string;
+  stars: number;
+  comment: string;
+  reply?: string;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface AdminTaxiComplaint {
+  id: string;
+  requestId: string;
+  customerPhone?: string;
+  driverPhone?: string;
+  note: string;
+  rating: number;
+  status: string;
+  refNo?: string;
+  createdAt?: string | null;
+  resolvedAt?: string | null;
+  resolutionNote?: string;
+  resolvedBy?: string;
+}
+
 export interface AdminOpsOrder {
   id: string;
   orderNumber: string;
@@ -378,6 +407,10 @@ export interface AdminLiveOverview {
   driversOnline: number;
   activeTaxiTrips: number;
   activeOrders: number;
+  openComplaints: number;
+  openTickets: number;
+  latestComplaintAt?: string | null;
+  latestTicketAt?: string | null;
   drivers: Array<{
     phone: string;
     name: string;
@@ -448,6 +481,7 @@ export interface AdminRecentOrder {
   statusAr: string;
   cancelledBy?: string | null;
   cancelledByAr?: string | null;
+  cancelReasonKey?: string | null;
   noteAr?: string;
   price: number;
   merchantStoreName: string;
@@ -547,6 +581,8 @@ export interface MerchantDetails {
     description: string;
     primaryServiceId: string;
     serviceIds: string[];
+    serviceSubCategory?: string;
+    productSections?: Array<{ id: string; nameAr: string; sortOrder: number }>;
     isOpen: boolean;
     isFrozen: boolean;
     isApproved?: boolean;
@@ -596,6 +632,7 @@ export interface MerchantOrder {
   statusEn: string;
   cancelledBy?: string | null;
   cancelledByAr?: string | null;
+  cancelReasonKey?: string | null;
   noteAr?: string;
   deliveryStatusKey: string;
   deliveryStatusAr: string;
@@ -686,6 +723,8 @@ export interface CourierSummary {
   accountType: string;
   updatedAt: string | null;
   mukhtarName?: string;
+  rating?: number;
+  ratingCount?: number;
   documents?: OperatorDocuments;
 }
 

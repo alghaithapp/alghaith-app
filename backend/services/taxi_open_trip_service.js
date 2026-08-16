@@ -2,17 +2,21 @@
  * خدمة "الرحلة المفتوحة" (عداد) — تسعير يعمل بالمسافة + الوقت.
  *
  * النموذج:
- *   أجرة = 1,500 د.ع (بداية) + 400 د.ع لكل كم + 60 د.ع لكل دقيقة
+ *   أجرة = 1,000 د.ع (بداية) + 400 د.ع لكل كم بعد أول 200م مجاناً
+ *          + 60 د.ع لكل دقيقة
  *
  * يبدأ العداد عند رفع حالة الرحلة إلى picked_up (صعود الزبون مع الكابتن)،
  * وتُجمَّع المسافة من تحديثات موقع الكابتن أثناء الرحلة.
  */
 
 const OPEN_TRIP_PRICING = {
-  base: 1500,
+  base: 1000,
   perKm: 400,
   perMin: 60,
 };
+
+/** أول 200 متر مجاناً — العداد لا يضيف قيمة للمسافة قبل تجاوزها. */
+const METER_FREE_DISTANCE_KM = 0.2;
 
 /** هل هذه رحلة مفتوحة (عداد)؟ */
 function isOpenTrip(payload = {}) {
@@ -59,7 +63,12 @@ function computeOpenTripFare({ km = 0, minutes = 0, pricing = OPEN_TRIP_PRICING 
   };
   const distance = Math.max(Number(km) || 0, 0);
   const time = Math.max(Number(minutes) || 0, 0);
-  return Math.max(Math.round(p.base + p.perKm * distance + p.perMin * time), p.base);
+  // أول 200 متر مجاناً — لا تُحتسب المسافة قبل تجاوزها في زيادة العداد.
+  const chargeableDistance = Math.max(distance - METER_FREE_DISTANCE_KM, 0);
+  return Math.max(
+    Math.round(p.base + p.perKm * chargeableDistance + p.perMin * time),
+    p.base
+  );
 }
 
 /** مسافة هافرسين بين نقطتين بالكيلومتر. */
@@ -108,6 +117,7 @@ function accumulateOpenTripMeter(payload = {}, lat, lng) {
 
 module.exports = {
   OPEN_TRIP_PRICING,
+  METER_FREE_DISTANCE_KM,
   isOpenTrip,
   openTripPricing,
   openTripMinutesSince,

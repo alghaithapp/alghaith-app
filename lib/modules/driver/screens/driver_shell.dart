@@ -133,16 +133,25 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
   Future<void> _initDriverLocation(String phone) async {
     if (!mounted) return;
     final taxi = context.read<TaxiProvider>();
+    final driverService = context.read<DriverService>();
+
+    // اتصال Socket.io فوراً (قبل اكتمال فحوصات الجاهزية الشبكية) — الكابتن
+    // يستقبل الطلبات اللحظية من أول لحظة حتى لو تأخر رفع «متصل».
+    final earlyProfile = Map<String, dynamic>.from(
+      driverService.driverProfile ?? {},
+    );
+    final earlyTaxiType = DriverProfileFields.taxiTypeOrDefault(earlyProfile);
+    _connectTaxiSocket(taxiType: earlyTaxiType);
 
     await bootstrapDriverReadiness(
-      driver: context.read<DriverService>(),
+      driver: driverService,
       taxiProvider: taxi,
       phone: phone,
     );
     if (!mounted) return;
 
     final profile = Map<String, dynamic>.from(
-      context.read<DriverService>().driverProfile ?? {},
+      driverService.driverProfile ?? {},
     );
     final lat = (profile['latitude'] ?? profile['lat']) as num?;
     final lng = (profile['longitude'] ?? profile['lng']) as num?;
@@ -155,7 +164,16 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
       taxiType: taxiType,
     );
 
-    // اتصال Socket.io لحظي: الكابتن يستقبل الطلبات الجديدة فوراً.
+    // إن تغيّر نوع المركبة بعد تحميل الملف، أعد ربط السوكيت بالغرفة الصحيحة.
+    if (taxiType != earlyTaxiType) {
+      _connectTaxiSocket(taxiType: taxiType);
+    }
+    // السوكيت متصل منذ البداية — لا داعي لتكرار الاتصال هنا.
+  }
+
+  /// ربط سوكيت الكابتن: ينضم لغرفة نوعه ويستقبل الطلبات الجديدة فوراً.
+  void _connectTaxiSocket({required String taxiType}) {
+    if (!mounted) return;
     TaxiSocketService.instance.connectDriver(
       taxiType: taxiType,
       onPoolNew: (data) {
@@ -167,7 +185,15 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         }
         unawaited(taxiProvider.fetchIncomingRequests());
       },
+      onCancelled: (data) {
+        // إلغاء لحظي: تحديث قائمة الطلبات والرحلة النشطة فوراً.
+        if (!mounted) return;
+        final taxiProvider = context.read<TaxiProvider>();
+        unawaited(taxiProvider.fetchIncomingRequests());
+        unawaited(taxiProvider.loadDriverActiveRequest());
+      },
     );
+  }
   }
 
   void _startDriverLocationUpdates() {

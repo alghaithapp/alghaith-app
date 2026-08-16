@@ -317,20 +317,7 @@ export function PendingProductsPage({
   );
 }
 
-function PendingProductRow({
-  item,
-  draft,
-  canApprove,
-  canDelete,
-  rejectReason,
-  onRejectReasonChange,
-  onDraftChange,
-  onSavePlacement,
-  onApprove,
-  onReject,
-  onDelete,
-  busy,
-}: {
+type PendingProductRowProps = {
   item: PendingProductSummary;
   draft: PlacementDraft;
   canApprove: boolean;
@@ -343,7 +330,22 @@ function PendingProductRow({
   onReject: () => void;
   onDelete: () => void;
   busy: boolean;
-}) {
+};
+
+const PendingProductRow: React.FC<PendingProductRowProps> = ({
+  item,
+  draft,
+  canApprove,
+  canDelete,
+  rejectReason,
+  onRejectReasonChange,
+  onDraftChange,
+  onSavePlacement,
+  onApprove,
+  onReject,
+  onDelete,
+  busy,
+}) => {
   const name = item.name_ar ?? item.nameAr ?? '—';
   const image = item.image_url ?? item.image;
   const placement = resolveProductPlacement(item);

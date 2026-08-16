@@ -1,4 +1,5 @@
 import '../../../core/network/api_client.dart';
+import '../../../core/network/api_exception.dart';
 import '../models/taxi_request.dart';
 import '../models/driver_model.dart';
 
@@ -185,15 +186,21 @@ class TaxiApiService {
   }
 
   /// تقديم شكوى على الكابتن بعد اكتمال الرحلة
+  /// (كيان مستقل taxi_complaints — POST /db/taxi/complaints)
   static Future<TaxiRequest> submitComplaint({
     required String requestId,
     required String note,
   }) async {
-    final result = await ApiClient.instance.post('$_basePath/complaint', body: {
+    await ApiClient.instance.post('$_basePath/complaints', body: {
       'requestId': requestId,
       'note': note.trim(),
     });
-    return TaxiRequest.fromMap(Map<String, dynamic>.from(result as Map));
+    // نعيد جلب الرحلة المحدّثة (تحمل complaintNote) للحفاظ على توافق الواجهة.
+    final request = await ApiClient.instance.get('$_basePath/request/$requestId');
+    if (request is Map) {
+      return TaxiRequest.fromMap(Map<String, dynamic>.from(request));
+    }
+    throw ApiException('تعذر تحميل الطلب بعد تقديم الشكوى.');
   }
 
   /// جلب تاريخ الطلبات للزبون

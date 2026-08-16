@@ -191,7 +191,7 @@ app.use(require('./routes/emergency'));
 
 // ── DB auth middleware ─────────────────────────────────────────────────
 
-app.use('/db', (req, res, next) => {
+app.use('/db', async (req, res, next) => {
   const { isPublicDbPath } = require('./lib/db_auth_policy');
   if (isPublicDbPath(req.path)) {
     return next();
@@ -207,6 +207,18 @@ app.use('/db', (req, res, next) => {
     const session = verifySessionToken(token);
     req.authPhone = session.phone;
     req.authSessionExpiresAt = session.exp;
+    try {
+      const { getSessionGate } = require('./lib/session_gate');
+      const gate = await getSessionGate(req.authPhone);
+      if (gate.suspended) {
+        return res.status(403).json({ code: 'ACCOUNT_SUSPENDED', message: 'حسابك موقوف. تواصل مع الدعم.' });
+      }
+      if (gate.epoch > 0 && Number(session.se || 0) < gate.epoch) {
+        return res.status(401).json({ code: 'SESSION_REVOKED', message: 'انتهت الجلسة — سجل الدخول مجدداً.' });
+      }
+    } catch (error) {
+      return res.status(401).json({ code: 'SESSION_REVOKED', message: error?.message || 'انتهت الجلسة.' });
+    }
     return next();
   } catch (error) {
     return res.status(401).json({

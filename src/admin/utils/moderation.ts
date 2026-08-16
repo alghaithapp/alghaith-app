@@ -1,4 +1,4 @@
-import type { MerchantSummary } from '../admin-types';
+import type { MerchantSummary } from '../../admin-types';
 
 const ACCOUNT_APPROVAL_SERVICES = new Set([
   'professionals',

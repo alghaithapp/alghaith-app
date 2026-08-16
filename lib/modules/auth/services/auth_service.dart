@@ -1,6 +1,8 @@
 ﻿import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import '../../../core/config/app_config.dart';
 import '../../../modules/taxi/services/driver_presence_service.dart';
 import '../../notifications/services/push_notification_service.dart';
 import '../../notifications/services/notification_hub.dart';
@@ -716,6 +718,11 @@ class AuthService extends ChangeNotifier {
     // بعد تسجيل الخروج أو انتهاء الجلسة: العودة للتصفح كضيف (لا شاشة دخول إجبارية).
     _isGuestMode = true;
     final previousPhone = _authPhone;
+    final previousToken = _sessionToken;
+
+    if (previousToken != null && previousToken.trim().isNotEmpty) {
+      unawaited(_notifyServerLogout(previousToken));
+    }
 
     _authPhone = null;
     _sessionToken = null;
@@ -738,6 +745,24 @@ class AuthService extends ChangeNotifier {
     _isReady = true;
     _isLoggingIn = false;
     notifyListeners();
+  }
+
+  // ── Server logout (best-effort) ────────────────────────────────
+  Future<void> _notifyServerLogout(String token) async {
+    try {
+      final baseUrl = AppConfig.normalizedDatabaseUrl;
+      if (baseUrl.isEmpty) return;
+      final uri = Uri.parse('$baseUrl/auth/logout');
+      await http.post(
+        uri,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+      );
+    } catch (_) {
+      // best-effort: لا يمنع تسجيل الخروج المحلي.
+    }
   }
 
   // ── Remote restore ─────────────────────────────────────────────

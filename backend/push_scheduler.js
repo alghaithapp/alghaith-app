@@ -66,6 +66,7 @@ async function processPendingOrderReminders(nowMs) {
           statusAr: 'ملغي تلقائيًا',
           statusEn: 'Auto cancelled',
           cancelledBy: 'system',
+          cancelReasonKey: 'system_timeout',
           noteAr: 'انتهت مهلة قبول التاجر (20 دقيقة) وتم إلغاء الطلب تلقائيًا.',
           noteEn: 'Order cancelled automatically after 20 minutes timeout.',
           merchantDecisionAt: new Date(nowMs).toISOString(),
@@ -80,6 +81,26 @@ async function processPendingOrderReminders(nowMs) {
           merchantPhone: meta.merchantPhone,
           ageMinutes: Math.round(ageMs / 60000),
         });
+        if (meta.merchantPhone) {
+          try {
+            await sendPushToPhone(
+              meta.merchantPhone,
+              buildPushPayload({
+                title: 'أُلغي طلب الزبون',
+                body: `أُلغي طلب ${orderNumber} لانتهاء مهلة القبول`,
+                audience: 'merchant',
+                orderId: meta.id,
+                eventKey: `merchant:${meta.id}:timeout_cancelled`,
+              }),
+              { showSystemBanner: true, immediate: true }
+            );
+          } catch (pushError) {
+            logger.warn('timeout-cancel merchant push failed', {
+              orderId: meta.id,
+              error: pushError?.message || String(pushError),
+            });
+          }
+        }
         continue;
       }
 

@@ -228,7 +228,7 @@ class _TripCard extends StatelessWidget {
                         size: 16, color: Color(0xFF145B66)),
                     const SizedBox(width: 4),
                     Text(
-                      '${request.fare} د.ع',
+                      '${request.displayedFare} د.ع',
                       style: const TextStyle(
                         fontFamily: 'Cairo',
                         fontSize: 14,

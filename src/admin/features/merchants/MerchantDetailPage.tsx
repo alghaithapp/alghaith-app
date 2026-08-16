@@ -3,14 +3,17 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   deleteAdminMerchantProduct,
+  deleteMerchantReview,
   loadAdminMerchantProducts,
   loadMerchantDetails,
+  loadMerchantReviews,
   saveAdminMerchantProduct,
   toggleMerchantApproval,
   toggleMerchantBazaar,
   toggleMerchantFreeze,
   updateMerchantCategory,
 } from '../../../admin-api';
+import type { AdminMerchantReview } from '../../../admin-types';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { AdminAvatar, AdminMediaGallery, pickMerchantAvatarUrl } from '../../components/AdminAvatar';
 import { WhatsAppButton } from '../../components/WhatsAppButton';
@@ -33,7 +36,7 @@ export function MerchantDetailPage() {
   const { hasPermission } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [tab, setTab] = useState<'info' | 'products'>('info');
+  const [tab, setTab] = useState<'info' | 'products' | 'reviews'>('info');
   const [editingProduct, setEditingProduct] = useState<AdminMerchantProductRow | null>(null);
   const [editingMerchant, setEditingMerchant] = useState(false);
 
@@ -47,6 +50,18 @@ export function MerchantDetailPage() {
     queryKey: ['merchant-products', merchantPhone],
     queryFn: () => loadAdminMerchantProducts(token, merchantPhone),
     enabled: Boolean(merchantPhone) && tab === 'products',
+  });
+
+  const { data: reviewsData, refetch: refetchReviews, error: reviewsError, isLoading: reviewsLoading } = useQuery({
+    queryKey: ['merchant-reviews', merchantPhone],
+    queryFn: () =>
+      loadMerchantReviews(token, { merchantPhone, limit: 100 }),
+    enabled: Boolean(merchantPhone) && tab === 'reviews',
+  });
+
+  const deleteReviewMut = useMutation({
+    mutationFn: (reviewId: string) => deleteMerchantReview(token, reviewId),
+    onSuccess: () => refetchReviews(),
   });
 
   const approveMut = useMutation({
@@ -115,7 +130,7 @@ export function MerchantDetailPage() {
   const m = data.merchant;
   const storeSections = (m.productSections ?? []) as AdminProductSection[];
   const serviceIds = normalizeMerchantServiceIds(m.serviceIds, m.primaryServiceId);
-  const productRows = (products.length ? products : data.products) as AdminMerchantProductRow[];
+  const productRows = (Array.isArray(products) && products.length ? products : data.products) as AdminMerchantProductRow[];
   const canAppearInBazaar =
     serviceIds.includes('product') ||
     serviceIds.includes('restaurant') ||
@@ -144,7 +159,7 @@ export function MerchantDetailPage() {
             size="md"
             label="تواصل واتساب"
           />
-          <button type="button" className="adm-btn adm-btn-secondary" onClick={() => navigate('/admin/merchants')}>
+          <button type="button" className="adm-btn adm-btn-secondary" onClick={() => navigate(-1)}>
             رجوع
           </button>
         </div>
@@ -156,6 +171,9 @@ export function MerchantDetailPage() {
         </button>
         <button type="button" className={`adm-tab ${tab === 'products' ? 'active' : ''}`} onClick={() => setTab('products')}>
           المنتجات ({data.stats?.totalProducts ?? productRows.length})
+        </button>
+        <button type="button" className={`adm-tab ${tab === 'reviews' ? 'active' : ''}`} onClick={() => setTab('reviews')}>
+          التقييمات
         </button>
       </div>
 
@@ -410,6 +428,73 @@ export function MerchantDetailPage() {
                 : 'فشل حفظ المنتج'}
             </p>
           )}
+        </div>
+      )}
+
+      {tab === 'reviews' && (
+        <div className="adm-card">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+            <span style={{ color: 'var(--adm-muted)', fontSize: 13 }}>
+              إجمالي التقييمات: {reviewsData?.total ?? 0}
+            </span>
+            <button type="button" className="adm-btn" onClick={() => void refetchReviews()}>
+              تحديث
+            </button>
+          </div>
+          {reviewsLoading && <p style={{ color: 'var(--adm-muted)' }}>جاري تحميل التقييمات...</p>}
+          {reviewsError && (
+            <p className="adm-error">
+              {reviewsError instanceof Error ? reviewsError.message : 'تعذر تحميل التقييمات'}
+            </p>
+          )}
+          <div className="adm-table-wrap">
+            <table className="adm-table">
+              <thead>
+                <tr>
+                  <th>الوقت</th>
+                  <th>الزبون</th>
+                  <th>النجوم</th>
+                  <th>التعليق</th>
+                  <th>رد التاجر</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {(reviewsData?.items ?? []).map((review: AdminMerchantReview) => (
+                  <tr key={review.id}>
+                    <td>{review.createdAt ? new Date(review.createdAt).toLocaleDateString('ar-EG') : '—'}</td>
+                    <td dir="ltr">
+                      {review.customerName || review.customerPhone || '—'}
+                    </td>
+                    <td>{'★'.repeat(Math.max(0, Math.min(5, review.stars)))}</td>
+                    <td style={{ maxWidth: 280 }}>{review.comment || '—'}</td>
+                    <td style={{ maxWidth: 200 }}>{review.reply || '—'}</td>
+                    <td>
+                      {hasPermission('canDelete') && (
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-danger"
+                          disabled={deleteReviewMut.isPending}
+                          onClick={() => {
+                            if (confirm('حذف هذا التقييم؟')) deleteReviewMut.mutate(review.id);
+                          }}
+                        >
+                          حذف
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {(reviewsData?.items?.length ?? 0) === 0 && !reviewsLoading && (
+                  <tr>
+                    <td colSpan={6} style={{ color: 'var(--adm-muted)' }}>
+                      لا توجد تقييمات
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

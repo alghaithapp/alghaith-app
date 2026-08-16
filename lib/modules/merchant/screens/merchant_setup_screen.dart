@@ -45,6 +45,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   String? _profileImageBase64;
   final List<String> _workSampleImagesBase64 = [];
   String? _selectedProfessionalCategoryId;
+  String? _selectedCarServiceSpecialty;
   String? _selectedRestaurantCategory;
   String? _selectedRestaurantCuisine;
   String? _selectedServiceSubCategory;
@@ -80,6 +81,12 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       _isProfessionalSetup &&
       (_selectedProfessionalCategoryId == null ||
           _selectedProfessionalCategoryId!.isEmpty);
+
+  bool get _awaitingCarServiceSpecialty =>
+      _isProfessionalSetup &&
+      _selectedProfessionalCategoryId == 'car_services' &&
+      (_selectedCarServiceSpecialty == null ||
+          _selectedCarServiceSpecialty!.isEmpty);
 
   bool get _isRestaurantSetup => _primaryServiceId == 'restaurant';
 
@@ -239,6 +246,16 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     return category.titleAr;
   }
 
+  String? get _selectedCarServiceSpecialtyNameAr {
+    final id = _selectedCarServiceSpecialty;
+    if (id == null || id.isEmpty) return null;
+    final specialty = DummyData.carServiceSpecialties.firstWhere(
+      (item) => item.id == id,
+      orElse: () => DummyData.carServiceSpecialties.first,
+    );
+    return specialty.titleAr;
+  }
+
   void _showMessage(String message) {
     if (!mounted) return;
     showCupertinoDialog(
@@ -260,21 +277,30 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   }
 
   void _handleBack(AppProvider appProvider) {
+    if (_awaitingCarServiceSpecialty) {
+      setState(() => _selectedCarServiceSpecialty = null);
+      return;
+    }
     if (_awaitingProfessionPick) {
       setState(() {
         _selectedServiceIds.clear();
         _selectedProfessionalCategoryId = null;
+        _selectedCarServiceSpecialty = null;
       });
       return;
     }
     if (_isProfessionalSetup && _selectedProfessionalCategoryId != null) {
-      setState(() => _selectedProfessionalCategoryId = null);
+      setState(() {
+        _selectedProfessionalCategoryId = null;
+        _selectedCarServiceSpecialty = null;
+      });
       return;
     }
     if (_selectedServiceIds.isNotEmpty) {
       setState(() {
         _selectedServiceIds.clear();
         _selectedProfessionalCategoryId = null;
+        _selectedCarServiceSpecialty = null;
       });
       return;
     }
@@ -287,6 +313,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
 
   String _navigationTitle(MerchantServiceLabels labels) {
     if (_selectedServiceIds.isEmpty) return 'إنشاء حساب تجاري';
+    if (_awaitingCarServiceSpecialty) return 'اختر نوع خدمة السيارة';
     if (_awaitingProfessionPick) return 'اختر تخصصك المهني';
     if (_isProfessionalSetup) return 'إعداد ملف المهنة';
     return labels.accountTitleAr;
@@ -340,7 +367,9 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
             ? _buildInitialActivitySelection()
             : _awaitingProfessionPick
                 ? _buildProfessionPicker()
-                : CustomScrollView(
+                : _awaitingCarServiceSpecialty
+                    ? _buildCarServiceSpecialtyPicker()
+                    : CustomScrollView(
                 slivers: [
                   SliverToBoxAdapter(
                     child: Padding(
@@ -964,6 +993,13 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                       professionId.isEmpty) {
                                     return failWith('يرجى اختيار تخصص المهنة');
                                   }
+                                  if (professionId == 'car_services' &&
+                                      (_selectedCarServiceSpecialty == null ||
+                                          _selectedCarServiceSpecialty!
+                                              .isEmpty)) {
+                                    return failWith(
+                                        'يرجى اختيار نوع خدمة السيارة');
+                                  }
                                   if (phone.isEmpty) {
                                     return failWith('يرجى إدخال رقم الهاتف');
                                   }
@@ -1061,6 +1097,25 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                                               _selectedProfessionalCategoryId,
                                                         )
                                                         .titleEn,
+                                            if (_selectedCarServiceSpecialty !=
+                                                null) ...{
+                                              'carServiceSpecialtyId':
+                                                  _selectedCarServiceSpecialty,
+                                              'carServiceSpecialtyAr':
+                                                  _selectedCarServiceSpecialtyNameAr,
+                                              'carServiceSpecialtyEn':
+                                                  _selectedCarServiceSpecialty ==
+                                                          null
+                                                      ? null
+                                                      : DummyData
+                                                          .carServiceSpecialties
+                                                          .firstWhere(
+                                                            (item) =>
+                                                                item.id ==
+                                                                _selectedCarServiceSpecialty,
+                                                          )
+                                                          .titleEn,
+                                            },
                                           }
                                         : _isDoctorSetup
                                             ? {
@@ -1238,7 +1293,10 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                 final profession = professions[index];
                 return GestureDetector(
                   onTap: () => setState(
-                    () => _selectedProfessionalCategoryId = profession.id,
+                    () {
+                      _selectedProfessionalCategoryId = profession.id;
+                      _selectedCarServiceSpecialty = null;
+                    },
                   ),
                   child: Container(
                     decoration: BoxDecoration(
@@ -1272,6 +1330,102 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     );
   }
 
+  /// المستوى الثاني: اختصاصات خدمات السيارات (تظهر بعد اختيار "خدمات سيارات").
+  Widget _buildCarServiceSpecialtyPicker() {
+    final specialties = DummyData.carServiceSpecialties;
+    return CustomScrollView(
+      physics: const BouncingScrollPhysics(),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: const [
+                Text(
+                  'اختر نوع خدمة السيارة',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF1A1A1A),
+                  ),
+                ),
+                SizedBox(height: 8),
+                Text(
+                  'اختر تخصصك الدقيق ضمن خدمات السيارات ليظهر للزبائن بوضوح.',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 14,
+                    color: Colors.grey,
+                    height: 1.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          sliver: SliverGrid(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 1.3,
+            ),
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                final specialty = specialties[index];
+                return GestureDetector(
+                  onTap: () => setState(
+                    () => _selectedCarServiceSpecialty = specialty.id,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(15),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.05),
+                          blurRadius: 8,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(
+                          Icons.directions_car_rounded,
+                          color: Color(0xFF5C6BC0),
+                          size: 32,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          specialty.titleAr,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF1A1A1A),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+              childCount: specialties.length,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   void _selectService(String serviceId) {
     setState(() {
       _selectedServiceIds
@@ -1279,6 +1433,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         ..add(serviceId);
       if (serviceId == 'professionals') {
         _selectedProfessionalCategoryId = null;
+        _selectedCarServiceSpecialty = null;
       }
     });
   }

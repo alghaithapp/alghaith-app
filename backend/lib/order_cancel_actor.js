@@ -64,10 +64,26 @@ function resolveOrderCancelActor(payload = {}, statusKey = '') {
     system: 'ملغي تلقائياً',
   };
 
+  // مفتاح سببي موحّد يميّز بوضوح: انتهاء المهلة / زر الإلغاء / رفض التعديل / رفض التاجر.
+  let cancelReasonKey = null;
+  if (cancelledBy === 'system') {
+    cancelReasonKey = 'system_timeout';
+  } else if (cancelledBy === 'customer') {
+    cancelReasonKey =
+      noteAr.includes('رفض الزبون الطلب المعدّل') ||
+      noteEn.toLowerCase().includes('customer rejected adjusted')
+        ? 'customer_adjustment_reject'
+        : 'customer_manual';
+  } else if (cancelledBy === 'merchant') {
+    cancelReasonKey = 'merchant_reject';
+  } else if (cancelledBy === 'admin') {
+    cancelReasonKey = 'admin';
+  }
+
   const cancelledByAr = cancelledBy ? labels[cancelledBy] : 'ملغي (غير محدد)';
   const displayStatusAr = cancelledByAr;
 
-  return { cancelledBy, cancelledByAr, displayStatusAr };
+  return { cancelledBy, cancelledByAr, displayStatusAr, cancelReasonKey };
 }
 
 module.exports = {

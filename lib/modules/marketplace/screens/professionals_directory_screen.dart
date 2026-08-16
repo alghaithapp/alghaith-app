@@ -90,10 +90,19 @@ class _ProfessionalsDirectoryScreenState
     final profession = widget.profession.titleAr.trim();
     final info = profile['professional_info'];
     String? experience;
+    String? carSpecialty;
     if (info is Map) {
       experience = (info['experience'] ?? info['experience_years'] ?? info['years'])
           ?.toString()
           .trim();
+      carSpecialty =
+          (info['carServiceSpecialtyAr'] ?? info['car_service_specialty_ar'])
+              ?.toString()
+              .trim();
+    }
+    if (carSpecialty != null && carSpecialty.isNotEmpty) {
+      final base = profession.isEmpty ? 'خدمات سيارات' : profession;
+      return '$base - $carSpecialty';
     }
     experience ??=
         (profile['experience'] ?? profile['experience_years'])?.toString().trim();
@@ -439,7 +448,7 @@ void _openImageFullscreen(
   );
 }
 
-class _ProfessionalCard extends StatelessWidget {
+class _ProfessionalCard extends StatefulWidget {
   final Map<String, dynamic> profile;
   final String name;
   final String typeLine;
@@ -460,17 +469,33 @@ class _ProfessionalCard extends StatelessWidget {
     required this.profileImageBase64,
   });
 
+  @override
+  State<_ProfessionalCard> createState() => _ProfessionalCardState();
+}
+
+class _ProfessionalCardState extends State<_ProfessionalCard> {
+  bool _expanded = false;
+
   Future<void> _openWhatsApp() async {
-    final target = whatsapp.trim().isNotEmpty ? whatsapp.trim() : phone.trim();
+    final target = widget.whatsapp.trim().isNotEmpty
+        ? widget.whatsapp.trim()
+        : widget.phone.trim();
     if (target.isEmpty) return;
-    await AppHelpers.launchWhatsApp(target, 'مرحباً $name');
+    await AppHelpers.launchWhatsApp(target, 'مرحباً ${widget.name}');
+  }
+
+  Future<void> _openPhoneCall() async {
+    final phone = widget.phone.trim();
+    if (phone.isEmpty) return;
+    await AppHelpers.makePhoneCall(phone);
   }
 
   @override
   Widget build(BuildContext context) {
-    final hours = MerchantProfileFields.workingHoursLabel(profile);
+    final hours = MerchantProfileFields.workingHoursLabel(widget.profile);
     final canWhatsApp =
-        whatsapp.trim().isNotEmpty || phone.trim().isNotEmpty;
+        widget.whatsapp.trim().isNotEmpty || widget.phone.trim().isNotEmpty;
+    final canCall = widget.phone.trim().isNotEmpty;
     const metaIconColor = Color(0xFF9CA3AF);
     const metaTextColor = Color(0xFF6B7280);
 
@@ -499,9 +524,11 @@ class _ProfessionalCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      widget.name,
+                      maxLines: _expanded ? null : 2,
+                      overflow: _expanded
+                          ? TextOverflow.visible
+                          : TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontFamily: 'Cairo',
                         fontWeight: FontWeight.w900,
@@ -512,7 +539,7 @@ class _ProfessionalCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      typeLine,
+                      widget.typeLine,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -524,9 +551,11 @@ class _ProfessionalCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      description,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                      widget.description,
+                      maxLines: _expanded ? null : 3,
+                      overflow: _expanded
+                          ? TextOverflow.visible
+                          : TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontFamily: 'Cairo',
                         fontSize: 12.5,
@@ -535,9 +564,10 @@ class _ProfessionalCard extends StatelessWidget {
                         color: Color(0xFF5A6B6E),
                       ),
                     ),
-                    if (address.trim().isNotEmpty) ...[
+                    if (widget.address.trim().isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Icon(
                             Icons.location_on_outlined,
@@ -547,9 +577,11 @@ class _ProfessionalCard extends StatelessWidget {
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
-                              address,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              widget.address,
+                              maxLines: _expanded ? null : 1,
+                              overflow: _expanded
+                                  ? TextOverflow.visible
+                                  : TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontFamily: 'Cairo',
                                 fontSize: 12,
@@ -564,6 +596,7 @@ class _ProfessionalCard extends StatelessWidget {
                     if (hours != 'غير محدد') ...[
                       const SizedBox(height: 4),
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Icon(
                             Icons.access_time_rounded,
@@ -574,8 +607,10 @@ class _ProfessionalCard extends StatelessWidget {
                           Expanded(
                             child: Text(
                               'الدوام $hours',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              maxLines: _expanded ? null : 1,
+                              overflow: _expanded
+                                  ? TextOverflow.visible
+                                  : TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontFamily: 'Cairo',
                                 fontSize: 12,
@@ -592,10 +627,10 @@ class _ProfessionalCard extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               GestureDetector(
-                onTap: (profileImageBase64 ?? '').isNotEmpty
+                onTap: (widget.profileImageBase64 ?? '').isNotEmpty
                     ? () => _openImageFullscreen(
                           context,
-                          profileImageBase64 ?? '',
+                          widget.profileImageBase64 ?? '',
                         )
                     : null,
                 child: ClipRRect(
@@ -603,7 +638,7 @@ class _ProfessionalCard extends StatelessWidget {
                   child: ColoredBox(
                     color: AppColors.primary.withValues(alpha: 0.08),
                     child: AppImage(
-                      imageData: profileImageBase64,
+                      imageData: widget.profileImageBase64,
                       width: 92,
                       height: 92,
                       fit: BoxFit.cover,
@@ -623,7 +658,7 @@ class _ProfessionalCard extends StatelessWidget {
                 fontSize: 12,
               ),
             )
-          else
+          else ...[
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
@@ -648,6 +683,59 @@ class _ProfessionalCard extends StatelessWidget {
                 ),
               ),
             ),
+            if (_expanded && canCall) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _openPhoneCall,
+                  icon: const Icon(Icons.call_rounded, size: 18),
+                  label: const Text(
+                    'اتصال مباشر',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    side: BorderSide(
+                      color: AppColors.primary.withValues(alpha: 0.4),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+            ],
+          ],
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => setState(() => _expanded = !_expanded),
+              icon: Icon(
+                _expanded
+                    ? Icons.keyboard_arrow_up_rounded
+                    : Icons.keyboard_arrow_down_rounded,
+                size: 18,
+              ),
+              label: Text(
+                _expanded ? 'عرض أقل' : 'عرض المزيد من التفاصيل',
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.primary,
+              ),
+            ),
+          ),
         ],
       ),
     );

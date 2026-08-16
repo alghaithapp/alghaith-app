@@ -55,13 +55,17 @@ router.get('/service-stores', async (req, res) => {
     if (!serviceId) {
       return res.status(400).json({ message: 'serviceId is required.' });
     }
-    const rows = await listServiceStores(
-      serviceId,
-      productCategory,
-      subCategoryId,
-      marketplaceCategory
+    const cacheKey = `marketplace:service-stores:${serviceId}:${productCategory}:${subCategoryId}:${marketplaceCategory}`;
+    const cached = await remember(cacheKey, DEFAULT_TTLS.storeLists, () =>
+      listServiceStores(
+        serviceId,
+        productCategory,
+        subCategoryId,
+        marketplaceCategory
+      )
     );
-    return res.json(rows);
+    setCacheHeader(res, cached.cacheHit, cached.cacheSource);
+    return res.json(cached.value);
   } catch (error) {
     console.error('list service-stores error:', error);
     return res.status(500).json({ message: error?.message || 'Failed to load service stores.' });
@@ -119,8 +123,12 @@ router.get('/real-estate-listings', async (req, res) => {
     const subCategoryId = String(parseQueryValue(req.query.subCategoryId) || '').trim();
     const listingMode = String(parseQueryValue(req.query.listingMode) || '').trim();
     const neighborhood = String(parseQueryValue(req.query.neighborhood) || '').trim();
-    const rows = await listRealEstateListings(subCategoryId, listingMode, neighborhood);
-    return res.json(rows);
+    const cacheKey = `marketplace:real-estate-listings:${subCategoryId}:${listingMode}:${neighborhood}`;
+    const cached = await remember(cacheKey, 120, () =>
+      listRealEstateListings(subCategoryId, listingMode, neighborhood)
+    );
+    setCacheHeader(res, cached.cacheHit, cached.cacheSource);
+    return res.json(cached.value);
   } catch (error) {
     console.error('list real-estate-listings error:', error);
     return res.status(500).json({ message: error?.message || 'Failed to load real estate listings.' });

@@ -120,6 +120,8 @@ async function sendPushToPhone(phone, payload, options = {}) {
     String(payload?.data?.category ?? '').trim() === 'account' ||
     String(payload?.data?.category ?? '').trim() === 'call' ||
     String(payload?.data?.category ?? '').trim() === 'taxi' ||
+    String(payload?.data?.category ?? '').trim() === 'order' ||
+    String(payload?.data?.category ?? '').trim() === 'delivery' ||
     String(payload?.data?.audience ?? '').trim() === 'merchant';
 
   if (options.immediate === true) {
@@ -132,6 +134,13 @@ async function sendPushToPhone(phone, payload, options = {}) {
     });
     if (result.invalidTokens?.length) {
       await removeDeviceTokens(result.invalidTokens);
+    }
+    if (result?.sent > 0 && shouldTrackPushInbox(payload, options)) {
+      try {
+        await recordPushInboxDelivered(phoneKey);
+      } catch (error) {
+        console.error('push inbox track error:', error?.message || error);
+      }
     }
     return { ...result, phoneKey, immediate: true };
   }
@@ -256,7 +265,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
           audience: 'merchant',
           orderId,
           eventKey: `merchant:${orderId}:cancel_requested`,
-        })
+        }),
+        { showSystemBanner: true, immediate: true }
       );
     }
 
@@ -278,7 +288,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
           audience: 'merchant',
           orderId,
           eventKey: `merchant:${orderId}:customer_cancelled`,
-        })
+        }),
+        { showSystemBanner: true, immediate: true }
       );
     }
 
@@ -291,7 +302,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
           audience: 'customer',
           orderId,
           eventKey: `customer:${orderId}:adjustment_pending`,
-        })
+        }),
+        { showSystemBanner: true, immediate: true }
       );
     } else if (nextStatus === 'accepted' && nextMeta.customerPhone) {
       await sendPushToPhone(
@@ -302,7 +314,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
           audience: 'customer',
           orderId,
           eventKey: `customer:${orderId}:accepted`,
-        })
+        }),
+        { showSystemBanner: true, immediate: true }
       );
       if (
         previousStatus === 'adjustment_pending' &&
@@ -316,7 +329,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
             audience: 'merchant',
             orderId,
             eventKey: `merchant:${orderId}:adjustment_accepted`,
-          })
+          }),
+          { showSystemBanner: true, immediate: true }
         );
       }
     } else if (nextStatus === 'preparing' && nextMeta.customerPhone) {
@@ -328,7 +342,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
           audience: 'customer',
           orderId,
           eventKey: `customer:${orderId}:preparing`,
-        })
+        }),
+        { showSystemBanner: true, immediate: true }
       );
     } else if (
       previousStatus === 'cancel_requested' &&
@@ -344,7 +359,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
           audience: 'customer',
           orderId,
           eventKey: `customer:${orderId}:cancel_rejected`,
-        })
+        }),
+        { showSystemBanner: true, immediate: true }
       );
     } else if (
       previousStatus === 'cancel_requested' &&
@@ -360,7 +376,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
           audience: 'customer',
           orderId,
           eventKey: `customer:${orderId}:cancel_approved`,
-        })
+        }),
+        { showSystemBanner: true, immediate: true }
       );
     } else if (nextStatus === 'cancelled' && nextMeta.customerPhone) {
       if (isTimeoutCancellation(nextMeta)) {
@@ -372,7 +389,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
             audience: 'customer',
             orderId,
             eventKey: `customer:${orderId}:timeout`,
-          })
+          }),
+          { showSystemBanner: true, immediate: true }
         );
       } else if (isOrderRejected(nextMeta)) {
         const { ar } = noteText(nextMeta);
@@ -384,7 +402,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
             audience: 'customer',
             orderId,
             eventKey: `customer:${orderId}:rejected`,
-          })
+          }),
+          { showSystemBanner: true, immediate: true }
         );
       } else if (
         previousStatus === 'adjustment_pending' &&
@@ -399,7 +418,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
             audience: 'merchant',
             orderId,
             eventKey: `merchant:${orderId}:adjustment_rejected`,
-          })
+          }),
+          { showSystemBanner: true, immediate: true }
         );
         if (nextMeta.customerPhone) {
           await sendPushToPhone(
@@ -410,7 +430,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
               audience: 'customer',
               orderId,
               eventKey: `customer:${orderId}:adjustment_rejected`,
-            })
+            }),
+            { showSystemBanner: true, immediate: true }
           );
         }
       } else if (!isMerchantApprovedCancellation(nextMeta)) {
@@ -422,7 +443,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
             audience: 'customer',
             orderId,
             eventKey: `customer:${orderId}:cancelled`,
-          })
+          }),
+          { showSystemBanner: true, immediate: true }
         );
       }
     } else if (nextStatus === 'delivering' && nextMeta.customerPhone) {
@@ -434,7 +456,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
           audience: 'customer',
           orderId,
           eventKey: `customer:${orderId}:delivering`,
-        })
+        }),
+        { showSystemBanner: true, immediate: true }
       );
     } else if (
       nextStatus === 'completed' &&
@@ -452,7 +475,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
           audience: 'customer',
           orderId,
           eventKey: `customer:${orderId}:completed`,
-        })
+        }),
+        { showSystemBanner: true, immediate: true }
       );
 
       if (nextMeta.merchantPhone) {
@@ -464,7 +488,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
             audience: 'merchant',
             orderId,
             eventKey: `merchant:${orderId}:completed`,
-          })
+          }),
+          { showSystemBanner: true, immediate: true }
         );
       }
     }
@@ -483,7 +508,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
           orderId,
           eventKey: `${assigneeAudience}:${orderId}:cancelled`,
           category: 'delivery',
-        })
+        }),
+        { showSystemBanner: true, immediate: true }
       );
     }
   }
@@ -499,7 +525,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
             audience: 'customer',
             orderId,
             eventKey: `customer:${orderId}:courier_accepted`,
-          })
+          }),
+          { showSystemBanner: true, immediate: true }
         );
       }
 
@@ -513,7 +540,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
             audience: 'merchant',
             orderId,
             eventKey: `merchant:${orderId}:courier_accepted`,
-          })
+          }),
+          { showSystemBanner: true, immediate: true }
         );
       }
 
@@ -527,7 +555,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
             orderId,
             eventKey: `${assigneeAudience}:${orderId}:accepted`,
             category: 'delivery',
-          })
+          }),
+          { showSystemBanner: true, immediate: true }
         );
       }
     } else if (nextDelivery === 'picked_up' && nextMeta.customerPhone) {
@@ -539,7 +568,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
           audience: 'customer',
           orderId,
           eventKey: `customer:${orderId}:picked_up`,
-        })
+        }),
+        { showSystemBanner: true, immediate: true }
       );
 
       if (nextMeta.merchantPhone) {
@@ -551,7 +581,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
             audience: 'merchant',
             orderId,
             eventKey: `merchant:${orderId}:picked_up`,
-          })
+          }),
+          { showSystemBanner: true, immediate: true }
         );
       }
     } else if (nextDelivery === 'on_way' && nextMeta.customerPhone) {
@@ -563,7 +594,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
           audience: 'customer',
           orderId,
           eventKey: `customer:${orderId}:on_way`,
-        })
+        }),
+        { showSystemBanner: true, immediate: true }
       );
     } else if (nextDelivery === 'delivered') {
       if (nextMeta.customerPhone) {
@@ -575,7 +607,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
             audience: 'customer',
             orderId,
             eventKey: `customer:${orderId}:delivered`,
-          })
+          }),
+          { showSystemBanner: true, immediate: true }
         );
       }
 
@@ -588,7 +621,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
             audience: 'merchant',
             orderId,
             eventKey: `merchant:${orderId}:delivered`,
-          })
+          }),
+          { showSystemBanner: true, immediate: true }
         );
       }
     }
@@ -1008,6 +1042,52 @@ async function notifyCallCancelled(receiverPhone, callInfo) {
   );
 }
 
+async function notifyMerchantNewReview(merchantPhone, orderId, stars) {
+  if (!merchantPhone) return;
+  await sendPushToPhone(merchantPhone, buildPushPayload({
+    title: 'تقييم جديد',
+    body: `وصل تقييم جديد على طلبك (${stars} نجوم)`,
+    audience: 'merchant',
+    orderId,
+    eventKey: `merchant:${orderId}:new_review`,
+  }), { showSystemBanner: true, immediate: true });
+}
+
+async function notifyCustomerReviewReplied(customerPhone, orderId) {
+  if (!customerPhone) return;
+  await sendPushToPhone(customerPhone, buildPushPayload({
+    title: 'رد على تقييمك',
+    body: 'ردّ التاجر على تقييمك',
+    audience: 'customer',
+    orderId,
+    eventKey: `customer:${orderId}:review_replied`,
+  }), { showSystemBanner: true, immediate: true });
+}
+
+async function notifyAdminsTaxiComplaint(requestId) {
+  const { PLATFORM_ADMIN_PHONES } = require('./supabase_repo/common');
+  const envPhones = String(process.env.ADMIN_PHONES || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const adminPhones = [
+    ...new Set([...envPhones, ...PLATFORM_ADMIN_PHONES].map((item) => String(item || '').trim()).filter(Boolean)),
+  ];
+  if (!adminPhones.length) return;
+
+  await notifyPhones(adminPhones, {
+    title: 'شكوى جديدة',
+    body: `وصلت شكوى جديدة على الرحلة ${String(requestId || '').trim() || ''}`,
+    data: {
+      eventKey: 'admin:taxi_complaint',
+      orderId: String(requestId || '').trim(),
+      requestId: String(requestId || '').trim(),
+      category: 'taxi',
+      audience: 'admin',
+    },
+  });
+}
+
 module.exports = {
   onOrderSaved,
   onCourierApproved,
@@ -1022,10 +1102,13 @@ module.exports = {
   sendPushToPhone,
   notifyChatMessage,
   notifyAdminsSupportMessage,
+  notifyAdminsTaxiComplaint,
   notifyIncomingCall,
   notifyCallCancelled,
   notifyActiveCouriers,
   notifyActiveDrivers,
   buildPushPayload,
   displayOrderNumber,
+  notifyMerchantNewReview,
+  notifyCustomerReviewReplied,
 };

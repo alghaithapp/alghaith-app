@@ -35,6 +35,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
   bool _isInBackground = false;
   // تتبع حالة كل طلب لاكتشاف التغييرات
   Map<String, String> _lastOrderStatuses = {};
+  Map<String, String?> _lastDeliveryStatuses = {};
   bool _bannerShowing = false;
   // قائمة الإشعارات المنتظرة (تُعرض واحداً تلو الآخر)
   final List<_BannerData> _pendingBanners = [];
@@ -238,11 +239,23 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
     if (!mounted) return;
     final merchant = context.merchantProvider;
     if (_contactOnlyFor(merchant)) return;
+    final previousById = {
+      for (final o in merchant.merchantIncomingOrders) o.id: o,
+    };
     await merchant.refreshMerchantIncomingOrders();
     if (!mounted) return;
     context.read<AppProvider>().tickMerchantNotificationTimers();
 
     final orders = merchant.merchantIncomingOrders;
+
+    // Self-heal عبر الاستطلاع: يحاكي بانرات المراحل التي قد تفوت
+    // (قبول التعديل، الإلغاء، تغيّر حالة التوصيل...) عبر notification_hub.
+    try {
+      context.shellProvider.notificationHub
+          .onMerchantOrdersRefreshed(previousById, orders);
+    } catch (_) {
+      // لا يوقف الاستطلاع عند أي خلل في مركز الإشعارات.
+    }
 
     for (final order in orders) {
       final prevStatus = _lastOrderStatuses[order.id];
@@ -273,6 +286,22 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
         ));
       }
 
+      // إلغاء الزبون (غير انتهاء المهلة): pending → cancelled
+      if (prevStatus != null &&
+          prevStatus == 'pending' &&
+          order.statusKey == 'cancelled' &&
+          !(order.noteAr.contains('مهلة') || order.noteEn.contains('timeout'))) {
+        _enqueueBanner(_BannerData(
+          type: _BannerType.customerCancelled,
+          title: 'ألغى الزبون الطلب ${order.orderNumber}',
+          body: order.noteAr.trim().isNotEmpty
+              ? order.noteAr
+              : 'ألغى الزبون الطلب قبل القبول',
+          orderNumber: order.orderNumber,
+          orderId: order.id,
+        ));
+      }
+
       // طلب أُلغي تلقائياً بسبب انتهاء المهلة
       if (prevStatus != null &&
           prevStatus == 'pending' &&
@@ -286,9 +315,68 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
           orderId: order.id,
         ));
       }
+
+      // تعديل مقبول: adjustment_pending → accepted
+      if (prevStatus != null &&
+          prevStatus == 'adjustment_pending' &&
+          order.statusKey == 'accepted') {
+        _enqueueBanner(_BannerData(
+          type: _BannerType.adjustmentAccepted,
+          title: 'وافق الزبون على التعديل ${order.orderNumber}',
+          body: 'يمكنك البدء بتجهيز الطلب',
+          orderNumber: order.orderNumber,
+          orderId: order.id,
+        ));
+      }
+
+      // تعديل مرفوض: adjustment_pending → cancelled مع "رفض الزبون الطلب المعدّل"
+      if (prevStatus != null &&
+          prevStatus == 'adjustment_pending' &&
+          order.statusKey == 'cancelled' &&
+          (order.noteAr.contains('رفض الزبون الطلب المعدّل') ||
+              order.noteEn.contains('Customer rejected adjusted order'))) {
+        _enqueueBanner(_BannerData(
+          type: _BannerType.adjustmentRejected,
+          title: 'رفض الزبون التعديل ${order.orderNumber}',
+          body: 'ألغى الزبون الطلب بعد التعديل',
+          orderNumber: order.orderNumber,
+          orderId: order.id,
+        ));
+      }
+
+      // أي تغيّر في حالة التوصيل (courier_accepted / picked_up / delivered...)
+      final prevDelivery = _lastDeliveryStatuses[order.id];
+      if (prevDelivery != null &&
+          prevDelivery != order.deliveryStatusKey) {
+        _enqueueBanner(_BannerData(
+          type: _BannerType.deliveryUpdate,
+          title: 'تحديث توصيل ${order.orderNumber}',
+          body: (order.deliveryStatusAr?.trim().isNotEmpty == true)
+              ? order.deliveryStatusAr!
+              : (order.deliveryStatusKey?.isNotEmpty == true
+                  ? order.deliveryStatusKey!
+                  : 'حدث تحديث على التوصيل'),
+          orderNumber: order.orderNumber,
+          orderId: order.id,
+        ));
+      }
+
+      // اكتمال الطلب
+      if (prevStatus != null &&
+          prevStatus != 'completed' &&
+          order.statusKey == 'completed') {
+        _enqueueBanner(_BannerData(
+          type: _BannerType.completed,
+          title: 'طلب مكتمل ${order.orderNumber}',
+          body: 'تم إنجاز الطلب بنجاح',
+          orderNumber: order.orderNumber,
+          orderId: order.id,
+        ));
+      }
     }
 
     _lastOrderStatuses = {for (final o in orders) o.id: o.statusKey};
+    _lastDeliveryStatuses = {for (final o in orders) o.id: o.deliveryStatusKey};
 
     if (context.shellProvider.inAppAlertsEnabled) {
       _showNextBanner();
@@ -345,6 +433,16 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
         return const Color(0xFFD32F2F);
       case _BannerType.timeout:
         return const Color(0xFF455A64);
+      case _BannerType.customerCancelled:
+        return const Color(0xFFC62828);
+      case _BannerType.adjustmentAccepted:
+        return const Color(0xFF2E7D32);
+      case _BannerType.adjustmentRejected:
+        return const Color(0xFFF57C00);
+      case _BannerType.deliveryUpdate:
+        return const Color(0xFF007A7A);
+      case _BannerType.completed:
+        return const Color(0xFF2E7D32);
     }
   }
 
@@ -356,6 +454,16 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
         return Icons.cancel_rounded;
       case _BannerType.timeout:
         return Icons.timer_off_rounded;
+      case _BannerType.customerCancelled:
+        return Icons.person_off_rounded;
+      case _BannerType.adjustmentAccepted:
+        return Icons.thumb_up_alt_rounded;
+      case _BannerType.adjustmentRejected:
+        return Icons.thumb_down_alt_rounded;
+      case _BannerType.deliveryUpdate:
+        return Icons.delivery_dining_rounded;
+      case _BannerType.completed:
+        return Icons.check_circle_rounded;
     }
   }
 
@@ -441,7 +549,16 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
 // ─────────────────────────────────────────────
 // نموذج بيانات البانر
 // ─────────────────────────────────────────────
-enum _BannerType { newOrder, cancelRequest, timeout }
+enum _BannerType {
+  newOrder,
+  cancelRequest,
+  timeout,
+  customerCancelled,
+  adjustmentAccepted,
+  adjustmentRejected,
+  deliveryUpdate,
+  completed,
+}
 
 class _BannerData {
   final _BannerType type;

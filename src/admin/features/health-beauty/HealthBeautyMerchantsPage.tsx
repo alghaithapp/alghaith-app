@@ -5,6 +5,8 @@ import { loadMerchants } from '../../../admin-api';
 import { DOCTOR_SPECIALTIES } from '../../../admin-types';
 import type { MerchantSummary } from '../../../admin-types';
 import { useAdminToken } from '../../context/AuthContext';
+import { useAuth } from '../../context/AuthContext';
+import { EditMerchantModal } from '../merchants/EditMerchantModal';
 import { MerchantQuickActions } from '../../components/MerchantQuickActions';
 import { AdminAvatar, pickMerchantAvatarUrl } from '../../components/AdminAvatar';
 import {
@@ -30,8 +32,10 @@ export function HealthBeautyMerchantsPage({
   emptyHint,
 }: Props) {
   const token = useAdminToken();
+  const { hasPermission } = useAuth();
   const [q, setQ] = useState('');
   const [specialtyFilter, setSpecialtyFilter] = useState('');
+  const [editingMerchant, setEditingMerchant] = useState<MerchantSummary | null>(null);
   const isDoctorsPage = subCategoryId === 'أطباء وعيادات';
   const { data = [], isLoading } = useQuery({
     queryKey: ['merchants'],
@@ -103,6 +107,15 @@ export function HealthBeautyMerchantsPage({
           rows={filtered}
           showSpecialty={isDoctorsPage}
           whatsappRole={subCategoryId === 'صيدلية' ? 'pharmacy' : 'doctor'}
+          canEdit={hasPermission('canApprove')}
+          onEdit={setEditingMerchant}
+        />
+      )}
+      {editingMerchant && (
+        <EditMerchantModal
+          merchant={editingMerchant}
+          isDoctor={isDoctorsPage}
+          onClose={() => setEditingMerchant(null)}
         />
       )}
     </div>
@@ -113,10 +126,14 @@ function MerchantsTable({
   rows,
   showSpecialty,
   whatsappRole,
+  canEdit,
+  onEdit,
 }: {
   rows: MerchantSummary[];
   showSpecialty: boolean;
   whatsappRole: WhatsAppContactRole;
+  canEdit: boolean;
+  onEdit: (m: MerchantSummary) => void;
 }) {
   return (
     <div className="adm-table-wrap">
@@ -171,12 +188,23 @@ function MerchantsTable({
                 />
               </td>
               <td>
-                <Link
-                  to={`/admin/merchants/${encodeURIComponent(m.phone)}`}
-                  className="adm-btn adm-btn-secondary adm-btn-sm"
-                >
-                  إدارة
-                </Link>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <Link
+                    to={`/admin/merchants/${encodeURIComponent(m.phone)}`}
+                    className="adm-btn adm-btn-secondary adm-btn-sm"
+                  >
+                    إدارة
+                  </Link>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      className="adm-btn adm-btn-primary adm-btn-sm"
+                      onClick={() => onEdit(m)}
+                    >
+                      تعديل
+                    </button>
+                  )}
+                </div>
               </td>
             </tr>
           ))}

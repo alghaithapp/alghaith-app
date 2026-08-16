@@ -1337,7 +1337,8 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
       nextPayload.statusAr = 'اكتملت الرحلة (ذهاب + عودة مجانية)';
     } else if (isOpen) {
       // الرحلة المفتوحة: تثبيت الأجرة النهائية للعداد ووضعها كسعر الرحلة.
-      const minutes = _openTripMinutesSince(nextPayload.meterStartedAt);
+      const meterStart = nextPayload.meterStartedAt || nextPayload.pickedUpAt;
+      const minutes = _openTripMinutesSince(meterStart);
       const finalFare = _computeOpenFare({
         km: Number(nextPayload.tripDistanceKm) || 0,
         minutes,
@@ -1505,7 +1506,7 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
 
   // بث لحظي للزبون (وللكابتن) عند أي تغيير حالة عبر Socket.io.
   try {
-    const { socketBroadcast, customerRoom, tripRoom } = require('../../../lib/socket_broadcast');
+    const { socketBroadcast, customerRoom, tripRoom, driverTypeRoom } = require('../../../lib/socket_broadcast');
     const statusPayload = formatTaxiRequestForClient(updatedRow);
     void socketBroadcast({
       room: customerRoom(meta.customerPhone),
@@ -1517,6 +1518,15 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
       event: 'taxi:status',
       payload: statusPayload,
     });
+    // عند الإلغاء: أبلغ كباتن النوع الفوري حتى يزيلوا الطلب من قوائمهم
+    // لحظياً (بدل انتظار إشعار أو دورة استطلاع).
+    if (statusKey === 'cancelled') {
+      void socketBroadcast({
+        room: driverTypeRoom(meta.taxiType),
+        event: 'taxi:cancelled',
+        payload: { id, requestId: id, statusKey: 'cancelled' },
+      });
+    }
   } catch (socketError) {
     console.error('taxi socket broadcast status error:', socketError?.message || socketError);
   }
@@ -2899,6 +2909,11 @@ async function rateTaxiRequest(customerPhone, requestId, rating, comment) {
     } catch (e) {
       console.error('taxi driver rating stats error:', e?.message || e);
     }
+    try {
+      await require('../../../push/taxi_push_events').notifyDriverRated(meta.driverPhone, id);
+    } catch (e) {
+      console.error('taxi driver rated push error:', e?.message || e);
+    }
   }
 
   return formatTaxiRequestForClient(updated);
@@ -2949,7 +2964,203 @@ async function submitTaxiComplaint(customerPhone, requestId, note) {
     request_payload: nextPayload,
     updated_at: nowIso(),
   });
+  try {
+    await require('../../../push_events').notifyAdminsTaxiComplaint(id);
+  } catch (e) {
+    console.error('taxi complaint admin push error:', e?.message || e);
+  }
   return formatTaxiRequestForClient(updated);
+}
+
+function complaintRefNo(createdAtIso) {
+  const base = createdAtIso ? Date.parse(createdAtIso) : Date.now();
+  const seq = Number.isFinite(base) ? String(base).slice(-8) : String(Date.now()).slice(-8);
+  return `GC-${seq}`;
+}
+
+function formatTaxiComplaintRow(row) {
+  if (!row) return null;
+  return {
+    id: String(row.id || '').trim(),
+    requestId: String(row.request_id || '').trim(),
+    customerPhone: String(row.customer_phone || '').trim(),
+    driverPhone: String(row.driver_phone || '').trim(),
+    note: String(row.note || '').trim(),
+    rating: Number(row.rating || 0),
+    status: String(row.status || 'open').trim(),
+    refNo: String(row.ref_no || '').trim(),
+    createdAt: row.created_at || null,
+    resolvedAt: row.resolved_at || null,
+    resolutionNote: String(row.resolution_note || '').trim(),
+    resolvedBy: String(row.resolved_by || '').trim(),
+  };
+}
+
+async function createTaxiComplaint(customerPhone, requestId, note, rating) {
+  const normalizedPhone = await resolvePhoneKey(customerPhone);
+  const id = String(requestId || '').trim();
+  const trimmed = String(note || '').trim().slice(0, 1000);
+  if (!id) throw new Error('Request id is required.');
+  if (trimmed.length < 5) {
+    const err = new Error('Complaint note is too short.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const row = await selectSingle('taxi_requests', 'id', id);
+  if (!row) throw new Error('Request not found.');
+
+  const meta = readTaxiMeta(row);
+  if (!phonesOverlap(normalizedPhone, meta.customerPhone)) {
+    throw new Error('You are not authorized to complain about this request.');
+  }
+  if (meta.statusKey !== 'completed') {
+    const err = new Error('Only completed trips can receive a complaint.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const existingComplaint = String(meta.payload.complaintNote || '').trim();
+  if (existingComplaint) {
+    const err = new Error('A complaint was already submitted for this trip.');
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const createdIso = nowIso();
+  const saved = await saveRow(
+    'taxi_complaints',
+    {
+      id: uuidv4(),
+      request_id: id,
+      customer_phone: normalizedPhone,
+      driver_phone: meta.driverPhone || null,
+      note: trimmed,
+      rating: Number.isFinite(Number(rating)) ? Number(rating) : null,
+      status: 'open',
+      ref_no: complaintRefNo(createdIso),
+      created_at: createdIso,
+      updated_at: createdIso,
+    },
+    'id'
+  );
+
+  // توافق مع الخلفية: يُسجَّل في payload الرحلة أيضاً حتى تظهر الشكوى
+  // في الشاشات القديمة التي تقرأ complaintNote من taxi_requests.
+  const nextPayload = {
+    ...meta.payload,
+    complaintNote: trimmed,
+    complaintAt: createdIso,
+    adminReviewRequired: true,
+    ratingComment: String(meta.payload.ratingComment || '').trim() || trimmed,
+    updatedAt: createdIso,
+  };
+  await updateRow('taxi_requests', 'id', id, {
+    request_payload: nextPayload,
+    updated_at: createdIso,
+  });
+
+  try {
+    await require('../../../push_events').notifyAdminsTaxiComplaint(id);
+  } catch (e) {
+    console.error('taxi complaint admin push error:', e?.message || e);
+  }
+
+  return formatTaxiComplaintRow(saved);
+}
+
+async function listTaxiComplaints(adminPhone, { page = 1, limit = 25 } = {}) {
+  await ensureAppUser(adminPhone, {});
+  const { assertAdminAccess } = require('../../../supabase_repo/users');
+  await assertAdminAccess(adminPhone);
+
+  const pageNum = Math.max(Number(page) || 1, 1);
+  const limitNum = Math.min(Math.max(Number(limit) || 25, 1), 100);
+  const offset = (pageNum - 1) * limitNum;
+
+  const supabase = assertSupabaseAdmin();
+  const { data, count, error } = await supabase
+    .from('taxi_complaints')
+    .select('*', { count: 'exact' })
+    .order('created_at', { ascending: false })
+    .range(offset, offset + limitNum - 1);
+  if (error) throw new Error(error.message);
+
+  return {
+    items: (data || []).map(formatTaxiComplaintRow).filter(Boolean),
+    page: pageNum,
+    limit: limitNum,
+    total: Number(count || 0),
+  };
+}
+
+async function resolveTaxiComplaint(adminPhone, complaintId, body = {}) {
+  await ensureAppUser(adminPhone, {});
+  const { assertAdminAccess } = require('../../../supabase_repo/users');
+  await assertAdminAccess(adminPhone);
+
+  const id = String(complaintId || '').trim();
+  if (!id) throw new Error('Complaint id is required.');
+  const note = String(body.note || body.resolutionNote || '').trim();
+  const supabase = assertSupabaseAdmin();
+  const { data, error } = await supabase
+    .from('taxi_complaints')
+    .update({
+      status: 'resolved',
+      resolved_at: nowIso(),
+      resolution_note: note,
+      resolved_by: String(adminPhone || '').trim(),
+    })
+    .eq('id', id)
+    .select()
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('Complaint not found.');
+
+  // التوافق مع القديم: مسح علم مراجعة الشكوى من payload الرحلة.
+  const requestId = String(data.request_id || '').trim();
+  if (requestId) {
+    const trip = await selectSingle('taxi_requests', 'id', requestId);
+    if (trip) {
+      const tripPayload = normalizeObject(trip.request_payload);
+      await updateRow('taxi_requests', 'id', requestId, {
+        request_payload: {
+          ...tripPayload,
+          adminReviewRequired: false,
+          adminComplaintNote: note,
+          adminResolvedAt: nowIso(),
+          updatedAt: nowIso(),
+        },
+        updated_at: nowIso(),
+      });
+    }
+  }
+
+  // إشعار الزبون والكابتن بمعالجة الشكوى.
+  try {
+    const { sendPushToPhone } = require('../../../push_events');
+    const targets = [data.customer_phone, data.driver_phone].filter(Boolean);
+    for (const phone of targets) {
+      await sendPushToPhone(
+        phone,
+        {
+          title: 'تمت معالجة شكواك',
+          body: 'قامت الإدارة بمعالجة شكواك — شكراً لتعاونك',
+          data: {
+            eventKey: 'taxi:complaint_resolved',
+            orderId: requestId,
+            requestId,
+            category: 'taxi',
+          },
+        },
+        { showSystemBanner: true, immediate: true }
+      );
+    }
+  } catch (e) {
+    console.error('taxi complaint resolved push error:', e?.message || e);
+  }
+
+  return formatTaxiComplaintRow(data);
 }
 
 async function getCustomerPendingRatingRequest(customerPhone) {
@@ -3177,5 +3388,8 @@ module.exports = {
   getDriverHistory,
   rateTaxiRequest,
   submitTaxiComplaint,
+  createTaxiComplaint,
+  listTaxiComplaints,
+  resolveTaxiComplaint,
   setDriverOnlineStatus,
 };

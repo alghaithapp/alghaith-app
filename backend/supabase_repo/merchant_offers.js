@@ -136,6 +136,7 @@ function formatMerchantReviewRow(row) {
   return {
     id: String(row.order_id || row.id || '').trim(),
     customerName: String(row.customer_name || row.customer_phone || '').trim(),
+    customerPhone: String(row.customer_phone || '').trim(),
     stars: Number(row.stars || 0),
     comment: String(row.comment || '').trim(),
     date: row.created_at

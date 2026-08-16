@@ -11,7 +11,7 @@ import {
   merchantModerationReviewPath,
 } from '../../utils/moderation';
 import { AdminAvatar, pickMerchantAvatarUrl } from '../../components/AdminAvatar';
-import { WhatsAppButton } from '../../components/WhatsAppButton';
+import { MerchantQuickActions } from '../../components/MerchantQuickActions';
 import { formatPrimaryServiceLabel } from '../../utils/serviceLabels';
 import { merchantWhatsAppRole } from '../../utils/whatsapp';
 
@@ -107,8 +107,7 @@ export function MerchantsPage() {
                 <th>الحساب</th>
                 <th>منتجات معلقة</th>
                 <th>الطلبات</th>
-                <th>تواصل</th>
-                <th></th>
+                <th>إجراءات</th>
               </tr>
             </thead>
             <tbody>
@@ -138,16 +137,19 @@ export function MerchantsPage() {
                   </td>
                   <td>{m.totalOrders ?? 0}</td>
                   <td>
-                    <WhatsAppButton
-                      phone={m.phone}
-                      role={merchantWhatsAppRole(m.primaryServiceId)}
-                      displayName={m.storeName || m.fullName}
-                    />
-                  </td>
-                  <td>
-                    <Link to={`/admin/merchants/${encodeURIComponent(m.phone)}`} className="adm-btn adm-btn-secondary adm-btn-sm">
-                      إدارة
-                    </Link>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Link to={`/admin/merchants/${encodeURIComponent(m.phone)}`} className="adm-btn adm-btn-secondary adm-btn-sm">
+                        إدارة
+                      </Link>
+                      <MerchantQuickActions
+                        phone={m.phone}
+                        label={m.storeName || m.fullName || m.phone}
+                        isFrozen={m.isFrozen}
+                        invalidateKeys={['merchants', 'professionals', 'admin-accounts']}
+                        whatsappPhones={[m.phone]}
+                        whatsappRole={merchantWhatsAppRole(m.primaryServiceId)}
+                      />
+                    </div>
                   </td>
                 </tr>
               ))}

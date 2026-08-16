@@ -123,7 +123,7 @@ class _TaxiRatingScreenState extends State<TaxiRatingScreen> {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Color(0xFFF0F9FF), Color(0xFFE0F2FE)],
+                      colors: [TaxiD.turquoisePale, TaxiD.turquoiseSoft],
                     ),
                   ),
                 ),
@@ -132,17 +132,17 @@ class _TaxiRatingScreenState extends State<TaxiRatingScreen> {
               const Positioned(
                 top: -60,
                 right: -40,
-                child: _DecoBubble(diameter: 180, color: Color(0x120EA5E9)),
+                child: _DecoBubble(diameter: 180, color: Color(0x1414B8A6)),
               ),
               const Positioned(
                 bottom: 40,
                 left: -50,
-                child: _DecoBubble(diameter: 150, color: Color(0x0D0EA5E9)),
+                child: _DecoBubble(diameter: 150, color: Color(0x0F14B8A6)),
               ),
               const Positioned(
                 top: 160,
                 left: -30,
-                child: _DecoBubble(diameter: 90, color: Color(0x0A145B66)),
+                child: _DecoBubble(diameter: 90, color: Color(0x0A0D9488)),
               ),
 
               SafeArea(
@@ -228,7 +228,7 @@ class _TaxiRatingScreenState extends State<TaxiRatingScreen> {
                                       ),
                                       child: Ink(
                                         decoration: BoxDecoration(
-                                          gradient: TaxiD.primaryGradient,
+                                          gradient: TaxiD.turquoiseGradient,
                                           borderRadius:
                                               BorderRadius.circular(16),
                                         ),
@@ -315,7 +315,7 @@ class _SuccessHeader extends StatelessWidget {
           height: 64,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: TaxiD.primaryGradient,
+            gradient: TaxiD.turquoiseGradient,
             boxShadow: TaxiD.shadowFloating,
           ),
           child: const Icon(
@@ -374,7 +374,7 @@ class _DriverChip extends StatelessWidget {
             height: 44,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: TaxiD.primaryGradient,
+              gradient: TaxiD.turquoiseGradient,
             ),
             alignment: Alignment.center,
             child: Text(
@@ -443,7 +443,7 @@ class _TripInfoBoard extends StatelessWidget {
         : request.isRoundTrip
             ? 'ذهاب وعودة'
             : 'ذهاب فقط';
-    final fare = request.fare;
+    final fare = request.displayedFare;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -455,7 +455,7 @@ class _TripInfoBoard extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
               decoration: BoxDecoration(
-                color: const Color(0xFF0EA5E9).withValues(alpha: 0.12),
+                color: TaxiD.turquoiseLight.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Text(
@@ -464,14 +464,14 @@ class _TripInfoBoard extends StatelessWidget {
                   fontFamily: 'Cairo',
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF0EA5E9),
+                  color: TaxiD.turquoiseLight,
                 ),
               ),
             ),
           ),
           const SizedBox(height: 6),
           _infoRow(Icons.trip_origin, request.pickupAddress,
-              const Color(0xFF0EA5E9)),
+              TaxiD.turquoiseLight),
           const SizedBox(height: 4),
           Padding(
             padding: const EdgeInsets.only(right: 20),
@@ -506,7 +506,7 @@ class _TripInfoBoard extends StatelessWidget {
                     height: 4,
                     color: Colors.grey.shade300,
                   ),
-                  const Icon(Icons.replay, size: 11, color: Color(0xFF0EA5E9)),
+                  const Icon(Icons.replay, size: 11, color: TaxiD.turquoiseLight),
                   Container(
                     width: 1,
                     height: 4,
@@ -517,7 +517,7 @@ class _TripInfoBoard extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             _infoRow(Icons.flag_rounded, request.pickupAddress,
-                const Color(0xFF0EA5E9)),
+                TaxiD.turquoiseLight),
           ],
           const SizedBox(height: 6),
           const TaxiDivider(),
@@ -560,7 +560,7 @@ class _TripInfoBoard extends StatelessWidget {
                       fontFamily: 'Cairo',
                       fontSize: 15,
                       fontWeight: FontWeight.w900,
-                      color: Color(0xFF0EA5E9),
+                      color: TaxiD.turquoiseLight,
                     ),
                   ),
                 ],
@@ -649,7 +649,7 @@ class _StarsRow extends StatelessWidget {
             fontSize: 14,
             fontWeight: FontWeight.w800,
             color: selected > 0
-                ? const Color(0xFF0EA5E9)
+                ? TaxiD.turquoiseLight
                 : Colors.grey.shade500,
           ),
         ),

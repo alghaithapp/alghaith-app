@@ -27,6 +27,10 @@ const {
   getAppUserId,
 } = require('./users');
 const {
+  bumpSessionEpoch,
+  invalidateSessionGate,
+} = require('../lib/session_gate');
+const {
   getMerchantProfile,
   profileServiceIds,
   isMerchantFrozen,
@@ -239,6 +243,7 @@ async function getAdminReports(phone) {
       statusAr: cancel.displayStatusAr || meta.payload.statusAr,
       cancelledBy: cancel.cancelledBy,
       cancelledByAr: cancel.cancelledByAr,
+      cancelReasonKey: cancel.cancelReasonKey,
       noteAr: meta.payload.noteAr || '',
       price: meta.payload.price,
       merchantStoreName: meta.payload.merchantStoreName, customerNameAr: meta.payload.customerNameAr,
@@ -742,6 +747,7 @@ async function getAdminMerchantDetails(adminPhone, merchantPhone) {
       description: profile.description || '',
       primaryServiceId: profile.primary_service_id || '',
       serviceIds: profileServiceIds(profile),
+      serviceSubCategory: resolveMerchantServiceSubCategory(profile),
       isOpen: profile.is_open !== false,
       isFrozen: isMerchantFrozen(profile),
       isApproved: isMerchantApproved(profile),
@@ -1012,6 +1018,25 @@ async function toggleBazaarMemberStatus(adminPhone, merchantPhone, isBazaarMembe
   const result = { success: true, merchant: data[0] };
   if (Boolean(isBazaarMember)) {
     result.bazaarProductSync = await syncMerchantProductsForBazaar(merchantPhone);
+    try {
+      const { sendPushToPhone } = require('../push_events');
+      await sendPushToPhone(
+        merchantPhone,
+        {
+          title: 'تفعيل بازار الغيث',
+          body: 'تم تفعيل متجرك ضمن بازار الغيث — منتجاتك ظاهرة الآن',
+          data: {
+            audience: 'merchant',
+            orderId: '',
+            eventKey: `merchant:${merchantPhone}:bazaar_member`,
+            category: 'account',
+          },
+        },
+        { showSystemBanner: true, immediate: true }
+      );
+    } catch (pushError) {
+      console.error('bazaar member push error:', pushError?.message || pushError);
+    }
   }
   return result;
 }
@@ -1993,6 +2018,27 @@ async function deleteDriverAccount(adminPhone, targetPhone) {
   return adminDeleteAccount(adminPhone, targetPhone);
 }
 
+async function notifyAccountSuspended(phoneKey) {
+  try {
+    const { sendPushToPhone } = require('../push_events');
+    await sendPushToPhone(
+      phoneKey,
+      {
+        title: 'تم إيقاف حسابك',
+        body: 'تم إيقاف حسابك. تواصل مع الدعم للمزيد من المعلومات.',
+        data: {
+          orderId: '',
+          eventKey: `account:${phoneKey}:suspended`,
+          category: 'account',
+        },
+      },
+      { showSystemBanner: true, immediate: true }
+    );
+  } catch (pushError) {
+    console.error('suspend account push error:', pushError?.message || pushError);
+  }
+}
+
 async function adminSuspendAccount(adminPhone, targetPhone, isSuspended) {
   await assertAdminAccess(adminPhone);
 
@@ -2019,6 +2065,12 @@ async function adminSuspendAccount(adminPhone, targetPhone, isSuspended) {
       p_is_suspended: Boolean(isSuspended),
     });
     if (!error) {
+      if (Boolean(isSuspended)) {
+        await bumpSessionEpoch(phoneKey);
+        await notifyAccountSuspended(phoneKey);
+      } else {
+        invalidateSessionGate(phoneKey);
+      }
       const refreshedState = (await getUserState(phoneKey)) || {};
       const refreshedMerchant = await getMerchantProfile(phoneKey);
       const operatorProfiles = await loadOperatorProfiles(phoneKey);
@@ -2051,6 +2103,7 @@ async function adminSuspendAccount(adminPhone, targetPhone, isSuspended) {
     ...state,
     accountSuspended: Boolean(isSuspended),
     suspendedAt: isSuspended ? nowIso() : null,
+    sessionEpoch: isSuspended ? Number(state.sessionEpoch || 0) + 1 : Number(state.sessionEpoch || 0),
   };
 
   if (courierProfile) {
@@ -2070,6 +2123,10 @@ async function adminSuspendAccount(adminPhone, targetPhone, isSuspended) {
   }
 
   await saveUserState(phoneKey, nextState);
+  invalidateSessionGate(phoneKey);
+  if (Boolean(isSuspended)) {
+    await notifyAccountSuspended(phoneKey);
+  }
 
   if (merchantProfile) {
     const variants = getPhoneVariants(phoneKey);
@@ -2542,6 +2599,30 @@ async function updateMerchantProfileByAdmin(adminPhone, merchantPhone, patch = {
 
   const profilePatch = {};
   if (storeName) profilePatch.store_name = storeName;
+  // انقل بيانات الطبيب (التخصص، الدوام، الهواتف...) إلى merchant_profiles
+  // حتى تظهر في فلاتر الزبائن — كانت تُحفظ في app_state فقط.
+  const info = store.professionalInfo || {};
+  if (
+    info.specialty ||
+    info.specialties ||
+    store.specialty ||
+    store.specialties ||
+    store.workingDays ||
+    store.openTime ||
+    store.closeTime
+  ) {
+    profilePatch.professional_info = {
+      ...info,
+      specialty: info.specialty || store.specialty || undefined,
+      specialties: info.specialties || store.specialties || undefined,
+      workingDays: store.workingDays || info.workingDays || undefined,
+      doctorPhone: store.doctorPhone || info.doctorPhone || undefined,
+      clinicPhone: store.clinicPhone || info.clinicPhone || undefined,
+      description: info.description || store.description || undefined,
+      openTime: store.openTime || info.openTime || undefined,
+      closeTime: store.closeTime || info.closeTime || undefined,
+    };
+  }
   if (Object.keys(profilePatch).length) {
     profilePatch._adminModerationBypass = true;
     await saveMerchantProfile(phoneKey, profilePatch);

@@ -133,6 +133,8 @@ function normalizeProductImagePayload(data = {}) {
 
 function serializeProductRowForClient(row) {
   if (!row || typeof row !== 'object') return row;
+  const isRealEstate =
+    String(row.category ?? row.category_id ?? '').trim() === 'real_estate';
   const out = stripBase64Deep({ ...row });
   const remote = pickRemoteImageUrl(
     out.image_url,
@@ -146,14 +148,26 @@ function serializeProductRowForClient(row) {
   } else if (isBase64Image(out.image)) {
     out.image = '';
   }
-  delete out.image_base64;
-  delete out.imageBase64;
+  if (isRealEstate) {
+    // العقارات: صور Base64 مرفوعة من التاجر — احتفظ بها للعرض والتعديل.
+    const mainRaw = row.image_base64 ?? row.imageBase64;
+    if (mainRaw && isBase64Image(String(mainRaw).trim())) {
+      out.image_base64 = String(mainRaw).trim();
+      if (!String(out.image || '').trim()) out.image = out.image_base64;
+    }
+  } else {
+    delete out.image_base64;
+    delete out.imageBase64;
+  }
 
-  const gallery = out.gallery_images_base64 ?? out.galleryImagesBase64;
+  const gallery = row.gallery_images_base64 ?? row.galleryImagesBase64;
   if (Array.isArray(gallery)) {
-    out.gallery_images_base64 = gallery
+    const cleaned = gallery
       .map((entry) => String(entry || '').trim())
-      .filter((entry) => isRemoteImageUrl(entry));
+      .filter((entry) => entry.length > 0);
+    out.gallery_images_base64 = isRealEstate
+      ? cleaned
+      : cleaned.filter((entry) => isRemoteImageUrl(entry));
   }
 
   if (out.price !== undefined && out.price !== null) {

@@ -182,7 +182,7 @@ class _TaxiOpenTripScreenState extends State<TaxiOpenTripScreen> {
         dropoffLng: 0,
         distanceKm: 0,
         taxiType: 'economic',
-        confirmedFare: 1500,
+        confirmedFare: 1000,
         tripMode: 'open',
       );
       if (!mounted) return;
@@ -267,6 +267,12 @@ class _TaxiOpenTripScreenState extends State<TaxiOpenTripScreen> {
                 children: [
                   TaxiMapWidget(
                     pickupLocation: _draft.pickupCoord,
+                    driverLocation: (hasActive &&
+                            active.hasDriverLocation &&
+                            active.driverLat != null &&
+                            active.driverLng != null)
+                        ? LatLng(active.driverLat!, active.driverLng!)
+                        : null,
                     showCrosshair: !hasActive && _draft.pickupCoord == null,
                     pickupInfoTitle: 'نقطة الانطلاق',
                     onMapTap: hasActive ? null : _setPickupFromMap,

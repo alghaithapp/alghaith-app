@@ -13,6 +13,8 @@ const {
   requireOptionalAuthorizedPhone,
 } = require('./_middleware');
 const { matchesAdminLoginBypass } = require('../lib/admin_login_bypass');
+const { resolvePhoneKey } = require('../supabase_repo/common');
+const { getSessionGate, isAccountSuspended, bumpSessionEpoch } = require('../lib/session_gate');
 
 // ── Config ──────────────────────────────────────────────────────────────
 const otpiqApiKey = process.env.OTPIQ_API_KEY;
@@ -143,7 +145,7 @@ function base64UrlEncode(input) {
     .replace(/=+$/g, '');
 }
 
-function createSessionToken(phone) {
+function createSessionToken(phone, se = 0) {
   if (!sessionSecret) {
     throw new Error('SESSION_SECRET is not configured.');
   }
@@ -152,6 +154,7 @@ function createSessionToken(phone) {
     phone: normalizePhone(phone),
     iat: Math.floor(Date.now() / 1000),
     exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30,
+    se,
   };
   const encodedPayload = base64UrlEncode(JSON.stringify(payload));
   const signature = crypto
@@ -159,6 +162,17 @@ function createSessionToken(phone) {
     .update(encodedPayload)
     .digest();
   return `${encodedPayload}.${base64UrlEncode(signature)}`;
+}
+
+async function issueSessionToken(phone) {
+  const phoneKey = await resolvePhoneKey(normalizePhone(phone));
+  if (await isAccountSuspended(phoneKey)) {
+    const err = new Error('ACCOUNT_SUSPENDED');
+    err.code = 'ACCOUNT_SUSPENDED';
+    throw err;
+  }
+  const gate = await getSessionGate(phoneKey);
+  return createSessionToken(phoneKey, gate.epoch);
 }
 
 // ── Rate limiters ───────────────────────────────────────────────────────
@@ -254,7 +268,7 @@ router.post('/verify-code', authVerifyCodeLimiter, async (req, res) => {
     ) {
       await ensurePlatformAdminAccess(phone);
       await ensureAppUser(phone);
-      const token = createSessionToken(phone);
+      const token = await issueSessionToken(phone);
       return res.json({
         success: true,
         token,
@@ -275,7 +289,7 @@ router.post('/verify-code', authVerifyCodeLimiter, async (req, res) => {
     pendingOtps.delete(phone);
     await ensurePlatformAdminAccess(phone);
     await ensureAppUser(phone);
-    const token = createSessionToken(phone);
+    const token = await issueSessionToken(phone);
     return res.json({
       success: true,
       token,
@@ -284,6 +298,9 @@ router.post('/verify-code', authVerifyCodeLimiter, async (req, res) => {
     });
   } catch (error) {
     console.error('verify-code error:', error);
+    if (error?.code === 'ACCOUNT_SUSPENDED') {
+      return res.status(403).json({ code: 'ACCOUNT_SUSPENDED', message: 'حسابك موقوف. تواصل مع الدعم.' });
+    }
     return res.status(500).json({
       success: false,
       message: error?.message || 'Failed to verify code.',
@@ -318,7 +335,7 @@ router.post('/login-email', async (req, res) => {
     }
     const phone = normalizePhone(rawPhone);
     await assertAdminAccess(phone);
-    const token = createSessionToken(phone);
+    const token = await issueSessionToken(phone);
     return res.json({
       success: true,
       token,
@@ -327,6 +344,9 @@ router.post('/login-email', async (req, res) => {
     });
   } catch (error) {
     console.error('login-email error:', error);
+    if (error?.code === 'ACCOUNT_SUSPENDED') {
+      return res.status(403).json({ code: 'ACCOUNT_SUSPENDED', message: 'حسابك موقوف. تواصل مع الدعم.' });
+    }
     return res.status(500).json({ message: error?.message || 'فشل تسجيل الدخول بالبريد الإلكتروني.' });
   }
 });
@@ -482,6 +502,19 @@ router.post('/register-email', async (req, res) => {
       return res.status(403).json({ message: 'Admin access required.' });
     }
     return res.status(500).json({ message: error?.message || 'فشل تسجيل حساب المشرف.' });
+  }
+});
+
+router.post('/logout', async (req, res) => {
+  try {
+    const authorization = String(req.headers.authorization || '').trim();
+    if (!authorization.startsWith('Bearer ')) return res.json({ success: true });
+    const { verifySessionToken } = require('../lib/session');
+    const session = verifySessionToken(authorization.slice('Bearer '.length).trim());
+    await bumpSessionEpoch(session.phone);
+    return res.json({ success: true });
+  } catch (_) {
+    return res.json({ success: true });
   }
 });
 

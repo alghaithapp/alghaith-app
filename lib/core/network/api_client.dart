@@ -136,13 +136,17 @@ class ApiClient {
 
     var message = AppConfigService.instance.genericErrorMessage;
     String? code;
+    Map<String, dynamic>? decoded;
     try {
-      final decoded = jsonDecode(response.body);
-      if (decoded is Map && decoded['message'] is String) {
+      final rawDecoded = jsonDecode(response.body);
+      if (rawDecoded is Map) {
+        decoded = Map<String, dynamic>.from(rawDecoded);
+      }
+      if (decoded != null && decoded['message'] is String) {
         final backendMessage = (decoded['message'] as String).trim();
         if (backendMessage.isNotEmpty) message = backendMessage;
       }
-      if (decoded is Map && decoded['code'] is String) {
+      if (decoded != null && decoded['code'] is String) {
         final backendCode = (decoded['code'] as String).trim();
         if (backendCode.isNotEmpty) code = backendCode;
       }
@@ -167,6 +171,16 @@ class ApiClient {
           statusCode: 401,
         );
       }
+    }
+
+    if (response.statusCode == 403 &&
+        decoded != null &&
+        decoded['code'] == 'ACCOUNT_SUSPENDED') {
+      if (!_sessionExpiredNotified) {
+        _sessionExpiredNotified = true;
+        onSessionExpired?.call();
+      }
+      throw ApiException('حسابك موقوف — تواصل مع الدعم.', statusCode: 403, code: 'ACCOUNT_SUSPENDED');
     }
 
     throw ApiException(message, statusCode: response.statusCode, code: code);

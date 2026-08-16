@@ -1,4 +1,4 @@
-export const MODERATION_NAV = [
+export const MODERATION_NAV: { id: string; to: string; end?: boolean; label: string }[] = [
   { id: 'overview', to: '/admin/moderation', end: true, label: 'نظرة عامة' },
   { id: 'accounts', to: '/admin/moderation/accounts', label: 'حسابات تجار' },
   { id: 'products', to: '/admin/moderation/products', label: 'منتجات' },
@@ -10,7 +10,7 @@ export const MODERATION_NAV = [
   { id: 'professionals', to: '/admin/moderation/professionals', label: 'مهنيين' },
   { id: 'drivers', to: '/admin/moderation/drivers', label: 'سائقين' },
   { id: 'couriers', to: '/admin/moderation/couriers', label: 'مندوبين' },
-] as const;
+];
 
 export const PRODUCT_CATEGORY_LABELS: Record<string, string> = {
   product: 'تسوق',

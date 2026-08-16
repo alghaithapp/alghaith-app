@@ -108,6 +108,8 @@ function mapCourierForAdmin(phone, user, profile) {
     accountType: String(user?.account_type ?? '').trim(),
     updatedAt: user?.updated_at ?? null,
     mukhtarName: String(profile.mukhtarName ?? '').trim(),
+    rating: Number(profile.rating ?? 0),
+    ratingCount: Number(profile.ratingCount ?? 0),
     documents: extractOperatorDocuments(profile),
   };
 }

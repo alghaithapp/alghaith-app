@@ -625,6 +625,19 @@ class MarketplaceCatalog {
     MarketplaceSubCategory(id: 'home_appliance_repair', titleAr: 'صيانة أجهزة المنزل والعدد اليدوي', titleEn: 'Home Appliance & Hand Tools Repair', image: 'assets/images/prof_home_appliance_repair.png', browseMode: SubCategoryBrowseMode.catalog),
   ];
 
+  /// اختصاصات فرعية لخدمات السيارات (تُختار عند تسجيل مهني "خدمات سيارات").
+  static const List<MarketplaceSubCategory> carServiceSpecialties = [
+    MarketplaceSubCategory(id: 'vitre', titleAr: 'فيتر', titleEn: 'Glass & Windshield', image: 'assets/images/prof_car_services.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'tinsmith', titleAr: 'سمكري', titleEn: 'Body & Tinsmith', image: 'assets/images/prof_car_services.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'car_painter', titleAr: 'صباغ', titleEn: 'Car Painter', image: 'assets/images/prof_car_services.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'car_electrician', titleAr: 'كهربائي', titleEn: 'Car Electrician', image: 'assets/images/prof_car_services.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'welding_underbody', titleAr: 'حدادة وصدر', titleEn: 'Welding & Underbody', image: 'assets/images/prof_car_services.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'oil_filters', titleAr: 'تبديل زيوت وفلاتر', titleEn: 'Oil & Filters', image: 'assets/images/prof_car_services.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'car_wash', titleAr: 'غسل وحمام سيارات', titleEn: 'Car Wash', image: 'assets/images/prof_car_services.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'car_accessories', titleAr: 'كماليات', titleEn: 'Accessories', image: 'assets/images/prof_car_services.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'car_polish', titleAr: 'بوليش', titleEn: 'Polish', image: 'assets/images/prof_car_services.png', browseMode: SubCategoryBrowseMode.catalog),
+  ];
+
   static const List<MarketplaceSubCategory> _genServicesSubCategories = [
     MarketplaceSubCategory(id: 'photography', titleAr: 'استوديوهات تصوير', titleEn: 'Photography Studio', image: 'assets/images/prof_photography.png', browseMode: SubCategoryBrowseMode.professionals),
     MarketplaceSubCategory(id: 'wedding', titleAr: 'تجهيز الأعراس والمناسبات', titleEn: 'Wedding & Events', image: 'assets/images/prof_wedding.png', browseMode: SubCategoryBrowseMode.professionals),

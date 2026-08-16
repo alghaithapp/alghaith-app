@@ -1568,6 +1568,33 @@ router.put('/admin/support-tickets/:id', async (req, res) => {
   }
 });
 
+router.get('/admin/merchant-reviews', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const result = await adminOps.listMerchantReviewsForAdmin(phone, {
+      q: parseQueryValue(req.query.q),
+      page: Number(req.query.page || 1),
+      limit: Number(req.query.limit || 25),
+      merchantPhone: parseQueryValue(req.query.merchantPhone),
+    });
+    return res.json(result);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to load merchant reviews.');
+  }
+});
+
+router.delete('/admin/merchant-reviews/:id', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const result = await adminOps.deleteMerchantReviewForAdmin(phone, req.params.id);
+    return res.json(result);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to delete review.');
+  }
+});
+
 /// إضافة إشعار للأدمن
 async function insertAdminNotification(type, title, body, data = {}) {
   try {

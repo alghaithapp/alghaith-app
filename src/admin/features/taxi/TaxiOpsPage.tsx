@@ -3,14 +3,14 @@ import { useSearchParams } from 'react-router-dom';
 import {
   adminCancelTaxiTrip,
   adminCompleteTaxiTrip,
-  adminResolveTaxiComplaint,
-  loadAdminTaxiComplaints,
   loadAdminTaxiTripsFiltered,
+  loadTaxiComplaints,
   loadTaxiDriversPushHealth,
   loadTaxiPricing,
+  resolveTaxiComplaint,
   saveTaxiPricing,
 } from '../../../admin-api';
-import type { AdminTaxiTrip } from '../../../admin-types';
+import type { AdminTaxiComplaint, AdminTaxiTrip } from '../../../admin-types';
 import { useAdminToken } from '../../context/AuthContext';
 import { formatAdminDateTime, formatAdminMoney } from '../../utils/formatNumbers';
 
@@ -96,7 +96,9 @@ export function TaxiOpsPage() {
   const [params] = useSearchParams();
   const [tab, setTab] = useState<'trips' | 'complaints' | 'pricing' | 'push'>('trips');
   const [trips, setTrips] = useState<AdminTaxiTrip[]>([]);
-  const [complaints, setComplaints] = useState<AdminTaxiTrip[]>([]);
+  const [complaints, setComplaints] = useState<AdminTaxiComplaint[]>([]);
+  const [complaintsPage, setComplaintsPage] = useState(1);
+  const [complaintsTotal, setComplaintsTotal] = useState(0);
   const [status, setStatus] = useState('');
   const [phone, setPhone] = useState(params.get('phone') || '');
   const [requestId, setRequestId] = useState(params.get('id') || '');
@@ -150,13 +152,15 @@ export function TaxiOpsPage() {
     setLoading(true);
     setError('');
     try {
-      setComplaints(await loadAdminTaxiComplaints(token));
+      const result = await loadTaxiComplaints(token, complaintsPage, 25);
+      setComplaints(result.items);
+      setComplaintsTotal(result.total);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'تعذّر تحميل الشكاوى');
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, complaintsPage]);
 
   const refreshPricing = useCallback(async () => {
     if (!token) return;
@@ -314,7 +318,9 @@ export function TaxiOpsPage() {
                                   ? 'ألغاها الكابتن'
                                   : t.cancelledBy === 'customer'
                                     ? 'ألغاها الزبون'
-                                    : 'إلغاء تلقائي'}
+                                    : t.cancelledBy === 'admin'
+                                      ? 'ألغتها الإدارة'
+                                      : 'إلغاء تلقائي'}
                                 {t.cancellationReason ? ` — ${t.cancellationReason}` : ''}
                               </div>
                             )}
@@ -436,49 +442,102 @@ export function TaxiOpsPage() {
           <p style={{ color: 'var(--adm-muted)' }}>جاري التحميل...</p>
         ) : (
           <div className="adm-card adm-table-wrap">
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
+              <span style={{ color: 'var(--adm-muted)', fontSize: 13 }}>
+                إجمالي الشكاوى: {complaintsTotal}
+              </span>
+              <button type="button" className="adm-btn" onClick={() => void refreshComplaints()}>
+                تحديث
+              </button>
+            </div>
             <table className="adm-table">
               <thead>
                 <tr>
-                  <th>الرحلة</th>
+                  <th>الرقم المرجعي</th>
+                  <th>الحالة</th>
+                  <th>الزبون</th>
+                  <th>الكابتن</th>
                   <th>التقييم</th>
-                  <th>تعليق</th>
+                  <th>الشكوى</th>
+                  <th>الوقت</th>
                   <th>إجراء</th>
                 </tr>
               </thead>
               <tbody>
-                {complaints.map((t) => (
-                  <tr key={t.id}>
-                    <td dir="ltr">{t.requestNumber || t.id.slice(0, 8)}</td>
-                    <td>{t.driverRating ?? '—'}</td>
-                    <td>{t.complaintNote || t.ratingComment || '—'}</td>
+                {complaints.map((c) => (
+                  <tr key={c.id}>
+                    <td dir="ltr">{c.refNo || c.id.slice(0, 8)}</td>
                     <td>
-                      <button
-                        type="button"
-                        className="adm-btn adm-btn-primary"
-                        disabled={busyId === t.id}
-                        onClick={() => {
-                          const note = window.prompt('ملاحظة الحل') || '';
-                          void run(
-                            t.id,
-                            () => adminResolveTaxiComplaint(token, t.id, note),
-                            refreshComplaints,
-                          );
+                      <span
+                        style={{
+                          color: c.status === 'open' ? '#c0392b' : 'var(--adm-ok, #27ae60)',
+                          fontWeight: 700,
                         }}
                       >
-                        حل الشكوى
-                      </button>
+                        {c.status === 'open' ? 'مفتوحة' : 'محلولة'}
+                      </span>
+                      {c.status === 'resolved' && c.resolutionNote && (
+                        <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>
+                          {c.resolutionNote}
+                        </div>
+                      )}
+                    </td>
+                    <td dir="ltr">{c.customerPhone || '—'}</td>
+                    <td dir="ltr">{c.driverPhone || '—'}</td>
+                    <td>{c.rating || '—'}</td>
+                    <td style={{ maxWidth: 260 }}>{c.note || '—'}</td>
+                    <td>{c.createdAt ? formatAdminDateTime(c.createdAt) : '—'}</td>
+                    <td>
+                      {c.status === 'open' && (
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-primary"
+                          disabled={busyId === c.id}
+                          onClick={() => {
+                            const note = window.prompt('ملاحظة الحل') || '';
+                            void run(
+                              c.id,
+                              () => resolveTaxiComplaint(token, c.id, note),
+                              refreshComplaints,
+                            );
+                          }}
+                        >
+                          حل الشكوى
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
                 {complaints.length === 0 && (
                   <tr>
-                    <td colSpan={4} style={{ color: 'var(--adm-muted)' }}>
+                    <td colSpan={8} style={{ color: 'var(--adm-muted)' }}>
                       لا توجد شكاوى
                     </td>
                   </tr>
                 )}
               </tbody>
             </table>
+            {complaintsTotal > 25 && (
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 12 }}>
+                <button
+                  type="button"
+                  className="adm-btn"
+                  disabled={complaintsPage <= 1}
+                  onClick={() => setComplaintsPage((p) => Math.max(1, p - 1))}
+                >
+                  السابق
+                </button>
+                <span style={{ color: 'var(--adm-muted)' }}>صفحة {complaintsPage}</span>
+                <button
+                  type="button"
+                  className="adm-btn"
+                  disabled={complaintsPage * 25 >= complaintsTotal}
+                  onClick={() => setComplaintsPage((p) => p + 1)}
+                >
+                  التالي
+                </button>
+              </div>
+            )}
           </div>
         )
       )}

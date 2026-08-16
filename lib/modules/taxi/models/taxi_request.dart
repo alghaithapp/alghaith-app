@@ -268,7 +268,7 @@ class TaxiRequest {
     this.tripMode = '',
     this.meterStartedAt,
     this.tripDistanceKm = 0,
-    this.tripMeterBase = 1500,
+    this.tripMeterBase = 1000,
     this.tripPerKm = 400,
     this.tripPerMin = 60,
     this.meterFare = 0,
@@ -289,27 +289,48 @@ class TaxiRequest {
   /// رحلة مفتوحة (عداد): بدون وجهة، والأجرة بالمسافة + الوقت.
   bool get isOpenTrip => tripMode == 'open' || serviceKind == 'open_trip';
 
-  int get openTripBaseFare => tripMeterBase > 0 ? tripMeterBase : 1500;
+  /// أول 200 متر مجاناً — العداد لا يضيف قيمة للمسافة قبل تجاوزها.
+  static const double meterFreeDistanceKm = 0.2;
+
+  int get openTripBaseFare => tripMeterBase > 0 ? tripMeterBase : 1000;
   int get openTripPerKm => tripPerKm > 0 ? tripPerKm : 400;
   int get openTripPerMin => tripPerMin > 0 ? tripPerMin : 60;
 
-  /// الدقائق المنقضية منذ بدء العداد.
-  int get openTripMinutes {
+  /// الثواني المنقضية منذ بدء العداد (لتحريك العداد أمام المستخدم).
+  int get openTripElapsedSeconds {
     final started = meterStartedAt;
     if (started == null) return 0;
     final seconds = DateTime.now().difference(started).inSeconds;
-    return seconds < 0 ? 0 : seconds ~/ 60;
+    return seconds < 0 ? 0 : seconds;
   }
+
+  /// الدقائق المنقضية منذ بدء العداد.
+  int get openTripMinutes => openTripElapsedSeconds ~/ 60;
 
   /// الأجرة اللحظية للرحلة المفتوحة (تتحرك مع الوقت حتى بدون تحديث الخادم).
   int get openTripFareNow => meterFare > 0 && meterFare >= _computedLiveFare
       ? meterFare
       : _computedLiveFare;
 
-  int get _computedLiveFare => (openTripBaseFare +
-          openTripPerKm * tripDistanceKm +
-          openTripPerMin * openTripMinutes)
-      .round();
+  /// السعر المعروض: يفضّل السعر النهائي الفعلي (العداد) عند توفره
+  /// حتى لا يظهر سعر البداية القديم بدل السعر الحقيقي بعد اكتمال الرحلة.
+  int get displayedFare {
+    if (isOpenTrip && meterFare > fare) return meterFare;
+    return fare;
+  }
+
+  int get _computedLiveFare {
+    final chargeableKm =
+        tripDistanceKm > meterFreeDistanceKm
+            ? tripDistanceKm - meterFreeDistanceKm
+            : 0.0;
+    // دقائق كسرية (الثواني/60) حتى يتحرك العداد أمام المستخدم كل ثانية.
+    final fractionalMinutes = openTripElapsedSeconds / 60.0;
+    return (openTripBaseFare +
+            openTripPerKm * chargeableKm +
+            openTripPerMin * fractionalMinutes)
+        .round();
+  }
 
   String get returnDestinationAddress =>
       (originalPickupAddress ?? '').trim().isNotEmpty
@@ -636,7 +657,7 @@ class TaxiRequest {
       meterStartedAt: _parseDate(map['meterStartedAt']),
       tripDistanceKm: (map['tripDistanceKm'] as num?)?.toDouble() ?? 0,
       tripMeterBase:
-          (map['tripMeterBase'] as num?)?.toInt() ?? 1500,
+          (map['tripMeterBase'] as num?)?.toInt() ?? 1000,
       tripPerKm: (map['tripPerKm'] as num?)?.toInt() ?? 400,
       tripPerMin: (map['tripPerMin'] as num?)?.toInt() ?? 60,
       meterFare: (map['meterFare'] as num?)?.toInt() ?? 0,

@@ -278,7 +278,7 @@ class _TaxiCurrentRequestTabState extends State<TaxiCurrentRequestTab> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '${request.fare} د.ع',
+                          '${request.displayedFare} د.ع',
                           style: const TextStyle(
                             fontFamily: 'Cairo',
                             fontSize: 14,
@@ -721,7 +721,7 @@ class _HistoryTripCard extends StatelessWidget {
                 const Icon(Icons.payments, size: 16, color: AppColors.primary),
                 const SizedBox(width: 4),
                 Text(
-                  '${request.fare} د.ع',
+                  '${request.displayedFare} د.ع',
                   style: const TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 13,

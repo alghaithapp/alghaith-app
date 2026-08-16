@@ -45,7 +45,7 @@ export function ProfessionalsOverviewPage() {
       .map(([id, count]) => ({
         id,
         label: labelById.get(id) || id,
-        count,
+        count: Number(count),
       }))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ar'));
 

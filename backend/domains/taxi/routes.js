@@ -280,6 +280,54 @@ router.post('/complaint', async (req, res) => {
   }
 });
 
+// POST /db/taxi/complaints - شكوى زبون على كابتن (كيان مستقل taxi_complaints)
+router.post('/complaints', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { requestId, note, rating } = req.body || {};
+    const result = await repo.createTaxiComplaint(phone, requestId, note, rating);
+    return res.json(result);
+  } catch (error) {
+    console.error('taxi complaints create error:', error);
+    const status = Number(error?.statusCode) || 500;
+    return res.status(status).json({ message: error?.message || 'Failed to submit complaint.' });
+  }
+});
+
+// GET /db/taxi/complaints?page=1 - قائمة شكاوى للأدمن (كيان مستقل)
+router.get('/complaints', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const result = await repo.listTaxiComplaints(phone, {
+      page: Number(req.query.page || 1),
+      limit: Number(req.query.limit || 25),
+    });
+    return res.json(result);
+  } catch (error) {
+    console.error('taxi complaints list error:', error);
+    const message = error?.message || 'Failed to load complaints.';
+    const status = message.includes('Admin access') ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+// PUT /db/taxi/complaints/:id/resolve - حل شكوى (أدمن)
+router.put('/complaints/:id/resolve', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const result = await repo.resolveTaxiComplaint(phone, req.params.id, req.body || {});
+    return res.json(result);
+  } catch (error) {
+    console.error('taxi complaints resolve error:', error);
+    const message = error?.message || 'Failed to resolve complaint.';
+    const status = message.includes('Admin access') ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
 // GET /db/taxi/history - تاريخ رحلات الزبون
 router.get('/history', async (req, res) => {
   try {

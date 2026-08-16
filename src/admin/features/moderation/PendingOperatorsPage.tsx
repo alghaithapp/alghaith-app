@@ -29,7 +29,7 @@ export function PendingOperatorsPage({ kind, title, emptyHint }: Props) {
   const [q, setQ] = useState('');
   const [rejectReason, setRejectReason] = useState<Record<string, string>>({});
 
-  const { data = [], isLoading } = useQuery({
+  const { data = [], isLoading } = useQuery<DriverSummary[] | CourierSummary[]>({
     queryKey: [kind === 'driver' ? 'drivers' : 'couriers'],
     queryFn: () => (kind === 'driver' ? loadDrivers(token) : loadCouriers(token)),
     refetchOnMount: 'always',
@@ -134,17 +134,7 @@ export function PendingOperatorsPage({ kind, title, emptyHint }: Props) {
   );
 }
 
-function OperatorRow({
-  kind,
-  row,
-  detailPath,
-  canApprove,
-  rejectReason,
-  onRejectReasonChange,
-  onApprove,
-  onReject,
-  busy,
-}: {
+type OperatorRowProps = {
   kind: OperatorKind;
   row: DriverSummary | CourierSummary;
   detailPath: string;
@@ -154,7 +144,19 @@ function OperatorRow({
   onApprove: () => void;
   onReject: () => void;
   busy: boolean;
-}) {
+};
+
+const OperatorRow: React.FC<OperatorRowProps> = ({
+  kind,
+  row,
+  detailPath,
+  canApprove,
+  rejectReason,
+  onRejectReasonChange,
+  onApprove,
+  onReject,
+  busy,
+}) => {
   const details =
     kind === 'driver'
       ? `${(row as DriverSummary).vehicle || '—'} · ${(row as DriverSummary).plate || '—'} · ${(row as DriverSummary).area || '—'}`

@@ -100,7 +100,29 @@ class DeliveryService extends ChangeNotifier {
     }
   }
 
-  List<RoleBannerData> pollCourierBanners() => const [];
+  // ── بانرات المندوب (طلب جديد / تعيين / إلغاء) ──────────────────
+  List<ActiveOrder>? _bannersPreviousPool;
+  List<ActiveOrder>? _bannersPreviousAssigned;
+  NotificationHub? _notificationHub;
+
+  void setNotificationHub(NotificationHub hub) => _notificationHub = hub;
+
+  List<RoleBannerData> pollCourierBanners() {
+    final hub = _notificationHub;
+    final previousPool = _bannersPreviousPool;
+    final previousAssigned = _bannersPreviousAssigned;
+    _bannersPreviousPool = null;
+    _bannersPreviousAssigned = null;
+    if (hub == null || previousPool == null || previousAssigned == null) {
+      return const [];
+    }
+    return hub.courierBannersFromDiff(
+      previousPool: previousPool,
+      pool: _courierPoolOrders,
+      previousAssigned: previousAssigned,
+      assigned: _courierAssignedOrders,
+    );
+  }
 
   void updateSession({String? authPhone, String? customerPhone, String? userRole}) {
     _authPhone = authPhone?.trim();
@@ -111,6 +133,8 @@ class DeliveryService extends ChangeNotifier {
   Future<void> refreshCourierOrders() async {
     final phone = _trimmedOrNull(_authPhone);
     if (phone == null || !SupabaseService.isConfigured) return;
+    _bannersPreviousPool = List<ActiveOrder>.from(_courierPoolOrders);
+    _bannersPreviousAssigned = List<ActiveOrder>.from(_courierAssignedOrders);
     try {
       final results = await Future.wait([
         SupabaseService.loadDeliveryPool(phone),
@@ -446,22 +470,27 @@ class DeliveryService extends ChangeNotifier {
   }
 
   Future<void> handleCourierStatusPush() async {
-    if (_userRole == 'driver') {
-      await refreshCourierOrders();
-      return;
-    }
-    if (_userRole != 'delivery' || !hasCourierProfile) return;
-    if (_onRefreshAccountFromCloud != null) {
+    if (_userRole == 'driver' || _userRole == 'delivery') {
+      if (_onRefreshAccountFromCloud != null) await _onRefreshAccountFromCloud!();
+      if (_userRole == 'driver' && _onRefreshDriverProfile != null) {
+        await _onRefreshDriverProfile!();
+      } else if (_userRole == 'delivery') {
+        await refreshCourierOrders();
+      }
+    } else if (_userRole == 'merchant' && _onRefreshAccountFromCloud != null) {
       await _onRefreshAccountFromCloud!();
     }
-    await refreshCourierOrders();
   }
 
   // ── Callbacks (set by AppProvider) ────────────────────────────
   Future<void> Function()? _onRefreshAccountFromCloud;
+  Future<void> Function()? _onRefreshDriverProfile;
 
   void setOnRefreshAccountFromCloud(Future<void> Function() cb) =>
       _onRefreshAccountFromCloud = cb;
+
+  void setOnRefreshDriverProfile(Future<void> Function() cb) =>
+      _onRefreshDriverProfile = cb;
 
   Future<void> _persistLocalBackup() async {}
 

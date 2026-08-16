@@ -202,6 +202,14 @@ router.put('/merchant-review/reply', async (req, res) => {
       return res.status(400).json({ message: 'Review id is required.' });
     }
     const row = await replyMerchantReview(phone, reviewId, req.body?.reply || '');
+    if (row?.customerPhone && row?.id) {
+      try {
+        const { notifyCustomerReviewReplied } = require('../push_events');
+        await notifyCustomerReviewReplied(row.customerPhone, row.id);
+      } catch (pushError) {
+        console.error('notifyCustomerReviewReplied error:', pushError?.message || pushError);
+      }
+    }
     return res.json(row);
   } catch (error) {
     console.error('reply merchant-review error:', error);

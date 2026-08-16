@@ -30,16 +30,19 @@
   min-height: 100vh;
 }
 
+/* الشريط الجانبي لاصق داخل تدفق الصفحة — يبقى ظاهراً أثناء التمرير
+   بدون تمرير منفصل مزعج؛ الصفحة كلها بتمرير واحد واضح. */
 .adm-sidebar {
   width: var(--adm-sidebar);
   background: var(--adm-surface);
   border-left: 1px solid var(--adm-border);
   display: flex;
   flex-direction: column;
-  position: fixed;
+  position: sticky;
   top: 0;
+  height: 100vh;
+  align-self: flex-start;
   right: 0;
-  bottom: 0;
   z-index: 40;
 }
 
@@ -58,6 +61,21 @@
   flex-direction: column;
   gap: 2px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--adm-border) transparent;
+}
+
+.adm-nav::-webkit-scrollbar {
+  width: 6px;
+}
+
+.adm-nav::-webkit-scrollbar-thumb {
+  background: var(--adm-border);
+  border-radius: 999px;
+}
+
+.adm-nav::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .adm-sidebar-footer {
@@ -322,7 +340,6 @@
 }
 
 .adm-main {
-  margin-right: var(--adm-sidebar);
   flex: 1;
   display: flex;
   flex-direction: column;

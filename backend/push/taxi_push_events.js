@@ -647,18 +647,55 @@ async function notifyCancellationRejected(customerPhone) {
   });
 }
 
-async function notifyTripCancelled(customerPhone, driverPhone) {
+async function notifyDriverRated(driverPhone, requestId) {
+  if (!driverPhone) return;
+  const id = String(requestId || '').trim();
+  const payload = buildPushPayload({
+    title: 'تم تقييمك بعد الرحلة',
+    body: 'قيّمك الزبون بعد الرحلة — شكراً لخدمتك',
+    data: {
+      audience: 'driver',
+      eventKey: `taxi:${id}:driver_rated`,
+      orderId: id,
+      requestId: id,
+    },
+  });
+  await sendPushToPhone(driverPhone, payload, {
+    showSystemBanner: true,
+    immediate: true,
+  });
+}
+
+async function notifyTripCancelled(customerPhone, driverPhone, reason = '', requestId = '') {
+  const trimmedReason = String(reason || '').trim();
+  const id = String(requestId || '').trim();
+  const reasonText = trimmedReason
+    ? trimmedReason
+    : 'تم إلغاء طلب التكسي';
   const payload = buildPushPayload({
     title: 'تم إلغاء الرحلة',
-    body: 'تم إلغاء طلب التكسي',
-    data: { eventKey: 'taxi:cancelled' },
+    body: reasonText,
+    data: {
+      eventKey: 'taxi:cancelled',
+      reason: trimmedReason,
+      cancelledBy: trimmedReason.startsWith('ألغته الإدارة') ? 'admin' : '',
+      orderId: id,
+      requestId: id,
+    },
   });
   const targets = [customerPhone, driverPhone].filter(Boolean);
   for (const phone of targets) {
-    await sendPushToPhone(phone, payload, {
-      showSystemBanner: true,
-      immediate: true,
-    });
+    try {
+      await sendPushToPhone(phone, payload, {
+        showSystemBanner: true,
+        immediate: true,
+      });
+    } catch (error) {
+      console.error(
+        `taxi push notifyTripCancelled error for ${phone}:`,
+        error?.message || error
+      );
+    }
   }
 }
 
@@ -778,4 +815,5 @@ module.exports = {
   notifyReturnWaiting,
   notifyReturnOnWay,
   notifyReturnArrived,
+  notifyDriverRated,
 };

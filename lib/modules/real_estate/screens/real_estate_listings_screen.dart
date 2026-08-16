@@ -1,8 +1,11 @@
-﻿import 'package:flutter/cupertino.dart';
+﻿import 'dart:async';
+
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../modules/marketplace/screens/shopping_shared_widgets.dart';
+import '../../../modules/merchant/providers/merchant_provider_context.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/dummy_data.dart';
 import '../../../utils/extensions.dart';
@@ -31,12 +34,49 @@ class RealEstateListingsScreen extends StatefulWidget {
 
 class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
   final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
   late Future<List<Map<String, dynamic>>> _futureListings;
   String? _selectedSubCategoryId;
   late String _listingMode;
   bool _searchOpen = false;
+  final TextEditingController _minPriceController = TextEditingController();
+  final TextEditingController _maxPriceController = TextEditingController();
+  bool _priceFilterOpen = false;
 
   bool get _isRentMode => _listingMode == 'rent';
+
+  int? get _minPrice {
+    final text = _minPriceController.text.trim();
+    if (text.isEmpty) return null;
+    return int.tryParse(text.replaceAll(RegExp(r'[,\s]'), ''));
+  }
+
+  int? get _maxPrice {
+    final text = _maxPriceController.text.trim();
+    if (text.isEmpty) return null;
+    return int.tryParse(text.replaceAll(RegExp(r'[,\s]'), ''));
+  }
+
+  bool get _hasPriceFilter => _minPrice != null || _maxPrice != null;
+
+  String get _priceFilterLabel {
+    if (!_hasPriceFilter) return 'فلتر السعر';
+    final min = _minPrice;
+    final max = _maxPrice;
+    if (min != null && max != null) {
+      return 'السعر: ${min.toLocaleString()} - ${max.toLocaleString()}';
+    }
+    if (min != null) return 'السعر من ${min.toLocaleString()}';
+    return 'السعر إلى ${max!.toLocaleString()}';
+  }
+
+  void _clearPriceFilter() {
+    setState(() {
+      _minPriceController.clear();
+      _maxPriceController.clear();
+      _priceFilterOpen = false;
+    });
+  }
 
   void _reloadListings() {
     _futureListings = SupabaseService.loadRealEstateListings(
@@ -56,7 +96,10 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
+    _minPriceController.dispose();
+    _maxPriceController.dispose();
     super.dispose();
   }
 
@@ -154,7 +197,13 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
               child: TextField(
                 controller: _searchController,
                 autofocus: true,
-                onChanged: (_) => setState(() {}),
+                onChanged: (_) {
+                  _searchDebounce?.cancel();
+                  _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+                    if (mounted) setState(() {});
+                  });
+                  setState(() {});
+                },
                 style: const TextStyle(fontFamily: 'Cairo', fontSize: 14),
                 decoration: InputDecoration(
                   hintText:
@@ -237,6 +286,142 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
+            child: GestureDetector(
+              onTap: () => setState(() => _priceFilterOpen = !_priceFilterOpen),
+              child: Container(
+                height: 38,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: _priceFilterOpen || _hasPriceFilter
+                      ? AppColors.accent
+                      : Colors.white,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: _priceFilterOpen || _hasPriceFilter
+                        ? AppColors.accent
+                        : const Color(0xFF374151),
+                    width: 1.2,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.tune_rounded,
+                      size: 16,
+                      color: (_priceFilterOpen || _hasPriceFilter)
+                          ? Colors.white
+                          : const Color(0xFF1A1A1A),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      _priceFilterLabel,
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                        color: (_priceFilterOpen || _hasPriceFilter)
+                            ? Colors.white
+                            : const Color(0xFF1A1A1A),
+                      ),
+                    ),
+                    if (_hasPriceFilter) ...[
+                      const SizedBox(width: 6),
+                      GestureDetector(
+                        onTap: _clearPriceFilter,
+                        child: const Icon(
+                          Icons.close_rounded,
+                          size: 16,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (_priceFilterOpen)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _minPriceController,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setState(() {}),
+                      style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
+                      decoration: InputDecoration(
+                        hintText: 'أدنى سعر',
+                        hintStyle: const TextStyle(
+                          fontFamily: 'Cairo',
+                          color: Color(0xFF9CA3AF),
+                          fontSize: 13,
+                        ),
+                        filled: true,
+                        fillColor: Colors.white,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: Color(0xFFE8EEF0)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: Color(0xFFE8EEF0)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: AppColors.primary),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _maxPriceController,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setState(() {}),
+                      style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
+                      decoration: InputDecoration(
+                        hintText: 'أعلى سعر',
+                        hintStyle: const TextStyle(
+                          fontFamily: 'Cairo',
+                          color: Color(0xFF9CA3AF),
+                          fontSize: 13,
+                        ),
+                        filled: true,
+                        fillColor: Colors.white,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: Color(0xFFE8EEF0)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: Color(0xFFE8EEF0)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: AppColors.primary),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           Expanded(
             child: FutureBuilder<List<Map<String, dynamic>>>(
               future: _futureListings,
@@ -260,6 +445,11 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
                       product['description_ar']?.toString().toLowerCase() ?? '';
                   final neighborhood =
                       product['neighborhood']?.toString().toLowerCase() ?? '';
+                  final price = parseProductPrice(product);
+                  final minPrice = _minPrice;
+                  final maxPrice = _maxPrice;
+                  if (minPrice != null && price < minPrice) return false;
+                  if (maxPrice != null && price > maxPrice) return false;
                   if (query.isEmpty) return true;
                   return nameAr.contains(query) ||
                       address.contains(query) ||
@@ -278,7 +468,7 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
                     children: [
                       if (filtered.isEmpty)
                         _EmptyState(
-                          message: query.isEmpty
+                          message: query.isEmpty && !_hasPriceFilter
                               ? (_isRentMode
                                   ? 'لا توجد عقارات للإيجار بعد'
                                   : 'لا توجد عقارات منشورة بعد')
@@ -300,41 +490,51 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
                             isRent: _isRentMode,
                           );
                         }),
-                      if (_isRentMode) ...[
-                        const SizedBox(height: 8),
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            if (!GuestGate.requireAccount(
-                              context,
-                              message: 'سجّل دخولك لنشر إعلان إيجار.',
-                            )) {
-                              return;
-                            }
-                            Navigator.of(context).push(
-                              CupertinoPageRoute(
-                                builder: (_) =>
-                                    const RealEstateFormScreen(mode: 'rent'),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          if (!GuestGate.requireAccount(
+                            context,
+                            message: 'سجّل دخولك لنشر إعلان عقار.',
+                          )) {
+                            return;
+                          }
+                          if (!context.merchantProvider.isMerchant) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'الميزة متاحة للتجار فقط',
+                                  style: TextStyle(fontFamily: 'Cairo'),
+                                ),
                               ),
                             );
-                          },
-                          icon: const Icon(Icons.add),
-                          label: const Text(
-                            'نشر عقار للإيجار',
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              fontWeight: FontWeight.bold,
+                            return;
+                          }
+                          Navigator.of(context).push(
+                            CupertinoPageRoute(
+                              builder: (_) => RealEstateFormScreen(
+                                mode: _isRentMode ? 'rent' : 'sell',
+                              ),
                             ),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.primary,
-                            side: const BorderSide(color: AppColors.primary),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.add),
+                        label: Text(
+                          _isRentMode ? 'نشر عقار للإيجار' : 'نشر عقار للبيع',
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
-                      ],
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          side: const BorderSide(color: AppColors.primary),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 );

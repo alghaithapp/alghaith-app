@@ -932,7 +932,7 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
               ),
               Text(
                 p.tripMode == 'open'
-                    ? 'يبدأ من ${p.confirmedFare.toLocaleString()} د.ع'
+                    ? 'بالعداد'
                     : '${p.confirmedFare.toLocaleString()} د.ع',
                 style: const TextStyle(fontFamily: 'Cairo', fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF0EA5E9)),
               ),
