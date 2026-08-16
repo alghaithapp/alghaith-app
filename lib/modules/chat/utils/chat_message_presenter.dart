@@ -11,6 +11,36 @@ class ChatMessagePresenter {
 
   static bool isImage(ChatMessage message) => message.messageType == 'image';
 
+  static bool isVoice(ChatMessage message) => message.messageType == 'voice';
+
+  static bool isTextLike(ChatMessage message) =>
+      message.messageType == 'text' ||
+      message.messageType == 'sticker' ||
+      message.messageType == 'voice';
+
+  static Map<String, dynamic>? voicePayload(ChatMessage message) {
+    if (!isVoice(message)) return null;
+    try {
+      final decoded = jsonDecode(message.content);
+      if (decoded is Map) {
+        return Map<String, dynamic>.from(decoded);
+      }
+    } catch (_) {}
+    final url = message.content.trim();
+    return url.isEmpty ? null : {'url': url, 'duration': 0};
+  }
+
+  static String voiceLabel(ChatMessage message) {
+    final data = voicePayload(message);
+    final seconds = int.tryParse('${data?['duration'] ?? 0}') ?? 0;
+    if (seconds <= 0) return 'رسالة صوتية';
+    final minutes = seconds ~/ 60;
+    final secs = seconds % 60;
+    return minutes > 0
+        ? 'رسالة صوتية · $minutes:${secs.toString().padLeft(2, '0')}'
+        : 'رسالة صوتية · $secs ث';
+  }
+
   static Map<String, dynamic>? callPayload(ChatMessage message) {
     if (!isCall(message)) return null;
     try {
@@ -56,6 +86,7 @@ class ChatMessagePresenter {
   static String inboxPreview(ChatMessage message) {
     if (isSticker(message)) return 'ملصق';
     if (isImage(message)) return 'صورة';
+    if (isVoice(message)) return '🎤 رسالة صوتية';
     if (isCall(message)) {
       return callLabel(message, isMine: false).replaceAll('واردة', 'صوتية');
     }

@@ -8,6 +8,7 @@ const {
   phonesOverlap,
   canonicalPhone,
   normalizeObject,
+  isUuid,
   PLATFORM_ADMIN_PHONES,
 } = require('./common');
 
@@ -63,6 +64,11 @@ function formatMessage(row) {
     message_type: row.message_type || 'text',
     content: row.content,
     created_at: row.created_at,
+    read_at: row.read_at || null,
+    reply_to: row.reply_to || null,
+    reactions: row.reactions || null,
+    deleted_at: row.deleted_at || null,
+    deleted_by: row.deleted_by || null,
   };
 }
 
@@ -746,6 +752,10 @@ async function saveChatMessage(payload) {
     message_type: messageType || 'text',
     content,
   };
+  const replyToRaw = String(payload.replyTo ?? payload.reply_to ?? '').trim();
+  if (replyToRaw && isUuid(replyToRaw)) {
+    insertPayload.reply_to = replyToRaw;
+  }
 
   const { data, error } = await supabase
     .from('chat_messages')
@@ -1185,6 +1195,115 @@ async function getUnreadCount(requestPhone) {
   return { totalUnread: count ?? 0, read_at_supported: true };
 }
 
+/** حذف رسالتي (حذف ناعم: deleted_at + deleted_by) — فقط مرسل الرسالة. */
+async function deleteChatMessage(threadType, threadId, messageId, requestPhone) {
+  const phone = await resolvePhoneKey(requestPhone);
+  const trimmedType = String(threadType || '').trim();
+  const trimmedId = String(threadId || '').trim();
+  const trimmedMessageId = String(messageId || '').trim();
+  if (!trimmedId || !trimmedMessageId) {
+    throw new Error('Thread id and message id are required.');
+  }
+  await assertCanAccessThread(trimmedType, trimmedId, phone);
+
+  const supabase = assertSupabaseAdmin();
+  const senderVariants = getPhoneVariants(phone);
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .update({ deleted_at: new Date().toISOString(), deleted_by: phone })
+    .eq('thread_type', trimmedType)
+    .eq('thread_id', trimmedId)
+    .eq('id', trimmedMessageId)
+    .in('sender_phone', senderVariants)
+    .is('deleted_at', null)
+    .select()
+    .single();
+  if (error) throw new Error(mapChatDbError(error));
+  if (!data) {
+    const err = new Error('Message not found or you are not its sender.');
+    err.statusCode = 404;
+    throw err;
+  }
+  return { success: true, id: data.id, deleted_at: data.deleted_at };
+}
+
+/** إضافة/إزالة تفاعل إيموجي على رسالة (من كلا الطرفين). */
+async function toggleChatReaction(threadType, threadId, messageId, requestPhone, emoji) {
+  const phone = await resolvePhoneKey(requestPhone);
+  const trimmedType = String(threadType || '').trim();
+  const trimmedId = String(threadId || '').trim();
+  const trimmedMessageId = String(messageId || '').trim();
+  const trimmedEmoji = String(emoji || '').trim();
+  if (!trimmedId || !trimmedMessageId || !trimmedEmoji) {
+    throw new Error('Thread id, message id and emoji are required.');
+  }
+  await assertCanAccessThread(trimmedType, trimmedId, phone);
+
+  const supabase = assertSupabaseAdmin();
+  const { data: row } = await supabase
+    .from('chat_messages')
+    .select('id, reactions')
+    .eq('thread_type', trimmedType)
+    .eq('thread_id', trimmedId)
+    .eq('id', trimmedMessageId)
+    .maybeSingle();
+  if (!row) throw new Error('Message not found.');
+
+  const reactions = normalizeObject(row.reactions);
+  let phones = Array.isArray(reactions[trimmedEmoji])
+    ? reactions[trimmedEmoji].map((p) => String(p))
+    : [];
+  const already = phones.some((p) => phonesOverlap(p, phone));
+  if (already) {
+    phones = phones.filter((p) => !phonesOverlap(p, phone));
+  } else {
+    phones.push(phone);
+  }
+  const next = { ...reactions };
+  if (phones.length === 0) {
+    delete next[trimmedEmoji];
+  } else {
+    next[trimmedEmoji] = phones;
+  }
+
+  const { data: updated, error } = await supabase
+    .from('chat_messages')
+    .update({ reactions: next })
+    .eq('id', trimmedMessageId)
+    .select()
+    .single();
+  if (error) throw new Error(mapChatDbError(error));
+
+  return {
+    success: true,
+    id: updated.id,
+    reactions: next,
+    myEmoji: already ? null : trimmedEmoji,
+  };
+}
+
+/** بحث نصي داخل المحادثة. */
+async function searchChatMessages(threadType, threadId, requestPhone, query) {
+  const phone = await resolvePhoneKey(requestPhone);
+  const trimmedType = String(threadType || '').trim();
+  const trimmedId = String(threadId || '').trim();
+  const trimmedQuery = String(query || '').trim().slice(0, 100);
+  if (!trimmedId) throw new Error('Thread id is required.');
+  await assertCanAccessThread(trimmedType, trimmedId, phone);
+
+  const supabase = assertSupabaseAdmin();
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .select('*')
+    .eq('thread_type', trimmedType)
+    .eq('thread_id', trimmedId)
+    .ilike('content', `%${trimmedQuery}%`)
+    .order('created_at', { ascending: true })
+    .limit(50);
+  if (error) throw new Error(mapChatDbError(error));
+  return (data || []).map(formatMessage).filter((m) => !m.deleted_at);
+}
+
 module.exports = {
   getChatMessages,
   getChatInbox,
@@ -1195,6 +1314,9 @@ module.exports = {
   markAllThreadsAsRead,
   getUnreadCount,
   deleteChatThread,
+  deleteChatMessage,
+  toggleChatReaction,
+  searchChatMessages,
   resolveReceiverPhone,
   assertCanAccessThread,
   isAdminChatPhone,

@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getChatMessages, getChatInbox, saveChatMessage, markThreadAsRead, markAllThreadsAsRead, getUnreadCount, deleteChatThread, mapChatAccessError, isAdminChatPhone } = require('../supabase_repo');
+const { getChatMessages, getChatInbox, saveChatMessage, markThreadAsRead, markAllThreadsAsRead, getUnreadCount, deleteChatThread, deleteChatMessage, toggleChatReaction, searchChatMessages, mapChatAccessError, isAdminChatPhone } = require('../supabase_repo');
 const { requireOptionalAuthorizedPhone } = require('./_middleware');
 const { notifyChatMessage, notifyAdminsSupportMessage } = require('../push_events');
 const { broadcastChatMessage } = require('../lib/socket_broadcast');
@@ -270,6 +270,94 @@ router.post('/:orderId', async (req, res) => {
     return await handlePost(req, res, 'order', req.params.orderId);
   } catch (error) {
     console.error('save chat legacy error:', error);
+    const message = chatErrorMessage(error);
+    return res.status(chatErrorStatus(message)).json({ message });
+  }
+});
+
+// DELETE /db/chat/:threadType/:threadId/messages/:messageId - حذف رسالتي
+router.delete('/:threadType/:threadId/messages/:messageId', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const result = await deleteChatMessage(
+      req.params.threadType,
+      req.params.threadId,
+      req.params.messageId,
+      phone,
+    );
+    try {
+      const { socketBroadcast } = require('../lib/socket_broadcast');
+      void socketBroadcast({
+        room: `${req.params.threadType}:${req.params.threadId}`,
+        event: 'chat:message_deleted',
+        payload: {
+          threadType: req.params.threadType,
+          threadId: req.params.threadId,
+          messageId: result.id,
+        },
+      });
+    } catch (error) {
+      console.error('chat delete broadcast error:', error?.message || error);
+    }
+    return res.json(result);
+  } catch (error) {
+    console.error('delete chat message error:', error);
+    const message = chatErrorMessage(error);
+    return res.status(chatErrorStatus(message)).json({ message });
+  }
+});
+
+// POST /db/chat/:threadType/:threadId/reaction - تفاعل إيموجي
+router.post('/:threadType/:threadId/reaction', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const result = await toggleChatReaction(
+      req.params.threadType,
+      req.params.threadId,
+      String(req.body?.messageId || '').trim(),
+      phone,
+      String(req.body?.emoji || '').trim(),
+    );
+    try {
+      const { socketBroadcast } = require('../lib/socket_broadcast');
+      void socketBroadcast({
+        room: `${req.params.threadType}:${req.params.threadId}`,
+        event: 'chat:reaction',
+        payload: {
+          threadType: req.params.threadType,
+          threadId: req.params.threadId,
+          messageId: result.id,
+          reactions: result.reactions,
+          myEmoji: result.myEmoji,
+        },
+      });
+    } catch (error) {
+      console.error('chat reaction broadcast error:', error?.message || error);
+    }
+    return res.json(result);
+  } catch (error) {
+    console.error('chat reaction error:', error);
+    const message = chatErrorMessage(error);
+    return res.status(chatErrorStatus(message)).json({ message });
+  }
+});
+
+// GET /db/chat/:threadType/:threadId/search?q= - بحث داخل المحادثة
+router.get('/:threadType/:threadId/search', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const results = await searchChatMessages(
+      req.params.threadType,
+      req.params.threadId,
+      phone,
+      String(req.query.q || req.query.query || '').trim(),
+    );
+    return res.json(results);
+  } catch (error) {
+    console.error('chat search error:', error);
     const message = chatErrorMessage(error);
     return res.status(chatErrorStatus(message)).json({ message });
   }

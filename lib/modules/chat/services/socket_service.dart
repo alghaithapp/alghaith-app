@@ -32,12 +32,18 @@ class SocketService {
       StreamController<Map<String, dynamic>>.broadcast();
   final StreamController<Map<String, dynamic>> _userMessageController =
       StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _deletedController =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _reactionController =
+      StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<ChatMessage> get onMessage => _messageController.stream;
   Stream<bool> get onStatus => _statusController.stream;
   Stream<Map<String, dynamic>> get onTyping => _typingController.stream;
   Stream<Map<String, dynamic>> get onRead => _readController.stream;
   Stream<Map<String, dynamic>> get onUserMessage => _userMessageController.stream;
+  Stream<Map<String, dynamic>> get onMessageDeleted => _deletedController.stream;
+  Stream<Map<String, dynamic>> get onReaction => _reactionController.stream;
   bool get isConnected => _isConnected;
 
   String get _serverUrl => AppConfig.vpsSocketUrl;
@@ -122,6 +128,20 @@ class SocketService {
       } catch (_) {}
     });
 
+    _socket!.on('chat:message_deleted', (data) {
+      try {
+        final map = data is Map ? Map<String, dynamic>.from(data) : null;
+        if (map != null) _deletedController.add(map);
+      } catch (_) {}
+    });
+
+    _socket!.on('chat:reaction', (data) {
+      try {
+        final map = data is Map ? Map<String, dynamic>.from(data) : null;
+        if (map != null) _reactionController.add(map);
+      } catch (_) {}
+    });
+
     _socket!.onDisconnect((_) => _handleDisconnected());
     _socket!.onError((_) => _handleDisconnected());
     _socket!.connect();
@@ -157,5 +177,7 @@ class SocketService {
     _typingController.close();
     _readController.close();
     _userMessageController.close();
+    _deletedController.close();
+    _reactionController.close();
   }
 }

@@ -100,6 +100,46 @@ class ChatService {
     );
   }
 
+  static Future<void> deleteMessage({
+    required String threadType,
+    required String threadId,
+    required String messageId,
+  }) async {
+    await ApiClient.instance.delete(
+      '${_threadPath(threadType, threadId)}/messages/${Uri.encodeComponent(messageId)}',
+    );
+  }
+
+  static Future<Map<String, dynamic>> toggleReaction({
+    required String threadType,
+    required String threadId,
+    required String messageId,
+    required String emoji,
+  }) async {
+    final data = await ApiClient.instance.post(
+      '${_threadPath(threadType, threadId)}/reaction',
+      body: {'messageId': messageId, 'emoji': emoji},
+    );
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return <String, dynamic>{};
+  }
+
+  static Future<List<ChatMessage>> searchMessages({
+    required String threadType,
+    required String threadId,
+    required String query,
+  }) async {
+    final data = await ApiClient.instance.get(
+      '${_threadPath(threadType, threadId)}/search',
+      queryParameters: {'q': query.trim()},
+    );
+    if (data is! List) return const [];
+    return data
+        .whereType<Map>()
+        .map((item) => ChatMessage.fromMap(Map<String, dynamic>.from(item)))
+        .toList();
+  }
+
   static Future<ChatMessage> sendMessage({
     required String threadType,
     required String threadId,
@@ -107,6 +147,7 @@ class ChatService {
     String? receiverPhone,
     String? senderName,
     String messageType = 'text',
+    String? replyTo,
   }) async {
     final data = await ApiClient.instance.post(
       _threadPath(threadType, threadId),
@@ -117,6 +158,8 @@ class ChatService {
         if (senderName != null && senderName.trim().isNotEmpty)
           'senderName': senderName.trim(),
         'messageType': messageType,
+        if (replyTo != null && replyTo.trim().isNotEmpty)
+          'replyTo': replyTo.trim(),
       },
     );
     if (data is! Map) {

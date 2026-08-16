@@ -1,8 +1,13 @@
 ﻿import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
+import 'package:record/record.dart';
 
 import '../../../core/realtime/realtime_subscription_mixin.dart';
 import '../../../core/theme/app_colors.dart';
@@ -16,6 +21,7 @@ import '../../marketplace/providers/customer_provider_context.dart';
 import '../../marketplace/services/customer_service.dart';
 import '../../merchant/providers/merchant_provider_context.dart';
 import '../../merchant/services/merchant_service.dart';
+import '../../../services/cloudflare_service.dart';
 import '../../../utils/call_navigation.dart';
 import '../../../utils/chat_profile_gate.dart';
 import '../../../utils/chat_thread_labels.dart';
@@ -80,9 +86,25 @@ class _ChatScreenState extends State<ChatScreen>
   StreamSubscription<bool>? _socketStatusSub;
   StreamSubscription<Map<String, dynamic>>? _typingSub;
   StreamSubscription<Map<String, dynamic>>? _readSub;
+  StreamSubscription<Map<String, dynamic>>? _deletedSub;
+  StreamSubscription<Map<String, dynamic>>? _reactionSub;
   Timer? _typingDebounce;
   bool _otherIsTyping = false;
   String? _otherTypingName;
+
+  // اقتباس / بحث
+  ChatMessage? _replyingTo;
+  bool _isSearchOpen = false;
+  final TextEditingController _searchController = TextEditingController();
+
+  // رسائل صوتية
+  final AudioPlayer _audioPlayer = AudioPlayer();
+  String? _playingVoiceId;
+  final Record _recorder = Record();
+  bool _isRecording = false;
+  int _recSeconds = 0;
+  Timer? _recTimer;
+  String? _recPath;
 
   static const _initialLimit = 30;
   static const _loadMoreLimit = 30;
@@ -144,7 +166,13 @@ class _ChatScreenState extends State<ChatScreen>
     _socketStatusSub?.cancel();
     _typingSub?.cancel();
     _readSub?.cancel();
+    _deletedSub?.cancel();
+    _reactionSub?.cancel();
     _typingDebounce?.cancel();
+    _recTimer?.cancel();
+    _recorder.dispose();
+    _audioPlayer.dispose();
+    _searchController.dispose();
     _socketService.disconnect();
     _scrollController.removeListener(_onScroll);
     disposeRealtime();
@@ -236,6 +264,31 @@ class _ChatScreenState extends State<ChatScreen>
       if (!_phonesMatch(reader, other)) return;
       _markMyMessagesRead();
     });
+    _deletedSub = _socketService.onMessageDeleted.listen((Map<String, dynamic> data) {
+      if (!mounted) return;
+      final messageId = (data['messageId'] ?? '').toString();
+      if (messageId.isEmpty) return;
+      setState(() {
+        _messages = _messages
+            .where((m) => m.id != messageId)
+            .toList();
+      });
+    });
+    _reactionSub = _socketService.onReaction.listen((Map<String, dynamic> data) {
+      if (!mounted) return;
+      final messageId = (data['messageId'] ?? '').toString();
+      final reactionsRaw = data['reactions'];
+      if (messageId.isEmpty) return;
+      final reactions = reactionsRaw is Map
+          ? Map<String, dynamic>.from(reactionsRaw)
+          : <String, dynamic>{};
+      setState(() {
+        _messages = [
+          for (final m in _messages)
+            if (m.id == messageId) m.copyWith(reactions: reactions) else m,
+        ];
+      });
+    });
   }
 
   void _markMyMessagesRead() {
@@ -283,6 +336,332 @@ class _ChatScreenState extends State<ChatScreen>
     } catch (_) {
       // best-effort
     }
+  }
+
+  // ── رسائل صوتية: تسجيل ──
+  Future<void> _startRecording() async {
+    if (_isRecording) return;
+    try {
+      final micGranted = await Permission.microphone.request().isGranted;
+      if (!micGranted) return;
+      final hasPermission = await _recorder.hasPermission();
+      if (!hasPermission) return;
+      if (await _recorder.isRecording()) return;
+      _recPath = null;
+      setState(() {
+        _isRecording = true;
+        _recSeconds = 0;
+      });
+      _recTimer?.cancel();
+      _recTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted && _isRecording) setState(() => _recSeconds++);
+      });
+      await _recorder.start(
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          bitRate: 128000,
+          sampleRate: 44100,
+        ),
+        path: _recPath,
+      );
+    } catch (_) {
+      if (mounted) setState(() => _isRecording = false);
+    }
+  }
+
+  Future<void> _stopRecordingAndSend() async {
+    if (!_isRecording) return;
+    _recTimer?.cancel();
+    final seconds = _recSeconds;
+    setState(() => _isRecording = false);
+    String? path;
+    try {
+      if (await _recorder.isRecording()) {
+        path = await _recorder.stop();
+      }
+    } catch (_) {}
+    if (path == null) return;
+    if (seconds < 1) {
+      try {
+        File(path).deleteSync();
+      } catch (_) {}
+      return;
+    }
+    await _sendVoice(path, seconds);
+  }
+
+  Future<void> _sendVoice(String path, int seconds) async {
+    final auth = context.authProvider;
+    final courier = context.courierProvider;
+    final merchant = context.merchantProvider;
+    final customer = context.customerProvider;
+    final senderPhone = auth.authPhone ?? '';
+    final senderName = _senderDisplayName(auth, courier, customer, merchant);
+
+    final content = jsonEncode({'url': path, 'duration': seconds});
+    final localId = 'local-${DateTime.now().millisecondsSinceEpoch}';
+    final local = ChatMessage(
+      id: localId,
+      threadType: widget.threadType,
+      threadId: widget.threadId,
+      senderPhone: senderPhone,
+      receiverPhone: widget.receiverPhone,
+      senderName: senderName,
+      messageType: 'voice',
+      content: content,
+      createdAt: DateTime.now(),
+    );
+
+    setState(() {
+      _isSending = true;
+      _messages = [..._messages, local];
+    });
+    _scrollToBottom();
+
+    try {
+      final file = File(path);
+      final uploadUrl = await CloudflareService.uploadFile(file);
+      if (uploadUrl == null || uploadUrl.isEmpty) {
+        throw Exception('فشل رفع المقطع الصوتي');
+      }
+      final saved = await ChatService.sendMessage(
+        threadType: widget.threadType,
+        threadId: widget.threadId,
+        content: jsonEncode({'url': uploadUrl, 'duration': seconds}),
+        receiverPhone: widget.receiverPhone,
+        senderName: senderName,
+        messageType: 'voice',
+        replyTo: _replyingTo?.id,
+      );
+      if (!mounted) return;
+      setState(() {
+        _isSending = false;
+        _messages = _messages.where((m) => m.id != localId).toList();
+      });
+      _replaceLocalMessage(localId, saved);
+      _replyingTo = null;
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isSending = false;
+        _messages = _messages.where((m) => m.id != localId).toList();
+      });
+      final message = error is ApiException
+          ? error.message
+          : 'تعذر إرسال المقطع الصوتي، حاول مجدداً';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message, style: const TextStyle(fontFamily: 'Cairo')),
+        ),
+      );
+    }
+  }
+
+  Future<void> _toggleVoicePlayback(ChatMessage msg) async {
+    if (_isSending) return;
+    final data = ChatMessagePresenter.voicePayload(msg);
+    if (data == null) return;
+    final url = (data['url'] ?? '').toString().trim();
+    if (url.isEmpty) return;
+
+    if (_playingVoiceId == msg.id) {
+      await _audioPlayer.stop();
+      setState(() => _playingVoiceId = null);
+      return;
+    }
+    if (_playingVoiceId != null) {
+      await _audioPlayer.stop();
+    }
+    setState(() => _playingVoiceId = msg.id);
+    _audioPlayer.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _playingVoiceId = null);
+    });
+    try {
+      await _audioPlayer.play(UrlSource(url));
+    } catch (_) {
+      setState(() => _playingVoiceId = null);
+    }
+  }
+
+  // ── أفعال الرسالة: نسخ / اقتباس / تفاعلات / حذف ──
+  Future<void> _showMessageActions(ChatMessage msg) async {
+    if (msg.isDeleted) return;
+    final isMine = _isMine(msg);
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 8),
+              // تفاعلات سريعة
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    for (final emoji in const ['👍', '❤️', '😂', '😮', '😢', '🙏'])
+                      InkWell(
+                        borderRadius: BorderRadius.circular(24),
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          unawaited(_toggleReaction(msg, emoji));
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(emoji, style: const TextStyle(fontSize: 24)),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const Divider(height: 16),
+              ListTile(
+                leading: const Icon(Icons.copy_rounded),
+                title: const Text('نسخ', style: TextStyle(fontFamily: 'Cairo')),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _copyMessage(msg);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.reply_rounded),
+                title: const Text('رد / اقتباس', style: TextStyle(fontFamily: 'Cairo')),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  setState(() => _replyingTo = msg);
+                },
+              ),
+              if (isMine)
+                ListTile(
+                  leading: Icon(Icons.delete_outline_rounded,
+                      color: Colors.red.shade400),
+                  title: Text('حذف',
+                      style: TextStyle(
+                          fontFamily: 'Cairo', color: Colors.red.shade400)),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    unawaited(_deleteMessage(msg));
+                  },
+                ),
+              if (msg.pending)
+                ListTile(
+                  leading: const Icon(Icons.refresh_rounded,
+                      color: AppColors.primary),
+                  title: const Text('إعادة المحاولة',
+                      style: TextStyle(fontFamily: 'Cairo')),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    unawaited(_retryMessage(msg));
+                  },
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _copyMessage(ChatMessage msg) async {
+    if (ChatMessagePresenter.isTextLike(msg)) {
+      await Clipboard.setData(ClipboardData(text: msg.content));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('تم نسخ الرسالة', style: TextStyle(fontFamily: 'Cairo'))),
+        );
+      }
+    }
+  }
+
+  Future<void> _retryMessage(ChatMessage msg) async {
+    if (_isSending) return;
+    if (!await _ensureChatProfileReady()) return;
+    setState(() {
+      _messages = [
+        for (final m in _messages) if (m.id == msg.id) m.copyWith(pending: false) else m,
+      ];
+    });
+    try {
+      final saved = await ChatService.sendMessage(
+        threadType: msg.threadType,
+        threadId: msg.threadId,
+        content: msg.content,
+        receiverPhone: msg.receiverPhone,
+        senderName: msg.senderName,
+        messageType: msg.messageType,
+        replyTo: msg.replyTo,
+      );
+      if (!mounted) return;
+      _replaceLocalMessage(msg.id, saved);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _messages = [
+          for (final m in _messages) if (m.id == msg.id) m.copyWith(pending: true) else m,
+        ];
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error is ApiException ? error.message : 'فشلت إعادة المحاولة',
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _deleteMessage(ChatMessage msg) async {
+    try {
+      await ChatService.deleteMessage(
+        threadType: widget.threadType,
+        threadId: widget.threadId,
+        messageId: msg.id,
+      );
+      if (!mounted) return;
+      setState(() {
+        _messages = _messages.where((m) => m.id != msg.id).toList();
+      });
+    } catch (_) {
+      // best-effort
+    }
+  }
+
+  Future<void> _toggleReaction(ChatMessage msg, String emoji) async {
+    try {
+      final result = await ChatService.toggleReaction(
+        threadType: widget.threadType,
+        threadId: widget.threadId,
+        messageId: msg.id,
+        emoji: emoji,
+      );
+      if (!mounted) return;
+      final reactionsRaw = result['reactions'];
+      final reactions = reactionsRaw is Map
+          ? Map<String, dynamic>.from(reactionsRaw)
+          : <String, dynamic>{};
+      setState(() {
+        _messages = [
+          for (final m in _messages)
+            if (m.id == msg.id) m.copyWith(reactions: reactions) else m,
+        ];
+      });
+    } catch (_) {}
+  }
+
+  // ── بحث داخل المحادثة ──
+  void _toggleSearch() {
+    setState(() {
+      _isSearchOpen = !_isSearchOpen;
+      if (!_isSearchOpen) _searchController.clear();
+    });
   }
 
   void _appendIncomingMessage(ChatMessage msg) {
@@ -598,6 +977,7 @@ class _ChatScreenState extends State<ChatScreen>
     final customer = context.customerProvider;
     final senderPhone = auth.authPhone ?? '';
     final senderName = _senderDisplayName(auth, courier, customer, merchant);
+    final replyId = _replyingTo?.id;
     final local = ChatMessage(
       id: 'local-${DateTime.now().millisecondsSinceEpoch}',
       threadType: widget.threadType,
@@ -607,11 +987,13 @@ class _ChatScreenState extends State<ChatScreen>
       senderName: senderName,
       content: content,
       createdAt: DateTime.now(),
+      replyTo: replyId,
     );
 
     setState(() {
       _isSending = true;
       _messages = [..._messages, local];
+      _replyingTo = null;
     });
     _textController.clear();
     _typingDebounce?.cancel();
@@ -625,6 +1007,7 @@ class _ChatScreenState extends State<ChatScreen>
         content: content,
         receiverPhone: widget.receiverPhone,
         senderName: senderName,
+        replyTo: replyId,
       );
       if (_useVpsRealtime) {
         _replaceLocalMessage(local.id, saved);
@@ -633,10 +1016,14 @@ class _ChatScreenState extends State<ChatScreen>
       }
     } catch (error) {
       if (!mounted) return;
+      // نحتفظ بالرسالة كـ«معلّقة» مع إعادة محاولة (ضغط مطوّل) بدل حذفها.
       setState(() {
-        _messages = _messages.where((m) => m.id != local.id).toList();
+        _isSending = false;
+        _messages = [
+          for (final m in _messages)
+            if (m.id == local.id) m.copyWith(pending: true) else m,
+        ];
       });
-      _textController.text = content;
       final message = error is ApiException
           ? error.message
           : 'تعذر إرسال الرسالة، حاول مجدداً';
@@ -918,9 +1305,10 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   bool _isDifferentDay(int index) {
-    if (index <= 0 || index >= _messages.length) return false;
-    final current = _messages[index].createdAt;
-    final previous = _messages[index - 1].createdAt;
+    final messages = _visibleMessages;
+    if (index <= 0 || index >= messages.length) return false;
+    final current = messages[index].createdAt;
+    final previous = messages[index - 1].createdAt;
     if (current == null || previous == null) return false;
     return current.year != previous.year ||
         current.month != previous.month ||
@@ -939,17 +1327,27 @@ class _ChatScreenState extends State<ChatScreen>
     return '${date.year}/${date.month.toString().padLeft(2, '0')}/${date.day.toString().padLeft(2, '0')}';
   }
 
+  List<ChatMessage> get _visibleMessages {
+    final q = _searchController.text.trim().toLowerCase();
+    if (q.isEmpty) return _messages;
+    return _messages
+        .where((m) => m.content.toLowerCase().contains(q))
+        .toList();
+  }
+
   int _totalItemCount() {
-    int count = _messages.length;
+    final messages = _visibleMessages;
+    int count = messages.length;
     if (_isLoadingOlder) count++;
-    for (int i = 1; i < _messages.length; i++) {
+    for (int i = 1; i < messages.length; i++) {
       if (_isDifferentDay(i)) count++;
     }
-    if (_messages.isNotEmpty && _messages.first.createdAt != null) count++;
+    if (messages.isNotEmpty && messages.first.createdAt != null) count++;
     return count;
   }
 
   Widget _buildListItem(int rawIndex) {
+    final messages = _visibleMessages;
     int msgIndex = 0;
     int listIdx = 0;
 
@@ -968,17 +1366,17 @@ class _ChatScreenState extends State<ChatScreen>
       listIdx = 1;
     }
 
-    if (_messages.isNotEmpty && _messages.first.createdAt != null) {
+    if (messages.isNotEmpty && messages.first.createdAt != null) {
       if (rawIndex == listIdx) {
-        return _buildDateSeparator(_messages.first.createdAt!);
+        return _buildDateSeparator(messages.first.createdAt!);
       }
       listIdx++;
     }
 
-    for (int i = 0; i < _messages.length; i++) {
+    for (int i = 0; i < messages.length; i++) {
       if (i > 0 && _isDifferentDay(i)) {
         if (rawIndex == listIdx) {
-          return _buildDateSeparator(_messages[i].createdAt!);
+          return _buildDateSeparator(messages[i].createdAt!);
         }
         listIdx++;
       }
@@ -989,8 +1387,8 @@ class _ChatScreenState extends State<ChatScreen>
       listIdx++;
     }
 
-    if (msgIndex >= _messages.length) return const SizedBox.shrink();
-    final msg = _messages[msgIndex];
+    if (msgIndex >= messages.length) return const SizedBox.shrink();
+    final msg = messages[msgIndex];
     return _buildMessageBubble(msg, _isMine(msg));
   }
 
@@ -1026,6 +1424,124 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   Widget _buildMessageBubble(ChatMessage msg, bool isMe) {
+    if (msg.isDeleted) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Align(
+          alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.04),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Text(
+              'تم حذف هذه الرسالة',
+              style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: Colors.grey),
+            ),
+          ),
+        ),
+      );
+    }
+
+    ChatMessage? replied;
+    final replyId = msg.replyTo;
+    if (replyId != null && replyId.isNotEmpty) {
+      for (final m in _messages) {
+        if (m.id == replyId) {
+          replied = m;
+          break;
+        }
+      }
+    }
+
+    final content = _buildMessageContent(msg, isMe);
+    return GestureDetector(
+      onLongPress: () => unawaited(_showMessageActions(msg)),
+      child: Column(
+        crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        children: [
+          if (replied != null && !replied.isDeleted)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 3),
+              child: Align(
+                alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.of(context).size.width * 0.62,
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: isMe
+                        ? Colors.white.withValues(alpha: 0.18)
+                        : AppColors.primary.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'رد على ${replied.senderName ?? (isMe ? 'الطرف الآخر' : 'أنت')}',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: isMe ? Colors.white : AppColors.primary,
+                        ),
+                      ),
+                      Text(
+                        ChatMessagePresenter.inboxPreview(replied),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 11,
+                          color: isMe ? Colors.white70 : Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          content,
+          if (msg.reactions != null && msg.reactions!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Align(
+                alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                child: Wrap(
+                  spacing: 4,
+                  children: [
+                    for (final entry in msg.reactions!.entries)
+                      if ((entry.value as List?)?.isNotEmpty == true)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.08),
+                                blurRadius: 3,
+                              ),
+                            ],
+                          ),
+                          child: Text(
+                            '${entry.key} ${(entry.value as List).length}',
+                            style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
+                          ),
+                        ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMessageContent(ChatMessage msg, bool isMe) {
     if (ChatMessagePresenter.isCall(msg)) {
       return Center(
         child: Container(
@@ -1153,6 +1669,67 @@ class _ChatScreenState extends State<ChatScreen>
       );
     }
 
+    if (ChatMessagePresenter.isVoice(msg)) {
+      final voice = ChatMessagePresenter.voicePayload(msg);
+      final duration = int.tryParse('${voice?['duration'] ?? 0}') ?? 0;
+      final playing = _playingVoiceId == msg.id;
+      return Align(
+        alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: isMe ? AppColors.primary : Colors.grey.shade200,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                onPressed: () => unawaited(_toggleVoicePlayback(msg)),
+                icon: Icon(
+                  playing
+                      ? Icons.stop_rounded
+                      : Icons.play_arrow_rounded,
+                  color: isMe ? Colors.white : AppColors.primary,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                ChatMessagePresenter.voiceLabel(msg),
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  color: isMe ? Colors.white : Colors.black87,
+                ),
+              ),
+              if (msg.createdAt != null)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 8),
+                  child: Text(
+                    _formatMessageTime(msg.createdAt),
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 10,
+                      color: isMe ? Colors.white60 : Colors.grey.shade500,
+                    ),
+                  ),
+                ),
+              if (isMe && duration > 0)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 4),
+                  child: Icon(
+                    msg.isRead ? Icons.done_all_rounded : Icons.done_rounded,
+                    size: 12,
+                    color: isMe ? Colors.white : Colors.grey.shade400,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -1237,29 +1814,58 @@ class _ChatScreenState extends State<ChatScreen>
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                widget.otherPartyName,
-                style: const TextStyle(fontFamily: 'Cairo', fontSize: 16),
-              ),
-              Text(
-                ChatThreadLabels.chatScreenSubtitle(
-                  threadType: widget.threadType,
-                  threadId: widget.threadId,
+          title: _isSearchOpen
+              ? TextField(
+                  controller: _searchController,
+                  autofocus: true,
+                  style: const TextStyle(
+                      fontFamily: 'Cairo', fontSize: 14, color: Colors.white),
+                  cursorColor: Colors.white,
+                  decoration: InputDecoration(
+                    hintText: 'بحث في المحادثة...',
+                    hintStyle: const TextStyle(color: Colors.white60),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                  ),
+                  onChanged: (_) => setState(() {}),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.otherPartyName,
+                      style: const TextStyle(fontFamily: 'Cairo', fontSize: 16),
+                    ),
+                    if (!_isSearchOpen && _searchController.text.isNotEmpty)
+                      Text(
+                        '${_visibleMessages.length} نتيجة',
+                        style: const TextStyle(
+                            fontFamily: 'Cairo', fontSize: 11),
+                      ),
+                    Text(
+                      ChatThreadLabels.chatScreenSubtitle(
+                        threadType: widget.threadType,
+                        threadId: widget.threadId,
+                      ),
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 11,
+                        fontWeight: FontWeight.normal,
+                      ),
+                    ),
+                  ],
                 ),
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 11,
-                  fontWeight: FontWeight.normal,
-                ),
-              ),
-            ],
-          ),
           backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
           actions: [
+            IconButton(
+              onPressed: _toggleSearch,
+              icon: Icon(
+                _isSearchOpen ? Icons.close_rounded : Icons.search_rounded,
+              ),
+              tooltip: _isSearchOpen ? 'إغلاق البحث' : 'بحث',
+            ),
             if (!_isSupportThread)
               IconButton(
                 onPressed: _showCallHistory,
@@ -1373,6 +1979,65 @@ class _ChatScreenState extends State<ChatScreen>
                           ],
                         ),
                       ),
+                    if (_replyingTo != null)
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.reply_rounded,
+                                size: 16, color: AppColors.primary),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'رد على ${_replyingTo!.senderName ?? 'رسالة'}',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontSize: 12,
+                                    color: AppColors.primary),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: () => setState(() => _replyingTo = null),
+                              child: const Icon(Icons.close_rounded,
+                                  size: 16, color: Colors.grey),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (_isRecording)
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFEBEE),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          children: [
+                            const SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'تسجيل صوتي $_recSeconds ث — اضغط ⏹ للإيقاف والإرسال',
+                              style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 12,
+                                  color: Color(0xFFC62828)),
+                            ),
+                          ],
+                        ),
+                      ),
                     Row(
                       children: [
                         IconButton(
@@ -1413,7 +2078,23 @@ class _ChatScreenState extends State<ChatScreen>
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 4),
+                        IconButton(
+                          onPressed: _isSending
+                              ? null
+                              : (_isRecording
+                                  ? _stopRecordingAndSend
+                                  : _startRecording),
+                          icon: Icon(
+                            _isRecording
+                                ? Icons.stop_rounded
+                                : Icons.mic_none_rounded,
+                            color: _isRecording
+                                ? const Color(0xFFC62828)
+                                : AppColors.primary,
+                          ),
+                          tooltip: _isRecording ? 'إيقاف وإرسال' : 'رسالة صوتية',
+                        ),
                         IconButton(
                           onPressed: _isSending ? null : _sendMessage,
                           icon: _isSending
