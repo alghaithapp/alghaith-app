@@ -1405,20 +1405,92 @@ class TaxiProvider extends ChangeNotifier {
   ) async {
     final phone = _trimmedOrNull(_authPhone);
     if (phone == null) throw Exception('رقم الهاتف غير متوفر');
-    await SupabaseService.updateTaxiRequestStatus(
-      phone,
-      requestId,
-      statusKey: statusKey,
-      statusAr: statusAr,
-      statusEn: statusEn,
-    );
-    await refreshTaxiRequests();
-    if (_currentRequest?.id == requestId) {
-      if (_isDriverRole) {
-        await loadDriverActiveRequest();
-      } else if (_isCustomerRole) {
-        await loadActiveRequest();
+
+    // التحديث التفاؤلي الفوري: الواجهة تُظهر الحالة الجديدة فور الضغط
+    // دون انتظار رحلة HTTP كاملة (كانت تستغرق ثوانٍ على الشبكة البطيئة
+    // لأنها كانت تنفّذ 3 طلبات متتالية قبل تحديث الشاشة).
+    final before = _findTaxiRequest(requestId);
+    final prevKey = before?.statusKey;
+    final prevAr = before?.statusAr;
+    final prevEn = before?.statusEn;
+    _applyLocalStatusChange(requestId, statusKey, statusAr, statusEn);
+    notifyListeners();
+
+    try {
+      await SupabaseService.updateTaxiRequestStatus(
+        phone,
+        requestId,
+        statusKey: statusKey,
+        statusAr: statusAr,
+        statusEn: statusEn,
+      );
+    } catch (e) {
+      // فشل الخادم: نعيد الحالة السابقة ثم نُعلم الواجهة بالخطأ.
+      if (prevKey != null && prevKey.isNotEmpty) {
+        _applyLocalStatusChange(requestId, prevKey, prevAr ?? '', prevEn ?? '');
+        notifyListeners();
       }
+      rethrow;
+    }
+
+    // مزامنة الخلفية — لا تمنع ظهور التحديث التفاؤلي على الشاشة.
+    try {
+      await refreshTaxiRequests();
+      if (_currentRequest?.id == requestId) {
+        if (_isDriverRole) {
+          await loadDriverActiveRequest();
+        } else if (_isCustomerRole) {
+          await loadActiveRequest();
+        }
+      }
+    } catch (_) {
+      // الحالة محدّثة على الخادم — فشل إعادة التحميل لا يُفشل العملية.
+    }
+  }
+
+  TaxiRequest? _findTaxiRequest(String requestId) {
+    if (_currentRequest?.id == requestId) return _currentRequest;
+    for (final r in _syncedDriverAssignedRequests) {
+      if (r.id == requestId) return r;
+    }
+    for (final r in _syncedPoolRequests) {
+      if (r.id == requestId) return r;
+    }
+    for (final r in _syncedCustomerRequests) {
+      if (r.id == requestId) return r;
+    }
+    return null;
+  }
+
+  void _applyLocalStatusChange(
+    String requestId,
+    String statusKey,
+    String statusAr,
+    String statusEn,
+  ) {
+    TaxiRequest? patch(TaxiRequest? r) {
+      if (r == null || r.id != requestId) return r;
+      return r.copyWith(statusKey: statusKey, statusAr: statusAr, statusEn: statusEn);
+    }
+
+    final patchedCurrent = patch(_currentRequest);
+    if (patchedCurrent != null) _currentRequest = patchedCurrent;
+
+    for (var i = 0; i < _syncedDriverAssignedRequests.length; i++) {
+      final p = patch(_syncedDriverAssignedRequests[i]);
+      if (p != null) _syncedDriverAssignedRequests[i] = p;
+    }
+    for (var i = 0; i < _syncedPoolRequests.length; i++) {
+      final p = patch(_syncedPoolRequests[i]);
+      if (p != null) _syncedPoolRequests[i] = p;
+    }
+    for (var i = 0; i < _syncedCustomerRequests.length; i++) {
+      final p = patch(_syncedCustomerRequests[i]);
+      if (p != null) _syncedCustomerRequests[i] = p;
+    }
+    for (var i = 0; i < _incomingRequests.length; i++) {
+      final p = patch(_incomingRequests[i]);
+      if (p != null) _incomingRequests[i] = p;
     }
   }
 
