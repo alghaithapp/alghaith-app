@@ -78,6 +78,11 @@ class _ChatScreenState extends State<ChatScreen>
   final SocketService _socketService = SocketService();
   StreamSubscription? _socketSub;
   StreamSubscription<bool>? _socketStatusSub;
+  StreamSubscription<Map<String, dynamic>>? _typingSub;
+  StreamSubscription<Map<String, dynamic>>? _readSub;
+  Timer? _typingDebounce;
+  bool _otherIsTyping = false;
+  String? _otherTypingName;
 
   static const _initialLimit = 30;
   static const _loadMoreLimit = 30;
@@ -137,6 +142,9 @@ class _ChatScreenState extends State<ChatScreen>
     _callPollTimer?.cancel();
     _socketSub?.cancel();
     _socketStatusSub?.cancel();
+    _typingSub?.cancel();
+    _readSub?.cancel();
+    _typingDebounce?.cancel();
     _socketService.disconnect();
     _scrollController.removeListener(_onScroll);
     disposeRealtime();
@@ -173,6 +181,9 @@ class _ChatScreenState extends State<ChatScreen>
     _callPollTimer?.cancel();
     _socketSub?.cancel();
     _socketStatusSub?.cancel();
+    _typingSub?.cancel();
+    _readSub?.cancel();
+    _typingDebounce?.cancel();
     _socketService.disconnect();
     _handledIncomingCallIds.clear();
     _messages = [];
@@ -205,6 +216,73 @@ class _ChatScreenState extends State<ChatScreen>
       if (!mounted) return;
       _appendIncomingMessage(msg);
     });
+    _typingSub = _socketService.onTyping.listen((Map<String, dynamic> data) {
+      if (!mounted) return;
+      final typist = (data['phone'] ?? '').toString();
+      final other = _otherPartyPhone;
+      if (typist.isEmpty || other == null) return;
+      if (!_phonesMatch(typist, other)) return;
+      final isTyping = data['isTyping'] == true;
+      setState(() {
+        _otherIsTyping = isTyping;
+        _otherTypingName = isTyping ? _otherPartyPhone : null;
+      });
+    });
+    _readSub = _socketService.onRead.listen((Map<String, dynamic> data) {
+      if (!mounted) return;
+      final reader = (data['readerPhone'] ?? '').toString();
+      final other = _otherPartyPhone;
+      if (reader.isEmpty || other == null) return;
+      if (!_phonesMatch(reader, other)) return;
+      _markMyMessagesRead();
+    });
+  }
+
+  void _markMyMessagesRead() {
+    if (_messages.isEmpty || !mounted) return;
+    final now = DateTime.now();
+    final changed = <ChatMessage>[];
+    for (final m in _messages) {
+      if (_isMine(m) && m.readAt == null) {
+        changed.add(ChatMessage(
+          id: m.id,
+          threadType: m.threadType,
+          threadId: m.threadId,
+          senderPhone: m.senderPhone,
+          receiverPhone: m.receiverPhone,
+          senderName: m.senderName,
+          messageType: m.messageType,
+          content: m.content,
+          createdAt: m.createdAt,
+          readAt: now,
+        ));
+      } else {
+        changed.add(m);
+      }
+    }
+    setState(() => _messages = changed);
+  }
+
+  void _onTextChanged() {
+    _typingDebounce?.cancel();
+    final hasText = _textController.text.trim().isNotEmpty;
+    _sendTyping(hasText);
+    _typingDebounce = Timer(const Duration(milliseconds: 900), () {
+      if (hasText && mounted) _sendTyping(false);
+    });
+  }
+
+  Future<void> _sendTyping(bool isTyping) async {
+    try {
+      await ChatService.sendTyping(
+        threadType: widget.threadType,
+        threadId: widget.threadId,
+        isTyping: isTyping,
+        otherPartyPhone: widget.receiverPhone,
+      );
+    } catch (_) {
+      // best-effort
+    }
   }
 
   void _appendIncomingMessage(ChatMessage msg) {
@@ -536,6 +614,8 @@ class _ChatScreenState extends State<ChatScreen>
       _messages = [..._messages, local];
     });
     _textController.clear();
+    _typingDebounce?.cancel();
+    _sendTyping(false);
     _scrollToBottom();
 
     try {
@@ -1104,14 +1184,34 @@ class _ChatScreenState extends State<ChatScreen>
                 padding: const EdgeInsets.only(top: 2),
                 child: Align(
                   alignment: AlignmentDirectional.bottomEnd,
-                  child: Text(
-                    _formatMessageTime(msg.createdAt),
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 10,
-                      height: 1.0,
-                      color: isMe ? Colors.white60 : Colors.grey.shade400,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isMe)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 4),
+                          child: msg.isRead
+                              ? const Icon(
+                                  Icons.done_all_rounded,
+                                  size: 12,
+                                  color: Colors.white,
+                                )
+                              : const Icon(
+                                  Icons.done_rounded,
+                                  size: 12,
+                                  color: Colors.white60,
+                                ),
+                        ),
+                      Text(
+                        _formatMessageTime(msg.createdAt),
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 10,
+                          height: 1.0,
+                          color: isMe ? Colors.white60 : Colors.grey.shade400,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -1247,6 +1347,32 @@ class _ChatScreenState extends State<ChatScreen>
                           ),
                         ),
                       ),
+                    if (_otherIsTyping)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                '${_otherTypingName ?? 'الطرف الآخر'} يكتب...',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     Row(
                       children: [
                         IconButton(
@@ -1270,6 +1396,7 @@ class _ChatScreenState extends State<ChatScreen>
                             controller: _textController,
                             textInputAction: TextInputAction.send,
                             onSubmitted: (_) => _sendMessage(),
+                            onChanged: (_) => _onTextChanged(),
                             decoration: InputDecoration(
                               hintText: 'اكتب رسالة...',
                               hintStyle: const TextStyle(fontFamily: 'Cairo'),

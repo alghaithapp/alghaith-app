@@ -84,6 +84,22 @@ class ChatService {
     );
   }
 
+  static Future<void> sendTyping({
+    required String threadType,
+    required String threadId,
+    required bool isTyping,
+    String? otherPartyPhone,
+  }) async {
+    await ApiClient.instance.post(
+      '${_threadPath(threadType, threadId)}/typing',
+      body: {
+        'isTyping': isTyping,
+        if (otherPartyPhone != null && otherPartyPhone.trim().isNotEmpty)
+          'otherPartyPhone': otherPartyPhone.trim(),
+      },
+    );
+  }
+
   static Future<ChatMessage> sendMessage({
     required String threadType,
     required String threadId,

@@ -8,6 +8,7 @@ class ChatMessage {
   final String messageType;
   final String content;
   final DateTime? createdAt;
+  final DateTime? readAt;
 
   const ChatMessage({
     required this.id,
@@ -19,7 +20,10 @@ class ChatMessage {
     this.messageType = 'text',
     required this.content,
     this.createdAt,
+    this.readAt,
   });
+
+  bool get isRead => readAt != null;
 
   factory ChatMessage.fromMap(Map<String, dynamic> map) {
     return ChatMessage(
@@ -32,6 +36,7 @@ class ChatMessage {
       messageType: (map['message_type'] ?? map['messageType'] ?? 'text').toString(),
       content: (map['content'] ?? '').toString(),
       createdAt: DateTime.tryParse((map['created_at'] ?? map['createdAt'] ?? '').toString()),
+      readAt: DateTime.tryParse((map['read_at'] ?? map['readAt'] ?? '').toString()),
     );
   }
 }

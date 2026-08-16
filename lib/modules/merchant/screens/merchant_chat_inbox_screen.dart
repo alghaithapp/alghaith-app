@@ -1,11 +1,14 @@
 ﻿import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../models/chat_thread_summary.dart';
+import '../../auth/providers/auth_provider_context.dart';
 import '../../chat/services/chat_service.dart';
 import '../../chat/services/chat_thread_refresh.dart';
+import '../../chat/services/socket_service.dart';
 import '../../chat/utils/chat_navigation.dart';
 import '../../../utils/chat_thread_labels.dart';
 
@@ -108,6 +111,7 @@ class _ChatInboxScreenState extends State<ChatInboxScreen>
   bool _pendingReload = false;
   String? _error;
   _ThreadFilter _selectedFilter = _ThreadFilter.all;
+  StreamSubscription<Map<String, dynamic>>? _userMsgSub;
 
   List<ChatThreadSummary> get _filteredThreads {
     return _threads.where((t) => _selectedFilter.matches(t)).toList();
@@ -119,11 +123,20 @@ class _ChatInboxScreenState extends State<ChatInboxScreen>
     WidgetsBinding.instance.addObserver(this);
     ChatInboxRefreshHub.instance.register(_refreshInboxSilently);
     unawaited(_loadInbox());
+    // رسائل جديدة فوراً عبر الـ Socket: يحدّث صندوق الوارد وعدد غير المقروء.
+    final phone = context.authProvider.authPhone?.trim();
+    if (phone != null && phone.isNotEmpty) {
+      SocketService().joinUserRoom(phone);
+      _userMsgSub = SocketService().onUserMessage.listen((_) {
+        if (mounted) _refreshInboxSilently();
+      });
+    }
   }
 
   @override
   void dispose() {
     ChatInboxRefreshHub.instance.unregister(_refreshInboxSilently);
+    _userMsgSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

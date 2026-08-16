@@ -8,8 +8,8 @@ import '../../../core/config/app_config.dart';
 
 /// خدمة الاتصال بخادم Socket.io للرسائل الفورية
 ///
-/// تعيد الاتصال تلقائياً بتراجع أسي عند الانقطاع، وتكشف حالة الاتصال
-/// لتمكين الطبقات الاحتياطية (polling/Realtime) في واجهة المحادثة.
+/// - غرفة المحادثة: استقبال الرسائل (`message`) + القراءة (`chat:read`) + المؤشر (`chat:typing`).
+/// - غرفة المستخدم: تنبيهات صندوق الوارد (`chat:new_message`) لتحديث غير المقروء لحظياً.
 class SocketService {
   static final SocketService _instance = SocketService._();
   factory SocketService() => _instance;
@@ -19,15 +19,25 @@ class SocketService {
   bool _isConnected = false;
   int _reconnectAttempts = 0;
   Timer? _reconnectTimer;
+  final Set<String> _rooms = {};
   String? _pendingRoom;
 
   final StreamController<ChatMessage> _messageController =
       StreamController<ChatMessage>.broadcast();
   final StreamController<bool> _statusController =
       StreamController<bool>.broadcast();
+  final StreamController<Map<String, dynamic>> _typingController =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _readController =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _userMessageController =
+      StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<ChatMessage> get onMessage => _messageController.stream;
   Stream<bool> get onStatus => _statusController.stream;
+  Stream<Map<String, dynamic>> get onTyping => _typingController.stream;
+  Stream<Map<String, dynamic>> get onRead => _readController.stream;
+  Stream<Map<String, dynamic>> get onUserMessage => _userMessageController.stream;
   bool get isConnected => _isConnected;
 
   String get _serverUrl => AppConfig.vpsSocketUrl;
@@ -40,12 +50,26 @@ class SocketService {
 
   void connect(String room) {
     _pendingRoom = room;
+    if (room.isNotEmpty) _rooms.add(room);
     _reconnectAttempts = 0;
     _reconnectTimer?.cancel();
-    _open(room);
+    _open();
   }
 
-  void _open(String room) {
+  /// الانضمام لغرفة المستخدم (صندوق الوارد) — يبقى مع غرفة المحادثة عند فتحها.
+  void joinUserRoom(String phone) {
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
+    if (digits.isEmpty) return;
+    final room = 'user:+$digits';
+    _rooms.add(room);
+    if (_socket != null && _socket!.connected) {
+      _socket!.emit('join', room);
+    } else {
+      connect(_pendingRoom ?? room);
+    }
+  }
+
+  void _open() {
     if (_socket != null) {
       _socket!.disconnect();
       _socket!.dispose();
@@ -62,7 +86,9 @@ class SocketService {
     _socket!.onConnect((_) {
       _setConnected(true);
       _reconnectAttempts = 0;
-      _socket!.emit('join', room);
+      for (final room in _rooms) {
+        _socket!.emit('join', room);
+      }
     });
 
     _socket!.on('message', (data) {
@@ -75,6 +101,27 @@ class SocketService {
       } catch (_) {}
     });
 
+    _socket!.on('chat:typing', (data) {
+      try {
+        final map = data is Map ? Map<String, dynamic>.from(data) : null;
+        if (map != null) _typingController.add(map);
+      } catch (_) {}
+    });
+
+    _socket!.on('chat:read', (data) {
+      try {
+        final map = data is Map ? Map<String, dynamic>.from(data) : null;
+        if (map != null) _readController.add(map);
+      } catch (_) {}
+    });
+
+    _socket!.on('chat:new_message', (data) {
+      try {
+        final map = data is Map ? Map<String, dynamic>.from(data) : null;
+        if (map != null) _userMessageController.add(map);
+      } catch (_) {}
+    });
+
     _socket!.onDisconnect((_) => _handleDisconnected());
     _socket!.onError((_) => _handleDisconnected());
     _socket!.connect();
@@ -82,20 +129,18 @@ class SocketService {
 
   void _handleDisconnected() {
     _setConnected(false);
-    final room = _pendingRoom;
-    if (room == null) return;
+    if (_rooms.isEmpty) return;
     // إعادة اتصال بتراجع أسي (1s, 2s, 4s, ...) بحد أقصى 15 ثانية.
     final delay = Duration(seconds: (1 << _reconnectAttempts).clamp(1, 15));
     _reconnectAttempts = math.min(_reconnectAttempts + 1, 4);
     _reconnectTimer?.cancel();
-    _reconnectTimer = Timer(delay, () {
-      if (_pendingRoom == room) _open(room);
-    });
+    _reconnectTimer = Timer(delay, _open);
   }
 
   void disconnect() {
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
+    _rooms.clear();
     _pendingRoom = null;
     if (_socket != null) {
       _socket!.disconnect();
@@ -109,5 +154,8 @@ class SocketService {
     disconnect();
     _messageController.close();
     _statusController.close();
+    _typingController.close();
+    _readController.close();
+    _userMessageController.close();
   }
 }

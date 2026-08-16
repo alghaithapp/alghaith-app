@@ -80,11 +80,56 @@ router.post('/:threadType/:threadId/read', async (req, res) => {
       phone,
       req.body?.otherPartyPhone ?? req.body?.other_party_phone,
     );
+    // بث «قُرئ» لغرفة المحادثة فوراً حتى يرى المرسِل أن رسالته قُرئت.
+    try {
+      const { socketBroadcast } = require('../lib/socket_broadcast');
+      void socketBroadcast({
+        room: `${threadType}:${threadId}`,
+        event: 'chat:read',
+        payload: {
+          threadType,
+          threadId,
+          readerPhone: phone,
+          otherPartyPhone:
+            req.body?.otherPartyPhone ?? req.body?.other_party_phone ?? null,
+        },
+      });
+    } catch (error) {
+      console.error('chat read broadcast error:', error?.message || error);
+    }
     return res.json(result);
   } catch (error) {
     console.error('mark chat read error:', error);
     const message = chatErrorMessage(error);
     return res.status(chatErrorStatus(message)).json({ message });
+  }
+});
+
+// POST /db/chat/:threadType/:threadId/typing - مؤشر «يكتب...» لحظياً
+router.post('/:threadType/:threadId/typing', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const threadType = String(req.params.threadType || '').trim();
+    const threadId = String(req.params.threadId || '').trim();
+    if (!threadType || !threadId) {
+      return res.status(400).json({ message: 'Thread type and id are required.' });
+    }
+    const isTyping = Boolean(req.body?.isTyping ?? req.body?.typing ?? false);
+    try {
+      const { socketBroadcast } = require('../lib/socket_broadcast');
+      void socketBroadcast({
+        room: `${threadType}:${threadId}`,
+        event: 'chat:typing',
+        payload: { threadType, threadId, phone, isTyping },
+      });
+    } catch (error) {
+      console.error('chat typing broadcast error:', error?.message || error);
+    }
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('chat typing error:', error);
+    return res.status(500).json({ message: 'Failed to send typing indicator.' });
   }
 });
 
@@ -170,6 +215,19 @@ async function handlePost(req, res, threadType, threadId) {
   // best-effort: فشل البث اللحظي لا يمنع حفظ الرسالة ولا إشعار الطرف الآخر.
   try {
     broadcastChatMessage(threadType, threadId, savedMessage);
+    // بث لغرفة المستخدم: يُحدّث صندوق الوارد وعدد غير المقروء فوراً.
+    if (receiverPhone) {
+      const { socketBroadcast, userRoom } = require('../lib/socket_broadcast');
+      void socketBroadcast({
+        room: userRoom(receiverPhone),
+        event: 'chat:new_message',
+        payload: {
+          threadType,
+          threadId,
+          messageId: savedMessage.id || null,
+        },
+      });
+    }
   } catch (error) {
     console.error('chat broadcast error:', error?.message || error);
   }

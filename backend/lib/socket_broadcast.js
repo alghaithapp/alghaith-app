@@ -74,6 +74,11 @@ function courierRoom(phone) {
   return `courier:${String(phone || '').trim()}`;
 }
 
+/** غرفة مستخدم — إشعارات لحظية (رسائل جديدة/غير مقروء...) خارج غرف المحادثة. */
+function userRoom(phone) {
+  return `user:${String(phone || '').trim()}`;
+}
+
 /** غرفة محادثة بين طرفين — تطابق room = threadType:threadId في التطبيق. */
 function chatRoom(threadType, threadId) {
   return `${String(threadType || '').trim()}:${String(threadId || '').trim()}`;
@@ -104,6 +109,7 @@ module.exports = {
   adminOpsRoom,
   couriersRoom,
   courierRoom,
+  userRoom,
   chatRoom,
   broadcastChatMessage,
 };
