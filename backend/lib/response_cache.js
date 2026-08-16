@@ -15,8 +15,8 @@ function parseTtlMs(value, fallbackMs) {
 const DEFAULT_TTLS = {
   homeCategories: parseTtlMs(process.env.CACHE_TTL_HOME_CATEGORIES_MS, 5 * 60_000),
   marketplaceStats: parseTtlMs(process.env.CACHE_TTL_MARKETPLACE_STATS_MS, 3 * 60_000),
-  storeLists: parseTtlMs(process.env.CACHE_TTL_STORE_LISTS_MS, 2 * 60_000),
-  catalog: parseTtlMs(process.env.CACHE_TTL_CATALOG_MS, 2 * 60_000),
+  storeLists: parseTtlMs(process.env.CACHE_TTL_STORE_LISTS_MS, 5 * 60_000),
+  catalog: parseTtlMs(process.env.CACHE_TTL_CATALOG_MS, 5 * 60_000),
   appPolicy: parseTtlMs(process.env.CACHE_TTL_APP_POLICY_MS, 10 * 60_000),
 };
 

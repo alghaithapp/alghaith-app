@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -46,6 +48,11 @@ class _CatalogProductsScreenState extends State<CatalogProductsScreen> {
 
   bool get _contactOnly => widget._contactOnly;
 
+  // كاش ذاكرة للعودة السريعة لنفس القسم الفرعي (5 دقائق) — يظهر فوراً
+  // دون انتظار تحميل من الخادم عند كل دخول.
+  static final Map<String, List<ListItem>> _memoryCache = {};
+  static final Map<String, DateTime> _memoryCacheAt = {};
+
   @override
   void initState() {
     super.initState();
@@ -53,13 +60,43 @@ class _CatalogProductsScreenState extends State<CatalogProductsScreen> {
   }
 
   Future<List<ListItem>> _loadProducts() async {
+    final key = '${widget.category}|${widget.subCategoryId}';
+    final cachedAt = _memoryCacheAt[key];
+    if (cachedAt != null &&
+        DateTime.now().difference(cachedAt).inMinutes < 5) {
+      final cached = _memoryCache[key];
+      if (cached != null && cached.isNotEmpty) {
+        // تحديث خلفي بصمت لتبقى القائمة حديثة في الزيارة القادمة.
+        unawaited(_refreshMemoryCache(key));
+        return cached;
+      }
+    }
     final rows = await SupabaseService.loadCatalog(
       category: widget.category,
       subCategoryId: widget.subCategoryId,
     );
     if (!mounted) return const [];
     final customer = context.read<CustomerService>();
-    return rows.map(customer.catalogItemFromRow).toList();
+    final items = rows.map(customer.catalogItemFromRow).toList();
+    _memoryCache[key] = items;
+    _memoryCacheAt[key] = DateTime.now();
+    return items;
+  }
+
+  Future<void> _refreshMemoryCache(String key) async {
+    try {
+      final rows = await SupabaseService.loadCatalog(
+        category: widget.category,
+        subCategoryId: widget.subCategoryId,
+      );
+      if (!mounted) return;
+      final customer = context.read<CustomerService>();
+      final items = rows.map(customer.catalogItemFromRow).toList();
+      _memoryCache[key] = items;
+      _memoryCacheAt[key] = DateTime.now();
+    } catch (_) {
+      // الحفاظ على الكاش القديم عند فشل التحديث الخلفي.
+    }
   }
 
   void _reload() {

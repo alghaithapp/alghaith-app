@@ -2170,24 +2170,31 @@ async function listMerchantStoresByService({
   subCategoryId = '',
   marketplaceCategory = '',
 }) {
-  const profiles = await selectMany('merchant_profiles');
+  const profiles = await selectMany(
+    'merchant_profiles',
+    [],
+    undefined,
+    2000
+  );
   const normalizedServiceId = String(serviceId || '').trim();
   const channel = String(marketplaceCategory || '').trim();
   const normalizedSubCategoryId = String(subCategoryId || '').trim();
   const isContactOnly = CONTACT_ONLY_SERVICES.has(normalizedServiceId);
 
   if (normalizedServiceId === 'beauty' && normalizedSubCategoryId === 'صيدلية') {
-    // إصلاحات رحّالية قديمة لملفات الصيدليات — تُنفَّذ مرة كل 15 دقيقة
-    // كحد أقصى (حتى لا تُبطئ الطلبات بآلاف الاستعلامات)، وأي خطأ يُتجاوز.
+    // إصلاحات رحّالية قديمة لملفات الصيدليات — تُنفَّذ في الخلفية (لا توقف
+    // استجابة الطلب!) ومرة كل 15 دقيقة كحد أقصى. أي خطأ يُتجاوز.
     const now = Date.now();
     if (now - lastPharmacyRepairAt >= PHARMACY_REPAIR_COOLDOWN_MS) {
       lastPharmacyRepairAt = now;
-      try {
-        await syncProfileSubCategoriesFromAppState(profiles);
-        await repairPharmacyProfilesForListing(profiles);
-      } catch (repairError) {
-        console.error('pharmacy repair skipped:', repairError?.message || repairError);
-      }
+      (async () => {
+        try {
+          await syncProfileSubCategoriesFromAppState(profiles);
+          await repairPharmacyProfilesForListing(profiles);
+        } catch (repairError) {
+          console.error('pharmacy repair skipped:', repairError?.message || repairError);
+        }
+      })();
     }
   }
 
