@@ -1,12 +1,86 @@
 package com.alghaith.app
 
+import android.media.MediaRecorder
 import android.os.Bundle
 import androidx.core.view.WindowCompat
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 class MainActivity : FlutterActivity() {
+    private var recorder: MediaRecorder? = null
+    private var outputPath: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.alghaith.audio_recorder"
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> startRecording(result)
+                "stop" -> stopRecording(result)
+                "cancel" -> cancelRecording(result)
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun startRecording(result: MethodChannel.Result) {
+        try {
+            val dir = File(cacheDir, "audio")
+            if (!dir.exists()) dir.mkdirs()
+            val path = File(dir, "voice_${System.currentTimeMillis()}.m4a").absolutePath
+            val r = MediaRecorder()
+            r.setAudioSource(MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            r.setAudioEncodingBitRate(128000)
+            r.setAudioSamplingRate(44100)
+            r.setOutputFile(path)
+            r.prepare()
+            r.start()
+            recorder = r
+            outputPath = path
+            result.success(path)
+        } catch (e: Exception) {
+            result.error("RECORD_START_FAILED", e.message, null)
+        }
+    }
+
+    private fun stopRecording(result: MethodChannel.Result) {
+        try {
+            val r = recorder
+            if (r != null) {
+                try { r.stop() } catch (_: Exception) {}
+                r.release()
+            }
+            recorder = null
+            result.success(outputPath)
+        } catch (e: Exception) {
+            result.error("RECORD_STOP_FAILED", e.message, null)
+        }
+    }
+
+    private fun cancelRecording(result: MethodChannel.Result) {
+        try {
+            val r = recorder
+            if (r != null) {
+                try { r.stop() } catch (_: Exception) {}
+                r.release()
+            }
+            recorder = null
+            outputPath?.let { runCatching { File(it).delete() } }
+            outputPath = null
+            result.success(true)
+        } catch (e: Exception) {
+            result.success(false)
+        }
     }
 }

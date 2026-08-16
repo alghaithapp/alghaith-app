@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
-import 'package:record/record.dart';
 
 import '../../../core/realtime/realtime_subscription_mixin.dart';
 import '../../../core/theme/app_colors.dart';
@@ -21,6 +20,7 @@ import '../../marketplace/providers/customer_provider_context.dart';
 import '../../marketplace/services/customer_service.dart';
 import '../../merchant/providers/merchant_provider_context.dart';
 import '../../merchant/services/merchant_service.dart';
+import '../../../services/audio_recorder_service.dart';
 import '../../../services/cloudflare_service.dart';
 import '../../../utils/call_navigation.dart';
 import '../../../utils/chat_profile_gate.dart';
@@ -100,7 +100,7 @@ class _ChatScreenState extends State<ChatScreen>
   // رسائل صوتية
   final AudioPlayer _audioPlayer = AudioPlayer();
   String? _playingVoiceId;
-  final Record _recorder = Record();
+  final AudioRecorderService _recorder = AudioRecorderService.instance;
   bool _isRecording = false;
   int _recSeconds = 0;
   Timer? _recTimer;
@@ -170,7 +170,6 @@ class _ChatScreenState extends State<ChatScreen>
     _reactionSub?.cancel();
     _typingDebounce?.cancel();
     _recTimer?.cancel();
-    _recorder.dispose();
     _audioPlayer.dispose();
     _searchController.dispose();
     _socketService.disconnect();
@@ -342,12 +341,11 @@ class _ChatScreenState extends State<ChatScreen>
   Future<void> _startRecording() async {
     if (_isRecording) return;
     try {
-      final micGranted = await Permission.microphone.request().isGranted;
-      if (!micGranted) return;
-      final hasPermission = await _recorder.hasPermission();
-      if (!hasPermission) return;
-      if (await _recorder.isRecording()) return;
-      _recPath = null;
+      final granted = await _recorder.ensurePermission();
+      if (!granted) return;
+      final path = await _recorder.start();
+      if (path == null || path.isEmpty) return;
+      _recPath = path;
       setState(() {
         _isRecording = true;
         _recSeconds = 0;
@@ -356,14 +354,6 @@ class _ChatScreenState extends State<ChatScreen>
       _recTimer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (mounted && _isRecording) setState(() => _recSeconds++);
       });
-      await _recorder.start(
-        const RecordConfig(
-          encoder: AudioEncoder.aacLc,
-          bitRate: 128000,
-          sampleRate: 44100,
-        ),
-        path: _recPath,
-      );
     } catch (_) {
       if (mounted) setState(() => _isRecording = false);
     }
@@ -376,10 +366,9 @@ class _ChatScreenState extends State<ChatScreen>
     setState(() => _isRecording = false);
     String? path;
     try {
-      if (await _recorder.isRecording()) {
-        path = await _recorder.stop();
-      }
+      path = await _recorder.stop();
     } catch (_) {}
+    path ??= _recPath;
     if (path == null) return;
     if (seconds < 1) {
       try {
