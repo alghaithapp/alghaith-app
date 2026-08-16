@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:socket_io_client/socket_io_client.dart' as io;
@@ -67,6 +68,57 @@ class TaxiSocketService {
       if (map != null) onStatus(map);
     });
     _connect();
+  }
+
+  /// إرسال أمر/فعل عبر الـ Socket (قبول، استلام زبون، إكمال...):
+  /// يُرسل `taxi:driver-action` ويخدم خادم الـ Socket الطلب عبر الباكند
+  /// ثم يعيد النتيجة عبر ack. يُرمى استثناء عند انقطاع السوكيت أو انتهاء المهلة
+  /// (يقع المتصل على HTTP كبديل).
+  Future<Map<String, dynamic>> sendDriverAction({
+    required String token,
+    required String requestId,
+    required String statusKey,
+    String? statusAr,
+    String? statusEn,
+  }) async {
+    final socket = _socket;
+    if (socket == null || !socket.connected) {
+      throw Exception('socket_disconnected');
+    }
+    final completer = Completer<Map<String, dynamic>>();
+    final timer = Timer(const Duration(seconds: 10), () {
+      if (!completer.isCompleted) {
+        completer.completeError(Exception('socket_action_timeout'));
+      }
+    });
+    socket.emitWithAck(
+      'taxi:driver-action',
+      {
+        'token': token,
+        'requestId': requestId,
+        'statusKey': statusKey,
+        if (statusAr != null) 'statusAr': statusAr,
+        if (statusEn != null) 'statusEn': statusEn,
+      },
+      ack: (arg1, [arg2]) {
+        timer.cancel();
+        if (!completer.isCompleted) {
+          final map = arg1 is Map
+              ? Map<String, dynamic>.from(arg1 as Map)
+              : <String, dynamic>{};
+          completer.complete(map);
+        }
+      },
+    );
+    final result = await completer.future;
+    if (result['ok'] != true) {
+      final data = result['data'];
+      final message = result['message']?.toString() ??
+          (data is Map ? data['message']?.toString() : null) ??
+          'فشل تحديث الحالة عبر السوكيت';
+      throw Exception(message);
+    }
+    return result;
   }
 
   Map<String, dynamic>? _asMap(Object? data) {

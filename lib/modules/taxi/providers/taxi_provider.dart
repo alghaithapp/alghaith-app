@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgresChangeEvent, RealtimeChannel;
 
+import '../../../core/network/api_client.dart';
 import '../../../services/app_config_service.dart';
 import '../../../services/supabase_service.dart';
 import '../../../modules/notifications/services/notification_hub.dart';
 import '../../../modules/notifications/services/push_notification_inbox.dart';
+import '../services/taxi_socket_service.dart';
 import '../models/taxi_request.dart';
 import '../models/taxi_favorite_place.dart';
 import '../models/taxi_saved_place_use.dart';
@@ -1417,13 +1419,24 @@ class TaxiProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await SupabaseService.updateTaxiRequestStatus(
+      // الإرسال عبر الـ Socket أولاً (أسرع وأبسط من طلب HTTP منفصل) —
+      // خادم الـ Socket يمرّر الطلب للباكند الموثّق ويعيد النتيجة.
+      final socketSent = await _sendStatusViaSocket(
         phone,
         requestId,
-        statusKey: statusKey,
-        statusAr: statusAr,
-        statusEn: statusEn,
+        statusKey,
+        statusAr,
+        statusEn,
       );
+      if (!socketSent) {
+        await SupabaseService.updateTaxiRequestStatus(
+          phone,
+          requestId,
+          statusKey: statusKey,
+          statusAr: statusAr,
+          statusEn: statusEn,
+        );
+      }
     } catch (e) {
       // فشل الخادم: نعيد الحالة السابقة ثم نُعلم الواجهة بالخطأ.
       if (prevKey != null && prevKey.isNotEmpty) {
@@ -1445,6 +1458,31 @@ class TaxiProvider extends ChangeNotifier {
       }
     } catch (_) {
       // الحالة محدّثة على الخادم — فشل إعادة التحميل لا يُفشل العملية.
+    }
+  }
+
+  /// محاولة إرسال تحديث الحالة عبر الـ Socket. يعيد false إن لم يكن السوكيت
+  /// متصلاً أو فشل الإرسال — ليتحول المتصل إلى HTTP.
+  Future<bool> _sendStatusViaSocket(
+    String phone,
+    String requestId,
+    String statusKey,
+    String statusAr,
+    String statusEn,
+  ) async {
+    try {
+      final token = _trimmedOrNull(ApiClient.instance.sessionToken);
+      if (token == null || token.isEmpty) return false;
+      await TaxiSocketService.instance.sendDriverAction(
+        token: token,
+        requestId: requestId,
+        statusKey: statusKey,
+        statusAr: statusAr,
+        statusEn: statusEn,
+      );
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 

@@ -19,6 +19,10 @@ const REDIS_URL = process.env.REDIS_URL || 'redis://127.0.0.1:6379';
 const MIN_KEY_LENGTH = 24;
 const BLOCKED_KEYS = new Set(['alghaith-socket-broadcast-key']);
 const BROADCAST_KEY = String(process.env.BROADCAST_KEY || '').trim();
+// عنوان الباكند (Railway) — يُستخدم لتمرير أوامر الكابتن المرسلة عبر السوكيت.
+const BACKEND_URL = String(
+  process.env.BACKEND_URL || 'https://alghaith-app-production.up.railway.app'
+).replace(/\/+$/, '');
 
 if (!BROADCAST_KEY || BROADCAST_KEY.length < MIN_KEY_LENGTH) {
   console.error(
@@ -211,6 +215,54 @@ async function main() {
             .catch(() => {});
         }
       } catch (_) {}
+    });
+
+    // ── إرسال أوامر الكابتن عبر السوكيت (قبول/استلام/إكمال...) ──
+    // التطبيق يرسل taxi:driver-action، والخادم يمرّره للباكند الموثّق
+    // (بالتوكن نفسه) ثم يعيد النتيجة عبر ack حتى يُعلم التطبيق بالنجاح/الفشل.
+    socket.on('taxi:driver-action', async (payload, ack) => {
+      try {
+        const data =
+          typeof payload === 'string' ? JSON.parse(payload) : payload || {};
+        const token = String(data.token || '').trim();
+        const requestId = String(data.requestId || '').trim();
+        const statusKey = String(data.statusKey || '').trim();
+        if (!token || !requestId || !statusKey) {
+          if (typeof ack === 'function') {
+            ack({ ok: false, message: 'Missing token/requestId/statusKey' });
+          }
+          return;
+        }
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 15000);
+        const res = await fetch(`${BACKEND_URL}/db/taxi/status`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            requestId,
+            statusKey,
+            statusAr: data.statusAr || undefined,
+            statusEn: data.statusEn || undefined,
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        const body = await res.text();
+        let parsed = null;
+        try {
+          parsed = JSON.parse(body);
+        } catch (_) {}
+        if (typeof ack === 'function') {
+          ack({ ok: res.ok, status: res.status, data: parsed });
+        }
+      } catch (error) {
+        if (typeof ack === 'function') {
+          ack({ ok: false, message: String(error?.message || error) });
+        }
+      }
     });
 
     socket.on('disconnect', (reason) => {
