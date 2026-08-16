@@ -161,7 +161,10 @@ class ApiClient {
           lower.contains('jwt expired') ||
           lower.contains('jwt malformed') ||
           lower.contains('unauthorized');
-      if (isTokenIssue) {
+      // مهم: لا نعتبر 401 «انتهاء جلسة» إلا إذا كان هناك توكن فعلي.
+      // أثناء شاشة تسجيل الدخول لا يوجد توكن، وقد ترد 401 لطلبات خلفية
+      // (missing authorization) — فلا يجوز طرد المستخدم للرئيسية كضيف.
+      if (isTokenIssue && _sessionToken != null) {
         if (!_sessionExpiredNotified) {
           _sessionExpiredNotified = true;
           onSessionExpired?.call();
