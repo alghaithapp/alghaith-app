@@ -204,7 +204,13 @@ async function adminUpdateOrderStatus(adminPhone, orderId, body = {}) {
             ? 'مكتمل'
             : nextPayload.statusAr || statusKey;
     }
-    if (body.deliveryStatusKey !== undefined) {
+    // إكمال الأدمن يُكمل التوصيل حتماً — حتى لو لم ينقر المندوب على «تسليم».
+    // بهذا تختفي الرحلة من «النشطة» لدى الزبون والمندوب فوراً.
+    if (statusKey === 'completed') {
+      nextPayload.deliveryStatusKey = 'delivered';
+      nextPayload.deliveryStatusAr = 'تم التسليم';
+      nextPayload.deliveryStatusEn = 'Delivered';
+    } else if (body.deliveryStatusKey !== undefined) {
       nextPayload.deliveryStatusKey = deliveryStatusKey || null;
     }
     if (adminNote) nextPayload.adminNote = adminNote;
