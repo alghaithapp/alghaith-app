@@ -660,7 +660,9 @@ class _MerchantStoreSettingsScreenState
                 'openTime': _openTime,
                 'closeTime': _closeTime,
                 'deliveryAreas': _deliveryAreasController.text.trim(),
-                'deliveryFee': merchant.merchantDeliveryFee,
+                'deliveryFee':
+                    int.tryParse(_deliveryFeeController.text.trim()) ??
+                        merchant.merchantDeliveryFee,
                 'isOpen': _isOpen,
                 'coverImageBase64': _coverImageBase64,
                 'logoImageBase64': _logoImageBase64,

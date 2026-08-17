@@ -811,9 +811,9 @@ async function updateIncomingOrderStatus(merchantPhone, orderId, updates = {}) {
     nextOrder.itemsSubtotalIqd =
       Number.parseInt(String(updates.itemsSubtotalIqd), 10) || 0;
   }
-  if (updates.deliveryFeeIqd !== undefined) {
-    nextOrder.deliveryFeeIqd = Number.parseInt(String(updates.deliveryFeeIqd), 10) || 0;
-  }
+  // أجرة التوصيل تبقى كما حددها النظام عند إنشاء الطلب (حسب المسافة).
+  // التاجر لا يستطيع تغييرها — أي قيمة يرسلها تُتجاهل ويبقى السعر الأصلي.
+  // (كان يمكن تجاوزها عبر updates.deliveryFeeIqd — أُزيل عمداً.)
   if (updates.promoDiscountIqd !== undefined) {
     nextOrder.promoDiscountIqd =
       Number.parseInt(String(updates.promoDiscountIqd), 10) || 0;
