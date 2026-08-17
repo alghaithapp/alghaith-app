@@ -3,6 +3,7 @@ const {
   nowIso,
   normalizeObject,
   getPhoneVariants,
+  canonicalPhone,
   phonesOverlap,
   resolvePhoneKey,
   selectSingle,
@@ -3276,16 +3277,29 @@ async function getDriverHistory(driverPhone) {
   const identityByName = new Map();
   if (customerPhones.length > 0) {
     try {
+      // نفس مرونة selectSingleByPhone: نبحث بكل صيغ الهاتف (+964/964/07)
+      // حتى لا تُفقد أسماء/صور العملاء في سجل الرحلات المكتملة.
+      const identityLookup = [
+        ...new Set(
+          customerPhones
+            .flatMap((p) => [...getPhoneVariants(p), canonicalPhone(p)].filter(Boolean))
+            .filter(Boolean)
+        ),
+      ];
       const users = await selectMany('app_users', [
-        { method: 'in', column: 'phone', value: customerPhones },
+        { method: 'in', column: 'phone', value: identityLookup },
       ]);
       for (const user of users || []) {
         const phone = String(user.phone || user.phoneKey || '').trim();
         if (!phone) continue;
-        identityByName.set(phone, {
+        const identity = {
           name: shortPublicCustomerName(user.full_name || user.fullName || ''),
           photo: String(user.avatar_url || user.avatarUrl || '').trim() || null,
-        });
+        };
+        identityByName.set(phone, identity);
+        for (const variant of getPhoneVariants(phone)) {
+          identityByName.set(variant, identity);
+        }
       }
     } catch (e) {
       console.error('driver history identity batch error:', e?.message || e);
