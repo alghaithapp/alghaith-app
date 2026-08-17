@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -76,7 +78,8 @@ class _TaxiRatingScreenState extends State<TaxiRatingScreen> {
     setState(() => _isSubmitting = false);
 
     if (ok) {
-      await provider.loadHistory();
+      // تحديث السجل في الخلفية — لا نُبقي الشاشة منتظرة (سبب تأخير الاختفاء).
+      unawaited(provider.loadHistory());
       if (!mounted) return;
       Navigator.of(context).pop();
       final nav = Navigator.of(context);
