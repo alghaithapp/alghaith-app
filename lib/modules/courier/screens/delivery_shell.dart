@@ -99,7 +99,11 @@ class _DeliveryShellState extends State<DeliveryShell> {
     return RoleNotificationPoller(
       role: 'delivery',
       interval: const Duration(seconds: 15),
-      onRefresh: (context) => context.courierProvider.refreshCourierOrders(),
+      // عند اتصال السوكيت لا حاجة لاستطلاع الشبكة — أحداث المجمّع/الحالة
+      // تحدّث الطلبات لحظياً؛ الاستطلاع يبقى شبكة أمان عند انقطاعه فقط.
+      onRefresh: (context) => AppRealtimeService.instance.isConnected
+          ? Future<void>.value()
+          : context.courierProvider.refreshCourierOrders(),
       pollBanners: (context) => context.courierProvider.pollCourierBanners(),
       child: Scaffold(
         backgroundColor:

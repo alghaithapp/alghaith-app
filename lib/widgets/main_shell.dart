@@ -73,9 +73,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         AppRealtimeService.instance.connectCustomer(
           phone: authPhone,
           onOrderStatus: (_) {
-            if (mounted) {
-              context.checkoutProvider.refreshOrders();
-            }
+            if (mounted) unawaited(_performCustomerOrderRefresh());
           },
         );
       }
@@ -149,6 +147,17 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 
   Future<void> _pollCustomerOrders() async {
+    if (!mounted) return;
+    // عند اتصال السوكيت تحدّث أحداث order:status القائمة والبانرات لحظياً —
+    // لا حاجة للاستطلاع الدوري (نكتفي بمؤقت الجرس).
+    if (AppRealtimeService.instance.isConnected) {
+      context.checkoutProvider.tickNotificationTimers();
+      return;
+    }
+    await _performCustomerOrderRefresh();
+  }
+
+  Future<void> _performCustomerOrderRefresh() async {
     if (!mounted) return;
     final checkout = context.checkoutProvider;
     await checkout.refreshOrders();

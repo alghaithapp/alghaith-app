@@ -148,14 +148,10 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
         AppRealtimeService.instance.connectMerchant(
           phone: merchantPhone,
           onOrderNew: (_) {
-            if (mounted && !_contactOnlyFor(context.merchantProvider)) {
-              unawaited(context.merchantProvider.refreshMerchantIncomingOrders());
-            }
+            if (mounted) unawaited(_performOrderRefresh());
           },
           onOrderStatus: (_) {
-            if (mounted && !_contactOnlyFor(context.merchantProvider)) {
-              unawaited(context.merchantProvider.refreshMerchantIncomingOrders());
-            }
+            if (mounted) unawaited(_performOrderRefresh());
           },
         );
       }
@@ -254,6 +250,17 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
   }
 
   Future<void> _pollForNewOrders() async {
+    if (!mounted) return;
+    // عند اتصال السوكيت لا حاجة للاستطلاع — أحداث order:new/order:status
+    // تحدّث القائمة والبانرات لحظياً (نكتفي بتحديث مؤقت الجرس).
+    if (AppRealtimeService.instance.isConnected) {
+      context.read<AppProvider>().tickMerchantNotificationTimers();
+      return;
+    }
+    await _performOrderRefresh();
+  }
+
+  Future<void> _performOrderRefresh() async {
     if (!mounted) return;
     final merchant = context.merchantProvider;
     if (_contactOnlyFor(merchant)) return;

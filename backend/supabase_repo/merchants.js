@@ -2600,11 +2600,17 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
 
   const categoryFilter = String(category || '').trim();
   const target = String(subCategoryId || '').trim();
+  // فلترة SQL حسب القسم (عند اختيار قسم محدد) — يقلّل تحميل المنتجات
+  // من كل الجدول إلى قسم واحد فقط فيتسارع أول فتح للقسم الفرعي.
+  const productsFilters =
+    categoryFilter && categoryFilter !== 'bazar_ghaith'
+      ? [{ method: 'eq', column: 'category', value: categoryFilter }]
+      : [];
   const products = await selectMany(
     'merchant_products',
-    [],
+    productsFilters,
     { column: 'created_at', ascending: false },
-    2500
+    2000
   );
 
   const {

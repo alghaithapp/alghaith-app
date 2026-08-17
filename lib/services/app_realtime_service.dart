@@ -21,6 +21,8 @@ class AppRealtimeService {
   final List<void Function()> _onConnectCallbacks = [];
   final Map<String, void Function(Map<String, dynamic>)> _eventHandlers = {};
 
+  bool get isConnected => _socket?.connected == true;
+
   String get _serverUrl => AppConfig.vpsSocketUrl;
 
   /// ربط التاجر: ينضم لغرفته ويستقبل الطلبات الجديدة وتحديثات الحالة فوراً.
