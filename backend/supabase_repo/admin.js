@@ -542,8 +542,38 @@ async function getAllCouriers(adminPhone) {
   await assertAdminAccess(adminPhone);
 
   const courierRows = await selectMany('courier_profiles', [], { column: 'updated_at', ascending: false }, 2500);
+  const tablePhones = new Set(
+    (courierRows || []).map((r) => String(r?.phone || '').trim()).filter(Boolean)
+  );
 
-  const phones = courierRows.map(r => r.phone).filter(Boolean);
+  // مندوبو التخزين القديم (app_state.state->courierProfile) الذين لم يُهاجروا بعد.
+  // التطبيق يقرأهم عبر getCourierProfile (fallback إلى app_state)، فكانوا يظهرون
+  // للمستخدم في التطبيق ولا يظهرون في لوحة الأدمن — أُصلح ذلك بإضافتهم هنا.
+  let legacyCourierRows = [];
+  try {
+    const supabase = assertSupabaseAdmin();
+    const { data, error } = await supabase
+      .from('app_state')
+      .select('phone, state, updated_at')
+      .filter('state', 'cs', '{"courierProfile":{}}')
+      .limit(500);
+    if (!error) {
+      legacyCourierRows = (data || []).filter(
+        (row) =>
+          !tablePhones.has(String(row?.phone || '').trim()) &&
+          readCourierProfileFromState(row?.state)
+      );
+    }
+  } catch (e) {
+    console.warn('admin couriers legacy app_state read error:', e?.message || e);
+  }
+
+  const phones = [
+    ...new Set([
+      ...(courierRows || []).map((r) => String(r?.phone || '').trim()).filter(Boolean),
+      ...legacyCourierRows.map((r) => String(r?.phone || '').trim()).filter(Boolean),
+    ]),
+  ];
   const users = phones.length > 0 ? await selectMany('app_users', [{ method: 'in', column: 'phone', value: phones }]) : [];
 
   const courierProfileByPhone = {};
@@ -551,6 +581,12 @@ async function getAllCouriers(adminPhone) {
     const phone = String(row.phone || '').trim();
     if (!phone) continue;
     courierProfileByPhone[phone] = rowToCourierProfileMap(row);
+  }
+  for (const row of legacyCourierRows) {
+    const phone = String(row.phone || '').trim();
+    if (!phone || courierProfileByPhone[phone]) continue;
+    const profile = readCourierProfileFromState(row.state);
+    if (profile) courierProfileByPhone[phone] = { ...profile, phone };
   }
 
   const userByPhone = {};
