@@ -118,6 +118,12 @@ class DriverPresenceService {
       unawaited(BatteryOptimizationService.instance.requestExemptionOnce());
     }
 
+    // Optimistic: اعرض «متصل» فوراً قبل أي شبكة — لا نجعل واجهة الكابتن
+    // تنتظر ربط توكن FCM (الذي قد يبطئ على iOS أول ثوانٍ).
+    if (announceOnline) {
+      taxiProvider.hydrateOnline(true);
+    }
+
     // أعد ربط توكن FCM عند الاتصال حتى تصل إشعارات الطلبات الجديدة.
     try {
       await PushNotificationService.instance.ensureUserBinding(normalized);
@@ -127,8 +133,6 @@ class DriverPresenceService {
     _startPushRebindLoop(normalized);
 
     if (announceOnline) {
-      // Optimistic: set local state first so UI shows "متصل" immediately
-      taxiProvider.hydrateOnline(true);
       await _setOnlineWithRetry(taxiProvider);
     }
 

@@ -182,6 +182,12 @@ abstract final class DriverReadiness {
       await DriverPresenceStore.setWantsOnline(phone, true);
     }
 
+    // Optimistic: اعرض «متصل» فوراً قبل فحوصات الجاهزية الشبكية البطيئة
+    // (توكن FCM على iOS يتأخر أحياناً) — إن فشلت تُعكس الحالة وتظهر لافتة الإصلاح.
+    if (wantsOnline && !taxiProvider.isOnline) {
+      taxiProvider.hydrateOnline(true);
+    }
+
     if ((wantsOnline || taxiProvider.isOnline) &&
         (!status.notificationsOk || !status.pushTokenOk) &&
         phone.isNotEmpty) {
