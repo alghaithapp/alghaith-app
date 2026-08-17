@@ -27,6 +27,7 @@ workflows:
       groups:
         - firebase_credentials
         - appstore_credentials
+        - production
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.alghaith.app
