@@ -890,7 +890,9 @@ async function notifyChatMessage(receiverPhone, customerMessage) {
         category: 'chat',
       },
     },
-    { showSystemBanner: true }
+    // فوري مباشرة — لا يمر عبر طابور الإشعارات حتى لا تتعطل رسائل الشات
+    // إذا تأخر/توقف عامل BullMQ. (كانت عبر الطابور سابقاً.)
+    { showSystemBanner: true, immediate: true }
   );
 }
 

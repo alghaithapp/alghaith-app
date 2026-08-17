@@ -70,7 +70,9 @@ async function sendPushToTokensDirect(
       category === 'delivery');
 
   function buildBatchMessage(batchTokens) {
-    const ttlSeconds = isTaxiRequest || isDeliveryPool ? 180 : 45;
+    // TTL طويل حتى لا تموت الرسالة قبل التوصيل أثناء Doze/انقطاع مؤقت:
+    // التكسي/التوصيل 10 دقائق، الباقي ساعة (كانت 180/45 ثانية فتقتل الرسائل).
+    const ttlSeconds = isTaxiRequest || isDeliveryPool ? 600 : 3600;
     const apnsHeaders = {
       // APNs expects an absolute Unix timestamp, not a relative TTL.
       'apns-expiration': String(Math.floor(Date.now() / 1000) + ttlSeconds),
@@ -106,7 +108,7 @@ async function sendPushToTokensDirect(
       }),
       android: {
         priority: 'high',
-        ttl: isTaxiRequest || isDeliveryPool ? 180000 : 45000,
+        ttl: isTaxiRequest || isDeliveryPool ? 600000 : 3600000,
       },
       apns: {
         headers: apnsHeaders,

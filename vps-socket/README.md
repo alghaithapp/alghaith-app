@@ -14,6 +14,31 @@ Clients / Railway
 
 لا تستخدم IP خام ولا HTTP بدون TLS في الإنتاج.
 
+## الـ VPS الحالي
+
+نستخدم **نفس VPS الخاص بـ LiveKit** (لا حاجة لخادم جديد):
+
+| | |
+|---|---|
+| IP | `155.117.43.250` |
+| SSH port | `10034` (root) |
+| مجلد النشر | `/opt/alghaith-socket` |
+| النطاق | `socket.alghaithst.com` |
+
+**قبل أول نشر — DNS:** سجل `socket.alghaithst.com` يشير حالياً إلى
+`216.150.16.129` (استضافة GoDaddy — خاطئ). غيّره إلى **A → `155.117.43.250`**.
+
+## النشر (من Windows)
+
+```powershell
+$env:ALGHAITH_VPS_PASSWORD = '****'
+.\scripts\deploy-socket-vps.ps1
+```
+
+السكربت يرفع الملفات إلى `/opt/alghaith-socket`، يشغّل `bootstrap-vps.sh`
+(node/redis/nginx/certbot/pm2)، يقرأ `BROADCAST_KEY`، ويضبط
+`SOCKET_BROADCAST_KEY` + `SOCKET_BROADCAST_URL` على Railway ثم يعيد النشر.
+
 ## متغيرات البيئة
 
 | المتغير | إلزامي؟ | الشرح |

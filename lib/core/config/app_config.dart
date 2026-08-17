@@ -29,15 +29,20 @@ class AppConfig {
     defaultValue: 'YOUR_MAPBOX_PUBLIC_TOKEN',
   );
 
-  static const String supabaseUrl = String.fromEnvironment(
-    'SUPABASE_URL',
-    defaultValue: 'https://your-project-ref.supabase.co',
-  );
+  static const String _supabaseUrlEnv = String.fromEnvironment('SUPABASE_URL');
+  static const String _supabaseAnonKeyEnv =
+      String.fromEnvironment('SUPABASE_ANON_KEY');
 
-  static const String supabaseAnonKey = String.fromEnvironment(
-    'SUPABASE_ANON_KEY',
-    defaultValue: 'your-anon-key',
-  );
+  /// رابط مشروع Supabase — يعود للقيمة الحقيقية حتى لو كان dart-define فارغاً.
+  static String get supabaseUrl => _supabaseUrlEnv.isNotEmpty
+      ? _supabaseUrlEnv
+      : 'https://gyayjuhrjvxhjjinerdx.supabase.co';
+
+  /// مفتاح anon العام — يُحقن عبر --dart-define=SUPABASE_ANON_KEY عند البناء
+  /// (أضفه في متغيرات بيئة Codemagic من Supabase → Settings → API Keys).
+  static String get supabaseAnonKey => _supabaseAnonKeyEnv.isNotEmpty
+      ? _supabaseAnonKeyEnv
+      : 'your-anon-key';
 
   static String? _resolvedMapboxToken;
 

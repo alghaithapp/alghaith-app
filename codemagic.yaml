@@ -170,7 +170,9 @@ workflows:
           flutter build ios --release --no-codesign \
             --dart-define=DATABASE_BACKEND_BASE_URL="$DATABASE_BACKEND_BASE_URL" \
             --dart-define=PHONE_AUTH_BASE_URL="$PHONE_AUTH_BASE_URL" \
-            --dart-define=MAPBOX_PUBLIC_TOKEN="${MAPBOX_PUBLIC_TOKEN:-}"
+            --dart-define=MAPBOX_PUBLIC_TOKEN="${MAPBOX_PUBLIC_TOKEN:-}" \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
 
       - name: Build and export iOS IPA
         script: |
