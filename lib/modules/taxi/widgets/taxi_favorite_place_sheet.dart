@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../services/app_location_service.dart';
 import '../models/taxi_favorite_place.dart';
 import '../services/taxi_place_search_service.dart';
 import '../services/taxi_places_service.dart';
@@ -42,6 +44,7 @@ class _TaxiFavoritePlaceSheetState extends State<_TaxiFavoritePlaceSheet> {
   late final TextEditingController _labelController;
   late final TextEditingController _addressController;
   LatLng? _coord;
+  bool _isLocating = false;
   List<TaxiPlaceSuggestion> _suggestions = [];
   Timer? _debounce;
   bool _isSaving = false;
@@ -102,6 +105,52 @@ class _TaxiFavoritePlaceSheetState extends State<_TaxiFavoritePlaceSheet> {
     _addressController.text = address;
     _coord = coord;
     setState(() => _suggestions = []);
+  }
+
+  /// تحديد الموقع الحالي عبر GPS — يعبّئ الإحداثيات والعنوان مباشرة.
+  Future<void> _useCurrentLocation() async {
+    setState(() => _isLocating = true);
+    try {
+      final permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        await Geolocator.requestPermission();
+      }
+      final permission2 = await Geolocator.checkPermission();
+      if (permission2 == LocationPermission.denied ||
+          permission2 == LocationPermission.deniedForever) {
+        _showMessage('فعّل صلاحية الموقع أولاً');
+        return;
+      }
+      final pos = await AppLocationService.instance
+          .refreshIfPermitted()
+          .then((p) => p)
+          .catchError((_) => null);
+      final position = pos ??
+          (await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              timeLimit: Duration(seconds: 12),
+            ),
+          ).catchError((_) => null));
+      if (position == null) {
+        _showMessage('تعذر تحديد موقعك. فعّل GPS وحاول مجدداً.');
+        return;
+      }
+      final point = LatLng(position.latitude, position.longitude);
+      final address =
+          await TaxiPlacesService.reverseGeocode(point).catchError((_) => '');
+      if (!mounted) return;
+      _coord = point;
+      if (address.isNotEmpty) {
+        _addressController.text = address;
+      }
+      setState(() {});
+    } catch (error) {
+      debugPrint('saved place locate error: $error');
+      _showMessage('تعذر تحديد موقعك. حاول مرة أخرى.');
+    } finally {
+      if (mounted) setState(() => _isLocating = false);
+    }
   }
 
   Future<void> _save() async {
@@ -207,6 +256,28 @@ class _TaxiFavoritePlaceSheetState extends State<_TaxiFavoritePlaceSheet> {
               border: OutlineInputBorder(),
             ),
             style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _isLocating ? null : _useCurrentLocation,
+            icon: _isLocating
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.my_location_rounded, size: 18),
+            label: Text(
+              _isLocating ? 'جاري تحديد موقعك...' : 'استخدم موقعي الحالي (GPS)',
+              style: const TextStyle(fontFamily: 'Cairo'),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primary,
+              side: const BorderSide(color: AppColors.primary),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
           ),
           if (_suggestions.isNotEmpty) ...[
             const SizedBox(height: 8),

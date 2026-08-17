@@ -1399,6 +1399,15 @@ class TaxiProvider extends ChangeNotifier {
     return null;
   }
 
+  static const Set<String> _finalTaxiStatusKeys = {
+    'completed',
+    'done',
+    'finished',
+    'cancelled',
+    'cancelled_by_driver',
+    'cancelled_by_customer',
+  };
+
   Future<void> _updateSyncedTaxiStatus(
     String requestId,
     String statusKey,
@@ -1417,6 +1426,8 @@ class TaxiProvider extends ChangeNotifier {
     _applyLocalStatusChange(requestId, statusKey, statusAr);
     notifyListeners();
 
+    final isFinal = _finalTaxiStatusKeys.contains(statusKey);
+
     try {
       // الإرسال عبر الـ Socket أولاً (أسرع وأبسط من طلب HTTP منفصل) —
       // خادم الـ Socket يمرّر الطلب للباكند الموثّق ويعيد النتيجة.
@@ -1428,7 +1439,7 @@ class TaxiProvider extends ChangeNotifier {
         statusEn,
       );
       if (!socketSent) {
-        await SupabaseService.updateTaxiRequestStatus(
+        await _updateStatusWithRetry(
           phone,
           requestId,
           statusKey: statusKey,
@@ -1437,16 +1448,29 @@ class TaxiProvider extends ChangeNotifier {
         );
       }
     } catch (e) {
-      // فشل الخادم: نعيد الحالة السابقة ثم نُعلم الواجهة بالخطأ.
-      if (prevKey != null && prevKey.isNotEmpty) {
-        _applyLocalStatusChange(requestId, prevKey, prevAr ?? '');
-        notifyListeners();
+      // للحالة النهائية (مكتمل/ملغى) لا نُعيد الواجهة للحالة النشطة —
+      // نُبقي التحديث التفاؤلي حتى يُحلّ مع الخادم في الاستطلاع التالي،
+      // حتى لا تبقى الرحلة «نشطة» بعد أن ضغط الكابتن على «إنهاء».
+      if (!isFinal) {
+        if (prevKey != null && prevKey.isNotEmpty) {
+          _applyLocalStatusChange(requestId, prevKey, prevAr ?? '');
+          notifyListeners();
+        }
+      } else {
+        debugPrint('taxi status: final optimistic kept after error: $e');
       }
       rethrow;
     }
 
     // مزامنة الخلفية — لا تمنع ظهور التحديث التفاؤلي على الشاشة.
     try {
+      // الحالة النهائية: أخلِ الرحلة النشطة فوراً وحدّث السجل من الخادم
+      // حتى تنتقل للمكتملة/الملغاة مباشرة دون إعادة فتح التطبيق.
+      if (isFinal && _currentRequest?.id == requestId) {
+        _currentRequest = null;
+        await TaxiActiveTripStore.instance.clear();
+        notifyListeners();
+      }
       await refreshTaxiRequests();
       if (_currentRequest?.id == requestId) {
         if (_isDriverRole) {
@@ -1455,8 +1479,40 @@ class TaxiProvider extends ChangeNotifier {
           await loadActiveRequest();
         }
       }
+      if (isFinal && _isDriverRole) {
+        unawaited(loadDriverHistory());
+      }
     } catch (_) {
       // الحالة محدّثة على الخادم — فشل إعادة التحميل لا يُفشل العملية.
+    }
+  }
+
+  /// إعادة محاولة إرسال تحديث الحالة عبر HTTP (مرة واحدة إضافية) —
+  /// يقلّل فشل الإنهاء على الشبكات البطيئة/الـ iPhone.
+  Future<void> _updateStatusWithRetry(
+    String phone,
+    String requestId, {
+    required String statusKey,
+    required String statusAr,
+    required String statusEn,
+  }) async {
+    try {
+      await SupabaseService.updateTaxiRequestStatus(
+        phone,
+        requestId,
+        statusKey: statusKey,
+        statusAr: statusAr,
+        statusEn: statusEn,
+      );
+    } catch (firstError) {
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      await SupabaseService.updateTaxiRequestStatus(
+        phone,
+        requestId,
+        statusKey: statusKey,
+        statusAr: statusAr,
+        statusEn: statusEn,
+      );
     }
   }
 

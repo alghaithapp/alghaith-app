@@ -273,11 +273,18 @@ async function enrichTaxiRequestForClient(row) {
     base.driverLng = payloadDriverLng;
   } else if (driverPhone) {
     try {
-      const state = await getUserState(driverPhone);
+      // المصدر الأحدث: driver_locations (يُحدَّث كل 12 ثانية حتى لو فشل كتابة
+      // payload الرحلة) — يُبقي خريطة الزبون تتحرك مع الكابتن.
+      const { getFreshDriverLocation } = require('./driver_locations');
+      const state = await getUserState(driverPhone).catch(() => null);
       const profile = state?.driverProfile || {};
+      const live = await getFreshDriverLocation(driverPhone).catch(() => null);
       const lat = Number(profile.latitude ?? profile.lat ?? 0);
       const lng = Number(profile.longitude ?? profile.lng ?? 0);
-      if (lat && lng) {
+      if (live && Number(live.lat) && Number(live.lng)) {
+        base.driverLat = Number(live.lat);
+        base.driverLng = Number(live.lng);
+      } else if (lat && lng) {
         base.driverLat = lat;
         base.driverLng = lng;
       }
