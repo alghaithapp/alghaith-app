@@ -631,11 +631,24 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
   const enteredPool = isDeliveryPool(nextMeta) && !isDeliveryPool(previousMeta);
   if (enteredPool) {
     const rejectedPhones = nextMeta.payload?.rejectedByCouriers || [];
+    // تمييز واضح بين طلبات التوصيل (مطاعم/متاجر) وطلبات التكسي في الإشعار:
+    // اسم المتجر + عنوان الاستلام حتى يعرف الكابتن/المندوب فوراً أنه توصيل.
+    const storeName = String(
+      nextMeta.payload?.merchantStoreName ||
+        nextMeta.payload?.merchantName ||
+        nextMeta.payload?.storeName ||
+        ''
+    ).trim();
+    const pickup = String(nextMeta.payload?.pickupAddress || '').trim();
+    const merchantLabel = storeName ? `من ${storeName}` : 'من المتجر';
+    const pickupSuffix = pickup ? ` · ${pickup}` : '';
+    const storeSuffix = storeName ? ` (${storeName})` : '';
+
     await Promise.all([
       notifyActiveCouriers(
         buildPushPayload({
-          title: 'طلب توصيل جديد',
-          body: `طلب ${orderNumber} متاح للتوصيل الآن`,
+          title: `طلب توصيل جديد${storeSuffix}`,
+          body: `طلب ${orderNumber} متاح للتوصيل — ${merchantLabel}${pickupSuffix}`,
           audience: 'courier',
           orderId,
           eventKey: `courier:${orderId}:pool_new`,
@@ -646,8 +659,8 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
       isDriverDeliveryEligible(nextMeta)
         ? notifyActiveDrivers(
             buildPushPayload({
-              title: 'طلب توصيل متجر جديد',
-              body: `طلب ${orderNumber} بأجرة توصيل ${readDeliveryFeeIqd(nextMeta)} د.ع`,
+              title: `توصيل متجر جديد${storeSuffix}`,
+              body: `طلب ${orderNumber} بأجرة توصيل ${readDeliveryFeeIqd(nextMeta)} د.ع — ${merchantLabel}${pickupSuffix}`,
               audience: 'driver',
               orderId,
               eventKey: `driver:${orderId}:pool_new`,
