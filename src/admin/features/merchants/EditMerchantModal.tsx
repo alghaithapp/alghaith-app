@@ -40,6 +40,7 @@ export function EditMerchantModal({ merchant, isDoctor, onClose }: Props) {
   const [clinicPhone, setClinicPhone] = useState(merchant.clinicPhone || '');
   const [openTime, setOpenTime] = useState(merchant.openTime || '');
   const [closeTime, setCloseTime] = useState(merchant.closeTime || '');
+  const [specialtyPick, setSpecialtyPick] = useState('');
 
   const mut = useMutation({
     mutationFn: () =>
@@ -90,26 +91,62 @@ export function EditMerchantModal({ merchant, isDoctor, onClose }: Props) {
           <>
             <div className="adm-field">
               <label className="adm-label">التخصصات</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {DOCTOR_SPECIALTIES.map((item) => {
-                  const selected = specialties.includes(item.id);
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => toggle(specialties, setSpecialties, item.id)}
+              <select
+                className="adm-select"
+                value={specialtyPick}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  if (id && !specialties.includes(id)) {
+                    setSpecialties([...specialties, id]);
+                  }
+                  setSpecialtyPick('');
+                }}
+              >
+                <option value="">اختر تخصصاً...</option>
+                {DOCTOR_SPECIALTIES.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.labelAr}
+                  </option>
+                ))}
+              </select>
+              {specialties.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                  {specialties.map((id) => (
+                    <span
+                      key={id}
                       style={{
-                        padding: '6px 12px', borderRadius: 8, cursor: 'pointer', fontSize: 13, fontWeight: 600,
-                        border: selected ? '2px solid var(--adm-primary)' : '1px solid var(--adm-border)',
-                        background: selected ? 'var(--adm-primary-light)' : 'var(--adm-surface)',
-                        color: selected ? 'var(--adm-primary)' : 'var(--adm-muted)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '4px 10px',
+                        borderRadius: 8,
+                        background: 'var(--adm-primary-light)',
+                        color: 'var(--adm-primary)',
+                        fontSize: 13,
+                        fontWeight: 600,
                       }}
                     >
-                      {item.labelAr}
-                    </button>
-                  );
-                })}
-              </div>
+                      {DOCTOR_SPECIALTIES.find((s) => s.id === id)?.labelAr ?? id}
+                      <button
+                        type="button"
+                        onClick={() => setSpecialties(specialties.filter((s) => s !== id))}
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: 'inherit',
+                          cursor: 'pointer',
+                          fontSize: 15,
+                          lineHeight: 1,
+                          padding: 0,
+                        }}
+                        title="إزالة"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="adm-field">

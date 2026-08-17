@@ -25,6 +25,7 @@ export function RegisterDoctorPage() {
     clinicImageUrl: '',
   });
   const [specialties, setSpecialties] = useState<string[]>([]);
+  const [specialtyPick, setSpecialtyPick] = useState('');
   const [workingDays, setWorkingDays] = useState<string[]>([]);
   const [shifts, setShifts] = useState<DoctorShiftHours>(defaultDoctorShiftHours);
   const [loading, setLoading] = useState(false);
@@ -108,33 +109,60 @@ export function RegisterDoctorPage() {
           </div>
           <div className="adm-field">
             <label className="adm-label">التخصصات * (اختر واحداً أو أكثر)</label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-              {DOCTOR_SPECIALTIES.map((item) => {
-                const selected = specialties.includes(item.id);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => toggleSpecialty(item.id)}
+            <select
+              className="adm-select"
+              value={specialtyPick}
+              onChange={(e) => {
+                const id = e.target.value;
+                if (id && !specialties.includes(id)) {
+                  toggleSpecialty(id);
+                }
+                setSpecialtyPick('');
+              }}
+            >
+              <option value="">اختر تخصصاً...</option>
+              {DOCTOR_SPECIALTIES.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.labelAr}
+                </option>
+              ))}
+            </select>
+            {specialties.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                {specialties.map((id) => (
+                  <span
+                    key={id}
                     style={{
-                      padding: '6px 12px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '4px 10px',
                       borderRadius: 8,
-                      border: selected ? '2px solid var(--adm-primary)' : '1px solid var(--adm-border)',
-                      background: selected ? 'var(--adm-primary-light)' : 'var(--adm-surface)',
-                      cursor: 'pointer',
+                      background: 'var(--adm-primary-light)',
+                      color: 'var(--adm-primary)',
                       fontSize: 13,
                       fontWeight: 600,
-                      color: selected ? 'var(--adm-primary)' : 'var(--adm-muted)',
                     }}
                   >
-                    {item.labelAr}
-                  </button>
-                );
-              })}
-            </div>
-            {specialties.length > 0 && (
-              <div style={{ marginTop: 6, fontSize: 12, color: 'var(--adm-muted)' }}>
-                المحدد: {specialties.map((id) => DOCTOR_SPECIALTIES.find((s) => s.id === id)?.labelAr).join('، ')}
+                    {DOCTOR_SPECIALTIES.find((s) => s.id === id)?.labelAr ?? id}
+                    <button
+                      type="button"
+                      onClick={() => toggleSpecialty(id)}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        color: 'inherit',
+                        cursor: 'pointer',
+                        fontSize: 15,
+                        lineHeight: 1,
+                        padding: 0,
+                      }}
+                      title="إزالة"
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
               </div>
             )}
           </div>

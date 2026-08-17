@@ -1525,60 +1525,78 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                       child: Container(
                         height: 48,
                         margin: const EdgeInsets.only(top: 10, bottom: 6),
-                        child: ListView.builder(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          itemCount:
-                              MarketplaceCatalog.doctorSpecialties.length + 1,
-                          itemBuilder: (context, index) {
-                            final filter = index == 0
-                                ? 'الكل'
-                                : MarketplaceCatalog
-                                    .doctorSpecialties[index - 1];
-                            final isSelected =
-                                _selectedDoctorSpecialty == filter;
-                            return GestureDetector(
-                              onTap: () => setState(() {
-                                _selectedDoctorSpecialty = filter;
-                                _resetVisiblePage();
-                              }),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 220),
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 5,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Center(
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: DropdownButtonFormField<String>(
+                              key: ValueKey(_selectedDoctorSpecialty),
+                              initialValue: _selectedDoctorSpecialty,
+                              isExpanded: true,
+                              decoration: InputDecoration(
+                                hintText: 'كل التخصصات',
+                                filled: true,
+                                fillColor: Colors.white,
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
                                   vertical: 8,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? AppColors.accent
-                                      : Colors.white,
+                                border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(22),
-                                  border: Border.all(
-                                    color: isSelected
-                                        ? AppColors.accent
-                                        : AppColors.primary,
-                                    width: isSelected ? 1 : 1.2,
+                                  borderSide: const BorderSide(
+                                    color: AppColors.primary,
+                                    width: 1.2,
                                   ),
                                 ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  filter,
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 13,
-                                    color: isSelected
-                                        ? Colors.white
-                                        : AppColors.primary,
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(22),
+                                  borderSide: const BorderSide(
+                                    color: AppColors.primary,
+                                    width: 1.2,
                                   ),
                                 ),
                               ),
-                            );
-                          },
+                              icon: const Icon(
+                                Icons.arrow_drop_down_rounded,
+                                color: AppColors.primary,
+                              ),
+                              dropdownColor: Colors.white,
+                              items: [
+                                const DropdownMenuItem<String>(
+                                  value: 'الكل',
+                                  child: Text(
+                                    'كل التخصصات',
+                                    style: TextStyle(
+                                      fontFamily: 'Cairo',
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                                ...MarketplaceCatalog.doctorSpecialties.map(
+                                  (item) => DropdownMenuItem<String>(
+                                    value: item,
+                                    child: Text(
+                                      item,
+                                      style: const TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              onChanged: (value) {
+                                setState(() {
+                                  _selectedDoctorSpecialty = value ?? 'الكل';
+                                  _resetVisiblePage();
+                                });
+                              },
+                            ),
+                          ),
                         ),
                       ),
                     ),
