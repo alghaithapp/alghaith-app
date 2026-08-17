@@ -525,7 +525,22 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
   const offset = (page - 1) * limit;
   const items = all.slice(offset, offset + limit);
 
-  return { items, total, page, limit };
+  // إحصاءات سريعة لبطاقات الصفحة (محسوبة من نفس النافذة).
+  const stats = {
+    total,
+    pending: all.filter((t) => t.statusKey === 'pending').length,
+    active: all.filter(
+      (t) =>
+        ACTIVE_TAXI_STATUSES.includes(t.statusKey) &&
+        t.statusKey !== 'pending' &&
+        t.statusKey !== 'completed' &&
+        t.statusKey !== 'cancelled',
+    ).length,
+    completed: all.filter((t) => t.statusKey === 'completed').length,
+    cancelled: all.filter((t) => t.statusKey === 'cancelled').length,
+  };
+
+  return { items, total, page, limit, stats };
 }
 
 async function getAdminLiveOverview(adminPhone) {

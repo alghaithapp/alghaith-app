@@ -1054,14 +1054,26 @@ export async function adminDisputeOrder(
 
 export async function loadAdminTaxiTripsFiltered(
   token: string,
-  params: { status?: string; phone?: string; requestId?: string } = {},
+  params: { status?: string; phone?: string; requestId?: string; page?: number; limit?: number } = {},
 ) {
   const qs = new URLSearchParams();
   if (params.status) qs.set('status', params.status);
   if (params.phone) qs.set('phone', params.phone);
   if (params.requestId) qs.set('requestId', params.requestId);
+  if (params.page) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
   const query = qs.toString() ? `?${qs}` : '';
-  return request<AdminTaxiTrip[]>(DATABASE_API_BASE_URL, `/db/admin/taxi/trips${query}`, { token });
+  return request<{
+    items: AdminTaxiTrip[];
+    total: number;
+    page: number;
+    limit: number;
+    stats?: { total: number; pending: number; active: number; completed: number; cancelled: number };
+  }>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/taxi/trips${query}`,
+    { token },
+  );
 }
 
 export async function loadAdminTaxiTripById(token: string, tripId: string) {

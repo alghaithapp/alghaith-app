@@ -12,7 +12,8 @@ import {
 } from '../../../admin-api';
 import type { AdminTaxiComplaint, AdminTaxiTrip } from '../../../admin-types';
 import { useAdminToken } from '../../context/AuthContext';
-import { formatAdminDateTime, formatAdminMoney } from '../../utils/formatNumbers';
+import { AdminPagination } from '../../components/AdminPagination';
+import { formatAdminDateTime, formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
 
 const TRIGGER_LABELS: Record<string, string> = {
   create: 'طلب جديد',
@@ -30,6 +31,36 @@ const DELIVERY_LABELS: Record<string, string> = {
   attempted: 'تم الإرسال',
   no_token: 'بدون توكن',
 };
+
+const TAXI_TYPE_LABELS: Record<string, string> = {
+  economic: 'اقتصادي',
+  wazz: 'واز',
+  tuktuk: 'تكتك',
+};
+
+const TRIP_STATUS_ACTIVE = new Set([
+  'pending',
+  'accepted',
+  'on_way',
+  'arrived',
+  'picked_up',
+  'in_progress',
+]);
+
+function taxiStatusBadge(statusKey?: string, statusAr?: string) {
+  const s = statusKey || '';
+  const label = statusAr || s || '—';
+  if (s === 'completed' || s === 'done') {
+    return <span className="adm-badge adm-badge-success">{label}</span>;
+  }
+  if (s === 'cancelled' || s === 'cancel_requested') {
+    return <span className="adm-badge adm-badge-danger">{label}</span>;
+  }
+  if (TRIP_STATUS_ACTIVE.has(s)) {
+    return <span className="adm-badge adm-badge-warning">{label}</span>;
+  }
+  return <span className="adm-badge adm-badge-muted">{label}</span>;
+}
 
 function phoneDigits(value?: string | null) {
   return String(value || '').replace(/\D/g, '').slice(-10);
@@ -55,10 +86,12 @@ function WhatsAppButton({
   phone,
   requestNumber,
   label,
+  iconOnly = false,
 }: {
   phone?: string | null;
   requestNumber?: string;
   label: string;
+  iconOnly?: boolean;
 }) {
   const href = whatsappHref(phone, requestNumber);
   if (!href) return null;
@@ -71,9 +104,9 @@ function WhatsAppButton({
       style={{
         display: 'inline-flex',
         alignItems: 'center',
+        justifyContent: 'center',
         gap: 4,
-        marginInlineStart: 6,
-        padding: '2px 8px',
+        padding: iconOnly ? '3px' : '2px 8px',
         borderRadius: 6,
         fontSize: 11,
         fontWeight: 700,
@@ -86,16 +119,35 @@ function WhatsAppButton({
       <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
         <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.52.149-.174.198-.298.297-.497.1-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
       </svg>
-      {label}
+      {!iconOnly && label}
     </a>
   );
 }
 
+const TABS = [
+  ['trips', 'الرحلات'],
+  ['complaints', 'الشكاوى'],
+  ['pricing', 'التسعير'],
+  ['push', 'مراقبة الإشعارات'],
+] as const;
+
+type TabKey = (typeof TABS)[number][0];
+
 export function TaxiOpsPage() {
   const token = useAdminToken();
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<'trips' | 'complaints' | 'pricing' | 'push'>('trips');
+  const [tab, setTab] = useState<TabKey>('trips');
   const [trips, setTrips] = useState<AdminTaxiTrip[]>([]);
+  const [tripsPage, setTripsPage] = useState(1);
+  const [tripsTotal, setTripsTotal] = useState(0);
+  const [tripStats, setTripStats] = useState<{
+    total: number;
+    pending: number;
+    active: number;
+    completed: number;
+    cancelled: number;
+  }>({ total: 0, pending: 0, active: 0, completed: 0, cancelled: 0 });
+  const TRIPS_PAGE_SIZE = 10;
   const [complaints, setComplaints] = useState<AdminTaxiComplaint[]>([]);
   const [complaintsPage, setComplaintsPage] = useState(1);
   const [complaintsTotal, setComplaintsTotal] = useState(0);
@@ -129,23 +181,32 @@ export function TaxiOpsPage() {
     }>;
   } | null>(null);
 
-  const refreshTrips = useCallback(async () => {
-    if (!token) return;
-    setLoading(true);
-    setError('');
-    try {
-      const rows = await loadAdminTaxiTripsFiltered(token, {
-        status: status || undefined,
-        phone: phone || undefined,
-        requestId: requestId || undefined,
-      });
-      setTrips(rows);
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'تعذّر تحميل الرحلات');
-    } finally {
-      setLoading(false);
-    }
-  }, [token, status, phone, requestId]);
+  const refreshTrips = useCallback(
+    async (pageOverride?: number) => {
+      if (!token) return;
+      const targetPage = pageOverride ?? tripsPage;
+      setLoading(true);
+      setError('');
+      try {
+        const result = await loadAdminTaxiTripsFiltered(token, {
+          status: status || undefined,
+          phone: phone || undefined,
+          requestId: requestId || undefined,
+          page: targetPage,
+          limit: TRIPS_PAGE_SIZE,
+        });
+        setTrips(result.items);
+        setTripsTotal(result.total);
+        if (result.stats) setTripStats(result.stats);
+        if (result.page !== tripsPage) setTripsPage(result.page);
+      } catch (e: unknown) {
+        setError(e instanceof Error ? e.message : 'تعذّر تحميل الرحلات');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [token, status, phone, requestId, tripsPage],
+  );
 
   const refreshComplaints = useCallback(async () => {
     if (!token) return;
@@ -214,15 +275,17 @@ export function TaxiOpsPage() {
         <h1>تشغيل التكسي</h1>
       </div>
 
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-        {(
-          [
-            ['trips', 'الرحلات'],
-            ['complaints', 'الشكاوى'],
-            ['pricing', 'التسعير'],
-            ['push', 'مراقبة الإشعارات'],
-          ] as const
-        ).map(([key, label]) => (
+      <div
+        style={{
+          display: 'flex',
+          gap: 6,
+          marginBottom: 16,
+          flexWrap: 'wrap',
+          borderBottom: '1px solid var(--adm-border)',
+          paddingBottom: 10,
+        }}
+      >
+        {TABS.map(([key, label]) => (
           <button
             key={key}
             type="button"
@@ -238,9 +301,47 @@ export function TaxiOpsPage() {
 
       {tab === 'trips' && (
         <>
-          <div className="adm-card" style={{ marginBottom: 16, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <input className="adm-input" placeholder="هاتف" value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" />
-            <input className="adm-input" placeholder="معرف الرحلة" value={requestId} onChange={(e) => setRequestId(e.target.value)} dir="ltr" />
+          <div className="adm-grid adm-grid-3" style={{ marginBottom: 16 }}>
+            <div className="adm-card">
+              <div className="adm-stat-value">{formatAdminNumber(tripStats.pending)}</div>
+              <div className="adm-stat-label">بانتظار موافقة</div>
+            </div>
+            <div className="adm-card">
+              <div className="adm-stat-value">{formatAdminNumber(tripStats.active)}</div>
+              <div className="adm-stat-label">قيد التنفيذ</div>
+            </div>
+            <div className="adm-card">
+              <div className="adm-stat-value">{formatAdminNumber(tripStats.completed)}</div>
+              <div className="adm-stat-label">مكتملة (7 أيام)</div>
+            </div>
+          </div>
+
+          <div
+            className="adm-card"
+            style={{
+              marginBottom: 16,
+              display: 'flex',
+              gap: 8,
+              flexWrap: 'wrap',
+              alignItems: 'center',
+            }}
+          >
+            <input
+              className="adm-input"
+              placeholder="هاتف"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              dir="ltr"
+              style={{ flex: 1, minWidth: 140 }}
+            />
+            <input
+              className="adm-input"
+              placeholder="معرف الرحلة"
+              value={requestId}
+              onChange={(e) => setRequestId(e.target.value)}
+              dir="ltr"
+              style={{ flex: 1, minWidth: 140 }}
+            />
             <select className="adm-input" value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="">كل الحالات</option>
               <option value="pending">بانتظار</option>
@@ -251,10 +352,18 @@ export function TaxiOpsPage() {
               <option value="completed">مكتملة</option>
               <option value="cancelled">ملغاة</option>
             </select>
-            <button type="button" className="adm-btn adm-btn-primary" onClick={() => void refreshTrips()}>
+            <button
+              type="button"
+              className="adm-btn adm-btn-primary"
+              onClick={() => {
+                setTripsPage(1);
+                void refreshTrips(1);
+              }}
+            >
               بحث
             </button>
           </div>
+
           {loading ? (
             <p style={{ color: 'var(--adm-muted)' }}>جاري التحميل...</p>
           ) : (
@@ -264,9 +373,7 @@ export function TaxiOpsPage() {
                   <tr>
                     <th>الوقت</th>
                     <th>الرحلة</th>
-                    <th>النوع</th>
-                    <th>الزبون</th>
-                    <th>الكابتن</th>
+                    <th>الأطراف</th>
                     <th>المسار</th>
                     <th>الحالة</th>
                     <th>الأجرة</th>
@@ -277,43 +384,63 @@ export function TaxiOpsPage() {
                 <tbody>
                   {trips.map((t) => {
                     const audit = Array.isArray(t.driverPushAudit) ? t.driverPushAudit : [];
-                    const targetTotal = audit.reduce((sum, wave) => sum + Number(wave.targetCount || 0), 0);
+                    const targetTotal = audit.reduce(
+                      (sum, wave) => sum + Number(wave.targetCount || 0),
+                      0,
+                    );
                     const expanded = expandedTripId === t.id;
                     return (
                       <React.Fragment key={t.id}>
                         <tr>
-                          <td dir="ltr">{formatAdminDateTime(t.createdAt || t.acceptedAt)}</td>
-                          <td dir="ltr">{t.requestNumber || t.id.slice(0, 8)}</td>
-                          <td>
-                            {t.taxiType === 'wazz'
-                              ? '🚙 واز'
-                              : t.taxiType === 'tuktuk'
-                                ? '🛺 تكتك'
-                                : '🚗 اقتصادي'}
-                          </td>
-                          <td dir="ltr">
-                            {t.customerPhone || '—'}
-                            <WhatsAppButton
-                              phone={t.customerPhone}
-                              requestNumber={t.requestNumber}
-                              label="مراسلة الزبون"
-                            />
+                          <td dir="ltr" style={{ whiteSpace: 'nowrap', fontSize: 12 }}>
+                            {formatAdminDateTime(t.createdAt || t.acceptedAt)}
                           </td>
                           <td>
-                            {t.driverName || t.driverPhone || '—'}
-                            <WhatsAppButton
-                              phone={t.driverPhone}
-                              requestNumber={t.requestNumber}
-                              label="مراسلة الكابتن"
-                            />
-                          </td>
-                          <td style={{ maxWidth: 220 }}>
-                            {t.pickupAddress} ← {t.dropoffAddress}
+                            <div dir="ltr">{t.requestNumber || t.id.slice(0, 8)}</div>
+                            <span className="adm-badge adm-badge-muted" style={{ marginTop: 4 }}>
+                              {TAXI_TYPE_LABELS[t.taxiType] || t.taxiType || '—'}
+                            </span>
                           </td>
                           <td>
-                            {t.statusAr || t.statusKey}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                              <span dir="ltr" style={{ fontSize: 12 }}>
+                                {t.customerPhone || '—'}
+                              </span>
+                              <WhatsAppButton
+                                phone={t.customerPhone}
+                                requestNumber={t.requestNumber}
+                                label="مراسلة الزبون"
+                                iconOnly
+                              />
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                              <span dir="ltr" style={{ fontSize: 12 }}>
+                                {t.driverName || t.driverPhone || '—'}
+                              </span>
+                              <WhatsAppButton
+                                phone={t.driverPhone}
+                                requestNumber={t.requestNumber}
+                                label="مراسلة الكابتن"
+                                iconOnly
+                              />
+                            </div>
+                          </td>
+                          <td style={{ maxWidth: 200 }}>
+                            <span
+                              style={{
+                                display: 'block',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                              }}
+                            >
+                              {t.pickupAddress} ← {t.dropoffAddress}
+                            </span>
+                          </td>
+                          <td>
+                            {taxiStatusBadge(t.statusKey, t.statusAr)}
                             {t.statusKey === 'cancelled' && t.cancelledBy && (
-                              <div style={{ fontSize: 11, color: 'var(--adm-danger)', marginTop: 2 }}>
+                              <div style={{ fontSize: 11, color: 'var(--adm-danger)', marginTop: 4 }}>
                                 {t.cancelledBy === 'driver'
                                   ? 'ألغاها الكابتن'
                                   : t.cancelledBy === 'customer'
@@ -325,25 +452,26 @@ export function TaxiOpsPage() {
                               </div>
                             )}
                           </td>
-                          <td>{formatAdminMoney(t.fare)}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}>{formatAdminMoney(t.fare)}</td>
                           <td>
                             {audit.length > 0 ? (
                               <button
                                 type="button"
-                                className="adm-btn"
+                                className="adm-btn adm-btn-sm"
                                 onClick={() => setExpandedTripId(expanded ? '' : t.id)}
+                                title="سجل الإشعارات"
                               >
-                                {audit.length} موجة · {targetTotal} كابتن {expanded ? '▲' : '▼'}
+                                سجل {targetTotal} {expanded ? '▲' : '▼'}
                               </button>
                             ) : (
-                              <span style={{ color: 'var(--adm-muted)' }}>لا يوجد سجل إشعارات</span>
+                              <span style={{ color: 'var(--adm-muted)', fontSize: 12 }}>—</span>
                             )}
                           </td>
                           <td>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                               <button
                                 type="button"
-                                className="adm-btn"
+                                className="adm-btn adm-btn-sm"
                                 disabled={busyId === t.id || t.statusKey === 'completed'}
                                 onClick={() =>
                                   void run(t.id, () => adminCompleteTaxiTrip(token, t.id), refreshTrips)
@@ -353,7 +481,7 @@ export function TaxiOpsPage() {
                               </button>
                               <button
                                 type="button"
-                                className="adm-btn"
+                                className="adm-btn adm-btn-sm"
                                 style={{ color: 'var(--adm-danger)' }}
                                 disabled={busyId === t.id || t.statusKey === 'cancelled'}
                                 onClick={() => {
@@ -373,7 +501,19 @@ export function TaxiOpsPage() {
                         </tr>
                         {expanded && (
                           <tr>
-                            <td colSpan={10} style={{ background: 'rgba(0,0,0,0.02)' }}>
+                            <td colSpan={8} style={{ background: 'rgba(0,0,0,0.02)' }}>
+                              <div
+                                style={{
+                                  marginBottom: 8,
+                                  fontSize: 12,
+                                  color: 'var(--adm-muted)',
+                                  lineHeight: 1.6,
+                                }}
+                              >
+                                المسار: {t.pickupAddress} ← {t.dropoffAddress}
+                                {t.customerPhone ? ` · الزبون: ${t.customerPhone}` : ''}
+                                {t.driverPhone ? ` · الكابتن: ${t.driverPhone}` : ''}
+                              </div>
                               {audit.map((wave) => (
                                 <div key={wave.id} style={{ marginBottom: 12 }}>
                                   <div style={{ fontWeight: 600, marginBottom: 4 }}>
@@ -404,7 +544,7 @@ export function TaxiOpsPage() {
                                               : '1px solid transparent',
                                           }}
                                         >
-                                          {isAccepter ? '✅ ' : ''}
+                                          {isAccepter ? 'قبلها · ' : ''}
                                           {target.phone}
                                           {' · '}
                                           {TIER_LABELS[target.tier] || target.tier}
@@ -425,20 +565,26 @@ export function TaxiOpsPage() {
                   })}
                   {trips.length === 0 && (
                     <tr>
-                      <td colSpan={10} style={{ color: 'var(--adm-muted)' }}>
+                      <td colSpan={8} style={{ color: 'var(--adm-muted)' }}>
                         لا توجد رحلات
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
+              <AdminPagination
+                page={tripsPage}
+                pageSize={TRIPS_PAGE_SIZE}
+                total={tripsTotal}
+                onPageChange={setTripsPage}
+              />
             </div>
           )}
         </>
       )}
 
-      {tab === 'complaints' && (
-        loading ? (
+      {tab === 'complaints' &&
+        (loading ? (
           <p style={{ color: 'var(--adm-muted)' }}>جاري التحميل...</p>
         ) : (
           <div className="adm-card adm-table-wrap">
@@ -468,14 +614,11 @@ export function TaxiOpsPage() {
                   <tr key={c.id}>
                     <td dir="ltr">{c.refNo || c.id.slice(0, 8)}</td>
                     <td>
-                      <span
-                        style={{
-                          color: c.status === 'open' ? '#c0392b' : 'var(--adm-ok, #27ae60)',
-                          fontWeight: 700,
-                        }}
-                      >
-                        {c.status === 'open' ? 'مفتوحة' : 'محلولة'}
-                      </span>
+                      {c.status === 'open' ? (
+                        <span className="adm-badge adm-badge-danger">مفتوحة</span>
+                      ) : (
+                        <span className="adm-badge adm-badge-success">محلولة</span>
+                      )}
                       {c.status === 'resolved' && c.resolutionNote && (
                         <div style={{ fontSize: 11, color: 'var(--adm-muted)' }}>
                           {c.resolutionNote}
@@ -539,8 +682,7 @@ export function TaxiOpsPage() {
               </div>
             )}
           </div>
-        )
-      )}
+        ))}
 
       {tab === 'pricing' && (
         <div className="adm-card">
@@ -576,23 +718,26 @@ export function TaxiOpsPage() {
 
       {tab === 'push' && (
         <div className="adm-card">
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
-            <div className="adm-stat">
-              <div className="adm-stat-label">متصل الآن</div>
+          <div className="adm-grid adm-grid-3" style={{ marginBottom: 16 }}>
+            <div className="adm-card">
               <div className="adm-stat-value">{pushHealth?.onlineCount ?? '—'}</div>
+              <div className="adm-stat-label">كباتن متصلون الآن</div>
             </div>
-            <div className="adm-stat" style={{ borderColor: 'var(--adm-danger, #c0392b)' }}>
-              <div className="adm-stat-label">بدون توكن إشعارات</div>
-              <div className="adm-stat-value" style={{ color: '#c0392b' }}>
+            <div className="adm-card">
+              <div className="adm-stat-value" style={{ color: 'var(--adm-danger)' }}>
                 {pushHealth?.missingPushCount ?? '—'}
               </div>
+              <div className="adm-stat-label">بدون توكن إشعارات</div>
             </div>
-            <button type="button" className="adm-btn" onClick={() => void refreshPushHealth()}>
-              تحديث
-            </button>
+            <div className="adm-card" style={{ display: 'flex', alignItems: 'center' }}>
+              <button type="button" className="adm-btn" onClick={() => void refreshPushHealth()}>
+                تحديث
+              </button>
+            </div>
           </div>
           <p style={{ color: 'var(--adm-muted)', marginBottom: 12 }}>
-            الكباتن المتصلون بلا توكن FCM لن يستلموا طلبات الدفع فوراً — أصلح الجهاز أو أعد ربط الإشعارات.
+            الكباتن المتصلون بلا توكن FCM لن يستلموا طلبات الدفع فوراً — أصلح الجهاز أو أعد ربط
+            الإشعارات.
           </p>
           <div className="adm-table-wrap">
             <table className="adm-table">
@@ -611,11 +756,7 @@ export function TaxiOpsPage() {
                 {(pushHealth?.online ?? []).map((d) => (
                   <tr
                     key={d.phone}
-                    style={
-                      d.hasPushToken
-                        ? undefined
-                        : { background: 'rgba(192, 57, 43, 0.08)' }
-                    }
+                    style={d.hasPushToken ? undefined : { background: 'rgba(192, 57, 43, 0.08)' }}
                   >
                     <td>{d.name || '—'}</td>
                     <td dir="ltr">{d.phone}</td>
@@ -623,8 +764,12 @@ export function TaxiOpsPage() {
                     <td>{d.tokenCount}</td>
                     <td dir="ltr">{d.platforms?.length ? d.platforms.join(', ') : '—'}</td>
                     <td>{d.updatedAt ? formatAdminDateTime(d.updatedAt) : '—'}</td>
-                    <td style={{ color: d.hasPushToken ? 'var(--adm-ok, #27ae60)' : '#c0392b' }}>
-                      {d.hasPushToken ? 'جاهز' : 'بدون إشعارات'}
+                    <td>
+                      {d.hasPushToken ? (
+                        <span className="adm-badge adm-badge-success">جاهز</span>
+                      ) : (
+                        <span className="adm-badge adm-badge-danger">بدون إشعارات</span>
+                      )}
                     </td>
                   </tr>
                 ))}
