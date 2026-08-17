@@ -2223,10 +2223,16 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
     deliveryCfg.designatedDriverPhones
   );
 
+  // فلتر SQL بالنوع + حد أقصى 100 — بدل جلب كل الطلبات المعلقة (تأخير واضح).
+  // القائمة تتطابق مع إشعار FCM (كل الكباتن المفعّلين من النوع) — بلا قطع 15 كم.
   const rows = await selectMany(
     'taxi_requests',
-    [{ method: 'eq', column: 'status_key', value: 'pending' }],
-    { column: 'created_at', ascending: false }
+    [
+      { method: 'eq', column: 'status_key', value: 'pending' },
+      { method: 'eq', column: 'taxi_type', value: normalizeTaxiType(driverType) },
+    ],
+    { column: 'created_at', ascending: false },
+    100
   );
 
   if (!Array.isArray(rows) || rows.length === 0) return [];
@@ -2280,7 +2286,7 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
     if (hasLocation && meta.pickupLat && meta.pickupLng) {
       const distance = haversineDistance(lat, lng, meta.pickupLat, meta.pickupLng);
       roundedDistance = Math.round(distance * 100) / 100;
-      if (distance > radiusKm) continue;
+      // لا نقطع بالمسافة: الإشعار يصل لكل كباتن النوع، والقائمة يجب أن تطابقه.
     } else if (!hasLocation) {
       // بدون موقع نعرض الطلب مع مسافة 0
     } else {
