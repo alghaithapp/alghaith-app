@@ -62,9 +62,12 @@ class _LocationRequiredGateState extends State<LocationRequiredGate>
       _message = 'جاري التحقق من الموقع...';
     });
 
+    // نتحقق من GPS + الإذن فقط (سريع) ونمرر فوراً — لا ننتظر تثبيت موقع فعلي.
+    // تحديد الموقع يتم في الخلفية (DriverPresenceService / refreshIfPermitted)،
+    // حتى يفتح التطبيق مباشرة على طلب الزبون عند فتحه من إشعار.
     final result = await AppLocationService.instance.ensureAccess(
       requestPermission: requestIfNeeded,
-      capturePosition: true,
+      capturePosition: false,
     );
 
     if (!mounted) return;
