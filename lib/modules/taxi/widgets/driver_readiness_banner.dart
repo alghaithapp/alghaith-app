@@ -13,6 +13,8 @@ import '../../driver/providers/driver_provider_context.dart';
 import '../../driver/services/driver_service.dart';
 import '../../common/screens/operator_setup_screen.dart';
 import '../providers/taxi_provider.dart';
+import '../services/driver_presence_service.dart';
+import '../services/driver_presence_store.dart';
 import '../utils/driver_readiness.dart';
 
 /// شريط تنبيهات يضمن جاهزية السائق لاستقبال الطلبات والإشعارات.
@@ -295,8 +297,28 @@ Future<void> bootstrapDriverReadiness({
   final push = PushNotificationService.instance;
   await push.initialize();
 
-  // لا تعرض «متصل» من البروفايل قبل التحقق — كان يسبب وميض متصل→غير متصل.
-  taxiProvider.hydrateOnline(false);
+  // استعادة فورية لنية الاتصال: إن كان الكابتن «متصل» لدى الخادم أو كان
+  // يريد الاتصال قبل الخروج، نظهر «متصل» فوراً ونبدأ خدمة الحضور مباشرة
+  // دون انتظار سلسلة الفحوصات البطيئة (التي تتأكد لاحقاً في الخلفية).
+  final profile = Map<String, dynamic>.from(driver.driverProfile ?? {});
+  final serverAvailable = profile['available'] == true;
+  final storedWantsOnline = await DriverPresenceStore.getWantsOnline(phone);
+  if (serverAvailable || storedWantsOnline || taxiProvider.isOnline) {
+    if (!DriverPresenceService.instance.isRunning) {
+      await DriverPresenceService.instance.start(
+        phone: phone,
+        taxiProvider: taxiProvider,
+        readProfile: () => driver.driverProfile,
+        writeProfile: driver.setDriverProfile,
+        announceOnline: true,
+      );
+    } else {
+      taxiProvider.hydrateOnline(true);
+    }
+  } else {
+    // لا تعرض «متصل» من البروفايل قبل التحقق — كان يسبب وميض متصل→غير متصل.
+    taxiProvider.hydrateOnline(false);
+  }
 
   await Future.wait([
     DriverReadiness.requestNotifications(),
