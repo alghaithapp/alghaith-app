@@ -26,11 +26,16 @@ import AVFoundation
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
 
+    // في Flutter 3.38+ لم يعد FlutterImplicitEngineBridge يعرض binaryMessenger مباشرة؛
+    // نحصل عليه من registrar plugin (API مستقر).
+    guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "com.alghaith.audio_recorder") else {
+      return
+    }
     let channel = FlutterMethodChannel(
       name: "com.alghaith.audio_recorder",
-      binaryMessenger: engineBridge.binaryMessenger
+      binaryMessenger: registrar.messenger()
     )
-    channel.setMethodCallHandler { [weak self] call, result in
+    channel.setMethodCallHandler { [weak self] (call: FlutterMethodCall, result: @escaping FlutterResult) in
       guard let self = self else {
         result(FlutterError(code: "NO_SELF", message: "AppDelegate unavailable", details: nil))
         return
