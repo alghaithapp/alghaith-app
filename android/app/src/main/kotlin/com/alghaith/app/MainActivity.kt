@@ -30,6 +30,42 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // إعفاء تحسين البطارية: يبقي الخدمة الأمامية (تتبع الموقع) حية بعد الخروج.
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.alghaith.battery_optimization"
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "requestExemption" -> {
+                    requestBatteryExemption()
+                    result.success(true)
+                }
+                "isExempt" -> {
+                    result.success(isIgnoringBatteryOptimizations())
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun isIgnoringBatteryOptimizations(): Boolean {
+        val pm = applicationContext.getSystemService(android.content.Context.POWER_SERVICE)
+                as android.os.PowerManager
+        return pm.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    private fun requestBatteryExemption() {
+        try {
+            val pm = applicationContext.getSystemService(android.content.Context.POWER_SERVICE)
+                    as android.os.PowerManager
+            if (pm.isIgnoringBatteryOptimizations(packageName)) return
+            val intent = android.content.Intent(
+                android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                android.net.Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
+        } catch (_: Exception) {}
     }
 
     private fun startRecording(result: MethodChannel.Result) {

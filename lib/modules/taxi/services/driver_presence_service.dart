@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../notifications/services/push_notification_service.dart';
+import '../../../services/battery_optimization_service.dart';
 import '../providers/taxi_provider.dart';
 import 'taxi_api_service.dart';
 import 'driver_presence_store.dart';
@@ -110,6 +111,12 @@ class DriverPresenceService {
     _taxi = taxiProvider;
     _readProfile = readProfile;
     _writeProfile = writeProfile;
+
+    // أندرويد: اطلب إعفاء تحسين البطارية مرة واحدة لتبقى الخدمة الأمامية
+    // (تتبع الموقع) حية بعد الخروج — مثل سلوك أوبر/بلي.
+    if (!kIsWeb && Platform.isAndroid) {
+      unawaited(BatteryOptimizationService.instance.requestExemptionOnce());
+    }
 
     // أعد ربط توكن FCM عند الاتصال حتى تصل إشعارات الطلبات الجديدة.
     try {
