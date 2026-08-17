@@ -419,6 +419,8 @@ export interface AdminOpsOrder {
   courierPhone?: string;
   assignedCourierName?: string;
   price: number;
+  deliveryFeeIqd?: number;
+  itemsSubtotalIqd?: number;
   createdAt?: string | null;
   disputeOpen?: boolean;
   disputeNote?: string;

@@ -34,7 +34,7 @@ function statusBadge(statusKey?: string, statusAr?: string) {
 
 function deliveryBadge(key?: string, ar?: string) {
   const s = key || '';
-  const label = ar || s || '—';
+  const label = ar || DELIVERY_BADGE_LABELS[s] || s || '—';
   if (s === 'delivered') {
     return <span className="adm-badge adm-badge-success">{label}</span>;
   }
@@ -43,6 +43,14 @@ function deliveryBadge(key?: string, ar?: string) {
   }
   return <span className="adm-badge adm-badge-muted">{label}</span>;
 }
+
+const DELIVERY_BADGE_LABELS: Record<string, string> = {
+  waiting: 'بانتظار مندوب',
+  accepted: 'مقبول',
+  picked_up: 'تم الاستلام',
+  on_way: 'في الطريق',
+  delivered: 'تم التسليم',
+};
 
 export function OrdersOpsPage() {
   const token = useAdminToken();
@@ -237,6 +245,7 @@ export function OrdersOpsPage() {
                 <th>التاجر</th>
                 <th>الحالة</th>
                 <th>التوصيل</th>
+                <th>سعر التوصيل</th>
                 <th>المبلغ</th>
                 <th>إجراءات</th>
               </tr>
@@ -298,6 +307,11 @@ export function OrdersOpsPage() {
                       </div>
                     ) : null}
                   </td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    {o.deliveryFeeIqd != null && o.deliveryFeeIqd > 0
+                      ? formatAdminMoney(o.deliveryFeeIqd)
+                      : '—'}
+                  </td>
                   <td style={{ whiteSpace: 'nowrap' }}>{formatAdminMoney(o.price)}</td>
                   <td style={{ minWidth: 200 }}>
                     <div
@@ -320,6 +334,29 @@ export function OrdersOpsPage() {
                         }
                       />
                       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                        {o.statusKey !== 'completed' && o.statusKey !== 'cancelled' ? (
+                          <button
+                            type="button"
+                            className="adm-btn"
+                            style={{ color: 'var(--adm-ok, #27ae60)' }}
+                            disabled={busyId === o.id}
+                            onClick={() => {
+                              if (
+                                !window.confirm('تأكيد إكمال الطلب؟ سيُعلَّم كمكتمل وتم التسليم.')
+                              ) {
+                                return;
+                              }
+                              void runAction(o.id, () =>
+                                adminUpdateOrderStatus(token, o.id, {
+                                  statusKey: 'completed',
+                                  deliveryStatusKey: 'delivered',
+                                }),
+                              );
+                            }}
+                          >
+                            إكمال
+                          </button>
+                        ) : null}
                         {o.statusKey !== 'delivering' ? (
                           <button
                             type="button"
@@ -392,7 +429,7 @@ export function OrdersOpsPage() {
               ))}
               {orders.length === 0 && (
                 <tr>
-                  <td colSpan={7} style={{ color: 'var(--adm-muted)' }}>
+                  <td colSpan={8} style={{ color: 'var(--adm-muted)' }}>
                     لا توجد طلبات في النافذة الحالية
                   </td>
                 </tr>
