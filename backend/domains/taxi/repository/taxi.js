@@ -3264,25 +3264,46 @@ async function getDriverHistory(driverPhone) {
 
   if (!Array.isArray(rows) || rows.length === 0) return [];
 
-  const identityCache = new Map();
+  // جلب هويات كل العملاء دفعة واحدة (استعلام واحد) بدل N+1 استعلام متسلسل
+  // كان سبب بطء driver-history (5-12 ثانية) مع تراكم الرحلات.
+  const customerPhones = [
+    ...new Set(
+      rows
+        .map((row) => String(readTaxiMeta(row).customerPhone || '').trim())
+        .filter(Boolean)
+    ),
+  ];
+  const identityByName = new Map();
+  if (customerPhones.length > 0) {
+    try {
+      const users = await selectMany('app_users', [
+        { method: 'in', column: 'phone', value: customerPhones },
+      ]);
+      for (const user of users || []) {
+        const phone = String(user.phone || user.phoneKey || '').trim();
+        if (!phone) continue;
+        identityByName.set(phone, {
+          name: shortPublicCustomerName(user.full_name || user.fullName || ''),
+          photo: String(user.avatar_url || user.avatarUrl || '').trim() || null,
+        });
+      }
+    } catch (e) {
+      console.error('driver history identity batch error:', e?.message || e);
+    }
+  }
+
   const enriched = [];
   for (const row of rows) {
     const formatted = formatTaxiRequestForDriver(row);
     if (!formatted) continue;
 
     const customerPhone = String(readTaxiMeta(row).customerPhone || '').trim();
-    if (customerPhone && (!formatted.customerName || !formatted.customerPhoto)) {
-      if (!identityCache.has(customerPhone)) {
-        identityCache.set(
-          customerPhone,
-          await resolveCustomerPublicIdentity(customerPhone, formatted.customerName)
-        );
-      }
-      const identity = identityCache.get(customerPhone);
-      if (!formatted.customerName && identity?.name) {
+    const identity = customerPhone ? identityByName.get(customerPhone) : null;
+    if (identity) {
+      if (!formatted.customerName && identity.name) {
         formatted.customerName = identity.name;
       }
-      if (!formatted.customerPhoto && identity?.photo) {
+      if (!formatted.customerPhoto && identity.photo) {
         formatted.customerPhoto = identity.photo;
       }
     }

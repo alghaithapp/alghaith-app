@@ -15,7 +15,8 @@ const MAX_TOKENS_PER_PLATFORM = 3;
 
 async function saveDeviceToken(phone, data = {}) {
   const phoneKey = await resolvePhoneKey(phone);
-  await ensureAppUser(phoneKey);
+  // app_user يُنشأ عند تسجيل الدخول — نضمنه في الخلفية دون حجب مسار التوكن الساخن.
+  void ensureAppUser(phoneKey).catch(() => {});
   const token = String(data.token ?? '').trim();
   if (!token) {
     throw new Error('Device token is required.');
@@ -30,51 +31,32 @@ async function saveDeviceToken(phone, data = {}) {
     .eq('token', token)
     .neq('phone', phoneKey);
 
-  const existing = await supabase
-    .from('device_tokens')
-    .select('id')
-    .eq('phone', phoneKey)
-    .eq('token', token)
-    .maybeSingle();
-  if (existing.error) {
-    throw new Error(existing.error.message);
-  }
-
+  // upsert واحد بدل (select + update/insert): يخفض رحلات Supabase
+  // من ~6 إلى 2، وكان هذا المسار يستهلك ~1.3 ثانية في كل تسجيل.
   const payload = {
     phone: phoneKey,
     token,
     platform,
     updated_at: nowIso(),
   };
+  const { data: inserted, error } = await supabase
+    .from('device_tokens')
+    .upsert(payload, { onConflict: 'phone,token' })
+    .select();
+  if (error) throw new Error(error.message);
+  const saved = Array.isArray(inserted) ? inserted[0] || null : inserted || null;
 
-  let saved;
-  if (existing.data?.id) {
-    const { data: updated, error } = await supabase
-      .from('device_tokens')
-      .update(payload)
-      .eq('id', existing.data.id)
-      .select();
-    if (error) throw new Error(error.message);
-    saved = Array.isArray(updated) ? updated[0] || null : updated || null;
-  } else {
-    // upsert بدل insert: تسجيل التوكن يتزامن أحياناً (حلقة إعادة التسجيل
-    // كل 3 دقائق + التسجيل الأولي + إعادة المحاولة) وكان insert يتعثر
-    // بقيد التفرّد device_tokens_phone_token_key في حالات السباق.
-    const { data: inserted, error } = await supabase
-      .from('device_tokens')
-      .upsert(payload, { onConflict: 'phone,token' })
-      .select();
-    if (error) throw new Error(error.message);
-    saved = Array.isArray(inserted) ? inserted[0] || null : inserted || null;
-  }
+  // تنظيف التوكنات الزائدة في الخلفية — لا يُحجب الاستجابة.
+  void pruneDeviceTokens(supabase, phoneKey, platform).catch(() => {});
 
-  // نحتفظ بآخر MAX_TOKENS_PER_PLATFORM توكنات فقط لكل رقم+منصة.
-  // لا نحذف القديم فوراً — يبقى كاحتياطي حتى يتأكد الخادم من لاغيته،
-  // لأن حذفه الفوري مع فشل تسجيل التوكن الجديد يترك المستخدم بلا توكن.
+  return saved;
+}
+
+// نحتفظ بآخر MAX_TOKENS_PER_PLATFORM توكنات فقط لكل رقم+منصة.
+// لا نحذف القديم فوراً — يبقى احتياطياً حتى يتأكد الخادم من لاغيته.
+async function pruneDeviceTokens(supabase, phoneKey, platform) {
   const phoneVariants = [...new Set(getPhoneVariants(phoneKey).filter(Boolean))];
 
-  // ملاحظة مهمة: supabase.from() يعيد PostgrestQueryBuilder الذي لا يملك .in/.eq
-  // — يجب استدعاء .select() أو .delete() أولاً ثم تطبيق فلتر الهاتف.
   const recentBase = supabase.from('device_tokens').select('id');
   const recentFiltered =
     phoneVariants.length > 0
@@ -84,14 +66,12 @@ async function saveDeviceToken(phone, data = {}) {
     .eq('platform', platform)
     .order('updated_at', { ascending: false })
     .limit(MAX_TOKENS_PER_PLATFORM);
-  if (listError) throw new Error(listError.message);
+  if (listError) return;
 
   const keepIds = (recent || []).map((row) => row.id);
   if (keepIds.length >= MAX_TOKENS_PER_PLATFORM) {
     // مهلة أمان 24 ساعة: لا نحذف التوكنات القديمة فوراً — نحذف فقط
-    // ما لم يُحدَّث خلال آخر 24 ساعة. بهذا يبقى التوكن السابق يعمل
-    // بجانب الجديد أثناء انتقال التوكن بعد التحديث/إعادة التثبيت،
-    // فلا يفقد المستخدم إشعارات في الفترة الانتقالية.
+    // ما لم يُحدَّث خلال آخر 24 ساعة.
     const graceCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const pruneBase = supabase.from('device_tokens').delete();
     const pruneFiltered =
@@ -102,10 +82,10 @@ async function saveDeviceToken(phone, data = {}) {
       .eq('platform', platform)
       .not('id', 'in', keepIds)
       .lt('updated_at', graceCutoff);
-    if (pruneError) throw new Error(pruneError.message);
+    if (pruneError) {
+      console.error('device token prune error:', pruneError.message);
+    }
   }
-
-  return saved;
 }
 
 async function deleteDeviceToken(phone, token) {
