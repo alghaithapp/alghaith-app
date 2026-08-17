@@ -404,9 +404,10 @@ class DatabaseRepository {
   }
 
   /// تحميل كل بيانات المستخدم من السيرفر دفعة واحدة (تُستدعى بعد تسجيل الدخول).
+  /// كل الجلبات تُنفَّذ بالتوازي — كانت متسلسلة فاستغرقت >10 ثوانٍ على «تجهيز حسابك».
   Future<RemoteAccountBundle> loadAccountBundle(String phone) async {
     final normalized = _phone(phone);
-    
+
     Future<T> safe<T>(Future<T> request, T fallback) async {
       try {
         return await request;
@@ -416,28 +417,30 @@ class DatabaseRepository {
       }
     }
 
-    final appUser = await safe(loadAppUser(normalized), null);
-    final customerProfile = await safe(_loadCustomerProfile(normalized), null);
-    final addresses = await safe(_loadCustomerAddresses(normalized), <String>[]);
-    final favoriteIds = await safe(_loadCustomerFavoriteIds(normalized), <String>[]);
-    final merchantProfile = await safe(loadMerchantProfile(normalized), null);
-    final driverProfile = await safe(loadDriverProfile(normalized), null);
-    final courierProfile = await safe(_loadCourierProfile(normalized), null);
-    final userState = await safe(loadUserState(normalized), null);
-    final orders = await safe(_loadCustomerOrders(normalized), <ActiveOrder>[]);
-    final products = await safe(loadMerchantProducts(normalized), <Map<String, dynamic>>[]);
+    final results = await Future.wait<Object?>([
+      safe(loadAppUser(normalized), null),
+      safe(_loadCustomerProfile(normalized), null),
+      safe(_loadCustomerAddresses(normalized), <String>[]),
+      safe(_loadCustomerFavoriteIds(normalized), <String>[]),
+      safe(loadMerchantProfile(normalized), null),
+      safe(loadDriverProfile(normalized), null),
+      safe(_loadCourierProfile(normalized), null),
+      safe(loadUserState(normalized), null),
+      safe(_loadCustomerOrders(normalized), <ActiveOrder>[]),
+      safe(loadMerchantProducts(normalized), <Map<String, dynamic>>[]),
+    ]);
 
     return RemoteAccountBundle(
-      appUser: appUser,
-      customerProfile: customerProfile,
-      addresses: addresses,
-      favoriteIds: favoriteIds,
-      merchantProfile: merchantProfile,
-      driverProfile: driverProfile,
-      courierProfile: courierProfile,
-      userState: userState,
-      orders: orders,
-      products: products,
+      appUser: results[0] as Map<String, dynamic>?,
+      customerProfile: results[1] as Map<String, dynamic>?,
+      addresses: results[2] as List<String>,
+      favoriteIds: results[3] as List<String>,
+      merchantProfile: results[4] as Map<String, dynamic>?,
+      driverProfile: results[5] as Map<String, dynamic>?,
+      courierProfile: results[6] as Map<String, dynamic>?,
+      userState: results[7] as Map<String, dynamic>?,
+      orders: results[8] as List<ActiveOrder>,
+      products: results[9] as List<Map<String, dynamic>>,
     );
   }
 
