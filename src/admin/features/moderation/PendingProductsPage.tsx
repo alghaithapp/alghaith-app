@@ -14,6 +14,7 @@ import {
   resolveProductPlacement,
 } from '../../utils/productPlacement';
 import { ClickableImageThumb } from '../../components/ImageLightbox';
+import { AdminPagination } from '../../components/AdminPagination';
 import { formatAdminMoney } from '../../utils/formatNumbers';
 import { PRODUCT_CATEGORY_LABELS, PRODUCT_LISTING_MODE_LABELS } from './constants';
 
@@ -62,6 +63,8 @@ export function PendingProductsPage({
   const { hasPermission } = useAuth();
   const qc = useQueryClient();
   const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 15;
   const [rejectReason, setRejectReason] = useState<Record<string, string>>({});
   const [placementDrafts, setPlacementDrafts] = useState<Record<string, PlacementDraft>>({});
 
@@ -177,9 +180,14 @@ export function PendingProductsPage({
       const name = String(item.name_ar ?? item.nameAr ?? '').toLowerCase();
       const store = String(item.merchantStoreName ?? '').toLowerCase();
       const phone = String(item.merchantPhone ?? '').toLowerCase();
-      return `${name} ${store} ${phone}`.includes(hay);
+      return name.includes(hay) || store.includes(hay) || phone.includes(hay);
     });
   }, [data, q, excludeCategory, excludeCategories]);
+
+  const pageRows = useMemo(() => {
+    const offset = (page - 1) * PAGE_SIZE;
+    return filtered.slice(offset, offset + PAGE_SIZE);
+  }, [filtered, page]);
 
   function updateDraft(productId: string, patch: Partial<PlacementDraft>) {
     setPlacementDrafts((prev) => {
@@ -210,7 +218,10 @@ export function PendingProductsPage({
           className="adm-input"
           placeholder="بحث بالاسم أو المتجر أو الهاتف..."
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setPage(1);
+          }}
         />
         <p style={{ margin: '10px 0 0', fontSize: '0.85rem', color: 'var(--adm-muted)' }}>
           يمكنك تصحيح القسم والفئة قبل الموافقة حتى يظهر المنتج للمستخدمين في المكان الصحيح.
@@ -236,7 +247,7 @@ export function PendingProductsPage({
               </tr>
             </thead>
             <tbody>
-              {filtered.map((item) => (
+              {pageRows.map((item) => (
                 <PendingProductRow
                   key={item.id}
                   item={item}
@@ -311,6 +322,7 @@ export function PendingProductsPage({
               ))}
             </tbody>
           </table>
+          <AdminPagination page={page} pageSize={PAGE_SIZE} total={filtered.length} onPageChange={setPage} />
         </div>
       )}
     </div>

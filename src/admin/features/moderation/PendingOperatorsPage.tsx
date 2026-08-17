@@ -12,6 +12,7 @@ import {
 import type { CourierSummary, DriverSummary } from '../../../admin-types';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { WhatsAppButton } from '../../components/WhatsAppButton';
+import { AdminPagination } from '../../components/AdminPagination';
 import { OperatorAvatar } from '../operators/operatorUtils';
 
 type OperatorKind = 'driver' | 'courier';
@@ -28,6 +29,8 @@ export function PendingOperatorsPage({ kind, title, emptyHint }: Props) {
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const [rejectReason, setRejectReason] = useState<Record<string, string>>({});
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 15;
 
   const { data = [], isLoading } = useQuery<DriverSummary[] | CourierSummary[]>({
     queryKey: [kind === 'driver' ? 'drivers' : 'couriers'],
@@ -64,6 +67,11 @@ export function PendingOperatorsPage({ kind, title, emptyHint }: Props) {
     return base.filter((row) => `${row.phone} ${row.name}`.toLowerCase().includes(hay));
   }, [data, q]);
 
+  const pageRows = useMemo(() => {
+    const offset = (page - 1) * PAGE_SIZE;
+    return pending.slice(offset, offset + PAGE_SIZE);
+  }, [pending, page]);
+
   const basePath = kind === 'driver' ? '/admin/drivers' : '/admin/couriers';
 
   return (
@@ -78,7 +86,10 @@ export function PendingOperatorsPage({ kind, title, emptyHint }: Props) {
           className="adm-input"
           placeholder="بحث بالاسم أو الهاتف..."
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setPage(1);
+          }}
         />
       </div>
 
@@ -101,7 +112,7 @@ export function PendingOperatorsPage({ kind, title, emptyHint }: Props) {
               </tr>
             </thead>
             <tbody>
-              {pending.map((row) => (
+              {pageRows.map((row) => (
                 <OperatorRow
                   key={row.phone}
                   kind={kind}
@@ -128,6 +139,7 @@ export function PendingOperatorsPage({ kind, title, emptyHint }: Props) {
               ))}
             </tbody>
           </table>
+          <AdminPagination page={page} pageSize={PAGE_SIZE} total={pending.length} onPageChange={setPage} />
         </div>
       )}
     </div>

@@ -5,6 +5,7 @@ import { loadCouriers, loadDrivers } from '../../../admin-api';
 import type { CourierSummary, DriverSummary } from '../../../admin-types';
 import { useAdminToken } from '../../context/AuthContext';
 import { WhatsAppButton } from '../../components/WhatsAppButton';
+import { AdminPagination } from '../../components/AdminPagination';
 import {
   ApprovalStatusBadge,
   OperatorAvatar,
@@ -29,6 +30,8 @@ export function OperatorsListPage({ kind }: Props) {
   const token = useAdminToken();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<OperatorFilter>('all');
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 15;
   const isDriver = kind === 'driver';
 
   const { data = [], isLoading } = useQuery<DriverSummary[] | CourierSummary[]>({
@@ -50,6 +53,11 @@ export function OperatorsListPage({ kind }: Props) {
       return `${row.phone} ${row.name} ${extra}`.toLowerCase().includes(hay);
     });
   }, [data, filter, q, isDriver]);
+
+  const pageRows = useMemo(() => {
+    const offset = (page - 1) * PAGE_SIZE;
+    return filtered.slice(offset, offset + PAGE_SIZE);
+  }, [filtered, page]);
 
   const basePath = isDriver ? '/admin/drivers' : '/admin/couriers';
   const title = isDriver ? 'السائقون' : 'المندوبون';
@@ -79,7 +87,10 @@ export function OperatorsListPage({ kind }: Props) {
               key={item.key}
               type="button"
               className={`adm-btn ${filter === item.key ? 'adm-btn-primary' : 'adm-btn-secondary'}`}
-              onClick={() => setFilter(item.key)}
+              onClick={() => {
+                setFilter(item.key);
+                setPage(1);
+              }}
             >
               {item.label}
             </button>
@@ -89,7 +100,10 @@ export function OperatorsListPage({ kind }: Props) {
           className="adm-input"
           placeholder="بحث بالاسم أو الهاتف..."
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setPage(1);
+          }}
         />
       </div>
 
@@ -115,7 +129,7 @@ export function OperatorsListPage({ kind }: Props) {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((row) => (
+              {pageRows.map((row) => (
                 <tr key={row.phone}>
                   <td>
                     <OperatorAvatar row={row} />
@@ -160,6 +174,7 @@ export function OperatorsListPage({ kind }: Props) {
               ))}
             </tbody>
           </table>
+          <AdminPagination page={page} pageSize={PAGE_SIZE} total={filtered.length} onPageChange={setPage} />
         </div>
       )}
     </div>

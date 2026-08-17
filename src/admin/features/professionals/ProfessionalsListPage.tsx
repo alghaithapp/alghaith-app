@@ -5,6 +5,7 @@ import { loadProfessionals } from '../../../admin-api';
 import type { ProfessionalSummary } from '../../../admin-types';
 import { useAdminToken } from '../../context/AuthContext';
 import { MerchantQuickActions } from '../../components/MerchantQuickActions';
+import { AdminPagination } from '../../components/AdminPagination';
 import { AdminAvatar, pickMerchantAvatarUrl } from '../../components/AdminAvatar';
 import { isMerchantAccountPending } from '../../utils/moderation';
 import { useProfessionalCategories, enabledProfessionalCategories } from './useProfessionalCategories';
@@ -19,6 +20,8 @@ export function ProfessionalsListPage({ title, pendingOnly = false, emptyHint }:
   const token = useAdminToken();
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('');
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 15;
   const { data: categoriesData } = useProfessionalCategories();
   const categories = enabledProfessionalCategories(categoriesData);
   const { data = [], isLoading } = useQuery({
@@ -44,6 +47,11 @@ export function ProfessionalsListPage({ title, pendingOnly = false, emptyHint }:
     );
   }, [data, q, category, pendingOnly]);
 
+  const pageRows = useMemo(() => {
+    const offset = (page - 1) * PAGE_SIZE;
+    return filtered.slice(offset, offset + PAGE_SIZE);
+  }, [filtered, page]);
+
   return (
     <div>
       <div className="adm-page-header">
@@ -60,9 +68,19 @@ export function ProfessionalsListPage({ title, pendingOnly = false, emptyHint }:
           className="adm-input"
           placeholder="بحث بالاسم أو الهاتف أو المهنة..."
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setPage(1);
+          }}
         />
-        <select className="adm-select" value={category} onChange={(e) => setCategory(e.target.value)}>
+        <select
+          className="adm-select"
+          value={category}
+          onChange={(e) => {
+            setCategory(e.target.value);
+            setPage(1);
+          }}
+        >
           <option value="">كل التخصصات</option>
           {categories.map((cat) => (
             <option key={cat.id} value={cat.id}>
@@ -79,7 +97,10 @@ export function ProfessionalsListPage({ title, pendingOnly = false, emptyHint }:
           <p style={{ margin: 0, color: 'var(--adm-muted)' }}>{emptyHint}</p>
         </div>
       ) : (
-        <ProfessionalsTable rows={filtered} />
+        <>
+          <ProfessionalsTable rows={pageRows} />
+          <AdminPagination page={page} pageSize={PAGE_SIZE} total={filtered.length} onPageChange={setPage} />
+        </>
       )}
     </div>
   );

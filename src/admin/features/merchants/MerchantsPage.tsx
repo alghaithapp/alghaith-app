@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { loadMerchants } from '../../../admin-api';
 import type { MerchantSummary } from '../../../admin-types';
 import { useAdminToken } from '../../context/AuthContext';
+import { AdminPagination } from '../../components/AdminPagination';
 import {
   isMerchantAccountPending,
   merchantAccountApprovalRequired,
@@ -40,6 +41,8 @@ function AccountStatusCell({ m }: { m: MerchantSummary }) {
 export function MerchantsPage() {
   const token = useAdminToken();
   const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 15;
   const { data = [], isLoading } = useQuery({
     queryKey: ['merchants'],
     queryFn: () => loadMerchants(token),
@@ -54,6 +57,17 @@ export function MerchantsPage() {
         .includes(hay),
     );
   }, [data, q]);
+
+  const pageRows = useMemo(() => {
+    const offset = (page - 1) * PAGE_SIZE;
+    return filtered.slice(offset, offset + PAGE_SIZE);
+  }, [filtered, page]);
+
+  // أي تغيير في البحث يعيدك للصفحة الأولى.
+  const onSearchChange = (value: string) => {
+    setQ(value);
+    setPage(1);
+  };
 
   const pendingAccountCount = useMemo(
     () => data.filter(isMerchantAccountPending).length,
@@ -91,7 +105,7 @@ export function MerchantsPage() {
       )}
 
       <div className="adm-card" style={{ marginBottom: 16 }}>
-        <input className="adm-input" placeholder="بحث بالاسم أو الهاتف..." value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="adm-input" placeholder="بحث بالاسم أو الهاتف..." value={q} onChange={(e) => onSearchChange(e.target.value)} />
       </div>
       {isLoading ? (
         <p style={{ color: 'var(--adm-muted)' }}>جاري التحميل...</p>
@@ -111,7 +125,7 @@ export function MerchantsPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((m) => (
+              {pageRows.map((m) => (
                 <tr key={m.phone}>
                   <td>
                     <AdminAvatar src={pickMerchantAvatarUrl(m)} alt={m.storeName || ''} />
@@ -155,6 +169,7 @@ export function MerchantsPage() {
               ))}
             </tbody>
           </table>
+          <AdminPagination page={page} pageSize={PAGE_SIZE} total={filtered.length} onPageChange={setPage} />
         </div>
       )}
     </div>
