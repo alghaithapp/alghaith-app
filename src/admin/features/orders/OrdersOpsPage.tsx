@@ -9,6 +9,7 @@ import {
 } from '../../../admin-api';
 import type { AdminOpsOrder } from '../../../admin-types';
 import { useAdminToken } from '../../context/AuthContext';
+import { AdminPagination } from '../../components/AdminPagination';
 import { formatAdminDateTime, formatAdminMoney } from '../../utils/formatNumbers';
 import { WhatsAppButton } from '../../components/WhatsAppButton';
 
@@ -16,9 +17,12 @@ export function OrdersOpsPage() {
   const token = useAdminToken();
   const [params] = useSearchParams();
   const [orders, setOrders] = useState<AdminOpsOrder[]>([]);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 15;
   const [phone, setPhone] = useState(params.get('phone') || '');
   const [orderNumber, setOrderNumber] = useState(params.get('id') || '');
   const [status, setStatus] = useState('');
+  const [deliveryStatus, setDeliveryStatus] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
@@ -32,18 +36,34 @@ export function OrdersOpsPage() {
         phone: phone || undefined,
         orderNumber: orderNumber || undefined,
         status: status || undefined,
+        deliveryStatus: deliveryStatus || undefined,
       });
       setOrders(rows);
+      setPage(1);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'تعذّر تحميل الطلبات');
     } finally {
       setLoading(false);
     }
-  }, [token, phone, orderNumber, status]);
+  }, [token, phone, orderNumber, status, deliveryStatus]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // تحديث تلقائي كل 15 ثانية — تظهر الطلبات المقبولة (مندوب/كابتن) فوراً
+  // دون الحاجة لضغط «تحديث» يدوياً.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void refresh();
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
+
+  const pageRows = (() => {
+    const offset = (page - 1) * PAGE_SIZE;
+    return orders.slice(offset, offset + PAGE_SIZE);
+  })();
 
   async function runAction(orderId: string, action: () => Promise<unknown>) {
     setBusyId(orderId);
@@ -91,6 +111,18 @@ export function OrdersOpsPage() {
           <option value="completed">مكتمل</option>
           <option value="cancelled">ملغي</option>
         </select>
+        <select
+          className="adm-input"
+          value={deliveryStatus}
+          onChange={(e) => setDeliveryStatus(e.target.value)}
+        >
+          <option value="">كل حالات التوصيل</option>
+          <option value="waiting">بانتظار مندوب</option>
+          <option value="accepted">مقبول (مندوب/كابتن)</option>
+          <option value="picked_up">تم الاستلام من المتجر</option>
+          <option value="on_way">في الطريق للزبون</option>
+          <option value="delivered">تم التسليم</option>
+        </select>
         <button type="button" className="adm-btn adm-btn-primary" onClick={() => void refresh()}>
           بحث
         </button>
@@ -115,7 +147,7 @@ export function OrdersOpsPage() {
               </tr>
             </thead>
             <tbody>
-              {orders.map((o) => (
+              {pageRows.map((o) => (
                 <tr key={o.id}>
                   <td dir="ltr">{formatAdminDateTime(o.createdAt)}</td>
                   <td>
@@ -253,6 +285,7 @@ export function OrdersOpsPage() {
               )}
             </tbody>
           </table>
+          <AdminPagination page={page} pageSize={PAGE_SIZE} total={orders.length} onPageChange={setPage} />
         </div>
       )}
     </div>
