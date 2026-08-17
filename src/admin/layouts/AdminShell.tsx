@@ -28,6 +28,7 @@ import {
   ShoppingBag,
   LifeBuoy,
   Settings,
+  Menu,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -168,6 +169,12 @@ export function AdminShell() {
   const navigate = useNavigate();
   const location = useLocation();
   const [openSections, setOpenSections] = useState(() => initialOpenState(location.pathname));
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  // إغلاق درج الجوال عند تغيير الصفحة
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [location.pathname]);
 
   useEffect(() => {
     setOpenSections((prev) => {
@@ -195,7 +202,15 @@ export function AdminShell() {
   return (
     <ModerationAlertsProvider>
       <div className="admin-v2 adm-shell">
-        <aside className="adm-sidebar">
+        {mobileNavOpen && (
+          <button
+            type="button"
+            className="adm-drawer-backdrop"
+            aria-label="إغلاق القائمة"
+            onClick={() => setMobileNavOpen(false)}
+          />
+        )}
+        <aside className={`adm-sidebar${mobileNavOpen ? ' open' : ''}`}>
           <div className="adm-sidebar-brand">الغيث — الإدارة</div>
           <nav className="adm-nav">
             <SidebarNavSections openSections={openSections} onToggle={toggleSection} pathname={location.pathname} />
@@ -209,6 +224,14 @@ export function AdminShell() {
         </aside>
         <div className="adm-main">
           <header className="adm-topbar">
+            <button
+              type="button"
+              className="adm-mobile-menu"
+              aria-label="فتح القائمة"
+              onClick={() => setMobileNavOpen(true)}
+            >
+              <Menu size={20} />
+            </button>
             <span style={{ color: 'var(--adm-muted)', fontSize: '0.9rem' }}>لوحة التحكم</span>
             <div className="adm-topbar-actions">
               <ModerationTopbarBadge />

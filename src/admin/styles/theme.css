@@ -1038,3 +1038,75 @@ a.adm-btn-whatsapp {
   opacity: 0.45;
   pointer-events: none;
 }
+
+/* ═══ الجوال: درج قائمة منسدل + تمرير الجداول ═══ */
+.adm-mobile-menu {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius);
+  background: var(--adm-surface);
+  color: var(--adm-text);
+  cursor: pointer;
+}
+
+.adm-drawer-backdrop {
+  display: none;
+}
+
+.adm-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 900px) {
+  .adm-mobile-menu {
+    display: inline-flex;
+  }
+
+  .adm-sidebar {
+    position: fixed;
+    top: 0;
+    right: 0;
+    height: 100dvh;
+    width: min(300px, 82vw);
+    z-index: 60;
+    transform: translateX(100%);
+    transition: transform 0.25s ease;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.18);
+  }
+
+  .adm-sidebar.open {
+    transform: translateX(0);
+  }
+
+  .adm-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    z-index: 50;
+    border: none;
+    cursor: pointer;
+  }
+
+  .adm-main {
+    width: 100%;
+  }
+
+  .adm-topbar {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .adm-content {
+    padding: 14px;
+  }
+
+  .adm-card {
+    padding: 14px;
+  }
+}
