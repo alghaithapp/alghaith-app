@@ -2,13 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   adminCancelOrder,
+  adminConfirmOrderReturn,
   adminDisputeOrder,
   adminReassignCourier,
   adminUpdateOrderStatus,
   loadAdminOrders,
 } from '../../../admin-api';
 import type { AdminOpsOrder } from '../../../admin-types';
-import { useAdminToken } from '../../context/AuthContext';
+import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { AdminPagination } from '../../components/AdminPagination';
 import { formatAdminDateTime, formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
 import { WhatsAppButton } from '../../components/WhatsAppButton';
@@ -24,6 +25,9 @@ function statusBadge(statusKey?: string, statusAr?: string) {
   if (['cancelled', 'cancelled_by_driver', 'cancelled_by_customer', 'rejected'].includes(s)) {
     return <span className="adm-badge adm-badge-danger">{label}</span>;
   }
+  if (s === 'return_pending') {
+    return <span className="adm-badge adm-badge-warning">{label || 'إرجاع للمتجر'}</span>;
+  }
   if (
     ['pending', 'accepted', 'preparing', 'delivering', 'confirmed', 'ready', 'waiting'].includes(s)
   ) {
@@ -35,10 +39,10 @@ function statusBadge(statusKey?: string, statusAr?: string) {
 function deliveryBadge(key?: string, ar?: string) {
   const s = key || '';
   const label = ar || DELIVERY_BADGE_LABELS[s] || s || '—';
-  if (s === 'delivered') {
+  if (s === 'delivered' || s === 'returned') {
     return <span className="adm-badge adm-badge-success">{label}</span>;
   }
-  if (['accepted', 'picked_up', 'on_way'].includes(s)) {
+  if (['accepted', 'picked_up', 'on_way', 'returning', 'return_arrived'].includes(s)) {
     return <span className="adm-badge adm-badge-warning">{label}</span>;
   }
   return <span className="adm-badge adm-badge-muted">{label}</span>;
@@ -50,10 +54,16 @@ const DELIVERY_BADGE_LABELS: Record<string, string> = {
   picked_up: 'تم الاستلام',
   on_way: 'في الطريق',
   delivered: 'تم التسليم',
+  returning: 'إرجاع للمتجر',
+  return_arrived: 'وصل للمتجر',
+  returned: 'استلم التاجر الإرجاع',
 };
 
 export function OrdersOpsPage() {
   const token = useAdminToken();
+  const { role } = useAuth();
+  const canOperate =
+    role === 'super_admin' || role === 'admin' || role === 'moderator' || role === 'support';
   const [params] = useSearchParams();
   const [orders, setOrders] = useState<AdminOpsOrder[]>([]);
   const [page, setPage] = useState(1);
@@ -119,6 +129,11 @@ export function OrdersOpsPage() {
   const stats = {
     delivering: orders.filter((o) => o.statusKey === 'delivering').length,
     waiting: orders.filter((o) => o.deliveryStatusKey === 'waiting').length,
+    returning: orders.filter(
+      (o) =>
+        o.statusKey === 'return_pending' ||
+        ['returning', 'return_arrived'].includes(o.deliveryStatusKey || ''),
+    ).length,
     completed: orders.filter(
       (o) => ['completed', 'delivered'].includes(o.statusKey),
     ).length,
@@ -126,7 +141,7 @@ export function OrdersOpsPage() {
       (o) =>
         ['cancelled', 'cancelled_by_driver', 'cancelled_by_customer'].includes(
           o.statusKey,
-        ),
+        ) && o.deliveryStatusKey !== 'returned',
     ).length,
   };
 
@@ -170,6 +185,10 @@ export function OrdersOpsPage() {
           <div className="adm-stat-label">بانتظار مندوب</div>
         </div>
         <div className="adm-card">
+          <div className="adm-stat-value">{formatAdminNumber(stats.returning)}</div>
+          <div className="adm-stat-label">إرجاع للمتجر</div>
+        </div>
+        <div className="adm-card">
           <div className="adm-stat-value">{formatAdminNumber(stats.completed)}</div>
           <div className="adm-stat-label">مكتملة</div>
         </div>
@@ -211,6 +230,7 @@ export function OrdersOpsPage() {
           <option value="accepted">مقبول</option>
           <option value="preparing">تجهيز</option>
           <option value="delivering">توصيل</option>
+          <option value="return_pending">إرجاع للمتجر</option>
           <option value="completed">مكتمل</option>
           <option value="cancelled">ملغي</option>
         </select>
@@ -224,6 +244,9 @@ export function OrdersOpsPage() {
           <option value="accepted">مقبول (مندوب/كابتن)</option>
           <option value="picked_up">تم الاستلام من المتجر</option>
           <option value="on_way">في الطريق للزبون</option>
+          <option value="returning">إرجاع للمتجر</option>
+          <option value="return_arrived">وصل للمتجر</option>
+          <option value="returned">استلم التاجر الإرجاع</option>
           <option value="delivered">تم التسليم</option>
         </select>
         <button type="button" className="adm-btn adm-btn-primary" onClick={() => void refresh()}>
@@ -333,8 +356,31 @@ export function OrdersOpsPage() {
                             : undefined
                         }
                       />
+                      {canOperate ? (
                       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                        {o.statusKey !== 'completed' && o.statusKey !== 'cancelled' ? (
+                        {o.statusKey === 'return_pending' ? (
+                          <button
+                            type="button"
+                            className="adm-btn"
+                            style={{ color: 'var(--adm-ok, #27ae60)' }}
+                            disabled={busyId === o.id}
+                            onClick={() => {
+                              if (
+                                !window.confirm(
+                                  'تأكيد أن التاجر استلم البضاعة المُرجعة؟ سيُغلق الطلب كملغي بعد الإرجاع.',
+                                )
+                              ) {
+                                return;
+                              }
+                              void runAction(o.id, () => adminConfirmOrderReturn(token, o.id));
+                            }}
+                          >
+                            تأكيد استلام الإرجاع
+                          </button>
+                        ) : null}
+                        {o.statusKey !== 'completed' &&
+                        o.statusKey !== 'cancelled' &&
+                        o.statusKey !== 'return_pending' ? (
                           <button
                             type="button"
                             className="adm-btn"
@@ -357,7 +403,7 @@ export function OrdersOpsPage() {
                             إكمال
                           </button>
                         ) : null}
-                        {o.statusKey !== 'delivering' ? (
+                        {o.statusKey !== 'delivering' && o.statusKey !== 'return_pending' ? (
                           <button
                             type="button"
                             className="adm-btn"
@@ -423,6 +469,7 @@ export function OrdersOpsPage() {
                           إلغاء
                         </button>
                       </div>
+                      ) : null}
                     </div>
                   </td>
                 </tr>

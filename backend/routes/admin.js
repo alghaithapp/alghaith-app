@@ -59,6 +59,11 @@ const {
 
 const { assertAdminPermission } = require('../supabase_repo');
 const { getAdminRole, hasMinRole } = require('../supabase_repo/admin_roles');
+const { recordAdminAudit, listAdminAuditLogs } = require('../lib/admin_audit');
+
+async function auditAdminAction(actorPhone, payload) {
+  await recordAdminAudit({ actorPhone, ...payload });
+}
 
 async function requireMinAdminRole(req, res, adminPhone, minRole) {
   const role = await getAdminRole(adminPhone);
@@ -282,6 +287,12 @@ router.put('/admin/merchant-approval', async (req, res) => {
       return res.status(400).json({ message: 'merchantPhone is required.' });
     }
     const result = await toggleMerchantApprovalStatus(phone, merchantPhone, isApproved);
+    await auditAdminAction(phone, {
+      action: isApproved ? 'account.approve' : 'account.unapprove',
+      entityType: 'merchant',
+      entityId: merchantPhone,
+      summaryAr: isApproved ? `الموافقة على تاجر ${merchantPhone}` : `سحب موافقة تاجر ${merchantPhone}`,
+    });
     return res.json(result);
   } catch (error) {
     console.error('toggle merchant approval error:', error);
@@ -317,6 +328,13 @@ router.put('/admin/merchant-rejection', async (req, res) => {
       reasonKey,
       rejectionMessageAr
     );
+    await auditAdminAction(phone, {
+      action: 'account.reject',
+      entityType: 'merchant',
+      entityId: merchantPhone,
+      summaryAr: `رفض طلب تاجر ${merchantPhone}`,
+      details: { reasonKey },
+    });
     return res.json(result);
   } catch (error) {
     console.error('reject merchant error:', error);
@@ -455,6 +473,13 @@ router.put('/admin/product-approval', async (req, res) => {
       rejectionMessageAr,
       placement,
     );
+    await auditAdminAction(adminPhone, {
+      action: isApproved ? 'product.approve' : 'product.reject',
+      entityType: 'product',
+      entityId: productId,
+      summaryAr: isApproved ? `الموافقة على منتج ${productId}` : `رفض منتج ${productId}`,
+      details: { merchantPhone },
+    });
     return res.json(result);
   } catch (error) {
     console.error('admin product-approval error:', error);
@@ -764,6 +789,12 @@ router.put('/admin/courier-approval', async (req, res) => {
       return res.status(400).json({ message: 'courierPhone is required.' });
     }
     const result = await toggleCourierApprovalStatus(phone, courierPhone, isApproved);
+    await auditAdminAction(phone, {
+      action: isApproved ? 'account.approve' : 'account.unapprove',
+      entityType: 'courier',
+      entityId: courierPhone,
+      summaryAr: isApproved ? `الموافقة على مندوب ${courierPhone}` : `سحب موافقة مندوب ${courierPhone}`,
+    });
     return res.json(result);
   } catch (error) {
     console.error('toggle courier approval error:', error);
@@ -799,6 +830,13 @@ router.put('/admin/courier-rejection', async (req, res) => {
       reasonKey,
       rejectionMessageAr
     );
+    await auditAdminAction(phone, {
+      action: 'account.reject',
+      entityType: 'courier',
+      entityId: courierPhone,
+      summaryAr: `رفض طلب مندوب ${courierPhone}`,
+      details: { reasonKey },
+    });
     return res.json(result);
   } catch (error) {
     console.error('reject courier error:', error);
@@ -823,6 +861,12 @@ router.put('/admin/driver-approval', async (req, res) => {
       return res.status(400).json({ message: 'driverPhone is required.' });
     }
     const result = await toggleDriverApprovalStatus(phone, driverPhone, isApproved);
+    await auditAdminAction(phone, {
+      action: isApproved ? 'account.approve' : 'account.unapprove',
+      entityType: 'driver',
+      entityId: driverPhone,
+      summaryAr: isApproved ? `الموافقة على سائق ${driverPhone}` : `سحب موافقة سائق ${driverPhone}`,
+    });
     return res.json(result);
   } catch (error) {
     console.error('toggle driver approval error:', error);
@@ -858,6 +902,13 @@ router.put('/admin/driver-rejection', async (req, res) => {
       reasonKey,
       rejectionMessageAr
     );
+    await auditAdminAction(phone, {
+      action: 'account.reject',
+      entityType: 'driver',
+      entityId: driverPhone,
+      summaryAr: `رفض طلب سائق ${driverPhone}`,
+      details: { reasonKey },
+    });
     return res.json(result);
   } catch (error) {
     console.error('reject driver error:', error);
@@ -1191,7 +1242,8 @@ router.post('/admin/admin-invite', async (req, res) => {
       return res.status(400).json({ message: 'رقم الهاتف مطلوب.' });
     }
     const { setAdminPermissions } = require('../supabase_repo');
-    const result = await setAdminPermissions(phone, targetPhone, permissions);
+    const role = String(req.body?.role || 'moderator').trim();
+    const result = await setAdminPermissions(phone, targetPhone, permissions, role);
     return res.json(result);
   } catch (error) {
     logger.error('admin invite error', { error: error.message });
@@ -1433,6 +1485,17 @@ router.put('/admin/orders/:id/status', async (req, res) => {
   }
 });
 
+router.put('/admin/orders/:id/confirm-return', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const order = await adminOps.adminConfirmOrderReturn(phone, req.params.id);
+    return res.json(order);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to confirm order return.');
+  }
+});
+
 router.put('/admin/orders/:id/reassign-courier', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
@@ -1592,6 +1655,21 @@ router.delete('/admin/merchant-reviews/:id', async (req, res) => {
     return res.json(result);
   } catch (error) {
     return adminOpsError(res, error, 'Failed to delete review.');
+  }
+});
+
+router.get('/admin/audit-logs', async (req, res) => {
+  try {
+    const phone = await requireAdminAccess(req, res);
+    if (!phone) return;
+    const logs = await listAdminAuditLogs({
+      entityType: parseQueryValue(req.query.entityType),
+      entityId: parseQueryValue(req.query.entityId),
+      limit: Number(req.query.limit || 80),
+    });
+    return res.json({ items: logs });
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to load audit logs.');
   }
 });
 

@@ -480,8 +480,13 @@ export interface AdminReports {
   completedOrders: number;
   pendingOrders: number;
   deliveringOrders: number;
+  cancelledOrders?: number;
+  returningOrders?: number;
+  ordersByStatus?: Record<string, number>;
   totalSales: number;
+  salesWindowDays?: number;
   codCollected: number;
+  avgOrderValue?: number;
   /** تجار المتاجر (بدون المهنيين) */
   totalMerchants: number;
   totalStoreMerchants?: number;
@@ -498,7 +503,32 @@ export interface AdminReports {
   merchantOrdersToday?: number;
   merchantOrdersLast7Days?: number;
   merchantOrdersLast30Days?: number;
+  taxiTripsToday?: number;
+  taxiTripsLast7Days?: number;
+  taxiTripsLast30Days?: number;
+  taxiTripsTotal?: number;
+  dailyOrders?: AdminDailyPoint[];
+  dailyTaxi?: AdminDailyPoint[];
+  topMerchants?: Array<{ phone: string; storeName: string; revenue: number; orderCount: number }>;
   recentOrders: AdminRecentOrder[];
+}
+
+export interface AdminDailyPoint {
+  day: string;
+  count: number;
+  completed: number;
+  cancelled: number;
+}
+
+export interface AdminAuditLog {
+  id: string;
+  actorPhone: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  summaryAr: string;
+  details?: Record<string, unknown>;
+  createdAt?: string | null;
 }
 
 export interface AdminRecentOrder {

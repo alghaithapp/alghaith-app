@@ -22,7 +22,9 @@ export function AdminsPage() {
   const { role } = useAuth();
   const qc = useQueryClient();
   const [targetPhone, setTargetPhone] = useState('');
-  const [adminRole, setAdminRole] = useState<'admin' | 'moderator'>('moderator');
+  const [adminRole, setAdminRole] = useState<
+    'admin' | 'moderator' | 'support' | 'finance_viewer' | 'content_manager'
+  >('moderator');
   const [perms, setPerms] = useState<AdminPermissions>({
     canRegister: true,
     canApprove: true,
@@ -39,7 +41,7 @@ export function AdminsPage() {
   });
 
   const inviteMut = useMutation({
-    mutationFn: () => inviteAdmin(token, targetPhone.trim(), perms),
+    mutationFn: () => inviteAdmin(token, targetPhone.trim(), perms, adminRole),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['all-admins'] });
       setTargetPhone('');
@@ -78,9 +80,44 @@ export function AdminsPage() {
           </div>
           <div className="adm-field">
             <label className="adm-label">الدور</label>
-            <select className="adm-select" value={adminRole} onChange={(e) => setAdminRole(e.target.value as 'admin' | 'moderator')}>
-              <option value="moderator">مشرف (moderator)</option>
-              <option value="admin">مدير (admin)</option>
+            <select
+              className="adm-select"
+              value={adminRole}
+              onChange={(e) => {
+                const next = e.target.value as typeof adminRole;
+                setAdminRole(next);
+                if (next === 'admin') {
+                  setPerms({
+                    canRegister: true,
+                    canApprove: true,
+                    canDelete: true,
+                    canSuspend: true,
+                    canManageAdmins: false,
+                  });
+                } else if (next === 'moderator' || next === 'content_manager') {
+                  setPerms({
+                    canRegister: true,
+                    canApprove: true,
+                    canDelete: false,
+                    canSuspend: false,
+                    canManageAdmins: false,
+                  });
+                } else {
+                  setPerms({
+                    canRegister: false,
+                    canApprove: false,
+                    canDelete: false,
+                    canSuspend: false,
+                    canManageAdmins: false,
+                  });
+                }
+              }}
+            >
+              <option value="moderator">مشرف موافقات</option>
+              <option value="admin">مدير</option>
+              <option value="support">دعم</option>
+              <option value="finance_viewer">مالية (عرض)</option>
+              <option value="content_manager">محتوى</option>
             </select>
           </div>
         </div>

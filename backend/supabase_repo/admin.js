@@ -108,6 +108,41 @@ const {
   labelForCategoryId,
 } = require('../lib/professional_categories');
 
+function iraqDayKey(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Date(d.getTime() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function emptyDayBuckets(days) {
+  const out = [];
+  const now = Date.now();
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  for (let i = days - 1; i >= 0; i -= 1) {
+    const key = iraqDayKey(new Date(now - i * DAY_MS).toISOString());
+    if (!key) continue;
+    out.push({ day: key, count: 0, completed: 0, cancelled: 0 });
+  }
+  return out;
+}
+
+function fillDayBuckets(buckets, rows) {
+  const map = new Map(buckets.map((item) => [item.day, item]));
+  for (const row of rows || []) {
+    const bucket = map.get(iraqDayKey(row.created_at));
+    if (!bucket) continue;
+    bucket.count += 1;
+    const status = String(row.status_key || '').trim();
+    if (status === 'completed' || status === 'done' || status === 'delivered') {
+      bucket.completed += 1;
+    }
+    if (status === 'cancelled' || status === 'rejected' || status === 'failed') {
+      bucket.cancelled += 1;
+    }
+  }
+  return buckets;
+}
+
 async function getAdminReports(phone) {
   await assertAdminAccess(phone);
   await syncMissingMerchantProfilesFromAppState();
@@ -119,20 +154,25 @@ async function getAdminReports(phone) {
   const todayIso = todayStart.toISOString();
   const weekAgoIso = new Date(now - 7 * DAY_MS).toISOString();
   const monthAgoIso = new Date(now - 30 * DAY_MS).toISOString();
+  const fourteenAgoIso = new Date(now - 14 * DAY_MS).toISOString();
 
   const supabase = assertSupabaseAdmin();
 
-  const countOrdersSince = async (sinceIso) => {
-    const { count, error } = await supabase
-      .from('customer_orders')
-      .select('*', { count: 'exact', head: true })
-      .gte('created_at', sinceIso);
+  const countExact = async (table, apply) => {
+    let query = supabase.from(table).select('*', { count: 'exact', head: true });
+    if (typeof apply === 'function') query = apply(query);
+    const { count, error } = await query;
     if (error) {
-      console.warn('admin reports order count:', error.message || error);
+      console.warn(`admin reports count ${table}:`, error.message || error);
       return 0;
     }
     return Number(count) || 0;
   };
+
+  const countOrdersSince = (sinceIso) =>
+    countExact('customer_orders', (q) => q.gte('created_at', sinceIso));
+  const countTaxiSince = (sinceIso) =>
+    countExact('taxi_requests', (q) => q.gte('created_at', sinceIso));
 
   const countAppUsers = async (builder) => {
     let query = supabase.from('app_users').select('*', { count: 'exact', head: true });
@@ -156,6 +196,19 @@ async function getAdminReports(phone) {
     merchantOrdersToday,
     merchantOrdersLast7Days,
     merchantOrdersLast30Days,
+    totalOrders,
+    completedOrders,
+    pendingOrders,
+    deliveringOrders,
+    cancelledOrders,
+    returningOrders,
+    taxiTripsToday,
+    taxiTripsLast7Days,
+    taxiTripsLast30Days,
+    taxiTripsTotal,
+    dailyOrderRows,
+    dailyTaxiRows,
+    completedMonthRows,
   ] = await Promise.all([
     selectMany('customer_orders', [], { column: 'updated_at', ascending: false }, 100),
     selectMany('merchant_profiles', [], { column: 'store_name', ascending: true }, 500),
@@ -169,38 +222,68 @@ async function getAdminReports(phone) {
     countOrdersSince(todayIso),
     countOrdersSince(weekAgoIso),
     countOrdersSince(monthAgoIso),
+    countExact('customer_orders'),
+    countExact('customer_orders', (q) => q.eq('status_key', 'completed')),
+    countExact('customer_orders', (q) =>
+      q.in('status_key', ['pending', 'accepted', 'preparing', 'confirmed', 'ready']),
+    ),
+    countExact('customer_orders', (q) => q.eq('status_key', 'delivering')),
+    countExact('customer_orders', (q) =>
+      q.in('status_key', ['cancelled', 'rejected', 'failed']),
+    ),
+    countExact('customer_orders', (q) => q.eq('status_key', 'return_pending')),
+    countTaxiSince(todayIso),
+    countTaxiSince(weekAgoIso),
+    countTaxiSince(monthAgoIso),
+    countExact('taxi_requests'),
+    supabase
+      .from('customer_orders')
+      .select('created_at, status_key')
+      .gte('created_at', fourteenAgoIso)
+      .limit(8000)
+      .then((r) => (r.error ? [] : r.data || [])),
+    supabase
+      .from('taxi_requests')
+      .select('created_at, status_key')
+      .gte('created_at', fourteenAgoIso)
+      .limit(8000)
+      .then((r) => (r.error ? [] : r.data || [])),
+    supabase
+      .from('customer_orders')
+      .select('merchant_phone, order_payload, status_key')
+      .eq('status_key', 'completed')
+      .gte('created_at', monthAgoIso)
+      .limit(4000)
+      .then((r) => (r.error ? [] : r.data || [])),
   ]);
 
-  let completedOrders = 0, pendingOrders = 0, deliveringOrders = 0, cancelledOrders = 0;
-  let totalSales = 0, codCollected = 0, recentRevenue = 0, recentCount = 0;
-  const ordersByStatus = {};
-
-  for (const row of orders) {
-    const meta = readOrderMeta(row);
-    const price = Number(meta.payload.price) || 0;
-    const status = meta.statusKey || 'unknown';
-    ordersByStatus[status] = (ordersByStatus[status] || 0) + 1;
-
-    if (meta.statusKey === 'completed') {
-      completedOrders += 1;
-      totalSales += price;
-      if (meta.payload.codConfirmed) codCollected += price;
-      if (row.updated_at && String(row.updated_at) >= weekAgoIso) {
-        recentRevenue += price;
-        recentCount += 1;
-      }
-    } else if (meta.statusKey === 'pending' || meta.statusKey === 'preparing') {
-      pendingOrders += 1;
-    } else if (meta.statusKey === 'cancelled' || meta.statusKey === 'rejected' || meta.statusKey === 'failed') {
-      cancelledOrders += 1;
-    } else if (meta.statusKey === 'delivering' || ['accepted', 'picked_up', 'on_way', 'waiting'].includes(meta.deliveryStatusKey)) {
-      deliveringOrders += 1;
+  let totalSales = 0;
+  let codCollected = 0;
+  const merchantRevenue = {};
+  for (const row of completedMonthRows) {
+    const payload =
+      row.order_payload && typeof row.order_payload === 'object' ? row.order_payload : {};
+    const price = Number(payload.price) || 0;
+    totalSales += price;
+    if (payload.codConfirmed) codCollected += price;
+    const merchantPhone = String(row.merchant_phone || payload.merchantPhone || '').trim();
+    if (!merchantPhone) continue;
+    if (!merchantRevenue[merchantPhone]) {
+      merchantRevenue[merchantPhone] = { revenue: 0, orderCount: 0 };
     }
+    merchantRevenue[merchantPhone].revenue += price;
+    merchantRevenue[merchantPhone].orderCount += 1;
   }
 
-  const avgOrderValue = completedOrders > 0 ? Math.round(totalSales / completedOrders) : 0;
-  const recentAvgOrderValue = recentCount > 0 ? Math.round(recentRevenue / recentCount) : avgOrderValue;
-  const revenueGrowth = avgOrderValue > 0 ? Math.round(((recentAvgOrderValue - avgOrderValue) / avgOrderValue) * 100) : 0;
+  const ordersByStatus = {};
+  for (const row of dailyOrderRows) {
+    const status = String(row.status_key || 'unknown').trim() || 'unknown';
+    ordersByStatus[status] = (ordersByStatus[status] || 0) + 1;
+  }
+  const avgOrderValue =
+    completedMonthRows.length > 0 ? Math.round(totalSales / completedMonthRows.length) : 0;
+  const recentRevenue = totalSales;
+  const revenueGrowth = 0;
 
   const pendingMerchants = merchants.filter((m) => {
     const st = String(m.approval_status || '').trim();
@@ -215,20 +298,25 @@ async function getAdminReports(phone) {
   // تجار المتاجر (ليسوا مهنيين)
   const totalStoreMerchants = Math.max(0, merchants.length - totalProfessionals);
 
-  const topMerchants = merchants.filter((m) => isMerchantApproved(m)).map((m) => {
-    let rev = 0, oc = 0;
-    for (const row of orders) {
-      const meta = readOrderMeta(row);
-      if (!meta.merchantPhone) continue;
-      try {
-        if (getPhoneVariants(meta.merchantPhone).includes(m.phone) && meta.statusKey === 'completed') {
-          rev += Number(meta.payload.price) || 0;
-          oc += 1;
+  const topMerchants = Object.entries(merchantRevenue)
+    .map(([phoneKey, stats]) => {
+      const profile = merchants.find((m) => {
+        try {
+          return getPhoneVariants(m.phone).includes(phoneKey) || m.phone === phoneKey;
+        } catch (_) {
+          return m.phone === phoneKey;
         }
-      } catch (_) {}
-    }
-    return { phone: m.phone, storeName: merchantProfileDisplayName(m) || m.store_name || '', revenue: rev, orderCount: oc };
-  }).filter((m) => m.revenue > 0).sort((a, b) => b.revenue - a.revenue).slice(0, 5);
+      });
+      return {
+        phone: phoneKey,
+        storeName:
+          (profile && (merchantProfileDisplayName(profile) || profile.store_name)) || phoneKey,
+        revenue: stats.revenue,
+        orderCount: stats.orderCount,
+      };
+    })
+    .sort((a, b) => b.revenue - a.revenue)
+    .slice(0, 5);
 
   const recentOrders = orders.slice(0, 12).map((row) => {
     const meta = readOrderMeta(row);
@@ -255,8 +343,19 @@ async function getAdminReports(phone) {
   });
 
   return {
-    totalOrders: orders.length, completedOrders, pendingOrders, deliveringOrders, cancelledOrders,
-    ordersByStatus, totalSales, codCollected, avgOrderValue, recentRevenue, revenueGrowth,
+    totalOrders,
+    completedOrders,
+    pendingOrders,
+    deliveringOrders,
+    cancelledOrders,
+    returningOrders,
+    ordersByStatus,
+    totalSales,
+    salesWindowDays: 30,
+    codCollected,
+    avgOrderValue,
+    recentRevenue,
+    revenueGrowth,
     totalMerchants: totalStoreMerchants,
     totalStoreMerchants,
     totalProfessionals,
@@ -269,6 +368,12 @@ async function getAdminReports(phone) {
     merchantOrdersToday,
     merchantOrdersLast7Days,
     merchantOrdersLast30Days,
+    taxiTripsToday,
+    taxiTripsLast7Days,
+    taxiTripsLast30Days,
+    taxiTripsTotal,
+    dailyOrders: fillDayBuckets(emptyDayBuckets(14), dailyOrderRows),
+    dailyTaxi: fillDayBuckets(emptyDayBuckets(14), dailyTaxiRows),
     recentOrders,
   };
 }

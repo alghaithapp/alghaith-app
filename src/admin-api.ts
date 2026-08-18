@@ -1,6 +1,7 @@
 import type {
   AdminAccountSummary,
   AdminAccountsPage,
+  AdminAuditLog,
   AdminLiveOverview,
   AdminOpsOrder,
   AdminPermissions,
@@ -709,11 +710,16 @@ export async function loadAllAdmins(token: string): Promise<AdminListResponse> {
   return request<AdminListResponse>(DATABASE_API_BASE_URL, '/db/admin/admins', { token });
 }
 
-export async function inviteAdmin(token: string, targetPhone: string, permissions: AdminPermissions) {
-  return request<{ success: boolean; phone: string; permissions: AdminPermissions }>(
+export async function inviteAdmin(
+  token: string,
+  targetPhone: string,
+  permissions: AdminPermissions,
+  role = 'moderator',
+) {
+  return request<{ success: boolean; phone: string; permissions: AdminPermissions; role?: string }>(
     DATABASE_API_BASE_URL,
     '/db/admin/admin-invite',
-    { method: 'POST', token, body: JSON.stringify({ targetPhone, permissions }) },
+    { method: 'POST', token, body: JSON.stringify({ targetPhone, permissions, role }) },
   );
 }
 
@@ -1053,6 +1059,30 @@ export async function adminDisputeOrder(
     DATABASE_API_BASE_URL,
     `/db/admin/orders/${encodeURIComponent(orderId)}/dispute`,
     { method: 'PUT', token, body: JSON.stringify(body) },
+  );
+}
+
+export async function adminConfirmOrderReturn(token: string, orderId: string) {
+  return request<AdminOpsOrder>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/orders/${encodeURIComponent(orderId)}/confirm-return`,
+    { method: 'PUT', token, body: '{}' },
+  );
+}
+
+export async function loadAdminAuditLogs(
+  token: string,
+  params: { entityType?: string; entityId?: string; limit?: number } = {},
+) {
+  const qs = new URLSearchParams();
+  if (params.entityType) qs.set('entityType', params.entityType);
+  if (params.entityId) qs.set('entityId', params.entityId);
+  if (params.limit) qs.set('limit', String(params.limit));
+  const query = qs.toString() ? `?${qs}` : '';
+  return request<{ items: AdminAuditLog[] }>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/audit-logs${query}`,
+    { token },
   );
 }
 

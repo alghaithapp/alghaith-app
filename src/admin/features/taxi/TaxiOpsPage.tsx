@@ -11,7 +11,7 @@ import {
   saveTaxiPricing,
 } from '../../../admin-api';
 import type { AdminTaxiComplaint, AdminTaxiTrip } from '../../../admin-types';
-import { useAdminToken } from '../../context/AuthContext';
+import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { AdminPagination } from '../../components/AdminPagination';
 import { formatAdminDateTime, formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
 
@@ -135,6 +135,9 @@ type TabKey = (typeof TABS)[number][0];
 
 export function TaxiOpsPage() {
   const token = useAdminToken();
+  const { role } = useAuth();
+  const canOperate =
+    role === 'super_admin' || role === 'admin' || role === 'moderator' || role === 'support';
   const [params] = useSearchParams();
   const [tab, setTab] = useState<TabKey>('trips');
   const [trips, setTrips] = useState<AdminTaxiTrip[]>([]);
@@ -468,6 +471,7 @@ export function TaxiOpsPage() {
                             )}
                           </td>
                           <td>
+                            {canOperate ? (
                             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                               <button
                                 type="button"
@@ -497,6 +501,9 @@ export function TaxiOpsPage() {
                                 إلغاء
                               </button>
                             </div>
+                            ) : (
+                              <span style={{ color: 'var(--adm-muted)', fontSize: 12 }}>عرض فقط</span>
+                            )}
                           </td>
                         </tr>
                         {expanded && (
@@ -693,7 +700,9 @@ export function TaxiOpsPage() {
             value={pricingText}
             onChange={(e) => setPricingText(e.target.value)}
             dir="ltr"
+            readOnly={!canOperate}
           />
+          {canOperate ? (
           <button
             type="button"
             className="adm-btn adm-btn-primary"
@@ -713,6 +722,9 @@ export function TaxiOpsPage() {
           >
             حفظ التسعير
           </button>
+          ) : (
+            <p style={{ color: 'var(--adm-muted)', marginTop: 12 }}>عرض فقط — لا يمكن حفظ التسعير بهذا الدور.</p>
+          )}
         </div>
       )}
 

@@ -23,6 +23,39 @@ const EMPTY_PERMISSIONS = Object.freeze({
   canManageAdmins: false,
 });
 
+const ROLE_DEFAULT_PERMISSIONS = Object.freeze({
+  super_admin: {
+    canRegister: true,
+    canApprove: true,
+    canDelete: true,
+    canSuspend: true,
+    canManageAdmins: true,
+  },
+  admin: {
+    canRegister: true,
+    canApprove: true,
+    canDelete: true,
+    canSuspend: true,
+    canManageAdmins: false,
+  },
+  moderator: {
+    canRegister: true,
+    canApprove: true,
+    canDelete: false,
+    canSuspend: false,
+    canManageAdmins: false,
+  },
+  support: { ...EMPTY_PERMISSIONS },
+  finance_viewer: { ...EMPTY_PERMISSIONS },
+  content_manager: {
+    canRegister: true,
+    canApprove: true,
+    canDelete: false,
+    canSuspend: false,
+    canManageAdmins: false,
+  },
+});
+
 function isHardcodedAdmin(phone) {
   const variants = getPhoneVariants(phone);
   for (const configured of PLATFORM_ADMIN_PHONES) {
@@ -71,8 +104,13 @@ async function getAdminPermissions(phone) {
     return normalizePermissions(data.permissions);
   }
 
-  if (data?.role) {
-    return { canRegister: true, canApprove: true, canDelete: true, canSuspend: true, canManageAdmins: false };
+  const roleName = String(data?.role || '').trim();
+  if (ROLE_DEFAULT_PERMISSIONS[roleName]) {
+    return { ...ROLE_DEFAULT_PERMISSIONS[roleName] };
+  }
+
+  if (roleName) {
+    return { ...ROLE_DEFAULT_PERMISSIONS.moderator };
   }
 
   return { ...EMPTY_PERMISSIONS };
@@ -86,7 +124,7 @@ async function assertAdminPermission(phone, permission) {
   return true;
 }
 
-async function setAdminPermissions(adminPhone, targetPhone, permissions) {
+async function setAdminPermissions(adminPhone, targetPhone, permissions, role) {
   if (!(await isSuperAdmin(adminPhone))) {
     throw new Error('Super admin access required to manage permissions.');
   }
@@ -94,6 +132,16 @@ async function setAdminPermissions(adminPhone, targetPhone, permissions) {
   const normalized = normalizePermissions(permissions);
   const phoneKey = await resolvePhoneKey(targetPhone);
   const supabase = assertSupabaseAdmin();
+  const allowedRoles = new Set([
+    'super_admin',
+    'admin',
+    'moderator',
+    'support',
+    'finance_viewer',
+    'content_manager',
+  ]);
+  const requestedRole = String(role || '').trim();
+  const nextRole = allowedRoles.has(requestedRole) ? requestedRole : '';
 
   const { data: existing } = await supabase
     .from('admin_roles')
@@ -102,14 +150,13 @@ async function setAdminPermissions(adminPhone, targetPhone, permissions) {
     .maybeSingle();
 
   if (existing) {
-    await supabase
-      .from('admin_roles')
-      .update({ permissions: normalized, updated_at: nowIso() })
-      .eq('phone', phoneKey);
+    const patch = { permissions: normalized, updated_at: nowIso() };
+    if (nextRole) patch.role = nextRole;
+    await supabase.from('admin_roles').update(patch).eq('phone', phoneKey);
   } else {
     await supabase.from('admin_roles').insert({
       phone: phoneKey,
-      role: 'admin',
+      role: nextRole || 'moderator',
       permissions: normalized,
       updated_at: nowIso(),
     });
@@ -118,7 +165,12 @@ async function setAdminPermissions(adminPhone, targetPhone, permissions) {
   const { ensureAppUser } = require('./users');
   await ensureAppUser(phoneKey, { role: 'admin' });
 
-  return { success: true, phone: phoneKey, permissions: normalized };
+  return {
+    success: true,
+    phone: phoneKey,
+    permissions: normalized,
+    role: nextRole || existing?.role || 'moderator',
+  };
 }
 
 async function removeAdmin(adminPhone, targetPhone) {

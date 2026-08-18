@@ -27,6 +27,7 @@ const ACTIVE_ORDER_STATUSES = [
   'confirmed',
   'ready',
   'waiting',
+  'return_pending',
 ];
 
 const ACTIVE_TAXI_STATUSES = [
@@ -189,9 +190,29 @@ async function patchAdminOrder(orderId, mutator) {
   return enrichAdminOrder(mapOrderRow(data), updatedMeta);
 }
 
+async function recordOrderAudit(adminPhone, action, order, extra = {}) {
+  try {
+    const { recordAdminAudit } = require('../lib/admin_audit');
+    await recordAdminAudit({
+      actorPhone: adminPhone,
+      action,
+      entityType: 'order',
+      entityId: order?.id || extra.orderId,
+      summaryAr: extra.summaryAr || `تعديل الطلب ${order?.orderNumber || order?.id || ''}`,
+      details: {
+        statusKey: order?.statusKey,
+        deliveryStatusKey: order?.deliveryStatusKey,
+        ...extra.details,
+      },
+    });
+  } catch (error) {
+    console.warn('order audit skipped:', error?.message || error);
+  }
+}
+
 async function adminUpdateOrderStatus(adminPhone, orderId, body = {}) {
   await assertAdminAccess(adminPhone);
-  return patchAdminOrder(orderId, async ({ nextPayload }) => {
+  const order = await patchAdminOrder(orderId, async ({ nextPayload }) => {
     const statusKey = String(body.statusKey || '').trim();
     const deliveryStatusKey = String(body.deliveryStatusKey || '').trim();
     const adminNote = String(body.adminNote || '').trim();
@@ -202,7 +223,9 @@ async function adminUpdateOrderStatus(adminPhone, orderId, body = {}) {
           ? 'ملغي من الإدارة'
           : statusKey === 'completed'
             ? 'مكتمل'
-            : nextPayload.statusAr || statusKey;
+            : statusKey === 'return_pending'
+              ? 'بانتظار إرجاع الطلب للمتجر'
+              : nextPayload.statusAr || statusKey;
     }
     // إكمال الأدمن يُكمل التوصيل حتماً — حتى لو لم ينقر المندوب على «تسليم».
     // بهذا تختفي الرحلة من «النشطة» لدى الزبون والمندوب فوراً.
@@ -215,13 +238,39 @@ async function adminUpdateOrderStatus(adminPhone, orderId, body = {}) {
     }
     if (adminNote) nextPayload.adminNote = adminNote;
   });
+  await recordOrderAudit(adminPhone, 'order.status', order, {
+    summaryAr: `تعديل حالة الطلب إلى ${order.statusAr || order.statusKey}`,
+    details: { statusKey: body.statusKey, deliveryStatusKey: body.deliveryStatusKey },
+  });
+  return order;
+}
+
+async function adminConfirmOrderReturn(adminPhone, orderId) {
+  await assertAdminAccess(adminPhone);
+  const order = await patchAdminOrder(orderId, async ({ meta, nextPayload }) => {
+    if (String(meta.statusKey || '').trim() !== 'return_pending') {
+      throw new Error('الطلب ليس في مسار الإرجاع للمتجر.');
+    }
+    nextPayload.statusKey = 'cancelled';
+    nextPayload.statusAr = 'ملغي بعد إرجاع الطلب';
+    nextPayload.statusEn = 'Cancelled after return';
+    nextPayload.deliveryStatusKey = 'returned';
+    nextPayload.deliveryStatusAr = 'استلم التاجر المنتج المُرجع';
+    nextPayload.deliveryStatusEn = 'Merchant received returned goods';
+    nextPayload.returnConfirmedAt = nowIso();
+    nextPayload.returnConfirmedByAdmin = true;
+  });
+  await recordOrderAudit(adminPhone, 'order.return_confirm', order, {
+    summaryAr: `تأكيد استلام الإرجاع للطلب ${order.orderNumber || order.id}`,
+  });
+  return order;
 }
 
 async function adminReassignCourier(adminPhone, orderId, body = {}) {
   await assertAdminAccess(adminPhone);
   const courierPhoneRaw = String(body.courierPhone || '').trim();
   const clear = body.clear === true || !courierPhoneRaw;
-  return patchAdminOrder(orderId, async ({ nextPayload }) => {
+  const order = await patchAdminOrder(orderId, async ({ nextPayload }) => {
     if (clear) {
       nextPayload.courierPhone = null;
       nextPayload.assignedCourierPhone = null;
@@ -243,12 +292,19 @@ async function adminReassignCourier(adminPhone, orderId, body = {}) {
       nextPayload.statusKey = 'delivering';
     }
   });
+  await recordOrderAudit(adminPhone, 'order.reassign', order, {
+    summaryAr: clear
+      ? `إرجاع الطلب ${order.orderNumber || order.id} إلى قائمة المندوبين`
+      : `تعيين مندوب للطلب ${order.orderNumber || order.id}`,
+    details: { courierPhone: courierPhoneRaw, clear },
+  });
+  return order;
 }
 
 async function adminCancelOrder(adminPhone, orderId, body = {}) {
   await assertAdminAccess(adminPhone);
   const reason = String(body.reason || '').trim() || 'ألغته الإدارة';
-  return patchAdminOrder(orderId, async ({ nextPayload }) => {
+  const order = await patchAdminOrder(orderId, async ({ nextPayload }) => {
     nextPayload.statusKey = 'cancelled';
     nextPayload.statusAr = 'ملغي من الإدارة';
     nextPayload.statusEn = 'Cancelled by admin';
@@ -257,18 +313,30 @@ async function adminCancelOrder(adminPhone, orderId, body = {}) {
     nextPayload.adminNote = reason;
     nextPayload.cancellationReason = reason;
   });
+  await recordOrderAudit(adminPhone, 'order.cancel', order, {
+    summaryAr: `إلغاء الطلب ${order.orderNumber || order.id}`,
+    details: { reason },
+  });
+  return order;
 }
 
 async function adminDisputeOrder(adminPhone, orderId, body = {}) {
   await assertAdminAccess(adminPhone);
   const open = body.open !== false;
   const note = String(body.note || '').trim();
-  return patchAdminOrder(orderId, async ({ nextPayload }) => {
+  const order = await patchAdminOrder(orderId, async ({ nextPayload }) => {
     nextPayload.disputeOpen = open;
     nextPayload.disputeNote = note || nextPayload.disputeNote || '';
     nextPayload.disputeAt = open ? nowIso() : nextPayload.disputeAt || nowIso();
     if (!open) nextPayload.disputeResolvedAt = nowIso();
   });
+  await recordOrderAudit(adminPhone, open ? 'order.dispute_open' : 'order.dispute_close', order, {
+    summaryAr: open
+      ? `فتح نزاع على الطلب ${order.orderNumber || order.id}`
+      : `إغلاق نزاع الطلب ${order.orderNumber || order.id}`,
+    details: { note },
+  });
+  return order;
 }
 
 function formatTaxiRow(row) {
@@ -982,6 +1050,7 @@ module.exports = {
   getAdminOrders,
   getAdminOrderById,
   adminUpdateOrderStatus,
+  adminConfirmOrderReturn,
   adminReassignCourier,
   adminCancelOrder,
   adminDisputeOrder,

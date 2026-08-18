@@ -29,8 +29,15 @@ import {
   LifeBuoy,
   Settings,
   Menu,
+  History,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import {
+  ADMIN_ROLE_LABELS,
+  canAccessAdminPage,
+  canAccessAdminPath,
+  type AdminAccessKey,
+} from '../access';
 import {
   ModerationAlertsBanner,
   ModerationAlertsProvider,
@@ -43,6 +50,7 @@ type NavLeaf = {
   icon: LucideIcon;
   end?: boolean;
   badge?: 'moderation';
+  access: AdminAccessKey;
 };
 
 type NavSection = {
@@ -60,13 +68,13 @@ const navSections: NavSection[] = [
     icon: Radio,
     defaultOpen: true,
     items: [
-      { to: '/admin', end: true, label: 'الإحصائيات', icon: LayoutDashboard },
-      { to: '/admin/live', label: 'المراقبة اللحظية', icon: Radio },
-      { to: '/admin/search', label: 'بحث موحّد', icon: Search },
-      { to: '/admin/orders', label: 'الطلبات', icon: ShoppingBag },
-      { to: '/admin/taxi', label: 'تشغيل التكسي', icon: Car },
-      { to: '/admin/taxi-places', label: 'أماكن التكسي', icon: MapPin },
-      { to: '/admin/taxi-delivery', label: 'تكسي البازار', icon: Car },
+      { to: '/admin', end: true, label: 'الإحصائيات', icon: LayoutDashboard, access: 'dashboard' },
+      { to: '/admin/live', label: 'المراقبة اللحظية', icon: Radio, access: 'live' },
+      { to: '/admin/search', label: 'بحث موحّد', icon: Search, access: 'search' },
+      { to: '/admin/orders', label: 'الطلبات', icon: ShoppingBag, access: 'orders' },
+      { to: '/admin/taxi', label: 'تشغيل التكسي', icon: Car, access: 'taxi' },
+      { to: '/admin/taxi-places', label: 'أماكن التكسي', icon: MapPin, access: 'taxiPlaces' },
+      { to: '/admin/taxi-delivery', label: 'تكسي البازار', icon: Car, access: 'taxiDelivery' },
     ],
   },
   {
@@ -74,8 +82,8 @@ const navSections: NavSection[] = [
     label: 'الدعم',
     icon: LifeBuoy,
     items: [
-      { to: '/admin/tickets', label: 'تذاكر الدعم', icon: Ticket },
-      { to: '/admin/support-chat', label: 'محادثات الدعم', icon: Headphones },
+      { to: '/admin/tickets', label: 'تذاكر الدعم', icon: Ticket, access: 'tickets' },
+      { to: '/admin/support-chat', label: 'محادثات الدعم', icon: Headphones, access: 'supportChat' },
     ],
   },
   {
@@ -89,6 +97,7 @@ const navSections: NavSection[] = [
         label: 'الموافقات',
         icon: ClipboardCheck,
         badge: 'moderation',
+        access: 'moderation',
       },
     ],
   },
@@ -97,15 +106,15 @@ const navSections: NavSection[] = [
     label: 'الحسابات والتشغيل',
     icon: Users,
     items: [
-      { to: '/admin/accounts', label: 'الحسابات', icon: Users },
-      { to: '/admin/merchants', end: true, label: 'التجار', icon: Store },
-      { to: '/admin/merchants/new', label: 'تسجيل تاجر', icon: UserPlus },
-      { to: '/admin/drivers', end: true, label: 'السائقون', icon: Car },
-      { to: '/admin/drivers/new', label: 'تسجيل سائق', icon: UserPlus },
-      { to: '/admin/couriers', end: true, label: 'المندوبون', icon: Truck },
-      { to: '/admin/couriers/new', label: 'تسجيل مندوب', icon: UserPlus },
-      { to: '/admin/customers/new', label: 'تسجيل زبون', icon: UserPlus },
-      { to: '/admin/admins', label: 'المشرفين', icon: Shield },
+      { to: '/admin/accounts', label: 'الحسابات', icon: Users, access: 'accounts' },
+      { to: '/admin/merchants', end: true, label: 'التجار', icon: Store, access: 'merchants' },
+      { to: '/admin/merchants/new', label: 'تسجيل تاجر', icon: UserPlus, access: 'merchantRegister' },
+      { to: '/admin/drivers', end: true, label: 'السائقون', icon: Car, access: 'drivers' },
+      { to: '/admin/drivers/new', label: 'تسجيل سائق', icon: UserPlus, access: 'driverRegister' },
+      { to: '/admin/couriers', end: true, label: 'المندوبون', icon: Truck, access: 'couriers' },
+      { to: '/admin/couriers/new', label: 'تسجيل مندوب', icon: UserPlus, access: 'courierRegister' },
+      { to: '/admin/customers/new', label: 'تسجيل زبون', icon: UserPlus, access: 'customerRegister' },
+      { to: '/admin/admins', label: 'المشرفين', icon: Shield, access: 'admins' },
     ],
   },
   {
@@ -113,11 +122,11 @@ const navSections: NavSection[] = [
     label: 'المهنيين',
     icon: HardHat,
     items: [
-      { to: '/admin/professionals', end: true, label: 'نظرة عامة', icon: HardHat },
-      { to: '/admin/professionals/list', end: true, label: 'كل المهنيين', icon: Wrench },
-      { to: '/admin/professionals/pending', end: true, label: 'طلبات الموافقة', icon: UserRound },
-      { to: '/admin/professionals/categories', label: 'التصنيفات', icon: Wrench },
-      { to: '/admin/professionals/new', label: 'تسجيل مهني', icon: UserPlus },
+      { to: '/admin/professionals', end: true, label: 'نظرة عامة', icon: HardHat, access: 'professionals' },
+      { to: '/admin/professionals/list', end: true, label: 'كل المهنيين', icon: Wrench, access: 'professionals' },
+      { to: '/admin/professionals/pending', end: true, label: 'طلبات الموافقة', icon: UserRound, access: 'professionals' },
+      { to: '/admin/professionals/categories', label: 'التصنيفات', icon: Wrench, access: 'professionalCategories' },
+      { to: '/admin/professionals/new', label: 'تسجيل مهني', icon: UserPlus, access: 'professionalRegister' },
     ],
   },
   {
@@ -125,11 +134,11 @@ const navSections: NavSection[] = [
     label: 'الصحة والجمال',
     icon: HeartPulse,
     items: [
-      { to: '/admin/health-beauty', end: true, label: 'نظرة عامة', icon: HeartPulse },
-      { to: '/admin/health-beauty/pharmacies', end: true, label: 'الصيدليات', icon: Pill },
-      { to: '/admin/health-beauty/pharmacies/new', label: 'تسجيل صيدلية', icon: UserPlus },
-      { to: '/admin/health-beauty/doctors', end: true, label: 'الأطباء', icon: Stethoscope },
-      { to: '/admin/health-beauty/doctors/new', label: 'تسجيل طبيب', icon: UserRound },
+      { to: '/admin/health-beauty', end: true, label: 'نظرة عامة', icon: HeartPulse, access: 'healthBeauty' },
+      { to: '/admin/health-beauty/pharmacies', end: true, label: 'الصيدليات', icon: Pill, access: 'healthBeauty' },
+      { to: '/admin/health-beauty/pharmacies/new', label: 'تسجيل صيدلية', icon: UserPlus, access: 'pharmacyRegister' },
+      { to: '/admin/health-beauty/doctors', end: true, label: 'الأطباء', icon: Stethoscope, access: 'healthBeauty' },
+      { to: '/admin/health-beauty/doctors/new', label: 'تسجيل طبيب', icon: UserRound, access: 'doctorRegister' },
     ],
   },
   {
@@ -137,8 +146,9 @@ const navSections: NavSection[] = [
     label: 'النظام',
     icon: Settings,
     items: [
-      { to: '/admin/notifications', label: 'رسائل المستخدمين', icon: Bell },
-      { to: '/admin/maintenance', label: 'وضع الصيانة', icon: Construction },
+      { to: '/admin/notifications', label: 'رسائل المستخدمين', icon: Bell, access: 'notifications' },
+      { to: '/admin/maintenance', label: 'وضع الصيانة', icon: Construction, access: 'maintenance' },
+      { to: '/admin/audit', label: 'سجل التدقيق', icon: History, access: 'audit' },
     ],
   },
 ];
@@ -235,12 +245,20 @@ export function AdminShell() {
             <span style={{ color: 'var(--adm-muted)', fontSize: '0.9rem' }}>لوحة التحكم</span>
             <div className="adm-topbar-actions">
               <ModerationTopbarBadge />
-              {role && <span className="adm-badge adm-badge-muted">{role}</span>}
+              {role && (
+                <span className="adm-badge adm-badge-muted">
+                  {ADMIN_ROLE_LABELS[role] || role}
+                </span>
+              )}
             </div>
           </header>
           <main className="adm-content">
-            <ModerationAlertsBanner />
-            <Outlet />
+            {canAccessAdminPage(role, 'moderation') ? <ModerationAlertsBanner /> : null}
+            {canAccessAdminPath(location.pathname, role) ? (
+              <Outlet />
+            ) : (
+              <p className="adm-error">ليست لديك صلاحية لعرض هذه الصفحة حسب دورك.</p>
+            )}
           </main>
         </div>
       </div>
@@ -258,7 +276,17 @@ function SidebarNavSections({
   pathname: string;
 }) {
   const { total } = useModerationAlerts();
-  const sections = useMemo(() => navSections, []);
+  const { role } = useAuth();
+  const sections = useMemo(
+    () =>
+      navSections
+        .map((section) => ({
+          ...section,
+          items: section.items.filter((item) => canAccessAdminPage(role, item.access)),
+        }))
+        .filter((section) => section.items.length > 0),
+    [role],
+  );
 
   return (
     <>
@@ -303,6 +331,8 @@ function SidebarNavSections({
 
 function ModerationTopbarBadge() {
   const { total, summaryLoading } = useModerationAlerts();
+  const { role } = useAuth();
+  if (!canAccessAdminPage(role, 'moderation')) return null;
   if (summaryLoading || total <= 0) return null;
   return (
     <NavLink to="/admin/moderation" className="adm-topbar-pending">
