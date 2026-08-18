@@ -2,16 +2,151 @@
 
 import 'package:flutter/material.dart';
 
+import '../../../models/app_notification.dart';
+import '../../common/screens/notifications_screen.dart';
+import '../services/push_notification_service.dart';
+
+final Map<String, DateTime> _bannerDedupe = {};
+Future<void> _bannerQueue = Future<void>.value();
+
+bool _wasRecentlyShown(String key) {
+  if (key.isEmpty) return false;
+  final now = DateTime.now();
+  _bannerDedupe.removeWhere(
+    (_, shownAt) => now.difference(shownAt) > const Duration(seconds: 10),
+  );
+  if (_bannerDedupe.containsKey(key)) return true;
+  _bannerDedupe[key] = now;
+  return false;
+}
+
+OverlayState? _resolveOverlay(BuildContext? context) {
+  final fromNavigator =
+      PushNotificationService.rootNavigatorKey?.currentState?.overlay;
+  if (fromNavigator != null) return fromNavigator;
+  if (context != null && context.mounted) {
+    return Overlay.maybeOf(context, rootOverlay: true);
+  }
+  return null;
+}
+
 /// بانر علوي قابل للنقر؛ يُعاد [true] إذا نقر المستخدم (يُعتبر مقروءاً).
 Future<bool> showInAppNotificationBanner({
-  required BuildContext context,
+  BuildContext? context,
   required String title,
   required String body,
   required Color accentColor,
   required IconData icon,
   Duration autoHide = const Duration(seconds: 4),
+  String? dedupeKey,
+}) {
+  final key = (dedupeKey ?? '$title|$body').trim();
+  if (_wasRecentlyShown(key)) {
+    return Future<bool>.value(false);
+  }
+
+  final completer = Completer<bool>();
+  _bannerQueue = _bannerQueue.then((_) async {
+    final tapped = await _presentBanner(
+      context: context,
+      title: title,
+      body: body,
+      accentColor: accentColor,
+      icon: icon,
+      autoHide: autoHide,
+    );
+    if (!completer.isCompleted) completer.complete(tapped);
+  }).catchError((Object error, StackTrace stack) {
+    debugPrint('In-app banner failed: $error');
+    if (!completer.isCompleted) completer.complete(false);
+  });
+  return completer.future;
+}
+
+/// يعرض بانر لإشعار أُضيف إلى صندوق الإشعارات الداخلية.
+Future<bool> showBannerForInboxItem(
+  AppNotificationItem item, {
+  BuildContext? context,
 }) async {
-  final overlay = Overlay.of(context, rootOverlay: true);
+  if (!_shouldBannerInboxItem(item)) {
+    return false;
+  }
+  final style = _styleForCategory(item.category);
+  final tapped = await showInAppNotificationBanner(
+    context: context,
+    title: item.title,
+    body: item.body,
+    accentColor: style.color,
+    icon: style.icon,
+    autoHide: const Duration(seconds: 5),
+    dedupeKey: item.eventKey ?? item.id,
+  );
+  if (tapped) {
+    final nav = PushNotificationService.rootNavigatorKey?.currentState;
+    if (nav != null && nav.mounted) {
+      await nav.push(
+        MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+      );
+    }
+  }
+  return tapped;
+}
+
+bool _shouldBannerInboxItem(AppNotificationItem item) {
+  final key = item.eventKey ?? '';
+  if (key.startsWith('call:')) return false;
+  if (item.category == NotificationCategory.taxi) return false;
+  if (item.audience == 'merchant' &&
+      item.category == NotificationCategory.order) {
+    return false;
+  }
+  if (item.audience == 'customer' &&
+      item.category == NotificationCategory.order) {
+    return key.endsWith(':placed') ||
+        key.endsWith(':cod_reminder') ||
+        key.contains(':promo');
+  }
+  return true;
+}
+
+({Color color, IconData icon}) _styleForCategory(NotificationCategory category) {
+  switch (category) {
+    case NotificationCategory.order:
+      return (color: const Color(0xFFF5A01D), icon: Icons.shopping_bag_rounded);
+    case NotificationCategory.delivery:
+      return (
+        color: const Color(0xFF0F766E),
+        icon: Icons.delivery_dining_rounded,
+      );
+    case NotificationCategory.taxi:
+      return (color: const Color(0xFF0EA5E9), icon: Icons.local_taxi_rounded);
+    case NotificationCategory.admin:
+      return (color: const Color(0xFF007A7A), icon: Icons.campaign_rounded);
+    case NotificationCategory.promo:
+      return (color: const Color(0xFF7C3AED), icon: Icons.local_offer_rounded);
+    case NotificationCategory.review:
+      return (color: const Color(0xFFCA8A04), icon: Icons.star_rounded);
+    case NotificationCategory.account:
+      return (color: const Color(0xFF145B66), icon: Icons.person_rounded);
+    case NotificationCategory.system:
+      return (
+        color: const Color(0xFF145B66),
+        icon: Icons.notifications_rounded,
+      );
+  }
+}
+
+Future<bool> _presentBanner({
+  required BuildContext? context,
+  required String title,
+  required String body,
+  required Color accentColor,
+  required IconData icon,
+  required Duration autoHide,
+}) async {
+  final overlay = _resolveOverlay(context);
+  if (overlay == null) return false;
+
   final completer = Completer<bool>();
   late OverlayEntry entry;
   var dismissed = false;
@@ -29,13 +164,13 @@ Future<bool> showInAppNotificationBanner({
       body: body,
       accentColor: accentColor,
       icon: icon,
+      autoHide: autoHide,
       onTap: () => finish(true),
       onDismiss: () => finish(false),
     ),
   );
 
   overlay.insert(entry);
-  Timer(autoHide, () => finish(false));
   return completer.future;
 }
 
@@ -44,6 +179,7 @@ class _InAppBannerOverlay extends StatefulWidget {
   final String body;
   final Color accentColor;
   final IconData icon;
+  final Duration autoHide;
   final VoidCallback onTap;
   final VoidCallback onDismiss;
 
@@ -52,6 +188,7 @@ class _InAppBannerOverlay extends StatefulWidget {
     required this.body,
     required this.accentColor,
     required this.icon,
+    required this.autoHide,
     required this.onTap,
     required this.onDismiss,
   });
@@ -64,6 +201,8 @@ class _InAppBannerOverlayState extends State<_InAppBannerOverlay>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
   late final Animation<Offset> _slide;
+  Timer? _autoHide;
+  bool _closing = false;
 
   @override
   void initState() {
@@ -77,15 +216,20 @@ class _InAppBannerOverlayState extends State<_InAppBannerOverlay>
       end: Offset.zero,
     ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic));
     _ctrl.forward();
+    _autoHide = Timer(widget.autoHide, () => _dismiss(tapped: false));
   }
 
   @override
   void dispose() {
+    _autoHide?.cancel();
     _ctrl.dispose();
     super.dispose();
   }
 
   Future<void> _dismiss({required bool tapped}) async {
+    if (_closing) return;
+    _closing = true;
+    _autoHide?.cancel();
     await _ctrl.reverse();
     if (tapped) {
       widget.onTap();

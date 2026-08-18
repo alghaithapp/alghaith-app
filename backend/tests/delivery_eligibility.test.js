@@ -1,22 +1,18 @@
 const {
-  DRIVER_DELIVERY_MIN_FEE_IQD,
   readDeliveryFeeIqd,
   isDriverDeliveryEligible,
 } = require('../lib/delivery_eligibility');
 
 describe('store delivery eligibility for taxi drivers', () => {
-  test('keeps the threshold at 2000 IQD', () => {
-    expect(DRIVER_DELIVERY_MIN_FEE_IQD).toBe(2000);
-  });
-
-  test.each([
-    [0, false],
-    [1999, false],
-    [2000, true],
-    [3500, true],
-  ])('fee %i eligibility is %s', (deliveryFeeIqd, expected) => {
-    expect(isDriverDeliveryEligible({ payload: { deliveryFeeIqd } })).toBe(
-      expected,
+  test('all in-app delivery orders are eligible regardless of fee', () => {
+    expect(isDriverDeliveryEligible({ payload: { deliveryFeeIqd: 0 } })).toBe(
+      true,
+    );
+    expect(isDriverDeliveryEligible({ payload: { deliveryFeeIqd: 500 } })).toBe(
+      true,
+    );
+    expect(isDriverDeliveryEligible({ payload: { deliveryFeeIqd: 2000 } })).toBe(
+      true,
     );
   });
 

@@ -14,6 +14,11 @@ const EDEN_PRINTING_PINNED_STORES = [
     storeName: 'مطبعة الغيث للأعلانات',
     ownerPhone: '9647705308114',
   },
+  {
+    id: 'abdullah_library',
+    storeName: 'مكتبة عبدالله',
+    ownerPhone: '9647744009992',
+  },
 ];
 
 /** @deprecated — استخدم resolveEdenPrintingStoreForPhone */
@@ -28,7 +33,7 @@ function isEdenPrintingCategory(category) {
 function resolveEdenPrintingStoreForPhone(phone) {
   return (
     EDEN_PRINTING_PINNED_STORES.find((store) =>
-      phonesOverlap(phone, store.ownerPhone)
+      store.ownerPhone && phonesOverlap(phone, store.ownerPhone)
     ) ?? null
   );
 }

@@ -204,10 +204,7 @@ class ShopRestaurantCard extends StatelessWidget {
 
   static String _printingKindLabel(Map<String, dynamic> profile) {
     final pinned = EdenPrinting.storeForProfile(profile);
-    if (pinned != null) {
-      if (pinned.id == EdenPrinting.alghaithAds.id) return 'دعاية وإعلان';
-      return 'مطبعة';
-    }
+    if (pinned != null) return pinned.kindLabel;
     final blob =
         '${MerchantProfileFields.name(profile)} ${profile['description'] ?? ''}'
             .toLowerCase();
@@ -265,7 +262,10 @@ class ShopRestaurantCard extends StatelessWidget {
     final description = profile['description']?.toString().trim() ?? '';
     final address = MerchantProfileFields.addressFromMap(profile);
     final hours = MerchantProfileFields.workingHoursLabel(profile);
-    final specialty = MerchantProfileFields.specialty(profile);
+    final specialty = MerchantProfileFields.specialtiesLabel(profile);
+    final workingDays = showDoctorSpecialty
+        ? MerchantProfileFields.workingDaysLabel(profile)
+        : '';
     final providerTitle = (providerTitleAr ?? '').trim();
     final typeParts = _typeParts(
       isRestaurant: isRestaurant,
@@ -423,6 +423,32 @@ class ShopRestaurantCard extends StatelessWidget {
                           ],
                         ),
                       ],
+                      if (showDoctorSpecialty && workingDays.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.calendar_month_outlined,
+                              size: 15,
+                              color: iconColor,
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                workingDays,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       if (showHoursRow) ...[
                         if (resolvedHoursStyle ==
                             ShopHoursRowStyle.openToday) ...[
@@ -486,7 +512,7 @@ class ShopRestaurantCard extends StatelessWidget {
                                           ShopHoursRowStyle.dutyPrefix
                                       ? 'الدوام $hours'
                                       : hours,
-                                  maxLines: 1,
+                                  maxLines: showDoctorSpecialty ? 2 : 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontFamily: 'Cairo',

@@ -51,6 +51,8 @@ import 'services/app_location_service.dart';
 import 'utils/call_navigation.dart';
 import 'modules/chat/utils/chat_navigation.dart';
 import 'services/incoming_call_coordinator.dart';
+import 'services/taxi_alert_bridge.dart';
+import 'services/taxi_request_coordinator.dart';
 import 'widgets/splash_screen.dart';
 import 'widgets/main_shell.dart';
 import 'modules/notifications/widgets/push_notification_lifecycle_scope.dart';
@@ -256,6 +258,7 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
   void initState() {
     super.initState();
     PushNotificationService.setRootNavigatorKey(_navigatorKey);
+    unawaited(TaxiAlertBridge.ensureInitialized());
     PushNotificationInbox.onTaxiNotificationTapped = (data) {
       final nav = _navigatorKey.currentState;
       if (nav == null || !nav.mounted) return;
@@ -292,6 +295,7 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
         }
       }
       unawaited(taxi.fetchIncomingRequests());
+      TaxiRequestCoordinator.presentFromMap(Map<String, dynamic>.from(data));
     };
     PushNotificationInbox.onTaxiRequestAction = (requestId, accepted, success) {
       final nav = _navigatorKey.currentState;
@@ -399,6 +403,7 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
           final taxi = context.read<TaxiProvider>();
           final request = TaxiRequest.fromMap(requestData);
           if (request.id.isNotEmpty) taxi.injectIncomingRequest(request);
+          TaxiRequestCoordinator.presentFromMap(requestData);
         }
       }
       try {

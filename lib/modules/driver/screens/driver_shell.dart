@@ -16,6 +16,7 @@ import '../../taxi/screens/driver/driver_bazaar_screen.dart';
 import '../../taxi/screens/driver/driver_earnings_screen.dart';
 import '../../taxi/services/driver_presence_service.dart';
 import '../../taxi/services/taxi_socket_service.dart';
+import '../../../services/taxi_request_coordinator.dart';
 import '../../taxi/services/taxi_api_service.dart';
 import '../../taxi/utils/driver_readiness.dart';
 import '../../taxi/widgets/driver_readiness_banner.dart';
@@ -26,6 +27,7 @@ import '../services/driver_service.dart';
 import '../../taxi/providers/taxi_provider_context.dart';
 import '../../../utils/driver_profile_fields.dart';
 import '../../../services/supabase_service.dart';
+import '../../../services/app_realtime_service.dart';
 import '../../../utils/role_notification_poller.dart';
 import '../../../utils/role_switch_notifications.dart';
 import '../../../widgets/safe_bottom_bar.dart';
@@ -93,6 +95,19 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         context.read<TaxiProvider>().loadDriverHistory();
         unawaited(context.courierProvider.refreshCourierOrders());
         unawaited(_checkBazaarDesignation());
+        AppRealtimeService.instance.connectCourier(
+          phone: phone,
+          onPoolEvent: (_) {
+            if (mounted) {
+              unawaited(context.courierProvider.refreshCourierOrders());
+            }
+          },
+          onOrderStatus: (_) {
+            if (mounted) {
+              unawaited(context.courierProvider.refreshCourierOrders());
+            }
+          },
+        );
 
         final sub = SupabaseService.realtime.subscribeToTable(
           table: 'taxi_requests',
@@ -182,13 +197,20 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         final request = TaxiRequest.fromMap(data);
         if (request.id.isNotEmpty) {
           taxiProvider.injectIncomingRequest(request);
+          TaxiRequestCoordinator.presentRequest(request);
         }
         unawaited(taxiProvider.fetchIncomingRequests());
       },
       onCancelled: (data) {
-        // إلغاء لحظي: تحديث قائمة الطلبات والرحلة النشطة فوراً.
         if (!mounted) return;
         final taxiProvider = context.read<TaxiProvider>();
+        final requestId = (data['requestId'] ?? data['id'] ?? '')
+            .toString()
+            .trim();
+        if (requestId.isNotEmpty) {
+          taxiProvider.handleIncomingCancelled(requestId);
+          TaxiRequestCoordinator.dismissIfShowing(requestId);
+        }
         unawaited(taxiProvider.fetchIncomingRequests());
         unawaited(taxiProvider.loadDriverActiveRequest());
       },

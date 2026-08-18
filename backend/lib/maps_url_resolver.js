@@ -31,12 +31,13 @@ function coordsFromUrl(url) {
 }
 
 function plusCodeFromUrl(url) {
-  const text = String(url);
-  // الكود مشفر مثل WQMJ%2BWJ4 أو مباشر WQMJ+WJ4
-  const encoded = text.match(/\/place\/([A-Z0-9%]{2,8}%2B[A-Z0-9%]{2,7})/i);
-  if (encoded) return decodeURIComponent(encoded[1]);
-  const direct = text.match(/\/place\/([A-Z0-9]{2,4}\+[A-Z0-9]{2,7})/i);
-  if (direct) return direct[1];
+  const text = decodeURIComponent(String(url));
+  // كود Plus في أي مكان بالرابط (غالباً داخل اسم المكان) مثل XVPV+2G
+  const direct = text.match(/([A-Z0-9]{2,4}\+[A-Z0-9]{2,7})/i);
+  if (direct) return direct[1].toUpperCase();
+  // مشفّر مثل WQMJ%2BWJ4
+  const encoded = String(url).match(/[A-Z0-9%]{2,8}%2B[A-Z0-9%]{2,7}/i);
+  if (encoded) return decodeURIComponent(encoded[0]).toUpperCase();
   return null;
 }
 

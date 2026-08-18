@@ -3055,6 +3055,14 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
   const address = String(payload.address ?? '').trim();
   const phone = String(payload.phone ?? payload.contactPhone ?? '').trim();
   const whatsapp = String(payload.whatsapp ?? '').trim();
+  const latitudeRaw = payload.latitude ?? payload.lat;
+  const longitudeRaw = payload.longitude ?? payload.lng;
+  const latitude = latitudeRaw === '' || latitudeRaw == null
+    ? null
+    : Number(latitudeRaw);
+  const longitude = longitudeRaw === '' || longitudeRaw == null
+    ? null
+    : Number(longitudeRaw);
   const specialty = String(payload.specialty ?? '').trim();
   const rawSpecialties = Array.isArray(payload.specialties) ? payload.specialties : [];
   const specialties = rawSpecialties.length
@@ -3076,6 +3084,10 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
         throw new Error('التخصص الطبي غير صالح: ' + sp);
       }
     }
+  }
+  if (subCategoryId === 'صيدلية') {
+    if (!phone) throw new Error('رقم التواصل مطلوب.');
+    if (!address) throw new Error('العنوان مطلوب.');
   }
   const openTimeRaw = String(payload.openTime ?? payload.open_time ?? '').trim();
   const closeTimeRaw = String(payload.closeTime ?? payload.close_time ?? '').trim();
@@ -3163,6 +3175,8 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
     whatsapp: whatsapp || undefined,
     open_time: openTime || undefined,
     close_time: closeTime || undefined,
+    latitude: Number.isFinite(latitude) ? latitude : undefined,
+    longitude: Number.isFinite(longitude) ? longitude : undefined,
     service_sub_category: subCategoryId,
     serviceSubCategory: subCategoryId,
     subCategoryId,
@@ -3174,21 +3188,38 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
     coverImageUrl: clinicImageUrl || undefined,
     logo_image_url: profileImageUrl || undefined,
     logoImageUrl: profileImageUrl || undefined,
-    ...(subCategoryId === 'أطباء وعيادات' ? {
-      professional_info: {
-        specialty,
-        specialties,
-        workingDays: workingDays.length ? workingDays : undefined,
-        doctorPhone: doctorPhone || undefined,
-        clinicPhone: clinicPhone || undefined,
-        profileImageUrl: profileImageUrl || undefined,
-        clinicImageUrl: clinicImageUrl || undefined,
-        description: description || fullName,
-        openTime: openTime || undefined,
-        closeTime: closeTime || undefined,
-        ...doctorShiftFields,
-      },
-    } : {}),
+    ...(subCategoryId === 'أطباء وعيادات'
+      ? {
+          professional_info: {
+            specialty,
+            specialties,
+            workingDays: workingDays.length ? workingDays : undefined,
+            doctorPhone: doctorPhone || undefined,
+            clinicPhone: clinicPhone || undefined,
+            profileImageUrl: profileImageUrl || undefined,
+            clinicImageUrl: clinicImageUrl || undefined,
+            description: description || fullName,
+            openTime: openTime || undefined,
+            closeTime: closeTime || undefined,
+            ...doctorShiftFields,
+          },
+        }
+      : subCategoryId === 'صيدلية'
+        ? {
+            professional_info: {
+              phone: phone || undefined,
+              whatsapp: whatsapp || undefined,
+              address: address || undefined,
+              latitude: Number.isFinite(latitude) ? latitude : undefined,
+              longitude: Number.isFinite(longitude) ? longitude : undefined,
+              profileImageUrl: profileImageUrl || undefined,
+              clinicImageUrl: clinicImageUrl || undefined,
+              description: description || fullName,
+              openTime: openTime || undefined,
+              closeTime: closeTime || undefined,
+            },
+          }
+        : {}),
   });
 
   await saveMerchantProfile(phoneKey, {
@@ -3259,8 +3290,15 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
         clinicImageUrl: clinicImageUrl || undefined,
         openTime: openTime || undefined,
         closeTime: closeTime || undefined,
+        address: address || undefined,
+        latitude: Number.isFinite(latitude) ? latitude : undefined,
+        longitude: Number.isFinite(longitude) ? longitude : undefined,
         professionalInfo: {
           phone: phone || undefined,
+          whatsapp: whatsapp || undefined,
+          address: address || undefined,
+          latitude: Number.isFinite(latitude) ? latitude : undefined,
+          longitude: Number.isFinite(longitude) ? longitude : undefined,
           profileImageUrl: profileImageUrl || undefined,
           clinicImageUrl: clinicImageUrl || undefined,
           openTime: openTime || undefined,

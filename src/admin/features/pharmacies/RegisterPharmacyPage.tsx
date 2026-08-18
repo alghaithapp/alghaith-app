@@ -15,6 +15,8 @@ export function RegisterPharmacyPage() {
     contactPhone: '',
     whatsapp: '',
     address: '',
+    latitude: '',
+    longitude: '',
     openTime: '08:00',
     closeTime: '22:00',
     profileImageUrl: '',
@@ -36,6 +38,8 @@ export function RegisterPharmacyPage() {
         contactPhone: form.contactPhone.trim(),
         whatsapp: form.whatsapp.trim() || form.contactPhone.trim(),
         address: form.address.trim(),
+        latitude: form.latitude ? Number(form.latitude) : undefined,
+        longitude: form.longitude ? Number(form.longitude) : undefined,
         openTime: form.openTime,
         closeTime: form.closeTime,
         profileImageUrl: form.profileImageUrl || undefined,
@@ -86,6 +90,16 @@ export function RegisterPharmacyPage() {
         <div className="adm-field">
           <label className="adm-label">العنوان *</label>
           <textarea className="adm-textarea" rows={2} required value={form.address} onChange={(e) => set('address', e.target.value)} />
+        </div>
+        <div className="adm-grid adm-grid-2">
+          <div className="adm-field">
+            <label className="adm-label">خط العرض (الخريطة)</label>
+            <input className="adm-input" dir="ltr" value={form.latitude} onChange={(e) => set('latitude', e.target.value)} placeholder="32.93" />
+          </div>
+          <div className="adm-field">
+            <label className="adm-label">خط الطول (الخريطة)</label>
+            <input className="adm-input" dir="ltr" value={form.longitude} onChange={(e) => set('longitude', e.target.value)} placeholder="44.77" />
+          </div>
         </div>
         <div className="adm-grid adm-grid-2">
           <ImageUploadField label="شعار الصيدلية" value={form.profileImageUrl} onChange={(v) => set('profileImageUrl', v)} />

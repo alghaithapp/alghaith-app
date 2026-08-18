@@ -5,6 +5,7 @@ const {
   getCourierAssignedOrders,
   acceptDeliveryOrder,
   rejectDeliveryOrder,
+  cancelAssignedDeliveryOrder,
   updateCourierDeliveryStatus,
 } = require('../supabase_repo');
 const {
@@ -75,6 +76,28 @@ router.put('/delivery-order/reject', async (req, res) => {
       ? 409
       : message.includes('not eligible')
         ? 403
+        : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.put('/delivery-order/cancel', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const orderId = String(req.body?.orderId || req.body?.id || '').trim();
+    if (!orderId) {
+      return res.status(400).json({ message: 'Order id is required.' });
+    }
+    const row = await cancelAssignedDeliveryOrder(phone, orderId);
+    return res.json(row);
+  } catch (error) {
+    console.error('cancel delivery-order error:', error);
+    const message = error?.message || 'Failed to cancel assigned delivery.';
+    const status = message.includes('not assigned')
+      ? 403
+      : message.includes('Cannot cancel')
+        ? 409
         : 500;
     return res.status(status).json({ message });
   }

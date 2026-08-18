@@ -319,10 +319,9 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
   bool _storeMatchesDoctorSpecialty(Map profile) {
     if (!_isDoctorsBrowse || _selectedDoctorSpecialty == 'الكل') return true;
-    return MerchantProfileFields.specialty(
-          Map<String, dynamic>.from(profile),
-        ) ==
-        _selectedDoctorSpecialty;
+    return MerchantProfileFields.specialties(
+      Map<String, dynamic>.from(profile),
+    ).contains(_selectedDoctorSpecialty);
   }
 
   String _restaurantCategoryFromProfile(Map profile) {
@@ -387,7 +386,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     final desc = profile['description']?.toString().toLowerCase() ?? '';
     final cuisine = _restaurantCuisineFromProfile(profile).toLowerCase();
     final venue = _restaurantCategoryFromProfile(profile).toLowerCase();
-    final specialty = MerchantProfileFields.specialty(
+    final specialty = MerchantProfileFields.specialtiesLabel(
       Map<String, dynamic>.from(profile),
     ).toLowerCase();
     return name.contains(q) ||

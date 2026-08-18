@@ -8,10 +8,21 @@ const {
 const { resolvePhoneKey } = require('./supabase_repo/common');
 const { enqueuePushNotification } = require('./services/notification_queue');
 const { sendPushToTokensDirect } = require('./services/notification_delivery');
-const {
-  readDeliveryFeeIqd,
-  isDriverDeliveryEligible,
-} = require('./lib/delivery_eligibility');
+
+function looksLikeVoiceChatContent(raw) {
+  const content = String(raw || '').trim();
+  if (!content) return false;
+  try {
+    const parsed = JSON.parse(content);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    if (parsed.status != null || parsed.durationSeconds != null) return false;
+    const url = String(parsed.url || '').trim();
+    if (!url) return false;
+    return parsed.duration != null || /\.(m4a|aac|mp3|wav|ogg)(\?|$)/i.test(url);
+  } catch (_) {
+    return /\.(m4a|aac|mp3|wav|ogg)(\?|$)/i.test(content);
+  }
+}
 
 function displayOrderNumber(meta) {
   const raw = String(meta?.payload?.orderNumber ?? meta?.row?.order_number ?? '').trim();
@@ -270,6 +281,49 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
       );
     }
 
+    if (nextStatus === 'return_pending' && previousStatus !== 'return_pending') {
+      if (nextCourier) {
+        await sendPushToPhone(
+          nextCourier,
+          buildPushPayload({
+            title: 'ألغى الزبون الطلب',
+            body: `أرجع الطلب ${orderNumber} للمتجر`,
+            audience: assigneeAudience,
+            orderId,
+            eventKey: `${assigneeAudience}:${orderId}:return_pending`,
+            category: 'delivery',
+          }),
+          { showSystemBanner: true, immediate: true }
+        );
+      }
+      if (nextMeta.merchantPhone) {
+        await sendPushToPhone(
+          nextMeta.merchantPhone,
+          buildPushPayload({
+            title: 'إرجاع طلب بعد إلغاء الزبون',
+            body: `أكد استلام المنتج أو الطعام المُرجع للطلب ${orderNumber}`,
+            audience: 'merchant',
+            orderId,
+            eventKey: `merchant:${orderId}:return_pending`,
+          }),
+          { showSystemBanner: true, immediate: true }
+        );
+      }
+      if (nextMeta.customerPhone) {
+        await sendPushToPhone(
+          nextMeta.customerPhone,
+          buildPushPayload({
+            title: 'تم إلغاء طلبك',
+            body: `سيُرجع المنتج أو الطعام للمتجر — الطلب ${orderNumber}`,
+            audience: 'customer',
+            orderId,
+            eventKey: `customer:${orderId}:return_pending`,
+          }),
+          { showSystemBanner: true, immediate: true }
+        );
+      }
+    }
+
     if (
       nextStatus === 'cancelled' &&
       previousStatus !== 'cancelled' &&
@@ -379,6 +433,36 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
         }),
         { showSystemBanner: true, immediate: true }
       );
+    } else if (
+      previousStatus === 'return_pending' &&
+      nextStatus === 'cancelled' &&
+      nextMeta.customerPhone
+    ) {
+      await sendPushToPhone(
+        nextMeta.customerPhone,
+        buildPushPayload({
+          title: 'استلم التاجر الإرجاع',
+          body: `تم تأكيد استلام المنتج المُرجع للطلب ${orderNumber}`,
+          audience: 'customer',
+          orderId,
+          eventKey: `customer:${orderId}:returned`,
+        }),
+        { showSystemBanner: true, immediate: true }
+      );
+      if (previousCourier) {
+        await sendPushToPhone(
+          previousCourier,
+          buildPushPayload({
+            title: 'استلم التاجر الإرجاع',
+            body: `تم تأكيد إرجاع الطلب ${orderNumber}`,
+            audience: assigneeAudience,
+            orderId,
+            eventKey: `${assigneeAudience}:${orderId}:returned`,
+            category: 'delivery',
+          }),
+          { showSystemBanner: true, immediate: true }
+        );
+      }
     } else if (nextStatus === 'cancelled' && nextMeta.customerPhone) {
       if (isTimeoutCancellation(nextMeta)) {
         await sendPushToPhone(
@@ -497,6 +581,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
     if (
       nextStatus === 'cancelled' &&
       previousStatus !== 'cancelled' &&
+      previousStatus !== 'return_pending' &&
       previousCourier
     ) {
       await sendPushToPhone(
@@ -656,20 +741,32 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
         }),
         rejectedPhones
       ),
-      isDriverDeliveryEligible(nextMeta)
-        ? notifyActiveDrivers(
-            buildPushPayload({
-              title: `توصيل متجر جديد${storeSuffix}`,
-              body: `طلب ${orderNumber} بأجرة توصيل ${readDeliveryFeeIqd(nextMeta)} د.ع — ${merchantLabel}${pickupSuffix}`,
-              audience: 'driver',
-              orderId,
-              eventKey: `driver:${orderId}:pool_new`,
-              category: 'delivery',
-            }),
-            rejectedPhones
-          )
-        : Promise.resolve(),
+      notifyActiveDrivers(
+        buildPushPayload({
+          title: `توصيل متجر جديد${storeSuffix}`,
+          body: `طلب ${orderNumber} متاح للتوصيل — ${merchantLabel}${pickupSuffix}`,
+          audience: 'driver',
+          orderId,
+          eventKey: `driver:${orderId}:pool_new`,
+          category: 'delivery',
+        }),
+        rejectedPhones
+      ),
     ]);
+    if (previousCourier && nextMeta.customerPhone) {
+      await sendPushToPhone(
+        nextMeta.customerPhone,
+        buildPushPayload({
+          title: 'جاري البحث عن مندوب آخر',
+          body: `الطلب ${orderNumber} أُعيد إلى قائمة التوصيل وسنجد من يوصله.`,
+          audience: 'customer',
+          orderId,
+          eventKey: `customer:${orderId}:pool_returned`,
+          category: 'delivery',
+        }),
+        { showSystemBanner: true, immediate: true }
+      );
+    }
   }
 
   const returnedToPool =
@@ -691,19 +788,17 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
         }),
         rejectedPhones
       ),
-      isDriverDeliveryEligible(nextMeta)
-        ? notifyActiveDrivers(
-            buildPushPayload({
-              title: 'طلب توصيل متاح مجدداً',
-              body: `الطلب ${orderNumber} متاح للكباتن بأجرة ${readDeliveryFeeIqd(nextMeta)} د.ع`,
-              audience: 'driver',
-              orderId,
-              eventKey: `driver:${orderId}:pool_returned`,
-              category: 'delivery',
-            }),
-            rejectedPhones
-          )
-        : Promise.resolve(),
+      notifyActiveDrivers(
+        buildPushPayload({
+          title: 'طلب توصيل متاح مجدداً',
+          body: `الطلب ${orderNumber} متاح للكباتن`,
+          audience: 'driver',
+          orderId,
+          eventKey: `driver:${orderId}:pool_returned`,
+          category: 'delivery',
+        }),
+        rejectedPhones
+      ),
     ]);
   }
 }
@@ -881,6 +976,8 @@ async function notifyChatMessage(receiverPhone, customerMessage) {
     body = 'مكالمة صوتية';
   } else if (messageType === 'image') {
     body = 'أرسل صورة';
+  } else if (messageType === 'voice' || looksLikeVoiceChatContent(rawContent)) {
+    body = '🎤 رسالة صوتية';
   }
   const customerName = String(customerMessage?.senderName || customerMessage?.customerName || customerMessage?.sender_name || 'مستخدم').trim();
   const threadType = String(customerMessage?.threadType || customerMessage?.thread_type || 'order').trim();
@@ -931,6 +1028,8 @@ async function notifyAdminsSupportMessage(customerMessage) {
     body = 'مكالمة صوتية';
   } else if (messageType === 'image') {
     body = 'أرسل صورة';
+  } else if (messageType === 'voice' || looksLikeVoiceChatContent(rawContent)) {
+    body = '🎤 رسالة صوتية';
   }
   const customerName = String(
     customerMessage?.senderName || customerMessage?.sender_name || 'مستخدم',

@@ -1,6 +1,6 @@
 name: alghaith_app
 description: "Al-Ghaith - Professional Service & Shopping App in Iraq"
-version: 1.2.343+386
+version: 1.2.345+388
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -35,7 +35,7 @@ dependencies:
   permission_handler: ^12.0.3
   audioplayers: ^6.8.0
   socket_io_client: ^3.0.2
-  google_mobile_ads: ^9.0.0
+  google_mobile_ads: ^9.1.0
 
 dev_dependencies:
   flutter_test:

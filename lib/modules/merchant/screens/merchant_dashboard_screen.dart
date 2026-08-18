@@ -246,10 +246,10 @@ class MerchantDashboardScreen extends StatelessWidget {
                         color: AppColors.primary.withValues(alpha: 0.85),
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'بيع العقار يتم عبر تواصل الزبون معك داخل التطبيق — راجع «المحادثات» من المزيد.',
-                          style: TextStyle(
+                          labels.dashboardIntroAr,
+                          style: const TextStyle(
                             fontFamily: 'Cairo',
                             fontSize: 13,
                             height: 1.5,

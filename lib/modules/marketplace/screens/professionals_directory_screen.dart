@@ -649,7 +649,7 @@ class _ProfessionalCardState extends State<_ProfessionalCard> {
             ],
           ),
           const SizedBox(height: 12),
-          if (!canWhatsApp)
+          if (!canWhatsApp && !canCall)
             const Text(
               'لا يتوفر تواصل مع مزوّد الخدمة حالياً.',
               style: TextStyle(
@@ -658,60 +658,63 @@ class _ProfessionalCardState extends State<_ProfessionalCard> {
                 fontSize: 12,
               ),
             )
-          else ...[
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _openWhatsApp,
-                icon: const WhatsAppIcon(size: 18),
-                label: const Text(
-                  'واتساب',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF25D366),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
+          else
+            Directionality(
+              textDirection: TextDirection.rtl,
+              child: Row(
+                children: [
+                  if (canWhatsApp)
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: _openWhatsApp,
+                        icon: const WhatsAppIcon(size: 18),
+                        label: const Text(
+                          'واتساب',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF25D366),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+                    ),
+                  if (canWhatsApp && canCall) const SizedBox(width: 8),
+                  if (canCall)
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: _openPhoneCall,
+                        icon: const Icon(Icons.call_rounded, size: 18),
+                        label: const Text(
+                          'اتصال',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
-            if (_expanded && canCall) ...[
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: _openPhoneCall,
-                  icon: const Icon(Icons.call_rounded, size: 18),
-                  label: const Text(
-                    'اتصال مباشر',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    side: BorderSide(
-                      color: AppColors.primary.withValues(alpha: 0.4),
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                ),
-              ),
-            ],
-          ],
           const SizedBox(height: 4),
           Align(
             alignment: Alignment.centerLeft,

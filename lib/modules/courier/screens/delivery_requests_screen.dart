@@ -55,6 +55,10 @@ class CourierGroupedOrder {
   bool get isOnWay => orders.any((o) => o.deliveryStatusKey == 'on_way');
   bool get isDelivered =>
       orders.every((o) => o.deliveryStatusKey == 'delivered');
+  bool get isReturning => orders.any((o) =>
+      o.statusKey == 'return_pending' ||
+      o.deliveryStatusKey == 'returning' ||
+      o.deliveryStatusKey == 'return_arrived');
 
   String get titleAr {
     if (!isSingle) return 'مجموعة طلبات (${orders.length})';

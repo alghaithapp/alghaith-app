@@ -672,19 +672,20 @@ async function notifyTripCancelled(customerPhone, driverPhone, reason = '', requ
   const reasonText = trimmedReason
     ? trimmedReason
     : 'تم إلغاء طلب التكسي';
-  const payload = buildPushPayload({
-    title: 'تم إلغاء الرحلة',
-    body: reasonText,
-    data: {
-      eventKey: 'taxi:cancelled',
-      reason: trimmedReason,
-      cancelledBy: trimmedReason.startsWith('ألغته الإدارة') ? 'admin' : '',
-      orderId: id,
-      requestId: id,
-    },
-  });
-  const targets = [customerPhone, driverPhone].filter(Boolean);
-  for (const phone of targets) {
+  const send = async (phone, audience) => {
+    if (!phone) return;
+    const payload = buildPushPayload({
+      title: 'تم إلغاء الرحلة',
+      body: reasonText,
+      data: {
+        audience,
+        eventKey: 'taxi:cancelled',
+        reason: trimmedReason,
+        cancelledBy: trimmedReason.includes('الزبون') ? 'customer' : '',
+        orderId: id,
+        requestId: id,
+      },
+    });
     try {
       await sendPushToPhone(phone, payload, {
         showSystemBanner: true,
@@ -696,7 +697,42 @@ async function notifyTripCancelled(customerPhone, driverPhone, reason = '', requ
         error?.message || error
       );
     }
-  }
+  };
+  await send(customerPhone, 'customer');
+  await send(driverPhone, 'driver');
+}
+
+async function notifyDriversRequestCancelled(driverPhones, requestId, reason = '') {
+  const id = String(requestId || '').trim();
+  if (!id) return;
+  const uniquePhones = [
+    ...new Set((driverPhones || []).map((item) => String(item || '').trim()).filter(Boolean)),
+  ];
+  if (uniquePhones.length === 0) return;
+  const payload = buildPushPayload({
+    title: 'تم إلغاء الطلب',
+    body: String(reason || '').trim() || 'ألغى الزبون الطلب',
+    data: {
+      audience: 'driver',
+      eventKey: 'taxi:cancelled',
+      cancelledBy: 'customer',
+      orderId: id,
+      requestId: id,
+    },
+  });
+  await Promise.all(
+    uniquePhones.map((phone) =>
+      sendPushToPhone(phone, payload, {
+        showSystemBanner: true,
+        immediate: true,
+      }).catch((error) => {
+        console.error(
+          `taxi push notifyDriversRequestCancelled error for ${phone}:`,
+          error?.message || error,
+        );
+      }),
+    ),
+  );
 }
 
 async function notifyDriverApproaching(customerPhone, distanceMeters) {
@@ -809,6 +845,7 @@ module.exports = {
   notifyCancellationApproved,
   notifyCancellationRejected,
   notifyTripCancelled,
+  notifyDriversRequestCancelled,
   notifyDriverApproaching,
   notifyDriverLate,
   notifyTripTransferredToPool,

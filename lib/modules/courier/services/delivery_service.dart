@@ -59,17 +59,20 @@ class DeliveryService extends ChangeNotifier {
 
   List<ActiveOrder> get deliveryActiveOrders =>
       List<ActiveOrder>.unmodifiable(_courierAssignedOrders.where((order) {
+        if (order.statusKey == 'return_pending') return true;
         return const {
           'accepted',
           'picked_up',
           'on_way',
           'delivering',
+          'returning',
+          'return_arrived',
         }.contains(order.deliveryStatusKey);
       }));
 
   List<ActiveOrder> get deliveryCompletedOrders =>
       List<ActiveOrder>.unmodifiable(_courierAssignedOrders.where((order) {
-        return const {'delivered', 'completed', 'done'}
+        return const {'delivered', 'completed', 'done', 'returned'}
             .contains(order.deliveryStatusKey);
       }));
 
@@ -283,6 +286,42 @@ class DeliveryService extends ChangeNotifier {
     } catch (error) {
       debugPrint('REJECT_GROUP_ERROR: $error');
     }
+  }
+
+  Future<void> cancelAssignedDelivery(String orderId) async {
+    final phone = _trimmedOrNull(_authPhone);
+    if (phone == null) return;
+
+    ActiveOrder? target;
+    for (final o in _courierAssignedOrders) {
+      if (o.id == orderId) {
+        target = o;
+        break;
+      }
+    }
+    if (target != null && target.groupId != null) {
+      await cancelAssignedDeliveryGroup(target.groupId!);
+      return;
+    }
+
+    await SupabaseService.cancelAssignedDeliveryOrder(phone, orderId);
+    _courierAssignedOrders.removeWhere((order) => order.id == orderId);
+    notifyListeners();
+    await refreshCourierOrders();
+  }
+
+  Future<void> cancelAssignedDeliveryGroup(String groupId) async {
+    final phone = _trimmedOrNull(_authPhone);
+    if (phone == null) return;
+    final related =
+        _courierAssignedOrders.where((o) => o.groupId == groupId).toList();
+    if (related.isEmpty) return;
+    for (final order in related) {
+      await SupabaseService.cancelAssignedDeliveryOrder(phone, order.id);
+    }
+    _courierAssignedOrders.removeWhere((o) => o.groupId == groupId);
+    notifyListeners();
+    await refreshCourierOrders();
   }
 
   Future<void> _updateCourierDeliveryStatus(

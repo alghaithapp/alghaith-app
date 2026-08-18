@@ -51,14 +51,41 @@ class TaxiProvider extends ChangeNotifier {
   /// طلبات مُحقونة من الإشعارات للعرض الفوري — تبقى مؤقتاً حتى يرد الخادم.
   final Map<String, DateTime> _injectedIncomingRequests = {};
   static const Duration _injectedGracePeriod = Duration(seconds: 60);
+  final Map<String, DateTime> _cancelledIncomingIds = {};
 
   /// يُستدعى عند ظهور طلبات واردة جديدة بعد أول لقطة (Polling / Realtime).
   void Function(List<TaxiRequest> requests)? onNewIncomingRequests;
+
+  bool _isRememberedCancelled(String requestId) {
+    final id = requestId.trim();
+    if (id.isEmpty) return false;
+    final at = _cancelledIncomingIds[id];
+    if (at == null) return false;
+    if (DateTime.now().difference(at) > const Duration(minutes: 30)) {
+      _cancelledIncomingIds.remove(id);
+      return false;
+    }
+    return true;
+  }
+
+  void _rememberCancelledIncoming(String requestId) {
+    final id = requestId.trim();
+    if (id.isEmpty) return;
+    _cancelledIncomingIds[id] = DateTime.now();
+    _cancelledIncomingIds.removeWhere(
+      (_, stamped) =>
+          DateTime.now().difference(stamped) > const Duration(minutes: 30),
+    );
+  }
 
   /// عرض فوري للطلب من بيانات الإشعار دون انتظار "متصل" أو جلب الخادم.
   void injectIncomingRequest(TaxiRequest request) {
     final id = request.id.trim();
     if (id.isEmpty) return;
+    if (_isRememberedCancelled(id) || request.isCancelled) {
+      removeIncomingRequest(id, cancelled: true);
+      return;
+    }
     final index = _incomingRequests.indexWhere((r) => r.id == id);
     if (index >= 0) {
       _incomingRequests[index] = request;
@@ -68,6 +95,24 @@ class TaxiProvider extends ChangeNotifier {
     _injectedIncomingRequests[id] = DateTime.now();
     _sortIncomingRequests();
     notifyListeners();
+  }
+
+  void removeIncomingRequest(String requestId, {bool cancelled = false}) {
+    final id = requestId.trim();
+    if (id.isEmpty) return;
+    if (cancelled) _rememberCancelledIncoming(id);
+    final existed = _incomingRequests.any((r) => r.id.trim() == id) ||
+        _injectedIncomingRequests.containsKey(id);
+    _incomingRequests.removeWhere((r) => r.id.trim() == id);
+    _injectedIncomingRequests.remove(id);
+    if (id.isNotEmpty) {
+      PushNotificationInbox.cancelTaxiRequestNotification(id);
+    }
+    if (existed) notifyListeners();
+  }
+
+  void handleIncomingCancelled(String requestId) {
+    removeIncomingRequest(requestId, cancelled: true);
   }
 
   void _sortIncomingRequests() {
@@ -363,7 +408,10 @@ class TaxiProvider extends ChangeNotifier {
       ]);
       return true;
     } catch (e) {
-      _error = e.toString().replaceFirst('ApiException: ', '');
+      _error = _driverAcceptErrorMessage(e);
+      if (_isTaxiRequestGoneError(_error)) {
+        removeIncomingRequest(trimmedId, cancelled: true);
+      }
       return false;
     } finally {
       _isLoading = false;
@@ -942,7 +990,9 @@ class TaxiProvider extends ChangeNotifier {
         lng: _incomingPollLng,
         taxiType: _incomingPollTaxiType,
       );
-      var next = _dedupeTaxiRequestsList(requests);
+      var next = _dedupeTaxiRequestsList(requests)
+          .where((r) => !_isRememberedCancelled(r.id) && !r.isCancelled)
+          .toList();
 
       // دمج الطلبات المحقونة من الإشعارات مؤقتاً (حتى يرد الخادم بحالتها).
       if (_injectedIncomingRequests.isNotEmpty) {
@@ -952,7 +1002,8 @@ class TaxiProvider extends ChangeNotifier {
         );
         final liveIds = next.map((r) => r.id.trim()).toSet();
         final retained = _injectedIncomingRequests.keys
-            .where((id) => !liveIds.contains(id))
+            .where((id) =>
+                !liveIds.contains(id) && !_isRememberedCancelled(id))
             .toList();
         if (retained.isNotEmpty) {
           final kept = _incomingRequests
@@ -1606,5 +1657,22 @@ class TaxiProvider extends ChangeNotifier {
   static bool _isSameMonth(DateTime a) {
     final now = DateTime.now();
     return a.year == now.year && a.month == now.month;
+  }
+
+  static bool _isTaxiRequestGoneError(String? error) {
+    final text = (error ?? '').toLowerCase();
+    return text.contains('not available') ||
+        text.contains('request_not_pending') ||
+        text.contains('ألغى الزبون') ||
+        text.contains('أخذه كابتن') ||
+        text.contains('لم يعد الطلب');
+  }
+
+  static String _driverAcceptErrorMessage(Object error) {
+    final raw = error.toString().replaceFirst('ApiException: ', '').trim();
+    if (_isTaxiRequestGoneError(raw)) {
+      return 'ألغى الزبون الطلب أو أخذه كابتن آخر.';
+    }
+    return raw;
   }
 }

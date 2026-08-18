@@ -323,6 +323,13 @@ function formatLastMessagePreview(row) {
   }
   if (type === 'sticker') return 'ملصق';
   if (type === 'image') return 'صورة';
+  if (type === 'voice') return '🎤 رسالة صوتية';
+  try {
+    const parsed = JSON.parse(String(row.content || ''));
+    if (parsed && typeof parsed === 'object' && parsed.url && parsed.duration != null) {
+      return '🎤 رسالة صوتية';
+    }
+  } catch (_) {}
   return row.content;
 }
 

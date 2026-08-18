@@ -46,6 +46,20 @@ class MerchantWorkingHoursPicker extends StatelessWidget {
     }
   }
 
+  static Future<TimeOfDay?> showArabicTimePickerSheet(
+    BuildContext context, {
+    required TimeOfDay initial,
+    required String title,
+    required String periodHint,
+  }) {
+    return _showArabicTimePickerSheet(
+      context,
+      initial: initial,
+      title: title,
+      periodHint: periodHint,
+    );
+  }
+
   /// نافذة سفلية بارتفاع ثابت — تتجنب قص محتوى TimePicker في RTL.
   static Future<TimeOfDay?> _showArabicTimePickerSheet(
     BuildContext context, {

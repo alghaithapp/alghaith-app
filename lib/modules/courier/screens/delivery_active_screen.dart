@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/helpers.dart';
+import '../../../widgets/whatsapp_icon.dart';
 import '../../chat/utils/chat_navigation.dart';
 import '../../courier/providers/courier_provider_context.dart';
 import '../services/delivery_service.dart';
@@ -226,6 +227,7 @@ class DeliveryActiveGroupCard extends StatelessWidget {
   }
 
   int get _stepIndex {
+    if (group.isReturning) return 2;
     if (group.isDelivered) return 2;
     if (group.allPickedUp) return 2;
     if (group.orders.any((o) =>
@@ -237,6 +239,7 @@ class DeliveryActiveGroupCard extends StatelessWidget {
   }
 
   String get _statusLabel {
+    if (group.isReturning) return 'إرجاع للمتجر';
     if (group.isOnWay || (group.allPickedUp && group.isOnWay)) {
       return 'في الطريق للزبون';
     }
@@ -396,10 +399,55 @@ class DeliveryActiveGroupCard extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _OutlineAction(
+                  icon: Icons.chat,
+                  iconWidget: const WhatsAppIcon(size: 18),
+                  label: 'واتساب',
+                  onTap: () {
+                    final phone = group.customerPhone.trim();
+                    if (phone.isEmpty) return;
+                    AppHelpers.launchWhatsApp(
+                      phone,
+                      'مرحباً، أنا مندوب توصيل طلب #${group.orderNumber} من تطبيق الغيث.',
+                    );
+                  },
+                ),
+              ),
             ],
           ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => _openMapToCustomer(context),
+            icon: const Icon(Icons.map_outlined, size: 18),
+            label: const Text(
+              'موقع الزبون على الخريطة',
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primary,
+              side: BorderSide(
+                color: AppColors.primary.withValues(alpha: 0.35),
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
           const SizedBox(height: 14),
-          if (!allPicked) ...[
+          if (group.isReturning)
+            _ReturnToMerchantBlock(
+              onMap: () {
+                final order = group.orders.first;
+                _openMapToMerchant(context, order);
+              },
+            )
+          else if (!allPicked) ...[
             Text(
               group.isSingle ? 'استلام من المتجر' : 'مرحلة التجميع',
               style: const TextStyle(
@@ -482,9 +530,101 @@ class DeliveryActiveGroupCard extends StatelessWidget {
                 }
               },
             ),
+          if (!group.isDelivered && !group.isReturning) ...[
+            const SizedBox(height: 4),
+            TextButton.icon(
+              onPressed: () => _confirmCancelDelivery(context),
+              icon: const Icon(Icons.close_rounded, size: 18),
+              label: const Text(
+                'إلغاء التوصيل',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFFC62828),
+              ),
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  Future<void> _confirmCancelDelivery(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text(
+              'إلغاء التوصيل',
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            content: const Text(
+              'لن يُلغى طلب الزبون. سيُعاد الطلب إلى قائمة التوصيل ويُعرض على مندوبين وكباتن آخرين، ولن يصلك هذا الطلب مجدداً.',
+              style: TextStyle(fontFamily: 'Cairo'),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text(
+                  'تراجع',
+                  style: TextStyle(fontFamily: 'Cairo'),
+                ),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text(
+                  'إلغاء التوصيل',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFFC62828),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    final courier = context.courierProvider;
+    try {
+      if (group.groupId != null) {
+        await courier.cancelAssignedDeliveryGroup(group.groupId!);
+      } else {
+        await courier.cancelAssignedDelivery(group.orders.first.id);
+      }
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'تم إلغاء التوصيل. سيُعرض الطلب على مندوبين آخرين.',
+              style: TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'تعذر إلغاء التوصيل: $e',
+              style: const TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+      }
+    }
   }
 }
 
@@ -570,11 +710,13 @@ class _StepPill extends StatelessWidget {
 
 class _OutlineAction extends StatelessWidget {
   final IconData icon;
+  final Widget? iconWidget;
   final String label;
   final VoidCallback onTap;
 
   const _OutlineAction({
     required this.icon,
+    this.iconWidget,
     required this.label,
     required this.onTap,
   });
@@ -583,7 +725,7 @@ class _OutlineAction extends StatelessWidget {
   Widget build(BuildContext context) {
     return OutlinedButton.icon(
       onPressed: onTap,
-      icon: Icon(icon, size: 18),
+      icon: iconWidget ?? Icon(icon, size: 18),
       label: Text(
         label,
         style: const TextStyle(
@@ -594,10 +736,76 @@ class _OutlineAction extends StatelessWidget {
       style: OutlinedButton.styleFrom(
         foregroundColor: AppColors.primary,
         side: BorderSide(color: AppColors.primary.withValues(alpha: 0.3)),
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
         ),
+      ),
+    );
+  }
+}
+
+class _ReturnToMerchantBlock extends StatelessWidget {
+  final VoidCallback onMap;
+
+  const _ReturnToMerchantBlock({
+    required this.onMap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF3E0),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFFFCC80)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'ألغى الزبون الطلب',
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontWeight: FontWeight.w900,
+              fontSize: 15,
+              color: Color(0xFFE65100),
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'أرجع المنتج أو الطعام للمتجر. بعد التسليم يؤكد التاجر استلام الإرجاع.',
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 13,
+              height: 1.45,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: onMap,
+            icon: const Icon(Icons.storefront_outlined, size: 18),
+            label: const Text(
+              'خريطة المتجر للإرجاع',
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primary,
+              side: BorderSide(
+                color: AppColors.primary.withValues(alpha: 0.35),
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

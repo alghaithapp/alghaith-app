@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../providers/app_provider.dart';
 import '../../../utils/account_role_switch.dart';
+import '../../../utils/merchant_service_labels.dart';
 import '../../../utils/sync_error_message.dart';
 import '../../../widgets/app_image.dart';
 import '../../chat/services/chat_service.dart';
@@ -33,6 +34,13 @@ class MerchantMoreScreen extends StatelessWidget {
     final merchant = context.watchMerchantProvider();
     final app = context.watch<AppProvider>();
     final labels = merchant.merchantActiveLabels;
+    final subCategory = (merchant.merchantStore?['serviceSubCategory'] ??
+            merchant.merchantStore?['service_sub_category'] ??
+            '')
+        .toString();
+    final isPharmacy = merchant.merchantActiveServiceId == 'pharmacy' ||
+        (merchant.merchantActiveServiceId == 'beauty' &&
+            merchantIsPharmacySubCategory(subCategory));
     final profileImage = merchant.merchantProfileImageBase64;
     final workSamples = merchant.merchantWorkSampleImagesBase64;
     final showWorkSamples = merchant.merchantActiveServiceId != 'restaurant' &&
@@ -97,11 +105,12 @@ class MerchantMoreScreen extends StatelessWidget {
                 title: 'تبديل بين الحسابات',
                 onTap: () => showRoleSwitcher(context, app),
               ),
-              _MenuRow(
-                icon: Icons.sync_rounded,
-                title: 'مزامنة المنتجات',
-                onTap: () => _syncCatalog(context),
-              ),
+              if (!isPharmacy)
+                _MenuRow(
+                  icon: Icons.sync_rounded,
+                  title: 'مزامنة المنتجات',
+                  onTap: () => _syncCatalog(context),
+                ),
               _MenuRow(
                 icon: Icons.local_offer_rounded,
                 title: 'العروض والخصومات',

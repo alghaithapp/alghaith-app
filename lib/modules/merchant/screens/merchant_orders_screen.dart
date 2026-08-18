@@ -57,7 +57,8 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
                 o.statusKey == 'accepted' ||
                 o.statusKey == 'delivering' ||
                 o.statusKey == 'cancel_requested' ||
-                o.statusKey == 'adjustment_pending')
+                o.statusKey == 'adjustment_pending' ||
+                o.statusKey == 'return_pending')
             .toList();
         break;
       case 2:
@@ -106,7 +107,8 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
             o.statusKey == 'accepted' ||
             o.statusKey == 'delivering' ||
             o.statusKey == 'cancel_requested' ||
-            o.statusKey == 'adjustment_pending')
+            o.statusKey == 'adjustment_pending' ||
+            o.statusKey == 'return_pending')
         .length;
     final completedCount = merchant.merchantIncomingOrders
         .where((o) => o.statusKey == 'completed')
@@ -237,6 +239,21 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
                             app.resolveCustomerCancellationRequestByMerchant(
                               order.id,
                               approve: false,
+                            );
+                          },
+                          onConfirmReturn: () async {
+                            final ok = await merchant.confirmDeliveryReturn(
+                              order.id,
+                            );
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  ok
+                                      ? 'تم تأكيد استلام المنتج المُرجع.'
+                                      : 'تعذر تأكيد الإرجاع. حاول مجدداً.',
+                                ),
+                              ),
                             );
                           },
                         );
@@ -615,6 +632,7 @@ class _OrderCard extends StatelessWidget {
   final VoidCallback onComplete;
   final VoidCallback onApproveCancel;
   final VoidCallback onRejectCancel;
+  final VoidCallback onConfirmReturn;
 
   const _OrderCard({
     required this.order,
@@ -626,6 +644,7 @@ class _OrderCard extends StatelessWidget {
     required this.onComplete,
     required this.onApproveCancel,
     required this.onRejectCancel,
+    required this.onConfirmReturn,
   });
 
   @override
@@ -760,7 +779,8 @@ class _OrderCard extends StatelessWidget {
               ],
               if (order.statusKey == 'pending' ||
                   order.statusKey == 'accepted' ||
-                  order.statusKey == 'cancel_requested') ...[
+                  order.statusKey == 'cancel_requested' ||
+                  order.statusKey == 'return_pending') ...[
                 const SizedBox(height: 12),
                 _CardActions(
                   order: order,
@@ -769,6 +789,7 @@ class _OrderCard extends StatelessWidget {
                   onComplete: onComplete,
                   onApproveCancel: onApproveCancel,
                   onRejectCancel: onRejectCancel,
+                  onConfirmReturn: onConfirmReturn,
                 ),
               ],
             ],
@@ -794,6 +815,8 @@ class _StatusChip extends StatelessWidget {
         return 'قيد التحضير';
       case 'delivering':
         return 'للتوصيل';
+      case 'return_pending':
+        return 'إرجاع للمتجر';
       case 'completed':
         return 'مكتمل';
       case 'cancelled':
@@ -815,7 +838,7 @@ class _StatusChip extends StatelessWidget {
         AppColors.primary,
       'completed' => AppColors.success,
       'cancelled' || 'rejected' => AppColors.error,
-      'cancel_requested' => Colors.orange,
+      'cancel_requested' || 'return_pending' => Colors.orange,
       _ => AppColors.textSecondary,
     };
     return Container(
@@ -904,6 +927,7 @@ class _CardActions extends StatelessWidget {
   final VoidCallback onComplete;
   final VoidCallback onApproveCancel;
   final VoidCallback onRejectCancel;
+  final VoidCallback onConfirmReturn;
 
   const _CardActions({
     required this.order,
@@ -912,6 +936,7 @@ class _CardActions extends StatelessWidget {
     required this.onComplete,
     required this.onApproveCancel,
     required this.onRejectCancel,
+    required this.onConfirmReturn,
   });
 
   @override
@@ -971,6 +996,23 @@ class _CardActions extends StatelessWidget {
           child: Text(
             order.requiresDelivery ? 'جاهز للتوصيل' : 'إكمال الطلب',
             style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
+          ),
+        ),
+      );
+    }
+    if (order.statusKey == 'return_pending') {
+      return SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          onPressed: onConfirmReturn,
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFE65100),
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 11),
+          ),
+          child: const Text(
+            'تأكيد استلام الإرجاع',
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
           ),
         ),
       );

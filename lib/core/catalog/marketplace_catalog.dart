@@ -537,6 +537,16 @@ class MarketplaceCatalog {
     MarketplaceSubCategory(id: 'صالون رجالي', titleAr: 'صالون رجالي', titleEn: 'Male Salon', image: 'assets/images/cat_pharmacy.png', browseMode: SubCategoryBrowseMode.stores),
   ];
 
+  static const List<({String id, String labelAr})> doctorWorkingDays = [
+    (id: 'saturday', labelAr: 'السبت'),
+    (id: 'sunday', labelAr: 'الأحد'),
+    (id: 'monday', labelAr: 'الاثنين'),
+    (id: 'tuesday', labelAr: 'الثلاثاء'),
+    (id: 'wednesday', labelAr: 'الأربعاء'),
+    (id: 'thursday', labelAr: 'الخميس'),
+    (id: 'friday', labelAr: 'الجمعة'),
+  ];
+
   static const List<String> doctorSpecialties = [
     'طب القلب',
     'طب الأطفال',

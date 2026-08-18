@@ -13,11 +13,13 @@ import '../../taxi/providers/taxi_provider.dart';
 import '../../taxi/utils/taxi_rating_navigation.dart';
 import '../../taxi/services/driver_presence_service.dart';
 import '../../auth/providers/auth_provider_context.dart';
+import '../../../models/app_notification.dart';
 import '../../../providers/app_shell_context.dart';
 import '../../driver/providers/driver_provider_context.dart';
 import '../../courier/providers/courier_provider_context.dart';
 import '../../../services/incoming_call_watcher.dart';
 import '../../../services/incoming_call_coordinator.dart';
+import '../../../services/taxi_request_coordinator.dart';
 
 class PushNotificationLifecycleScope extends StatefulWidget {
   final Widget child;
@@ -45,6 +47,7 @@ class _PushNotificationLifecycleScopeState
     PushNotificationInbox.onTaxiIncomingPush = _handleTaxiIncomingPush;
     PushNotificationInbox.onTaxiStatusPush = _handleTaxiStatusPush;
     PushNotificationService.instance.onAdminMessage = _handleAdminMessage;
+    PushNotificationService.instance.onForegroundInApp = _handleForegroundInApp;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_onLifecycleRefresh());
       if (!mounted) return;
@@ -136,6 +139,10 @@ class _PushNotificationLifecycleScopeState
       },
     ));
 
+    if (TaxiRequestCoordinator.shouldAutoPresent) {
+      unawaited(TaxiRequestCoordinator.presentRequest(primary));
+    }
+
     final shell = context.shellProvider;
     if (!shell.inAppAlertsEnabled) return;
     await showInAppNotificationBanner(
@@ -145,6 +152,7 @@ class _PushNotificationLifecycleScopeState
       accentColor: const Color(0xFF0EA5E9),
       icon: Icons.local_taxi_rounded,
       autoHide: const Duration(seconds: 6),
+      dedupeKey: 'taxi:pool_new:${primary.id}',
     );
   }
 
@@ -179,7 +187,21 @@ class _PushNotificationLifecycleScopeState
               accentColor: const Color(0xFF0EA5E9),
               icon: Icons.local_taxi_rounded,
               autoHide: const Duration(seconds: 6),
+              dedupeKey: eventKey.isNotEmpty
+                  ? '$eventKey:$requestId'
+                  : 'taxi:pool_new:$requestId',
             ));
+          }
+          final requestData = PushNotificationInbox.taxiRequestDataFromMessageData(
+            data,
+            requestId,
+          );
+          if (requestData != null) {
+            final request = TaxiRequest.fromMap(requestData);
+            if (request.id.isNotEmpty) {
+              taxi.injectIncomingRequest(request);
+            }
+            TaxiRequestCoordinator.presentFromMap(requestData);
           }
         }
       } else if (eventKey == 'taxi:cancelled') {
@@ -189,6 +211,8 @@ class _PushNotificationLifecycleScopeState
             .trim();
         if (requestId.isNotEmpty) {
           PushNotificationInbox.cancelTaxiRequestNotification(requestId);
+          taxi.handleIncomingCancelled(requestId);
+          TaxiRequestCoordinator.dismissIfShowing(requestId);
         }
         if (context.shellProvider.inAppAlertsEnabled) {
           unawaited(showInAppNotificationBanner(
@@ -198,6 +222,7 @@ class _PushNotificationLifecycleScopeState
             accentColor: const Color(0xFFDC2626),
             icon: Icons.cancel_rounded,
             autoHide: const Duration(seconds: 5),
+            dedupeKey: 'taxi:cancelled:$requestId',
           ));
         }
       }
@@ -223,6 +248,7 @@ class _PushNotificationLifecycleScopeState
           accentColor: const Color(0xFF0EA5E9),
           icon: stage.icon,
           autoHide: const Duration(seconds: 5),
+          dedupeKey: eventKey,
         ));
       }
     }
@@ -247,6 +273,7 @@ class _PushNotificationLifecycleScopeState
         body: 'نبحث الآن عن أقرب سائق متاح لرحلتك',
         accentColor: const Color(0xFF0EA5E9),
         icon: Icons.swap_horiz_rounded,
+        dedupeKey: 'taxi:trip_transferred',
       );
     }
   }
@@ -328,11 +355,72 @@ class _PushNotificationLifecycleScopeState
       body: body.isNotEmpty ? body : 'لديك رسالة جديدة من إدارة التطبيق',
       accentColor: const Color(0xFF007A7A),
       icon: Icons.campaign_rounded,
+      dedupeKey: message.data['eventKey']?.toString().trim().isNotEmpty == true
+          ? message.data['eventKey'].toString().trim()
+          : 'admin:${message.messageId}',
     );
     if (!mounted || !tapped) return;
     await Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute(builder: (_) => const NotificationsScreen()),
     );
+  }
+
+  void _handleForegroundInApp(RemoteMessage message) {
+    if (!mounted) return;
+    final eventKey = message.data['eventKey']?.toString() ?? '';
+    if (eventKey == 'call:incoming' || eventKey == 'call:cancelled') return;
+
+    final categoryName = message.data['category']?.toString() ?? '';
+    if (categoryName == 'taxi' || eventKey.startsWith('taxi:')) return;
+    if (categoryName == 'admin' ||
+        eventKey.startsWith('admin:') ||
+        eventKey == 'admin:manual_push') {
+      return;
+    }
+
+    final title = message.data['title']?.toString().trim().isNotEmpty == true
+        ? message.data['title'].toString().trim()
+        : (message.notification?.title?.trim().isNotEmpty == true
+            ? message.notification!.title!.trim()
+            : '');
+    final body = message.data['body']?.toString().trim().isNotEmpty == true
+        ? message.data['body'].toString().trim()
+        : (message.notification?.body?.trim() ?? '');
+    if (title.isEmpty && body.isEmpty) return;
+
+    final audience = notificationAudienceForRole(
+          context.authProvider.userRole,
+        ) ??
+        'customer';
+    final category = _inboxCategoryForPush(categoryName, eventKey);
+    final dedupe = eventKey.isNotEmpty
+        ? eventKey
+        : 'push:${message.messageId ?? title.hashCode}';
+
+    context.shellProvider.addNotification(
+      title.isNotEmpty ? title : 'إشعار جديد',
+      body.isNotEmpty ? body : 'لديك إشعار جديد داخل التطبيق',
+      audience: audience,
+      category: category,
+      eventKey: dedupe,
+    );
+  }
+
+  NotificationCategory _inboxCategoryForPush(String category, String eventKey) {
+    if (category == 'delivery' ||
+        eventKey.contains('delivery') ||
+        eventKey.startsWith('driver:')) {
+      return NotificationCategory.delivery;
+    }
+    if (category == 'order' || eventKey.contains('order')) {
+      return NotificationCategory.order;
+    }
+    if (eventKey == 'chat:new') return NotificationCategory.system;
+    if (category == 'promo') return NotificationCategory.promo;
+    if (category == 'account' || eventKey.contains('approval')) {
+      return NotificationCategory.account;
+    }
+    return NotificationCategory.system;
   }
 
   Future<void> _onLifecycleRefresh() async {
@@ -398,6 +486,7 @@ class _PushNotificationLifecycleScopeState
     PushNotificationInbox.onTaxiIncomingPush = null;
     PushNotificationInbox.onTaxiStatusPush = null;
     PushNotificationService.instance.onAdminMessage = null;
+    PushNotificationService.instance.onForegroundInApp = null;
     _taxiProvider?.onNewIncomingRequests = null;
     _taxiProvider = null;
     super.dispose();

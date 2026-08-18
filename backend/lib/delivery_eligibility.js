@@ -1,4 +1,6 @@
-const DRIVER_DELIVERY_MIN_FEE_IQD = 2000;
+// سابقاً كان الكابتن لا يرى توصيل المتجر إلا إذا كانت الأجرة ≥ 2000 د.ع.
+// أُلغي الشرط: كل طلب توصيل داخل التطبيق يُعرض على المندوبين والكباتن معاً.
+const DRIVER_DELIVERY_MIN_FEE_IQD = 0;
 
 function readDeliveryFeeIqd(source) {
   const payload = source?.payload || source || {};
@@ -10,8 +12,8 @@ function readDeliveryFeeIqd(source) {
   return match ? Number.parseInt(match[1], 10) || 0 : 0;
 }
 
-function isDriverDeliveryEligible(source) {
-  return readDeliveryFeeIqd(source) >= DRIVER_DELIVERY_MIN_FEE_IQD;
+function isDriverDeliveryEligible(_source) {
+  return true;
 }
 
 module.exports = {

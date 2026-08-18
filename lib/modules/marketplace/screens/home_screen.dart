@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../../auth/providers/auth_provider_context.dart';
+import '../../auth/widgets/guest_login_nudge_bar.dart';
 import '../../admin/providers/admin_provider_context.dart';
 import '../providers/customer_checkout_context.dart';
 import '../providers/customer_provider_context.dart';
@@ -43,6 +44,7 @@ class _HomeScreenState extends State<HomeScreen> {
       body: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
+          const SliverToBoxAdapter(child: GuestLoginNudgeBar()),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),

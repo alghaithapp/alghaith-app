@@ -161,6 +161,25 @@ class _OrderTrackingSheetState extends State<OrderTrackingSheet> {
             ),
             const SizedBox(height: 12),
           ],
+          if (order.statusKey == 'return_pending') ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF3E0),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Text(
+                'أُلغي الطلب. المندوب يرجع المنتج أو الطعام للمتجر.',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFFE65100),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
           if ((order.assignedCourierName ?? '').isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
@@ -229,6 +248,11 @@ class _OrderTrackingSheetState extends State<OrderTrackingSheet> {
     final dKey = order.deliveryStatusKey;
     final sKey = order.statusKey;
 
+    if (sKey == 'return_pending' ||
+        dKey == 'returning' ||
+        dKey == 'return_arrived') {
+      return 2;
+    }
     if (const {'completed', 'delivered', 'done'}.contains(dKey) ||
         const {'completed', 'delivered', 'done'}.contains(sKey)) {
       return 3;
@@ -263,6 +287,12 @@ class _OrderTrackingSheetState extends State<OrderTrackingSheet> {
         return (
           'المندوب في الطريق إليك',
           order.deliveryStatusAr ?? 'جاري التوصيل',
+        );
+      case 'returning':
+      case 'return_arrived':
+        return (
+          'إرجاع للمتجر',
+          order.deliveryStatusAr ?? 'المندوب يرجع الطلب للمتجر',
         );
       default:
         return (

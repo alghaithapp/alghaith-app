@@ -20,6 +20,8 @@ import '../../../widgets/app_image.dart';
 import '../../../widgets/location_picker_screen.dart';
 import '../widgets/merchant_image_upload_slot.dart';
 import '../widgets/merchant_working_hours_picker.dart';
+import '../widgets/doctor_clinic_fields.dart';
+import '../widgets/doctor_working_hours_picker.dart';
 
 class MerchantStoreSettingsScreen extends StatefulWidget {
   const MerchantStoreSettingsScreen({super.key});
@@ -36,6 +38,7 @@ class _MerchantStoreSettingsScreenState
   late final TextEditingController _phoneController;
   late final TextEditingController _whatsappController;
   late final TextEditingController _addressController;
+  late final TextEditingController _clinicPhoneController;
   String _openTime = '';
   String _closeTime = '';
   late final TextEditingController _deliveryAreasController;
@@ -54,6 +57,9 @@ class _MerchantStoreSettingsScreenState
   double? _storeLatitude;
   double? _storeLongitude;
   bool _isSaving = false;
+  final List<String> _selectedDoctorSpecialties = [];
+  final List<String> _selectedWorkingDays = [];
+  DoctorShiftHours _doctorShifts = DoctorShiftHours.defaults;
 
   @override
   void initState() {
@@ -63,6 +69,7 @@ class _MerchantStoreSettingsScreenState
     _phoneController = TextEditingController();
     _whatsappController = TextEditingController();
     _addressController = TextEditingController();
+    _clinicPhoneController = TextEditingController();
     _deliveryAreasController = TextEditingController();
     _deliveryFeeController = TextEditingController();
     WidgetsBinding.instance.addPostFrameCallback((_) => _populateFromProvider());
@@ -107,6 +114,29 @@ class _MerchantStoreSettingsScreenState
         parsedVenue.cuisine.isEmpty ? null : parsedVenue.cuisine;
     _storeLatitude ??= merchant.merchantLatitude;
     _storeLongitude ??= merchant.merchantLongitude;
+    if (_selectedDoctorSpecialties.isEmpty) {
+      _selectedDoctorSpecialties.addAll(
+        MerchantProfileFields.specialties(merchant.merchantStore),
+      );
+    }
+    if (_selectedWorkingDays.isEmpty) {
+      _selectedWorkingDays.addAll(
+        MerchantProfileFields.workingDayIds(merchant.merchantStore),
+      );
+    }
+    _doctorShifts = DoctorShiftHours.fromMap(merchant.merchantStore);
+    if (_clinicPhoneController.text.isEmpty) {
+      final store = merchant.merchantStore;
+      final info = store?['professionalInfo'] ?? store?['professional_info'];
+      final infoMap = info is Map ? Map<String, dynamic>.from(info) : null;
+      _clinicPhoneController.text = (store?['clinicPhone'] ??
+                  store?['clinic_phone'] ??
+                  infoMap?['clinicPhone'] ??
+                  infoMap?['clinic_phone'] ??
+                  '')
+              .toString()
+              .trim();
+    }
     if (_workSampleImagesBase64.isEmpty) {
       _workSampleImagesBase64.addAll(
         merchant.merchantWorkSampleImagesBase64.where(
@@ -129,6 +159,7 @@ class _MerchantStoreSettingsScreenState
     _phoneController.dispose();
     _whatsappController.dispose();
     _addressController.dispose();
+    _clinicPhoneController.dispose();
     _deliveryAreasController.dispose();
     _deliveryFeeController.dispose();
     super.dispose();
@@ -143,6 +174,16 @@ class _MerchantStoreSettingsScreenState
         .where((category) => !serviceIds.contains(category.id))
         .toList();
     final isProfessional = merchant.merchantActiveServiceId == 'professionals';
+    final store = merchant.merchantStore;
+    final subCategory = (store?['serviceSubCategory'] ??
+            store?['service_sub_category'] ??
+            '')
+        .toString()
+        .trim();
+    final isDoctor = merchant.merchantActiveServiceId == 'beauty' &&
+        subCategory == 'أطباء وعيادات';
+    final isPharmacy = merchant.merchantActiveServiceId == 'beauty' &&
+        subCategory == 'صيدلية';
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4F4F6),
@@ -452,17 +493,51 @@ class _MerchantStoreSettingsScreenState
               controller: _descController,
               maxLines: 3),
           _Field(
-            label: 'رقم الهاتف',
+            label: isDoctor
+                ? 'رقم هاتف الطبيب'
+                : isPharmacy
+                    ? 'رقم التواصل'
+                    : 'رقم الهاتف',
             controller: _phoneController,
-            hintText: 'يجب أن يكون رقم واتساب فعّال',
+            hintText: isDoctor
+                ? 'رقم تواصل الطبيب'
+                : isPharmacy
+                    ? 'رقم تواصل الصيدلية'
+                    : 'يجب أن يكون رقم واتساب فعّال',
             keyboardType: TextInputType.phone,
           ),
+          if (isDoctor)
+            _Field(
+              label: 'رقم هاتف العيادة',
+              controller: _clinicPhoneController,
+              keyboardType: TextInputType.phone,
+            ),
           _Field(
             label: 'رقم واتساب',
             controller: _whatsappController,
             hintText: 'اختياري — اتركه فارغاً لاستخدام نفس رقم الهاتف',
             keyboardType: TextInputType.phone,
           ),
+          if (isDoctor) ...[
+            const SizedBox(height: 12),
+            DoctorClinicFields(
+              specialties: _selectedDoctorSpecialties,
+              workingDays: _selectedWorkingDays,
+              shifts: _doctorShifts,
+              onSpecialtiesChanged: (value) => setState(() {
+                _selectedDoctorSpecialties
+                  ..clear()
+                  ..addAll(value);
+              }),
+              onWorkingDaysChanged: (value) => setState(() {
+                _selectedWorkingDays
+                  ..clear()
+                  ..addAll(value);
+              }),
+              onShiftsChanged: (value) =>
+                  setState(() => _doctorShifts = value),
+            ),
+          ],
           const SizedBox(height: 12),
           const _SectionTitle(title: 'العنوان والموقع'),
           const SizedBox(height: 6),
@@ -544,12 +619,13 @@ class _MerchantStoreSettingsScreenState
             ),
           ],
           const SizedBox(height: 12),
-          MerchantWorkingHoursPicker(
-            openTime: _openTime,
-            closeTime: _closeTime,
-            onOpenTimeChanged: (value) => setState(() => _openTime = value),
-            onCloseTimeChanged: (value) => setState(() => _closeTime = value),
-          ),
+          if (!isDoctor)
+            MerchantWorkingHoursPicker(
+              openTime: _openTime,
+              closeTime: _closeTime,
+              onOpenTimeChanged: (value) => setState(() => _openTime = value),
+              onCloseTimeChanged: (value) => setState(() => _closeTime = value),
+            ),
           const SizedBox(height: 12),
           _Field(
               label: labels.deliveryAreasLabelAr,
@@ -594,13 +670,49 @@ class _MerchantStoreSettingsScreenState
                 );
                 return;
               }
-              if (_openTime.trim().isEmpty || _closeTime.trim().isEmpty) {
+              if (!isDoctor &&
+                  (_openTime.trim().isEmpty || _closeTime.trim().isEmpty)) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text('يرجى تحديد وقت الافتتاح ووقت الإغلاق'),
                   ),
                 );
                 return;
+              }
+              if (isDoctor) {
+                if (_selectedDoctorSpecialties.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('يرجى اختيار تخصص طبي واحد على الأقل'),
+                    ),
+                  );
+                  return;
+                }
+                if (_selectedWorkingDays.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('يرجى اختيار أيام دوام العيادة'),
+                    ),
+                  );
+                  return;
+                }
+                if (!_doctorShifts.morningEnabled &&
+                    !_doctorShifts.eveningEnabled) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('فعّل فترة صباحية أو مسائية على الأقل'),
+                    ),
+                  );
+                  return;
+                }
+                if (_clinicPhoneController.text.trim().isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('يرجى إدخال رقم هاتف العيادة'),
+                    ),
+                  );
+                  return;
+                }
               }
               final contactVisibility = <String, dynamic>{
                 'showPhoneToCustomers': isProfessional,
@@ -639,10 +751,39 @@ class _MerchantStoreSettingsScreenState
                       'contact_visibility': contactVisibility,
                       'contactVisibility': contactVisibility,
                     }
-                  : {
-                      'contact_visibility': contactVisibility,
-                      'contactVisibility': contactVisibility,
-                    };
+                  : isDoctor
+                      ? {
+                          'specialty': _selectedDoctorSpecialties.first,
+                          'specialties':
+                              List<String>.from(_selectedDoctorSpecialties),
+                          'workingDays': List<String>.from(_selectedWorkingDays),
+                          'doctorPhone': _phoneController.text.trim(),
+                          'clinicPhone': _clinicPhoneController.text.trim(),
+                          'phone': _phoneController.text.trim(),
+                          'whatsapp': _resolveWhatsAppNumber(),
+                          'address': _addressController.text.trim(),
+                          'latitude': _storeLatitude,
+                          'longitude': _storeLongitude,
+                          ..._doctorShifts.toPayload(),
+                          'contact_visibility': contactVisibility,
+                          'contactVisibility': contactVisibility,
+                        }
+                      : isPharmacy
+                          ? {
+                              'phone': _phoneController.text.trim(),
+                              'whatsapp': _resolveWhatsAppNumber(),
+                              'address': _addressController.text.trim(),
+                              'latitude': _storeLatitude,
+                              'longitude': _storeLongitude,
+                              'openTime': _openTime,
+                              'closeTime': _closeTime,
+                              'contact_visibility': contactVisibility,
+                              'contactVisibility': contactVisibility,
+                            }
+                          : {
+                          'contact_visibility': contactVisibility,
+                          'contactVisibility': contactVisibility,
+                        };
               setState(() => _isSaving = true);
               try {
                 await merchant.updateMerchantStore({
@@ -657,8 +798,18 @@ class _MerchantStoreSettingsScreenState
                 'address': _addressController.text.trim(),
                 'latitude': _storeLatitude,
                 'longitude': _storeLongitude,
-                'openTime': _openTime,
-                'closeTime': _closeTime,
+                'openTime': isDoctor ? _doctorShifts.openTime : _openTime,
+                'closeTime': isDoctor ? _doctorShifts.closeTime : _closeTime,
+                if (isDoctor) ...{
+                  'specialty': _selectedDoctorSpecialties.first,
+                  'specialties': List<String>.from(_selectedDoctorSpecialties),
+                  'workingDays': List<String>.from(_selectedWorkingDays),
+                  'doctorPhone': _phoneController.text.trim(),
+                  'doctor_phone': _phoneController.text.trim(),
+                  'clinicPhone': _clinicPhoneController.text.trim(),
+                  'clinic_phone': _clinicPhoneController.text.trim(),
+                  ..._doctorShifts.toPayload(),
+                },
                 'deliveryAreas': _deliveryAreasController.text.trim(),
                 'deliveryFee':
                     int.tryParse(_deliveryFeeController.text.trim()) ??

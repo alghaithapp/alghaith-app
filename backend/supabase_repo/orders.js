@@ -34,6 +34,9 @@ const {
 const {
   isDriverDeliveryEligible,
 } = require('../lib/delivery_eligibility');
+const {
+  applyCustomerCancelReturnPolicy,
+} = require('../lib/order_return_policy');
 
 async function resolveDeliveryActor(phone) {
   const normalizedPhone = await resolvePhoneKey(phone);
@@ -180,6 +183,24 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
 
   const existingRow = await selectSingle('customer_orders', 'id', orderId);
   const previousMeta = existingRow ? readOrderMeta(existingRow) : null;
+  const rewritten = applyCustomerCancelReturnPolicy({
+    order,
+    previousMeta,
+    data,
+    nowIso,
+  });
+  Object.keys(order).forEach((key) => {
+    delete order[key];
+  });
+  Object.assign(order, rewritten.order);
+  if (rewritten.data) {
+    if (Object.prototype.hasOwnProperty.call(rewritten.data, 'courier_phone')) {
+      data.courier_phone = rewritten.data.courier_phone;
+    }
+    if (Object.prototype.hasOwnProperty.call(rewritten.data, 'courierPhone')) {
+      data.courierPhone = rewritten.data.courierPhone;
+    }
+  }
 
   if (existingRow && !phonesOverlap(existingRow.phone, customerPhone)) {
     if (options.allowAdmin) {
@@ -290,6 +311,14 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
     if (courierKey) {
       void socketBroadcast({
         room: courierRoom(courierKey),
+        event: 'order:status',
+        payload: orderOut,
+      });
+    }
+    const previousCourierKey = String(previousMeta?.courierPhone || '').trim();
+    if (previousCourierKey && previousCourierKey !== courierKey) {
+      void socketBroadcast({
+        room: courierRoom(previousCourierKey),
         event: 'order:status',
         payload: orderOut,
       });
@@ -461,6 +490,8 @@ const ACTIVE_DELIVERY_STATUS_KEYS = new Set([
   'picked_up',
   'on_way',
   'delivering',
+  'returning',
+  'return_arrived',
 ]);
 
 /**
@@ -506,6 +537,14 @@ async function acceptDeliveryOrder(courierPhone, orderId, data = {}) {
   }
   if (!canActorTakeDeliveryOrder(actor, meta)) {
     throw new Error('You are not eligible to accept this delivery order.');
+  }
+
+  const rejected = Array.isArray(meta.payload.rejectedByCouriers)
+    ? meta.payload.rejectedByCouriers.map((item) => String(item).trim()).filter(Boolean)
+    : [];
+  const actorVariants = getPhoneVariants(normalizedCourier);
+  if (actorVariants.some((variant) => rejected.includes(variant))) {
+    throw new Error('Order is not available for delivery.');
   }
 
   const incomingGroupId = String(meta.payload?.groupId || '').trim();
@@ -596,6 +635,13 @@ async function updateCourierDeliveryStatus(courierPhone, orderId, updates = {}) 
   const deliveryStatusKey = String(
     updates.deliveryStatusKey ?? meta.deliveryStatusKey ?? ''
   ).trim();
+  const orderStatus = String(meta.statusKey || '').trim().toLowerCase();
+  if (orderStatus === 'return_pending') {
+    const allowedReturnKeys = new Set(['returning', 'return_arrived']);
+    if (!allowedReturnKeys.has(deliveryStatusKey.toLowerCase())) {
+      throw new Error('يجب إرجاع الطلب للمتجر بعد إلغاء الزبون.');
+    }
+  }
   const isDriverDelivery =
     String(meta.payload.deliveryAssigneeRole ?? '').trim() === 'driver';
   const assigneeAr = isDriverDelivery ? 'الكابتن' : 'المندوب';
@@ -654,11 +700,13 @@ function clearDeliveryAssignment(payload) {
   delete p.assignedCourierPhone;
   delete p.assignedCourierName;
   delete p.courierName;
-  delete p.deliveryStatusKey;
-  delete p.deliveryStatusAr;
-  delete p.deliveryStatusEn;
+  delete p.courierAcceptedAt;
+  delete p.deliveryAssigneeRole;
   delete p.estimatedArrivalMinutes;
   delete p.estimatedArrivalAt;
+  p.deliveryStatusKey = 'waiting';
+  p.deliveryStatusAr = 'بانتظار مندوب';
+  p.deliveryStatusEn = 'Waiting for courier';
   return p;
 }
 
@@ -720,6 +768,59 @@ async function rejectDeliveryOrder(courierPhone, orderId) {
     throw new Error('Order is not available for delivery.');
   }
   return rejectedRow;
+}
+
+async function cancelAssignedDeliveryOrder(courierPhone, orderId) {
+  const actor = await resolveDeliveryActor(courierPhone);
+  const normalizedCourier = actor.phone;
+  const id = String(orderId || '').trim();
+  if (!id) {
+    throw new Error('Order id is required.');
+  }
+
+  const row = await selectSingle('customer_orders', 'id', id);
+  if (!row) {
+    throw new Error('Order not found.');
+  }
+
+  const meta = readOrderMeta(row);
+  if (String(meta.statusKey || '').trim() === 'return_pending') {
+    throw new Error('يجب إرجاع الطلب للمتجر بعد إلغاء الزبون.');
+  }
+  if (meta.statusKey !== 'delivering') {
+    throw new Error('Cannot cancel this delivery.');
+  }
+  if (!phonesOverlap(normalizedCourier, meta.courierPhone)) {
+    throw new Error('You are not assigned to this order.');
+  }
+
+  const status = String(meta.deliveryStatusKey || '').trim().toLowerCase();
+  if (!ACTIVE_DELIVERY_STATUS_KEYS.has(status)) {
+    throw new Error('Cannot cancel this delivery.');
+  }
+
+  const rejected = Array.isArray(meta.payload.rejectedByCouriers)
+    ? meta.payload.rejectedByCouriers.map((item) => String(item).trim()).filter(Boolean)
+    : [];
+  const variants = getPhoneVariants(normalizedCourier);
+  const alreadyRejected = variants.some((variant) => rejected.includes(variant));
+  if (!alreadyRejected) {
+    rejected.push(normalizedCourier);
+  }
+
+  const nextOrder = {
+    ...clearDeliveryAssignment(meta.payload),
+    rejectedByCouriers: rejected,
+    statusKey: meta.statusKey,
+    statusAr: String(meta.payload.statusAr || '').trim(),
+    statusEn: String(meta.payload.statusEn || '').trim(),
+  };
+
+  return saveCustomerOrder(meta.customerPhone, {
+    order: nextOrder,
+    merchant_phone: meta.merchantPhone || null,
+    courier_phone: null,
+  });
 }
 
 async function getMerchantIncomingOrders(merchantPhone) {
@@ -825,7 +926,11 @@ async function updateIncomingOrderStatus(merchantPhone, orderId, updates = {}) {
     nextOrder.isPriceLocked = Boolean(updates.isPriceLocked);
   }
 
-  if (nextOrder.statusKey === 'delivering') {
+  const previousStatus = String(payload.statusKey || '').trim().toLowerCase();
+  if (
+    nextOrder.statusKey === 'delivering' &&
+    previousStatus !== 'return_pending'
+  ) {
     nextOrder.deliveryStatusKey = 'waiting';
     nextOrder.deliveryStatusAr = 'بانتظار مندوب التوصيل';
     nextOrder.deliveryStatusEn = 'Waiting for courier';
@@ -839,7 +944,20 @@ async function updateIncomingOrderStatus(merchantPhone, orderId, updates = {}) {
     delete nextOrder.estimatedArrivalAt;
   }
 
-  const previousStatus = String(payload.statusKey || '').trim().toLowerCase();
+  if (
+    previousStatus === 'return_pending' &&
+    String(nextOrder.statusKey || '').trim().toLowerCase() === 'cancelled'
+  ) {
+    nextOrder.deliveryStatusKey = 'returned';
+    nextOrder.deliveryStatusAr =
+      String(updates.deliveryStatusAr ?? '').trim() ||
+      'استلم التاجر المنتج المُرجع';
+    nextOrder.deliveryStatusEn =
+      String(updates.deliveryStatusEn ?? '').trim() ||
+      'Merchant received returned goods';
+    nextOrder.returnConfirmedAt = nowIso();
+    nextOrder.returnConfirmedByMerchant = true;
+  }
   const nextStatus = String(nextOrder.statusKey || '').trim().toLowerCase();
   const shouldDecrementStock =
     previousStatus === 'pending' &&
@@ -983,6 +1101,7 @@ module.exports = {
   acceptDeliveryOrder,
   updateCourierDeliveryStatus,
   rejectDeliveryOrder,
+  cancelAssignedDeliveryOrder,
   getMerchantIncomingOrders,
   updateIncomingOrderStatus,
   saveMerchantReview,

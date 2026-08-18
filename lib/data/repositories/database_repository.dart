@@ -331,6 +331,16 @@ class DatabaseRepository {
     });
   }
 
+  Future<void> cancelAssignedDeliveryOrder(
+    String courierPhone,
+    String orderId,
+  ) async {
+    await ApiClient.instance.put('/db/delivery-order/cancel', body: {
+      'phone': _phone(courierPhone),
+      'orderId': orderId,
+    });
+  }
+
   Future<void> saveDeviceToken({
     required String phone,
     required String token,

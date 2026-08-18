@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:audioplayers/audioplayers.dart';
 
 import '../../../models/chat_message.dart';
 
@@ -11,12 +14,46 @@ class ChatMessagePresenter {
 
   static bool isImage(ChatMessage message) => message.messageType == 'image';
 
-  static bool isVoice(ChatMessage message) => message.messageType == 'voice';
+  static bool isVoice(ChatMessage message) =>
+      message.messageType == 'voice' || looksLikeVoiceContent(message.content);
 
   static bool isTextLike(ChatMessage message) =>
       message.messageType == 'text' ||
       message.messageType == 'sticker' ||
-      message.messageType == 'voice';
+      isVoice(message);
+
+  static bool looksLikeVoiceContent(String raw) {
+    final content = raw.trim();
+    if (content.isEmpty) return false;
+    try {
+      final decoded = jsonDecode(content);
+      if (decoded is! Map) return false;
+      if (decoded.containsKey('status') || decoded.containsKey('durationSeconds')) {
+        return false;
+      }
+      final url = decoded['url']?.toString().trim() ?? '';
+      if (url.isEmpty) return false;
+      if (decoded.containsKey('duration')) return true;
+      return _isAudioUrl(url);
+    } catch (_) {
+      return _isAudioUrl(content);
+    }
+  }
+
+  static bool _isAudioUrl(String value) {
+    final lower = value.toLowerCase();
+    if (!(lower.startsWith('http://') ||
+        lower.startsWith('https://') ||
+        lower.startsWith('/') ||
+        lower.startsWith('file:'))) {
+      return false;
+    }
+    return lower.contains('.m4a') ||
+        lower.contains('.aac') ||
+        lower.contains('.mp3') ||
+        lower.contains('.wav') ||
+        lower.contains('.ogg');
+  }
 
   static Map<String, dynamic>? voicePayload(ChatMessage message) {
     if (!isVoice(message)) return null;
@@ -28,6 +65,26 @@ class ChatMessagePresenter {
     } catch (_) {}
     final url = message.content.trim();
     return url.isEmpty ? null : {'url': url, 'duration': 0};
+  }
+
+  static Source? voiceSource(ChatMessage message) {
+    final data = voicePayload(message);
+    final url = (data?['url'] ?? '').toString().trim();
+    if (url.isEmpty) return null;
+    if (url.startsWith('/') || url.startsWith('file:')) {
+      final path = url.startsWith('file:') ? Uri.parse(url).toFilePath() : url;
+      if (!File(path).existsSync()) return null;
+      return DeviceFileSource(path);
+    }
+    final lower = url.toLowerCase();
+    final mime = lower.contains('.mp3')
+        ? 'audio/mpeg'
+        : lower.contains('.wav')
+            ? 'audio/wav'
+            : lower.contains('.ogg')
+                ? 'audio/ogg'
+                : 'audio/mp4';
+    return UrlSource(url, mimeType: mime);
   }
 
   static String voiceLabel(ChatMessage message) {

@@ -6,6 +6,7 @@ import '../core/storage/app_state_policy.dart';
 import '../models/app_notification.dart';
 import '../modules/auth/services/auth_service.dart';
 import '../modules/notifications/services/notification_hub.dart';
+import '../modules/notifications/widgets/in_app_notification_banner.dart';
 import '../services/supabase_service.dart';
 import 'app_navigation_state.dart';
 import 'app_notification_inbox_state.dart';
@@ -118,7 +119,7 @@ class AppShellProvider extends ChangeNotifier {
     String? id,
     int? createdAtMs,
   }) {
-    final notificationId = notificationInbox.add(
+    final result = notificationInbox.insert(
       title,
       body,
       audience: audience,
@@ -130,7 +131,8 @@ class AppShellProvider extends ChangeNotifier {
       createdAtMs: createdAtMs,
     );
     notifyListeners();
-    return notificationId;
+    _presentInboxBanner(result.id, result.wasAdded);
+    return result.id;
   }
 
   Future<void> syncUserNotificationsFromServer() async {
@@ -142,8 +144,17 @@ class AppShellProvider extends ChangeNotifier {
           .map((row) => AppNotificationItem.fromServerMap(row))
           .where((item) => item.id.isNotEmpty)
           .toList();
-      if (notificationInbox.mergeServerItems(items)) {
+      final added = notificationInbox.mergeServerItems(items);
+      if (added.isNotEmpty) {
         notifyListeners();
+        if (inAppAlertsEnabled) {
+          final cutoff = DateTime.now().millisecondsSinceEpoch - 120000;
+          for (final item in added) {
+            if (!item.read && item.createdAtMs >= cutoff) {
+              unawaited(showBannerForInboxItem(item));
+            }
+          }
+        }
       }
     } catch (error) {
       debugPrint('SYNC_USER_NOTIFICATIONS_ERROR: $error');
@@ -358,7 +369,7 @@ class AppShellProvider extends ChangeNotifier {
     NotificationPriority priority = NotificationPriority.normal,
     String? eventKey,
   }) {
-    final id = notificationInbox.add(
+    final result = notificationInbox.insert(
       title,
       body,
       audience: audience,
@@ -368,7 +379,21 @@ class AppShellProvider extends ChangeNotifier {
       eventKey: eventKey,
     );
     notifyListeners();
-    return id;
+    _presentInboxBanner(result.id, result.wasAdded);
+    return result.id;
+  }
+
+  void _presentInboxBanner(String id, bool wasAdded) {
+    if (!wasAdded || !inAppAlertsEnabled) return;
+    AppNotificationItem? item;
+    for (final candidate in notificationInbox.items) {
+      if (candidate.id == id) {
+        item = candidate;
+        break;
+      }
+    }
+    if (item == null) return;
+    unawaited(showBannerForInboxItem(item));
   }
 
   static const _orderEventActions = {

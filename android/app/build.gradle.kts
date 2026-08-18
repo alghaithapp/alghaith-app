@@ -56,6 +56,13 @@ android {
             )
         }
     }
+
+    packaging {
+        jniLibs {
+            // LiveKit + WebRTC both ship libnoise.so — pick one copy at merge time.
+            pickFirsts += listOf("**/libnoise.so")
+        }
+    }
 }
 
 configurations.all {

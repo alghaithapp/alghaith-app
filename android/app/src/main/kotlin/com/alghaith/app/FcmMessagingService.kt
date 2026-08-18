@@ -2,6 +2,7 @@ package com.alghaith.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.google.firebase.messaging.RemoteMessage
 import io.flutter.plugins.firebase.messaging.FlutterFirebaseMessagingService
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -17,6 +18,29 @@ import java.net.URL
  * مباشرة من كود أندرويد باستخدام توكن الجلسة المخزّن (SharedPreferences).
  */
 class FcmMessagingService : FlutterFirebaseMessagingService() {
+
+    override fun onMessageReceived(message: RemoteMessage) {
+        val data = message.data
+        val eventKey = data["eventKey"] ?: ""
+        val audience = data["audience"] ?: ""
+        if (eventKey == "taxi:pool_new" && audience == "driver") {
+            try {
+                val intent = android.content.Intent(
+                    this,
+                    TaxiIncomingRequestActivity::class.java
+                ).apply {
+                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    for ((key, value) in data) {
+                        putExtra(key, value)
+                    }
+                }
+                startActivity(intent)
+            } catch (error: Exception) {
+                android.util.Log.w(TAG, "taxi alert activity failed: ${error.message}")
+            }
+        }
+        super.onMessageReceived(message)
+    }
 
     override fun onNewToken(token: String) {
         // يمرّر التوكن لمعالج Flutter (onTokenRefresh) كما كان.

@@ -309,7 +309,8 @@ class CustomerCheckoutService extends ChangeNotifier {
     final order = ordersState.orders[index];
     if (order.statusKey == 'completed' ||
         order.statusKey == 'cancelled' ||
-        order.statusKey == 'rejected') {
+        order.statusKey == 'rejected' ||
+        order.statusKey == 'return_pending') {
       return false;
     }
     final cleanedReason = (reason ?? '').trim();
@@ -318,6 +319,27 @@ class CustomerCheckoutService extends ChangeNotifier {
         .where((w) => w.isNotEmpty)
         .toList();
     if (words.length < 3) return false;
+
+    final goodsWithCourier = order.statusKey == 'delivering' &&
+        (order.deliveryStatusKey == 'picked_up' ||
+            order.deliveryStatusKey == 'on_way');
+    if (goodsWithCourier) {
+      final updated = order.copyWith(
+        statusKey: 'return_pending',
+        statusAr: 'بانتظار إرجاع الطلب للمتجر',
+        statusEn: 'Awaiting return to store',
+        deliveryStatusKey: 'returning',
+        deliveryStatusAr: 'إرجاع للمتجر بسبب إلغاء الزبون',
+        deliveryStatusEn: 'Returning to merchant after customer cancel',
+        noteAr: 'ألغى الزبون الطلب أثناء التوصيل. السبب: $cleanedReason',
+        noteEn:
+            'Customer cancelled during delivery. Reason: $cleanedReason',
+      );
+      ordersState.orders[index] = updated;
+      notifyListeners();
+      unawaited(_persistOrder(updated));
+      return true;
+    }
 
     updateOrderStatus(
       orderId,

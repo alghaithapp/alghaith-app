@@ -19,6 +19,8 @@ import '../../../widgets/app_logo.dart';
 import '../../../widgets/location_picker_screen.dart';
 import '../widgets/merchant_image_upload_slot.dart';
 import '../widgets/merchant_working_hours_picker.dart';
+import '../widgets/doctor_clinic_fields.dart';
+import '../widgets/doctor_working_hours_picker.dart';
 
 class MerchantSetupScreen extends StatefulWidget {
   const MerchantSetupScreen({super.key});
@@ -34,6 +36,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   final TextEditingController _whatsappController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
   final TextEditingController _doctorNameController = TextEditingController();
+  final TextEditingController _clinicPhoneController = TextEditingController();
   String _openTime = '';
   String _closeTime = '';
   final TextEditingController _deliveryFeeController = TextEditingController();
@@ -49,7 +52,9 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   String? _selectedRestaurantCategory;
   String? _selectedRestaurantCuisine;
   String? _selectedServiceSubCategory;
-  String? _selectedDoctorSpecialty;
+  final List<String> _selectedDoctorSpecialties = [];
+  final List<String> _selectedWorkingDays = [];
+  DoctorShiftHours _doctorShifts = DoctorShiftHours.defaults;
   double? _storeLatitude;
   double? _storeLongitude;
 
@@ -70,6 +75,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     _whatsappController.dispose();
     _addressController.dispose();
     _doctorNameController.dispose();
+    _clinicPhoneController.dispose();
     _deliveryFeeController.dispose();
     super.dispose();
   }
@@ -95,6 +101,9 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
 
   bool get _isDoctorSetup =>
       _isBeautySetup && _selectedServiceSubCategory == 'أطباء وعيادات';
+
+  bool get _isPharmacySetup =>
+      _isBeautySetup && _selectedServiceSubCategory == 'صيدلية';
 
   bool get _hasServiceSubCategories =>
       const {'beauty', 'cars', 'cars_request', 'real_estate', 'tourism'}
@@ -140,6 +149,12 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       case 'professionals':
       case 'tourism':
         return 'موقعك الحالي على الخريطة';
+      case 'beauty':
+        return _isDoctorSetup
+            ? 'لوكيشن العيادة على الخريطة'
+            : _isPharmacySetup
+                ? 'لوكيشن الصيدلية على الخريطة'
+                : 'تحديد موقعك على الخريطة';
       default:
         return 'تحديد موقعك على الخريطة';
     }
@@ -217,11 +232,45 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       _selectedRestaurantCuisine ??=
           parsedVenue.cuisine.isEmpty ? null : parsedVenue.cuisine;
       _selectedServiceSubCategory ??=
-          merchant.merchantStore?['serviceSubCategory']?.toString();
-      _selectedDoctorSpecialty ??=
-          MerchantProfileFields.specialty(merchant.merchantStore);
-      if ((_selectedDoctorSpecialty ?? '').isEmpty) {
-        _selectedDoctorSpecialty = null;
+          merchant.merchantStore?['serviceSubCategory']?.toString() ??
+              merchant.merchantStore?['service_sub_category']?.toString();
+      if (_selectedDoctorSpecialties.isEmpty) {
+        _selectedDoctorSpecialties.addAll(
+          MerchantProfileFields.specialties(merchant.merchantStore),
+        );
+      }
+      if (_selectedWorkingDays.isEmpty) {
+        _selectedWorkingDays.addAll(
+          MerchantProfileFields.workingDayIds(merchant.merchantStore),
+        );
+      }
+      _doctorShifts = DoctorShiftHours.fromMap(merchant.merchantStore);
+      if (_clinicPhoneController.text.isEmpty) {
+        final store = merchant.merchantStore;
+        final info = store?['professionalInfo'] ?? store?['professional_info'];
+        final infoMap = info is Map ? Map<String, dynamic>.from(info) : null;
+        _clinicPhoneController.text = (store?['clinicPhone'] ??
+                    store?['clinic_phone'] ??
+                    infoMap?['clinicPhone'] ??
+                    infoMap?['clinic_phone'] ??
+                    '')
+                .toString()
+                .trim();
+      }
+      if (_phoneController.text.isEmpty) {
+        final store = merchant.merchantStore;
+        final info = store?['professionalInfo'] ?? store?['professional_info'];
+        final infoMap = info is Map ? Map<String, dynamic>.from(info) : null;
+        final doctorPhone = (store?['doctorPhone'] ??
+                store?['doctor_phone'] ??
+                infoMap?['doctorPhone'] ??
+                infoMap?['doctor_phone'] ??
+                '')
+            .toString()
+            .trim();
+        if (doctorPhone.isNotEmpty) {
+          _phoneController.text = doctorPhone;
+        }
       }
       _storeLatitude ??= merchant.merchantLatitude;
       _storeLongitude ??= merchant.merchantLongitude;
@@ -322,10 +371,14 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   @override
   Widget build(BuildContext context) {
     final appProvider = Provider.of<AppProvider>(context);
-    final labels = merchantServiceLabels(_primaryServiceId);
+    final labels = _isPharmacySetup
+        ? merchantServiceLabels('pharmacy')
+        : merchantServiceLabels(_primaryServiceId);
     final brandLabels = merchantServiceLabels(_brandingServiceId);
     final hideFee = _primaryServiceId == 'professionals' ||
-        _primaryServiceId == 'restaurant';
+        _primaryServiceId == 'restaurant' ||
+        _isDoctorSetup ||
+        _isPharmacySetup;
 
     return CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF4F5F9),
@@ -444,24 +497,44 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                           _sectionTitle('معلومات ${labels.storeLabelAr}'),
                           const SizedBox(height: 12),
                           _buildField(
-                              _isProfessionalSetup
-                                  ? 'اسم صاحب المهنة'
-                                  : 'اسم ${labels.storeLabelAr}',
+                              _isDoctorSetup
+                                  ? 'اسم الطبيب'
+                                  : _isPharmacySetup
+                                      ? 'اسم الصيدلية'
+                                      : _isProfessionalSetup
+                                          ? 'اسم صاحب المهنة'
+                                          : 'اسم ${labels.storeLabelAr}',
                               _nameController),
                           const SizedBox(height: 14),
                           _buildField(
-                              _isProfessionalSetup
-                                  ? 'وصف المهنة'
-                                  : 'وصف ${labels.storeLabelAr}',
+                              _isDoctorSetup
+                                  ? 'وصف العيادة (اختياري)'
+                                  : _isPharmacySetup
+                                      ? 'وصف الصيدلية (اختياري)'
+                                      : _isProfessionalSetup
+                                          ? 'وصف المهنة'
+                                          : 'وصف ${labels.storeLabelAr}',
                               _descController,
                               maxLines: 3),
                           const SizedBox(height: 14),
                           _buildField(
-                            'رقم الهاتف (يجب أن يكون رقم واتساب)',
+                            _isDoctorSetup
+                                ? 'رقم هاتف الطبيب *'
+                                : _isPharmacySetup
+                                    ? 'رقم التواصل *'
+                                    : 'رقم الهاتف (يجب أن يكون رقم واتساب)',
                             _phoneController,
                             keyboardType: TextInputType.phone,
                           ),
                           const SizedBox(height: 14),
+                          if (_isDoctorSetup) ...[
+                            _buildField(
+                              'رقم هاتف العيادة *',
+                              _clinicPhoneController,
+                              keyboardType: TextInputType.phone,
+                            ),
+                            const SizedBox(height: 14),
+                          ],
                           _buildField(
                             'رقم واتساب (اختياري)',
                             _whatsappController,
@@ -470,14 +543,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                             keyboardType: TextInputType.phone,
                           ),
                           const SizedBox(height: 14),
-                          if (_primaryServiceId == 'pharmacy') ...[
-                            _buildField(
-                              'اسم الدكتور (اختياري)',
-                              _doctorNameController,
-                              hintText: 'الدكتور المسؤول عن الصيدلية',
-                            ),
-                            const SizedBox(height: 14),
-                          ],
                           if (_isProfessionalSetup) ...[
                             _sectionTitle('تخصصك المهني'),
                             const SizedBox(height: 10),
@@ -689,7 +754,8 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                     () {
                                       _selectedServiceSubCategory = sub;
                                       if (sub != 'أطباء وعيادات') {
-                                        _selectedDoctorSpecialty = null;
+                                        _selectedDoctorSpecialties.clear();
+                                        _selectedWorkingDays.clear();
                                       }
                                     },
                                   ),
@@ -697,57 +763,108 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                               ),
                               if (_isDoctorSetup) ...[
                                 const SizedBox(height: 16),
-                                _sectionTitle('التخصص الطبي'),
-                                const SizedBox(height: 8),
-                                DropdownButtonFormField<String>(
-                                  value: _selectedDoctorSpecialty,
-                                  decoration: InputDecoration(
-                                    hintText: 'اختر التخصص...',
-                                    filled: true,
-                                    fillColor: Colors.grey.shade50,
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
+                                DoctorClinicFields(
+                                  specialties: _selectedDoctorSpecialties,
+                                  workingDays: _selectedWorkingDays,
+                                  shifts: _doctorShifts,
+                                  onSpecialtiesChanged: (value) => setState(
+                                    () {
+                                      _selectedDoctorSpecialties
+                                        ..clear()
+                                        ..addAll(value);
+                                    },
                                   ),
-                                  items: MarketplaceCatalog.doctorSpecialties
-                                      .map(
-                                        (item) => DropdownMenuItem(
-                                          value: item,
-                                          child: Text(
-                                            item,
-                                            style: const TextStyle(
-                                              fontFamily: 'Cairo',
-                                            ),
-                                          ),
-                                        ),
-                                      )
-                                      .toList(),
-                                  onChanged: (value) => setState(
-                                    () => _selectedDoctorSpecialty = value,
+                                  onWorkingDaysChanged: (value) => setState(
+                                    () {
+                                      _selectedWorkingDays
+                                        ..clear()
+                                        ..addAll(value);
+                                    },
                                   ),
+                                  onShiftsChanged: (value) =>
+                                      setState(() => _doctorShifts = value),
                                 ),
                               ],
                             ],
                           ] else if (_isBeautySetup) ...[
+                            _sectionTitle(_serviceSubCategoryLabel),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: _serviceSubCategories
+                                  .map(
+                                    (sub) => _ChoiceChip(
+                                      label: sub,
+                                      selected:
+                                          _selectedServiceSubCategory == sub,
+                                      onTap: () => setState(
+                                        () {
+                                          _selectedServiceSubCategory = sub;
+                                          if (sub != 'أطباء وعيادات') {
+                                            _selectedDoctorSpecialties.clear();
+                                            _selectedWorkingDays.clear();
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                            if (_isDoctorSetup) ...[
+                              const SizedBox(height: 16),
+                              DoctorClinicFields(
+                                specialties: _selectedDoctorSpecialties,
+                                workingDays: _selectedWorkingDays,
+                                shifts: _doctorShifts,
+                                onSpecialtiesChanged: (value) => setState(
+                                  () {
+                                    _selectedDoctorSpecialties
+                                      ..clear()
+                                      ..addAll(value);
+                                  },
+                                ),
+                                onWorkingDaysChanged: (value) => setState(
+                                  () {
+                                    _selectedWorkingDays
+                                      ..clear()
+                                      ..addAll(value);
+                                  },
+                                ),
+                                onShiftsChanged: (value) =>
+                                    setState(() => _doctorShifts = value),
+                              ),
+                            ],
+                            const SizedBox(height: 16),
                             MerchantImageUploadSlot(
-                              title: 'صورة غلاف الصالون/العيادة',
+                              title: _isPharmacySetup
+                                  ? 'صورة واجهة الصيدلية *'
+                                  : _isDoctorSetup
+                                      ? 'صورة واجهة العيادة'
+                                      : 'صورة غلاف الصالون/العيادة',
                               imageRef: _coverImageBase64,
                               icon: Icons.storefront_rounded,
                               onTap: _pickCoverImage,
                             ),
                             const SizedBox(height: 12),
                             MerchantImageUploadSlot(
-                              title: 'شعار أو صورة بارزة',
+                              title: _isPharmacySetup
+                                  ? 'شعار الصيدلية *'
+                                  : _isDoctorSetup
+                                      ? 'صورة الطبيب'
+                                      : 'شعار أو صورة بارزة',
                               imageRef: _logoImageBase64,
                               icon: Icons.badge_rounded,
                               onTap: _pickLogoImage,
                             ),
-                            const SizedBox(height: 12),
-                            _SampleImagesRow(
-                              title: 'صور من داخل المكان',
-                              imagesBase64: _workSampleImagesBase64,
-                              onAddTap: _pickWorkSamples,
-                            ),
+                            if (!_isPharmacySetup) ...[
+                              const SizedBox(height: 12),
+                              _SampleImagesRow(
+                                title: 'صور من داخل المكان',
+                                imagesBase64: _workSampleImagesBase64,
+                                onAddTap: _pickWorkSamples,
+                              ),
+                            ],
                           ] else if (_isProfessionalSetup) ...[
                             MerchantImageUploadSlot(
                               title: 'الصورة الشخصية (مطلوبة)',
@@ -839,19 +956,21 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                             ),
                           ],
                           const SizedBox(height: 20),
-                          _sectionTitle(hideFee
-                              ? 'أوقات وإعدادات ${labels.storeLabelAr}'
-                              : 'أوقات ورسوم ${labels.storeLabelAr}'),
-                          const SizedBox(height: 12),
-                          MerchantWorkingHoursPicker(
-                            openTime: _openTime,
-                            closeTime: _closeTime,
-                            onOpenTimeChanged: (value) =>
-                                setState(() => _openTime = value),
-                            onCloseTimeChanged: (value) =>
-                                setState(() => _closeTime = value),
-                          ),
-                          const SizedBox(height: 14),
+                          if (!_isDoctorSetup) ...[
+                            _sectionTitle(hideFee
+                                ? 'أوقات وإعدادات ${labels.storeLabelAr}'
+                                : 'أوقات ورسوم ${labels.storeLabelAr}'),
+                            const SizedBox(height: 12),
+                            MerchantWorkingHoursPicker(
+                              openTime: _openTime,
+                              closeTime: _closeTime,
+                              onOpenTimeChanged: (value) =>
+                                  setState(() => _openTime = value),
+                              onCloseTimeChanged: (value) =>
+                                  setState(() => _closeTime = value),
+                            ),
+                            const SizedBox(height: 14),
+                          ],
                           if (!hideFee) ...[
                             _buildField(
                               'رسوم ${labels.storeLabelAr}',
@@ -966,10 +1085,38 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                   return failWith(
                                       'يرجى اختيار $_serviceSubCategoryLabel');
                                 }
-                                if (_isDoctorSetup &&
-                                    (_selectedDoctorSpecialty == null ||
-                                        _selectedDoctorSpecialty!.isEmpty)) {
-                                  return failWith('يرجى اختيار التخصص الطبي');
+                                if (_isDoctorSetup) {
+                                  if (_selectedDoctorSpecialties.isEmpty) {
+                                    return failWith(
+                                        'يرجى اختيار تخصص طبي واحد على الأقل');
+                                  }
+                                  if (_selectedWorkingDays.isEmpty) {
+                                    return failWith(
+                                        'يرجى اختيار أيام دوام العيادة');
+                                  }
+                                  if (!_doctorShifts.morningEnabled &&
+                                      !_doctorShifts.eveningEnabled) {
+                                    return failWith(
+                                        'فعّل فترة صباحية أو مسائية على الأقل');
+                                  }
+                                  if (_phoneController.text.trim().isEmpty) {
+                                    return failWith('يرجى إدخال رقم هاتف الطبيب');
+                                  }
+                                  if (_clinicPhoneController.text.trim().isEmpty) {
+                                    return failWith('يرجى إدخال رقم هاتف العيادة');
+                                  }
+                                }
+                                if (_isPharmacySetup) {
+                                  if (_phoneController.text.trim().isEmpty) {
+                                    return failWith('يرجى إدخال رقم التواصل');
+                                  }
+                                  if (!ImageStorageService.isMerchantUploadedImage(
+                                          _logoImageBase64) ||
+                                      !ImageStorageService.isMerchantUploadedImage(
+                                          _coverImageBase64)) {
+                                    return failWith(
+                                        'يرجى رفع شعار الصيدلية وصورة الواجهة');
+                                  }
                                 }
 
                                 final address =
@@ -1013,8 +1160,9 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                     return failWith('يرجى رفع صورتك الشخصية');
                                   }
                                 }
-                                if (_openTime.trim().isEmpty ||
-                                    _closeTime.trim().isEmpty) {
+                                if (!_isDoctorSetup &&
+                                    (_openTime.trim().isEmpty ||
+                                        _closeTime.trim().isEmpty)) {
                                   return failWith(
                                       'يرجى تحديد وقت الافتتاح ووقت الإغلاق');
                                 }
@@ -1037,8 +1185,23 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                                 FoodVenueTypes.restaurants
                                             ? _selectedRestaurantCuisine
                                             : _selectedServiceSubCategory,
-                                    if (_isDoctorSetup)
-                                      'specialty': _selectedDoctorSpecialty,
+                                    if (_isDoctorSetup) ...{
+                                      'specialty':
+                                          _selectedDoctorSpecialties.first,
+                                      'specialties': List<String>.from(
+                                          _selectedDoctorSpecialties),
+                                      'workingDays': List<String>.from(
+                                          _selectedWorkingDays),
+                                      'doctorPhone':
+                                          _phoneController.text.trim(),
+                                      'doctor_phone':
+                                          _phoneController.text.trim(),
+                                      'clinicPhone':
+                                          _clinicPhoneController.text.trim(),
+                                      'clinic_phone':
+                                          _clinicPhoneController.text.trim(),
+                                      ..._doctorShifts.toPayload(),
+                                    },
                                     'profileImageBase64': _isRestaurantSetup
                                         ? _logoImageBase64
                                         : _profileImageBase64,
@@ -1047,8 +1210,12 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                     'address': _addressController.text.trim(),
                                     'latitude': _storeLatitude,
                                     'longitude': _storeLongitude,
-                                    'openTime': _openTime.trim(),
-                                    'closeTime': _closeTime.trim(),
+                                    'openTime': _isDoctorSetup
+                                        ? _doctorShifts.openTime
+                                        : _openTime.trim(),
+                                    'closeTime': _isDoctorSetup
+                                        ? _doctorShifts.closeTime
+                                        : _closeTime.trim(),
                                     'deliveryFee': hideFee
                                         ? 0
                                         : int.tryParse(_deliveryFeeController
@@ -1057,8 +1224,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                             0,
                                     'isOpen': true,
                                     'rating': 0,
-                                    if (_primaryServiceId == 'pharmacy')
-                                      'doctorName': _doctorNameController.text.trim(),
                                     if (!_isRestaurantSetup)
                                       'workSampleImagesBase64':
                                           List<String>.from(
@@ -1120,18 +1285,53 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                         : _isDoctorSetup
                                             ? {
                                                 'specialty':
-                                                    _selectedDoctorSpecialty,
+                                                    _selectedDoctorSpecialties
+                                                        .first,
+                                                'specialties': List<String>.from(
+                                                    _selectedDoctorSpecialties),
+                                                'workingDays':
+                                                    List<String>.from(
+                                                        _selectedWorkingDays),
+                                                'doctorPhone':
+                                                    _phoneController.text
+                                                        .trim(),
+                                                'clinicPhone':
+                                                    _clinicPhoneController.text
+                                                        .trim(),
                                                 'phone': _phoneController.text
                                                     .trim(),
                                                 'whatsapp':
                                                     _resolveWhatsAppNumber(),
-                                                'openTime': _openTime.trim(),
-                                                'closeTime': _closeTime.trim(),
                                                 'address': _addressController
                                                     .text
                                                     .trim(),
+                                                'latitude': _storeLatitude,
+                                                'longitude': _storeLongitude,
+                                                ..._doctorShifts.toPayload(),
                                               }
-                                            : null,
+                                            : _isPharmacySetup
+                                                ? {
+                                                    'phone': _phoneController
+                                                        .text
+                                                        .trim(),
+                                                    'whatsapp':
+                                                        _resolveWhatsAppNumber(),
+                                                    'address':
+                                                        _addressController.text
+                                                            .trim(),
+                                                    'latitude': _storeLatitude,
+                                                    'longitude':
+                                                        _storeLongitude,
+                                                    'openTime':
+                                                        _openTime.trim(),
+                                                    'closeTime':
+                                                        _closeTime.trim(),
+                                                    'profileImageBase64':
+                                                        _logoImageBase64,
+                                                    'clinicImageBase64':
+                                                        _coverImageBase64,
+                                                  }
+                                                : null,
                                     'professionalCategoryId':
                                         _selectedProfessionalCategoryId,
                                   });
@@ -1428,9 +1628,19 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
 
   void _selectService(String serviceId) {
     setState(() {
+      if (serviceId == 'pharmacy') {
+        _selectedServiceIds
+          ..clear()
+          ..add('beauty');
+        _selectedServiceSubCategory = 'صيدلية';
+        return;
+      }
       _selectedServiceIds
         ..clear()
         ..add(serviceId);
+      if (serviceId != 'beauty') {
+        _selectedServiceSubCategory = null;
+      }
       if (serviceId == 'professionals') {
         _selectedProfessionalCategoryId = null;
         _selectedCarServiceSpecialty = null;

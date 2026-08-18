@@ -12,10 +12,8 @@ import '../services/app_realtime_service.dart';
 import '../models/app_models.dart';
 import '../modules/auth/providers/auth_provider_context.dart';
 import '../modules/marketplace/providers/customer_checkout_context.dart';
-import '../modules/notifications/widgets/in_app_notification_banner.dart';
 import '../providers/app_shell_context.dart';
 import '../providers/app_shell_provider.dart';
-import '../utils/guest_gate.dart';
 import '../modules/marketplace/screens/home_screen.dart';
 import '../modules/marketplace/screens/cart_screen.dart';
 import '../modules/marketplace/screens/orders_screen.dart';
@@ -42,10 +40,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   OverlayEntry? _notificationEntry;
   final List<CustomerBannerData> _pendingBanners = [];
   late final AppShellProvider _shellProvider;
-
-  // تنبيه تسجيل الدخول للضيف — يظهر مرة واحدة بعد ~10 ثوانٍ من التصفح.
-  Timer? _guestPromptTimer;
-  bool _guestPromptShown = false;
 
   @override
   void initState() {
@@ -79,10 +73,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       }
       RoleSwitchNotificationPresenter.showIfNeeded(context);
       _openPendingOrderDetail();
-      _guestPromptTimer = Timer(
-        const Duration(seconds: 10),
-        _maybeShowGuestLoginPrompt,
-      );
     });
   }
 
@@ -91,7 +81,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _shellProvider.removeListener(_onShellProviderChanged);
     WidgetsBinding.instance.removeObserver(this);
     _orderRefreshTimer?.cancel();
-    _guestPromptTimer?.cancel();
     _notificationEntry?.remove();
     super.dispose();
   }
@@ -103,29 +92,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     final clamped = tab.clamp(0, 4);
     if (_currentIndex != clamped) {
       setState(() => _currentIndex = clamped);
-    }
-  }
-
-  /// بعد ~10 ثوانٍ من التصفح كضيف يظهر بانر غير مزعج يدعو لتسجيل الدخول.
-  /// يظهر مرة واحدة فقط لكل جلسة (يمكن إغلاقه)، والنقر عليه يفتح صفحة الدخول.
-  Future<void> _maybeShowGuestLoginPrompt() async {
-    if (!mounted || _guestPromptShown) return;
-    _guestPromptShown = true;
-    if (context.authProvider.hasPhoneSession) return;
-    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-      return;
-    }
-    final tapped = await showInAppNotificationBanner(
-      context: context,
-      title: 'سجّل دخولك للاستفادة من خدمات الغيث',
-      body: 'إنشاء حساب مجاني خلال ثوانٍ — لتتبع طلباتك وحجز التكسي وطلب التوصيل.',
-      accentColor: AppColors.primary,
-      icon: Icons.person_add_alt_1_rounded,
-      autoHide: const Duration(seconds: 6),
-    );
-    if (!mounted) return;
-    if (tapped) {
-      GuestGate.exitGuestToLogin(context);
     }
   }
 

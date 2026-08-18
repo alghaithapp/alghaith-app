@@ -261,6 +261,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
       case 'cancelled':
       case 'rejected':
         return const Color(0xFFC62828);
+      case 'return_pending':
+        return const Color(0xFFE65100);
       default:
         return AppColors.primary;
     }
@@ -564,6 +566,22 @@ class _OrdersScreenState extends State<OrdersScreen> {
         ),
       );
     }
+    if (order.statusKey == 'return_pending') {
+      below.add(
+        const Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            'أُلغي الطلب وسيُرجع المنتج أو الطعام للمتجر',
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFFE65100),
+            ),
+          ),
+        ),
+      );
+    }
     if (order.statusKey == 'cancel_requested') {
       below.add(
         const Align(
@@ -745,7 +763,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
     return order.statusKey != 'completed' &&
         order.statusKey != 'cancelled' &&
         order.statusKey != 'rejected' &&
-        order.statusKey != 'cancel_requested';
+        order.statusKey != 'cancel_requested' &&
+        order.statusKey != 'return_pending';
   }
 
   Future<void> _confirmAdjustmentResponse(
@@ -799,9 +818,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
         content: Column(
           children: [
             const SizedBox(height: 8),
-            const Text(
-              'سيتم إلغاء الطلب مباشرة بدون موافقة التاجر. اكتب سبب الإلغاء (3 كلمات على الأقل).',
-              style: TextStyle(fontFamily: 'Cairo', fontSize: 13),
+            Text(
+              order.statusKey == 'delivering' &&
+                      (order.deliveryStatusKey == 'picked_up' ||
+                          order.deliveryStatusKey == 'on_way')
+                  ? 'الطلب مع المندوب. سيُرجع المنتج أو الطعام للمتجر بعد الإلغاء. اكتب سبب الإلغاء (3 كلمات على الأقل).'
+                  : 'سيتم إلغاء الطلب مباشرة بدون موافقة التاجر. اكتب سبب الإلغاء (3 كلمات على الأقل).',
+              style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
             ),
             const SizedBox(height: 12),
             CupertinoTextField(

@@ -529,6 +529,8 @@ class PushNotificationService {
 
     await PushNotificationInbox.handleIncoming(message);
 
+    onForegroundInApp?.call(message);
+
     if (eventKey == 'chat:new') {
       onChatMessage?.call(Map<String, dynamic>.from(message.data));
     }
@@ -595,6 +597,7 @@ class PushNotificationService {
   void Function(Map<String, dynamic> data)? onIncomingCall;
   void Function(Map<String, dynamic> data)? onChatMessage;
   void Function(RemoteMessage message)? onAdminMessage;
+  void Function(RemoteMessage message)? onForegroundInApp;
 
   void setOnNotificationOpened(void Function(Map<String, dynamic> data) callback) {
     _onNotificationOpened = callback;

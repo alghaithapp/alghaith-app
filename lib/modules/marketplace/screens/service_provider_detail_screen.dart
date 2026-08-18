@@ -38,11 +38,16 @@ class ServiceProviderDetailScreen extends StatelessWidget {
 
   String get _hours => MerchantProfileFields.workingHoursLabel(profile);
 
-  String get _specialty => MerchantProfileFields.specialty(profile);
+  String get _specialty => MerchantProfileFields.specialtiesLabel(profile);
 
   String get _doctorName => MerchantProfileFields.doctorName(profile);
 
   String get _address => MerchantProfileFields.addressFromMap(profile);
+
+  String get _workingDays => MerchantProfileFields.workingDaysLabel(profile);
+
+  String get _workingDaysCount =>
+      MerchantProfileFields.workingDaysCountLabel(profile);
 
   String get _clinicPhone {
     for (final key in [
@@ -53,6 +58,13 @@ class ServiceProviderDetailScreen extends StatelessWidget {
     ]) {
       final value = profile[key]?.toString().trim() ?? '';
       if (value.isNotEmpty) return value;
+    }
+    final info = profile['professional_info'] ?? profile['professionalInfo'];
+    if (info is Map) {
+      for (final key in ['clinicPhone', 'clinic_phone', 'doctorPhone', 'phone']) {
+        final value = info[key]?.toString().trim() ?? '';
+        if (value.isNotEmpty) return value;
+      }
     }
     return '';
   }
@@ -366,7 +378,9 @@ class ServiceProviderDetailScreen extends StatelessWidget {
                                   _salonPhone,
                                 ),
                             ] else ...[
-                              if (_isDoctors && _doctorName.isNotEmpty)
+                              if (_isDoctors &&
+                                  _doctorName.isNotEmpty &&
+                                  _doctorName != _storeName)
                                 _infoTile(
                                   Icons.medical_services_outlined,
                                   'الطبيب',
@@ -383,6 +397,14 @@ class ServiceProviderDetailScreen extends StatelessWidget {
                                   Icons.phone_outlined,
                                   'هاتف العيادة',
                                   _clinicPhone,
+                                ),
+                              if (_isDoctors && _workingDays.isNotEmpty)
+                                _infoTile(
+                                  Icons.calendar_month_outlined,
+                                  _workingDaysCount.isEmpty
+                                      ? 'أيام الدوام'
+                                      : 'أيام الدوام ($_workingDaysCount)',
+                                  _workingDays,
                                 ),
                               _infoTile(
                                 Icons.access_time_rounded,

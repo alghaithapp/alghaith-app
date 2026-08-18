@@ -95,10 +95,7 @@ class _EdenPrintingScreenState extends State<EdenPrintingScreen> {
 
   String get _kindLabel {
     final pinned = _pinnedStore;
-    if (pinned != null) {
-      if (pinned.id == EdenPrinting.alghaithAds.id) return 'دعاية وإعلان';
-      return 'مطبعة';
-    }
+    if (pinned != null) return pinned.kindLabel;
     final blob =
         '$_storeName ${_profile['description'] ?? ''}'.toLowerCase();
     if (blob.contains('دعاي') ||

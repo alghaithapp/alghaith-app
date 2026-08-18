@@ -574,19 +574,106 @@ class MerchantProfileFields {
     return '';
   }
 
-  static String specialty(Map<String, dynamic>? map) {
-    if (map == null) return '';
-    for (final key in ['specialty', 'doctor_specialty', 'doctorSpecialty']) {
-      final value = map[key];
-      if (value is String && value.trim().isNotEmpty) return value.trim();
-    }
-    for (final infoKey in ['professional_info', 'professionalInfo']) {
-      final raw = map[infoKey];
-      if (raw is Map) {
-        final nested = raw['specialty']?.toString().trim() ?? '';
-        if (nested.isNotEmpty) return nested;
+  static Map<String, dynamic>? _professionalInfoMap(Map<String, dynamic>? map) {
+    if (map == null) return null;
+    final raw = map['professional_info'] ?? map['professionalInfo'];
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    return null;
+  }
+
+  static List<String> specialties(Map<String, dynamic>? map) {
+    final seen = <String>{};
+    final result = <String>[];
+    void add(dynamic value) {
+      if (value is Iterable) {
+        for (final item in value) {
+          add(item);
+        }
+        return;
       }
+      final text = value?.toString().trim() ?? '';
+      if (text.isEmpty || !seen.add(text)) return;
+      result.add(text);
     }
-    return '';
+
+    add(map?['specialties']);
+    add(map?['specialty']);
+    add(map?['doctor_specialty']);
+    add(map?['doctorSpecialty']);
+    final info = _professionalInfoMap(map);
+    add(info?['specialties']);
+    add(info?['specialty']);
+    return result;
+  }
+
+  static String specialtiesLabel(Map<String, dynamic>? map) =>
+      specialties(map).join(' · ');
+
+  static String specialty(Map<String, dynamic>? map) {
+    final list = specialties(map);
+    return list.isEmpty ? '' : list.first;
+  }
+
+  static const Map<String, String> workingDayLabelsAr = {
+    'saturday': 'السبت',
+    'sunday': 'الأحد',
+    'monday': 'الاثنين',
+    'tuesday': 'الثلاثاء',
+    'wednesday': 'الأربعاء',
+    'thursday': 'الخميس',
+    'friday': 'الجمعة',
+  };
+
+  static const List<String> workingDayOrder = [
+    'saturday',
+    'sunday',
+    'monday',
+    'tuesday',
+    'wednesday',
+    'thursday',
+    'friday',
+  ];
+
+  static List<String> workingDayIds(Map<String, dynamic>? map) {
+    final sources = <dynamic>[
+      map?['workingDays'],
+      map?['working_days'],
+      _professionalInfoMap(map)?['workingDays'],
+      _professionalInfoMap(map)?['working_days'],
+    ];
+    final seen = <String>{};
+    final result = <String>[];
+    for (final source in sources) {
+      if (source is! Iterable) continue;
+      for (final item in source) {
+        var id = item?.toString().trim() ?? '';
+        if (id.isEmpty) continue;
+        workingDayLabelsAr.forEach((key, label) {
+          if (id == label) id = key;
+        });
+        if (!workingDayLabelsAr.containsKey(id) || !seen.add(id)) continue;
+        result.add(id);
+      }
+      if (result.isNotEmpty) break;
+    }
+    result.sort(
+      (a, b) => workingDayOrder.indexOf(a).compareTo(workingDayOrder.indexOf(b)),
+    );
+    return result;
+  }
+
+  static String workingDaysLabel(Map<String, dynamic>? map) {
+    final days = workingDayIds(map);
+    if (days.isEmpty) return '';
+    if (days.length == workingDayOrder.length) return 'يومياً';
+    return days.map((id) => workingDayLabelsAr[id] ?? id).join(' · ');
+  }
+
+  static String workingDaysCountLabel(Map<String, dynamic>? map) {
+    final days = workingDayIds(map);
+    if (days.isEmpty) return '';
+    if (days.length == 1) return 'يوم واحد';
+    if (days.length == 2) return 'يومان';
+    return '${days.length} أيام';
   }
 }

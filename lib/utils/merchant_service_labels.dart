@@ -123,6 +123,15 @@ String merchantChatLabelFromProfile(Map<String, dynamic> profile) {
   if (serviceId.isEmpty) {
     serviceId = profile['category']?.toString().trim() ?? 'product';
   }
+  final sub = (profile['serviceSubCategory'] ??
+          profile['service_sub_category'] ??
+          profile['subCategoryId'] ??
+          '')
+      .toString()
+      .trim();
+  if (merchantIsPharmacySubCategory(sub)) {
+    return merchantChatLabelAr('pharmacy');
+  }
   return merchantChatLabelAr(serviceId);
 }
 
@@ -149,6 +158,21 @@ bool merchantServiceUsesOrderFlow(String serviceId) {
     default:
       return false;
   }
+}
+
+bool merchantIsPharmacySubCategory(String? subCategory) {
+  return (subCategory ?? '').trim() == 'صيدلية';
+}
+
+MerchantServiceLabels merchantServiceLabelsForStore(
+  String serviceId, [
+  String? subCategory,
+]) {
+  if (normalizeMerchantServiceId(serviceId) == 'beauty' &&
+      merchantIsPharmacySubCategory(subCategory)) {
+    return merchantServiceLabels('pharmacy');
+  }
+  return merchantServiceLabels(serviceId);
 }
 
 MerchantServiceLabels merchantServiceLabels(String categoryId) {
@@ -467,20 +491,22 @@ MerchantServiceLabels merchantServiceLabels(String categoryId) {
         accountTitleEn: 'Pharmacy Account',
         dashboardGreetingAr: 'هذه لوحة الصيدلية على الغيث',
         dashboardGreetingEn: 'Your pharmacy dashboard on Al-Ghaith',
-        dashboardIntroAr: 'أدر منتجات الصيدلية واستقبل طلبات الزبائن.',
-        dashboardIntroEn: 'Manage your pharmacy products and receive orders.',
-        productsTitleAr: 'المنتجات',
-        productsTitleEn: 'Products',
-        addItemAr: 'إضافة منتج',
-        addItemEn: 'Add Product',
-        editItemAr: 'تعديل منتج',
-        editItemEn: 'Edit Product',
-        itemSingularAr: 'منتج',
-        itemSingularEn: 'Product',
-        itemPluralAr: 'منتجات',
-        itemPluralEn: 'Products',
-        actionLabelAr: 'أضف للسلة',
-        actionLabelEn: 'Add to Cart',
+        dashboardIntroAr:
+            'حساب تواصل فقط — الزبائن يتواصلون مع الصيدلية عبر المحادثة أو واتساب، بدون سلة أو طلبات داخل التطبيق.',
+        dashboardIntroEn:
+            'Contact-only account — customers reach the pharmacy by chat or WhatsApp, with no in-app cart or orders.',
+        productsTitleAr: 'التواصل',
+        productsTitleEn: 'Contact',
+        addItemAr: 'تواصل',
+        addItemEn: 'Contact',
+        editItemAr: 'تعديل بيانات التواصل',
+        editItemEn: 'Edit contact details',
+        itemSingularAr: 'استفسار',
+        itemSingularEn: 'Inquiry',
+        itemPluralAr: 'استفسارات',
+        itemPluralEn: 'Inquiries',
+        actionLabelAr: 'تواصل',
+        actionLabelEn: 'Contact',
         searchPlaceholderAr: 'ابحث في الصيدلية',
         searchPlaceholderEn: 'Search pharmacy',
         storeSettingsTitleAr: 'إعدادات الصيدلية',

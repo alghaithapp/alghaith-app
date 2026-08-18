@@ -295,8 +295,11 @@ class MerchantService extends ChangeNotifier {
     _merchantStore!['service_enabled'] = payload;
   }
 
-  MerchantServiceLabels get merchantActiveLabels =>
-      merchantServiceLabels(merchantActiveServiceId);
+  MerchantServiceLabels get merchantActiveLabels => merchantServiceLabelsForStore(
+        merchantActiveServiceId,
+        _merchantStore?['serviceSubCategory']?.toString() ??
+            _merchantStore?['service_sub_category']?.toString(),
+      );
   MerchantServiceLabels get merchantLabels => merchantActiveLabels;
 
   List<ListItem> get merchantItems {
@@ -317,7 +320,8 @@ class MerchantService extends ChangeNotifier {
       .where((o) =>
           o.statusKey == 'accepted' ||
           o.statusKey == 'preparing' ||
-          o.statusKey == 'delivering')
+          o.statusKey == 'delivering' ||
+          o.statusKey == 'return_pending')
       .length;
   int get merchantCompletedOrdersCount =>
       _merchantIncomingOrders
@@ -1095,6 +1099,44 @@ class MerchantService extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<bool> confirmDeliveryReturn(String orderId) async {
+    final index = _merchantIncomingOrders.indexWhere((o) => o.id == orderId);
+    if (index == -1) return false;
+    final order = _merchantIncomingOrders[index];
+    if (order.statusKey != 'return_pending') return false;
+
+    final updated = order.copyWith(
+      statusKey: 'cancelled',
+      statusAr: 'ملغي بعد إرجاع الطلب',
+      statusEn: 'Cancelled after return',
+      deliveryStatusKey: 'returned',
+      deliveryStatusAr: 'استلم التاجر المنتج المُرجع',
+      deliveryStatusEn: 'Merchant received returned goods',
+    );
+    _merchantIncomingOrders[index] = updated;
+    notifyListeners();
+
+    final phone = _merchantSessionPhone();
+    if (phone == null || phone.isEmpty) return true;
+    try {
+      await SupabaseService.updateIncomingOrderStatus(
+        phone,
+        orderId,
+        statusKey: updated.statusKey,
+        statusAr: updated.statusAr,
+        statusEn: updated.statusEn,
+        deliveryStatusKey: updated.deliveryStatusKey,
+        deliveryStatusAr: updated.deliveryStatusAr,
+        deliveryStatusEn: updated.deliveryStatusEn,
+      );
+      await _refreshMerchantIncomingOrders();
+      return true;
+    } catch (error) {
+      debugPrint('CONFIRM_DELIVERY_RETURN_ERROR: $error');
+      return false;
+    }
+  }
+
   Future<void> markIncomingOrderAsRead(String orderId) async {
     final index =
         _merchantIncomingOrders.indexWhere((item) => item.id == orderId);
@@ -1400,6 +1442,16 @@ class MerchantService extends ChangeNotifier {
         professionalInfo['specialty'] = specialty;
         _merchantStore!['specialty'] = specialty;
       }
+      final specialties = MerchantProfileFields.specialties(_merchantStore);
+      if (specialties.isNotEmpty) {
+        professionalInfo['specialties'] = specialties;
+        _merchantStore!['specialties'] = specialties;
+      }
+      final workingDays = MerchantProfileFields.workingDayIds(_merchantStore);
+      if (workingDays.isNotEmpty) {
+        professionalInfo['workingDays'] = workingDays;
+        _merchantStore!['workingDays'] = workingDays;
+      }
       _merchantStore!['showPhoneToCustomers'] = showPhoneToCustomers;
       _merchantStore!['showWhatsAppToCustomers'] = showWhatsAppToCustomers;
       _merchantStore!['show_phone_to_customers'] = showPhoneToCustomers;
@@ -1435,6 +1487,13 @@ class MerchantService extends ChangeNotifier {
           merchantServiceEnabledMap,
         ),
         'restaurant_category': _merchantStore?['restaurantCategory'],
+        'service_sub_category':
+            _merchantStore?['serviceSubCategory'] ??
+                _merchantStore?['service_sub_category'],
+        'doctor_phone':
+            _merchantStore?['doctorPhone'] ?? _merchantStore?['doctor_phone'],
+        'clinic_phone':
+            _merchantStore?['clinicPhone'] ?? _merchantStore?['clinic_phone'],
         'professional_category_id':
             _merchantStore?['professionalCategoryId'],
         'professional_info': professionalInfo,

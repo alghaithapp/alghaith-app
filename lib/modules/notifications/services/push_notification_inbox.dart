@@ -67,8 +67,8 @@ class PushNotificationInbox {
         .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
     try {
-      // إشعارات عادية فقط — بدون USE_FULL_SCREEN_INTENT (سياسة Google Play).
       await androidPlugin?.requestNotificationsPermission();
+      await androidPlugin?.requestFullScreenIntentPermission();
     } catch (error) {
       debugPrint('Push: Android notification permission request failed: $error');
     }
@@ -322,12 +322,15 @@ class PushNotificationInbox {
           priority: Priority.max,
           playSound: true,
           enableVibration: true,
+          sound: NotificationSound.taxiRequestAndroidDetails.sound,
           category: AndroidNotificationCategory.alarm,
           visibility: NotificationVisibility.public,
           ticker: safeTitle,
+          fullScreenIntent: Platform.isAndroid,
+          ongoing: Platform.isAndroid,
           onlyAlertOnce: false,
           channelShowBadge: true,
-          autoCancel: true,
+          autoCancel: !Platform.isAndroid,
           actions: actions,
           styleInformation: BigTextStyleInformation(
             safeBody,

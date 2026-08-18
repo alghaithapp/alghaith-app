@@ -222,6 +222,8 @@ export interface DoctorPharmacyPreRegisterPayload {
   subCategoryId?: 'أطباء وعيادات' | 'صيدلية';
   description?: string;
   address?: string;
+  latitude?: number;
+  longitude?: number;
   contactPhone?: string;
   whatsapp?: string;
   specialty?: DoctorSpecialtyId;

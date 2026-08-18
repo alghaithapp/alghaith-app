@@ -9,6 +9,7 @@ class EdenPrintingStore {
     this.headerImageAsset = 'assets/images/cat_eden_printing1.png',
     this.description = 'معرض نماذج أعمال — طباعة وإعلانات',
     this.address = '',
+    this.kindLabel = 'مطبعة',
   });
 
   final String id;
@@ -19,12 +20,14 @@ class EdenPrintingStore {
   final String headerImageAsset;
   final String description;
   final String address;
+  final String kindLabel;
 
-  bool isOwnerPhone(String? phone) =>
-      EdenPrinting.digitsOnly(phone).length >= 10 &&
-      EdenPrinting.digitsOnly(phone)
-              .substring(EdenPrinting.digitsOnly(phone).length - 10) ==
-          ownerPhoneCore;
+  bool isOwnerPhone(String? phone) {
+    if (ownerPhoneCore.isEmpty) return false;
+    final digits = EdenPrinting.digitsOnly(phone);
+    return digits.length >= 10 &&
+        digits.substring(digits.length - 10) == ownerPhoneCore;
+  }
 }
 
 class EdenPrinting {
@@ -51,12 +54,26 @@ class EdenPrinting {
     ownerPhone: '9647750853104',
     ownerPhoneCore: '7750853104',
     description: 'للدعاية والاعلان',
+    kindLabel: 'دعاية وإعلان',
   );
 
-  /// ترتيب العرض الثابت: الأول ثم الثاني.
+  static const EdenPrintingStore abdullahLibrary = EdenPrintingStore(
+    id: 'abdullah_library',
+    storeName: 'مكتبة عبدالله',
+    ownerPhone: '9647744009992',
+    ownerPhoneCore: '7744009992',
+    description: 'للطباعة والاستنساخ',
+    coverImageAsset: 'assets/images/print_abdullah_library.png',
+    headerImageAsset: 'assets/images/print_abdullah_library.png',
+    address: 'الصويرة - شارع ام وليد - مجاور افران الوليد',
+    kindLabel: 'مكتبة',
+  );
+
+  /// ترتيب العرض الثابت في قسم مطابع وإعلانات.
   static const List<EdenPrintingStore> pinnedStores = [
     jannatAden,
     alghaithAds,
+    abdullahLibrary,
   ];
 
   static String digitsOnly(String? phone) =>

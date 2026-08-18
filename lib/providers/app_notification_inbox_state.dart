@@ -50,15 +50,39 @@ class AppNotificationInboxState {
     String? id,
     int? createdAtMs,
   }) {
+    return insert(
+      title,
+      body,
+      audience: audience,
+      orderNumber: orderNumber,
+      category: category,
+      priority: priority,
+      eventKey: eventKey,
+      id: id,
+      createdAtMs: createdAtMs,
+    ).id;
+  }
+
+  ({String id, bool wasAdded}) insert(
+    String title,
+    String body, {
+    required String audience,
+    String? orderNumber,
+    NotificationCategory category = NotificationCategory.system,
+    NotificationPriority priority = NotificationPriority.normal,
+    String? eventKey,
+    String? id,
+    int? createdAtMs,
+  }) {
     if (id != null && id.isNotEmpty) {
       final byId = items.indexWhere((n) => n.id == id);
-      if (byId >= 0) return items[byId].id;
+      if (byId >= 0) return (id: items[byId].id, wasAdded: false);
     }
     if (eventKey != null) {
       final byKey = items.indexWhere(
         (n) => n.eventKey == eventKey && n.audience == audience,
       );
-      if (byKey >= 0) return items[byKey].id;
+      if (byKey >= 0) return (id: items[byKey].id, wasAdded: false);
     }
     final existing = items.indexWhere(
       (n) =>
@@ -67,7 +91,7 @@ class AppNotificationInboxState {
           n.body == body &&
           (orderNumber == null || n.orderNumber == orderNumber),
     );
-    if (existing >= 0) return items[existing].id;
+    if (existing >= 0) return (id: items[existing].id, wasAdded: false);
 
     final item = AppNotificationItem(
       id: id ?? _newId(),
@@ -85,7 +109,7 @@ class AppNotificationInboxState {
     if (items.length > 200) {
       items.removeRange(200, items.length);
     }
-    return item.id;
+    return (id: item.id, wasAdded: true);
   }
 
   bool markRead(String id) {
@@ -119,7 +143,9 @@ class AppNotificationInboxState {
     return markRead(items[index].id);
   }
 
-  bool mergeServerItems(List<AppNotificationItem> incoming) {
+  /// يدمج إشعارات الخادم ويعيد العناصر الجديدة فقط.
+  List<AppNotificationItem> mergeServerItems(List<AppNotificationItem> incoming) {
+    final added = <AppNotificationItem>[];
     var changed = false;
     for (final item in incoming) {
       if (item.id.isEmpty) continue;
@@ -139,6 +165,7 @@ class AppNotificationInboxState {
         if (byKey >= 0) continue;
       }
       items.add(item);
+      added.add(item);
       changed = true;
     }
     if (changed) {
@@ -147,7 +174,7 @@ class AppNotificationInboxState {
         items.removeRange(200, items.length);
       }
     }
-    return changed;
+    return added;
   }
 
   bool markAllReadForAudience(String audience) {

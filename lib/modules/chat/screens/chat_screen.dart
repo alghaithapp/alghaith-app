@@ -125,6 +125,9 @@ class _ChatScreenState extends State<ChatScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _audioPlayer.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _playingVoiceId = null);
+    });
     _sessionPhone = context.authProvider.authPhone;
     if (_isSupportThread) {
       _isLoading = false;
@@ -448,10 +451,19 @@ class _ChatScreenState extends State<ChatScreen>
 
   Future<void> _toggleVoicePlayback(ChatMessage msg) async {
     if (_isSending) return;
-    final data = ChatMessagePresenter.voicePayload(msg);
-    if (data == null) return;
-    final url = (data['url'] ?? '').toString().trim();
-    if (url.isEmpty) return;
+    final source = ChatMessagePresenter.voiceSource(msg);
+    if (source == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تعذر تشغيل الرسالة الصوتية',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+      return;
+    }
 
     if (_playingVoiceId == msg.id) {
       await _audioPlayer.stop();
@@ -462,13 +474,19 @@ class _ChatScreenState extends State<ChatScreen>
       await _audioPlayer.stop();
     }
     setState(() => _playingVoiceId = msg.id);
-    _audioPlayer.onPlayerComplete.listen((_) {
-      if (mounted) setState(() => _playingVoiceId = null);
-    });
     try {
-      await _audioPlayer.play(UrlSource(url));
+      await _audioPlayer.play(source);
     } catch (_) {
+      if (!mounted) return;
       setState(() => _playingVoiceId = null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تعذر تشغيل الرسالة الصوتية',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
     }
   }
 

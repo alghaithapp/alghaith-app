@@ -45,14 +45,26 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
   bool _contactOnlyFor(MerchantService merchant) =>
       !merchantServiceUsesOrderFlow(merchant.merchantActiveServiceId);
 
+  bool _isPharmacyAccount(MerchantService merchant) {
+    if (merchant.merchantActiveServiceId == 'pharmacy') return true;
+    final sub = (merchant.merchantStore?['serviceSubCategory'] ??
+            merchant.merchantStore?['service_sub_category'] ??
+            '')
+        .toString();
+    return merchant.merchantActiveServiceId == 'beauty' &&
+        merchantIsPharmacySubCategory(sub);
+  }
+
   bool _isTabEnabled(MerchantService merchant, int index) {
+    if (_isPharmacyAccount(merchant)) {
+      return index == 0 || index == 4;
+    }
     if (!_contactOnlyFor(merchant)) return true;
     return index != 1 && index != 3;
   }
 
   int _mapPendingTab(MerchantService merchant, int tab) {
-    if (!_contactOnlyFor(merchant)) return tab;
-    if (tab == 1 || tab == 3) return 0;
+    if (!_isTabEnabled(merchant, tab)) return 0;
     return tab;
   }
 
@@ -497,12 +509,13 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
     final merchant = context.watchMerchantProvider();
     final labels = merchant.merchantActiveLabels;
     final purchaseTabsEnabled = !_contactOnlyFor(merchant);
+    final catalogTabEnabled = purchaseTabsEnabled && !_isPharmacyAccount(merchant);
     var safeIndex = _currentIndex.clamp(0, 4);
-    if (!purchaseTabsEnabled && (safeIndex == 1 || safeIndex == 3)) {
+    if (!_isTabEnabled(merchant, safeIndex)) {
       safeIndex = 0;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        if (_currentIndex == 1 || _currentIndex == 3) {
+        if (!_isTabEnabled(merchant, _currentIndex)) {
           setState(() => _currentIndex = 0);
         }
       });
@@ -552,10 +565,16 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
             ),
             _ordersDestination(merchant, enabled: purchaseTabsEnabled),
             NavigationDestination(
-              icon: const Icon(Icons.inventory_2_outlined),
-              selectedIcon: const Icon(Icons.inventory_2_rounded,
-                  color: AppColors.accent),
+              icon: Icon(
+                Icons.inventory_2_outlined,
+                color: catalogTabEnabled ? null : _disabledNavColor,
+              ),
+              selectedIcon: Icon(
+                Icons.inventory_2_rounded,
+                color: catalogTabEnabled ? AppColors.accent : _disabledNavColor,
+              ),
               label: labels.productsTitleAr,
+              enabled: catalogTabEnabled,
             ),
             _earningsDestination(enabled: purchaseTabsEnabled),
             const NavigationDestination(

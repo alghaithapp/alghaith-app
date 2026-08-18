@@ -154,6 +154,8 @@ class MarketplaceRouter {
         store = EdenPrinting.jannatAden;
       } else if (sub.id == 'alghaith_ads') {
         store = EdenPrinting.alghaithAds;
+      } else if (sub.id == 'abdullah_library') {
+        store = EdenPrinting.abdullahLibrary;
       }
       if (store != null) {
         Navigator.of(context).push(

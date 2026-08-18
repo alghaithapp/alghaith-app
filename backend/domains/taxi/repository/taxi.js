@@ -798,7 +798,7 @@ async function performAtomicTaxiAccept({
       throw new Error('Request not found.');
     }
     if (msg.includes('REQUEST_NOT_PENDING')) {
-      throw new Error('Request is not available for acceptance.');
+      throw new Error('ألغى الزبون الطلب أو أخذه كابتن آخر.');
     }
     if (msg.includes('DRIVER_BUSY')) {
       throw new Error('لديك رحلة نشطة بالفعل. أكملها قبل قبول طلب جديد.');
@@ -829,7 +829,7 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
   if (!row) throw new Error('Request not found.');
 
   if (row.status_key !== 'pending') {
-    throw new Error('Request is not available for acceptance.');
+    throw new Error('ألغى الزبون الطلب أو أخذه كابتن آخر.');
   }
 
   if (driverActive && String(driverActive.id) !== id) {
@@ -954,7 +954,7 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
       .select()
       .maybeSingle();
     if (error) throw new Error(error.message);
-    if (!legacyUpdated) throw new Error('Request is not available for acceptance.');
+    if (!legacyUpdated) throw new Error('ألغى الزبون الطلب أو أخذه كابتن آخر.');
     updated = legacyUpdated;
   }
 
@@ -1502,7 +1502,12 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
       if (row.status_key === 'cancel_requested') {
         push.notifyCancellationApproved(meta.customerPhone).catch((e) => console.error('taxi status push error cancel_approved:', e));
       } else {
-        push.notifyTripCancelled(meta.customerPhone, meta.driverPhone).catch((e) => console.error('taxi status push error trip_cancelled:', e));
+        push.notifyTripCancelled(
+          meta.customerPhone,
+          meta.driverPhone,
+          nextPayload.cancellationReason || 'تم إلغاء طلب التكسي',
+          id,
+        ).catch((e) => console.error('taxi status push error trip_cancelled:', e));
       }
     } else if (statusKey === 'accepted' && row.status_key === 'cancel_requested') {
       push.notifyCancellationRejected(meta.customerPhone).catch((e) => console.error('taxi status push error cancel_rejected:', e));
@@ -1610,12 +1615,62 @@ async function cancelTaxiRequest(customerPhone, requestId, reason) {
   if (error) throw new Error(error.message);
   if (!updated) throw new Error('لا يمكن إلغاء هذا الطلب حالياً.');
 
+  const cancelReason = reason || 'ألغى الزبون الطلب';
+  const wasPending = currentStatus === 'pending';
+
   try {
-    const { notifyTripCancelled } = require('../../../push/taxi_push_events');
-    // إرسال إشعار الإلغاء لكل من الزبون والكابتن المحدد للرحلة
-    notifyTripCancelled(meta.customerPhone, meta.driverPhone).catch((e) => {
+    const { socketBroadcast, customerRoom, tripRoom, driverTypeRoom } =
+      require('../../../lib/socket_broadcast');
+    const cancelledOut = formatTaxiRequestForClient(updated);
+    void socketBroadcast({
+      room: customerRoom(meta.customerPhone),
+      event: 'taxi:status',
+      payload: cancelledOut,
+    });
+    void socketBroadcast({
+      room: tripRoom(id),
+      event: 'taxi:status',
+      payload: cancelledOut,
+    });
+    void socketBroadcast({
+      room: driverTypeRoom(meta.taxiType),
+      event: 'taxi:cancelled',
+      payload: {
+        id,
+        requestId: id,
+        statusKey: 'cancelled',
+        cancelledBy: 'customer',
+      },
+    });
+  } catch (socketError) {
+    console.error(
+      'taxi cancel socket broadcast error:',
+      socketError?.message || socketError,
+    );
+  }
+
+  try {
+    const {
+      notifyTripCancelled,
+      notifyDriversRequestCancelled,
+    } = require('../../../push/taxi_push_events');
+    notifyTripCancelled(
+      meta.customerPhone,
+      meta.driverPhone,
+      cancelReason,
+      id,
+    ).catch((e) => {
       console.error('taxi cancel push error:', e?.message || e);
     });
+    if (wasPending) {
+      getActiveDriverPhonesByTaxiType(meta.taxiType)
+        .then((phones) =>
+          notifyDriversRequestCancelled(phones, id, cancelReason),
+        )
+        .catch((e) => {
+          console.error('taxi cancel pool push error:', e?.message || e);
+        });
+    }
   } catch (_) {}
 
   return formatTaxiRequestForClient(updated);
