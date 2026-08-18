@@ -2,7 +2,13 @@ import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { updateAdminMerchantProfile } from '../../../admin-api';
 import { DOCTOR_SPECIALTIES, DOCTOR_WORKING_DAYS } from '../../../admin-types';
+import { DoctorWorkingHoursField } from '../../components/DoctorWorkingHoursField';
 import { useAdminToken } from '../../context/AuthContext';
+import {
+  deriveOpenCloseFromShifts,
+  doctorShiftsFromStored,
+  type DoctorShiftHours,
+} from '../../utils/workingHours';
 
 interface Props {
   merchant: {
@@ -17,6 +23,10 @@ interface Props {
     clinicPhone?: string | null;
     openTime?: string | null;
     closeTime?: string | null;
+    morningOpenTime?: string | null;
+    morningCloseTime?: string | null;
+    eveningOpenTime?: string | null;
+    eveningCloseTime?: string | null;
   };
   isDoctor: boolean;
   onClose: () => void;
@@ -38,8 +48,9 @@ export function EditMerchantModal({ merchant, isDoctor, onClose }: Props) {
   const [workingDays, setWorkingDays] = useState<string[]>(merchant.workingDays || []);
   const [doctorPhone, setDoctorPhone] = useState(merchant.doctorPhone || '');
   const [clinicPhone, setClinicPhone] = useState(merchant.clinicPhone || '');
-  const [openTime, setOpenTime] = useState(merchant.openTime || '');
-  const [closeTime, setCloseTime] = useState(merchant.closeTime || '');
+  const [shifts, setShifts] = useState<DoctorShiftHours>(
+    doctorShiftsFromStored(merchant),
+  );
   const [specialtyPick, setSpecialtyPick] = useState('');
 
   const mut = useMutation({
@@ -53,8 +64,17 @@ export function EditMerchantModal({ merchant, isDoctor, onClose }: Props) {
         ...(workingDays.length ? { workingDays } : {}),
         ...(doctorPhone.trim() ? { doctorPhone: doctorPhone.trim() } : {}),
         ...(clinicPhone.trim() ? { clinicPhone: clinicPhone.trim() } : {}),
-        ...(openTime.trim() ? { openTime: openTime.trim() } : {}),
-        ...(closeTime.trim() ? { closeTime: closeTime.trim() } : {}),
+        ...(() => {
+          const { openTime, closeTime } = deriveOpenCloseFromShifts(shifts);
+          return {
+            openTime,
+            closeTime,
+            morningOpenTime: shifts.morningEnabled ? shifts.morningOpenTime : '',
+            morningCloseTime: shifts.morningEnabled ? shifts.morningCloseTime : '',
+            eveningOpenTime: shifts.eveningEnabled ? shifts.eveningOpenTime : '',
+            eveningCloseTime: shifts.eveningEnabled ? shifts.eveningCloseTime : '',
+          };
+        })(),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['merchant-details', merchant.phone] });
@@ -182,15 +202,8 @@ export function EditMerchantModal({ merchant, isDoctor, onClose }: Props) {
                 <label className="adm-label">رقم العيادة</label>
                 <input className="adm-input" dir="ltr" value={clinicPhone} onChange={(e) => setClinicPhone(e.target.value)} />
               </div>
-              <div className="adm-field">
-                <label className="adm-label">وقت الفتح</label>
-                <input className="adm-input" type="time" value={openTime} onChange={(e) => setOpenTime(e.target.value)} />
-              </div>
-              <div className="adm-field">
-                <label className="adm-label">وقت الإغلاق</label>
-                <input className="adm-input" type="time" value={closeTime} onChange={(e) => setCloseTime(e.target.value)} />
-              </div>
             </div>
+            <DoctorWorkingHoursField value={shifts} onChange={setShifts} />
           </>
         )}
 

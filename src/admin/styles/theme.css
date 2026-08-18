@@ -1034,6 +1034,146 @@ a.adm-btn-whatsapp {
   accent-color: var(--adm-brand);
 }
 
+.dwh-card {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius);
+  background: var(--adm-surface-2);
+}
+
+.dwh-card-off {
+  opacity: 0.72;
+}
+
+.dwh-switch {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 10px;
+  padding: 6px 12px;
+  border: 1px solid var(--adm-border);
+  border-radius: 999px;
+  background: var(--adm-surface);
+  color: var(--adm-muted);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dwh-switch.active {
+  border-color: #22c55e;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.dwh-range {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.atp {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--adm-border);
+  border-radius: 12px;
+  background: var(--adm-surface);
+}
+
+.atp-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.atp-title {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--adm-muted);
+}
+
+.atp-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.atp-stepper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 52px;
+}
+
+.atp-step {
+  width: 36px;
+  height: 28px;
+  border: 1px solid var(--adm-border);
+  border-radius: 8px;
+  background: var(--adm-surface-2);
+  color: var(--adm-text);
+  font-size: 1.1rem;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.atp-step:hover {
+  border-color: var(--adm-brand);
+}
+
+.atp-value {
+  min-width: 2rem;
+  padding: 4px 0;
+  text-align: center;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.atp-colon {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--adm-muted);
+}
+
+.atp-period {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-right: auto;
+}
+
+.atp-period-btn,
+.atp-chip {
+  padding: 6px 10px;
+  border: 1px solid var(--adm-border);
+  border-radius: 8px;
+  background: var(--adm-surface-2);
+  color: var(--adm-text);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.atp-period-btn.active,
+.atp-chip.active {
+  border-color: var(--adm-brand);
+  background: rgba(245, 160, 29, 0.16);
+  color: var(--adm-brand);
+}
+
+.atp-minutes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 720px) {
+  .dwh-range {
+    grid-template-columns: 1fr;
+  }
+}
+
 .wh-time-row-disabled {
   opacity: 0.45;
   pointer-events: none;

@@ -462,6 +462,10 @@ export interface AdminMerchantProfilePatch {
   workingDays?: string[];
   openTime?: string;
   closeTime?: string;
+  morningOpenTime?: string;
+  morningCloseTime?: string;
+  eveningOpenTime?: string;
+  eveningCloseTime?: string;
 }
 
 export async function updateAdminMerchantProfile(

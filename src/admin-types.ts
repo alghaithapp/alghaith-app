@@ -633,6 +633,10 @@ export interface MerchantDetails {
     clinicPhone?: string | null;
     openTime?: string | null;
     closeTime?: string | null;
+    morningOpenTime?: string | null;
+    morningCloseTime?: string | null;
+    eveningOpenTime?: string | null;
+    eveningCloseTime?: string | null;
   };
   stats: {
     totalOrders: number;

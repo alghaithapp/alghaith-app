@@ -809,8 +809,36 @@ async function getAdminMerchantDetails(adminPhone, merchantPhone) {
       workingDays: profInfo.workingDays || storeInfo.workingDays || profile.professional_info?.workingDays || null,
       doctorPhone: profInfo.doctorPhone || storeInfo.doctorPhone || profile.professional_info?.doctorPhone || null,
       clinicPhone: profInfo.clinicPhone || storeInfo.clinicPhone || profile.professional_info?.clinicPhone || null,
-      openTime: profInfo.openTime || storeInfo.openTime || profile.professional_info?.openTime || null,
-      closeTime: profInfo.closeTime || storeInfo.closeTime || profile.professional_info?.closeTime || null,
+      openTime: profInfo.openTime || storeInfo.openTime || profile.professional_info?.openTime || profile.open_time || null,
+      closeTime: profInfo.closeTime || storeInfo.closeTime || profile.professional_info?.closeTime || profile.close_time || null,
+      morningOpenTime:
+        profInfo.morningOpenTime ||
+        profInfo.morning_open_time ||
+        storeInfo.morningOpenTime ||
+        profile.professional_info?.morningOpenTime ||
+        profile.professional_info?.morning_open_time ||
+        null,
+      morningCloseTime:
+        profInfo.morningCloseTime ||
+        profInfo.morning_close_time ||
+        storeInfo.morningCloseTime ||
+        profile.professional_info?.morningCloseTime ||
+        profile.professional_info?.morning_close_time ||
+        null,
+      eveningOpenTime:
+        profInfo.eveningOpenTime ||
+        profInfo.evening_open_time ||
+        storeInfo.eveningOpenTime ||
+        profile.professional_info?.eveningOpenTime ||
+        profile.professional_info?.evening_open_time ||
+        null,
+      eveningCloseTime:
+        profInfo.eveningCloseTime ||
+        profInfo.evening_close_time ||
+        storeInfo.eveningCloseTime ||
+        profile.professional_info?.eveningCloseTime ||
+        profile.professional_info?.evening_close_time ||
+        null,
     },
     stats: {
       totalOrders,
@@ -2621,11 +2649,19 @@ async function updateMerchantProfileByAdmin(adminPhone, merchantPhone, patch = {
     }
   }
 
-  // أوقات الدوام
+  // أوقات الدوام (فترة صباحية / مسائية)
   const openTime = String(patch.openTime ?? '').trim();
   const closeTime = String(patch.closeTime ?? '').trim();
+  const morningOpenTime = String(patch.morningOpenTime ?? patch.morning_open_time ?? '').trim();
+  const morningCloseTime = String(patch.morningCloseTime ?? patch.morning_close_time ?? '').trim();
+  const eveningOpenTime = String(patch.eveningOpenTime ?? patch.evening_open_time ?? '').trim();
+  const eveningCloseTime = String(patch.eveningCloseTime ?? patch.evening_close_time ?? '').trim();
   if (openTime) store.openTime = openTime;
   if (closeTime) store.closeTime = closeTime;
+  store.morningOpenTime = morningOpenTime || undefined;
+  store.morningCloseTime = morningCloseTime || undefined;
+  store.eveningOpenTime = eveningOpenTime || undefined;
+  store.eveningCloseTime = eveningCloseTime || undefined;
 
   await saveUserState(phoneKey, {
     ...state,
@@ -2645,8 +2681,12 @@ async function updateMerchantProfileByAdmin(adminPhone, merchantPhone, patch = {
     store.specialties ||
     store.workingDays ||
     store.openTime ||
-    store.closeTime
+    store.closeTime ||
+    store.morningOpenTime ||
+    store.eveningOpenTime
   ) {
+    profilePatch.open_time = store.openTime || undefined;
+    profilePatch.close_time = store.closeTime || undefined;
     profilePatch.professional_info = {
       ...info,
       specialty: info.specialty || store.specialty || undefined,
@@ -2657,6 +2697,10 @@ async function updateMerchantProfileByAdmin(adminPhone, merchantPhone, patch = {
       description: info.description || store.description || undefined,
       openTime: store.openTime || info.openTime || undefined,
       closeTime: store.closeTime || info.closeTime || undefined,
+      morningOpenTime: store.morningOpenTime || info.morningOpenTime || undefined,
+      morningCloseTime: store.morningCloseTime || info.morningCloseTime || undefined,
+      eveningOpenTime: store.eveningOpenTime || info.eveningOpenTime || undefined,
+      eveningCloseTime: store.eveningCloseTime || info.eveningCloseTime || undefined,
     };
   }
   if (Object.keys(profilePatch).length) {

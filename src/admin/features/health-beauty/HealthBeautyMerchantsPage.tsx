@@ -30,6 +30,10 @@ type EditMerchantData = {
   clinicPhone?: string | null;
   openTime?: string | null;
   closeTime?: string | null;
+  morningOpenTime?: string | null;
+  morningCloseTime?: string | null;
+  eveningOpenTime?: string | null;
+  eveningCloseTime?: string | null;
 };
 
 type Props = {
@@ -75,6 +79,10 @@ export function HealthBeautyMerchantsPage({
           clinicPhone: dm.clinicPhone ?? null,
           openTime: dm.openTime ?? null,
           closeTime: dm.closeTime ?? null,
+          morningOpenTime: (dm as { morningOpenTime?: string | null }).morningOpenTime ?? null,
+          morningCloseTime: (dm as { morningCloseTime?: string | null }).morningCloseTime ?? null,
+          eveningOpenTime: (dm as { eveningOpenTime?: string | null }).eveningOpenTime ?? null,
+          eveningCloseTime: (dm as { eveningCloseTime?: string | null }).eveningCloseTime ?? null,
         });
         return;
       }

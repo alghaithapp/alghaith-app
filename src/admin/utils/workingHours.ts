@@ -108,6 +108,58 @@ export function deriveOpenCloseFromShifts(shifts: DoctorShiftHours): {
   return { openTime, closeTime };
 }
 
+export function doctorShiftsFromStored(input: {
+  morningOpenTime?: string | null;
+  morningCloseTime?: string | null;
+  eveningOpenTime?: string | null;
+  eveningCloseTime?: string | null;
+  openTime?: string | null;
+  closeTime?: string | null;
+}): DoctorShiftHours {
+  const morningOpen = String(input.morningOpenTime || '').trim();
+  const morningClose = String(input.morningCloseTime || '').trim();
+  const eveningOpen = String(input.eveningOpenTime || '').trim();
+  const eveningClose = String(input.eveningCloseTime || '').trim();
+  const hasMorning = Boolean(morningOpen && morningClose);
+  const hasEvening = Boolean(eveningOpen && eveningClose);
+  if (hasMorning || hasEvening) {
+    return {
+      morningEnabled: hasMorning,
+      morningOpenTime: morningOpen || DOCTOR_SHIFT_DEFAULTS.morningOpen,
+      morningCloseTime: morningClose || DOCTOR_SHIFT_DEFAULTS.morningClose,
+      eveningEnabled: hasEvening,
+      eveningOpenTime: eveningOpen || DOCTOR_SHIFT_DEFAULTS.eveningOpen,
+      eveningCloseTime: eveningClose || DOCTOR_SHIFT_DEFAULTS.eveningClose,
+    };
+  }
+
+  const openTime = String(input.openTime || '').trim();
+  const closeTime = String(input.closeTime || '').trim();
+  if (!openTime && !closeTime) {
+    return {
+      morningEnabled: true,
+      morningOpenTime: DOCTOR_SHIFT_DEFAULTS.morningOpen,
+      morningCloseTime: DOCTOR_SHIFT_DEFAULTS.morningClose,
+      eveningEnabled: true,
+      eveningOpenTime: DOCTOR_SHIFT_DEFAULTS.eveningOpen,
+      eveningCloseTime: DOCTOR_SHIFT_DEFAULTS.eveningClose,
+    };
+  }
+
+  const openHour = Number.parseInt(openTime.slice(0, 2), 10);
+  const closeHour = Number.parseInt(closeTime.slice(0, 2), 10);
+  const morningOnly = Number.isFinite(openHour) && Number.isFinite(closeHour) && openHour < 14 && closeHour <= 15;
+  const eveningOnly = Number.isFinite(openHour) && openHour >= 14;
+  return {
+    morningEnabled: !eveningOnly,
+    morningOpenTime: morningOnly || !eveningOnly ? openTime || DOCTOR_SHIFT_DEFAULTS.morningOpen : DOCTOR_SHIFT_DEFAULTS.morningOpen,
+    morningCloseTime: morningOnly ? closeTime || DOCTOR_SHIFT_DEFAULTS.morningClose : DOCTOR_SHIFT_DEFAULTS.morningClose,
+    eveningEnabled: !morningOnly,
+    eveningOpenTime: eveningOnly ? openTime || DOCTOR_SHIFT_DEFAULTS.eveningOpen : DOCTOR_SHIFT_DEFAULTS.eveningOpen,
+    eveningCloseTime: !morningOnly ? closeTime || DOCTOR_SHIFT_DEFAULTS.eveningClose : DOCTOR_SHIFT_DEFAULTS.eveningClose,
+  };
+}
+
 export function defaultTimeParts(isOpening: boolean): TimeParts {
   return isOpening
     ? { hour12: 8, minute: 0, period: 'am' }
