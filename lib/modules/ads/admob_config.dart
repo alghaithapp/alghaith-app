@@ -17,11 +17,18 @@ class AdMobConfig {
   static bool get useTestAds => kDebugMode || _forceTest;
 
   // ── Production (حساب الغيث) ──
-  static const String productionAppId = 'ca-app-pub-5100084329334269~7612099963';
-  static const String productionBannerUnitId =
+  static const String androidAppIdProd =
+      'ca-app-pub-5100084329334269~7612099963';
+  static const String iosAppIdProd =
+      'ca-app-pub-5100084329334269~5286059188';
+  static const String androidBannerUnitId =
       'ca-app-pub-5100084329334269/5939925648';
-  static const String productionNativeUnitId =
+  static const String androidNativeUnitId =
       'ca-app-pub-5100084329334269/6925704257';
+  static const String iosBannerUnitId =
+      'ca-app-pub-5100084329334269/3893870287';
+  static const String iosNativeUnitId =
+      'ca-app-pub-5100084329334269/2524164471';
 
   // ── Google sample (Debug فقط) ──
   static const String androidTestAppId = 'ca-app-pub-3940256099942544~3347511713';
@@ -33,28 +40,28 @@ class AdMobConfig {
 
   static const String androidAppId = String.fromEnvironment(
     'ADMOB_ANDROID_APP_ID',
-    defaultValue: productionAppId,
+    defaultValue: androidAppIdProd,
   );
   static const String iosAppId = String.fromEnvironment(
     'ADMOB_IOS_APP_ID',
-    defaultValue: productionAppId,
+    defaultValue: iosAppIdProd,
   );
 
   static const String _androidBannerProd = String.fromEnvironment(
     'ADMOB_ANDROID_BANNER_UNIT_ID',
-    defaultValue: productionBannerUnitId,
+    defaultValue: androidBannerUnitId,
   );
   static const String _iosBannerProd = String.fromEnvironment(
     'ADMOB_IOS_BANNER_UNIT_ID',
-    defaultValue: productionBannerUnitId,
+    defaultValue: iosBannerUnitId,
   );
   static const String _androidNativeProd = String.fromEnvironment(
     'ADMOB_ANDROID_NATIVE_UNIT_ID',
-    defaultValue: productionNativeUnitId,
+    defaultValue: androidNativeUnitId,
   );
   static const String _iosNativeProd = String.fromEnvironment(
     'ADMOB_IOS_NATIVE_UNIT_ID',
-    defaultValue: productionNativeUnitId,
+    defaultValue: iosNativeUnitId,
   );
 
   static String get bannerAdUnitId {
