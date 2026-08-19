@@ -13,6 +13,8 @@ import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { AdminPagination } from '../../components/AdminPagination';
 import { formatAdminDateTime, formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
 import { WhatsAppButton } from '../../components/WhatsAppButton';
+import { OrderCourierCell } from './OrderCourierCell';
+import { AssignCourierModal } from './AssignCourierModal';
 
 const PAGE_SIZE = 15;
 
@@ -75,6 +77,7 @@ export function OrdersOpsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
+  const [assignOrder, setAssignOrder] = useState<AdminOpsOrder | null>(null);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
   const firstLoadDone = useRef(false);
 
@@ -151,8 +154,10 @@ export function OrdersOpsPage() {
     try {
       await action();
       await refresh({ silent: true });
+      return true;
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'فشلت العملية');
+      return false;
     } finally {
       setBusyId('');
     }
@@ -268,6 +273,7 @@ export function OrdersOpsPage() {
                 <th>التاجر</th>
                 <th>الحالة</th>
                 <th>التوصيل</th>
+                <th>قبل الطلب</th>
                 <th>سعر التوصيل</th>
                 <th>المبلغ</th>
                 <th>إجراءات</th>
@@ -324,11 +330,9 @@ export function OrdersOpsPage() {
                   </td>
                   <td>
                     {deliveryBadge(o.deliveryStatusKey, o.deliveryStatusAr)}
-                    {o.assignedCourierName || o.courierPhone ? (
-                      <div style={{ fontSize: 12, color: 'var(--adm-muted)', marginTop: 4 }}>
-                        {o.assignedCourierName || o.courierPhone}
-                      </div>
-                    ) : null}
+                  </td>
+                  <td>
+                    <OrderCourierCell order={o} />
                   </td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {o.deliveryFeeIqd != null && o.deliveryFeeIqd > 0
@@ -421,21 +425,7 @@ export function OrdersOpsPage() {
                           type="button"
                           className="adm-btn"
                           disabled={busyId === o.id}
-                          onClick={() => {
-                            const courierPhone = window.prompt(
-                              'رقم المندوب (فارغ لإرجاع للـ pool)',
-                            );
-                            if (courierPhone === null) return;
-                            void runAction(o.id, () =>
-                              adminReassignCourier(
-                                token,
-                                o.id,
-                                courierPhone.trim()
-                                  ? { courierPhone: courierPhone.trim() }
-                                  : { clear: true },
-                              ),
-                            );
-                          }}
+                          onClick={() => setAssignOrder(o)}
                         >
                           {o.assignedCourierName || o.courierPhone ? 'تغيير المندوب' : 'تعيين مندوب'}
                         </button>
@@ -476,7 +466,7 @@ export function OrdersOpsPage() {
               ))}
               {orders.length === 0 && (
                 <tr>
-                  <td colSpan={8} style={{ color: 'var(--adm-muted)' }}>
+                  <td colSpan={9} style={{ color: 'var(--adm-muted)' }}>
                     لا توجد طلبات في النافذة الحالية
                   </td>
                 </tr>
@@ -491,6 +481,31 @@ export function OrdersOpsPage() {
           />
         </div>
       )}
+
+      {assignOrder ? (
+        <AssignCourierModal
+          order={assignOrder}
+          busy={busyId === assignOrder.id}
+          onClose={() => setAssignOrder(null)}
+          onAssign={(courier) => {
+            void runAction(assignOrder.id, () =>
+              adminReassignCourier(token, assignOrder.id, {
+                courierPhone: courier.phone,
+                courierName: courier.name,
+              }),
+            ).then((ok) => {
+              if (ok) setAssignOrder(null);
+            });
+          }}
+          onClear={() => {
+            void runAction(assignOrder.id, () =>
+              adminReassignCourier(token, assignOrder.id, { clear: true }),
+            ).then((ok) => {
+              if (ok) setAssignOrder(null);
+            });
+          }}
+        />
+      ) : null}
     </div>
   );
 }

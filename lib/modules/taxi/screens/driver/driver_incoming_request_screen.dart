@@ -8,6 +8,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../models/taxi_request.dart';
 import '../../providers/taxi_provider.dart';
 import '../../utils/taxi_driver_request_actions.dart';
+import '../../utils/taxi_stop_wait_options.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import 'driver_earnings_screen.dart';
 
@@ -166,8 +167,8 @@ class _DriverIncomingRequestScreenState
     final customerName = request.customerNameAr.trim().isNotEmpty
         ? request.customerNameAr.trim()
         : 'زبون';
-    final distanceLabel = request.distanceKm > 0
-        ? '${request.distanceKm.toStringAsFixed(1)} كم'
+    final distanceLabel = request.billedDistanceKm > 0
+        ? '${request.billedDistanceKm.toStringAsFixed(1)} كم'
         : null;
     final busy = _accepting || _rejecting;
 
@@ -318,6 +319,31 @@ class _DriverIncomingRequestScreenState
                               label: 'من',
                               address: request.pickupAddressAr,
                             ),
+                            if (request.waypoints.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              _RouteRow(
+                                icon: Icons.flag_rounded,
+                                iconColor: const Color(0xFFF59E0B),
+                                label: 'توقف',
+                                address: request.waypoints.first.address,
+                              ),
+                              if (TaxiStopWaitOptions.durationBadge(
+                                    request.waitingMinutes,
+                                  ).isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  TaxiStopWaitOptions.durationBadge(
+                                    request.waitingMinutes,
+                                  ),
+                                  style: const TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFFFBBF24),
+                                  ),
+                                ),
+                              ],
+                            ],
                             const SizedBox(height: 12),
                             _RouteRow(
                               icon: Icons.place_rounded,

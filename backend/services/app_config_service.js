@@ -48,6 +48,11 @@ async function getTaxiPricing() {
     longDistanceThresholdKm: 15.0,
     longDistanceExtraKm: 400,
     roundingStep: 250,
+    interGovernorateKmRate: 300,
+    interGovernorateMinKm: 50,
+    interGovernorateReturnRate: 0.6,
+    interGovernorateMinOneWayFare: 28000,
+    interGovernorateMinRoundTripFare: 45000,
   });
 }
 
@@ -253,7 +258,7 @@ async function updateConfig(key, value) {
     .from('app_configs')
     .upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' });
   if (error) throw new Error(`Failed to update config: ${error.message}`);
-  // Clear cache
+  _cache = {};
   _cacheTimestamp = 0;
   return { success: true, key };
 }

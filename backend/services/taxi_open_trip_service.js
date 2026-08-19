@@ -2,8 +2,8 @@
  * خدمة "الرحلة المفتوحة" (عداد) — تسعير يعمل بالمسافة + الوقت.
  *
  * النموذج:
- *   أجرة = 1,000 د.ع (بداية) + 400 د.ع لكل كم بعد أول 200م مجاناً
- *          + 60 د.ع لكل دقيقة
+ *   أجرة = 1,000 د.ع (بداية) + 300 د.ع لكل كم بعد أول 100م مجاناً
+ *          + 45 د.ع لكل دقيقة
  *
  * يبدأ العداد عند رفع حالة الرحلة إلى picked_up (صعود الزبون مع الكابتن)،
  * وتُجمَّع المسافة من تحديثات موقع الكابتن أثناء الرحلة.
@@ -11,12 +11,18 @@
 
 const OPEN_TRIP_PRICING = {
   base: 1000,
-  perKm: 400,
-  perMin: 60,
+  perKm: 300,
+  perMin: 45,
+  freeKm: 0.1,
 };
 
-/** أول 200 متر مجاناً — العداد لا يضيف قيمة للمسافة قبل تجاوزها. */
-const METER_FREE_DISTANCE_KM = 0.2;
+/** أول 100 متر مجاناً — العداد لا يضيف قيمة للمسافة قبل تجاوزها. */
+const METER_FREE_DISTANCE_KM = OPEN_TRIP_PRICING.freeKm;
+
+function _positiveNumber(value, fallback) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
 
 /** هل هذه رحلة مفتوحة (عداد)؟ */
 function isOpenTrip(payload = {}) {
@@ -29,15 +35,10 @@ function isOpenTrip(payload = {}) {
 /** قراءة إعدادات العداد من الحمولة مع القيم الافتراضية. */
 function openTripPricing(payload = {}) {
   return {
-    base: Number(payload.tripMeterBase) > 0
-      ? Number(payload.tripMeterBase)
-      : OPEN_TRIP_PRICING.base,
-    perKm: Number(payload.tripPerKm) > 0
-      ? Number(payload.tripPerKm)
-      : OPEN_TRIP_PRICING.perKm,
-    perMin: Number(payload.tripPerMin) > 0
-      ? Number(payload.tripPerMin)
-      : OPEN_TRIP_PRICING.perMin,
+    base: _positiveNumber(payload.base ?? payload.tripMeterBase, OPEN_TRIP_PRICING.base),
+    perKm: _positiveNumber(payload.perKm ?? payload.tripPerKm, OPEN_TRIP_PRICING.perKm),
+    perMin: _positiveNumber(payload.perMin ?? payload.tripPerMin, OPEN_TRIP_PRICING.perMin),
+    freeKm: _positiveNumber(payload.freeKm ?? payload.tripFreeKm, OPEN_TRIP_PRICING.freeKm),
   };
 }
 
@@ -52,19 +53,14 @@ function openTripMinutesSince(startedAtIso, nowMs = Date.now()) {
  * حساب أجرة الرحلة المفتوحة.
  * @param {number} km - المسافة المجمّعة بالكيلومتر
  * @param {number} minutes - الدقائق المنقضية
- * @param {Object} pricing - إعدادات { base, perKm, perMin }
+ * @param {Object} pricing - إعدادات { base, perKm, perMin, freeKm } أو حمولة الطلب
  * @returns {number} الأجرة النهائية (لا تقل عن الحد الأدنى)
  */
 function computeOpenTripFare({ km = 0, minutes = 0, pricing = OPEN_TRIP_PRICING } = {}) {
-  const p = {
-    base: Number(pricing?.base) > 0 ? Number(pricing.base) : OPEN_TRIP_PRICING.base,
-    perKm: Number(pricing?.perKm) > 0 ? Number(pricing.perKm) : OPEN_TRIP_PRICING.perKm,
-    perMin: Number(pricing?.perMin) > 0 ? Number(pricing.perMin) : OPEN_TRIP_PRICING.perMin,
-  };
+  const p = openTripPricing(pricing || {});
   const distance = Math.max(Number(km) || 0, 0);
   const time = Math.max(Number(minutes) || 0, 0);
-  // أول 200 متر مجاناً — لا تُحتسب المسافة قبل تجاوزها في زيادة العداد.
-  const chargeableDistance = Math.max(distance - METER_FREE_DISTANCE_KM, 0);
+  const chargeableDistance = Math.max(distance - p.freeKm, 0);
   return Math.max(
     Math.round(p.base + p.perKm * chargeableDistance + p.perMin * time),
     p.base

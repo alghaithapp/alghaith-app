@@ -103,6 +103,14 @@ class AppConfigService {
       _d(taxiPricing, 'longDistanceThresholdKm', 15.0);
   int get longDistanceExtraKm => _i(taxiPricing, 'longDistanceExtraKm', 400);
   int get fareRoundingStep => _i(taxiPricing, 'roundingStep', 250);
+  int get interGovernorateKmRate => _i(taxiPricing, 'interGovernorateKmRate', 300);
+  double get interGovernorateMinKm => _d(taxiPricing, 'interGovernorateMinKm', 50);
+  double get interGovernorateReturnRate =>
+      _d(taxiPricing, 'interGovernorateReturnRate', 0.6);
+  int get interGovernorateMinOneWayFare =>
+      _i(taxiPricing, 'interGovernorateMinOneWayFare', 28000);
+  int get interGovernorateMinRoundTripFare =>
+      _i(taxiPricing, 'interGovernorateMinRoundTripFare', 45000);
   Map<String, dynamic> pricingForType(String type) => taxiPricing[type] as Map<String, dynamic>? ?? {};
 
   // ═══════════════ Taxi Config ═══════════════

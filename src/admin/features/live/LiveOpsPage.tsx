@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { io, type Socket } from 'socket.io-client';
 import { loadAdminLiveOverview } from '../../../admin-api';
 import type { AdminLiveOverview } from '../../../admin-types';
+import { useAdminOpsRealtime } from '../../context/AdminOpsRealtimeContext';
 import { useAdminToken } from '../../context/AuthContext';
 import { formatAdminDateTime, formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
+import { OrderCourierCell } from '../orders/OrderCourierCell';
 
 export function LiveOpsPage() {
   const token = useAdminToken();
@@ -13,7 +14,7 @@ export function LiveOpsPage() {
   const [loading, setLoading] = useState(true);
   const [newItems, setNewItems] = useState(0);
   const prevRef = useRef<AdminLiveOverview | null>(null);
-  const socketRef = useRef<Socket | null>(null);
+  const { subscribe } = useAdminOpsRealtime();
 
   const refresh = useCallback(
     async (skipDiff = false) => {
@@ -61,31 +62,13 @@ export function LiveOpsPage() {
     return () => window.clearInterval(timer);
   }, [refresh]);
 
-  // اتصال فوري عبر الـ Socket: أحداث جديدة (طلبات/شكاوى/تذاكر/رحلات تكسي)
-  // تُدفع فوراً بدل انتظار دورة الاستطلاع (18 ثانية).
+  // أحداث فورية من غرفة admin:ops (طلب جديد / تكسي / تذكرة)
   useEffect(() => {
-    const url =
-      (import.meta.env.VITE_SOCKET_URL as string | undefined) ||
-      'https://socket.alghaithst.com';
-    const socket = io(url, {
-      transports: ['websocket'],
-      reconnectionAttempts: 1000,
-      reconnectionDelay: 500,
-      reconnectionDelayMax: 3000,
-    });
-    socketRef.current = socket;
-    socket.on('connect', () => {
-      socket.emit('join', 'admin:ops');
-    });
-    socket.on('live:ops', (payload) => {
+    return subscribe(() => {
       void refresh(true);
       setNewItems((n) => n + 1);
     });
-    return () => {
-      socket.disconnect();
-      socketRef.current = null;
-    };
-  }, [refresh]);
+  }, [refresh, subscribe]);
 
   if (loading && !data) {
     return <p style={{ color: 'var(--adm-muted)' }}>جاري التحميل...</p>;
@@ -264,7 +247,9 @@ export function LiveOpsPage() {
                       <td>{o.orderNumber || o.id.slice(0, 8)}</td>
                       <td>{o.statusAr || o.statusKey}</td>
                       <td>{o.deliveryStatusAr || o.deliveryStatusKey || '—'}</td>
-                      <td>{o.assignedCourierName || o.courierPhone || '—'}</td>
+                      <td>
+                        <OrderCourierCell order={o} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>

@@ -51,6 +51,64 @@ void main() {
       expect(TaxiFareCalculator.fareForType(200.0, TaxiType.economic), 82750);
     });
 
+    test('inter-governorate uses a national floor for short hops', () {
+      expect(
+        TaxiFareCalculator.fareForType(63, TaxiType.economic, interGovernorate: true),
+        28000,
+      );
+      expect(
+        TaxiFareCalculator.fareForTypeWithRoundTrip(
+          63,
+          TaxiType.economic,
+          true,
+          interGovernorate: true,
+        ),
+        45000,
+      );
+    });
+
+    test('inter-governorate economic is 300 IQD per km', () {
+      expect(
+        TaxiFareCalculator.fareForType(93.5, TaxiType.economic, interGovernorate: true),
+        28000,
+      );
+      expect(
+        TaxiFareCalculator.fareForTypeWithRoundTrip(
+          93.5,
+          TaxiType.economic,
+          true,
+          interGovernorate: true,
+        ),
+        45000,
+      );
+    });
+
+    test('detects Wasit to Karbala as inter-governorate', () {
+      expect(
+        TaxiFareCalculator.isInterGovernorateTrip(
+          oneWayDistanceKm: 93.5,
+          pickupAddress: 'الصويرة، محافظة واسط',
+          dropoffAddress: 'شارع باب بغداد، كربلاء',
+          pickupLat: 32.948441,
+          pickupLng: 44.777220,
+          dropoffLat: 32.621012,
+          dropoffLng: 44.038816,
+        ),
+        isTrue,
+      );
+    });
+
+    test('keeps same-governorate long trips on city formula', () {
+      expect(
+        TaxiFareCalculator.isInterGovernorateTrip(
+          oneWayDistanceKm: 60,
+          pickupAddress: 'الصويرة، محافظة واسط',
+          dropoffAddress: 'الكوت، محافظة واسط',
+        ),
+        isFalse,
+      );
+    });
+
     test('rounds to nearest 250 IQD', () {
       expect(TaxiFareCalculator.roundFareToNearestStep(1430), 1500);
       expect(TaxiFareCalculator.roundFareToNearestStep(1700), 1750);

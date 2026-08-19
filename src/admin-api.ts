@@ -467,6 +467,8 @@ export interface AdminMerchantProfilePatch {
   morningCloseTime?: string;
   eveningOpenTime?: string;
   eveningCloseTime?: string;
+  profileImageUrl?: string;
+  clinicImageUrl?: string;
 }
 
 export async function updateAdminMerchantProfile(

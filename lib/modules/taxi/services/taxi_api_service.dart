@@ -36,7 +36,7 @@ class TaxiApiService {
       'confirmedFare': confirmedFare,
       'taxiType': taxiType,
       'tripType': isRoundTrip ? 'round_trip' : 'one_way',
-      if (isRoundTrip && waitingMinutes != null) 'waitingMinutes': waitingMinutes,
+      if (waitingMinutes != null) 'waitingMinutes': waitingMinutes,
       if (waypoints.isNotEmpty)
         'waypoints': waypoints.map((wp) => wp.toApiMap()).toList(),
       if (serviceKind != null && serviceKind.trim().isNotEmpty)
@@ -267,6 +267,12 @@ class TaxiApiService {
   static Future<Map<String, int>> estimateFares({
     required double distanceKm,
     required bool isRoundTrip,
+    String pickupAddress = '',
+    String dropoffAddress = '',
+    double? pickupLat,
+    double? pickupLng,
+    double? dropoffLat,
+    double? dropoffLng,
   }) async {
     final tripType = isRoundTrip ? 'round_trip' : 'one_way';
     final result = await ApiClient.instance.get(
@@ -275,6 +281,12 @@ class TaxiApiService {
         'distance': distanceKm.toStringAsFixed(2),
         'types': ['tuktuk', 'wazz', 'economic'].join(','),
         'tripType': tripType,
+        if (pickupAddress.trim().isNotEmpty) 'pickupAddress': pickupAddress.trim(),
+        if (dropoffAddress.trim().isNotEmpty) 'dropoffAddress': dropoffAddress.trim(),
+        if (pickupLat != null) 'pickupLat': pickupLat.toString(),
+        if (pickupLng != null) 'pickupLng': pickupLng.toString(),
+        if (dropoffLat != null) 'dropoffLat': dropoffLat.toString(),
+        if (dropoffLng != null) 'dropoffLng': dropoffLng.toString(),
       },
     );
     if (result is! Map) return {};

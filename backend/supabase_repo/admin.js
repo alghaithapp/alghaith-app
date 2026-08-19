@@ -2768,6 +2768,39 @@ async function updateMerchantProfileByAdmin(adminPhone, merchantPhone, patch = {
   store.eveningOpenTime = eveningOpenTime || undefined;
   store.eveningCloseTime = eveningCloseTime || undefined;
 
+  const hasProfileImage =
+    Object.prototype.hasOwnProperty.call(patch, 'profileImageUrl') ||
+    Object.prototype.hasOwnProperty.call(patch, 'profile_image_url');
+  const hasClinicImage =
+    Object.prototype.hasOwnProperty.call(patch, 'clinicImageUrl') ||
+    Object.prototype.hasOwnProperty.call(patch, 'clinic_image_url');
+  const profileImageUrl = hasProfileImage
+    ? String(patch.profileImageUrl ?? patch.profile_image_url ?? '').trim()
+    : '';
+  const clinicImageUrl = hasClinicImage
+    ? String(patch.clinicImageUrl ?? patch.clinic_image_url ?? '').trim()
+    : '';
+
+  if (!store.professionalInfo || typeof store.professionalInfo !== 'object') {
+    store.professionalInfo = {};
+  }
+  if (hasProfileImage) {
+    store.profileImageUrl = profileImageUrl || undefined;
+    store.profile_image_url = profileImageUrl || undefined;
+    store.logoImageUrl = profileImageUrl || undefined;
+    store.logo_image_url = profileImageUrl || undefined;
+    store.professionalInfo.profileImageUrl = profileImageUrl;
+    store.professionalInfo.profileImageBase64 = profileImageUrl;
+  }
+  if (hasClinicImage) {
+    store.clinicImageUrl = clinicImageUrl || undefined;
+    store.coverImageUrl = clinicImageUrl || undefined;
+    store.cover_image_url = clinicImageUrl || undefined;
+    store.professionalInfo.clinicImageUrl = clinicImageUrl;
+    store.professionalInfo.clinicImageBase64 = clinicImageUrl;
+    store.professionalInfo.coverImageUrl = clinicImageUrl;
+  }
+
   await saveUserState(phoneKey, {
     ...state,
     merchantStore: store,
@@ -2776,6 +2809,17 @@ async function updateMerchantProfileByAdmin(adminPhone, merchantPhone, patch = {
 
   const profilePatch = {};
   if (storeName) profilePatch.store_name = storeName;
+  if (hasProfileImage) {
+    profilePatch.profile_image_url = profileImageUrl;
+    profilePatch.profileImageUrl = profileImageUrl;
+    profilePatch.logo_image_url = profileImageUrl;
+    profilePatch.logoImageUrl = profileImageUrl;
+    profilePatch.profile_image_base64 = profileImageUrl;
+  }
+  if (hasClinicImage) {
+    profilePatch.cover_image_url = clinicImageUrl;
+    profilePatch.coverImageUrl = clinicImageUrl;
+  }
   // انقل بيانات الطبيب (التخصص، الدوام، الهواتف...) إلى merchant_profiles
   // حتى تظهر في فلاتر الزبائن — كانت تُحفظ في app_state فقط.
   const info = store.professionalInfo || {};
@@ -2788,7 +2832,9 @@ async function updateMerchantProfileByAdmin(adminPhone, merchantPhone, patch = {
     store.openTime ||
     store.closeTime ||
     store.morningOpenTime ||
-    store.eveningOpenTime
+    store.eveningOpenTime ||
+    hasProfileImage ||
+    hasClinicImage
   ) {
     profilePatch.open_time = store.openTime || undefined;
     profilePatch.close_time = store.closeTime || undefined;
@@ -2806,6 +2852,10 @@ async function updateMerchantProfileByAdmin(adminPhone, merchantPhone, patch = {
       morningCloseTime: store.morningCloseTime || info.morningCloseTime || undefined,
       eveningOpenTime: store.eveningOpenTime || info.eveningOpenTime || undefined,
       eveningCloseTime: store.eveningCloseTime || info.eveningCloseTime || undefined,
+      ...(hasProfileImage ? { profileImageUrl, profileImageBase64: profileImageUrl } : {}),
+      ...(hasClinicImage
+        ? { clinicImageUrl, clinicImageBase64: clinicImageUrl, coverImageUrl: clinicImageUrl }
+        : {}),
     };
   }
   if (Object.keys(profilePatch).length) {

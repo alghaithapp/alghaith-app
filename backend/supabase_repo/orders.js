@@ -84,6 +84,58 @@ async function resolveDeliveryActor(phone) {
   return { phone: normalizedPhone, role, active: false, name: '' };
 }
 
+/**
+ * يحوّل أي رقم (حساب أو تواصل) إلى حساب مندوب/كابتن مسجّل.
+ * التعيين من الإدارة يجب أن يستخدم رقم الحساب حتى يظهر الطلب في تطبيق المندوب.
+ */
+async function resolveRegisteredDeliveryAssignee(rawPhone) {
+  const trimmed = String(rawPhone || '').trim();
+  if (!trimmed) {
+    throw new Error('اختر مندوباً من القائمة.');
+  }
+
+  const actor = await resolveDeliveryActor(trimmed);
+  if (actor.role === 'delivery' || actor.role === 'driver') {
+    return {
+      ...actor,
+      name:
+        actor.name ||
+        (actor.role === 'driver' ? 'كابتن الغيث' : 'مندوب الغيث'),
+    };
+  }
+
+  const rows = await selectMany(
+    'courier_profiles',
+    [],
+    { column: 'updated_at', ascending: false },
+    2500
+  );
+  for (const row of rows || []) {
+    const accountPhone = String(row.phone || '').trim();
+    if (!accountPhone) continue;
+    const payload = normalizeObject(row.profile_payload);
+    const profilePhone = String(payload.phone || '').trim();
+    if (
+      phonesOverlap(trimmed, accountPhone) ||
+      (profilePhone && phonesOverlap(trimmed, profilePhone))
+    ) {
+      const profile = await getCourierProfile(accountPhone);
+      const resolved = await resolvePhoneKey(accountPhone);
+      return {
+        phone: resolved,
+        role: 'delivery',
+        active: true,
+        name:
+          String(profile?.name || payload.name || '').trim() || 'مندوب الغيث',
+      };
+    }
+  }
+
+  throw new Error(
+    'لا يوجد مندوب توصيل مسجّل بهذا الرقم. اختر من قائمة المندوبين في لوحة الإدارة.',
+  );
+}
+
 function canActorTakeDeliveryOrder(actor, meta) {
   if (!actor?.active) return false;
   if (actor.role === 'delivery') return true;
@@ -232,6 +284,15 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
     }
     if (!isMerchantApproved(merchantProfile)) {
       throw new Error('MERCHANT_NOT_APPROVED');
+    }
+    if (!existingRow) {
+      const {
+        isPlatformNightClosed,
+        PLATFORM_NIGHT_CLOSED_MESSAGE_AR,
+      } = require('../services/merchant_working_hours');
+      if (isPlatformNightClosed()) {
+        throw new Error(PLATFORM_NIGHT_CLOSED_MESSAGE_AR);
+      }
     }
   }
 
@@ -385,6 +446,8 @@ function mapOrderRow(row) {
     deliveryStatusAr: p.deliveryStatusAr ?? '',
     deliveryStatusEn: p.deliveryStatusEn ?? '',
     assignedCourierName: p.assignedCourierName ?? '',
+    deliveryAssigneeRole: p.deliveryAssigneeRole ?? '',
+    courierAcceptedAt: p.courierAcceptedAt ?? null,
     isRestaurantOrder: p.isRestaurantOrder === true,
     paymentMethod: p.paymentMethod ?? null,
     merchantPhone: meta.merchantPhone || '',
@@ -465,23 +528,49 @@ async function getDeliveryPoolOrders(courierPhone = '') {
 }
 
 async function getCourierAssignedOrders(courierPhone) {
-  const variants = getPhoneVariants(courierPhone);
+  const resolved = await resolvePhoneKey(courierPhone);
+  let profilePhone = '';
+  try {
+    const profile = await getCourierProfile(resolved);
+    profilePhone = String(profile?.phone || '').trim();
+  } catch (_) {}
+
+  const variants = [
+    ...new Set(
+      [
+        ...getPhoneVariants(courierPhone),
+        ...getPhoneVariants(resolved),
+        ...getPhoneVariants(profilePhone),
+        String(courierPhone || '').trim(),
+        resolved,
+        profilePhone,
+      ].filter(Boolean)
+    ),
+  ];
+  if (variants.length === 0) return [];
+
   if (await hasColumn('customer_orders', 'courier_phone')) {
-    return selectMany(
+    const rows = await selectMany(
       'customer_orders',
       [{ method: 'in', column: 'courier_phone', value: variants }],
       { column: 'updated_at', ascending: false }
     );
+    if (rows.length > 0) return rows;
   }
 
   const rows = await selectMany(
     'customer_orders',
     [],
-    { column: 'updated_at', ascending: false }
+    { column: 'updated_at', ascending: false },
+    250
   );
   return rows.filter((row) => {
     const meta = readOrderMeta(row);
-    return phonesOverlap(courierPhone, meta.courierPhone);
+    return (
+      phonesOverlap(resolved, meta.courierPhone) ||
+      phonesOverlap(courierPhone, meta.courierPhone) ||
+      (profilePhone && phonesOverlap(profilePhone, meta.courierPhone))
+    );
   });
 }
 
@@ -1106,4 +1195,5 @@ module.exports = {
   updateIncomingOrderStatus,
   saveMerchantReview,
   rateCourier,
+  resolveRegisteredDeliveryAssignee,
 };

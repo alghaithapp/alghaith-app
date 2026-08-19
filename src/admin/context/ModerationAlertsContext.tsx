@@ -9,7 +9,7 @@ import React, {
 } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router-dom';
-import { Bell, BellOff, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { loadModerationPendingSummary } from '../../admin-api';
 import type { ModerationPendingItem } from '../../admin-types';
 import { useAdminToken } from './AuthContext';
@@ -195,85 +195,49 @@ export function ModerationAlertsProvider({ children }: { children: React.ReactNo
 }
 
 export function ModerationAlertsBanner() {
-  const {
-    newItems,
-    total,
-    browserPermission,
-    browserAlertsEnabled,
-    requestBrowserPermission,
-    dismissNewItems,
-  } = useModerationAlerts();
+  const { newItems, total, dismissNewItems } = useModerationAlerts();
 
-  const showPermissionPrompt =
-    browserPermission === 'default' ||
-    (browserPermission === 'denied' && !browserAlertsEnabled);
+  if (newItems.length === 0) return null;
 
   return (
-    <>
-      {showPermissionPrompt && (
-        <div className="adm-moderation-permission">
-          <div className="adm-moderation-permission-text">
-            <Bell size={18} />
-            <span>فعّل إشعارات المتصفح لتنبيهك فور وصول طلبات موافقة جديدة.</span>
-          </div>
-          <button
-            type="button"
-            className="adm-btn adm-btn-primary adm-btn-sm"
-            onClick={() => void requestBrowserPermission()}
-          >
-            تفعيل الإشعارات
-          </button>
-        </div>
-      )}
-
-      {browserPermission === 'denied' && browserAlertsEnabled === false && (
-        <div className="adm-moderation-permission adm-moderation-permission-muted">
-          <BellOff size={18} />
-          <span>إشعارات المتصفح محظورة — فعّلها من إعدادات المتصفح لهذا الموقع.</span>
-        </div>
-      )}
-
-      {newItems.length > 0 && (
-        <div className="adm-moderation-alert" role="status">
-          <div className="adm-moderation-alert-head">
-            <strong>
-              {newItems.length === 1
-                ? 'طلب موافقة جديد'
-                : `${newItems.length} طلبات موافقة جديدة`}
-            </strong>
-            <span className="adm-moderation-alert-meta">
-              الإجمالي المعلق: {total}
-            </span>
-            <button
-              type="button"
-              className="adm-moderation-alert-close"
-              aria-label="إخفاء"
-              onClick={dismissNewItems}
-            >
-              <X size={16} />
-            </button>
-          </div>
-          <ul className="adm-moderation-alert-list">
-            {newItems.slice(0, 5).map((item) => (
-              <li key={item.key}>
-                <Link to={item.reviewPath} onClick={dismissNewItems}>
-                  {item.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {newItems.length > 5 && (
-            <Link
-              to="/admin/moderation"
-              className="adm-moderation-alert-more"
-              onClick={dismissNewItems}
-            >
-              عرض كل الطلبات المعلقة
+    <div className="adm-moderation-alert" role="status">
+      <div className="adm-moderation-alert-head">
+        <strong>
+          {newItems.length === 1
+            ? 'طلب موافقة جديد'
+            : `${newItems.length} طلبات موافقة جديدة`}
+        </strong>
+        <span className="adm-moderation-alert-meta">
+          الإجمالي المعلق: {total}
+        </span>
+        <button
+          type="button"
+          className="adm-moderation-alert-close"
+          aria-label="إخفاء"
+          onClick={dismissNewItems}
+        >
+          <X size={16} />
+        </button>
+      </div>
+      <ul className="adm-moderation-alert-list">
+        {newItems.slice(0, 5).map((item) => (
+          <li key={item.key}>
+            <Link to={item.reviewPath} onClick={dismissNewItems}>
+              {item.label}
             </Link>
-          )}
-        </div>
+          </li>
+        ))}
+      </ul>
+      {newItems.length > 5 && (
+        <Link
+          to="/admin/moderation"
+          className="adm-moderation-alert-more"
+          onClick={dismissNewItems}
+        >
+          عرض كل الطلبات المعلقة
+        </Link>
       )}
-    </>
+    </div>
   );
 }
 

@@ -366,6 +366,18 @@ class MerchantProfileFields {
     return DateTime.now().toUtc().add(const Duration(hours: 3));
   }
 
+  /// إغلاق المنصة للطلبات بعد الساعة 1 صباحاً حتى 9 صباحاً بتوقيت بغداد.
+  static const int platformNightCloseHour = 1;
+  static const int platformNightReopenHour = 9;
+  static const String platformNightClosedMessageAr =
+      'مغلق حالياً — لا يمكن الطلب بعد الساعة 1 صباحاً.';
+
+  static bool isPlatformNightClosed({DateTime? now}) {
+    final current = now ?? nowInBaghdad();
+    return current.hour >= platformNightCloseHour &&
+        current.hour < platformNightReopenHour;
+  }
+
   /// هل الوقت الحالي ضمن ساعات الدوام المحددة؟
   static bool isWithinWorkingHours(
     Map<String, dynamic>? map, {
@@ -392,6 +404,7 @@ class MerchantProfileFields {
     Map<String, dynamic>? map, {
     DateTime? now,
   }) {
+    if (isPlatformNightClosed(now: now)) return false;
     if (map != null &&
         !boolValue(map['isOpen'] ?? map['is_open'], fallback: true)) {
       return false;
@@ -404,6 +417,9 @@ class MerchantProfileFields {
     Map<String, dynamic>? map, {
     DateTime? now,
   }) {
+    if (isPlatformNightClosed(now: now)) {
+      return platformNightClosedMessageAr;
+    }
     if (map != null &&
         !boolValue(map['isOpen'] ?? map['is_open'], fallback: true)) {
       return 'المتجر مغلق حالياً — الاتصال غير متاح.';
@@ -439,6 +455,9 @@ class MerchantProfileFields {
     Map<String, dynamic>? map, {
     DateTime? now,
   }) {
+    if (isPlatformNightClosed(now: now)) {
+      return platformNightClosedMessageAr;
+    }
     if (map != null &&
         !boolValue(map['isOpen'] ?? map['is_open'], fallback: true)) {
       return 'المتجر مغلق حالياً — لا يمكن إضافة المنتجات إلى السلة.';

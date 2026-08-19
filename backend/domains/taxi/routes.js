@@ -54,6 +54,14 @@ router.get('/estimate-fare', async (req, res) => {
       .filter(Boolean)
       .map((t) => t.trim().toLowerCase());
     const tripType = String(req.query.tripType || 'one_way').trim();
+    const fareOptions = {
+      pickupAddress: String(req.query.pickupAddress || '').trim(),
+      dropoffAddress: String(req.query.dropoffAddress || '').trim(),
+      pickupLat: Number(req.query.pickupLat),
+      pickupLng: Number(req.query.pickupLng),
+      dropoffLat: Number(req.query.dropoffLat),
+      dropoffLng: Number(req.query.dropoffLng),
+    };
     const {
       calculateFare,
       isEconomicOnlyDistance,
@@ -62,11 +70,14 @@ router.get('/estimate-fare', async (req, res) => {
       ? ['economic']
       : requestedTypes;
     const results = {};
+    let interGovernorate = false;
     for (const type of types) {
-      const { fare, fareEconomic, fareSuper } = await calculateFare(distance, type, tripType);
+      const { fare, fareEconomic, fareSuper, interGovernorate: ig } =
+        await calculateFare(distance, type, tripType, fareOptions);
+      interGovernorate = Boolean(ig);
       results[type] = { fare, fareEconomic, fareSuper };
     }
-    return res.json({ distance, tripType, results });
+    return res.json({ distance, tripType, interGovernorate, results });
   } catch (error) {
     return res.status(500).json({ message: error?.message || 'Failed to estimate fare.' });
   }

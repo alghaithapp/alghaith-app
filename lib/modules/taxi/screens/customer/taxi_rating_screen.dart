@@ -439,7 +439,7 @@ class _TripInfoBoard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final eta = TaxiDistanceCalculator.estimateDrivingDurationSeconds(
-        request.distanceKm);
+        request.billedDistanceKm);
     final etaLabel = TaxiDistanceCalculator.formatDrivingDurationAr(eta);
     final tripLabel = request.isOpenTrip
         ? 'رحلة مفتوحة · عداد'
@@ -549,7 +549,7 @@ class _TripInfoBoard extends StatelessWidget {
                       size: 13, color: Color(0xFF8A949E)),
                   const SizedBox(width: 4),
                   Text(
-                    '${request.distanceKm.toStringAsFixed(1)} كم',
+                    '${request.billedDistanceKm.toStringAsFixed(1)} كم',
                     style: const TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 11,

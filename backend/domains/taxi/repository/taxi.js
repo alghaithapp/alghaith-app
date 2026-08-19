@@ -475,12 +475,18 @@ async function createTaxiRequest(customerPhone, data = {}) {
     throw new Error(`خدمة ${typeName} غير متاحة حالياً. اختر نوعاً آخر.`);
   }
   const tripType = String(data.tripType || 'one_way').trim();
-  const waitingMinutes = null;
   const serviceKind = String(data.serviceKind || '').trim() === 'taxi_delivery'
     ? 'taxi_delivery'
     : '';
   // رحلة مفتوحة (عداد): بدون وجهة — الأجرة بالمسافة + الوقت.
   const tripMode = String(data.tripMode || '').trim() === 'open' ? 'open' : '';
+  const {
+    normalizeStopWaitMinutes,
+    stopWaitFee,
+  } = require('../../../services/taxi_stop_wait_service');
+  const waitingMinutes = (tripMode === 'open' || serviceKind === 'taxi_delivery')
+    ? null
+    : normalizeStopWaitMinutes(data.waitingMinutes);
 
   let pickupAddress = String(data.pickupAddress || '').trim();
   let dropoffAddress = String(data.dropoffAddress || '').trim();
@@ -559,13 +565,22 @@ async function createTaxiRequest(customerPhone, data = {}) {
     taxiType = 'economic';
   }
 
+  const fareOptions = {
+    pickupAddress,
+    dropoffAddress,
+    pickupLat,
+    pickupLng,
+    dropoffLat,
+    dropoffLng,
+  };
+
   // ── الحل الجذري: نستخدم السعر الذي رآه المستخدم وأكده (confirmedFare) ──
   // هذا يضمن أن السعر المعروض = السعر المخزّن في قاعدة البيانات تماماً.
   // في حال عدم إرسال confirmedFare (طلبات قديمة/API خارجي)، نحسبه من الـ Backend.
   const clientFare = Number(data.confirmedFare) || 0;
   let fareEconomic, fareSuper, fare;
   if (tripMode === 'open') {
-    // الرحلة المفتوحة: الأجرة بادئتها 1,500 د.ع (العداد) — لا سعر مسبق ثابت.
+    // الرحلة المفتوحة: الأجرة بادئتها 1,000 د.ع (العداد) — لا سعر مسبق ثابت.
     const { OPEN_TRIP_PRICING } = require('../../../services/taxi_open_trip_service');
     fare = clientFare > 0 ? clientFare : OPEN_TRIP_PRICING.base;
     fareEconomic = fare;
@@ -577,7 +592,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
       fareEconomic = clientFare;
       fareSuper = clientFare;
     } else {
-      const calculated = await calculateFare(distanceKm, 'economic', 'one_way');
+      const calculated = await calculateFare(distanceKm, 'economic', 'one_way', fareOptions);
       fare = calculated.fare;
       fareEconomic = calculated.fareEconomic;
       fareSuper = calculated.fareSuper;
@@ -586,17 +601,30 @@ async function createTaxiRequest(customerPhone, data = {}) {
     // السعر المؤكد من Flutter — يُستخدم مباشرة (هو ما رآه المستخدم وأكده)
     fare = clientFare;
     fareSuper = clientFare;
-    const ecoCalc = await calculateFare(distanceKm, 'economic', tripType);
+    const ecoCalc = await calculateFare(distanceKm, 'economic', tripType, fareOptions);
     fareEconomic = ecoCalc.fare;
   } else {
     // الرحلات فوق 10 كم تُفرض كاقتصادي بسعر السيرفر، حتى لو أرسل
     // عميل قديم سعراً مؤكداً خاصاً بالتكتك أو الواز.
-    const calculated = await calculateFare(distanceKm, taxiType, tripType);
+    const calculated = await calculateFare(distanceKm, taxiType, tripType, fareOptions);
     fare = calculated.fare;
     fareEconomic = calculated.fareEconomic;
     fareSuper = calculated.fareSuper;
   }
-  console.log(`[TAXI_CREATE] distance=${distanceKm} type=${taxiType} trip=${tripType} fare=${fare} eco=${fareEconomic} clientFare=${clientFare} serviceKind=${serviceKind || 'standard'}`);
+
+  const waitFee = (tripMode === 'open' || serviceKind === 'taxi_delivery')
+    ? 0
+    : stopWaitFee(waitingMinutes);
+  if (waitFee > 0) {
+    if (clientFare > 0 && !economicOnlyTrip) {
+      fareEconomic += waitFee;
+    } else {
+      fare += waitFee;
+      fareEconomic += waitFee;
+      fareSuper += waitFee;
+    }
+  }
+  console.log(`[TAXI_CREATE] distance=${distanceKm} type=${taxiType} trip=${tripType} fare=${fare} eco=${fareEconomic} clientFare=${clientFare} waitMin=${waitingMinutes || 0} waitFee=${waitFee} serviceKind=${serviceKind || 'standard'}`);
 
   const isAdminCustomer = isPlatformAdminCustomerPhone(normalizedPhone);
   const customerIdentity = await resolveCustomerPublicIdentity(
@@ -630,6 +658,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
       tripMeterBase: OPEN_TRIP_PRICING.base,
       tripPerKm: OPEN_TRIP_PRICING.perKm,
       tripPerMin: OPEN_TRIP_PRICING.perMin,
+      tripFreeKm: OPEN_TRIP_PRICING.freeKm,
       meterStartedAt: null,
       tripDistanceKm: 0,
       tripLastLat: null,

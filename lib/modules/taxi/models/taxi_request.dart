@@ -181,6 +181,15 @@ class TaxiRequest {
   final bool isRoundTrip;
   final int? waitingMinutes;
 
+  /// المسافة المعروضة: ذهاب وعودة = ضعف مسار الذهاب. الرحلة المفتوحة تستخدم العداد.
+  double get billedDistanceKm {
+    if (isOpenTrip) return tripDistanceKm;
+    return TaxiDistanceCalculator.billedDistanceKm(
+      distanceKm,
+      isRoundTrip: isRoundTrip,
+    );
+  }
+
   /// طلب صادر من رقم إدارة المنصة — يظهر للكابتن كشارة فقط.
   final bool isAdminCustomer;
 
@@ -203,6 +212,7 @@ class TaxiRequest {
   final int tripMeterBase;
   final int tripPerKm;
   final int tripPerMin;
+  final double tripFreeKm;
   final int meterFare;
 
   const TaxiRequest({
@@ -269,8 +279,9 @@ class TaxiRequest {
     this.meterStartedAt,
     this.tripDistanceKm = 0,
     this.tripMeterBase = 1000,
-    this.tripPerKm = 400,
-    this.tripPerMin = 60,
+    this.tripPerKm = 300,
+    this.tripPerMin = 45,
+    this.tripFreeKm = 0.1,
     this.meterFare = 0,
   });
 
@@ -289,12 +300,12 @@ class TaxiRequest {
   /// رحلة مفتوحة (عداد): بدون وجهة، والأجرة بالمسافة + الوقت.
   bool get isOpenTrip => tripMode == 'open' || serviceKind == 'open_trip';
 
-  /// أول 200 متر مجاناً — العداد لا يضيف قيمة للمسافة قبل تجاوزها.
-  static const double meterFreeDistanceKm = 0.2;
+  /// أول 100 متر مجاناً — العداد لا يضيف قيمة للمسافة قبل تجاوزها.
+  double get meterFreeDistanceKm => tripFreeKm > 0 ? tripFreeKm : 0.1;
 
   int get openTripBaseFare => tripMeterBase > 0 ? tripMeterBase : 1000;
-  int get openTripPerKm => tripPerKm > 0 ? tripPerKm : 400;
-  int get openTripPerMin => tripPerMin > 0 ? tripPerMin : 60;
+  int get openTripPerKm => tripPerKm > 0 ? tripPerKm : 300;
+  int get openTripPerMin => tripPerMin > 0 ? tripPerMin : 45;
 
   /// الثواني المنقضية منذ بدء العداد (لتحريك العداد أمام المستخدم).
   int get openTripElapsedSeconds {
@@ -567,6 +578,7 @@ class TaxiRequest {
       'tripMeterBase': tripMeterBase,
       'tripPerKm': tripPerKm,
       'tripPerMin': tripPerMin,
+      'tripFreeKm': tripFreeKm,
       'meterFare': meterFare,
     };
   }
@@ -658,8 +670,9 @@ class TaxiRequest {
       tripDistanceKm: (map['tripDistanceKm'] as num?)?.toDouble() ?? 0,
       tripMeterBase:
           (map['tripMeterBase'] as num?)?.toInt() ?? 1000,
-      tripPerKm: (map['tripPerKm'] as num?)?.toInt() ?? 400,
-      tripPerMin: (map['tripPerMin'] as num?)?.toInt() ?? 60,
+      tripPerKm: (map['tripPerKm'] as num?)?.toInt() ?? 300,
+      tripPerMin: (map['tripPerMin'] as num?)?.toInt() ?? 45,
+      tripFreeKm: (map['tripFreeKm'] as num?)?.toDouble() ?? 0.1,
       meterFare: (map['meterFare'] as num?)?.toInt() ?? 0,
     );
   }
@@ -730,6 +743,7 @@ class TaxiRequest {
     int? tripMeterBase,
     int? tripPerKm,
     int? tripPerMin,
+    double? tripFreeKm,
     int? meterFare,
   }) {
     return TaxiRequest(
@@ -800,6 +814,7 @@ class TaxiRequest {
       tripMeterBase: tripMeterBase ?? this.tripMeterBase,
       tripPerKm: tripPerKm ?? this.tripPerKm,
       tripPerMin: tripPerMin ?? this.tripPerMin,
+      tripFreeKm: tripFreeKm ?? this.tripFreeKm,
       meterFare: meterFare ?? this.meterFare,
     );
   }

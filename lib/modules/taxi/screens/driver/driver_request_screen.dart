@@ -9,6 +9,7 @@ import '../../widgets/taxi_type_image.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import '../../utils/taxi_driver_request_actions.dart';
 import '../../utils/taxi_labels.dart';
+import '../../utils/taxi_stop_wait_options.dart';
 import '../../../courier/providers/courier_provider_context.dart';
 import '../../../courier/screens/delivery_requests_screen.dart';
 import '../../../driver/services/driver_service.dart';
@@ -326,6 +327,54 @@ class _RequestCardState extends State<_RequestCard> {
               ],
             ),
             const SizedBox(height: 4),
+
+            if (req.waypoints.isNotEmpty) ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.flag_rounded,
+                      size: 16, color: Color(0xFFF59E0B)),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'نقطة التوقف',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 11,
+                            color: Colors.grey,
+                          ),
+                        ),
+                        Text(
+                          req.waypoints.first.address,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 13,
+                          ),
+                        ),
+                        if (TaxiStopWaitOptions.durationBadge(
+                          req.waitingMinutes,
+                        ).isNotEmpty)
+                          Text(
+                            TaxiStopWaitOptions.durationBadge(
+                              req.waitingMinutes,
+                            ),
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFFB45309),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+            ],
 
             // مكان التوصيل
             Row(

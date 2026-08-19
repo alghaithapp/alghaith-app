@@ -31,6 +31,7 @@ import '../../widgets/taxi_favorite_places_row.dart';
 import '../../widgets/taxi_saved_place_role_sheet.dart';
 import '../../widgets/taxi_customer_trip_actions.dart';
 import '../../utils/taxi_labels.dart';
+import '../../utils/taxi_stop_wait_options.dart';
 
 /// هدف اختيار الموقع من الخريطة.
 enum _MapPickTarget { pickup, dropoff, stop }
@@ -407,7 +408,9 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
         confirmedFare: fare,
         waypoints: _draft.isOpenTrip ? const [] : _draft.buildWaypoints(),
         isRoundTrip: _draft.isOpenTrip ? false : _draft.isRoundTrip,
-        waitingMinutes: null,
+        waitingMinutes: _draft.isOpenTrip || _draft.buildWaypoints().isEmpty
+            ? null
+            : _draft.stopWaitMinutes,
         tripMode: _draft.isOpenTrip ? 'open' : null,
       );
 
@@ -584,6 +587,8 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                   onAutoLocateChanged: (value) =>
                       setState(() => _autoLocateEnabled = value),
                   withStop: _withStop,
+                  stopWaitMinutes: _draft.stopWaitMinutes,
+                  onStopWaitChanged: _draft.setStopWaitMinutes,
                   onTripModeChanged: (value) {
                     if (_withStop != value) {
                       setState(() {
@@ -592,6 +597,17 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                           while (_draft.stops.isNotEmpty) {
                             _draft.removeStopField(0);
                           }
+                          _draft.setStopWaitMinutes(null);
+                        } else {
+                          if (_draft.isOpenTrip) {
+                            _draft.setOpenTrip(false);
+                          }
+                          if (_draft.stops.isEmpty) {
+                            _draft.addStopField();
+                          }
+                          _draft.setStopWaitMinutes(
+                            _draft.stopWaitMinutes ?? 15,
+                          );
                         }
                         _panelCollapsed = false;
                       });
@@ -761,7 +777,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                           // ── صف المسافة ووقت الوصول ──
                           Row(
                             children: [
-                              if (_draft.distanceKm > 0) ...[
+                              if (_draft.displayedDistanceKm > 0) ...[
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                                   decoration: BoxDecoration(
@@ -774,7 +790,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                                       const Icon(Icons.straighten, size: 14, color: AppColors.primary),
                                       const SizedBox(width: 4),
                                       Text(
-                                        '${_draft.distanceKm.toStringAsFixed(1)} كم',
+                                        '${_draft.displayedDistanceKm.toStringAsFixed(1)} كم',
                                         style: const TextStyle(
                                           fontFamily: 'Cairo',
                                           fontSize: 13,
@@ -1333,6 +1349,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
   void _resetTripData() {
     _draft.reset();
     _draft.showCarSelection = false;
+    _withStop = false;
     _panelCollapsed = false;
     if (mounted) {
       setState(() {});
@@ -1353,6 +1370,8 @@ class _TaxiRequestPanel extends StatelessWidget {
     required this.onAutoLocateChanged,
     required this.withStop,
     required this.onTripModeChanged,
+    this.stopWaitMinutes,
+    this.onStopWaitChanged,
     required this.pickupSet,
     required this.dropoffSet,
     required this.pickupAddress,
@@ -1376,6 +1395,8 @@ class _TaxiRequestPanel extends StatelessWidget {
   final ValueChanged<bool> onAutoLocateChanged;
   final bool withStop;
   final ValueChanged<bool> onTripModeChanged;
+  final int? stopWaitMinutes;
+  final ValueChanged<int?>? onStopWaitChanged;
   final bool pickupSet;
   final bool dropoffSet;
   final String pickupAddress;
@@ -1413,6 +1434,13 @@ class _TaxiRequestPanel extends StatelessWidget {
               withStop: withStop,
               onChanged: onTripModeChanged,
             ),
+            if (withStop) ...[
+              const SizedBox(height: 10),
+              _StopWaitDurationPicker(
+                selectedMinutes: stopWaitMinutes,
+                onChanged: onStopWaitChanged,
+              ),
+            ],
             const SizedBox(height: 12),
 
             // ═══ حالة A: لا انطلاق ← اختيار الانطلاق ═══
@@ -2014,6 +2042,185 @@ class _TripModeSelector extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// زر اختيار مدة التوقف عند نقطة التوقف.
+class _StopWaitDurationPicker extends StatelessWidget {
+  const _StopWaitDurationPicker({
+    required this.selectedMinutes,
+    this.onChanged,
+  });
+
+  final int? selectedMinutes;
+  final ValueChanged<int?>? onChanged;
+
+  Future<void> _openOptions(BuildContext context) async {
+    final selected = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Directionality(
+            textDirection: ui.TextDirection.rtl,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.black12,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'مدة التوقف',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  for (final option in TaxiStopWaitOptions.all)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Material(
+                        color: selectedMinutes == option.minutes
+                            ? AppColors.primary.withValues(alpha: 0.1)
+                            : const Color(0xFFF4F7F8),
+                        borderRadius: BorderRadius.circular(14),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => Navigator.of(context).pop(option.minutes),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  selectedMinutes == option.minutes
+                                      ? Icons.radio_button_checked_rounded
+                                      : Icons.radio_button_off_rounded,
+                                  size: 20,
+                                  color: AppColors.primary,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    option.labelAr,
+                                    style: const TextStyle(
+                                      fontFamily: 'Cairo',
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF145B66),
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  TaxiStopWaitOptions.extraFareText(
+                                    option.extraFare,
+                                  ),
+                                  style: const TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.accent,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (selected != null) onChanged?.call(selected);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final option = TaxiStopWaitOptions.optionForMinutes(selectedMinutes);
+    final label = option == null
+        ? 'اختر مدة التوقف'
+        : '${option.labelAr}  ${TaxiStopWaitOptions.extraFareText(option.extraFare)}';
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onChanged == null ? null : () => _openOptions(context),
+        borderRadius: BorderRadius.circular(14),
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF145B66).withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: AppColors.primary.withValues(alpha: 0.18),
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.timer_outlined,
+                size: 20,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 8),
+              const Text(
+                'مدة التوقف',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF145B66),
+                ),
+              ),
+              const Spacer(),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.left,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: option == null
+                        ? Colors.grey.shade600
+                        : AppColors.primary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: Colors.grey.shade600,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

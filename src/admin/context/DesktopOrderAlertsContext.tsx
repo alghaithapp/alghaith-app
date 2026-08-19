@@ -1,0 +1,346 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { Link } from 'react-router-dom';
+import { Bell, BellOff, X } from 'lucide-react';
+import { loadAdminOrders } from '../../admin-api';
+import { canAccessAdminPage } from '../access';
+import {
+  getNotificationPermission,
+  isBrowserAlertsEnabled,
+  isOrderAlertsMuted,
+  playAlertSound,
+  requestBrowserNotificationPermission,
+  setOrderAlertsMuted,
+  showDesktopNotification,
+  unlockAlertAudio,
+} from '../utils/browserNotifications';
+import { useAdminOpsRealtime, type AdminLiveOpsEvent } from './AdminOpsRealtimeContext';
+import { useAdminToken, useAuth } from './AuthContext';
+
+const POLL_MS = 15_000;
+const MAX_SEEN = 200;
+
+type IncomingOrderAlert = {
+  key: string;
+  kind: 'order' | 'taxi';
+  title: string;
+  body: string;
+  href: string;
+};
+
+type DesktopOrderAlertsState = {
+  available: boolean;
+  connected: boolean;
+  permission: NotificationPermission | 'unsupported';
+  enabled: boolean;
+  muted: boolean;
+  recent: IncomingOrderAlert[];
+  requestPermission: () => Promise<void>;
+  toggleMuted: () => void;
+  dismissRecent: () => void;
+};
+
+const DesktopOrderAlertsContext = createContext<DesktopOrderAlertsState | null>(null);
+
+function eventToAlert(event: AdminLiveOpsEvent): IncomingOrderAlert | null {
+  const type = String(event.type || '').trim();
+  if (type === 'order') {
+    const id = String(event.orderId || event.id || '').trim();
+    const number = String(event.orderNumber || id || '').trim() || '—';
+    return {
+      key: `order:${id || number}:${Date.now()}`,
+      kind: 'order',
+      title: 'طلب جديد — الغيث',
+      body: `وصل طلب رقم ${number}`,
+      href: '/admin/orders',
+    };
+  }
+  if (type === 'taxi_request') {
+    const id = String(event.orderId || event.id || '').trim();
+    const number = String(event.requestNumber || id || '').trim() || '—';
+    return {
+      key: `taxi:${id || number}:${Date.now()}`,
+      kind: 'taxi',
+      title: 'طلب تكسي جديد — الغيث',
+      body: `وصل طلب تكسي رقم ${number}`,
+      href: '/admin/taxi',
+    };
+  }
+  return null;
+}
+
+export function DesktopOrderAlertsProvider({ children }: { children: React.ReactNode }) {
+  const token = useAdminToken();
+  const { role } = useAuth();
+  const { connected, subscribe } = useAdminOpsRealtime();
+  const canWatch =
+    canAccessAdminPage(role, 'orders') ||
+    canAccessAdminPage(role, 'taxi') ||
+    canAccessAdminPage(role, 'live');
+
+  const [permission, setPermission] = useState(getNotificationPermission);
+  const [enabled, setEnabled] = useState(isBrowserAlertsEnabled);
+  const [muted, setMuted] = useState(isOrderAlertsMuted);
+  const [recent, setRecent] = useState<IncomingOrderAlert[]>([]);
+  const seenIdsRef = useRef(new Set<string>());
+  const baselineReadyRef = useRef(false);
+  const baselineCreatedAtRef = useRef(0);
+
+  const announce = useCallback(
+    (alert: IncomingOrderAlert, dedupeId: string) => {
+      if (seenIdsRef.current.has(dedupeId)) return;
+      seenIdsRef.current.add(dedupeId);
+      if (seenIdsRef.current.size > MAX_SEEN) {
+        const first = seenIdsRef.current.values().next().value;
+        if (first) seenIdsRef.current.delete(first);
+      }
+      setRecent((prev) => [alert, ...prev].slice(0, 8));
+      if (!muted && enabled && permission === 'granted') {
+        showDesktopNotification({
+          title: alert.title,
+          body: alert.body,
+          tag: dedupeId,
+          href: alert.href,
+        });
+        playAlertSound();
+      }
+    },
+    [enabled, muted, permission],
+  );
+
+  const requestPermission = useCallback(async () => {
+    const result = await requestBrowserNotificationPermission();
+    setPermission(result);
+    setEnabled(result === 'granted');
+    setMuted(false);
+    unlockAlertAudio();
+  }, []);
+
+  const toggleMuted = useCallback(() => {
+    setMuted((prev) => {
+      const next = !prev;
+      setOrderAlertsMuted(next);
+      if (!next) unlockAlertAudio();
+      return next;
+    });
+  }, []);
+
+  const dismissRecent = useCallback(() => setRecent([]), []);
+
+  useEffect(() => {
+    if (!canWatch) return undefined;
+    return subscribe((event) => {
+      const alert = eventToAlert(event);
+      if (!alert) return;
+      const dedupeId =
+        alert.kind === 'taxi'
+          ? `taxi:${String(event.orderId || event.id || event.requestNumber || '')}`
+          : `order:${String(event.orderId || event.id || event.orderNumber || '')}`;
+      announce(alert, dedupeId);
+    });
+  }, [announce, canWatch, subscribe]);
+
+  useEffect(() => {
+    if (!token || !canWatch) return undefined;
+    let cancelled = false;
+
+    const poll = async () => {
+      try {
+        const rows = await loadAdminOrders(token, { limit: '25' });
+        if (cancelled) return;
+        const ids = rows.map((row) => String(row.id || '').trim()).filter(Boolean);
+        if (!baselineReadyRef.current) {
+          ids.forEach((id) => seenIdsRef.current.add(`order:${id}`));
+          baselineCreatedAtRef.current = rows.reduce((max, row) => {
+            const ts = Date.parse(String(row.createdAt || '')) || 0;
+            return ts > max ? ts : max;
+          }, 0);
+          baselineReadyRef.current = true;
+          return;
+        }
+        for (const row of rows) {
+          const id = String(row.id || '').trim();
+          if (!id) continue;
+          const created = Date.parse(String(row.createdAt || '')) || 0;
+          if (created && created <= baselineCreatedAtRef.current) continue;
+          const dedupeId = `order:${id}`;
+          if (seenIdsRef.current.has(dedupeId)) continue;
+          if (created > baselineCreatedAtRef.current) {
+            baselineCreatedAtRef.current = created;
+          }
+          announce(
+            {
+              key: `${dedupeId}:${Date.now()}`,
+              kind: 'order',
+              title: 'طلب جديد — الغيث',
+              body: `وصل طلب رقم ${row.orderNumber || id}`,
+              href: '/admin/orders',
+            },
+            dedupeId,
+          );
+        }
+      } catch {
+        // keep listening via socket
+      }
+    };
+
+    void poll();
+    const timer = window.setInterval(() => void poll(), POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [announce, canWatch, token]);
+
+  const value = useMemo<DesktopOrderAlertsState>(
+    () => ({
+      available: canWatch,
+      connected,
+      permission,
+      enabled,
+      muted,
+      recent,
+      requestPermission,
+      toggleMuted,
+      dismissRecent,
+    }),
+    [
+      canWatch,
+      connected,
+      permission,
+      enabled,
+      muted,
+      recent,
+      requestPermission,
+      toggleMuted,
+      dismissRecent,
+    ],
+  );
+
+  return (
+    <DesktopOrderAlertsContext.Provider value={value}>{children}</DesktopOrderAlertsContext.Provider>
+  );
+}
+
+export function useDesktopOrderAlerts(): DesktopOrderAlertsState {
+  const ctx = useContext(DesktopOrderAlertsContext);
+  if (!ctx) {
+    throw new Error('useDesktopOrderAlerts must be used within DesktopOrderAlertsProvider');
+  }
+  return ctx;
+}
+
+export function DesktopOrderAlertsBanner() {
+  const {
+    available,
+    permission,
+    enabled,
+    recent,
+    requestPermission,
+    dismissRecent,
+  } = useDesktopOrderAlerts();
+
+  if (!available) return null;
+
+  const showPermissionPrompt = permission === 'default';
+
+  return (
+    <>
+      {showPermissionPrompt && (
+        <div className="adm-moderation-permission">
+          <div className="adm-moderation-permission-text">
+            <Bell size={18} />
+            <span>
+              فعّل إشعارات ويندوز ليصلك تنبيه خارجي عند كل طلب جديد (تسوق أو تكسي)، حتى لو كانت
+              النافذة مصغّرة. أبقِ تبويب الأدمن مفتوحاً.
+            </span>
+          </div>
+          <button
+            type="button"
+            className="adm-btn adm-btn-primary adm-btn-sm"
+            onClick={() => void requestPermission()}
+          >
+            تفعيل إشعارات ويندوز
+          </button>
+        </div>
+      )}
+
+      {permission === 'denied' && (
+        <div className="adm-moderation-permission adm-moderation-permission-muted">
+          <BellOff size={18} />
+          <span>
+            إشعارات ويندوز محظورة لهذا الموقع. اسمح بها من إعدادات Chrome أو Edge ثم أعد تحميل
+            الصفحة.
+          </span>
+        </div>
+      )}
+
+      {recent.length > 0 && (
+        <div className="adm-moderation-alert" role="status">
+          <div className="adm-moderation-alert-head">
+            <strong>
+              {recent.length === 1 ? 'طلب جديد' : `${recent.length} طلبات جديدة`}
+            </strong>
+            <button
+              type="button"
+              className="adm-moderation-alert-close"
+              aria-label="إخفاء"
+              onClick={dismissRecent}
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <ul className="adm-moderation-alert-list">
+            {recent.slice(0, 5).map((item) => (
+              <li key={item.key}>
+                <Link to={item.href} onClick={dismissRecent}>
+                  {item.body}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function OrderAlertsTopbarToggle() {
+  const { available, permission, enabled, muted, connected, requestPermission, toggleMuted } =
+    useDesktopOrderAlerts();
+
+  if (!available || permission === 'unsupported') return null;
+
+  if (permission !== 'granted' || !enabled) {
+    return (
+      <button
+        type="button"
+        className="adm-topbar-pending"
+        onClick={() => void requestPermission()}
+        title="تفعيل إشعارات ويندوز للطلبات"
+      >
+        <BellOff size={16} />
+        تفعيل الإشعارات
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      className={`adm-topbar-alerts${muted ? ' muted' : ''}`}
+      onClick={toggleMuted}
+      title={muted ? 'الإشعارات مكتومة — اضغط للتشغيل' : 'إشعارات الطلبات تعمل — اضغط للكتم'}
+    >
+      {muted ? <BellOff size={16} /> : <Bell size={16} />}
+      {muted ? 'مكتوم' : connected ? 'إشعارات الطلبات' : 'إشعارات (احتياطي)'}
+    </button>
+  );
+}

@@ -267,7 +267,7 @@ class _TaxiCurrentRequestTabState extends State<TaxiCurrentRequestTab> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          'المسافة: ${request.distanceKm.toStringAsFixed(1)} كم',
+                          'المسافة: ${request.billedDistanceKm.toStringAsFixed(1)} كم',
                           style: const TextStyle(fontFamily: 'Cairo', fontSize: 14),
                         ),
                         const Spacer(),
@@ -710,7 +710,7 @@ class _HistoryTripCard extends StatelessWidget {
                 Icon(Icons.straighten, size: 16, color: Colors.grey[500]),
                 const SizedBox(width: 4),
                 Text(
-                  '${request.distanceKm.toStringAsFixed(1)} كم',
+                  '${request.billedDistanceKm.toStringAsFixed(1)} كم',
                   style: TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 13,

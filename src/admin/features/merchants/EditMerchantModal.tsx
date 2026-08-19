@@ -3,12 +3,21 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { updateAdminMerchantProfile } from '../../../admin-api';
 import { DOCTOR_SPECIALTIES, DOCTOR_WORKING_DAYS } from '../../../admin-types';
 import { DoctorWorkingHoursField } from '../../components/DoctorWorkingHoursField';
+import { ImageUploadField } from '../../components/ImageUploadField';
 import { useAdminToken } from '../../context/AuthContext';
 import {
   deriveOpenCloseFromShifts,
   doctorShiftsFromStored,
   type DoctorShiftHours,
 } from '../../utils/workingHours';
+
+function firstImageUrl(...values: Array<string | null | undefined>) {
+  for (const value of values) {
+    const url = String(value || '').trim();
+    if (url) return url;
+  }
+  return '';
+}
 
 interface Props {
   merchant: {
@@ -27,6 +36,11 @@ interface Props {
     morningCloseTime?: string | null;
     eveningOpenTime?: string | null;
     eveningCloseTime?: string | null;
+    profileImageUrl?: string | null;
+    logoImageUrl?: string | null;
+    coverImageUrl?: string | null;
+    clinicImageUrl?: string | null;
+    avatarImageUrl?: string | null;
   };
   isDoctor: boolean;
   onClose: () => void;
@@ -52,6 +66,12 @@ export function EditMerchantModal({ merchant, isDoctor, onClose }: Props) {
     doctorShiftsFromStored(merchant),
   );
   const [specialtyPick, setSpecialtyPick] = useState('');
+  const [profileImageUrl, setProfileImageUrl] = useState(
+    firstImageUrl(merchant.profileImageUrl, merchant.logoImageUrl, merchant.avatarImageUrl),
+  );
+  const [clinicImageUrl, setClinicImageUrl] = useState(
+    firstImageUrl(merchant.clinicImageUrl, merchant.coverImageUrl),
+  );
 
   const mut = useMutation({
     mutationFn: () =>
@@ -64,6 +84,8 @@ export function EditMerchantModal({ merchant, isDoctor, onClose }: Props) {
         ...(workingDays.length ? { workingDays } : {}),
         ...(doctorPhone.trim() ? { doctorPhone: doctorPhone.trim() } : {}),
         ...(clinicPhone.trim() ? { clinicPhone: clinicPhone.trim() } : {}),
+        profileImageUrl,
+        clinicImageUrl,
         ...(() => {
           const { openTime, closeTime } = deriveOpenCloseFromShifts(shifts);
           return {
@@ -105,6 +127,19 @@ export function EditMerchantModal({ merchant, isDoctor, onClose }: Props) {
         <div className="adm-field">
           <label className="adm-label">الاسم *</label>
           <input className="adm-input" value={storeName} onChange={(e) => setStoreName(e.target.value)} />
+        </div>
+
+        <div className="adm-grid adm-grid-2">
+          <ImageUploadField
+            label={isDoctor ? 'صورة البروفايل' : 'صورة البروفايل / الشعار'}
+            value={profileImageUrl}
+            onChange={setProfileImageUrl}
+          />
+          <ImageUploadField
+            label={isDoctor ? 'صورة العيادة' : 'صورة الغلاف / الواجهة'}
+            value={clinicImageUrl}
+            onChange={setClinicImageUrl}
+          />
         </div>
 
         {isDoctor && (

@@ -350,6 +350,28 @@ export interface TaxiPushAuditWave {
   fcmFailed: number;
 }
 
+export interface TaxiTypePricing {
+  base: number;
+  extraKm: number;
+  min: number;
+  includedKm?: number;
+}
+
+export interface TaxiPricingConfig {
+  tuktuk: TaxiTypePricing;
+  wazz: TaxiTypePricing;
+  economic: TaxiTypePricing;
+  includedKm: number;
+  longDistanceThresholdKm: number;
+  longDistanceExtraKm: number;
+  roundingStep: number;
+  interGovernorateKmRate: number;
+  interGovernorateMinKm: number;
+  interGovernorateReturnRate: number;
+  interGovernorateMinOneWayFare: number;
+  interGovernorateMinRoundTripFare: number;
+}
+
 export interface AdminTaxiTrip {
   id: string;
   requestNumber: string;
@@ -420,6 +442,8 @@ export interface AdminOpsOrder {
   deliveryStatusAr?: string;
   courierPhone?: string;
   assignedCourierName?: string;
+  deliveryAssigneeRole?: string;
+  courierAcceptedAt?: string | null;
   price: number;
   deliveryFeeIqd?: number;
   itemsSubtotalIqd?: number;

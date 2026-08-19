@@ -455,7 +455,7 @@ class _EarningsTripTile extends StatelessWidget {
         ? trip.customerNameAr.trim()
         : 'زبون';
     final distance =
-        trip.distanceKm > 0 ? '${trip.distanceKm.toStringAsFixed(1)} كم' : null;
+        trip.billedDistanceKm > 0 ? '${trip.billedDistanceKm.toStringAsFixed(1)} كم' : null;
     final subtitle = [
       name,
       if (distance != null) distance,

@@ -151,6 +151,30 @@
   background: rgba(245, 158, 11, 0.22);
 }
 
+.adm-topbar-alerts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.4);
+  color: #15803d;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.adm-topbar-alerts:hover {
+  background: rgba(34, 197, 94, 0.22);
+}
+
+.adm-topbar-alerts.muted {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.4);
+  color: var(--adm-muted);
+}
+
 .adm-moderation-permission,
 .adm-moderation-alert {
   margin-bottom: 16px;
@@ -771,6 +795,13 @@ a.adm-btn-whatsapp {
   max-width: 100%;
   border-radius: 8px;
   object-fit: contain;
+}
+
+.adm-img-upload-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
 }
 
 .adm-avatar {

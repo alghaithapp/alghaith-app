@@ -14,7 +14,7 @@ const {
   saveRow,
 } = require('./common');
 const { assertAdminAccess } = require('./users');
-const { mapOrderRow, readOrderMeta } = require('./orders');
+const { mapOrderRow, readOrderMeta, resolveRegisteredDeliveryAssignee } = require('./orders');
 const { resolveOrderCancelActor } = require('../lib/order_cancel_actor');
 
 const ACTIVE_ORDER_STATUSES = [
@@ -270,33 +270,68 @@ async function adminReassignCourier(adminPhone, orderId, body = {}) {
   await assertAdminAccess(adminPhone);
   const courierPhoneRaw = String(body.courierPhone || '').trim();
   const clear = body.clear === true || !courierPhoneRaw;
+  const id = String(orderId || '').trim();
+  if (!id) throw new Error('Order id is required.');
+
+  const beforeRow = await selectSingle('customer_orders', 'id', id);
+  if (!beforeRow) throw new Error('Order not found.');
+  const previousMeta = readOrderMeta(beforeRow);
+
+  let assignee = null;
+  if (!clear) {
+    assignee = await resolveRegisteredDeliveryAssignee(
+      courierPhoneRaw || String(body.courierName || '').trim(),
+    );
+  }
+
   const order = await patchAdminOrder(orderId, async ({ nextPayload }) => {
     if (clear) {
       nextPayload.courierPhone = null;
       nextPayload.assignedCourierPhone = null;
       nextPayload.assignedCourierName = '';
+      nextPayload.deliveryAssigneeRole = '';
+      nextPayload.courierAcceptedAt = null;
       nextPayload.deliveryStatusKey = 'waiting';
       nextPayload.deliveryStatusAr = 'بانتظار مندوب';
+      nextPayload.deliveryStatusEn = 'Waiting for courier';
       if (nextPayload.statusKey !== 'cancelled' && nextPayload.statusKey !== 'completed') {
         nextPayload.statusKey = 'delivering';
       }
       return;
     }
-    const courierPhone = await resolvePhoneKey(courierPhoneRaw);
+    const courierPhone = assignee.phone;
     nextPayload.courierPhone = courierPhone;
     nextPayload.assignedCourierPhone = courierPhone;
-    nextPayload.assignedCourierName = String(body.courierName || '').trim() || courierPhone;
+    nextPayload.assignedCourierName =
+      String(body.courierName || '').trim() || assignee.name || courierPhone;
+    nextPayload.deliveryAssigneeRole = assignee.role === 'driver' ? 'driver' : 'delivery';
+    nextPayload.courierAcceptedAt = nowIso();
     nextPayload.deliveryStatusKey = 'accepted';
-    nextPayload.deliveryStatusAr = 'تم تعيين مندوب';
+    nextPayload.deliveryStatusAr =
+      assignee.role === 'driver' ? 'الكابتن في الطريق للمتجر' : 'المندوب في الطريق للمتجر';
+    nextPayload.deliveryStatusEn = 'Assigned by admin';
     if (nextPayload.statusKey !== 'cancelled' && nextPayload.statusKey !== 'completed') {
       nextPayload.statusKey = 'delivering';
     }
   });
+
+  try {
+    const afterRow = await selectSingle('customer_orders', 'id', id);
+    const { onOrderSaved } = require('../push_events');
+    await onOrderSaved({
+      previousMeta,
+      nextMeta: readOrderMeta(afterRow),
+      isNew: false,
+    });
+  } catch (pushError) {
+    console.error('admin reassign courier push error:', pushError?.message || pushError);
+  }
+
   await recordOrderAudit(adminPhone, 'order.reassign', order, {
     summaryAr: clear
       ? `إرجاع الطلب ${order.orderNumber || order.id} إلى قائمة المندوبين`
-      : `تعيين مندوب للطلب ${order.orderNumber || order.id}`,
-    details: { courierPhone: courierPhoneRaw, clear },
+      : `تعيين ${assignee?.name || 'مندوب'} للطلب ${order.orderNumber || order.id}`,
+    details: { courierPhone: assignee?.phone || courierPhoneRaw, clear },
   });
   return order;
 }

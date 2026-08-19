@@ -9,6 +9,7 @@ import '../../models/taxi_request.dart';
 import '../../utils/taxi_fare_calculator.dart';
 import '../../utils/taxi_distance_calculator.dart';
 import '../../utils/taxi_labels.dart';
+import '../../utils/taxi_stop_wait_options.dart';
 import '../../utils/taxi_rating_navigation.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../services/app_config_service.dart';
@@ -56,6 +57,11 @@ class TaxiTripCreateParams {
   final String? serviceKind;
   /// `open` للرحلة المفتوحة (عداد).
   final String? tripMode;
+
+  double get billedDistanceKm => TaxiDistanceCalculator.billedDistanceKm(
+        distanceKm,
+        isRoundTrip: isRoundTrip,
+      );
 }
 
 class TaxiWaitingScreen extends StatefulWidget {
@@ -859,7 +865,7 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
   }
 
   Widget _buildTripInfoCard(bool isDark, TaxiTripCreateParams p) {
-    final eta = TaxiDistanceCalculator.estimateDrivingDurationSeconds(p.distanceKm);
+    final eta = TaxiDistanceCalculator.estimateDrivingDurationSeconds(p.billedDistanceKm);
     final etaLabel = TaxiDistanceCalculator.formatDrivingDurationAr(eta);
     final tripLabel = p.isRoundTrip ? 'ذهاب وعودة' : 'ذهاب فقط';
 
@@ -887,8 +893,40 @@ class _TaxiWaitingScreenState extends State<TaxiWaitingScreen>
               ),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           _infoRow(Icons.trip_origin, p.pickupAddress, isDark),
+          if (p.waypoints.isNotEmpty) ...[
+            for (final wp in p.waypoints) ...[
+              const SizedBox(height: 4),
+              Padding(
+                padding: const EdgeInsets.only(right: 22),
+                child: Column(
+                  children: [
+                    Container(width: 1, height: 5, color: isDark ? Colors.white24 : Colors.grey.shade300),
+                    const Icon(Icons.flag_rounded, size: 11, color: Color(0xFFF59E0B)),
+                    Container(width: 1, height: 5, color: isDark ? Colors.white24 : Colors.grey.shade300),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              _infoRow(Icons.flag_rounded, wp.address, isDark),
+            ],
+            if (TaxiStopWaitOptions.durationBadge(p.waitingMinutes).isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  TaxiStopWaitOptions.durationBadge(p.waitingMinutes),
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.amber.shade200 : const Color(0xFFB45309),
+                  ),
+                ),
+              ),
+            ],
+          ],
           const SizedBox(height: 4),
           Padding(
             padding: const EdgeInsets.only(right: 22),

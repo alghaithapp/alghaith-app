@@ -68,7 +68,6 @@ class PushNotificationInbox {
             AndroidFlutterLocalNotificationsPlugin>();
     try {
       await androidPlugin?.requestNotificationsPermission();
-      await androidPlugin?.requestFullScreenIntentPermission();
     } catch (error) {
       debugPrint('Push: Android notification permission request failed: $error');
     }
@@ -326,7 +325,6 @@ class PushNotificationInbox {
           category: AndroidNotificationCategory.alarm,
           visibility: NotificationVisibility.public,
           ticker: safeTitle,
-          fullScreenIntent: Platform.isAndroid,
           ongoing: Platform.isAndroid,
           onlyAlertOnce: false,
           channelShowBadge: true,

@@ -13,6 +13,7 @@ import '../../services/driver_presence_service.dart';
 import '../../utils/driver_readiness.dart';
 import '../../utils/taxi_driver_request_actions.dart';
 import '../../utils/taxi_labels.dart';
+import '../../utils/taxi_stop_wait_options.dart';
 import '../../widgets/taxi_map_widget.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import 'driver_earnings_screen.dart';
@@ -716,8 +717,8 @@ class _IncomingRequestCard extends StatelessWidget {
     final customerName = request.customerNameAr.trim().isNotEmpty
         ? request.customerNameAr.trim()
         : 'زبون';
-    final distanceLabel = request.distanceKm > 0
-        ? '${request.distanceKm.toStringAsFixed(1)} كم'
+    final distanceLabel = request.billedDistanceKm > 0
+        ? '${request.billedDistanceKm.toStringAsFixed(1)} كم'
         : null;
     final busy = isAccepting || isRejecting;
 
@@ -843,6 +844,11 @@ class _IncomingRequestCard extends StatelessWidget {
                 _MiniRouteTimeline(
                   pickupAddress: request.pickupAddressAr,
                   dropoffAddress: request.dropoffAddressAr,
+                  stopWaitLabel: request.waypoints.isNotEmpty
+                      ? TaxiStopWaitOptions.durationBadge(
+                          request.waitingMinutes,
+                        )
+                      : '',
                 ),
                 const SizedBox(height: 14),
                 Row(
@@ -923,10 +929,12 @@ class _IncomingRequestCard extends StatelessWidget {
 class _MiniRouteTimeline extends StatelessWidget {
   final String pickupAddress;
   final String dropoffAddress;
+  final String stopWaitLabel;
 
   const _MiniRouteTimeline({
     required this.pickupAddress,
     required this.dropoffAddress,
+    this.stopWaitLabel = '',
   });
 
   @override
@@ -1014,6 +1022,18 @@ class _MiniRouteTimeline extends StatelessWidget {
                   color: AppColors.textPrimary,
                 ),
               ),
+              if (stopWaitLabel.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  stopWaitLabel,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFFB45309),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

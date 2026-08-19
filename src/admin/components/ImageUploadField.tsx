@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Upload, LoaderCircle, X } from 'lucide-react';
+import { Upload, LoaderCircle, X, RefreshCw } from 'lucide-react';
 import { uploadImage } from '../../admin-api';
 import { useAdminToken } from '../context/AuthContext';
 
@@ -41,15 +41,28 @@ export function ImageUploadField({ label, value, onChange }: Props) {
         ) : value ? (
           <>
             <img src={value} alt="" />
-            <button type="button" className="adm-btn adm-btn-secondary" onClick={() => onChange('')}>
-              <X size={14} /> إزالة
-            </button>
+            <div className="adm-img-upload-actions">
+              <button
+                type="button"
+                className="adm-btn adm-btn-primary adm-btn-sm"
+                onClick={() => inputRef.current?.click()}
+              >
+                <RefreshCw size={14} /> استبدال
+              </button>
+              <button
+                type="button"
+                className="adm-btn adm-btn-secondary adm-btn-sm"
+                onClick={() => onChange('')}
+              >
+                <X size={14} /> إزالة
+              </button>
+            </div>
           </>
         ) : (
           <>
             <Upload size={28} color="var(--adm-muted)" />
             <button type="button" className="adm-btn adm-btn-secondary" onClick={() => inputRef.current?.click()}>
-              اختر صورة
+              رفع صورة
             </button>
           </>
         )}

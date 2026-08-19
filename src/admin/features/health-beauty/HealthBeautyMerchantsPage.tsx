@@ -34,6 +34,11 @@ type EditMerchantData = {
   morningCloseTime?: string | null;
   eveningOpenTime?: string | null;
   eveningCloseTime?: string | null;
+  profileImageUrl?: string | null;
+  logoImageUrl?: string | null;
+  coverImageUrl?: string | null;
+  clinicImageUrl?: string | null;
+  avatarImageUrl?: string | null;
 };
 
 type Props = {
@@ -83,6 +88,11 @@ export function HealthBeautyMerchantsPage({
           morningCloseTime: (dm as { morningCloseTime?: string | null }).morningCloseTime ?? null,
           eveningOpenTime: (dm as { eveningOpenTime?: string | null }).eveningOpenTime ?? null,
           eveningCloseTime: (dm as { eveningCloseTime?: string | null }).eveningCloseTime ?? null,
+          profileImageUrl: dm.profileImageUrl ?? null,
+          logoImageUrl: dm.logoImageUrl ?? null,
+          coverImageUrl: dm.coverImageUrl ?? null,
+          clinicImageUrl: dm.clinicImageUrl ?? null,
+          avatarImageUrl: dm.avatarImageUrl ?? null,
         });
         return;
       }
@@ -94,6 +104,11 @@ export function HealthBeautyMerchantsPage({
       storeName: m.storeName,
       description: m.description ?? '',
       specialty: m.specialty ?? null,
+      profileImageUrl: m.profileImageUrl ?? null,
+      logoImageUrl: m.logoImageUrl ?? null,
+      coverImageUrl: m.coverImageUrl ?? null,
+      clinicImageUrl: m.clinicImageUrl ?? null,
+      avatarImageUrl: m.avatarImageUrl ?? null,
     });
   };
   const { data = [], isLoading } = useQuery({

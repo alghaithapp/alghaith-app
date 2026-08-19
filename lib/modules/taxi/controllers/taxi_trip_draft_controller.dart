@@ -11,6 +11,7 @@ import '../services/taxi_place_search_service.dart';
 import '../services/taxi_places_service.dart';
 import '../utils/taxi_distance_calculator.dart';
 import '../utils/taxi_fare_calculator.dart';
+import '../utils/taxi_stop_wait_options.dart';
 
 /// نتيجة تطبيق اقتراح — للشاشة لتنفيذ حركة الخريطة.
 class TaxiSuggestionApplyResult {
@@ -66,6 +67,8 @@ class TaxiTripDraftController extends ChangeNotifier {
 
   final List<TaxiTripStopDraft> stops = [];
   int? editingStopIndex;
+  /// مدة التوقف عند نقطة التوقف بالدقائق (15 / 30 / 60…).
+  int? stopWaitMinutes;
 
   Timer? _searchDebounce;
   int _searchGeneration = 0;
@@ -89,6 +92,7 @@ class TaxiTripDraftController extends ChangeNotifier {
       stops.isNotEmpty ||
       isRoundTrip ||
       isOpenTrip ||
+      stopWaitMinutes != null ||
       (routePoints != null && routePoints!.isNotEmpty) ||
       suggestions.isNotEmpty;
 
@@ -112,14 +116,16 @@ class TaxiTripDraftController extends ChangeNotifier {
       'وقت الوصول: ${TaxiDistanceCalculator.formatDrivingDurationAr(tripDurationSeconds)}';
 
   bool get isEconomicOnlyTrip =>
-      TaxiFareCalculator.isEconomicOnlyDistance(distanceKm);
+      TaxiFareCalculator.isEconomicOnlyDistance(displayedDistanceKm);
 
-  /// رسوم نقطة التوقف — 500 د.ع لكل توقف محدد.
-  static const int stopFeePerStop = 500;
+  /// المسافة المعروضة للزبون: ذهاب وعودة = ضعف مسار الذهاب.
+  double get displayedDistanceKm => TaxiDistanceCalculator.billedDistanceKm(
+        distanceKm,
+        isRoundTrip: isRoundTrip,
+      );
 
-  /// إجمالي رسوم التوقفات الحالية.
-  int get stopFee =>
-      stops.where((s) => s.coord != null).length * stopFeePerStop;
+  /// رسوم الانتظار حسب مدة التوقف المختارة.
+  int get stopFee => TaxiStopWaitOptions.feeForMinutes(stopWaitMinutes);
 
   int get selectedFare {
     if (isOpenTrip) return openTripBaseFare;
@@ -184,6 +190,7 @@ class TaxiTripDraftController extends ChangeNotifier {
     selectedTaxiType = TaxiType.economic;
     isRoundTrip = false;
     isOpenTrip = false;
+    stopWaitMinutes = null;
     isPickupField = false;
     isSettingPickupByTap = true;
     notifyListeners();
@@ -206,6 +213,14 @@ class TaxiTripDraftController extends ChangeNotifier {
     unawaited(calculateFares());
   }
 
+  void setStopWaitMinutes(int? minutes) {
+    final next = TaxiStopWaitOptions.optionForMinutes(minutes)?.minutes;
+    if (stopWaitMinutes == next) return;
+    stopWaitMinutes = next;
+    notifyListeners();
+    unawaited(calculateFares());
+  }
+
   /// تفعيل/إيقاف وضع الرحلة المفتوحة (عداد).
   void setOpenTrip(bool value) {
     if (isOpenTrip == value) return;
@@ -223,6 +238,7 @@ class TaxiTripDraftController extends ChangeNotifier {
       }
       stops.clear();
       editingStopIndex = null;
+      stopWaitMinutes = null;
       _clearRouteState();
       selectedTaxiType = TaxiType.economic;
       fareEconomic = openTripBaseFare;
@@ -621,6 +637,17 @@ class TaxiTripDraftController extends ChangeNotifier {
     final roundTrip = isRoundTrip;
     final token = ++_fareEstimateToken;
     final stopFee = this.stopFee;
+    final pickup = pickupCoord;
+    final dropoff = dropoffCoord;
+    final interGov = TaxiFareCalculator.isInterGovernorateTrip(
+      oneWayDistanceKm: distance,
+      pickupAddress: pickupController.text,
+      dropoffAddress: dropoffController.text,
+      pickupLat: pickup?.latitude,
+      pickupLng: pickup?.longitude,
+      dropoffLat: dropoff?.latitude,
+      dropoffLng: dropoff?.longitude,
+    );
 
     final localTuktuk = TaxiFareCalculator.fareForTypeWithRoundTrip(
           distance,
@@ -638,6 +665,7 @@ class TaxiTripDraftController extends ChangeNotifier {
           distance,
           TaxiType.economic,
           roundTrip,
+          interGovernorate: interGov,
         ) +
         stopFee;
 
@@ -651,11 +679,23 @@ class TaxiTripDraftController extends ChangeNotifier {
       final fares = await TaxiApiService.estimateFares(
         distanceKm: distance,
         isRoundTrip: roundTrip,
+        pickupAddress: pickupController.text,
+        dropoffAddress: dropoffController.text,
+        pickupLat: pickup?.latitude,
+        pickupLng: pickup?.longitude,
+        dropoffLat: dropoff?.latitude,
+        dropoffLng: dropoff?.longitude,
       );
       if (token != _fareEstimateToken || fares.isEmpty) return;
-      fareTuktuk = (fares['tuktuk'] ?? fareTuktuk) + stopFee;
-      fareWazz = (fares['wazz'] ?? fareWazz) + stopFee;
-      fareEconomic = (fares['economic'] ?? fareEconomic) + stopFee;
+      if (fares.containsKey('tuktuk')) {
+        fareTuktuk = (fares['tuktuk'] ?? 0) + stopFee;
+      }
+      if (fares.containsKey('wazz')) {
+        fareWazz = (fares['wazz'] ?? 0) + stopFee;
+      }
+      if (fares.containsKey('economic')) {
+        fareEconomic = (fares['economic'] ?? 0) + stopFee;
+      }
       notifyListeners();
     } catch (_) {
       // الإبقاء على السعر المحلي
@@ -682,6 +722,17 @@ class TaxiTripDraftController extends ChangeNotifier {
       final dropoff = dropoffCoord;
       if (dropoff == null) {
         return 'يرجى تحديد موقع الوصول على الخريطة.';
+      }
+      if (stops.isNotEmpty && buildWaypoints().isEmpty) {
+        return 'حدد موقع نقطة التوقف على الخريطة.';
+      }
+      if (TaxiStopWaitOptions.optionForMinutes(stopWaitMinutes) != null &&
+          buildWaypoints().isEmpty) {
+        return 'حدد موقع نقطة التوقف على الخريطة.';
+      }
+      if (buildWaypoints().isNotEmpty &&
+          TaxiStopWaitOptions.optionForMinutes(stopWaitMinutes) == null) {
+        return 'اختر مدة التوقف عند نقطة التوقف.';
       }
       if (routePoints == null || routePoints!.length < 2) {
         await fetchRoute(pickup, dropoff);
@@ -727,6 +778,14 @@ class TaxiTripDraftController extends ChangeNotifier {
     }
     if (distanceKm <= 0 || selectedFare <= 0) {
       return 'تعذّر تأكيد الأجرة. أعد حساب الرحلة.';
+    }
+    if (TaxiStopWaitOptions.optionForMinutes(stopWaitMinutes) != null &&
+        buildWaypoints().isEmpty) {
+      return 'حدد موقع نقطة التوقف على الخريطة.';
+    }
+    if (buildWaypoints().isNotEmpty &&
+        TaxiStopWaitOptions.optionForMinutes(stopWaitMinutes) == null) {
+      return 'اختر مدة التوقف عند نقطة التوقف.';
     }
     return null;
   }

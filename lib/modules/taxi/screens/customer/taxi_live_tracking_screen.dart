@@ -8,6 +8,7 @@ import '../../providers/taxi_provider.dart';
 import '../../models/taxi_request.dart';
 import '../../services/taxi_places_service.dart';
 import '../../utils/taxi_labels.dart';
+import '../../utils/taxi_stop_wait_options.dart';
 import '../../utils/taxi_rating_navigation.dart';
 import '../../widgets/taxi_customer_trip_actions.dart';
 import '../../widgets/taxi_party_avatar.dart';
@@ -265,6 +266,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
 
             final statusKey = request?.statusKey ?? '';
             final showBanner = request != null &&
+                !request.isOpenTrip &&
                 (request.hasLiveEta ||
                     statusKey == 'arrived' ||
                     statusKey == 'return_waiting' ||
@@ -346,9 +348,25 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                   ),
                 ),
 
+                if (request != null &&
+                    request.isOpenTrip &&
+                    request.isPickedUp)
+                  Positioned(
+                    top: MediaQuery.of(context).padding.top + 64,
+                    left: 16,
+                    right: 16,
+                    child: TaxiOpenTripMeter(
+                      request: request,
+                      layout: TaxiOpenTripMeterLayout.hud,
+                    ),
+                  ),
+
                 Positioned.fill(
                   child: DraggableScrollableSheet(
-                    initialChildSize: 0.26,
+                    initialChildSize:
+                        request != null && request.isOpenTrip && request.isPickedUp
+                            ? 0.40
+                            : 0.26,
                     minChildSize: 0.22,
                     maxChildSize: 0.85,
                     builder: (context, scrollController) {
@@ -409,6 +427,13 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                                   ),
                                 ),
                               ),
+                              const SizedBox(height: 12),
+                            ],
+
+                            if (request != null &&
+                                request.isOpenTrip &&
+                                request.isPickedUp) ...[
+                              TaxiOpenTripMeter(request: request),
                               const SizedBox(height: 12),
                             ],
 
@@ -622,21 +647,18 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                               const SizedBox(height: 12),
                             ],
 
-                            // ═══ عداد الرحلة المفتوحة ═══
-                            if (request != null &&
-                                request.isOpenTrip &&
-                                request.isPickedUp) ...[
-                              TaxiOpenTripMeter(request: request),
-                              const SizedBox(height: 12),
-                            ],
-
                             // ═══ مسار الأماكن (خط زمني: انطلاق → وصول) ═══
-                            if (request != null) ...[
+                            if (request != null && !request.isOpenTrip) ...[
                               _TripTimeline(
                                 pickupAddress: request.pickupAddress,
                                 dropoffAddress: request.dropoffAddress,
                                 pickupLabel: 'مكان الانطلاق',
                                 dropoffLabel: 'مكان الوصول',
+                                stopWaitLabel: request.waypoints.isNotEmpty
+                                    ? TaxiStopWaitOptions.durationBadge(
+                                        request.waitingMinutes,
+                                      )
+                                    : '',
                               ),
                               const SizedBox(height: 12),
                             ],
@@ -791,12 +813,14 @@ class _TripTimeline extends StatelessWidget {
   final String dropoffAddress;
   final String pickupLabel;
   final String dropoffLabel;
+  final String stopWaitLabel;
 
   const _TripTimeline({
     required this.pickupAddress,
     required this.dropoffAddress,
     this.pickupLabel = 'مكان الانطلاق',
     this.dropoffLabel = 'مكان الوصول',
+    this.stopWaitLabel = '',
   });
 
   @override
@@ -875,6 +899,18 @@ class _TripTimeline extends StatelessWidget {
                   height: 1.35,
                 ),
               ),
+              if (stopWaitLabel.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  stopWaitLabel,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFFB45309),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

@@ -1172,32 +1172,42 @@ async function saveMerchantProfile(phone, data = {}) {
   if (data.rating !== undefined) {
     basePayload.rating = Number(data.rating);
   }
-  const coverRef = normalizeMerchantImageField(
-    data.cover_image_url ?? data.coverImageUrl ?? data.coverImageBase64
-  );
-  if (coverRef.url) {
-    basePayload.cover_image_url = coverRef.url;
+  const allowEmptyImages = Boolean(data._adminModerationBypass);
+  const coverRaw = data.cover_image_url ?? data.coverImageUrl ?? data.coverImageBase64;
+  if (coverRaw !== undefined) {
+    const coverRef = normalizeMerchantImageField(coverRaw);
+    if (coverRef.url || allowEmptyImages) {
+      basePayload.cover_image_url = coverRef.url;
+    }
   }
-  const logoRef = normalizeMerchantImageField(
-    data.logo_image_url ?? data.logoImageUrl ?? data.logoImageBase64
-  );
-  if (logoRef.url) {
-    basePayload.logo_image_url = logoRef.url;
+  const logoRaw = data.logo_image_url ?? data.logoImageUrl ?? data.logoImageBase64;
+  if (logoRaw !== undefined) {
+    const logoRef = normalizeMerchantImageField(logoRaw);
+    if (logoRef.url || allowEmptyImages) {
+      basePayload.logo_image_url = logoRef.url;
+    }
   }
-  const profileRef = normalizeMerchantImageField(
+  const profileRaw =
     data.profile_image_base64 ??
-      data.profileImageBase64 ??
-      data.profile_image_url ??
-      data.profileImageUrl
-  );
-  if (profileRef.url) {
-    if (isRemoteImageUrl(profileRef.url)) {
-      if (await hasColumn('merchant_profiles', 'profile_image_url')) {
-        basePayload.profile_image_url = profileRef.url;
+    data.profileImageBase64 ??
+    data.profile_image_url ??
+    data.profileImageUrl;
+  if (profileRaw !== undefined) {
+    const profileRef = normalizeMerchantImageField(profileRaw);
+    if (profileRef.url) {
+      if (isRemoteImageUrl(profileRef.url)) {
+        if (await hasColumn('merchant_profiles', 'profile_image_url')) {
+          basePayload.profile_image_url = profileRef.url;
+        }
+        basePayload.profile_image_base64 = profileRef.url;
+      } else if (!isBase64Image(profileRef.url)) {
+        basePayload.profile_image_base64 = profileRef.url;
       }
-      basePayload.profile_image_base64 = profileRef.url;
-    } else if (!isBase64Image(profileRef.url)) {
-      basePayload.profile_image_base64 = profileRef.url;
+    } else if (allowEmptyImages) {
+      if (await hasColumn('merchant_profiles', 'profile_image_url')) {
+        basePayload.profile_image_url = '';
+      }
+      basePayload.profile_image_base64 = '';
     }
   }
   if (await hasColumn('merchant_profiles', 'work_sample_images_base64')) {

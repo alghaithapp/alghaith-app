@@ -38,6 +38,12 @@ import {
   canAccessAdminPath,
   type AdminAccessKey,
 } from '../access';
+import { AdminOpsRealtimeProvider } from '../context/AdminOpsRealtimeContext';
+import {
+  DesktopOrderAlertsBanner,
+  DesktopOrderAlertsProvider,
+  OrderAlertsTopbarToggle,
+} from '../context/DesktopOrderAlertsContext';
 import {
   ModerationAlertsBanner,
   ModerationAlertsProvider,
@@ -211,6 +217,8 @@ export function AdminShell() {
 
   return (
     <ModerationAlertsProvider>
+      <AdminOpsRealtimeProvider>
+        <DesktopOrderAlertsProvider>
       <div className="admin-v2 adm-shell">
         {mobileNavOpen && (
           <button
@@ -244,6 +252,7 @@ export function AdminShell() {
             </button>
             <span style={{ color: 'var(--adm-muted)', fontSize: '0.9rem' }}>لوحة التحكم</span>
             <div className="adm-topbar-actions">
+              <OrderAlertsTopbarToggle />
               <ModerationTopbarBadge />
               {role && (
                 <span className="adm-badge adm-badge-muted">
@@ -253,6 +262,7 @@ export function AdminShell() {
             </div>
           </header>
           <main className="adm-content">
+            <DesktopOrderAlertsBanner />
             {canAccessAdminPage(role, 'moderation') ? <ModerationAlertsBanner /> : null}
             {canAccessAdminPath(location.pathname, role) ? (
               <Outlet />
@@ -262,6 +272,8 @@ export function AdminShell() {
           </main>
         </div>
       </div>
+        </DesktopOrderAlertsProvider>
+      </AdminOpsRealtimeProvider>
     </ModerationAlertsProvider>
   );
 }

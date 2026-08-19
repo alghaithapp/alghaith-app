@@ -5,7 +5,7 @@ const {
   getActiveDriverPhones,
   recordPushInboxDelivered,
 } = require('./supabase_repo');
-const { resolvePhoneKey } = require('./supabase_repo/common');
+const { resolvePhoneKey, phonesOverlap } = require('./supabase_repo/common');
 const { enqueuePushNotification } = require('./services/notification_queue');
 const { sendPushToTokensDirect } = require('./services/notification_delivery');
 
@@ -767,6 +767,42 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
         { showSystemBanner: true, immediate: true }
       );
     }
+  }
+
+  const courierSwitched =
+    Boolean(nextCourier) &&
+    Boolean(previousCourier) &&
+    !phonesOverlap(previousCourier, nextCourier);
+
+  if (courierSwitched && nextDelivery !== 'waiting') {
+    const alreadyNotifiedNew =
+      previousDelivery !== nextDelivery && nextDelivery === 'accepted';
+    if (!alreadyNotifiedNew) {
+      await sendPushToPhone(
+        nextCourier,
+        buildPushPayload({
+          title: 'تم تعيينك لتوصيل طلب',
+          body: `الإدارة عيّنتك لتوصيل الطلب ${orderNumber}`,
+          audience: assigneeAudience,
+          orderId,
+          eventKey: `${assigneeAudience}:${orderId}:admin_assigned`,
+          category: 'delivery',
+        }),
+        { showSystemBanner: true, immediate: true }
+      );
+    }
+    await sendPushToPhone(
+      previousCourier,
+      buildPushPayload({
+        title: 'تم تحويل الطلب لمندوب آخر',
+        body: `الطلب ${orderNumber} لم يعد معيّناً لك`,
+        audience: 'courier',
+        orderId,
+        eventKey: `courier:${orderId}:admin_reassigned`,
+        category: 'delivery',
+      }),
+      { showSystemBanner: true, immediate: true }
+    );
   }
 
   const returnedToPool =

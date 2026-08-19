@@ -39,6 +39,12 @@ class TaxiDistanceCalculator {
     return '$minutes دقيقة';
   }
 
+  /// مسافة الذهاب والعودة = ضعف مسار الذهاب. تُستخدم للعرض فقط.
+  static double billedDistanceKm(double oneWayKm, {required bool isRoundTrip}) {
+    if (!oneWayKm.isFinite || oneWayKm <= 0) return 0;
+    return isRoundTrip ? oneWayKm * 2 : oneWayKm;
+  }
+
   /// تنسيق المسافة بالعربية: منزلة واحدة تحت 10 كم، وبدون كسور فوقها.
   static String formatDistanceKm(double km) {
     if (!km.isFinite || km < 0) return '—';

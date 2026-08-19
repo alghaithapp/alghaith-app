@@ -6,14 +6,13 @@ import {
   loadAdminTaxiTripsFiltered,
   loadTaxiComplaints,
   loadTaxiDriversPushHealth,
-  loadTaxiPricing,
   resolveTaxiComplaint,
-  saveTaxiPricing,
 } from '../../../admin-api';
 import type { AdminTaxiComplaint, AdminTaxiTrip } from '../../../admin-types';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { AdminPagination } from '../../components/AdminPagination';
 import { formatAdminDateTime, formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
+import { TaxiPricingForm } from './TaxiPricingForm';
 
 const TRIGGER_LABELS: Record<string, string> = {
   create: 'طلب جديد',
@@ -157,7 +156,6 @@ export function TaxiOpsPage() {
   const [status, setStatus] = useState('');
   const [phone, setPhone] = useState(params.get('phone') || '');
   const [requestId, setRequestId] = useState(params.get('id') || '');
-  const [pricingText, setPricingText] = useState('{}');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
@@ -226,20 +224,6 @@ export function TaxiOpsPage() {
     }
   }, [token, complaintsPage]);
 
-  const refreshPricing = useCallback(async () => {
-    if (!token) return;
-    setLoading(true);
-    setError('');
-    try {
-      const data = await loadTaxiPricing(token);
-      setPricingText(JSON.stringify(data ?? {}, null, 2));
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'تعذّر تحميل التسعير');
-    } finally {
-      setLoading(false);
-    }
-  }, [token]);
-
   const refreshPushHealth = useCallback(async () => {
     if (!token) return;
     setLoading(true);
@@ -256,9 +240,8 @@ export function TaxiOpsPage() {
   useEffect(() => {
     if (tab === 'trips') void refreshTrips();
     if (tab === 'complaints') void refreshComplaints();
-    if (tab === 'pricing') void refreshPricing();
     if (tab === 'push') void refreshPushHealth();
-  }, [tab, refreshTrips, refreshComplaints, refreshPricing, refreshPushHealth]);
+  }, [tab, refreshTrips, refreshComplaints, refreshPushHealth]);
 
   async function run(tripId: string, fn: () => Promise<unknown>, after: () => Promise<void>) {
     setBusyId(tripId);
@@ -691,41 +674,8 @@ export function TaxiOpsPage() {
           </div>
         ))}
 
-      {tab === 'pricing' && (
-        <div className="adm-card">
-          <p style={{ color: 'var(--adm-muted)' }}>تعديل JSON لتسعير التكسي ثم حفظ.</p>
-          <textarea
-            className="adm-input"
-            style={{ width: '100%', minHeight: 280, fontFamily: 'monospace' }}
-            value={pricingText}
-            onChange={(e) => setPricingText(e.target.value)}
-            dir="ltr"
-            readOnly={!canOperate}
-          />
-          {canOperate ? (
-          <button
-            type="button"
-            className="adm-btn adm-btn-primary"
-            style={{ marginTop: 12 }}
-            onClick={() => {
-              try {
-                const parsed = JSON.parse(pricingText);
-                void saveTaxiPricing(token, parsed)
-                  .then(() => setError(''))
-                  .catch((e: unknown) =>
-                    setError(e instanceof Error ? e.message : 'تعذّر الحفظ'),
-                  );
-              } catch {
-                setError('JSON غير صالح');
-              }
-            }}
-          >
-            حفظ التسعير
-          </button>
-          ) : (
-            <p style={{ color: 'var(--adm-muted)', marginTop: 12 }}>عرض فقط — لا يمكن حفظ التسعير بهذا الدور.</p>
-          )}
-        </div>
+      {tab === 'pricing' && token && (
+        <TaxiPricingForm token={token} canOperate={canOperate} />
       )}
 
       {tab === 'push' && (

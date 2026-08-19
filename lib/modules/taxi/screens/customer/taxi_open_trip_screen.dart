@@ -329,8 +329,6 @@ class _TaxiOpenTripScreenState extends State<TaxiOpenTripScreen> {
                                     ),
                                   ),
                                 ],
-                                const SizedBox(height: 12),
-                                const _OpenTripPricingCard(),
                                 const SizedBox(height: 14),
                                 SizedBox(
                                   width: double.infinity,
@@ -480,53 +478,6 @@ class _TaxiOpenTripScreenState extends State<TaxiOpenTripScreen> {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// بطاقة تسعير العداد للرحلة المفتوحة.
-class _OpenTripPricingCard extends StatelessWidget {
-  const _OpenTripPricingCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.18)),
-      ),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.speed_rounded, color: AppColors.primary, size: 20),
-              SizedBox(width: 8),
-              Text(
-                'السعر بالعداد حسب المسافة والوقت',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.primary,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 10),
-          Text(
-            'بدون وجهة محددة — تركب وتدفع حسب العداد، والسعر النهائي يتحدد عند نهاية الرحلة.',
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 11.5,
-              color: Color(0xFF5A6B6E),
-              height: 1.5,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -69,8 +69,8 @@ class NotificationSound {
     interruptionLevel: InterruptionLevel.timeSensitive,
   );
 
-  // قناة منفصلة لطلبات التكسي — v3: fullScreenIntent لعرض «طلب تكسي» (ليس مكالمة).
-  static const String taxiRequestChannelId = 'alghaith_taxi_requests_v3';
+  // قناة طلبات التكسي — بدون fullScreenIntent (سياسة Google Play).
+  static const String taxiRequestChannelId = 'alghaith_taxi_requests_v4';
   static const String taxiRequestChannelName = 'طلبات التكسي';
 
   static const AndroidNotificationChannel taxiRequestAndroidChannel =
@@ -97,7 +97,6 @@ class NotificationSound {
     category: AndroidNotificationCategory.alarm,
     visibility: NotificationVisibility.public,
     ticker: 'طلب تكسي جديد',
-    fullScreenIntent: true,
     onlyAlertOnce: false,
     channelShowBadge: true,
     autoCancel: false,

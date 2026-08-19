@@ -211,7 +211,7 @@ class _TripCard extends StatelessWidget {
                         size: 16, color: Color(0xFF666666)),
                     const SizedBox(width: 4),
                     Text(
-                      '${request.distanceKm.toStringAsFixed(1)} كم',
+                      '${request.billedDistanceKm.toStringAsFixed(1)} كم',
                       style: TextStyle(
                         fontFamily: 'Cairo',
                         fontSize: 14,

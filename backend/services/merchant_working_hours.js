@@ -16,10 +16,20 @@ function parseTimeToMinutes(raw) {
   return hour * 60 + minute * 1;
 }
 
+const PLATFORM_NIGHT_CLOSE_HOUR = 1;
+const PLATFORM_NIGHT_REOPEN_HOUR = 9;
+const PLATFORM_NIGHT_CLOSED_MESSAGE_AR =
+  'مغلق حالياً — لا يمكن الطلب بعد الساعة 1 صباحاً.';
+
 function nowInBaghdad() {
   const now = new Date();
   const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
   return new Date(utcMs + 3 * 3600000);
+}
+
+function isPlatformNightClosed(referenceDate = nowInBaghdad()) {
+  const hour = referenceDate.getHours();
+  return hour >= PLATFORM_NIGHT_CLOSE_HOUR && hour < PLATFORM_NIGHT_REOPEN_HOUR;
 }
 
 function isWithinWorkingHours(openTime, closeTime, referenceDate = nowInBaghdad()) {
@@ -108,6 +118,13 @@ function isWithinAnyShift(shifts, referenceDate = nowInBaghdad()) {
 }
 
 function merchantAcceptsCustomerCalls(profile, referenceDate = nowInBaghdad()) {
+  if (isPlatformNightClosed(referenceDate)) {
+    return {
+      allowed: false,
+      messageAr: PLATFORM_NIGHT_CLOSED_MESSAGE_AR,
+    };
+  }
+
   if (!profile) {
     return { allowed: true, messageAr: '' };
   }
@@ -156,4 +173,8 @@ module.exports = {
   workingHoursLabel,
   resolveMerchantHours,
   merchantAcceptsCustomerCalls,
+  isPlatformNightClosed,
+  PLATFORM_NIGHT_CLOSED_MESSAGE_AR,
+  PLATFORM_NIGHT_CLOSE_HOUR,
+  PLATFORM_NIGHT_REOPEN_HOUR,
 };

@@ -11,6 +11,7 @@ import '../../widgets/taxi_open_trip_meter.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import '../../widgets/taxi_party_contact_buttons.dart';
 import '../../utils/taxi_labels.dart';
+import '../../utils/taxi_stop_wait_options.dart';
 
 /// شاشة الرحلات للسائق — تُعرض مضمّنة داخل «رحلاتي» أو مستقلة.
 class DriverTripScreen extends StatelessWidget {
@@ -439,6 +440,7 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
               stopAddress: req.waypoints.isNotEmpty
                   ? req.waypoints.first.address
                   : null,
+              stopWaitMinutes: req.waitingMinutes,
             ),
 
             if (req.isOpenTrip && req.isPickedUp) ...[
@@ -735,7 +737,7 @@ class _DriverHistoryTripCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final km = req.isOpenTrip ? req.tripDistanceKm : req.distanceKm;
+    final km = req.billedDistanceKm;
     final distance = km > 0 ? '${km.toStringAsFixed(1)} كم' : null;
     final cancelReason = (req.cancellationReason ?? req.cancelRequestReason ?? '')
         .trim();
@@ -888,6 +890,7 @@ class _DriverHistoryTripCard extends StatelessWidget {
                   stopAddress: req.waypoints.isNotEmpty
                       ? req.waypoints.first.address
                       : null,
+                  stopWaitMinutes: req.waitingMinutes,
                 ),
                 if (distance != null || _whenLabel.isNotEmpty) ...[
                   const SizedBox(height: 14),
@@ -998,11 +1001,13 @@ class _TripRouteTimeline extends StatelessWidget {
   final String pickupAddress;
   final String dropoffAddress;
   final String? stopAddress;
+  final int? stopWaitMinutes;
 
   const _TripRouteTimeline({
     required this.pickupAddress,
     required this.dropoffAddress,
     this.stopAddress,
+    this.stopWaitMinutes,
   });
 
   @override
@@ -1103,6 +1108,19 @@ class _TripRouteTimeline extends StatelessWidget {
                     height: 1.35,
                   ),
                 ),
+                if (TaxiStopWaitOptions.durationBadge(stopWaitMinutes)
+                    .isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    TaxiStopWaitOptions.durationBadge(stopWaitMinutes),
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.amber.shade800,
+                    ),
+                  ),
+                ],
               ],
               const SizedBox(height: 14),
               Text(

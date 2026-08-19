@@ -299,7 +299,13 @@ router.put('/customer-order', async (req, res) => {
   } catch (error) {
     console.error('save customer-order error:', error);
     const message = error?.message || 'Failed to save customer order.';
-    const status = message === 'MERCHANT_FROZEN' ? 409 : 500;
+    const {
+      PLATFORM_NIGHT_CLOSED_MESSAGE_AR,
+    } = require('../services/merchant_working_hours');
+    const status =
+      message === 'MERCHANT_FROZEN' || message === PLATFORM_NIGHT_CLOSED_MESSAGE_AR
+        ? 409
+        : 500;
     return res.status(status).json({ message });
   }
 });
