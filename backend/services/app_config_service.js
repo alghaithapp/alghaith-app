@@ -49,10 +49,14 @@ async function getTaxiPricing() {
     longDistanceExtraKm: 400,
     roundingStep: 250,
     interGovernorateKmRate: 300,
-    interGovernorateMinKm: 50,
+    flatKmRateMinKm: 13,
+    interGovernorateMinKm: 13,
     interGovernorateReturnRate: 0.6,
-    interGovernorateMinOneWayFare: 28000,
-    interGovernorateMinRoundTripFare: 45000,
+    interGovernorateMinOneWayFare: 0,
+    interGovernorateMinRoundTripFare: 0,
+    longTripWaitMinKm: 20,
+    longTripWaitFreeHours: 4,
+    longTripWaitHourlyFee: 4000,
   });
 }
 

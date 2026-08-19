@@ -2,6 +2,7 @@
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/ui/app_bottom_nav_style.dart';
@@ -30,6 +31,7 @@ class DeliveryShell extends StatefulWidget {
 class _DeliveryShellState extends State<DeliveryShell> {
   int _currentIndex = 0;
   late final AppShellProvider _shellProvider;
+  Timer? _locationTimer;
 
   final List<Widget> _screens = const [
     DeliveryDashboardScreen(),
@@ -62,11 +64,38 @@ class _DeliveryShellState extends State<DeliveryShell> {
           },
         );
       }
+      unawaited(_pingCourierLocation());
+      _locationTimer = Timer.periodic(
+        const Duration(seconds: 20),
+        (_) => unawaited(_pingCourierLocation()),
+      );
     });
+  }
+
+  Future<void> _pingCourierLocation() async {
+    if (!mounted) return;
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return;
+      }
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+        ),
+      ).timeout(const Duration(seconds: 8));
+      if (!mounted) return;
+      await context.courierProvider.reportLiveLocation(pos.latitude, pos.longitude);
+    } catch (_) {}
   }
 
   @override
   void dispose() {
+    _locationTimer?.cancel();
     _shellProvider.removeListener(_onShellProviderChanged);
     super.dispose();
   }

@@ -19,9 +19,9 @@ Future<TaxiFavoritePlace?> showTaxiFavoritePlaceSheet(
   return showModalBottomSheet<TaxiFavoritePlace>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colors.white,
+    backgroundColor: const Color(0xFFF8FAFB),
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (ctx) => _TaxiFavoritePlaceSheet(
       existing: existing,
@@ -196,141 +196,276 @@ class _TaxiFavoritePlaceSheetState extends State<_TaxiFavoritePlaceSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final labelText = _labelController.text.trim();
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 16, 20, 16 + bottomInset),
+      padding: EdgeInsets.fromLTRB(16, 10, 16, 22 + bottomInset),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Center(
             child: Container(
-              width: 40,
-              height: 4,
+              width: 42,
+              height: 5,
               decoration: BoxDecoration(
-                color: Colors.grey.shade300,
+                color: const Color(0xFFD0D5DD),
                 borderRadius: BorderRadius.circular(99),
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Text(
             widget.existing == null ? 'إضافة مكان مفضل' : 'تعديل المكان',
             style: const TextStyle(
               fontFamily: 'Cairo',
               fontSize: 18,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w900,
+              color: AppColors.primaryDark,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 4),
+          const Text(
+            'اختر نوعاً سريعاً أو اكتب اسماً خاصاً، ثم حدّد العنوان من البحث أو من موقعك.',
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              height: 1.6,
+              color: Color(0xFF667085),
+            ),
+          ),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: _presetLabels.map((label) {
-              final selected = _labelController.text.trim() == label;
-              return ChoiceChip(
-                label: Text(label, style: const TextStyle(fontFamily: 'Cairo')),
-                selected: selected,
-                onSelected: (_) {
-                  _labelController.text = label;
-                  setState(() {});
-                },
+              final selected = label == 'أخرى'
+                  ? !_presetLabels
+                      .where((p) => p != 'أخرى')
+                      .contains(labelText)
+                  : labelText == label;
+              return Material(
+                color: selected ? AppColors.primary : Colors.white,
+                borderRadius: BorderRadius.circular(999),
+                child: InkWell(
+                  onTap: () {
+                    _labelController.text = label == 'أخرى' ? '' : label;
+                    setState(() {});
+                  },
+                  borderRadius: BorderRadius.circular(999),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: selected
+                            ? AppColors.primary
+                            : const Color(0xFFE6EEF0),
+                      ),
+                    ),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: selected ? Colors.white : AppColors.primary,
+                      ),
+                    ),
+                  ),
+                ),
               );
             }).toList(),
           ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _labelController,
-            decoration: const InputDecoration(
-              labelText: 'اسم المكان',
-              border: OutlineInputBorder(),
-            ),
-            style: const TextStyle(fontFamily: 'Cairo'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _addressController,
-            decoration: const InputDecoration(
-              labelText: 'العنوان',
-              hintText: 'ابحث عن العنوان...',
-              border: OutlineInputBorder(),
-            ),
-            style: const TextStyle(fontFamily: 'Cairo'),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: _isLocating ? null : _useCurrentLocation,
-            icon: _isLocating
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.my_location_rounded, size: 18),
-            label: Text(
-              _isLocating ? 'جاري تحديد موقعك...' : 'استخدم موقعي الحالي (GPS)',
-              style: const TextStyle(fontFamily: 'Cairo'),
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.primary,
-              side: const BorderSide(color: AppColors.primary),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+          _labeledField(
+            label: 'اسم المكان',
+            child: TextField(
+              controller: _labelController,
+              onChanged: (_) => setState(() {}),
+              decoration: _inputDecoration(),
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
-          if (_suggestions.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _labeledField(
+            label: 'العنوان',
+            child: TextField(
+              controller: _addressController,
+              decoration: _inputDecoration(hint: 'ابحث عن العنوان...'),
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 44,
+            child: OutlinedButton(
+              onPressed: _isLocating ? null : _useCurrentLocation,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.primary, width: 1.5),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: Text(
+                _isLocating ? 'جاري تحديد موقعك...' : 'استخدم موقعي الحالي',
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ),
+          if (_coord != null) ...[
             const SizedBox(height: 8),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 180),
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: _suggestions.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
-                itemBuilder: (context, index) {
-                  final item = _suggestions[index];
-                  return ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.place_outlined, size: 20),
-                    title: Text(
-                      item.displayName,
-                      style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
-                    ),
-                    subtitle: item.subtitle == null
-                        ? null
-                        : Text(
-                            item.subtitle!,
-                            style: const TextStyle(fontFamily: 'Cairo', fontSize: 11),
-                          ),
-                    onTap: () => _selectSuggestion(item),
-                  );
-                },
+            const Text(
+              'تم تحديد الموقع — يمكنك الحفظ الآن',
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF2E7D32),
               ),
             ),
           ],
-          const SizedBox(height: 20),
-          FilledButton(
-            onPressed: _isSaving ? null : _save,
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-            ),
-            child: _isSaving
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                  )
-                : const Text(
-                    'حفظ المكان',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
-                    ),
+          if (_suggestions.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 180),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFEEF2F4)),
+                ),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: _suggestions.length,
+                  separatorBuilder: (_, __) => const Divider(
+                    height: 1,
+                    color: Color(0xFFF1F4F5),
                   ),
+                  itemBuilder: (context, index) {
+                    final item = _suggestions[index];
+                    return ListTile(
+                      dense: true,
+                      title: Text(
+                        item.displayName,
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: item.subtitle == null
+                          ? null
+                          : Text(
+                              item.subtitle!,
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF667085),
+                              ),
+                            ),
+                      onTap: () => _selectSuggestion(item),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 48,
+            child: FilledButton(
+              onPressed: _isSaving ? null : _save,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: _isSaving
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text(
+                      'حفظ المكان',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontWeight: FontWeight.w900,
+                        fontSize: 16,
+                      ),
+                    ),
+            ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _labeledField({required String label, required Widget child}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            color: Color(0xFF667085),
+          ),
+        ),
+        const SizedBox(height: 4),
+        child,
+      ],
+    );
+  }
+
+  InputDecoration _inputDecoration({String? hint}) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(
+        fontFamily: 'Cairo',
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        color: Color(0xFF98A2B3),
+      ),
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFEEF2F4)),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFEEF2F4)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: AppColors.primary),
       ),
     );
   }

@@ -668,7 +668,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   ),
                 ),
               ),
-              _statusPill(order.statusAr, statusColor),
+              _statusPill(order.customerFacingStatusAr, statusColor),
             ],
           ),
           const SizedBox(height: 6),

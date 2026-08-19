@@ -5,16 +5,14 @@
  * القيم الافتراضية:
  *   تكتك: حتى 2 كم = 1,000 د.ع، ثم +250 لكل كم إضافي
  *   واز: حتى 2 كم = 1,500 د.ع، ثم +300 لكل كم إضافي
- *   تكسي اقتصادي (يومية / نفس المحافظة): حتى 1.5 كم = 2,000 د.ع، ثم +500 لكل كم حتى 15 كم
- *   بعد 15 كم: +400 د.ع لكل كم إضافي، بدون سقف أعلى
- *   تكسي اقتصادي (محافظات): 300 د.ع لكل كم، بحد أدنى وطني
- *   ذهاب 28,000 د.ع وذهاب وعودة 45,000 د.ع (العودة = 60٪ من الذهاب)
+ *   تكسي اقتصادي (يومية حتى 13 كم): حتى 1.5 كم = 2,000 د.ع، ثم +500 لكل كم
+ *   فوق 13 كم: 300 د.ع لكل كم من أول كيلومتر (ذهاب وعودة = الذهاب + 60٪)
  */
 
 const { getTaxiPricing } = require('./app_config_service');
-const { shouldUseInterGovernorateRate } = require('../lib/iraq_governorate');
 
 const ECONOMIC_ONLY_DISTANCE_KM = 10;
+const DEFAULT_FLAT_KM_RATE_MIN_KM = 13;
 
 const _DEFAULTS = {
   tuktuk: { base: 1000, extraKm: 250, min: 1000 },
@@ -25,10 +23,11 @@ const _DEFAULTS = {
   longDistanceExtraKm: 400,
   roundingStep: 250,
   interGovernorateKmRate: 300,
-  interGovernorateMinKm: 50,
+  flatKmRateMinKm: DEFAULT_FLAT_KM_RATE_MIN_KM,
+  interGovernorateMinKm: DEFAULT_FLAT_KM_RATE_MIN_KM,
   interGovernorateReturnRate: 0.6,
-  interGovernorateMinOneWayFare: 28000,
-  interGovernorateMinRoundTripFare: 45000,
+  interGovernorateMinOneWayFare: 0,
+  interGovernorateMinRoundTripFare: 0,
 };
 
 async function _loadPricing() {
@@ -66,9 +65,8 @@ async function fareForType(distanceKm, taxiType, options = {}) {
 
   if (options.interGovernorate && type === 'economic') {
     const rate = Number(pricing.interGovernorateKmRate) || 300;
-    const minOneWay = Number(pricing.interGovernorateMinOneWayFare) || 28000;
     const raw = Math.round(safeDistance * rate);
-    return roundFareToNearestStep(Math.max(raw, minOneWay), roundingStep);
+    return roundFareToNearestStep(raw, roundingStep);
   }
 
   const config = pricing[type] || { base: 2000, extraKm: 500, min: 2000, includedKm: 1.5 };
@@ -99,27 +97,24 @@ function roundFareToNearestStep(raw, step = 250) {
   return Math.round(safe / step) * step;
 }
 
-async function isInterGovernorateTrip(oneWayDistanceKm, options = {}) {
-  const pricing = await _pricing();
-  const minKm = Number(options.minKm ?? pricing.interGovernorateMinKm) || 50;
-  return shouldUseInterGovernorateRate({
-    oneWayDistanceKm,
-    pickupAddress: options.pickupAddress,
-    dropoffAddress: options.dropoffAddress,
-    pickupLat: options.pickupLat,
-    pickupLng: options.pickupLng,
-    dropoffLat: options.dropoffLat,
-    dropoffLng: options.dropoffLng,
-    minKm,
-  });
+function _flatKmRateMinKm(pricing, override) {
+  const raw = Number(override ?? pricing?.flatKmRateMinKm);
+  if (Number.isFinite(raw) && raw > 0) return raw;
+  return DEFAULT_FLAT_KM_RATE_MIN_KM;
 }
 
-function applyInterGovernorateRoundTrip(oneWayFare, returnRate, roundingStep, minRoundTripFare) {
+async function isInterGovernorateTrip(oneWayDistanceKm, options = {}) {
+  const pricing = await _pricing();
+  const minKm = _flatKmRateMinKm(pricing, options.minKm);
+  const distance = Number(oneWayDistanceKm);
+  return Number.isFinite(distance) && distance > minKm;
+}
+
+function applyInterGovernorateRoundTrip(oneWayFare, returnRate, roundingStep) {
   const outbound = Math.max(0, Math.round(Number(oneWayFare) || 0));
   const rate = Number.isFinite(Number(returnRate)) ? Number(returnRate) : 0.6;
   const total = Math.round(outbound * (1 + rate));
-  const minRound = Number(minRoundTripFare) || 45000;
-  return roundFareToNearestStep(Math.max(total, minRound), roundingStep);
+  return roundFareToNearestStep(total, roundingStep);
 }
 
 async function calculateFare(distanceKm, taxiType = 'economic', tripType = 'one_way', options = {}) {
@@ -134,15 +129,13 @@ async function calculateFare(distanceKm, taxiType = 'economic', tripType = 'one_
     const returnRate = Number.isFinite(Number(pricing.interGovernorateReturnRate))
       ? Number(pricing.interGovernorateReturnRate)
       : 0.6;
-    const minRound = Number(pricing.interGovernorateMinRoundTripFare) || 45000;
     const oneWay = await fareForType(distanceKm, type, fareOpts);
     const oneWayEconomic = await fareForType(distanceKm, 'economic', fareOpts);
-    const fare = applyInterGovernorateRoundTrip(oneWay, returnRate, roundingStep, minRound);
+    const fare = applyInterGovernorateRoundTrip(oneWay, returnRate, roundingStep);
     const fareEconomic = applyInterGovernorateRoundTrip(
       oneWayEconomic,
       returnRate,
       roundingStep,
-      minRound,
     );
     return { fareEconomic, fareSuper: fare, fare, interGovernorate };
   }

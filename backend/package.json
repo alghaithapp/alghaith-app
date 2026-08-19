@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node --test tests/phone_utils.test.js tests/taxi_pricing.test.js tests/merchant_working_hours.test.js",
+    "test": "node --test tests/phone_utils.test.js tests/taxi_pricing.test.js tests/merchant_working_hours.test.js tests/pos_departments.test.js",
     "test:watch": "node --experimental-vm-modules node_modules/.bin/jest --watch --forceExit",
     "setup-admin": "node scripts/grant_admin_access.js",
     "restore-primary-roles": "node scripts/restore_primary_roles.js",

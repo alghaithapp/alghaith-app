@@ -1689,4 +1689,54 @@ async function insertAdminNotification(type, title, body, data = {}) {
   }
 }
 
+router.get('/admin/kashier/overview', async (req, res) => {
+  try {
+    const adminPhone = requireOptionalAuthorizedPhone(req, res);
+    if (!adminPhone) return;
+    const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
+    if (!adminRole) return;
+    const merchantPhone = String(parseQueryValue(req.query.merchantPhone) || req.query.phone || '').trim();
+    if (!merchantPhone) {
+      return res.status(400).json({ message: 'merchantPhone is required.' });
+    }
+    const { getPosMerchantOverview } = require('../supabase_repo/kashier_staff');
+    const overview = await getPosMerchantOverview(merchantPhone);
+    return res.json(overview);
+  } catch (error) {
+    console.error('admin kashier overview error:', error);
+    const status = String(error?.message || '').includes('Admin') ? 403 : 500;
+    return res.status(status).json({ message: error?.message || 'Failed to load POS overview.' });
+  }
+});
+
+router.post('/admin/kashier/enable', async (req, res) => {
+  try {
+    const adminPhone = requireOptionalAuthorizedPhone(req, res);
+    if (!adminPhone) return;
+    const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
+    if (!adminRole) return;
+    const merchantPhone = String(req.body?.merchantPhone || req.body?.phone || '').trim();
+    if (!merchantPhone) {
+      return res.status(400).json({ message: 'merchantPhone is required.' });
+    }
+    const { enablePosStore } = require('../supabase_repo/kashier_staff');
+    const groceryPin = String(req.body?.groceryPin || '1234');
+    const householdPin = String(req.body?.householdPin || '1234');
+    const result = await enablePosStore(
+      merchantPhone,
+      req.body?.posConfig || {},
+      [
+        { username: 'grocery', pin: groceryPin, role: 'cashier', department: 'grocery', displayName: 'كاشير غذائية' },
+        { username: 'household', pin: householdPin, role: 'cashier', department: 'household', displayName: 'كاشير منزلية' },
+      ],
+    );
+    result.pins = { grocery: groceryPin, household: householdPin };
+    return res.json(result);
+  } catch (error) {
+    console.error('admin kashier enable error:', error);
+    const status = String(error?.message || '').includes('Admin') ? 403 : 500;
+    return res.status(status).json({ message: error?.message || 'Failed to enable POS.' });
+  }
+});
+
 module.exports = router;

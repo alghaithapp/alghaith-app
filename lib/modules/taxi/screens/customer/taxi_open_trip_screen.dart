@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -121,6 +122,7 @@ class _TaxiOpenTripScreenState extends State<TaxiOpenTripScreen> {
 
   Future<void> _setPickupFromMap(LatLng coord) async {
     if (_isRequesting) return;
+    HapticFeedback.mediumImpact();
     final place = await TaxiPlacesService.resolveMapTapPlace(coord);
     if (!mounted) return;
     _draft.clearSuggestions();
@@ -275,7 +277,7 @@ class _TaxiOpenTripScreenState extends State<TaxiOpenTripScreen> {
                         : null,
                     showCrosshair: !hasActive && _draft.pickupCoord == null,
                     pickupInfoTitle: 'نقطة الانطلاق',
-                    onMapTap: hasActive ? null : _setPickupFromMap,
+                    onMapLongPress: hasActive ? null : _setPickupFromMap,
                     onPickupDragEnd: hasActive ? null : _setPickupFromMap,
                   ),
                   if (_gettingLocation)
@@ -391,7 +393,7 @@ class _TaxiOpenTripScreenState extends State<TaxiOpenTripScreen> {
                 fontWeight: FontWeight.w700,
               ),
               decoration: const InputDecoration(
-                hintText: 'نقطة الانطلاق — اكتب أو اختر من الخريطة',
+                hintText: 'نقطة الانطلاق — اكتب أو اضغط مطولاً على الخريطة',
                 hintStyle: TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 13,

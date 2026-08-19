@@ -104,13 +104,23 @@ class AppConfigService {
   int get longDistanceExtraKm => _i(taxiPricing, 'longDistanceExtraKm', 400);
   int get fareRoundingStep => _i(taxiPricing, 'roundingStep', 250);
   int get interGovernorateKmRate => _i(taxiPricing, 'interGovernorateKmRate', 300);
-  double get interGovernorateMinKm => _d(taxiPricing, 'interGovernorateMinKm', 50);
+  double get flatKmRateMinKm {
+    final fromNew = _d(taxiPricing, 'flatKmRateMinKm', 0);
+    if (fromNew > 0) return fromNew;
+    return 13;
+  }
+
+  double get interGovernorateMinKm => flatKmRateMinKm;
   double get interGovernorateReturnRate =>
       _d(taxiPricing, 'interGovernorateReturnRate', 0.6);
   int get interGovernorateMinOneWayFare =>
-      _i(taxiPricing, 'interGovernorateMinOneWayFare', 28000);
+      _i(taxiPricing, 'interGovernorateMinOneWayFare', 0);
   int get interGovernorateMinRoundTripFare =>
-      _i(taxiPricing, 'interGovernorateMinRoundTripFare', 45000);
+      _i(taxiPricing, 'interGovernorateMinRoundTripFare', 0);
+  int get longTripWaitHourlyFee =>
+      _i(taxiPricing, 'longTripWaitHourlyFee', 4000);
+  double get longTripWaitMinKm => _d(taxiPricing, 'longTripWaitMinKm', 20);
+  int get longTripWaitFreeHours => _i(taxiPricing, 'longTripWaitFreeHours', 4);
   Map<String, dynamic> pricingForType(String type) => taxiPricing[type] as Map<String, dynamic>? ?? {};
 
   // ═══════════════ Taxi Config ═══════════════

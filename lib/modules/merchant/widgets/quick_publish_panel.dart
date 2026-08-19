@@ -4,9 +4,15 @@ import '../screens/merchant_store_settings_screen.dart';
 import '../screens/product_form_screen.dart';
 import '../../real_estate/screens/real_estate_form_screen.dart';
 import '../../../utils/merchant_service_labels.dart';
+import '../providers/merchant_provider_context.dart';
+import 'merchant_publish_blocked_dialog.dart';
 
 /// يفتح شاشة النشر المناسبة حسب نوع الخدمة.
-void openMerchantPublisher(BuildContext context, String serviceId) {
+Future<void> openMerchantPublisher(BuildContext context, String serviceId) async {
+  final merchant = context.merchantProvider;
+  final canPublish = await ensureMerchantCanPublish(context, merchant, serviceId);
+  if (!canPublish) return;
+  if (!context.mounted) return;
   if (serviceId == 'professionals') {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const MerchantStoreSettingsScreen()),

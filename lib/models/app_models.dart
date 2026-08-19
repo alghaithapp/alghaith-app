@@ -441,6 +441,8 @@ class OrderLineItem {
   final int price;
   final String? image;
   final bool isAvailable;
+  final String? subCategory;
+  final String? posDepartment;
 
   const OrderLineItem({
     this.productId,
@@ -450,6 +452,8 @@ class OrderLineItem {
     required this.price,
     this.image,
     this.isAvailable = true,
+    this.subCategory,
+    this.posDepartment,
   });
 
   OrderLineItem copyWith({
@@ -460,6 +464,8 @@ class OrderLineItem {
     int? price,
     String? image,
     bool? isAvailable,
+    String? subCategory,
+    String? posDepartment,
   }) {
     return OrderLineItem(
       productId: productId ?? this.productId,
@@ -469,6 +475,8 @@ class OrderLineItem {
       price: price ?? this.price,
       image: image ?? this.image,
       isAvailable: isAvailable ?? this.isAvailable,
+      subCategory: subCategory ?? this.subCategory,
+      posDepartment: posDepartment ?? this.posDepartment,
     );
   }
 
@@ -481,6 +489,9 @@ class OrderLineItem {
       'price': price,
       'image': image,
       'isAvailable': isAvailable,
+      if (subCategory != null && subCategory!.isNotEmpty) 'subCategory': subCategory,
+      if (posDepartment != null && posDepartment!.isNotEmpty)
+        'posDepartment': posDepartment,
     };
   }
 
@@ -495,6 +506,8 @@ class OrderLineItem {
       price: (map['price'] as num?)?.toInt() ?? 0,
       image: map['image'] as String?,
       isAvailable: (map['isAvailable'] as bool?) ?? true,
+      subCategory: (map['subCategory'] ?? map['sub_category'])?.toString(),
+      posDepartment: (map['posDepartment'] ?? map['pos_department'])?.toString(),
     );
   }
 }
@@ -524,6 +537,7 @@ class CartItem {
   final String? optionAr;
   final String? optionEn;
   final String? originalCategory;
+  final String? subCategory;
 
   CartItem({
     required this.id,
@@ -550,6 +564,7 @@ class CartItem {
     this.optionAr,
     this.optionEn,
     this.originalCategory,
+    this.subCategory,
   });
 }
 
@@ -663,6 +678,58 @@ class ActiveOrder {
     this.deliveryFeeIqd,
     this.promoDiscountIqd,
   });
+
+  String get customerFacingStatusAr {
+    switch (statusKey) {
+      case 'pending':
+        return 'بانتظار موافقة المتجر';
+      case 'accepted':
+        return 'المتجر قبل الطلب';
+      case 'preparing':
+        return 'قيد التحضير';
+      case 'delivering':
+        return 'في الطريق إليك';
+      case 'completed':
+        return 'تم التسليم';
+      case 'rejected':
+        return 'رفض المتجر الطلب';
+      case 'cancelled':
+        return 'ملغي';
+      case 'cancel_requested':
+        return 'بانتظار موافقة الإلغاء';
+      case 'return_pending':
+        return 'جاري إرجاع الطلب للمتجر';
+      case 'adjustment_pending':
+        return 'المتجر عدّل الطلب — وافق أو ارفض';
+      default:
+        return statusAr.trim().isNotEmpty ? statusAr : statusKey;
+    }
+  }
+
+  String get merchantFacingStatusAr {
+    switch (statusKey) {
+      case 'pending':
+        return 'طلب جديد — اقبل أو ارفض';
+      case 'accepted':
+      case 'preparing':
+        return 'قيد التحضير';
+      case 'delivering':
+        return 'للتوصيل';
+      case 'completed':
+        return 'مكتمل';
+      case 'cancelled':
+      case 'rejected':
+        return 'ملغي';
+      case 'cancel_requested':
+        return 'الزبون طلب الإلغاء';
+      case 'return_pending':
+        return 'إرجاع للمتجر';
+      case 'adjustment_pending':
+        return 'بانتظار رد الزبون على التعديل';
+      default:
+        return statusAr.trim().isNotEmpty ? statusAr : statusKey;
+    }
+  }
 
   ActiveOrder copyWith({
     String? id,

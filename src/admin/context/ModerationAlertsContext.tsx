@@ -8,11 +8,19 @@ import React, {
   useState,
 } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { loadModerationPendingSummary } from '../../admin-api';
 import type { ModerationPendingItem } from '../../admin-types';
 import { useAdminToken } from './AuthContext';
+import {
+  getNotificationPermission,
+  isBrowserAlertsEnabled,
+  playAlertSound,
+  requestBrowserNotificationPermission,
+  showDesktopNotification,
+  syncNativeNotificationPermission,
+} from '../utils/browserNotifications';
 
 const POLL_INTERVAL_MS = 20_000;
 const DISMISSED_STORAGE_KEY = 'alghaith-admin-moderation-dismissed';
@@ -45,53 +53,30 @@ function writeDismissedSignature(signature: string) {
   }
 }
 
-function showBrowserNotification(items: ModerationPendingItem[], total: number) {
-  if (typeof window === 'undefined' || !('Notification' in window)) return;
-  if (Notification.permission !== 'granted') return;
-  if (document.visibilityState === 'visible') return;
-
+function showModerationNotification(items: ModerationPendingItem[], total: number) {
   const body =
     items.length === 1
       ? items[0].label
       : `${items.length} طلبات جديدة — الإجمالي المعلق: ${total}`;
 
-  try {
-    const notification = new Notification('طلب موافقة جديد — الغيث', {
-      body,
-      icon: '/logo.png',
-      tag: 'alghaith-admin-moderation',
-    });
-    notification.onclick = () => {
-      window.focus();
-      const target = items[0]?.reviewPath || '/admin/moderation';
-      window.location.assign(target);
-      notification.close();
-    };
-  } catch {
-    // Safari / blocked
-  }
+  showDesktopNotification({
+    title: 'طلب موافقة جديد — الغيث',
+    body,
+    tag: 'alghaith-admin-moderation',
+    href: items[0]?.reviewPath || '/admin/moderation',
+  });
+  playAlertSound();
 }
 
 export function ModerationAlertsProvider({ children }: { children: React.ReactNode }) {
   const token = useAdminToken();
-  const location = useLocation();
   const baselineReadyRef = useRef(false);
   const previousSignatureRef = useRef('');
   const [newItems, setNewItems] = useState<ModerationPendingItem[]>([]);
   const [browserPermission, setBrowserPermission] = useState<
     NotificationPermission | 'unsupported'
-  >(() =>
-    typeof window !== 'undefined' && 'Notification' in window
-      ? Notification.permission
-      : 'unsupported',
-  );
-  const [browserAlertsEnabled, setBrowserAlertsEnabled] = useState(() => {
-    try {
-      return localStorage.getItem('alghaith-admin-browser-alerts') === '1';
-    } catch {
-      return false;
-    }
-  });
+  >(() => getNotificationPermission());
+  const [browserAlertsEnabled, setBrowserAlertsEnabled] = useState(() => isBrowserAlertsEnabled());
 
   const { data, isLoading } = useQuery({
     queryKey: ['moderation-pending-summary', token],
@@ -110,16 +95,16 @@ export function ModerationAlertsProvider({ children }: { children: React.ReactNo
   }, [data?.signature]);
 
   const requestBrowserPermission = useCallback(async () => {
-    if (typeof window === 'undefined' || !('Notification' in window)) return;
-    const result = await Notification.requestPermission();
+    const result = await requestBrowserNotificationPermission();
     setBrowserPermission(result);
-    const enabled = result === 'granted';
-    setBrowserAlertsEnabled(enabled);
-    try {
-      localStorage.setItem('alghaith-admin-browser-alerts', enabled ? '1' : '0');
-    } catch {
-      // ignore
-    }
+    setBrowserAlertsEnabled(result === 'granted');
+  }, []);
+
+  useEffect(() => {
+    void syncNativeNotificationPermission().then((result) => {
+      setBrowserPermission(result);
+      setBrowserAlertsEnabled(isBrowserAlertsEnabled());
+    });
   }, []);
 
   useEffect(() => {
@@ -142,20 +127,15 @@ export function ModerationAlertsProvider({ children }: { children: React.ReactNo
     if (freshItems.length > 0) {
       setNewItems(freshItems);
       writeDismissedSignature('');
-      const onModerationPage = location.pathname.startsWith('/admin/moderation');
-      if (
-        browserAlertsEnabled &&
-        browserPermission === 'granted' &&
-        !onModerationPage
-      ) {
-        showBrowserNotification(freshItems, data.total);
+      if (browserAlertsEnabled && browserPermission === 'granted') {
+        showModerationNotification(freshItems, data.total);
       }
     } else if (data.signature === dismissed) {
       setNewItems([]);
     }
 
     previousSignatureRef.current = data.signature;
-  }, [data, browserAlertsEnabled, browserPermission, location.pathname]);
+  }, [data, browserAlertsEnabled, browserPermission]);
 
   useEffect(() => {
     const total = data?.total ?? 0;

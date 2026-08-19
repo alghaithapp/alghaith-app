@@ -48,13 +48,18 @@ async function sendPushToTokensDirect(
   const orderId = String(data?.orderId ?? '').trim();
   const isIncomingCall =
     category === 'call' || eventKey === 'call:incoming';
-  // أي إشعار تكسي موجّه للكابتن (طلب جديد / اختبار) يستخدم قناة التكسي.
+  const isTaxiCustomerStatus =
+    category === 'taxi' &&
+    audienceRole !== 'driver' &&
+    eventKey.startsWith('taxi:');
+  // طلبات الكابتن + مراحل رحلة الزبون — قناة تكسي عالية الأهمية حتى يظهر إشعار خارجي.
   const isTaxiRequest =
     category === 'taxi' &&
     (eventKey === 'taxi:pool_new' ||
       eventKey === 'taxi:pool_returned' ||
       eventKey === 'taxi:test_push' ||
-      audienceRole === 'driver');
+      audienceRole === 'driver' ||
+      isTaxiCustomerStatus);
   const isDeliveryPool =
     category === 'delivery' &&
     (eventKey.includes(':pool_new') || eventKey.includes(':pool_returned'));
@@ -77,7 +82,7 @@ async function sendPushToTokensDirect(
       // APNs expects an absolute Unix timestamp, not a relative TTL.
       'apns-expiration': String(Math.floor(Date.now() / 1000) + ttlSeconds),
     };
-    if (orderId) {
+    if (orderId && !isTaxiRequest) {
       apnsHeaders['apns-collapse-id'] = orderId;
     }
     const apnsAps = {
@@ -136,6 +141,9 @@ async function sendPushToTokensDirect(
         defaultVibrateTimings: isIncomingCall || isTaxiRequest,
         notificationCount: isIncomingCall || isTaxiRequest ? 1 : undefined,
       };
+      if (isTaxiCustomerStatus) {
+        msg.android.notification.tag = `${eventKey}:${orderId || Date.now()}`;
+      }
       if (isIncomingCall) {
         msg.android.collapseKey = 'alghaith_incoming_call';
         msg.android.ttl = 120000;

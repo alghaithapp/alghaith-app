@@ -5,6 +5,8 @@ import { loadCouriers, loadDrivers } from '../../../admin-api';
 import type { CourierSummary, DriverSummary } from '../../../admin-types';
 import { useAdminToken } from '../../context/AuthContext';
 import { WhatsAppButton } from '../../components/WhatsAppButton';
+import { formatAdminDateTime } from '../../utils/formatNumbers';
+import { googleMapsPinUrl, isValidMapCoord } from '../../utils/googleMaps';
 import { AdminPagination } from '../../components/AdminPagination';
 import {
   ApprovalStatusBadge,
@@ -13,6 +15,38 @@ import {
   type OperatorKind,
   matchesOperatorFilter,
 } from './operatorUtils';
+
+function OperatorLocationButton({
+  lat,
+  lng,
+  mapsUrl,
+  updatedAt,
+  label = 'الموقع الحالي',
+}: {
+  lat?: number | null;
+  lng?: number | null;
+  mapsUrl?: string | null;
+  updatedAt?: string | null;
+  label?: string;
+}) {
+  if (!isValidMapCoord(lat, lng) || lat == null || lng == null) {
+    return (
+      <span style={{ fontSize: 12, color: 'var(--adm-muted)' }}>لا موقع حديث</span>
+    );
+  }
+  return (
+    <a
+      className="adm-btn adm-btn-sm adm-btn-primary"
+      href={mapsUrl || googleMapsPinUrl(lat, lng)}
+      target="_blank"
+      rel="noopener noreferrer"
+      style={{ textDecoration: 'none' }}
+      title={updatedAt ? `آخر تحديث: ${formatAdminDateTime(updatedAt)}` : label}
+    >
+      {label}
+    </a>
+  );
+}
 
 const FILTERS: Array<{ key: OperatorFilter; label: string }> = [
   { key: 'all', label: 'الكل' },
@@ -38,6 +72,7 @@ export function OperatorsListPage({ kind }: Props) {
     queryKey: [isDriver ? 'drivers' : 'couriers'],
     queryFn: () => (isDriver ? loadDrivers(token) : loadCouriers(token)),
     refetchOnMount: 'always',
+    refetchInterval: 15_000,
   });
 
   const filtered = useMemo(() => {
@@ -122,6 +157,7 @@ export function OperatorsListPage({ kind }: Props) {
                 <th>الاسم</th>
                 <th>الهاتف</th>
                 <th>{isDriver ? 'المركبة / اللوحة' : 'العنوان'}</th>
+                <th>الموقع</th>
                 <th>الحالة</th>
                 {!isDriver && <th>التقييم</th>}
                 <th>تواصل</th>
@@ -143,6 +179,23 @@ export function OperatorsListPage({ kind }: Props) {
                       </>
                     ) : (
                       (row as CourierSummary).homeAddress || '—'
+                    )}
+                  </td>
+                  <td>
+                    {isDriver ? (
+                      <OperatorLocationButton
+                        lat={(row as DriverSummary).lastLat}
+                        lng={(row as DriverSummary).lastLng}
+                        mapsUrl={(row as DriverSummary).mapsUrl}
+                        updatedAt={(row as DriverSummary).locationUpdatedAt}
+                      />
+                    ) : (
+                      <OperatorLocationButton
+                        lat={(row as CourierSummary).lastLat}
+                        lng={(row as CourierSummary).lastLng}
+                        mapsUrl={(row as CourierSummary).mapsUrl}
+                        updatedAt={(row as CourierSummary).locationUpdatedAt}
+                      />
                     )}
                   </td>
                   <td>

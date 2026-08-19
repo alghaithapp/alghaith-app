@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gmaps;
 import 'package:latlong2/latlong.dart';
@@ -124,6 +125,7 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
   }
 
   Future<void> _setPickup(LatLng coord, {String? address}) async {
+    HapticFeedback.mediumImpact();
     final resolved =
         (address != null && address.trim().isNotEmpty)
             ? address.trim()
@@ -294,7 +296,7 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
                     dropoffDraggable: false,
                     pickupMarkerHue: gmaps.BitmapDescriptor.hueCyan,
                     dropoffMarkerHue: gmaps.BitmapDescriptor.hueOrange,
-                    onMapTap: hasActive
+                    onMapLongPress: hasActive
                         ? null
                         : (latlng) => _setPickup(latlng),
                     onPickupDragEnd: hasActive
@@ -384,7 +386,7 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
                               _BazaarLocationField(
                                 label: 'نقطة الانطلاق',
                                 value: _pickupController.text.isEmpty
-                                    ? 'اضغط على الخريطة أو استخدم موقعك'
+                                    ? 'اضغط مطولاً على الخريطة أو استخدم موقعك'
                                     : _pickupController.text,
                                 icon: Icons.location_on_rounded,
                                 accent: AppColors.primary,

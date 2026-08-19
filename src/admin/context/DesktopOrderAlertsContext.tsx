@@ -9,7 +9,7 @@ import React, {
 } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, BellOff, X } from 'lucide-react';
-import { loadAdminOrders } from '../../admin-api';
+import { loadAdminOrders, loadAdminTaxiTripsFiltered } from '../../admin-api';
 import { canAccessAdminPage } from '../access';
 import {
   getNotificationPermission,
@@ -19,12 +19,14 @@ import {
   requestBrowserNotificationPermission,
   setOrderAlertsMuted,
   showDesktopNotification,
+  syncNativeNotificationPermission,
   unlockAlertAudio,
 } from '../utils/browserNotifications';
 import { useAdminOpsRealtime, type AdminLiveOpsEvent } from './AdminOpsRealtimeContext';
 import { useAdminToken, useAuth } from './AuthContext';
 
 const POLL_MS = 15_000;
+const POLL_FAST_MS = 8_000;
 const MAX_SEEN = 200;
 
 type IncomingOrderAlert = {
@@ -80,18 +82,19 @@ export function DesktopOrderAlertsProvider({ children }: { children: React.React
   const token = useAdminToken();
   const { role } = useAuth();
   const { connected, subscribe } = useAdminOpsRealtime();
-  const canWatch =
-    canAccessAdminPage(role, 'orders') ||
-    canAccessAdminPage(role, 'taxi') ||
-    canAccessAdminPage(role, 'live');
+  const canWatchOrders = canAccessAdminPage(role, 'orders') || canAccessAdminPage(role, 'live');
+  const canWatchTaxi = canAccessAdminPage(role, 'taxi') || canAccessAdminPage(role, 'live');
+  const canWatch = canWatchOrders || canWatchTaxi;
 
   const [permission, setPermission] = useState(getNotificationPermission);
   const [enabled, setEnabled] = useState(isBrowserAlertsEnabled);
   const [muted, setMuted] = useState(isOrderAlertsMuted);
   const [recent, setRecent] = useState<IncomingOrderAlert[]>([]);
   const seenIdsRef = useRef(new Set<string>());
-  const baselineReadyRef = useRef(false);
-  const baselineCreatedAtRef = useRef(0);
+  const orderBaselineReadyRef = useRef(false);
+  const taxiBaselineReadyRef = useRef(false);
+  const orderBaselineCreatedAtRef = useRef(0);
+  const taxiBaselineCreatedAtRef = useRef(0);
 
   const announce = useCallback(
     (alert: IncomingOrderAlert, dedupeId: string) => {
@@ -135,6 +138,13 @@ export function DesktopOrderAlertsProvider({ children }: { children: React.React
   const dismissRecent = useCallback(() => setRecent([]), []);
 
   useEffect(() => {
+    void syncNativeNotificationPermission().then((result) => {
+      setPermission(result);
+      setEnabled(isBrowserAlertsEnabled());
+    });
+  }, []);
+
+  useEffect(() => {
     if (!canWatch) return undefined;
     return subscribe((event) => {
       const alert = eventToAlert(event);
@@ -151,53 +161,98 @@ export function DesktopOrderAlertsProvider({ children }: { children: React.React
     if (!token || !canWatch) return undefined;
     let cancelled = false;
 
-    const poll = async () => {
-      try {
-        const rows = await loadAdminOrders(token, { limit: '25' });
-        if (cancelled) return;
-        const ids = rows.map((row) => String(row.id || '').trim()).filter(Boolean);
-        if (!baselineReadyRef.current) {
-          ids.forEach((id) => seenIdsRef.current.add(`order:${id}`));
-          baselineCreatedAtRef.current = rows.reduce((max, row) => {
-            const ts = Date.parse(String(row.createdAt || '')) || 0;
-            return ts > max ? ts : max;
-          }, 0);
-          baselineReadyRef.current = true;
-          return;
+    const pollOrders = async () => {
+      if (!canWatchOrders) return;
+      const rows = await loadAdminOrders(token, { limit: '25' });
+      if (cancelled) return;
+      const ids = rows.map((row) => String(row.id || '').trim()).filter(Boolean);
+      if (!orderBaselineReadyRef.current) {
+        ids.forEach((id) => seenIdsRef.current.add(`order:${id}`));
+        orderBaselineCreatedAtRef.current = rows.reduce((max, row) => {
+          const ts = Date.parse(String(row.createdAt || '')) || 0;
+          return ts > max ? ts : max;
+        }, 0);
+        orderBaselineReadyRef.current = true;
+        return;
+      }
+      for (const row of rows) {
+        const id = String(row.id || '').trim();
+        if (!id) continue;
+        const created = Date.parse(String(row.createdAt || '')) || 0;
+        if (created && created <= orderBaselineCreatedAtRef.current) continue;
+        const dedupeId = `order:${id}`;
+        if (seenIdsRef.current.has(dedupeId)) continue;
+        if (created > orderBaselineCreatedAtRef.current) {
+          orderBaselineCreatedAtRef.current = created;
         }
-        for (const row of rows) {
-          const id = String(row.id || '').trim();
-          if (!id) continue;
-          const created = Date.parse(String(row.createdAt || '')) || 0;
-          if (created && created <= baselineCreatedAtRef.current) continue;
-          const dedupeId = `order:${id}`;
-          if (seenIdsRef.current.has(dedupeId)) continue;
-          if (created > baselineCreatedAtRef.current) {
-            baselineCreatedAtRef.current = created;
-          }
-          announce(
-            {
-              key: `${dedupeId}:${Date.now()}`,
-              kind: 'order',
-              title: 'طلب جديد — الغيث',
-              body: `وصل طلب رقم ${row.orderNumber || id}`,
-              href: '/admin/orders',
-            },
-            dedupeId,
-          );
-        }
-      } catch {
-        // keep listening via socket
+        announce(
+          {
+            key: `${dedupeId}:${Date.now()}`,
+            kind: 'order',
+            title: 'طلب جديد — الغيث',
+            body: `وصل طلب رقم ${row.orderNumber || id}`,
+            href: '/admin/orders',
+          },
+          dedupeId,
+        );
       }
     };
 
+    const pollTaxi = async () => {
+      if (!canWatchTaxi) return;
+      const result = await loadAdminTaxiTripsFiltered(token, {
+        status: 'pending',
+        limit: 25,
+      });
+      if (cancelled) return;
+      const rows = result.items || [];
+      if (!taxiBaselineReadyRef.current) {
+        rows.forEach((row) => {
+          const id = String(row.id || '').trim();
+          if (id) seenIdsRef.current.add(`taxi:${id}`);
+        });
+        taxiBaselineCreatedAtRef.current = rows.reduce((max, row) => {
+          const ts = Date.parse(String(row.createdAt || '')) || 0;
+          return ts > max ? ts : max;
+        }, 0);
+        taxiBaselineReadyRef.current = true;
+        return;
+      }
+      for (const row of rows) {
+        const id = String(row.id || '').trim();
+        if (!id) continue;
+        const created = Date.parse(String(row.createdAt || '')) || 0;
+        if (created && created <= taxiBaselineCreatedAtRef.current) continue;
+        const dedupeId = `taxi:${id}`;
+        if (seenIdsRef.current.has(dedupeId)) continue;
+        if (created > taxiBaselineCreatedAtRef.current) {
+          taxiBaselineCreatedAtRef.current = created;
+        }
+        announce(
+          {
+            key: `${dedupeId}:${Date.now()}`,
+            kind: 'taxi',
+            title: 'طلب تكسي جديد — الغيث',
+            body: `وصل طلب تكسي رقم ${row.requestNumber || id}`,
+            href: '/admin/taxi',
+          },
+          dedupeId,
+        );
+      }
+    };
+
+    const poll = async () => {
+      await Promise.allSettled([pollOrders(), pollTaxi()]);
+    };
+
     void poll();
-    const timer = window.setInterval(() => void poll(), POLL_MS);
+    const interval = connected ? POLL_MS : POLL_FAST_MS;
+    const timer = window.setInterval(() => void poll(), interval);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [announce, canWatch, token]);
+  }, [announce, canWatch, canWatchOrders, canWatchTaxi, connected, token]);
 
   const value = useMemo<DesktopOrderAlertsState>(
     () => ({
@@ -258,8 +313,8 @@ export function DesktopOrderAlertsBanner() {
           <div className="adm-moderation-permission-text">
             <Bell size={18} />
             <span>
-              فعّل إشعارات ويندوز ليصلك تنبيه خارجي عند كل طلب جديد (تسوق أو تكسي)، حتى لو كانت
-              النافذة مصغّرة. أبقِ تبويب الأدمن مفتوحاً.
+              فعّل إشعارات ويندوز ليصلك تنبيه في شريط المهام حتى لو صغّرت النافذة. من تطبيق سطح
+              المكتب تكون الإشعارات أقوى من المتصفح. أبقِ لوحة الإدارة مفتوحة.
             </span>
           </div>
           <button

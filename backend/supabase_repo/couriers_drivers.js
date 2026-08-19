@@ -111,6 +111,10 @@ function mapCourierForAdmin(phone, user, profile) {
     rating: Number(profile.rating ?? 0),
     ratingCount: Number(profile.ratingCount ?? 0),
     documents: extractOperatorDocuments(profile),
+    lastLat: Number(profile.lastLat ?? profile.latitude ?? profile.lat ?? 0) || null,
+    lastLng: Number(profile.lastLng ?? profile.longitude ?? profile.lng ?? 0) || null,
+    locationUpdatedAt: profile.locationUpdatedAt || profile.location_updated_at || null,
+    mapsUrl: null,
   };
 }
 
@@ -174,6 +178,10 @@ function mapDriverForAdmin(phone, user, profile) {
     accountType: String(user?.account_type ?? '').trim(),
     updatedAt: user?.updated_at ?? null,
     documents: extractOperatorDocuments(profile),
+    lastLat: Number(profile.lastLat ?? profile.latitude ?? profile.lat ?? 0) || null,
+    lastLng: Number(profile.lastLng ?? profile.longitude ?? profile.lng ?? 0) || null,
+    locationUpdatedAt: profile.locationUpdatedAt || profile.location_updated_at || null,
+    mapsUrl: null,
   };
 }
 

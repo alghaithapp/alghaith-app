@@ -12,6 +12,7 @@ import type { AdminTaxiComplaint, AdminTaxiTrip } from '../../../admin-types';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { AdminPagination } from '../../components/AdminPagination';
 import { formatAdminDateTime, formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
+import { MapPin, Navigation, Route } from 'lucide-react';
 import { TaxiPricingForm } from './TaxiPricingForm';
 
 const TRIGGER_LABELS: Record<string, string> = {
@@ -69,6 +70,86 @@ function phonesMatch(a?: string | null, b?: string | null) {
   const left = phoneDigits(a);
   const right = phoneDigits(b);
   return Boolean(left && right && left === right);
+}
+
+function isValidMapCoord(lat?: number | null, lng?: number | null) {
+  const a = Number(lat);
+  const b = Number(lng);
+  return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) > 0.0001 && Math.abs(b) > 0.0001;
+}
+
+function googleMapsPinUrl(lat: number, lng: number) {
+  return `https://www.google.com/maps?q=${lat},${lng}`;
+}
+
+function googleMapsDirUrl(
+  pickupLat: number,
+  pickupLng: number,
+  dropoffLat: number,
+  dropoffLng: number,
+) {
+  return `https://www.google.com/maps/dir/?api=1&origin=${pickupLat},${pickupLng}&destination=${dropoffLat},${dropoffLng}&travelmode=driving`;
+}
+
+function TripMapsLinks({ trip }: { trip: AdminTaxiTrip }) {
+  const pickupOk = isValidMapCoord(trip.pickupLat, trip.pickupLng);
+  const dropoffOk = isValidMapCoord(trip.dropoffLat, trip.dropoffLng);
+  if (!pickupOk && !dropoffOk) {
+    return (
+      <span style={{ display: 'block', fontSize: 11, color: 'var(--adm-muted)', marginTop: 4 }}>
+        لا توجد إحداثيات محفوظة
+      </span>
+    );
+  }
+
+  const pickupLat = Number(trip.pickupLat);
+  const pickupLng = Number(trip.pickupLng);
+  const dropoffLat = Number(trip.dropoffLat);
+  const dropoffLng = Number(trip.dropoffLng);
+
+  return (
+    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 6 }}>
+      {pickupOk && dropoffOk && (
+        <a
+          className="adm-btn adm-btn-sm adm-btn-primary"
+          href={googleMapsDirUrl(pickupLat, pickupLng, dropoffLat, dropoffLng)}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="فتح نقطة الانطلاق والوصول معاً على خرائط Google"
+          style={{ textDecoration: 'none' }}
+        >
+          <Route size={14} />
+          المسار
+        </a>
+      )}
+      {pickupOk && (
+        <a
+          className="adm-btn adm-btn-sm adm-btn-secondary"
+          href={googleMapsPinUrl(pickupLat, pickupLng)}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`الانطلاق: ${pickupLat.toFixed(6)}, ${pickupLng.toFixed(6)}`}
+          style={{ textDecoration: 'none' }}
+        >
+          <Navigation size={14} />
+          الانطلاق
+        </a>
+      )}
+      {dropoffOk && (
+        <a
+          className="adm-btn adm-btn-sm adm-btn-secondary"
+          href={googleMapsPinUrl(dropoffLat, dropoffLng)}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`الوصول: ${dropoffLat.toFixed(6)}, ${dropoffLng.toFixed(6)}`}
+          style={{ textDecoration: 'none' }}
+        >
+          <MapPin size={14} />
+          الوصول
+        </a>
+      )}
+    </div>
+  );
 }
 
 function whatsappHref(phone?: string | null, requestNumber?: string) {
@@ -411,7 +492,7 @@ export function TaxiOpsPage() {
                               />
                             </div>
                           </td>
-                          <td style={{ maxWidth: 200 }}>
+                          <td style={{ maxWidth: 280 }}>
                             <span
                               style={{
                                 display: 'block',
@@ -419,9 +500,11 @@ export function TaxiOpsPage() {
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis',
                               }}
+                              title={`${t.pickupAddress} ← ${t.dropoffAddress}`}
                             >
                               {t.pickupAddress} ← {t.dropoffAddress}
                             </span>
+                            <TripMapsLinks trip={t} />
                           </td>
                           <td>
                             {taxiStatusBadge(t.statusKey, t.statusAr)}
@@ -503,6 +586,21 @@ export function TaxiOpsPage() {
                                 المسار: {t.pickupAddress} ← {t.dropoffAddress}
                                 {t.customerPhone ? ` · الزبون: ${t.customerPhone}` : ''}
                                 {t.driverPhone ? ` · الكابتن: ${t.driverPhone}` : ''}
+                                {isValidMapCoord(t.pickupLat, t.pickupLng) ? (
+                                  <>
+                                    <br />
+                                    الانطلاق: {Number(t.pickupLat).toFixed(6)},{' '}
+                                    {Number(t.pickupLng).toFixed(6)}
+                                  </>
+                                ) : null}
+                                {isValidMapCoord(t.dropoffLat, t.dropoffLng) ? (
+                                  <>
+                                    <br />
+                                    الوصول: {Number(t.dropoffLat).toFixed(6)},{' '}
+                                    {Number(t.dropoffLng).toFixed(6)}
+                                  </>
+                                ) : null}
+                                <TripMapsLinks trip={t} />
                               </div>
                               {audit.map((wave) => (
                                 <div key={wave.id} style={{ marginBottom: 12 }}>

@@ -5,14 +5,26 @@ const ICON_URL = 'https://www.alghaithst.com/logo.png';
 type AudioContextCtor = typeof AudioContext;
 
 let audioCtx: AudioContext | null = null;
+let nativeGranted: boolean | null = null;
+
+export function isRunningInTauri() {
+  if (typeof window === 'undefined') return false;
+  const w = window as Window & { isTauri?: boolean; __TAURI_INTERNALS__?: unknown };
+  return Boolean(w.isTauri || w.__TAURI_INTERNALS__);
+}
 
 export function notificationSupported() {
-  return typeof window !== 'undefined' && 'Notification' in window;
+  if (typeof window === 'undefined') return false;
+  return isRunningInTauri() || 'Notification' in window;
 }
 
 export function getNotificationPermission(): NotificationPermission | 'unsupported' {
-  if (!notificationSupported()) return 'unsupported';
-  return Notification.permission;
+  if (nativeGranted === true) return 'granted';
+  if (typeof window !== 'undefined' && 'Notification' in window) {
+    return Notification.permission;
+  }
+  if (isRunningInTauri()) return nativeGranted === false ? 'denied' : 'default';
+  return 'unsupported';
 }
 
 export function isBrowserAlertsEnabled() {
@@ -48,10 +60,45 @@ export function setBrowserAlertsEnabled(enabled: boolean) {
   }
 }
 
+export async function syncNativeNotificationPermission(): Promise<
+  NotificationPermission | 'unsupported'
+> {
+  if (!isRunningInTauri()) return getNotificationPermission();
+  try {
+    const { isPermissionGranted } = await import('@tauri-apps/plugin-notification');
+    nativeGranted = await isPermissionGranted();
+  } catch {
+    nativeGranted = null;
+  }
+  return getNotificationPermission();
+}
+
 export async function requestBrowserNotificationPermission(): Promise<
   NotificationPermission | 'unsupported'
 > {
-  if (!notificationSupported()) return 'unsupported';
+  if (isRunningInTauri()) {
+    try {
+      const { isPermissionGranted, requestPermission } = await import(
+        '@tauri-apps/plugin-notification'
+      );
+      let granted = await isPermissionGranted();
+      if (!granted) {
+        granted = (await requestPermission()) === 'granted';
+      }
+      nativeGranted = granted;
+      const result: NotificationPermission = granted ? 'granted' : 'denied';
+      setBrowserAlertsEnabled(granted);
+      if (granted) {
+        setOrderAlertsMuted(false);
+        unlockAlertAudio();
+      }
+      return result;
+    } catch {
+      // fall through to browser API
+    }
+  }
+
+  if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
   const result = await Notification.requestPermission();
   setBrowserAlertsEnabled(result === 'granted');
   if (result === 'granted') {
@@ -103,9 +150,35 @@ export function showDesktopNotification(options: {
   tag?: string;
   href?: string;
 }) {
-  if (!notificationSupported()) return;
-  if (Notification.permission !== 'granted') return;
   if (!isBrowserAlertsEnabled()) return;
+  void showDesktopNotificationAsync(options);
+}
+
+async function showDesktopNotificationAsync(options: {
+  title: string;
+  body: string;
+  tag?: string;
+  href?: string;
+}) {
+  if (isRunningInTauri()) {
+    try {
+      const { sendNotification, isPermissionGranted } = await import(
+        '@tauri-apps/plugin-notification'
+      );
+      if (await isPermissionGranted()) {
+        sendNotification({
+          title: options.title,
+          body: options.body,
+        });
+        return;
+      }
+    } catch {
+      // use browser toast below
+    }
+  }
+
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+  if (Notification.permission !== 'granted') return;
 
   try {
     const notification = new Notification(options.title, {

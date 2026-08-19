@@ -125,12 +125,24 @@ class PushNotificationInbox {
     }
 
     if (isTaxiForCustomer) {
-      final notifId = _nextNotificationId();
-      await _showNotificationWithSound(
-        id: notifId,
+      const externalEvents = {
+        'taxi:driver_accepted',
+        'taxi:driver_arrived',
+        'taxi:trip_completed',
+        'taxi:trip_cancelled',
+        'taxi:cancel_approved',
+      };
+      if (!externalEvents.contains(eventKey)) {
+        return;
+      }
+      final notifId = eventKey.hashCode ^
+          (requestId.isNotEmpty ? requestId.hashCode : _nextNotificationId());
+      await _showCustomerTaxiStatusNotification(
+        id: notifId.abs() % 2147483647,
         title: title,
         body: body,
-        payload: requestId,
+        eventKey: eventKey,
+        requestId: requestId,
       );
       await _saveToInbox(title, body, requestId, eventKey);
       return;
@@ -668,7 +680,7 @@ class PushNotificationInbox {
   }) async {
     await _localNotifications.show(
       id,
-      title,
+      title.isNotEmpty ? title : 'الغيث',
       body,
       NotificationDetails(
         android: AndroidNotificationDetails(
@@ -678,12 +690,67 @@ class PushNotificationInbox {
           importance: Importance.high,
           priority: Priority.high,
           playSound: true,
-          groupKey: 'alghaith_group',
           styleInformation: BigTextStyleInformation(body),
         ),
         iOS: NotificationSound.iosDetails,
       ),
       payload: payload,
+    );
+  }
+
+  static Future<void> _showCustomerTaxiStatusNotification({
+    required int id,
+    required String title,
+    required String body,
+    required String eventKey,
+    required String requestId,
+  }) async {
+    await ensureInitialized();
+    if (Platform.isAndroid) {
+      final androidPlugin = _localNotifications
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+      await androidPlugin?.createNotificationChannel(
+        NotificationSound.taxiRequestAndroidChannel,
+      );
+    }
+    final safeTitle = title.isNotEmpty ? title : 'تحديث رحلة التكسي';
+    final safeBody = body.isNotEmpty ? body : 'لديك تحديث على رحلة التكسي.';
+    await _localNotifications.show(
+      id,
+      safeTitle,
+      safeBody,
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          NotificationSound.taxiRequestChannelId,
+          NotificationSound.taxiRequestChannelName,
+          channelDescription:
+              NotificationSound.taxiRequestAndroidDetails.channelDescription,
+          importance: Importance.max,
+          priority: Priority.max,
+          playSound: true,
+          enableVibration: true,
+          tag: '$eventKey:$requestId',
+          groupKey: 'taxi_customer_$requestId',
+          onlyAlertOnce: false,
+          autoCancel: true,
+          visibility: NotificationVisibility.public,
+          styleInformation: BigTextStyleInformation(
+            safeBody,
+            contentTitle: safeTitle,
+          ),
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+          interruptionLevel: InterruptionLevel.timeSensitive,
+          threadIdentifier: requestId.isNotEmpty
+              ? 'taxi-trip-$requestId'
+              : 'taxi-customer-status',
+        ),
+      ),
+      payload: requestId,
     );
   }
 

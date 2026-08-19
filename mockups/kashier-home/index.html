@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>كاشير الغيث — بيع مباشر</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --teal: #145B66;
+      --teal-dark: #0F4F5C;
+      --teal-ink: #0A353C;
+      --teal-mid: #1A6D7A;
+      --amber: #F5A01D;
+      --amber-deep: #D4860A;
+      --paper: #F4EFE6;
+      --paper-bright: #FBF7F0;
+      --ink: #142326;
+      --ink-soft: #3A4E52;
+      --line: rgba(20, 91, 102, 0.22);
+      --danger: #A33A2C;
+      --ok: #2E8A6A;
+      --shadow: 0 18px 40px rgba(15, 79, 92, 0.18);
+      --ui: "Cairo", Tahoma, sans-serif;
+      --display: "Aref Ruqaa", "Cairo", serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: #0C3D45;
+      color: var(--ink);
+      font-family: var(--ui);
+      font-weight: 600;
+    }
+    body {
+      overflow: hidden;
+    }
+
+    .viewport-notice {
+      display: none;
+    }
+
+    .till {
+      direction: ltr;
+      display: grid;
+      grid-template-columns: 360px minmax(0, 1fr) 248px;
+      height: 100%;
+      min-height: 0;
+      overflow: hidden;
+      background:
+        linear-gradient(180deg, rgba(244, 239, 230, 0.92), rgba(244, 239, 230, 0.96)),
+        url("assets/paper-grain.jpg");
+      background-size: auto, 420px;
+    }
+    .drawer-wrap, .workspace, .nav { direction: rtl; }
+
+    .till::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 40;
+      opacity: 0.07;
+      background-image: url("assets/paper-grain.jpg");
+      mix-blend-mode: multiply;
+    }
+
+    /* ——— Nav (visual right in RTL) ——— */
+    .nav {
+      grid-column: 3;
+      min-height: 0;
+      overflow: hidden;
+      background:
+        linear-gradient(165deg, #1A7080 0%, var(--teal) 38%, var(--teal-dark) 100%);
+      color: #F7F1E6;
+      display: flex;
+      flex-direction: column;
+      padding: 22px 16px 16px;
+      position: relative;
+      box-shadow: inset 8px 0 0 rgba(245, 160, 29, 0.55);
+    }
+    .nav::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        repeating-linear-gradient(
+          90deg,
+          transparent 0 11px,
+          rgba(255,255,255,0.03) 11px 12px
+        );
+      pointer-events: none;
+    }
+
+    .brand {
+      flex-shrink: 0;
+      text-align: center;
+      padding: 4px 8px 18px;
+      border-bottom: 1px solid rgba(247, 241, 230, 0.16);
+    }
+    .brand em {
+      display: block;
+      font-family: var(--display);
+      font-style: normal;
+      font-size: 34px;
+      line-height: 1.15;
+      color: #FFF8EA;
+      letter-spacing: 0;
+    }
+    .brand small {
+      display: block;
+      margin-top: 6px;
+      font-size: 12px;
+      letter-spacing: 0.18em;
+      opacity: 0.72;
+      font-weight: 700;
+    }
+
+    .cashier-card {
+      flex-shrink: 0;
+      margin: 16px 4px 12px;
+      background: rgba(10, 53, 60, 0.38);
+      border: 1px solid rgba(245, 160, 29, 0.28);
+      padding: 12px 12px 10px;
+    }
+    .cashier-card .role {
+      font-size: 15px;
+      font-weight: 800;
+    }
+    .dept {
+      display: inline-block;
+      margin-top: 8px;
+      background: var(--amber);
+      color: var(--teal-ink);
+      font-size: 12px;
+      font-weight: 800;
+      padding: 4px 10px;
+      letter-spacing: 0.04em;
+    }
+    .open-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #E8F6C9;
+    }
+    .open-chip i {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #B8E986;
+      box-shadow: 0 0 0 4px rgba(184, 233, 134, 0.18);
+    }
+    .float-note {
+      margin-top: 6px;
+      font-size: 12px;
+      color: rgba(247, 241, 230, 0.72);
+      font-variant-numeric: tabular-nums;
+    }
+
+    nav.menu {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 18px;
+      flex: 1;
+      min-height: 0;
+    }
+    .menu a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 48px;
+      padding: 0 12px;
+      color: #F7F1E6;
+      text-decoration: none;
+      font-size: 15px;
+      font-weight: 700;
+      border: 1px solid transparent;
+      position: relative;
+    }
+    .menu a svg {
+      width: 20px;
+      height: 20px;
+      flex: 0 0 20px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.8;
+    }
+    .menu a:hover {
+      background: rgba(255,255,255,0.06);
+    }
+    .menu a:focus-visible {
+      outline: 2px solid var(--amber);
+      outline-offset: 2px;
+    }
+    .menu a.active {
+      background: rgba(245, 160, 29, 0.16);
+      border-color: rgba(245, 160, 29, 0.55);
+      box-shadow: inset -4px 0 0 var(--amber);
+    }
+    .badge {
+      margin-inline-start: auto;
+      min-width: 22px;
+      height: 22px;
+      padding: 0 6px;
+      background: var(--amber);
+      color: var(--teal-ink);
+      font-size: 12px;
+      font-weight: 900;
+      display: grid;
+      place-items: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .menu a.exit {
+      margin-top: auto;
+      flex-shrink: 0;
+      color: #F3C7C0;
+      border-color: rgba(163, 58, 44, 0.45);
+      background: rgba(163, 58, 44, 0.18);
+    }
+    .menu a.exit:hover { background: rgba(163, 58, 44, 0.32); }
+
+    /* ——— Workspace ——— */
+    .workspace {
+      grid-column: 2;
+      display: grid;
+      grid-template-rows: auto auto minmax(0, 1fr);
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      padding: 16px 18px 18px;
+      position: relative;
+    }
+    .workspace::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(20, 91, 102, 0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(20, 91, 102, 0.045) 1px, transparent 1px);
+      background-size: 28px 28px;
+      mask-image: radial-gradient(ellipse at 50% 0%, #000 40%, transparent 85%);
+      pointer-events: none;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: relative;
+      z-index: 1;
+    }
+    .search {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 52px;
+      background: var(--paper-bright);
+      border: 1.5px solid var(--line);
+      padding: 0 14px;
+      box-shadow: inset 0 1px 0 #fff;
+    }
+    .search svg { width: 22px; height: 22px; stroke: var(--teal); fill: none; stroke-width: 1.8; }
+    .search span {
+      color: var(--ink-soft);
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .meta {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+    }
+    .clock, .day-chip {
+      min-height: 52px;
+      display: grid;
+      place-items: center;
+      padding: 0 16px;
+      background: var(--paper-bright);
+      border: 1.5px solid var(--line);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .clock { font-size: 22px; color: var(--teal-dark); min-width: 92px; }
+    .day-chip { font-size: 14px; color: var(--ok); }
+
+    .cats {
+      display: flex;
+      gap: 8px;
+      margin: 12px 0 14px;
+      position: relative;
+      z-index: 1;
+    }
+    .cats a {
+      min-height: 44px;
+      padding: 0 16px;
+      display: grid;
+      place-items: center;
+      text-decoration: none;
+      color: var(--teal-dark);
+      background: transparent;
+      border: 1.5px solid var(--line);
+      font-size: 14px;
+      font-weight: 800;
+    }
+    .cats a.on {
+      background: var(--teal);
+      color: #FFF8EA;
+      border-color: var(--teal);
+    }
+    .cats a:hover:not(.on) { background: rgba(20, 91, 102, 0.06); }
+    .cats a:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      align-content: start;
+      min-height: 0;
+      overflow: auto;
+      padding-bottom: 4px;
+      position: relative;
+      z-index: 1;
+    }
+    .card {
+      background: var(--paper-bright);
+      border: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      min-height: 268px;
+      text-decoration: none;
+      color: inherit;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 10px 22px rgba(20, 91, 102, 0.12);
+    }
+    .card:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+    .card:active { transform: translateY(0); }
+    .thumb {
+      height: 148px;
+      background: #E7DFD2 center/cover no-repeat;
+      border-bottom: 1px solid var(--line);
+    }
+    .stamp {
+      position: absolute;
+      top: 118px;
+      inset-inline-end: 8px;
+      background: var(--amber);
+      color: var(--teal-ink);
+      font-weight: 900;
+      font-size: 15px;
+      padding: 5px 9px 4px;
+      font-variant-numeric: tabular-nums;
+      box-shadow: 2px 3px 0 var(--teal-dark);
+      transform: rotate(-2deg);
+    }
+    .info { padding: 18px 10px 12px; }
+    .info h3 {
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1.35;
+    }
+    .stock {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--ink-soft);
+      font-weight: 700;
+    }
+    .stock b { color: var(--teal-dark); font-variant-numeric: tabular-nums; }
+
+    /* ——— Cash drawer (visual left) ——— */
+    .drawer-wrap {
+      grid-column: 1;
+      min-height: 0;
+      padding: 14px 10px 14px 16px;
+      display: flex;
+    }
+    .drawer {
+      flex: 1;
+      min-height: 0;
+      background:
+        linear-gradient(180deg, #1C7482 0%, var(--teal-dark) 55%, var(--teal-ink) 100%);
+      box-shadow: var(--shadow), inset 0 0 0 1px rgba(255,255,255,0.06);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+    .drawer::before {
+      content: "";
+      position: absolute;
+      inset: 10px;
+      border: 1px solid rgba(245, 160, 29, 0.22);
+      pointer-events: none;
+    }
+    .screws span {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #F3D27A, #A07820);
+      z-index: 2;
+    }
+    .screws .a { top: 8px; right: 8px; }
+    .screws .b { top: 8px; left: 8px; }
+    .screws .c { bottom: 8px; right: 8px; }
+    .screws .d { bottom: 8px; left: 8px; }
+
+    .slot {
+      flex-shrink: 0;
+      margin: 18px 16px 0;
+      height: 14px;
+      background: #07181B;
+      box-shadow: inset 0 4px 8px #000, 0 1px 0 rgba(245,160,29,0.35);
+      position: relative;
+      z-index: 1;
+    }
+
+    .receipt {
+      margin: -4px 22px 0;
+      background:
+        repeating-linear-gradient(
+          180deg,
+          #FFF9EE 0px,
+          #FFF9EE 24px,
+          #F3E7D2 24px,
+          #F3E7D2 25px
+        );
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      clip-path: polygon(
+        0 8px, 8px 0, 16px 8px, 24px 0, 32px 8px, 40px 0, 48px 8px, 56px 0,
+        64px 8px, 72px 0, 80px 8px, 88px 0, 96px 8px, 104px 0, 112px 8px, 120px 0,
+        128px 8px, 136px 0, 144px 8px, 152px 0, 160px 8px, 168px 0, 176px 8px, 184px 0,
+        192px 8px, 200px 0, 208px 8px, 216px 0, 224px 8px, 232px 0, 240px 8px, 248px 0,
+        256px 8px, 264px 0, 272px 8px, 280px 0, 288px 8px, 296px 0, 304px 8px, 312px 0,
+        100% 8px, 100% 100%, 0 100%
+      );
+      box-shadow: 0 22px 30px rgba(0,0,0,0.28);
+      position: relative;
+      z-index: 1;
+      padding: 18px 14px 12px;
+    }
+    .receipt h2 {
+      flex-shrink: 0;
+      font-family: var(--display);
+      font-size: 26px;
+      text-align: center;
+      color: var(--teal-ink);
+      font-weight: 700;
+    }
+    .ticket-meta {
+      flex-shrink: 0;
+      text-align: center;
+      font-size: 12px;
+      color: var(--ink-soft);
+      margin: 4px 0 10px;
+      font-variant-numeric: tabular-nums;
+    }
+    .dash {
+      border: 0;
+      border-top: 1.5px dashed rgba(20, 35, 38, 0.28);
+      margin: 8px 0;
+    }
+    .lines {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+    }
+    .line {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px;
+      padding: 5px 0;
+      font-size: 13.5px;
+    }
+    .line .name { font-weight: 800; }
+    .line .qty {
+      color: var(--ink-soft);
+      font-size: 12px;
+      margin-top: 2px;
+    }
+    .line .sum {
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      align-self: center;
+    }
+    .stepper {
+      display: inline-flex;
+      margin-top: 6px;
+      border: 1px solid var(--line);
+      background: #fff;
+    }
+    .stepper span, .stepper b {
+      min-width: 44px;
+      min-height: 44px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .stepper span {
+      background: #F4EFE6;
+      color: var(--teal-dark);
+      font-size: 18px;
+      line-height: 1;
+    }
+
+    .totals {
+      flex-shrink: 0;
+      background: rgba(20, 91, 102, 0.06);
+      padding: 8px 8px 4px;
+      margin-top: 4px;
+    }
+    .tot-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 14px;
+      padding: 4px 2px;
+      font-weight: 700;
+    }
+    .tot-row.muted { color: var(--ink-soft); font-size: 13px; }
+    .giant {
+      flex-shrink: 0;
+      text-align: center;
+      padding: 8px 0 2px;
+    }
+    .giant label {
+      display: block;
+      font-size: 12px;
+      letter-spacing: 0.22em;
+      color: var(--ink-soft);
+      font-weight: 800;
+    }
+    .giant strong {
+      display: block;
+      font-size: 38px;
+      line-height: 1.05;
+      color: var(--amber-deep);
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 1px 0 #fff;
+    }
+    .giant small {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--teal-dark);
+    }
+
+    .pay {
+      flex-shrink: 0;
+      margin: 10px 16px 18px;
+      min-height: 58px;
+      background: linear-gradient(180deg, #FFB43A, var(--amber) 40%, var(--amber-deep));
+      color: var(--teal-ink);
+      text-decoration: none;
+      font-weight: 900;
+      font-size: 18px;
+      letter-spacing: 0.02em;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 6px 0 #8A5A08, inset 0 1px 0 rgba(255,255,255,0.45);
+      position: relative;
+      z-index: 1;
+    }
+    .pay:hover { filter: brightness(1.04); }
+    .pay:active { transform: translateY(2px); box-shadow: 0 4px 0 #8A5A08; }
+    .pay:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+    @media (max-width: 1366px) {
+      .till { grid-template-columns: 330px minmax(0, 1fr) 228px; }
+      .giant strong { font-size: 34px; }
+      .card { min-height: 232px; }
+      .thumb { height: 118px; }
+      .stamp { top: 90px; }
+      .info { padding: 14px 10px 10px; }
+    }
+
+    @media (max-height: 800px) {
+      .nav { padding: 12px 14px 12px; }
+      .brand em { font-size: 28px; }
+      .brand { padding-bottom: 10px; }
+      .cashier-card { margin: 10px 4px 8px; padding: 10px; }
+      nav.menu { margin-top: 10px; gap: 4px; }
+      .slot { margin-top: 12px; }
+      .receipt { padding: 12px 12px 8px; }
+      .receipt h2 { font-size: 22px; }
+      .ticket-meta { margin-bottom: 6px; }
+      .line { padding: 4px 0; }
+      .stepper { margin-top: 4px; }
+      .giant { padding: 4px 0 0; }
+      .pay { margin: 8px 14px 12px; min-height: 52px; font-size: 16px; }
+    }
+
+    @media (max-width: 1199px) {
+      html, body {
+        height: auto;
+        min-height: 100%;
+        overflow: auto;
+      }
+      .viewport-notice {
+        display: block;
+        position: sticky;
+        top: 0;
+        z-index: 60;
+        background: var(--amber);
+        color: var(--teal-ink);
+        text-align: center;
+        font-weight: 800;
+        font-size: 15px;
+        padding: 12px 16px;
+        border-bottom: 3px solid var(--teal-dark);
+      }
+      .till {
+        min-width: 1280px;
+        height: 768px;
+        min-height: 768px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <p class="viewport-notice" role="status">
+    واجهة الكاشير مصممة لشاشة مكتبية بعرض لا يقل عن ١٢٨٠ بكسل. مرّر أفقياً لمعاينة الصندوق، أو افتح الصفحة على جهاز الكمبيوتر.
+  </p>
+  <div class="till">
+    <aside class="drawer-wrap" aria-label="صندوق البيع">
+      <div class="drawer">
+        <div class="screws" aria-hidden="true">
+          <span class="a"></span><span class="b"></span><span class="c"></span><span class="d"></span>
+        </div>
+        <div class="slot" aria-hidden="true"></div>
+        <div class="receipt">
+          <h2>السلّة</h2>
+          <p class="ticket-meta">إيصال رقم ٤٨١٩ · غذائية · ١١:٤٤</p>
+          <hr class="dash" />
+          <div class="lines">
+            <div class="line">
+              <div>
+                <div class="name">رز بسمتي ٥ كغم</div>
+                <div class="qty">٨٬٥٠٠ د.ع × ٢</div>
+                <div class="stepper" aria-hidden="true"><span>−</span><b>٢</b><span>+</span></div>
+              </div>
+              <div class="sum">١٧٬٠٠٠</div>
+            </div>
+            <div class="line">
+              <div>
+                <div class="name">زيت طبخ ١٫٨ لتر</div>
+                <div class="qty">٤٬٢٥٠ د.ع × ١</div>
+                <div class="stepper" aria-hidden="true"><span>−</span><b>١</b><span>+</span></div>
+              </div>
+              <div class="sum">٤٬٢٥٠</div>
+            </div>
+            <div class="line">
+              <div>
+                <div class="name">خبز تنور</div>
+                <div class="qty">٥٠٠ د.ع × ٤</div>
+                <div class="stepper" aria-hidden="true"><span>−</span><b>٤</b><span>+</span></div>
+              </div>
+              <div class="sum">٢٬٠٠٠</div>
+            </div>
+            <div class="line">
+              <div>
+                <div class="name">شاي أسود ٢٠٠ غم</div>
+                <div class="qty">٣٬٥٠٠ د.ع × ١</div>
+                <div class="stepper" aria-hidden="true"><span>−</span><b>١</b><span>+</span></div>
+              </div>
+              <div class="sum">٣٬٥٠٠</div>
+            </div>
+          </div>
+          <hr class="dash" />
+          <div class="totals">
+            <div class="tot-row muted"><span>المدفوع</span><span>٥٠٬٠٠٠ د.ع</span></div>
+            <div class="tot-row"><span>الباقي</span><span>٢٣٬٢٥٠ د.ع</span></div>
+          </div>
+          <div class="giant">
+            <label>المجموع</label>
+            <strong>٢٦٬٧٥٠ <small>د.ع</small></strong>
+          </div>
+        </div>
+        <a class="pay" href="#">إتمام البيع وطباعة</a>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <div class="topbar">
+        <div class="search" role="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></svg>
+          <span>ابحث أو امسح الباركود</span>
+        </div>
+        <div class="meta">
+          <div class="clock">١١:٤٤</div>
+          <div class="day-chip">اليوم مفتوح</div>
+        </div>
+      </div>
+
+      <div class="cats" aria-label="التصنيفات">
+        <a class="on" href="#">بقالة</a>
+        <a href="#">مواد غذائية</a>
+        <a href="#">معلبات</a>
+        <a href="#">مشروبات</a>
+      </div>
+
+      <section class="grid" aria-label="المنتجات">
+        <a class="card" href="#">
+          <div class="thumb" style="background-image:url('assets/rice.jpg')"></div>
+          <span class="stamp">٨٬٥٠٠ د.ع</span>
+          <div class="info">
+            <h3>رز بسمتي ٥ كغم</h3>
+            <p class="stock">المتوفر: <b>٢٤</b> كيس</p>
+          </div>
+        </a>
+        <a class="card" href="#">
+          <div class="thumb" style="background-image:url('assets/oil.jpg')"></div>
+          <span class="stamp">٤٬٢٥٠ د.ع</span>
+          <div class="info">
+            <h3>زيت طبخ ١٫٨ لتر</h3>
+            <p class="stock">المتوفر: <b>١٨</b> عبوة</p>
+          </div>
+        </a>
+        <a class="card" href="#">
+          <div class="thumb" style="background-image:url('assets/sugar.jpg')"></div>
+          <span class="stamp">١٬٧٥٠ د.ع</span>
+          <div class="info">
+            <h3>سكر أبيض ١ كغم</h3>
+            <p class="stock">المتوفر: <b>٤٠</b> كيس</p>
+          </div>
+        </a>
+        <a class="card" href="#">
+          <div class="thumb" style="background-image:url('assets/tea.jpg')"></div>
+          <span class="stamp">٣٬٥٠٠ د.ع</span>
+          <div class="info">
+            <h3>شاي أسود ٢٠٠ غم</h3>
+            <p class="stock">المتوفر: <b>١٢</b> علبة</p>
+          </div>
+        </a>
+        <a class="card" href="#">
+          <div class="thumb" style="background-image:url('assets/tomato-paste.jpg')"></div>
+          <span class="stamp">١٬٢٥٠ د.ع</span>
+          <div class="info">
+            <h3>معجون طماطم</h3>
+            <p class="stock">المتوفر: <b>٣١</b> علبة</p>
+          </div>
+        </a>
+        <a class="card" href="#">
+          <div class="thumb" style="background-image:url('assets/milk.jpg')"></div>
+          <span class="stamp">١٬٥٠٠ د.ع</span>
+          <div class="info">
+            <h3>حليب طازج ١ لتر</h3>
+            <p class="stock">المتوفر: <b>٩</b> قناني</p>
+          </div>
+        </a>
+        <a class="card" href="#">
+          <div class="thumb" style="background-image:url('assets/bread.jpg')"></div>
+          <span class="stamp">٥٠٠ د.ع</span>
+          <div class="info">
+            <h3>خبز تنور</h3>
+            <p class="stock">المتوفر: <b>٦٠</b> رغيف</p>
+          </div>
+        </a>
+        <a class="card" href="#">
+          <div class="thumb" style="background-image:url('assets/lentils.jpg')"></div>
+          <span class="stamp">٢٬٢٥٠ د.ع</span>
+          <div class="info">
+            <h3>عدس أحمر ١ كغم</h3>
+            <p class="stock">المتوفر: <b>١٥</b> كيس</p>
+          </div>
+        </a>
+      </section>
+    </main>
+
+    <aside class="nav" aria-label="التنقل">
+      <div class="brand">
+        <em>كاشير الغيث</em>
+        <small>دفتر السوق</small>
+      </div>
+      <div class="cashier-card">
+        <div class="role">كاشير غذائية</div>
+        <span class="dept">غذائية</span>
+        <div class="open-chip"><i></i> النظام مفتوح</div>
+        <div class="float-note">بداية الصندوق ٥٠٬٠٠٠ د.ع</div>
+      </div>
+      <nav class="menu">
+        <a class="active" href="#">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16v13H4z"/><path d="M8 7V5h8v2"/><path d="M8 12h8"/></svg>
+          بيع مباشر
+        </a>
+        <a href="#">
+          <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1"/><path d="M8 9h8M8 13h5"/></svg>
+          طلبات التطبيق
+          <span class="badge">3</span>
+        </a>
+        <a href="#">
+          <svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="11"/><path d="M7 8V6h10v2M12 12v3"/></svg>
+          صندوق المندوب
+        </a>
+        <a href="#">
+          <svg viewBox="0 0 24 24"><path d="M4 19V9l5 4 6-8 5 6v8z"/></svg>
+          التقارير
+        </a>
+        <a href="#">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M4.6 6.6l1.4 1.4M18 18l1.4 1.4M3 12h2M19 12h2M4.6 17.4l1.4-1.4M18 6l1.4-1.4"/></svg>
+          النظام
+        </a>
+        <a class="exit" href="#">
+          <svg viewBox="0 0 24 24"><path d="M10 6H5v12h5"/><path d="M10 12h9M16 8l4 4-4 4"/></svg>
+          خروج
+        </a>
+      </nav>
+    </aside>
+  </div>
+</body>
+</html>

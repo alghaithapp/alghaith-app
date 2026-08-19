@@ -1,6 +1,5 @@
 import '../../../services/app_config_service.dart';
 import '../models/taxi_request.dart';
-import 'iraq_governorate.dart';
 
 /// نتيجة حساب الأجرة
 class FareResult {
@@ -21,10 +20,8 @@ class FareResult {
 /// القيم الافتراضية:
 ///   تكتك: حتى 2 كم = 1,000 د.ع، ثم +250 لكل كم إضافي
 ///   واز: حتى 2 كم = 1,500 د.ع، ثم +300 لكل كم إضافي
-///   تكسي اقتصادي (يومية / نفس المحافظة): حتى 1.5 كم = 2,000 د.ع، ثم +500 لكل كم حتى 15 كم،
-///   وبعد 15 كم تصبح الزيادة +400 لكل كم. لا يوجد سقف أعلى للأجرة.
-///   تكسي اقتصادي (محافظات): 300 د.ع لكل كم، بحد أدنى ذهاب 28,000
-///   وذهاب وعودة 45,000، والعودة = 60٪ من سعر الذهاب.
+///   تكسي اقتصادي (يومية حتى 13 كم): حتى 1.5 كم = 2,000 د.ع، ثم +500 لكل كم.
+///   فوق 13 كم: 300 د.ع لكل كم من أول كيلومتر، والعودة = 60٪ من سعر الذهاب.
 class TaxiFareCalculator {
   static const double economicOnlyThresholdKm = 10.0;
 
@@ -61,14 +58,19 @@ class TaxiFareCalculator {
   static int get fareRoundingStep => _getInt(AppConfigService.instance.taxiPricing, 'roundingStep', 250);
   static int get interGovernorateKmRate =>
       _getInt(AppConfigService.instance.taxiPricing, 'interGovernorateKmRate', 300);
-  static double get interGovernorateMinKm =>
-      _getDouble(AppConfigService.instance.taxiPricing, 'interGovernorateMinKm', 50);
+  static double get flatKmRateMinKm {
+    final fromNew = _getDouble(AppConfigService.instance.taxiPricing, 'flatKmRateMinKm', 0);
+    if (fromNew > 0) return fromNew;
+    return 13;
+  }
+
+  static double get interGovernorateMinKm => flatKmRateMinKm;
   static double get interGovernorateReturnRate =>
       _getDouble(AppConfigService.instance.taxiPricing, 'interGovernorateReturnRate', 0.6);
   static int get interGovernorateMinOneWayFare =>
-      _getInt(AppConfigService.instance.taxiPricing, 'interGovernorateMinOneWayFare', 28000);
+      _getInt(AppConfigService.instance.taxiPricing, 'interGovernorateMinOneWayFare', 0);
   static int get interGovernorateMinRoundTripFare =>
-      _getInt(AppConfigService.instance.taxiPricing, 'interGovernorateMinRoundTripFare', 45000);
+      _getInt(AppConfigService.instance.taxiPricing, 'interGovernorateMinRoundTripFare', 0);
 
   static int get tuktukBase => _getInt(_pricingForType(TaxiType.tuktuk), 'base', 1000);
   static int get tuktukExtraKm => _getInt(_pricingForType(TaxiType.tuktuk), 'extraKm', 250);
@@ -100,23 +102,12 @@ class TaxiFareCalculator {
     double? dropoffLat,
     double? dropoffLng,
   }) {
-    return IraqGovernorate.shouldUseInterGovernorateRate(
-      oneWayDistanceKm: oneWayDistanceKm,
-      pickupAddress: pickupAddress,
-      dropoffAddress: dropoffAddress,
-      pickupLat: pickupLat,
-      pickupLng: pickupLng,
-      dropoffLat: dropoffLat,
-      dropoffLng: dropoffLng,
-      minKm: interGovernorateMinKm,
-    );
+    return oneWayDistanceKm.isFinite && oneWayDistanceKm > flatKmRateMinKm;
   }
 
   static int applyInterGovernorateRoundTrip(int oneWayFare) {
     final total = (oneWayFare * (1 + interGovernorateReturnRate)).round();
-    final bounded =
-        total < interGovernorateMinRoundTripFare ? interGovernorateMinRoundTripFare : total;
-    return roundFareToNearestStep(bounded);
+    return roundFareToNearestStep(total);
   }
 
   static FareResult calculateFare(
@@ -186,9 +177,7 @@ class TaxiFareCalculator {
 
     if (interGovernorate && type == TaxiType.economic) {
       final raw = (safeDistance * interGovernorateKmRate).round();
-      final bounded =
-          raw < interGovernorateMinOneWayFare ? interGovernorateMinOneWayFare : raw;
-      return roundFareToNearestStep(bounded);
+      return roundFareToNearestStep(raw);
     }
 
     late final int raw;

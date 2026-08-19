@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>موكاب — إضافة مكان مفضل</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --teal: #145B66;
+      --teal-dark: #0F4F5C;
+      --gold: #F5A01D;
+      --ink: #1A1A1A;
+      --muted: #667085;
+      --bg: #F2F2F7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: Cairo, sans-serif;
+      background:
+        radial-gradient(1200px 600px at 80% -10%, #1a7a88 0%, transparent 50%),
+        linear-gradient(160deg, #0c3a42 0%, #145B66 45%, #0a2c32 100%);
+      padding: 16px 16px 28px;
+    }
+    .studio {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) 360px;
+      gap: 28px;
+      align-items: center;
+    }
+    .copy { color: #fff; }
+    .badge {
+      display: inline-block; background: rgba(245,160,29,.18); color: #FFD58A;
+      font-weight: 800; font-size: 12px; padding: 6px 12px; border-radius: 999px; margin-bottom: 12px;
+    }
+    .copy h1 { font-size: 24px; font-weight: 900; line-height: 1.35; margin-bottom: 8px; }
+    .copy p { color: rgba(255,255,255,.78); font-size: 14px; line-height: 1.7; margin-bottom: 12px; }
+    .note {
+      background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12);
+      border-radius: 16px; padding: 12px 14px; color: rgba(255,255,255,.85); font-size: 13px; line-height: 1.7;
+    }
+    .phone {
+      width: 360px; height: 740px; background: #111; border-radius: 46px; padding: 10px;
+      box-shadow: 0 40px 80px rgba(0,0,0,.45), inset 0 0 0 2px rgba(255,255,255,.12); position: relative;
+    }
+    .notch {
+      position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+      width: 120px; height: 28px; background: #111; border-radius: 20px; z-index: 40;
+    }
+    .screen {
+      height: 100%; border-radius: 36px; overflow: hidden; position: relative; background: var(--bg);
+    }
+    .appbar {
+      padding: 46px 16px 12px; background: #fff; text-align: center;
+      font-weight: 900; color: var(--teal-dark); font-size: 16px;
+      box-shadow: 0 1px 0 #eee;
+    }
+    .list { padding: 14px 16px; }
+    .hint { font-size: 12px; color: var(--muted); font-weight: 700; line-height: 1.6; margin-bottom: 12px; }
+    .item {
+      background: #fff; border-radius: 16px; padding: 12px 14px; margin-bottom: 8px;
+      font-size: 13px; font-weight: 800;
+    }
+    .item small { display: block; color: var(--muted); font-weight: 700; margin-top: 2px; }
+    .fab {
+      position: absolute; left: 16px; bottom: 18px; background: var(--teal); color: #fff;
+      border: 0; border-radius: 999px; padding: 12px 16px; font-family: Cairo, sans-serif;
+      font-weight: 800; font-size: 13px;
+    }
+    .dim { position: absolute; inset: 0; background: rgba(15,30,34,.45); z-index: 10; }
+    .sheet {
+      position: absolute; left: 0; right: 0; bottom: 0; z-index: 12;
+      background: #F8FAFB; border-radius: 28px 28px 0 0;
+      padding: 10px 16px 22px; max-height: 86%; overflow: auto;
+      box-shadow: 0 -18px 40px rgba(0,0,0,.22);
+    }
+    .handle { width: 42px; height: 5px; border-radius: 99px; background: #D0D5DD; margin: 4px auto 12px; }
+    .title { font-size: 18px; font-weight: 900; color: var(--teal-dark); margin-bottom: 4px; }
+    .sub { font-size: 12px; color: var(--muted); font-weight: 700; margin-bottom: 12px; line-height: 1.6; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .chip {
+      border: 0; background: #fff; color: var(--teal); border: 1px solid #E6EEF0;
+      border-radius: 999px; padding: 8px 12px; font-family: Cairo, sans-serif;
+      font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    .chip.on { background: var(--teal); color: #fff; border-color: var(--teal); }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 11px; font-weight: 800; color: var(--muted); margin-bottom: 4px; }
+    .field input {
+      width: 100%; border: 1px solid #EEF2F4; background: #fff; border-radius: 14px;
+      padding: 12px 12px; font-family: Cairo, sans-serif; font-size: 14px; font-weight: 700;
+      outline: none; color: var(--ink);
+    }
+    .field input:focus { border-color: var(--teal); }
+    .gps {
+      width: 100%; border: 1.5px solid var(--teal); background: #fff; color: var(--teal);
+      border-radius: 14px; padding: 11px; font-family: Cairo, sans-serif; font-weight: 800;
+      font-size: 13px; cursor: pointer; margin-bottom: 10px;
+    }
+    .ok { font-size: 11px; font-weight: 800; color: #2E7D32; margin: -4px 0 10px; display: none; }
+    .ok.show { display: block; }
+    .sug {
+      background: #fff; border: 1px solid #EEF2F4; border-radius: 14px; overflow: hidden; margin-bottom: 12px;
+    }
+    .sug div { padding: 10px 12px; font-size: 12px; font-weight: 700; border-bottom: 1px solid #F1F4F5; cursor: pointer; }
+    .sug div:last-child { border-bottom: 0; }
+    .sug small { display: block; color: var(--muted); font-weight: 700; }
+    .save {
+      width: 100%; height: 48px; border: 0; border-radius: 14px; background: var(--teal); color: #fff;
+      font-family: Cairo, sans-serif; font-size: 16px; font-weight: 900; cursor: pointer;
+    }
+    @media (max-width: 860px) {
+      .studio { grid-template-columns: 1fr; justify-items: center; }
+      .copy { text-align: center; order: 2; max-width: 520px; }
+      .phone { order: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="studio">
+    <div class="copy">
+      <div class="badge">موكاب فقط — لم يُستبدل في التطبيق بعد</div>
+      <h1>نافذة إضافة مكان مفضل</h1>
+      <p>
+        نفس الحقول الحالية: نوع المكان، الاسم، البحث عن العنوان، موقعي الحالي، ثم الحفظ.
+        التصميم بهوية الغيث ليتوافق مع صفحة الطلب وشاشة الرحلة.
+      </p>
+      <div class="note">اضغط الشرائح (المنزل / العمل / الجامعة / أخرى) لتجربة الاختيار. إن أعجبك نطبّقه في التطبيق.</div>
+    </div>
+
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="screen">
+        <div class="appbar">عناويني المحفوظة</div>
+        <div class="list">
+          <div class="hint">احفظ عنوان منزلك وعملك وأماكنك المعتادة.</div>
+          <div class="item">المنزل<small>حي الجمعية — الصويرة</small></div>
+          <div class="item">العمل<small>دائرة البلدية</small></div>
+        </div>
+        <button class="fab" type="button">+ إضافة عنوان</button>
+
+        <div class="dim"></div>
+        <div class="sheet">
+          <div class="handle"></div>
+          <div class="title">إضافة مكان مفضل</div>
+          <div class="sub">اختر نوعاً سريعاً أو اكتب اسماً خاصاً، ثم حدّد العنوان من البحث أو من موقعك.</div>
+          <div class="chips" id="chips">
+            <button class="chip on" type="button" data-v="المنزل">المنزل</button>
+            <button class="chip" type="button" data-v="العمل">العمل</button>
+            <button class="chip" type="button" data-v="الجامعة">الجامعة</button>
+            <button class="chip" type="button" data-v="أخرى">أخرى</button>
+          </div>
+          <div class="field">
+            <label>اسم المكان</label>
+            <input id="name" value="المنزل" />
+          </div>
+          <div class="field">
+            <label>العنوان</label>
+            <input id="addr" placeholder="ابحث عن العنوان..." value="حي الجمعية" />
+          </div>
+          <button class="gps" id="gps" type="button">استخدم موقعي الحالي</button>
+          <div class="ok" id="gpsOk">تم تحديد موقعك — يمكنك الحفظ الآن</div>
+          <div class="sug" id="sug">
+            <div data-a="حي الجمعية — الصويرة"><b>حي الجمعية — الصويرة</b><small>واسط</small></div>
+            <div data-a="مجمع الجمعية التجاري"><b>مجمع الجمعية التجاري</b><small>قرب السوق</small></div>
+          </div>
+          <button class="save" type="button">حفظ المكان</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const name = document.getElementById('name');
+    document.querySelectorAll('#chips .chip').forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll('#chips .chip').forEach((b) => b.classList.remove('on'));
+        btn.classList.add('on');
+        name.value = btn.dataset.v === 'أخرى' ? '' : btn.dataset.v;
+        if (btn.dataset.v === 'أخرى') name.focus();
+      };
+    });
+    document.getElementById('gps').onclick = () => {
+      document.getElementById('gpsOk').classList.add('show');
+      document.getElementById('addr').value = 'موقعك الحالي على الخريطة';
+    };
+    document.querySelectorAll('#sug div').forEach((row) => {
+      row.onclick = () => { document.getElementById('addr').value = row.dataset.a; };
+    });
+  </script>
+</body>
+</html>

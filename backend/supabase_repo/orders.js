@@ -37,6 +37,11 @@ const {
 const {
   applyCustomerCancelReturnPolicy,
 } = require('../lib/order_return_policy');
+const {
+  isPosEnabledProfile,
+  buildPosTickets,
+  allPosTicketsReady,
+} = require('../lib/pos_departments');
 
 async function resolveDeliveryActor(phone) {
   const normalizedPhone = await resolvePhoneKey(phone);
@@ -292,6 +297,12 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
       } = require('../services/merchant_working_hours');
       if (isPlatformNightClosed()) {
         throw new Error(PLATFORM_NIGHT_CLOSED_MESSAGE_AR);
+      }
+      if (isPosEnabledProfile(merchantProfile)) {
+        order.posEnabled = true;
+        if (!order.posTickets || typeof order.posTickets !== 'object') {
+          order.posTickets = buildPosTickets(order);
+        }
       }
     }
   }
@@ -761,14 +772,24 @@ async function updateCourierDeliveryStatus(courierPhone, orderId, updates = {}) 
   }
 
   if (deliveryStatusKey === 'delivered' || deliveryStatusKey === 'completed') {
+    const posOrder = meta.payload?.posEnabled === true;
     nextOrder.deliveryStatusKey = 'delivered';
-    nextOrder.deliveryStatusAr = 'تم التسليم — دفع نقداً';
-    nextOrder.deliveryStatusEn = 'Delivered — cash collected';
-    nextOrder.statusKey = 'completed';
-    nextOrder.statusAr = 'مكتمل';
-    nextOrder.statusEn = 'Completed';
-    nextOrder.codConfirmed = true;
     nextOrder.deliveredAt = nowIso();
+    if (posOrder) {
+      nextOrder.deliveryStatusAr = 'تم التسليم — بانتظار تسليم الصندوق';
+      nextOrder.deliveryStatusEn = 'Delivered — awaiting cashier settlement';
+      nextOrder.statusKey = 'delivered_awaiting_settlement';
+      nextOrder.statusAr = 'بانتظار استلام المبلغ';
+      nextOrder.statusEn = 'Awaiting cash settlement';
+      nextOrder.codConfirmed = false;
+    } else {
+      nextOrder.deliveryStatusAr = 'تم التسليم — دفع نقداً';
+      nextOrder.deliveryStatusEn = 'Delivered — cash collected';
+      nextOrder.statusKey = 'completed';
+      nextOrder.statusAr = 'مكتمل';
+      nextOrder.statusEn = 'Completed';
+      nextOrder.codConfirmed = true;
+    }
   }
 
   return saveCustomerOrder(meta.customerPhone, {
@@ -962,6 +983,12 @@ async function updateIncomingOrderStatus(merchantPhone, orderId, updates = {}) {
     statusAr: String(updates.statusAr ?? payload.statusAr ?? '').trim(),
     statusEn: String(updates.statusEn ?? payload.statusEn ?? '').trim(),
   };
+  if (updates.posTickets !== undefined) {
+    nextOrder.posTickets = updates.posTickets;
+  }
+  if (updates.codConfirmed !== undefined) {
+    nextOrder.codConfirmed = Boolean(updates.codConfirmed);
+  }
   if (updates.noteAr !== undefined) {
     nextOrder.noteAr = String(updates.noteAr ?? '').trim();
   }
@@ -1016,6 +1043,15 @@ async function updateIncomingOrderStatus(merchantPhone, orderId, updates = {}) {
   }
 
   const previousStatus = String(payload.statusKey || '').trim().toLowerCase();
+  if (
+    nextOrder.posEnabled === true &&
+    previousStatus === 'pending' &&
+    nextOrder.statusKey === 'delivering'
+  ) {
+    nextOrder.statusKey = 'accepted';
+    nextOrder.statusAr = 'قيد التجهيز';
+    nextOrder.statusEn = 'Preparing';
+  }
   if (
     nextOrder.statusKey === 'delivering' &&
     previousStatus !== 'return_pending'

@@ -13,6 +13,7 @@ import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { AdminPagination } from '../../components/AdminPagination';
 import { formatAdminDateTime, formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
 import { WhatsAppButton } from '../../components/WhatsAppButton';
+import { googleMapsDirUrl } from '../../utils/googleMaps';
 import { OrderCourierCell } from './OrderCourierCell';
 import { AssignCourierModal } from './AssignCourierModal';
 
@@ -60,6 +61,34 @@ const DELIVERY_BADGE_LABELS: Record<string, string> = {
   return_arrived: 'وصل للمتجر',
   returned: 'استلم التاجر الإرجاع',
 };
+
+function OrderRouteButton({ order }: { order: AdminOpsOrder }) {
+  const href = googleMapsDirUrl({
+    originLat: order.merchantLatitude,
+    originLng: order.merchantLongitude,
+    originQuery: order.merchantStoreName || '',
+    destLat: order.customerLatitude,
+    destLng: order.customerLongitude,
+    destQuery: order.addressAr || '',
+  });
+  if (!href) {
+    return (
+      <span style={{ fontSize: 11, color: 'var(--adm-muted)' }}>لا موقع محفوظ للمسار</span>
+    );
+  }
+  return (
+    <a
+      className="adm-btn adm-btn-sm adm-btn-primary"
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      style={{ textDecoration: 'none' }}
+      title="فتح مسار الطلب: المتجر → الزبون على خرائط Google"
+    >
+      المسار على الخريطة
+    </a>
+  );
+}
 
 export function OrdersOpsPage() {
   const token = useAdminToken();
@@ -360,6 +389,7 @@ export function OrdersOpsPage() {
                             : undefined
                         }
                       />
+                      <OrderRouteButton order={o} />
                       {canOperate ? (
                       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                         {o.statusKey === 'return_pending' ? (

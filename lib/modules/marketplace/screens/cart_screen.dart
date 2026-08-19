@@ -17,6 +17,7 @@ import '../../../core/ui/app_bottom_nav_style.dart';
 import '../../../models/app_models.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/guest_gate.dart';
+import '../../../utils/merchant_profile_fields.dart';
 import '../../../widgets/location_picker_screen.dart';
 import 'catalog_search_screen.dart';
 import 'cart_shared_widgets.dart';
@@ -485,6 +486,30 @@ class _CartScreenState extends State<CartScreen> {
     await _recalculateDeliveryFee(checkout);
   }
 
+  Future<void> _showCheckoutBlocker(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'لا يمكن إتمام الطلب',
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
+        ),
+        content: Text(
+          message,
+          style: const TextStyle(fontFamily: 'Cairo', fontSize: 15, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('حسناً', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _handleCheckout(CustomerCheckoutService checkout) async {
     final customer = context.customerProvider;
     if (_isCheckingOut || checkout.cart.isEmpty) return;
@@ -494,22 +519,22 @@ class _CartScreenState extends State<CartScreen> {
     )) {
       return;
     }
+    if (MerchantProfileFields.isPlatformNightClosed()) {
+      await _showCheckoutBlocker(
+        '${MerchantProfileFields.platformNightClosedMessageAr}\nيفتح الطلب من الساعة 9 صباحاً.',
+      );
+      return;
+    }
     if (customer.customerLatitude == null ||
         customer.customerLongitude == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('يرجى تحديد موقعك من الخريطة قبل إتمام الطلب.',
-              style: TextStyle(fontFamily: 'Cairo')),
-        ),
+      await _showCheckoutBlocker(
+        'حدد موقع التوصيل على الخريطة أولاً، ثم أعد إتمام الطلب.',
       );
       return;
     }
     if (customer.customerAddress.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('يرجى تحديد موقعك أولاً لحساب رسوم التوصيل.',
-              style: TextStyle(fontFamily: 'Cairo')),
-        ),
+      await _showCheckoutBlocker(
+        'أدخل عنوان التوصيل أو حدد موقعك على الخريطة أولاً.',
       );
       return;
     }
@@ -517,11 +542,8 @@ class _CartScreenState extends State<CartScreen> {
       await _recalculateDeliveryFee(checkout);
       if (!mounted) return;
       if (_deliveryFeeIqd <= 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تعذر حساب رسوم التوصيل. حاول تحديد موقعك مجدداً.',
-                style: TextStyle(fontFamily: 'Cairo')),
-          ),
+        await _showCheckoutBlocker(
+          'تعذر حساب رسوم التوصيل. حدد موقعك على الخريطة ثم أعد المحاولة.',
         );
         return;
       }
@@ -555,13 +577,8 @@ class _CartScreenState extends State<CartScreen> {
     } catch (error) {
       if (!mounted) return;
       final message = error.toString().replaceFirst('Bad state: ', '').trim();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            message.isEmpty ? 'تعذر إتمام الطلب حالياً.' : message,
-            style: const TextStyle(fontFamily: 'Cairo'),
-          ),
-        ),
+      await _showCheckoutBlocker(
+        message.isEmpty ? 'تعذر إتمام الطلب حالياً.' : message,
       );
     } finally {
       if (mounted) setState(() => _isCheckingOut = false);

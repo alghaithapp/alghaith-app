@@ -19,6 +19,7 @@ import '../../../utils/pizza_size.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/product_video_player.dart';
 import 'merchant_store_sections_screen.dart';
+import '../widgets/merchant_publish_blocked_dialog.dart';
 
 class ProductFormScreen extends StatefulWidget {
   final bool isRestaurant;
@@ -1297,17 +1298,6 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     };
   }
 
-  Widget _buildPreviewImage(String serviceId) {
-    if (_imageBase64 != null && _imageBase64!.isNotEmpty) {
-      return AppImage(imageData: _imageBase64, fit: BoxFit.cover);
-    }
-
-    final fallback = _resolveProductImageRef(widget.item) ??
-        widget.item?.image ??
-        _fallbackImageForService(serviceId);
-    return AppImage(imageData: fallback, fit: BoxFit.cover);
-  }
-
   Widget _buildField({
     required String label,
     required TextEditingController controller,
@@ -1352,33 +1342,22 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   ) async {
     if (_isPublishing) return;
     if (!(_formKey.currentState?.validate() ?? false)) {
-      return;
-    }
-    if (!merchant.canPublishForService(serviceId)) {
-      final missingAddress = merchant.merchantAddress.trim().isEmpty;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        const SnackBar(
           content: Text(
-            missingAddress
-                ? 'أدخل العنوان النصي وحدد الموقع على الخريطة قبل نشر المنتج.'
-                : 'حدد موقع المتجر على الخريطة قبل نشر المنتج.',
+            'أكمل الحقول المطلوبة في النموذج ثم اضغط النشر مرة أخرى.',
+            style: TextStyle(fontFamily: 'Cairo'),
           ),
         ),
       );
       return;
     }
-    if ((serviceId == 'product' ||
-            serviceId == 'restaurant' ||
-            serviceId == 'bazar_ghaith') &&
-        merchant.merchantProductSections.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            serviceId == 'restaurant'
-                ? 'أنشئ قسماً داخل مطعمك أولاً من «إدارة الأقسام».'
-                : 'أنشئ قسماً داخل متجرك أولاً من «إدارة الأقسام».',
-          ),
-        ),
+    final blockers = merchant.publishBlockersForService(serviceId);
+    if (blockers.isNotEmpty) {
+      await showMerchantPublishBlockedDialog(
+        context,
+        blockers: blockers,
+        serviceId: serviceId,
       );
       return;
     }
@@ -1546,8 +1525,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       }
       if (!context.mounted) return;
 
-      if (!isEdit && serviceId == 'used') {
-        await _showSuccessDialog(context, 'تم استلام طلب النشر. سيظهر الإعلان للزبائن بعد مراجعة الإدارة والموافقة عليه.');
+      if (!isEdit) {
+        final success = serviceId == 'used'
+            ? 'تم استلام طلب النشر. سيظهر الإعلان للزبائن بعد مراجعة الإدارة والموافقة عليه.'
+            : 'تم نشر المنتج. سيظهر للزبائن بعد المراجعة إن لزم.';
+        await _showSuccessDialog(context, success);
       } else {
         Navigator.pop(context);
       }
@@ -1592,14 +1574,35 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       } else if ((apiError?.message ?? '').trim().isNotEmpty) {
         // أظهر رسالة الخادم الحقيقية بدل اتهام الإنترنت خطأً.
         message = apiError!.message.trim();
+      } else if (error is StateError && error.message.trim().isNotEmpty) {
+        message = error.message.trim();
       } else {
         message = 'تعذر حفظ المنتج حالياً. حاول مرة أخرى.';
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message, style: const TextStyle(fontFamily: 'Cairo')),
-        ),
-      );
+      final isSessionOrNetwork = raw.contains('Missing authorization token') ||
+          raw.contains('Invalid authorization token') ||
+          raw.contains('401') ||
+          apiError?.statusCode == 401 ||
+          (apiError?.statusCode == null &&
+              (raw.contains('Network error') ||
+                  raw.contains(AppConfigService.instance.networkErrorMessage)));
+      if (isSessionOrNetwork) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(message, style: const TextStyle(fontFamily: 'Cairo')),
+          ),
+        );
+      } else {
+        await showMerchantPublishBlockedDialog(
+          context,
+          blockers: message
+              .split('\n')
+              .map((line) => line.trim())
+              .where((line) => line.isNotEmpty)
+              .toList(),
+          serviceId: serviceId,
+        );
+      }
     } finally {
       if (mounted) setState(() => _isPublishing = false);
     }

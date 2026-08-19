@@ -15,6 +15,14 @@ const {
   PLATFORM_ADMIN_PHONES,
 } = require('../../../supabase_repo/common');
 
+function firstValidCoord(...values) {
+  for (const value of values) {
+    const n = Number(value);
+    if (Number.isFinite(n) && Math.abs(n) > 0.0001) return n;
+  }
+  return 0;
+}
+
 function isPlatformAdminCustomerPhone(phone) {
   const raw = String(phone || '').trim();
   if (!raw) return false;
@@ -74,10 +82,10 @@ function readTaxiMeta(row) {
     taxiType: String(payload.taxiType ?? 'economic').trim(),
     pickupAddress: String(payload.pickupAddress ?? '').trim(),
     dropoffAddress: String(payload.dropoffAddress ?? '').trim(),
-    pickupLat: Number(payload.pickupLat ?? 0),
-    pickupLng: Number(payload.pickupLng ?? 0),
-    dropoffLat: Number(payload.dropoffLat ?? 0),
-    dropoffLng: Number(payload.dropoffLng ?? 0),
+    pickupLat: firstValidCoord(payload.pickupLat, payload.pickup_lat, row.pickup_lat),
+    pickupLng: firstValidCoord(payload.pickupLng, payload.pickup_lng, row.pickup_lng),
+    dropoffLat: firstValidCoord(payload.dropoffLat, payload.dropoff_lat, row.dropoff_lat),
+    dropoffLng: firstValidCoord(payload.dropoffLng, payload.dropoff_lng, row.dropoff_lng),
     distanceKm: Number(payload.distanceKm ?? 0),
     fare: Number(payload.fare ?? 0),
     fareEconomic: Number(payload.fareEconomic ?? 0),
@@ -614,7 +622,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
 
   const waitFee = (tripMode === 'open' || serviceKind === 'taxi_delivery')
     ? 0
-    : stopWaitFee(waitingMinutes);
+    : await stopWaitFee(waitingMinutes, distanceKm);
   if (waitFee > 0) {
     if (clientFare > 0 && !economicOnlyTrip) {
       fareEconomic += waitFee;
@@ -990,7 +998,7 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
   // إشعار للزبون
   try {
     const { notifyDriverAccepted } = require('../../../push/taxi_push_events');
-    notifyDriverAccepted(meta.customerPhone, driverName, vehicleInfo).catch((e) => {
+    notifyDriverAccepted(meta.customerPhone, driverName, vehicleInfo, id).catch((e) => {
       console.error('taxi accept push error:', e?.message || e);
     });
   } catch (e) {
@@ -1513,17 +1521,14 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
     else if (statusKey === 'cancelled') recordRequestCancelled();
 
     const push = require('../../../push/taxi_push_events');
-    if (statusKey === 'on_way') {
-      push.notifyDriverOnWay(meta.customerPhone).catch((e) => console.error('taxi status push error on_way:', e));
-    } else if (statusKey === 'arrived') {
-      push.notifyDriverArrived(meta.customerPhone).catch((e) => console.error('taxi status push error arrived:', e));
-    } else if (statusKey === 'picked_up') {
-      push.notifyTripStarted(meta.customerPhone).catch((e) => console.error('taxi status push error picked_up:', e));
+    if (statusKey === 'arrived') {
+      push.notifyDriverArrived(meta.customerPhone, id).catch((e) => console.error('taxi status push error arrived:', e));
     } else if (statusKey === 'completed') {
       push.notifyTripCompleted(
         meta.customerPhone,
         meta.driverPhone,
-        Number(nextPayload.meterFare) > 0 ? Number(nextPayload.meterFare) : meta.fare
+        Number(nextPayload.meterFare) > 0 ? Number(nextPayload.meterFare) : meta.fare,
+        id,
       ).catch((e) => console.error('taxi status push error completed:', e));
     } else if (statusKey === 'cancel_requested' && isCustomer) {
       push.notifyCancelRequested(meta.driverPhone, meta.customerPhone).catch((e) => console.error('taxi status push error cancel_requested:', e));

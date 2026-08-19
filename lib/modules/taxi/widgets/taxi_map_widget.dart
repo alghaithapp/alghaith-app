@@ -35,8 +35,11 @@ class TaxiMapWidget extends StatefulWidget {
   /// ارتفاع الخريطة (null = يملأ المساحة المتاحة)
   final double? height;
 
-  /// استدعاء عند النقر على الخريطة — يعيد إحداثيات الموقع الذي تم النقر عليه
+  /// استدعاء عند النقر العادي على الخريطة (بدون تعيين نقطة)
   final void Function(latlong2.LatLng latlng)? onMapTap;
+
+  /// استدعاء عند الضغط المطوّل على الخريطة لتعيين نقطة الانطلاق/الوصول
+  final void Function(latlong2.LatLng latlng)? onMapLongPress;
 
   /// استدعاء عند اكتمال سحب علامة الانطلاق
   final void Function(latlong2.LatLng latlng)? onPickupDragEnd;
@@ -83,6 +86,7 @@ class TaxiMapWidget extends StatefulWidget {
     this.showCrosshair = false,
     this.height,
     this.onMapTap,
+    this.onMapLongPress,
     this.onPickupDragEnd,
     this.onDropoffDragEnd,
     this.routeColor = const Color(0xFFF5A01D),
@@ -561,6 +565,11 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
           trafficEnabled: false,
           onTap: (gmaps.LatLng pos) {
             widget.onMapTap?.call(
+              latlong2.LatLng(pos.latitude, pos.longitude),
+            );
+          },
+          onLongPress: (gmaps.LatLng pos) {
+            widget.onMapLongPress?.call(
               latlong2.LatLng(pos.latitude, pos.longitude),
             );
           },

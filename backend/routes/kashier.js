@@ -11,6 +11,12 @@ const {
   saveChatMessage,
 } = require('../supabase_repo/chat');
 const { requireOptionalAuthorizedPhone } = require('./_middleware');
+const { loginKashierStaff, getOpenShift, openShift, closeShift, getKashierReports } = require('../supabase_repo/kashier_staff');
+const {
+  orderTouchesDepartment,
+  allPosTicketsReady,
+  departmentFromSubCategory,
+} = require('../lib/pos_departments');
 
 function readOrderMeta(row) {
   const payload =
@@ -35,7 +41,14 @@ function readOrderMeta(row) {
       name: String(item.nameAr || item.name || item.nameEn || 'صنف'),
       quantity: Number(item.quantity || 1),
       unitPrice: Number(item.price || item.unitPrice || 0),
+      posDepartment:
+        String(item.posDepartment || item.pos_department || '').trim() ||
+        departmentFromSubCategory(item.subCategory || item.sub_category),
     })),
+    posTickets: payload.posTickets || {},
+    posEnabled: payload.posEnabled === true,
+    deliveryFeeIqd: Number(payload.deliveryFeeIqd || 0),
+    itemsSubtotalIqd: Number(payload.itemsSubtotalIqd || payload.price || 0),
   };
 }
 
@@ -47,7 +60,9 @@ function mapProductRow(row) {
     price: Number(row.price || 0),
     cost: Number(row.cost || row.cost_price || 0),
     stockQuantity: Number(row.stock_quantity ?? row.stockQuantity ?? 0),
-    category: String(row.category || row.sub_category || ''),
+    category: String(row.category || ''),
+    subCategory: String(row.sub_category || row.subCategory || ''),
+    image: String(row.image_url || row.imageUrl || row.image || '').trim(),
     isAvailable: row.is_available !== false && row.isAvailable !== false,
   };
 }
@@ -65,6 +80,45 @@ function mapInboxThread(row, merchantPhone) {
     updatedAt: String(row.updated_at || row.created_at || new Date().toISOString()),
     merchantPhone,
   };
+}
+
+router.post('/login', async (req, res) => {
+  try {
+    const result = await loginKashierStaff({
+      merchantPhone: req.body?.merchantPhone || req.body?.phone,
+      username: req.body?.username,
+      pin: req.body?.pin,
+    });
+    return res.json(result);
+  } catch (error) {
+    console.error('kashier login error:', error);
+    return res.status(401).json({ message: error?.message || 'تعذر تسجيل الدخول.' });
+  }
+});
+
+router.get('/me', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    return res.json({
+      merchantPhone: phone,
+      staff: req.kashierStaff || null,
+      socketUrl: 'https://socket.alghaithst.com',
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error?.message || 'Failed.' });
+  }
+});
+
+function staffDepartment(req) {
+  return String(req.kashierStaff?.department || req.query.department || '').trim();
+}
+
+function filterByDepartment(items, department, pick) {
+  if (!department || department === 'both' || department === 'catalog' || department === 'manager') {
+    return items;
+  }
+  return items.filter((item) => pick(item, department));
 }
 
 router.get('/ops/snapshot', async (req, res) => {
@@ -125,6 +179,9 @@ router.get('/orders', async (req, res) => {
     const status = String(req.query.status || '').trim();
     const rows = await getMerchantIncomingOrders(phone);
     let mapped = rows.map(readOrderMeta);
+    mapped = filterByDepartment(mapped, staffDepartment(req), (o, dept) =>
+      orderTouchesDepartment(o, dept),
+    );
     if (status) mapped = mapped.filter((o) => o.statusKey === status);
     return res.json(mapped.slice(0, 100));
   } catch (error) {
@@ -171,6 +228,75 @@ router.put('/orders/:id/status', async (req, res) => {
   }
 });
 
+router.post('/orders/:id/ticket-ready', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const orderId = String(req.params.id || '').trim();
+    const department = String(req.body?.department || staffDepartment(req) || '').trim();
+    if (!orderId || !department) {
+      return res.status(400).json({ message: 'department is required.' });
+    }
+    const rows = await getMerchantIncomingOrders(phone);
+    const found = rows.map(readOrderMeta).find((o) => o.id === orderId);
+    if (!found) return res.status(404).json({ message: 'الطلب غير موجود.' });
+
+    const tickets = { ...(found.posTickets || {}) };
+    if (!Object.keys(tickets).length) {
+      for (const item of found.items || []) {
+        const itemDept = String(item.posDepartment || '').trim();
+        if (itemDept && !tickets[itemDept]) tickets[itemDept] = { status: 'pending' };
+      }
+    }
+    tickets[department] = {
+      ...(tickets[department] || {}),
+      status: 'ready',
+      readyAt: new Date().toISOString(),
+    };
+    const nextOrder = {
+      ...found,
+      posTickets: tickets,
+      posEnabled: true,
+      statusKey: found.statusKey === 'pending' ? 'accepted' : found.statusKey,
+    };
+    const ready = allPosTicketsReady(nextOrder);
+    const updates = {
+      posTickets: tickets,
+      statusKey: ready ? 'delivering' : (nextOrder.statusKey || 'accepted'),
+      statusAr: ready ? 'جاهز للتوصيل' : 'قيد التجهيز',
+      statusEn: ready ? 'Ready for Delivery' : 'Preparing',
+    };
+    if (ready) {
+      updates.deliveryStatusKey = 'waiting';
+      updates.deliveryStatusAr = 'بانتظار مندوب';
+      updates.deliveryStatusEn = 'Waiting for courier';
+    }
+    const saved = await updateIncomingOrderStatus(phone, orderId, updates);
+    return res.json({ ...readOrderMeta(saved), posTickets: tickets, readyForCourier: ready });
+  } catch (error) {
+    console.error('kashier ticket-ready error:', error);
+    return res.status(500).json({ message: error?.message || 'Failed to mark ticket ready.' });
+  }
+});
+
+router.post('/orders/:id/settle-cod', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const orderId = String(req.params.id || '').trim();
+    const row = await updateIncomingOrderStatus(phone, orderId, {
+      statusKey: 'completed',
+      statusAr: 'مكتمل',
+      statusEn: 'Completed',
+      codConfirmed: true,
+    });
+    return res.json(readOrderMeta(row));
+  } catch (error) {
+    console.error('kashier settle error:', error);
+    return res.status(500).json({ message: error?.message || 'Failed to settle order.' });
+  }
+});
+
 router.get('/products', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
@@ -178,6 +304,10 @@ router.get('/products', async (req, res) => {
     const q = String(req.query.q || '').trim().toLowerCase();
     const rows = await getMerchantProducts(phone);
     let mapped = (rows || []).map(mapProductRow);
+    mapped = filterByDepartment(mapped, staffDepartment(req), (p, dept) => {
+      const itemDept = departmentFromSubCategory(p.subCategory);
+      return !itemDept || itemDept === dept;
+    });
     // Cashier catalog: no images by design
     if (q) {
       mapped = mapped.filter(
@@ -194,39 +324,10 @@ router.get('/products', async (req, res) => {
   }
 });
 
-router.put('/products', async (req, res) => {
-  try {
-    const phone = requireOptionalAuthorizedPhone(req, res);
-    if (!phone) return;
-    const body = req.body || {};
-    const nameAr = String(body.nameAr || body.name_ar || '').trim();
-    const price = Number(body.price || 0);
-    if (!nameAr) {
-      return res.status(400).json({ message: 'nameAr is required.' });
-    }
-    const { saveMerchantProduct } = require('../supabase_repo/merchants');
-    const saved = await saveMerchantProduct(phone, {
-      id: body.id,
-      name_ar: nameAr,
-      name_en: String(body.nameEn || body.name_en || nameAr).trim() || nameAr,
-      description_ar: String(body.descriptionAr || body.description_ar || nameAr).trim() || nameAr,
-      description_en: String(body.descriptionEn || body.description_en || nameAr).trim() || nameAr,
-      price,
-      cost: body.cost,
-      cost_price: body.cost ?? body.cost_price ?? body.costPrice,
-      barcode: body.barcode,
-      stock_quantity: body.stockQuantity ?? body.stock_quantity,
-      category: body.category || 'bazar_ghaith',
-      sub_category: body.subCategory || body.sub_category || '',
-      is_available: body.isAvailable !== false,
-      image: '',
-      image_base64: null,
-    });
-    return res.json(mapProductRow(saved));
-  } catch (error) {
-    console.error('kashier save product error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to save product.' });
-  }
+router.put('/products', async (_req, res) => {
+  return res.status(403).json({
+    message: 'إضافة المنتجات تتم حصراً من تطبيق التاجر مع صورة لكل منتج.',
+  });
 });
 
 router.post('/sales', async (req, res) => {
@@ -262,7 +363,8 @@ router.post('/sales', async (req, res) => {
         qty: Number(item.quantity ?? item.qty ?? 1),
         unitPrice: Number(item.unitPrice ?? item.price ?? 0),
       })),
-      cashier_name: cashierName || null,
+      cashier_name: cashierName || req.kashierStaff?.displayName || null,
+      department: staffDepartment(req) || body.department || null,
       created_at: new Date().toISOString(),
     };
 
@@ -404,6 +506,61 @@ router.post('/chat/:customerPhone/messages', async (req, res) => {
   } catch (error) {
     console.error('kashier chat send error:', error);
     return res.status(500).json({ message: error?.message || 'Failed to send message.' });
+  }
+});
+
+router.get('/shift', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const shift = await getOpenShift(phone, staffDepartment(req));
+    return res.json(shift || null);
+  } catch (error) {
+    return res.status(500).json({ message: error?.message || 'Failed to load shift.' });
+  }
+});
+
+router.post('/shift/open', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const shift = await openShift({
+      merchantPhone: phone,
+      staffId: req.kashierStaff?.staffId || null,
+      department: staffDepartment(req),
+      cashierName: req.kashierStaff?.displayName || '',
+      openingCash: req.body?.openingCash,
+    });
+    return res.json(shift);
+  } catch (error) {
+    return res.status(400).json({ message: error?.message || 'Failed to open system.' });
+  }
+});
+
+router.post('/shift/close', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const shift = await closeShift({
+      merchantPhone: phone,
+      department: staffDepartment(req),
+      closingCash: req.body?.closingCash,
+      notes: req.body?.notes,
+    });
+    return res.json(shift);
+  } catch (error) {
+    return res.status(400).json({ message: error?.message || 'Failed to close shift.' });
+  }
+});
+
+router.get('/reports', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const reports = await getKashierReports(phone, staffDepartment(req));
+    return res.json(reports);
+  } catch (error) {
+    return res.status(500).json({ message: error?.message || 'Failed to load reports.' });
   }
 });
 

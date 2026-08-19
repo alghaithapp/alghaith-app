@@ -147,4 +147,19 @@ router.post('/rate-courier', async (req, res) => {
   }
 });
 
+router.post('/courier-location', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { saveCourierLiveLocation } = require('../supabase_repo/operator_profiles');
+    const result = await saveCourierLiveLocation(phone, req.body?.lat ?? req.body?.latitude, req.body?.lng ?? req.body?.longitude);
+    return res.json(result);
+  } catch (error) {
+    console.error('courier-location error:', error);
+    const message = error?.message || 'Failed to save courier location.';
+    const status = /required/i.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
 module.exports = router;

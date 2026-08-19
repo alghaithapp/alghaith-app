@@ -599,6 +599,12 @@ class CustomerCheckoutService extends ChangeNotifier {
         lineItems: groupItems.map((item) {
           final optionAr = item.optionAr?.trim();
           final optionEn = item.optionEn?.trim();
+          final sub = item.subCategory?.trim();
+          final posDept = (sub == 'home_goods')
+              ? 'household'
+              : (sub == 'grocery' || sub == 'food_items')
+                  ? 'grocery'
+                  : null;
           return OrderLineItem(
             productId: item.id,
             nameAr: (optionAr != null && optionAr.isNotEmpty)
@@ -610,6 +616,8 @@ class CustomerCheckoutService extends ChangeNotifier {
             quantity: item.count,
             price: item.price,
             image: item.image,
+            subCategory: sub,
+            posDepartment: posDept,
           );
         }).toList(),
         isRestaurantOrder:

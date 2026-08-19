@@ -40,11 +40,10 @@ test('أجرة المحافظات 300 د.ع/كم للصويرة → كربلاء
   const round = await pricing.calculateFare(93.5, 'economic', 'round_trip', opts);
   assert.equal(one.interGovernorate, true);
   assert.equal(one.fare, 28000);
-  // ذهاب 28,000 + عودة 60٪ ثم حد أدنى وطني للذهاب والعودة 45,000
-  assert.equal(round.fare, 45000);
+  assert.equal(round.fare, 44750);
 });
 
-test('حد أدنى وطني لمحافظات قريبة مثل واسط → بغداد', async () => {
+test('تسعيرة المحافظات حسب الكم بدون حد أدنى وطني', async () => {
   const opts = {
     pickupAddress: 'الصويرة، محافظة واسط',
     dropoffAddress: 'بغداد',
@@ -56,8 +55,8 @@ test('حد أدنى وطني لمحافظات قريبة مثل واسط → ب�
   const one = await pricing.calculateFare(63, 'economic', 'one_way', opts);
   const round = await pricing.calculateFare(63, 'economic', 'round_trip', opts);
   assert.equal(one.interGovernorate, true);
-  assert.equal(one.fare, 28000);
-  assert.equal(round.fare, 45000);
+  assert.equal(one.fare, 19000);
+  assert.equal(round.fare, 30500);
 });
 
 test('الرحلات الأطول بين المحافظات تتجاوز الحد الأدنى حسب الكم', async () => {
@@ -72,14 +71,22 @@ test('الرحلات الأطول بين المحافظات تتجاوز الح�
   assert.equal(round.fare, 72000);
 });
 
-test('نفس المحافظة تبقى على تسعيرة المدينة حتى لو المسافة طويلة', async () => {
+test('فوق 13 كم يحسب 300 د.ع من أول كم حتى داخل نفس المحافظة', async () => {
   const opts = {
     pickupAddress: 'الصويرة، محافظة واسط',
     dropoffAddress: 'الكوت، محافظة واسط',
   };
-  const city = await pricing.calculateFare(60, 'economic', 'one_way', opts);
+  const long = await pricing.calculateFare(35, 'economic', 'one_way', opts);
+  const round = await pricing.calculateFare(35, 'economic', 'round_trip', opts);
+  assert.equal(long.interGovernorate, true);
+  assert.equal(long.fare, 10500);
+  assert.equal(round.fare, 16750);
+});
+
+test('13 كم تبقى على تسعيرة المدينة', async () => {
+  const city = await pricing.calculateFare(13, 'economic', 'one_way');
   assert.equal(city.interGovernorate, false);
-  assert.equal(city.fare, 26750);
+  assert.equal(city.fare, 7750);
 });
 
 test('المسافة القصيرة لا تستخدم تسعيرة المحافظات', async () => {

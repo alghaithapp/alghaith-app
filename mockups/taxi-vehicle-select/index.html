@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>موكاب — اختيار نوع المركبة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --teal: #145B66;
+      --teal-dark: #0F4F5C;
+      --gold: #F5A01D;
+      --ink: #1A1A1A;
+      --muted: #667085;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: Cairo, sans-serif;
+      background:
+        radial-gradient(1200px 600px at 80% -10%, #1a7a88 0%, transparent 50%),
+        linear-gradient(160deg, #0c3a42 0%, #145B66 45%, #0a2c32 100%);
+      padding: 16px 16px 28px;
+    }
+    .studio {
+      max-width: 1080px; margin: 0 auto;
+      display: grid; grid-template-columns: minmax(220px, 1fr) 360px;
+      gap: 28px; align-items: center;
+    }
+    .copy { color: #fff; }
+    .badge {
+      display: inline-block; background: rgba(245,160,29,.18); color: #FFD58A;
+      font-weight: 800; font-size: 12px; padding: 6px 12px; border-radius: 999px; margin-bottom: 12px;
+    }
+    .copy h1 { font-size: 24px; font-weight: 900; line-height: 1.35; margin-bottom: 8px; }
+    .copy p { color: rgba(255,255,255,.78); font-size: 14px; line-height: 1.7; margin-bottom: 12px; }
+    .note {
+      background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12);
+      border-radius: 16px; padding: 12px 14px; color: rgba(255,255,255,.85); font-size: 13px; line-height: 1.7;
+    }
+    .phone {
+      width: 360px; height: 740px; background: #111; border-radius: 46px; padding: 10px;
+      box-shadow: 0 40px 80px rgba(0,0,0,.45), inset 0 0 0 2px rgba(255,255,255,.12);
+      position: relative;
+    }
+    .notch {
+      position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+      width: 120px; height: 28px; background: #111; border-radius: 20px; z-index: 30;
+    }
+    .screen { height: 100%; border-radius: 36px; overflow: hidden; position: relative; background: #0d3d44; }
+    .map {
+      position: absolute; inset: 0;
+      background:
+        linear-gradient(180deg, rgba(20,91,102,.2) 0%, rgba(8,28,32,.55) 100%),
+        url("assets/taxi-home-map.png") center / cover no-repeat;
+    }
+    .dim { position: absolute; inset: 0; background: rgba(8,28,32,.28); }
+    .sheet {
+      position: absolute; left: 0; right: 0; bottom: 0;
+      background: #F8FAFB; border-radius: 28px 28px 0 0;
+      padding: 10px 16px 18px; z-index: 12;
+      box-shadow: 0 -18px 40px rgba(0,0,0,.22);
+    }
+    .handle { width: 42px; height: 5px; border-radius: 99px; background: #D0D5DD; margin: 4px auto 12px; }
+    .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .title { font-size: 18px; font-weight: 900; color: var(--teal-dark); }
+    .x {
+      width: 32px; height: 32px; border: 0; border-radius: 10px; background: #EEF2F4;
+      font-size: 16px; cursor: pointer; color: var(--muted);
+    }
+    .meta { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .pill {
+      background: rgba(20,91,102,.08); color: var(--teal); font-size: 12px; font-weight: 800;
+      padding: 6px 10px; border-radius: 999px;
+    }
+    .pill.gold { background: rgba(245,160,29,.14); color: #B45309; }
+    .card {
+      display: flex; align-items: center; gap: 10px;
+      background: #fff; border: 1px solid #EEF2F4; border-radius: 16px;
+      padding: 10px 12px; margin-bottom: 8px;
+    }
+    .card.off { opacity: .5; }
+    .card.on { border: 2px solid var(--teal); }
+    .ico {
+      width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
+      background: #F2F6F7; font-size: 22px;
+    }
+    .name { font-size: 14px; font-weight: 800; color: var(--ink); }
+    .sub { font-size: 11px; font-weight: 700; color: var(--muted); }
+    .badge-off {
+      display: inline-block; margin-top: 2px; background: #EEF2F4; color: var(--muted);
+      font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 6px;
+    }
+    .price { margin-inline-start: auto; font-size: 15px; font-weight: 900; color: var(--teal); }
+    .price.mute { color: var(--muted); }
+    .trip {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+      background: #EEF2F4; padding: 4px; border-radius: 14px; margin: 10px 0 12px;
+    }
+    .trip button {
+      border: 0; background: transparent; font-family: Cairo, sans-serif;
+      font-size: 13px; font-weight: 800; color: #98A2B3; padding: 10px; border-radius: 11px; cursor: pointer;
+    }
+    .trip button.on { background: #fff; color: var(--teal); }
+    .cta {
+      width: 100%; height: 48px; border: 0; border-radius: 14px;
+      background: var(--teal); color: #fff; font-family: Cairo, sans-serif;
+      font-size: 16px; font-weight: 900; cursor: pointer;
+    }
+    @media (max-width: 860px) {
+      .studio { grid-template-columns: 1fr; justify-items: center; }
+      .copy { text-align: center; order: 2; max-width: 520px; }
+      .phone { order: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="studio">
+    <div class="copy">
+      <div class="badge">موكاب فقط — لم يُستبدل في التطبيق بعد</div>
+      <h1>نافذة اختيار نوع المركبة</h1>
+      <p>
+        تظهر بعد «اطلب رحلة»: المسافة والوقت، أنواع المركبات مع الأجرة، ذهاب فقط أو ذهاب وعودة، ثم تأكيد الطلب.
+        تكسي اقتصادي هو المتاح حالياً، والتكتك والواز يظهران غير متاحين كما في الخدمة الحالية.
+      </p>
+      <div class="note">بدّل ذهاب فقط / ذهاب وعودة لترى تغيّر الأجرة. إن أعجبك التصميم نطبّقه في التطبيق.</div>
+    </div>
+
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="screen">
+        <div class="map"></div>
+        <div class="dim"></div>
+        <div class="sheet">
+          <div class="handle"></div>
+          <div class="head">
+            <div class="title">اختر نوع المركبة</div>
+            <button class="x" type="button">×</button>
+          </div>
+          <div class="meta">
+            <span class="pill">4.6 كم</span>
+            <span class="pill gold">≈ 12 دقيقة</span>
+          </div>
+
+          <div class="card off">
+            <div class="ico">🛺</div>
+            <div>
+              <div class="name">تكتك</div>
+              <div class="badge-off">غير متاح حالياً</div>
+            </div>
+            <div class="price mute" id="pTuk">6,000 د.ع</div>
+          </div>
+          <div class="card off">
+            <div class="ico">🚙</div>
+            <div>
+              <div class="name">واز جيب</div>
+              <div class="badge-off">غير متاح حالياً</div>
+            </div>
+            <div class="price mute" id="pWazz">9,500 د.ع</div>
+          </div>
+          <div class="card on">
+            <div class="ico">🚕</div>
+            <div>
+              <div class="name">تكسي اقتصادي</div>
+              <div class="sub">4 مقاعد، سيارة</div>
+            </div>
+            <div class="price" id="pEco">8,500 د.ع</div>
+          </div>
+
+          <div class="trip">
+            <button class="on" id="oneWay" type="button">ذهاب فقط</button>
+            <button id="round" type="button">ذهاب وعودة</button>
+          </div>
+          <button class="cta" type="button">تأكيد وطلب</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const fares = {
+      one: { tuk: '6,000', wazz: '9,500', eco: '8,500' },
+      round: { tuk: '9,600', wazz: '15,200', eco: '13,600' },
+    };
+    function setRound(on) {
+      document.getElementById('oneWay').classList.toggle('on', !on);
+      document.getElementById('round').classList.toggle('on', on);
+      const f = on ? fares.round : fares.one;
+      document.getElementById('pTuk').textContent = f.tuk + ' د.ع';
+      document.getElementById('pWazz').textContent = f.wazz + ' د.ع';
+      document.getElementById('pEco').textContent = f.eco + ' د.ع';
+    }
+    document.getElementById('oneWay').onclick = () => setRound(false);
+    document.getElementById('round').onclick = () => setRound(true);
+  </script>
+</body>
+</html>

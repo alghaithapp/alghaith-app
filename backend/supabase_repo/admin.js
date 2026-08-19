@@ -95,6 +95,7 @@ const {
   saveDriverProfile,
   getCourierProfile,
   saveCourierProfile,
+  readCourierLiveLocations,
   deleteCourierProfile,
   deleteDriverProfile,
   rowToDriverProfileMap,
@@ -107,6 +108,27 @@ const {
   buildCategoryMaps,
   labelForCategoryId,
 } = require('../lib/professional_categories');
+
+function applyLiveLocations(items, liveByKey) {
+  return (items || []).map((item) => {
+    const key = String(item.phone || '').replace(/\D/g, '').slice(-10);
+    const live = liveByKey.get(key);
+    const lat = Number(live?.lat ?? item.lastLat ?? 0);
+    const lng = Number(live?.lng ?? item.lastLng ?? 0);
+    const has =
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      Math.abs(lat) > 0.0001 &&
+      Math.abs(lng) > 0.0001;
+    return {
+      ...item,
+      lastLat: has ? lat : null,
+      lastLng: has ? lng : null,
+      locationUpdatedAt: live?.updatedAt || item.locationUpdatedAt || null,
+      mapsUrl: has ? `https://www.google.com/maps?q=${lat},${lng}` : null,
+    };
+  });
+}
 
 function iraqDayKey(iso) {
   const d = new Date(iso);
@@ -713,7 +735,10 @@ async function getAllCouriers(adminPhone) {
     couriers.push(mapCourierForAdmin(phone, user, dbProfile));
   }
 
-  return couriers.sort((a, b) => {
+  const liveByKey = await readCourierLiveLocations(couriers.map((item) => item.phone));
+  const withLive = applyLiveLocations(couriers, liveByKey);
+
+  return withLive.sort((a, b) => {
     const rank = (item) => {
       if (item.approvalStatus === 'pending') return 0;
       if (item.approvalStatus === 'rejected') return 1;
@@ -769,7 +794,8 @@ async function getAllDrivers(adminPhone) {
     drivers.push(mapDriverForAdmin(phone, user, dbProfile));
   }
 
-  return drivers;
+  const liveByKey = await readCourierLiveLocations(drivers.map((item) => item.phone));
+  return applyLiveLocations(drivers, liveByKey);
 }
 
 function mapAdminProductRow(product) {

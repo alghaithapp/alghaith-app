@@ -7,9 +7,11 @@ const {
   normalizeObject,
   assertSupabaseAdmin,
   hasColumn,
+  getPhoneVariants,
 } = require('./common');
 const { ensureAppUser, getAppUserId } = require('./users');
 const { stripBase64Deep } = require('../services/image_refs');
+const { withRedis } = require('../lib/redis_client');
 
 async function readLegacyAppStateProfile(phoneKey, key) {
   const row = await selectSingleByPhone('app_state', phoneKey);
@@ -215,6 +217,97 @@ async function deleteDriverProfile(phone) {
   }
 }
 
+function phoneLocKey(phone) {
+  return String(phone || '').replace(/\D/g, '').slice(-10);
+}
+
+async function saveCourierLiveLocation(phone, lat, lng) {
+  const phoneKey = await resolvePhoneKey(phone);
+  const a = Number(lat);
+  const b = Number(lng);
+  if (!phoneKey || !Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a) < 0.0001 || Math.abs(b) < 0.0001) {
+    throw new Error('Valid location is required.');
+  }
+  const now = nowIso();
+  const payload = { lat: a, lng: b, updatedAt: now };
+  await withRedis((client) =>
+    client.set(`courier:loc:${phoneLocKey(phoneKey)}`, JSON.stringify(payload), 'EX', 600),
+  );
+
+  const existing = (await getCourierProfile(phoneKey)) || {};
+  const previousAt = Date.parse(String(existing.locationUpdatedAt || '')) || 0;
+  if (Date.now() - previousAt < 90_000) {
+    return { ok: true, ...payload, persisted: false };
+  }
+  await saveCourierProfile(phoneKey, {
+    lastLat: a,
+    lastLng: b,
+    latitude: a,
+    longitude: b,
+    lat: a,
+    lng: b,
+    locationUpdatedAt: now,
+  });
+  return { ok: true, ...payload, persisted: true };
+}
+
+async function readCourierLiveLocations(phones = []) {
+  const list = Array.isArray(phones) ? phones.map((p) => String(p || '').trim()).filter(Boolean) : [];
+  const byKey = new Map();
+  const keys = [...new Set(list.map(phoneLocKey).filter(Boolean))];
+  if (keys.length > 0) {
+    const redisVals = await withRedis(async (client) => {
+      const redisKeys = keys.map((key) => `courier:loc:${key}`);
+      return client.mget(redisKeys);
+    }, []);
+    (redisVals || []).forEach((raw, index) => {
+      if (!raw) return;
+      try {
+        const parsed = JSON.parse(raw);
+        const lat = Number(parsed.lat);
+        const lng = Number(parsed.lng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        byKey.set(keys[index], {
+          lat,
+          lng,
+          updatedAt: parsed.updatedAt || null,
+        });
+      } catch (_) {}
+    });
+  }
+
+  try {
+    const supabase = assertSupabaseAdmin();
+    const variants = [...new Set(list.flatMap((phone) => getPhoneVariants(phone)))];
+    if (variants.length > 0) {
+      const { data, error } = await supabase
+        .from('driver_locations')
+        .select('phone, lat, lng, location_updated_at, updated_at')
+        .in('phone', variants);
+      if (!error && Array.isArray(data)) {
+        for (const row of data) {
+          const key = phoneLocKey(row.phone);
+          const lat = Number(row.lat);
+          const lng = Number(row.lng);
+          if (!key || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) < 0.0001) continue;
+          const existing = byKey.get(key);
+          const nextAt = Date.parse(String(row.location_updated_at || row.updated_at || '')) || 0;
+          const prevAt = Date.parse(String(existing?.updatedAt || '')) || 0;
+          if (!existing || nextAt >= prevAt) {
+            byKey.set(key, {
+              lat,
+              lng,
+              updatedAt: row.location_updated_at || row.updated_at || null,
+            });
+          }
+        }
+      }
+    }
+  } catch (_) {}
+
+  return byKey;
+}
+
 async function getCourierProfile(phone) {
   const phoneKey = await resolvePhoneKey(phone);
   const row = await selectSingleByPhone('courier_profiles', phoneKey);
@@ -298,6 +391,8 @@ module.exports = {
   invalidateDriverProfileCache,
   getCourierProfile,
   saveCourierProfile,
+  saveCourierLiveLocation,
+  readCourierLiveLocations,
   deleteCourierProfile,
   rowToDriverProfileMap,
   rowToCourierProfileMap,

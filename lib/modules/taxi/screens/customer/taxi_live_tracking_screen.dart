@@ -1,27 +1,43 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../services/app_config_service.dart';
+import '../../../../utils/extensions.dart';
 import '../../../auth/providers/auth_provider_context.dart';
-import '../../providers/taxi_provider.dart';
 import '../../models/taxi_request.dart';
+import '../../models/taxi_trip_create_params.dart';
+import '../../providers/taxi_provider.dart';
 import '../../services/taxi_places_service.dart';
+import '../../utils/taxi_distance_calculator.dart';
 import '../../utils/taxi_labels.dart';
-import '../../utils/taxi_stop_wait_options.dart';
 import '../../utils/taxi_rating_navigation.dart';
+import '../../utils/taxi_stop_wait_options.dart';
 import '../../widgets/taxi_customer_trip_actions.dart';
-import '../../widgets/taxi_party_avatar.dart';
-import '../../widgets/taxi_party_contact_buttons.dart';
 import '../../widgets/taxi_map_widget.dart';
 import '../../widgets/taxi_open_trip_meter.dart';
+import '../../widgets/taxi_party_avatar.dart';
+import '../../widgets/taxi_party_contact_buttons.dart';
 import '../../widgets/taxi_plate_badge.dart';
+import '../../widgets/taxi_search_radar.dart';
+import '../../widgets/taxi_trip_stage_strip.dart';
 import '../../../../widgets/app_image.dart';
-import 'taxi_waiting_screen.dart';
 
-/// شاشة التتبع المباشر — خريطة حقيقية + موقع السائق + ETA حي.
+/// شاشة رحلة الزبون الموحدة: انتظار الكابتن ثم التتبع على نفس الخريطة والورقة.
 class TaxiLiveTrackingScreen extends StatefulWidget {
-  const TaxiLiveTrackingScreen({super.key});
+  const TaxiLiveTrackingScreen({
+    super.key,
+    this.createParams,
+    this.resumeExisting = false,
+    this.transferred = false,
+  });
+
+  final TaxiTripCreateParams? createParams;
+  final bool resumeExisting;
+  final bool transferred;
 
   @override
   State<TaxiLiveTrackingScreen> createState() =>
@@ -33,29 +49,70 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
   bool _routeIsApproximate = false;
   bool _routeLoading = true;
   bool _exitAfterTripEnded = false;
-  bool _handlingTransfer = false;
+  bool _transferred = false;
+  bool _sawAssignedDriver = false;
+
+  Timer? _timer;
+  Timer? _nearbyTimer;
+  int _secondsLeft = 300;
+  bool _submitted = false;
+  bool _submitError = false;
+  String _errorMessage = '';
+  int _nearbyCount = -1;
+  TaxiTripCreateParams? _tripSnapshot;
+
+  int get _searchTimeoutSeconds =>
+      AppConfigService.instance.searchTimeoutSeconds;
 
   @override
   void initState() {
     super.initState();
+    _tripSnapshot = widget.createParams;
+    _transferred = widget.transferred;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final phone = context.authProvider.authPhone;
-      context.read<TaxiProvider>().startPolling(isDriver: false, phone: phone);
+      final taxi = context.read<TaxiProvider>();
+      if (phone != null && phone.trim().isNotEmpty) {
+        taxi.startPolling(isDriver: false, phone: phone);
+        taxi.boostCustomerTripPolling(phone: phone);
+      }
       _loadRoute();
+      _startNearbyCountPolling();
+      if (widget.resumeExisting || widget.transferred) {
+        _submitted = true;
+        _startCountdown();
+      } else if (widget.createParams != null) {
+        _submitRequest();
+      } else if (taxi.currentRequest?.isPending == true) {
+        _submitted = true;
+        _startCountdown();
+      }
     });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _nearbyTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadRoute() async {
     final request = context.read<TaxiProvider>().currentRequest;
-    if (request == null) {
-      if (mounted) setState(() => _routeLoading = false);
-      return;
+    final snap = _tripSnapshot;
+    LatLng? from;
+    LatLng? to;
+    if (request != null &&
+        request.pickupLat != 0 &&
+        request.dropoffLat != 0) {
+      from = LatLng(request.pickupLat, request.pickupLng);
+      to = LatLng(request.dropoffLat, request.dropoffLng);
+    } else if (snap != null && snap.pickupLat != 0 && snap.dropoffLat != 0) {
+      from = LatLng(snap.pickupLat, snap.pickupLng);
+      to = LatLng(snap.dropoffLat, snap.dropoffLng);
     }
-
-    final from = LatLng(request.pickupLat, request.pickupLng);
-    final to = LatLng(request.dropoffLat, request.dropoffLng);
-    if (from.latitude == 0 || to.latitude == 0) {
+    if (from == null || to == null) {
       if (mounted) setState(() => _routeLoading = false);
       return;
     }
@@ -69,118 +126,176 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
     });
   }
 
-  TaxiTripCreateParams _paramsFromRequest(TaxiRequest request) {
-    return TaxiTripCreateParams(
-      pickupAddress: request.pickupAddress,
-      dropoffAddress: request.dropoffAddress,
-      pickupLat: request.pickupLat,
-      pickupLng: request.pickupLng,
-      dropoffLat: request.dropoffLat,
-      dropoffLng: request.dropoffLng,
-      distanceKm: request.distanceKm,
-      taxiType: request.taxiType.toApiName,
-      confirmedFare: request.fare,
-      waypoints: request.waypoints,
-      isRoundTrip: request.isRoundTrip,
-      waitingMinutes: request.waitingMinutes,
-    );
+  void _startNearbyCountPolling() {
+    _nearbyTimer?.cancel();
+    _loadNearbyCount();
+    _nearbyTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (mounted && !_sawAssignedDriver) _loadNearbyCount();
+    });
   }
 
-  void _navigateIfTransferred(TaxiRequest? request) {
-    if (_handlingTransfer || _exitAfterTripEnded || !mounted) return;
-    if (request == null || !request.isPending) return;
+  Future<void> _loadNearbyCount() async {
+    final params = _resolveTripParams(
+      context.read<TaxiProvider>().currentRequest,
+    );
+    if (params == null || params.pickupLat == 0 || params.pickupLng == 0) {
+      return;
+    }
+    try {
+      final count = await context.read<TaxiProvider>().getNearbyDriverCount(
+            lat: params.pickupLat,
+            lng: params.pickupLng,
+            taxiType: params.taxiType,
+          );
+      if (mounted && !_sawAssignedDriver) {
+        setState(() => _nearbyCount = count);
+      }
+    } catch (_) {}
+  }
 
-    _handlingTransfer = true;
+  TaxiTripCreateParams? _resolveTripParams(TaxiRequest? activeRequest) {
+    final snap = _tripSnapshot;
+    if (snap != null &&
+        (snap.pickupAddress.trim().isNotEmpty ||
+            snap.dropoffAddress.trim().isNotEmpty ||
+            snap.confirmedFare > 0)) {
+      return snap;
+    }
+    if (activeRequest == null) return snap;
+    return TaxiTripCreateParams.fromRequest(activeRequest);
+  }
+
+  Future<void> _submitRequest() async {
+    if (_submitted || widget.createParams == null) return;
+    setState(() => _submitted = true);
+    final params = widget.createParams!;
+    final provider = context.read<TaxiProvider>();
+    final request = await provider.createTaxiRequest(
+      pickupAddress: params.pickupAddress,
+      dropoffAddress: params.dropoffAddress,
+      pickupLat: params.pickupLat,
+      pickupLng: params.pickupLng,
+      dropoffLat: params.dropoffLat,
+      dropoffLng: params.dropoffLng,
+      distanceKm: params.distanceKm,
+      confirmedFare: params.confirmedFare,
+      taxiType: params.taxiType,
+      waypoints: params.waypoints,
+      isRoundTrip: params.isRoundTrip,
+      waitingMinutes: params.waitingMinutes,
+      serviceKind: params.serviceKind,
+      tripMode: params.tripMode,
+    );
+    if (!mounted) return;
+    if (request != null) {
+      _tripSnapshot = TaxiTripCreateParams.fromRequest(request);
+      provider.boostCustomerTripPolling(
+        phone: context.authProvider.authPhone,
+      );
+      _startCountdown();
+      _loadRoute();
+      setState(() {});
+    } else {
+      setState(() {
+        _submitError = true;
+        _submitted = false;
+        _errorMessage = provider.error?.replaceFirst('ApiException: ', '') ??
+            'تعذّر إنشاء الطلب. حاول مجدداً.';
+      });
+    }
+  }
+
+  void _startCountdown() {
+    final total = _searchTimeoutSeconds;
+    _secondsLeft = total;
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_sawAssignedDriver) {
+        timer.cancel();
+        return;
+      }
+      setState(() {
+        _secondsLeft = total - timer.tick;
+        if (_secondsLeft <= 0) timer.cancel();
+      });
+    });
+  }
+
+  void _handleAssignedOrTransfer(TaxiRequest? request) {
+    if (request != null && request.hasAssignedDriver) {
+      if (!_sawAssignedDriver) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          setState(() {
+            _sawAssignedDriver = true;
+            _transferred = false;
+          });
+          _timer?.cancel();
+          _nearbyTimer?.cancel();
+          _loadRoute();
+        });
+      }
+      return;
+    }
+    if (_sawAssignedDriver && request != null && request.isPending) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _sawAssignedDriver = false;
+          _transferred = true;
+        });
+        _startNearbyCountPolling();
+        _startCountdown();
+      });
+    }
+  }
+
+  void _popIfTripEnded(TaxiRequest? request) {
+    if (_exitAfterTripEnded || !mounted) return;
+    if (request == null) return;
+    if (!request.isCompleted && !request.isCancelled) return;
+
+    _exitAfterTripEnded = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
+      final completed = request.isCompleted;
       await showDialog<void>(
         context: context,
         barrierDismissible: false,
         builder: (ctx) => AlertDialog(
-          title: const Text(
-            'تم تحويل الرحلة',
-            style: TextStyle(
+          title: Text(
+            completed ? 'اكتملت الرحلة' : 'تم إلغاء الرحلة',
+            style: const TextStyle(
               fontFamily: 'Cairo',
               fontWeight: FontWeight.w800,
             ),
           ),
-          content: const Text(
-            'حوّل الكابتن رحلتك لكابتن آخر. نبحث الآن عن أقرب سائق متاح.',
-            style: TextStyle(fontFamily: 'Cairo'),
+          content: Text(
+            completed
+                ? 'شكراً لاستخدامك تكسي الغيث. يمكنك تقييم الرحلة من سجل الطلبات.'
+                : 'تم إنهاء الطلب. يمكنك طلب رحلة جديدة في أي وقت.',
+            style: const TextStyle(fontFamily: 'Cairo'),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
               child: const Text(
-                'متابعة البحث',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontWeight: FontWeight.w700,
-                ),
+                'حسناً',
+                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
               ),
             ),
           ],
         ),
       );
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => TaxiWaitingScreen(
-            createParams: _paramsFromRequest(request),
-            resumeExisting: true,
-            transferred: true,
-          ),
-        ),
-      );
-    });
-  }
-
-  void _popIfTripEnded(TaxiRequest? request) {
-    if (_exitAfterTripEnded || _handlingTransfer || !mounted) return;
-    final ended =
-        request == null || request.isCompleted || request.isCancelled;
-    if (!ended) return;
-    _exitAfterTripEnded = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      final completed = request?.isCompleted == true;
-      final cancelled = request?.isCancelled == true;
-      if (completed || cancelled) {
-        await showDialog<void>(
-          context: context,
-          barrierDismissible: false,
-          builder: (ctx) => AlertDialog(
-            title: Text(
-              completed ? 'اكتملت الرحلة' : 'تم إلغاء الرحلة',
-              style: const TextStyle(
-                fontFamily: 'Cairo',
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            content: Text(
-              completed
-                  ? 'شكراً لاستخدامك تكسي الغيث. يمكنك تقييم الرحلة من سجل الطلبات.'
-                  : 'تم إنهاء الطلب. يمكنك طلب رحلة جديدة في أي وقت.',
-              style: const TextStyle(fontFamily: 'Cairo'),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text(
-                  'حسناً',
-                  style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
-          ),
-        );
-      }
-      if (!mounted) return;
       Navigator.of(context).maybePop();
     });
   }
 
-  /// نص "آخر تحديث للموقع" — يُعرض فقط عندما يكون الموقع قديماً (أكثر من دقيقة).
   String? _driverLocationAge(TaxiRequest req) {
     final updatedAt = req.driverLocationUpdatedAt;
     if (updatedAt == null) return null;
@@ -194,6 +309,9 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
 
   String _statusLabel(String statusKey) {
     switch (statusKey) {
+      case 'pending':
+      case 'new':
+        return _transferred ? 'تم تحويل الرحلة — نبحث عن كابتن آخر' : 'نبحث عن أقرب كابتن';
       case 'accepted':
         return '${TaxiLabels.theCaptain} قبل طلبك';
       case 'on_way':
@@ -213,8 +331,51 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
       case 'cancel_requested':
         return 'بانتظار موافقة الكابتن على الإلغاء';
       default:
-        return 'جاري تتبع الرحلة';
+        return 'متابعة الرحلة';
     }
+  }
+
+  String get _searchHeadline {
+    if (_secondsLeft <= 0) return 'انتهت مهلة البحث';
+    if (_transferred) return 'تم تحويل رحلتك';
+    return 'نبحث عن أقرب كابتن';
+  }
+
+  String get _searchSubtitle {
+    if (_secondsLeft <= 0) {
+      return 'لم نجد كابتن متاحاً خلال الوقت المحدد. يمكنك المحاولة لاحقاً أو إلغاء الطلب.';
+    }
+    if (_transferred) {
+      return 'نبحث عن كابتن آخر على نفس الشاشة. يتقدم الشريط عند الموافقة.';
+    }
+    return 'هذه شاشة رحلتك. الشريط يتقدم تلقائياً: انتظار ثم موافقة ثم الوصول حتى اكتمال الرحلة.';
+  }
+
+  String get _etaLabel {
+    if (_secondsLeft <= 0) return 'انتهى';
+    final min = _secondsLeft ~/ 60;
+    final sec = _secondsLeft % 60;
+    return '$min:${sec.toString().padLeft(2, '0')}';
+  }
+
+  Color get _progressColor {
+    if (_secondsLeft > 120) return AppColors.primary;
+    if (_secondsLeft > 60) return AppColors.accent;
+    return const Color(0xFFEF4444);
+  }
+
+  bool _isSearching(TaxiRequest? request) {
+    if (_submitError) return false;
+    if (request == null) return true;
+    return request.isPending || !request.hasAssignedDriver;
+  }
+
+  void _cancelSearch(TaxiProvider provider) {
+    _timer?.cancel();
+    if (provider.currentRequest?.isPending ?? false) {
+      provider.cancelRequest(provider.currentRequest!.id);
+    }
+    Navigator.of(context).pop();
   }
 
   @override
@@ -222,19 +383,26 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
+        backgroundColor: AppColors.primaryDark,
         body: Consumer<TaxiProvider>(
           builder: (context, provider, _) {
             final request = provider.currentRequest;
             final pendingRating = provider.tripAwaitingRating;
+            final trip = _resolveTripParams(request);
+            final searching = _isSearching(request);
 
+            _handleAssignedOrTransfer(request);
             _popIfTripEnded(request);
-            _navigateIfTransferred(request);
 
             if (pendingRating != null) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (!mounted) return;
                 TaxiRatingNavigation.openIfNeeded(context, pendingRating);
               });
+            }
+
+            if (_submitError) {
+              return _buildErrorScaffold(provider, trip);
             }
 
             final pickup = request != null &&
@@ -248,7 +416,9 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                         ? request.dropoffLng
                         : request.pickupLng,
                   )
-                : null;
+                : (trip != null && trip.pickupLat != 0
+                    ? LatLng(trip.pickupLat, trip.pickupLng)
+                    : null);
             final dropoff = request != null
                 ? (request.isInReturnPhase &&
                         request.returnDestinationLat.abs() > 0.001
@@ -259,48 +429,14 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                     : (request.dropoffLat != 0 && request.dropoffLng != 0
                         ? LatLng(request.dropoffLat, request.dropoffLng)
                         : null))
-                : null;
+                : (trip != null && trip.dropoffLat != 0
+                    ? LatLng(trip.dropoffLat, trip.dropoffLng)
+                    : null);
             final driverLoc = request?.hasDriverLocation == true
                 ? LatLng(request!.driverLat!, request.driverLng!)
                 : null;
 
-            final statusKey = request?.statusKey ?? '';
-            final showBanner = request != null &&
-                !request.isOpenTrip &&
-                (request.hasLiveEta ||
-                    statusKey == 'arrived' ||
-                    statusKey == 'return_waiting' ||
-                    statusKey == 'return_arrived');
-
-            String bannerText = '';
-            IconData bannerIcon = Icons.schedule;
-
-            if (request != null) {
-              if (statusKey == 'arrived') {
-                bannerText = 'وصل الكابتن إلى موقعك وهو بانتظارك';
-                bannerIcon = Icons.check_circle_rounded;
-              } else if (statusKey == 'return_waiting') {
-                final code = (request.tripCode ?? '').trim();
-                if (request.outboundHalfDue == 0) {
-                  bannerText = code.isNotEmpty
-                      ? 'العودة مجانية — الكود $code حتى 2 صباحاً'
-                      : 'العودة مجانية حتى 2 صباحاً';
-                } else {
-                  bannerText =
-                      'ادفع ${request.outboundHalfDue} د.ع · العودة مجانية حتى 2 صباحاً';
-                }
-                bannerIcon = Icons.pin_rounded;
-              } else if (statusKey == 'return_arrived') {
-                bannerText = 'العودة مجانية — اكتملت تقريباً';
-                bannerIcon = Icons.check_circle_rounded;
-              } else if (statusKey == 'picked_up') {
-                bannerText = 'الوصول للوجهة خلال ${request.liveEtaLabelAr}';
-                bannerIcon = Icons.navigation_rounded;
-              } else {
-                bannerText = 'وصول الكابتن خلال ${request.liveEtaLabelAr}';
-                bannerIcon = Icons.schedule;
-              }
-            }
+            final waypoints = request?.waypoints ?? trip?.waypoints ?? const <TaxiWaypoint>[];
 
             return Stack(
               children: [
@@ -308,46 +444,49 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                   child: TaxiMapWidget(
                     pickupLocation: pickup,
                     dropoffLocation: dropoff,
+                    waypoints: waypoints
+                        .where((w) => w.lat != 0 && w.lng != 0)
+                        .map((w) => LatLng(w.lat, w.lng))
+                        .toList(),
                     routePoints: _routePoints,
                     driverLocation: driverLoc,
                     zoom: 14,
+                    dropoffDraggable: false,
                   ),
                 ),
-
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.12),
+                            Colors.transparent,
+                            AppColors.primaryDark.withValues(alpha: 0.45),
+                          ],
+                          stops: const [0, 0.42, 1],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (searching)
+                  const Align(
+                    alignment: Alignment(0, -0.18),
+                    child: TaxiSearchRadar(size: 200),
+                  ),
                 Positioned(
-                  top: MediaQuery.of(context).padding.top + 12,
+                  top: MediaQuery.of(context).padding.top + 8,
                   left: 16,
                   right: 16,
-                  child: Row(
+                  child: Column(
                     children: [
-                      IconButton.filled(
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: AppColors.textPrimary,
-                        ),
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.arrow_back_ios_new, size: 18),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        'الرحلة',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                          shadows: [
-                            Shadow(
-                              color: Colors.black.withValues(alpha: 0.35),
-                              blurRadius: 6,
-                            ),
-                          ],
-                        ),
-                      ),
+                      _buildTopBar(searching, provider),
                     ],
                   ),
                 ),
-
                 if (request != null &&
                     request.isOpenTrip &&
                     request.isPickedUp)
@@ -360,22 +499,25 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                       layout: TaxiOpenTripMeterLayout.hud,
                     ),
                   ),
-
                 Positioned.fill(
                   child: DraggableScrollableSheet(
-                    initialChildSize:
-                        request != null && request.isOpenTrip && request.isPickedUp
+                    key: ValueKey(searching ? 'search' : 'track'),
+                    initialChildSize: searching
+                        ? 0.52
+                        : (request != null &&
+                                request.isOpenTrip &&
+                                request.isPickedUp
                             ? 0.40
-                            : 0.26,
-                    minChildSize: 0.22,
-                    maxChildSize: 0.85,
+                            : 0.32),
+                    minChildSize: searching ? 0.38 : 0.22,
+                    maxChildSize: 0.88,
                     builder: (context, scrollController) {
                       return Container(
                         decoration: const BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.only(
-                            topLeft: Radius.circular(24),
-                            topRight: Radius.circular(24),
+                            topLeft: Radius.circular(28),
+                            topRight: Radius.circular(28),
                           ),
                           boxShadow: [
                             BoxShadow(
@@ -388,412 +530,9 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                         child: ListView(
                           controller: scrollController,
                           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                          children: [
-                            Center(
-                              child: Container(
-                                width: 48,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFCFC4C5),
-                                  borderRadius: BorderRadius.circular(3),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-
-                            // ═══ الصف العلوي: شارة الحالة فقط ═══
-                            if (request != null) ...[
-                              Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    _statusLabel(request.statusKey),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontFamily: 'Cairo',
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-
-                            if (request != null &&
-                                request.isOpenTrip &&
-                                request.isPickedUp) ...[
-                              TaxiOpenTripMeter(request: request),
-                              const SizedBox(height: 12),
-                            ],
-
-                            // ═══ معلومات الكابتن ═══
-                            if (request != null) ...[
-                              Row(
-                                children: [
-                                  TaxiPartyAvatar(
-                                    photoUrl: request.driverPhoto,
-                                    displayName: request.driverName ??
-                                        TaxiLabels.theCaptain,
-                                    radius: 26,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          request.driverName ??
-                                              TaxiLabels.theCaptain,
-                                          style: const TextStyle(
-                                            fontFamily: 'Cairo',
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w800,
-                                            color: AppColors.textPrimary,
-                                          ),
-                                        ),
-                                        if (request.driverRating > 0) ...[
-                                          const SizedBox(height: 3),
-                                          Row(
-                                            children: [
-                                              const Icon(Icons.star_rounded,
-                                                  color: Color(0xFFF59E0B),
-                                                  size: 16),
-                                              const SizedBox(width: 3),
-                                              Text(
-                                                request.driverRatingCount > 0
-                                                    ? '${request.driverRating} (${request.driverRatingCount})'
-                                                    : '${request.driverRating}',
-                                                style: const TextStyle(
-                                                  fontFamily: 'Cairo',
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w600,
-                                                  color:
-                                                      AppColors.textSecondary,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                request.taxiTypeLabelAr,
-                                                style: const TextStyle(
-                                                  fontFamily: 'Cairo',
-                                                  fontSize: 11,
-                                                  color:
-                                                      AppColors.textSecondary,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                  if (request.plateNumberDisplay.isNotEmpty)
-                                    TaxiPlateBadge(
-                                      plateNumber:
-                                          request.plateNumberDisplay,
-                                    ),
-                                ],
-                              ),
-                              if (request.hasDriverLocation &&
-                                  _driverLocationAge(request) != null) ...[
-                                const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    Icon(Icons.satellite_alt_rounded,
-                                        size: 14,
-                                        color: Colors.orange.shade700),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      _driverLocationAge(request)!,
-                                      style: TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.orange.shade700,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                              const SizedBox(height: 10),
-                            ],
-
-                            // ═══ أزرار التواصل ═══
-                            if (request != null) ...[
-                              TaxiPartyContactButtons(
-                                requestId: request.id,
-                                otherPartyName: TaxiLabels.captainTitle(
-                                    request.driverName),
-                                externalPhone: request.driverPhone,
-                                chatLabel: 'مراسلة',
-                                callLabel: 'اتصال',
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-
-                            if (request != null &&
-                                !request.hasDriverLocation) ...[
-                              const SizedBox(height: 10),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.orange.shade50,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                      color: Colors.orange.shade200),
-                                ),
-                                child: const Text(
-                                  'جاري تحديث موقع الكابتن...',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 12,
-                                    color: Colors.orange,
-                                  ),
-                                ),
-                              ),
-                            ],
-
-                            if (_routeIsApproximate && !_routeLoading) ...[
-                              const SizedBox(height: 10),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.amber.shade50,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                      color: Colors.amber.shade200),
-                                ),
-                                child: const Text(
-                                  'المسار تقريبي — تعذّر جلب مسار القيادة الدقيق',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 12,
-                                    color: Colors.black87,
-                                  ),
-                                ),
-                              ),
-                            ],
-
-                            const SizedBox(height: 16),
-
-                            // ═══ فاصل: اسحب للأعلى للتفاصيل ═══
-                            Text(
-                              'اسحب للأعلى لعرض تفاصيل الكابتن والمركبة',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 11,
-                                color: Colors.grey.shade500,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-
-                            // ═══ ETA (في التفاصيل) ═══
-                            if (request != null && showBanner && bannerText.isNotEmpty) ...[
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary
-                                      .withValues(alpha: 0.06),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: AppColors.primary
-                                        .withValues(alpha: 0.18),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(bannerIcon,
-                                        color: AppColors.primary, size: 18),
-                                    const SizedBox(width: 8),
-                                    Flexible(
-                                      child: Text(
-                                        bannerText,
-                                        style: const TextStyle(
-                                          fontFamily: 'Cairo',
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppColors.primary,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-
-                            // ═══ مسار الأماكن (خط زمني: انطلاق → وصول) ═══
-                            if (request != null && !request.isOpenTrip) ...[
-                              _TripTimeline(
-                                pickupAddress: request.pickupAddress,
-                                dropoffAddress: request.dropoffAddress,
-                                pickupLabel: 'مكان الانطلاق',
-                                dropoffLabel: 'مكان الوصول',
-                                stopWaitLabel: request.waypoints.isNotEmpty
-                                    ? TaxiStopWaitOptions.durationBadge(
-                                        request.waitingMinutes,
-                                      )
-                                    : '',
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-
-                            if (request != null &&
-                                request.hasCarImage) ...[
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: AspectRatio(
-                                  aspectRatio: 16 / 9,
-                                  child: AppImage(
-                                    imageData: request.carImage,
-                                    width: double.infinity,
-                                    height: double.infinity,
-                                    fit: BoxFit.cover,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF3F3F3),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: const Color(0xFFE2E2E2),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.directions_car_filled_rounded,
-                                    color: AppColors.accent,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      request?.vehicleModelDisplay ?? 'مركبة',
-                                      style: const TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                  Text(
-                                    request != null && request.isOpenTrip
-                                        ? 'عداد'
-                                        : request != null &&
-                                                request.isBazaarDelivery
-                                            ? '${request.fare} د.ع + عودة مجانية'
-                                            : '${request?.fare ?? 0} د.ع',
-                                    style: const TextStyle(
-                                      fontFamily: 'Cairo',
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.primary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (request != null &&
-                                request.isBazaarDelivery &&
-                                (request.tripCode ?? '').trim().isNotEmpty &&
-                                (request.isReturnWaiting ||
-                                    request.isPickedUp ||
-                                    request.isInReturnPhase)) ...[
-                              const SizedBox(height: 12),
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary
-                                      .withValues(alpha: 0.08),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: AppColors.primary
-                                        .withValues(alpha: 0.25),
-                                  ),
-                                ),
-                                child: Column(
-                                  children: [
-                                    const Text(
-                                      'كود العودة',
-                                      style: TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.primary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      request.tripCode!.trim(),
-                                      style: const TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 32,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 8,
-                                        color: AppColors.primary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      request.isReturnWaiting
-                                          ? 'أعطِ الكود للكابتن للعودة المجانية إلى نقطة انطلاقك'
-                                          : 'احفظه للعودة المجانية حتى 2 صباحاً · ادفع ${request.outboundHalfDue} د.ع عند البازار',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.grey.shade700,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                            if (request != null &&
-                                (request.canCustomerCancel ||
-                                    request.canCustomerCompleteTrip)) ...[
-                              const SizedBox(height: 14),
-                              TaxiCustomerTripActions(
-                                request: request,
-                                onTripEnded: () {
-                                  if (Navigator.of(context).canPop()) {
-                                    Navigator.of(context).pop();
-                                  }
-                                },
-                              ),
-                            ],
-                          ],
+                          children: searching
+                              ? _searchSheetChildren(provider, request, trip)
+                              : _trackingSheetChildren(request),
                         ),
                       );
                     },
@@ -806,20 +545,681 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
       ),
     );
   }
+
+  Widget _buildTopBar(bool searching, TaxiProvider provider) {
+    return Row(
+      children: [
+        IconButton.filled(
+          style: IconButton.styleFrom(
+            backgroundColor: Colors.white,
+            foregroundColor: AppColors.textPrimary,
+          ),
+          onPressed: () {
+            if (searching) {
+              _cancelSearch(provider);
+            } else {
+              Navigator.of(context).pop();
+            }
+          },
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+        ),
+        const Spacer(),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withValues(alpha: 0.94),
+            borderRadius: BorderRadius.circular(999),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.2),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.circle, size: 8, color: AppColors.accent),
+              SizedBox(width: 8),
+              Text(
+                'الغيث تكسي',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const Spacer(),
+        const SizedBox(width: 48),
+      ],
+    );
+  }
+
+  List<Widget> _searchSheetChildren(
+    TaxiProvider provider,
+    TaxiRequest? request,
+    TaxiTripCreateParams? trip,
+  ) {
+    return [
+      Center(
+        child: Container(
+          width: 42,
+          height: 5,
+          decoration: BoxDecoration(
+            color: const Color(0xFFD0D5DD),
+            borderRadius: BorderRadius.circular(99),
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      TaxiTripStageStrip(statusKey: request?.statusKey ?? 'pending'),
+      if (request != null && taxiCustomerNextHint(request).isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Text(
+          taxiCustomerNextHint(request),
+          style: const TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textSecondary,
+            height: 1.4,
+          ),
+        ),
+      ],
+      const SizedBox(height: 12),
+      Text(
+        _searchHeadline,
+        style: const TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 18,
+          fontWeight: FontWeight.w900,
+          color: AppColors.primaryDark,
+        ),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        _searchSubtitle,
+        style: const TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 12,
+          height: 1.6,
+          color: Color(0xFF667085),
+        ),
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          if (_nearbyCount >= 0) _nearbyChip(),
+          if (trip != null) _timerChip(),
+        ],
+      ),
+      if (trip != null) ...[
+        const SizedBox(height: 12),
+        _tripCard(trip),
+      ],
+      const SizedBox(height: 12),
+      SizedBox(
+        width: double.infinity,
+        height: 48,
+        child: OutlinedButton(
+          onPressed: () => _cancelSearch(provider),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.error,
+            side: const BorderSide(color: Color(0xFFF3B4B4), width: 1.5),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          child: const Text(
+            'إلغاء الطلب',
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  Widget _nearbyChip() {
+    final ok = _nearbyCount > 0;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: ok ? const Color(0xFFE8F5E9) : const Color(0xFFFFF4E5),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        ok
+            ? '$_nearbyCount كابتن متاح قربك الآن'
+            : 'لا يوجد كابتن قريب — قد يتأخر الطلب',
+        style: TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          color: ok ? AppColors.success : const Color(0xFFB45309),
+        ),
+      ),
+    );
+  }
+
+  Widget _timerChip() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: _progressColor,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        _etaLabel,
+        style: const TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
+          color: Colors.white,
+        ),
+      ),
+    );
+  }
+
+  Widget _tripCard(TaxiTripCreateParams p) {
+    final eta = TaxiDistanceCalculator.estimateDrivingDurationSeconds(
+      p.billedDistanceKm,
+    );
+    final etaLabel = TaxiDistanceCalculator.formatDrivingDurationAr(eta);
+    final tripLabel = p.isRoundTrip ? 'ذهاب وعودة' : 'ذهاب فقط';
+    final typeLabel = TaxiTypeX.fromApiName(p.taxiType).labelAr;
+    final km = p.billedDistanceKm;
+    final kmLabel = km >= 10 ? '${km.round()} كم' : '${km.toStringAsFixed(1)} كم';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFEEF2F4)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '$tripLabel · $typeLabel',
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFFB45309),
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Text(
+                p.tripMode == 'open'
+                    ? 'بالعداد'
+                    : '${p.confirmedFare.toLocaleString()} د.ع',
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.primary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _infoRow(Icons.trip_origin, p.pickupAddress),
+          const SizedBox(height: 6),
+          _infoRow(Icons.location_on, p.dropoffAddress),
+          const SizedBox(height: 8),
+          const Divider(height: 1, color: Color(0xFFEEEEEE)),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '≈ $etaLabel',
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF667085),
+                ),
+              ),
+              if (km > 0)
+                Text(
+                  kmLabel,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF667085),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _infoRow(IconData icon, String text) {
+    return Row(
+      children: [
+        Icon(
+          icon,
+          size: 16,
+          color: icon == Icons.location_on
+              ? const Color(0xFFEF4444)
+              : AppColors.accent,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 12,
+              color: Colors.black87,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildErrorScaffold(TaxiProvider provider, TaxiTripCreateParams? trip) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFB),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
+        ),
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            children: [
+              const Icon(Icons.error_outline, size: 48, color: Colors.red),
+              const SizedBox(height: 16),
+              Text(
+                _errorMessage,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontFamily: 'Cairo', fontSize: 16),
+              ),
+              if (trip != null) ...[
+                const SizedBox(height: 20),
+                _tripCard(trip),
+              ],
+              const SizedBox(height: 20),
+              ElevatedButton.icon(
+                onPressed: _submitRequest,
+                icon: const Icon(Icons.refresh),
+                label: const Text(
+                  'إعادة المحاولة',
+                  style: TextStyle(fontFamily: 'Cairo'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _trackingSheetChildren(TaxiRequest? request) {
+    if (request == null) return const [];
+    final statusKey = request.statusKey;
+    final showBanner = !request.isOpenTrip &&
+        (request.hasLiveEta ||
+            statusKey == 'arrived' ||
+            statusKey == 'return_waiting' ||
+            statusKey == 'return_arrived');
+
+    String bannerText = '';
+    IconData bannerIcon = Icons.schedule;
+    if (statusKey == 'arrived') {
+      bannerText = 'وصل الكابتن إلى موقعك وهو بانتظارك';
+      bannerIcon = Icons.check_circle_rounded;
+    } else if (statusKey == 'return_waiting') {
+      final code = (request.tripCode ?? '').trim();
+      if (request.outboundHalfDue == 0) {
+        bannerText = code.isNotEmpty
+            ? 'العودة مجانية — الكود $code حتى 2 صباحاً'
+            : 'العودة مجانية حتى 2 صباحاً';
+      } else {
+        bannerText =
+            'ادفع ${request.outboundHalfDue} د.ع · العودة مجانية حتى 2 صباحاً';
+      }
+      bannerIcon = Icons.pin_rounded;
+    } else if (statusKey == 'return_arrived') {
+      bannerText = 'العودة مجانية — اكتملت تقريباً';
+      bannerIcon = Icons.check_circle_rounded;
+    } else if (statusKey == 'picked_up') {
+      bannerText = 'الوصول للوجهة خلال ${request.liveEtaLabelAr}';
+      bannerIcon = Icons.navigation_rounded;
+    } else if (request.hasLiveEta) {
+      bannerText = 'وصول الكابتن خلال ${request.liveEtaLabelAr}';
+    }
+
+    return [
+      Center(
+        child: Container(
+          width: 48,
+          height: 6,
+          decoration: BoxDecoration(
+            color: const Color(0xFFCFC4C5),
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: AppColors.primary,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            _statusLabel(request.statusKey),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      TaxiTripStageStrip(statusKey: request.statusKey),
+      if (taxiCustomerNextHint(request).isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Text(
+          taxiCustomerNextHint(request),
+          style: const TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textSecondary,
+            height: 1.4,
+          ),
+        ),
+      ],
+      const SizedBox(height: 12),
+      if (request.isOpenTrip && request.isPickedUp) ...[
+        TaxiOpenTripMeter(request: request),
+        const SizedBox(height: 12),
+      ],
+      Row(
+        children: [
+          TaxiPartyAvatar(
+            photoUrl: request.driverPhoto,
+            displayName: request.driverName ?? TaxiLabels.theCaptain,
+            radius: 26,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  request.driverName ?? TaxiLabels.theCaptain,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                if (request.driverRating > 0) ...[
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      const Icon(Icons.star_rounded,
+                          color: Color(0xFFF59E0B), size: 16),
+                      const SizedBox(width: 3),
+                      Text(
+                        request.driverRatingCount > 0
+                            ? '${request.driverRating} (${request.driverRatingCount})'
+                            : '${request.driverRating}',
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (request.plateNumberDisplay.isNotEmpty)
+            TaxiPlateBadge(plateNumber: request.plateNumberDisplay),
+        ],
+      ),
+      if (request.hasDriverLocation && _driverLocationAge(request) != null) ...[
+        const SizedBox(height: 8),
+        Text(
+          _driverLocationAge(request)!,
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: Colors.orange.shade700,
+          ),
+        ),
+      ],
+      const SizedBox(height: 10),
+      TaxiPartyContactButtons(
+        requestId: request.id,
+        otherPartyName: TaxiLabels.captainTitle(request.driverName),
+        externalPhone: request.driverPhone,
+        chatLabel: 'مراسلة',
+        callLabel: 'اتصال',
+      ),
+      if (!request.hasDriverLocation) ...[
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: Colors.orange.shade50,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Text(
+            'جاري تحديث موقع الكابتن...',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: Colors.orange),
+          ),
+        ),
+      ],
+      if (_routeIsApproximate && !_routeLoading) ...[
+        const SizedBox(height: 10),
+        const Text(
+          'المسار تقريبي — تعذّر جلب مسار القيادة الدقيق',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
+        ),
+      ],
+      const SizedBox(height: 16),
+      if (showBanner && bannerText.isNotEmpty) ...[
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(bannerIcon, color: AppColors.primary, size: 18),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  bannerText,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+      if (!request.isOpenTrip) ...[
+        _TripTimeline(
+          pickupAddress: request.pickupAddress,
+          dropoffAddress: request.dropoffAddress,
+          stopWaitLabel: request.waypoints.isNotEmpty
+              ? TaxiStopWaitOptions.durationBadge(request.waitingMinutes)
+              : '',
+        ),
+        const SizedBox(height: 12),
+      ],
+      if (request.hasCarImage) ...[
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: AppImage(
+              imageData: request.carImage,
+              width: double.infinity,
+              height: double.infinity,
+              fit: BoxFit.cover,
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF3F3F3),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.directions_car_filled_rounded, color: AppColors.accent),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                request.vehicleModelDisplay,
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Text(
+              request.isOpenTrip
+                  ? 'عداد'
+                  : request.isBazaarDelivery
+                      ? '${request.fare} د.ع + عودة مجانية'
+                      : '${request.fare} د.ع',
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppColors.primary,
+              ),
+            ),
+          ],
+        ),
+      ),
+      if (request.isBazaarDelivery &&
+          (request.tripCode ?? '').trim().isNotEmpty &&
+          (request.isReturnWaiting ||
+              request.isPickedUp ||
+              request.isInReturnPhase)) ...[
+        const SizedBox(height: 12),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            children: [
+              const Text(
+                'كود العودة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                request.tripCode!.trim(),
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 32,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 8,
+                  color: AppColors.primary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+      if (request.canCustomerCancel || request.canCustomerCompleteTrip) ...[
+        const SizedBox(height: 14),
+        TaxiCustomerTripActions(
+          request: request,
+          onTripEnded: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            }
+          },
+        ),
+      ],
+    ];
+  }
 }
 
 class _TripTimeline extends StatelessWidget {
   final String pickupAddress;
   final String dropoffAddress;
-  final String pickupLabel;
-  final String dropoffLabel;
   final String stopWaitLabel;
 
   const _TripTimeline({
     required this.pickupAddress,
     required this.dropoffAddress,
-    this.pickupLabel = 'مكان الانطلاق',
-    this.dropoffLabel = 'مكان الوصول',
     this.stopWaitLabel = '',
   });
 
@@ -832,26 +1232,14 @@ class _TripTimeline extends StatelessWidget {
           width: 22,
           child: Column(
             children: [
-              const Icon(Icons.location_on_rounded,
-                  size: 20, color: Color(0xFF22C55E)),
+              const Icon(Icons.location_on_rounded, size: 20, color: Color(0xFF22C55E)),
               Container(
                 width: 2,
                 height: 24,
                 margin: const EdgeInsets.symmetric(vertical: 3),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(2),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      const Color(0xFF22C55E).withValues(alpha: 0.55),
-                      AppColors.accent.withValues(alpha: 0.7),
-                    ],
-                  ),
-                ),
+                color: AppColors.accent.withValues(alpha: 0.5),
               ),
-              const Icon(Icons.location_on_rounded,
-                  size: 20, color: AppColors.accent),
+              const Icon(Icons.location_on_rounded, size: 20, color: AppColors.accent),
             ],
           ),
         ),
@@ -861,42 +1249,20 @@ class _TripTimeline extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                pickupLabel,
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.grey.shade500,
-                ),
-              ),
-              Text(
                 pickupAddress.trim().isNotEmpty ? pickupAddress : 'غير محدد',
                 style: const TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
-                  height: 1.35,
                 ),
               ),
               const SizedBox(height: 10),
-              Text(
-                dropoffLabel,
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.grey.shade500,
-                ),
-              ),
               Text(
                 dropoffAddress.trim().isNotEmpty ? dropoffAddress : 'غير محدد',
                 style: const TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
-                  height: 1.35,
                 ),
               ),
               if (stopWaitLabel.isNotEmpty) ...[

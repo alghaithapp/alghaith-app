@@ -1,22 +1,20 @@
 ﻿import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../core/storage/bazaar_approval_notice_store.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/app_models.dart';
-import '../../../providers/app_provider.dart';
 import '../../auth/providers/auth_provider_context.dart';
 import '../providers/merchant_provider_context.dart';
 import '../services/merchant_service.dart';
 import '../../../utils/dummy_data.dart';
 import '../../../utils/sync_error_message.dart';
-import '../../../utils/extensions.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../widgets/app_image.dart';
 import '../../real_estate/screens/real_estate_form_screen.dart';
+import '../widgets/merchant_publish_blocked_dialog.dart';
 import 'merchant_dashboard_screen.dart';
 import 'merchant_store_sections_screen.dart';
 import 'merchant_store_settings_screen.dart';
@@ -48,22 +46,15 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
   bool _isRefreshingProducts = false;
   bool _showBazaarApprovedNotice = false;
   bool? _lastBazaarApproved;
-  bool _showSearch = true;
   /// 0 الكل / 1 متاح / 2 غير متاح
   int _availabilityFilter = 0;
 
   bool _ensureCanPublish(MerchantService merchant, String serviceId) {
     if (merchant.canPublishForService(serviceId)) return true;
-    final missingAddress = merchant.merchantAddress.trim().isEmpty;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          missingAddress
-              ? 'أدخل العنوان النصي وحدد الموقع على الخريطة قبل نشر المنتجات.'
-              : 'حدد موقع المتجر على الخريطة قبل نشر المنتجات.',
-          style: const TextStyle(fontFamily: 'Cairo'),
-        ),
-      ),
+    showMerchantPublishBlockedDialog(
+      context,
+      blockers: merchant.publishBlockersForService(serviceId),
+      serviceId: serviceId,
     );
     return false;
   }
@@ -216,29 +207,6 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
       default:
         return 'إدارة ${labels.itemPluralAr}ك وخدماتك بسهولة';
     }
-  }
-
-  void _toggleSearch() {
-    setState(() {
-      _showSearch = !_showSearch;
-      if (!_showSearch) {
-        _searchController.clear();
-        _searchFocusNode.unfocus();
-      }
-    });
-    if (_showSearch) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _searchFocusNode.requestFocus();
-      });
-    }
-  }
-
-  void _closeSearch() {
-    setState(() {
-      _showSearch = false;
-      _searchController.clear();
-      _searchFocusNode.unfocus();
-    });
   }
 
   String? _professionalCategoryName(String? categoryId) {
@@ -523,7 +491,6 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
   }
 
   Future<void> _refreshBazaarNoticeState() async {
-    final app = context.read<AppProvider>();
     final merchant = context.merchantProvider;
     final phone = context.authProvider.authPhone?.trim() ?? '';
     if (phone.isEmpty) {
@@ -1362,81 +1329,6 @@ class _SyncRow extends StatelessWidget {
   }
 }
 
-class _ActionRow extends StatelessWidget {
-  final String addLabel;
-  final bool isSyncing;
-  final VoidCallback onAdd;
-  final VoidCallback onSync;
-
-  const _ActionRow({
-    required this.addLabel,
-    required this.isSyncing,
-    required this.onAdd,
-    required this.onSync,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: FilledButton.icon(
-            onPressed: onAdd,
-            icon: const Icon(Icons.add_rounded, size: 20),
-            label: Text(
-              addLabel,
-              style: const TextStyle(
-                fontFamily: 'Cairo',
-                fontWeight: FontWeight.w800,
-                fontSize: 14,
-              ),
-            ),
-            style: AppButtonStyles.accentFilled(
-              borderRadius: BorderRadius.circular(999),
-              minimumSize: const Size.fromHeight(48),
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        OutlinedButton(
-          onPressed: isSyncing ? null : onSync,
-          style: OutlinedButton.styleFrom(
-            foregroundColor: const Color(0xFF1C1C1E),
-            backgroundColor: Colors.white,
-            minimumSize: const Size(120, 48),
-            side: const BorderSide(color: Color(0xFFE5E5EA)),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(999),
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (isSyncing)
-                const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              else
-                const Icon(Icons.sync_rounded, size: 20, color: Color(0xFF8E8E93)),
-              const SizedBox(width: 6),
-              Text(
-                isSyncing ? 'جاري' : 'مزامنة',
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 // ─────────────────────────────────────────────────────────────
 // Product card
 // ─────────────────────────────────────────────────────────────
@@ -1696,37 +1588,6 @@ class _PremiumProductCard extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _IconActionButton extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final Color bg;
-  final VoidCallback onTap;
-
-  const _IconActionButton({
-    required this.icon,
-    required this.color,
-    required this.bg,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: SizedBox(
-          width: 36,
-          height: 36,
-          child: Icon(icon, size: 18, color: color),
         ),
       ),
     );

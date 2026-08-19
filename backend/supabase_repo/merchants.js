@@ -2271,7 +2271,12 @@ async function listMerchantStoresByService({
 
     result.push({
       profile: serializeMerchantProfileForClient(
-        withMerchantCustomerContacts(profile)
+        withMerchantCustomerContacts(
+          require('../lib/pos_departments').applyPosListingName(
+            profile,
+            normalizedSubCategoryId,
+          ),
+        ),
       ),
       products: filteredProducts.map(serializeProductRowForClient),
     });

@@ -11,6 +11,7 @@ import '../../widgets/taxi_open_trip_meter.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import '../../widgets/taxi_party_contact_buttons.dart';
 import '../../utils/taxi_labels.dart';
+import '../../widgets/taxi_trip_stage_strip.dart';
 import '../../utils/taxi_stop_wait_options.dart';
 
 /// شاشة الرحلات للسائق — تُعرض مضمّنة داخل «رحلاتي» أو مستقلة.
@@ -151,9 +152,9 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
     switch (req.statusKey) {
       case 'accepted':
       case 'on_way':
-        return 'في الطريق للزبون';
+        return 'وصلت لموقع الزبون';
       case 'arrived':
-        return 'استلام الزبون';
+        return 'الزبون ركب — بدء الرحلة';
       case 'picked_up':
       case 'in_progress':
         return req.isBazaarDelivery
@@ -234,7 +235,10 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'تعذر تحديث الرحلة الآن. حاول مرة أخرى.',
+              taxiFriendlyError(
+                error,
+                fallback: 'تعذر تحديث الرحلة الآن. حاول مرة أخرى.',
+              ),
               style: const TextStyle(fontFamily: 'Cairo'),
             ),
             backgroundColor: Colors.red,

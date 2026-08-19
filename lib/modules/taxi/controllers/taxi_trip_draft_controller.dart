@@ -125,7 +125,8 @@ class TaxiTripDraftController extends ChangeNotifier {
       );
 
   /// رسوم الانتظار حسب مدة التوقف المختارة.
-  int get stopFee => TaxiStopWaitOptions.feeForMinutes(stopWaitMinutes);
+  int get stopFee =>
+      TaxiStopWaitOptions.feeForMinutes(stopWaitMinutes, distanceKm: distanceKm);
 
   int get selectedFare {
     if (isOpenTrip) return openTripBaseFare;

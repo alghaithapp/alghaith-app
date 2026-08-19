@@ -110,6 +110,12 @@ async function request<T>(
   }
 
   const invoke = await getTauriInvoke();
+  const rawBody =
+    options.body == null
+      ? undefined
+      : typeof options.body === 'string'
+        ? options.body
+        : JSON.stringify(options.body);
 
   if (invoke) {
     // Use Rust backend via Tauri IPC — no CORS issues
@@ -117,7 +123,7 @@ async function request<T>(
       url,
       method: options.method || 'GET',
       headers,
-      body: options.body as string | null,
+      body: rawBody ?? null,
     }) as string;
 
     const newlineIdx = raw.indexOf('\n');
@@ -154,7 +160,7 @@ async function request<T>(
   const response = await fetch(url, {
     method: options.method || 'GET',
     headers,
-    body: options.body as string | undefined,
+    body: rawBody,
   });
 
   const text = await response.text();
@@ -1216,6 +1222,31 @@ export async function loadTaxiDriversPushHealth(token: string) {
       platforms: string[];
     }>;
   }>(DATABASE_API_BASE_URL, '/db/taxi/admin/drivers-push-health', { token });
+}
+
+export async function loadAdminKashierOverview(token: string, merchantPhone: string) {
+  return request<Record<string, unknown>>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/kashier/overview?merchantPhone=${encodeURIComponent(merchantPhone)}`,
+    { token },
+  );
+}
+
+export async function enableAdminKashierStore(
+  token: string,
+  body: {
+    merchantPhone: string;
+    groceryPin?: string;
+    householdPin?: string;
+    catalogPin?: string;
+    posConfig?: Record<string, unknown>;
+  },
+) {
+  return request<Record<string, unknown>>(DATABASE_API_BASE_URL, '/db/admin/kashier/enable', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  });
 }
 
 export async function loadAdminLiveOverview(token: string) {

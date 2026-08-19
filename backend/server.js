@@ -207,16 +207,29 @@ app.use('/db', async (req, res, next) => {
     const session = verifySessionToken(token);
     req.authPhone = session.phone;
     req.authSessionExpiresAt = session.exp;
+    req.kashierStaff =
+      session.typ === 'kashier'
+        ? {
+            staffId: session.staffId,
+            role: session.role,
+            department: session.dept,
+            displayName: session.name,
+          }
+        : null;
+    if (session.typ === 'kashier' && !String(req.path || '').startsWith('/kashier')) {
+      return res.status(403).json({ message: 'صلاحية الكاشير لا تشمل هذا المسار.' });
+    }
     try {
       const { getSessionGate } = require('./lib/session_gate');
       const gate = await getSessionGate(req.authPhone);
       if (gate.suspended) {
         return res.status(403).json({ code: 'ACCOUNT_SUSPENDED', message: 'حسابك موقوف. تواصل مع الدعم.' });
       }
-      if (gate.epoch > 0 && Number(session.se || 0) < gate.epoch) {
+      if (session.typ !== 'kashier' && gate.epoch > 0 && Number(session.se || 0) < gate.epoch) {
         return res.status(401).json({ code: 'SESSION_REVOKED', message: 'انتهت الجلسة — سجل الدخول مجدداً.' });
       }
     } catch (error) {
+      if (session.typ === 'kashier') return next();
       return res.status(401).json({ code: 'SESSION_REVOKED', message: error?.message || 'انتهت الجلسة.' });
     }
     return next();

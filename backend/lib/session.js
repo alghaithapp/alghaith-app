@@ -64,7 +64,16 @@ function verifySessionToken(token, secret) {
   }
 
   const se = Number(payload?.se || 0);
-  return { phone, exp, se };
+  return {
+    phone,
+    exp,
+    se,
+    typ: String(payload?.typ || 'session'),
+    staffId: String(payload?.staffId || ''),
+    role: String(payload?.role || ''),
+    dept: String(payload?.dept || ''),
+    name: String(payload?.name || ''),
+  };
 }
 
 module.exports = {

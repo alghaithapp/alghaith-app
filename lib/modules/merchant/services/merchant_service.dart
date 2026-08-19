@@ -178,25 +178,51 @@ class MerchantService extends ChangeNotifier {
       merchantLatitude != null &&
       merchantLongitude != null;
 
-  bool canPublishForService(String serviceId) {
-    if (!isMerchantServiceEnabled(serviceId)) return false;
-    if (!requiresMerchantLocationForService(serviceId)) return true;
-    return hasMerchantAddressAndLocation;
-  }
-
-  void assertCanPublishForService(String serviceId) {
-    if (!isMerchantServiceEnabled(serviceId)) {
-      throw StateError('هذه الخدمة موقوفة حالياً. فعّلها من إعدادات المتجر أولاً.');
+  /// أسباب منع النشر — تُعرض للتاجر بدل زر صامت.
+  List<String> publishBlockersForService(String serviceId) {
+    final id = serviceId.trim();
+    final blockers = <String>[];
+    if (id.isEmpty) {
+      blockers.add('اختر نوع الخدمة أولاً ثم أعد المحاولة.');
+      return blockers;
     }
-    if (canPublishForService(serviceId)) return;
-    if (merchantAddress.trim().isEmpty) {
-      throw StateError(
-        'يرجى إدخال العنوان النصي للمتجر قبل نشر المنتجات.',
+    if (!isMerchantServiceEnabled(id)) {
+      blockers.add('هذه الخدمة موقوفة حالياً. فعّلها من إعدادات المتجر.');
+    }
+    if (merchantStoreName.trim().isEmpty) {
+      blockers.add('أدخل اسم المتجر من إعدادات المتجر.');
+    }
+    if (requiresMerchantLocationForService(id)) {
+      if (merchantAddress.trim().isEmpty) {
+        blockers.add('أدخل العنوان النصي للمتجر من إعدادات المتجر.');
+      }
+      if (merchantLatitude == null || merchantLongitude == null) {
+        blockers.add('حدد موقع المتجر على الخريطة من إعدادات المتجر.');
+      }
+    }
+    if ((id == 'product' || id == 'restaurant' || id == 'bazar_ghaith') &&
+        merchantProductSections.isEmpty) {
+      blockers.add(
+        id == 'restaurant'
+            ? 'أنشئ قسماً داخل المنيو من «إدارة الأقسام» قبل نشر الأصناف.'
+            : 'أنشئ قسماً داخل المتجر من «إدارة الأقسام» قبل نشر المنتجات.',
       );
     }
-    throw StateError(
-      'يرجى تحديد موقع المتجر على الخريطة قبل نشر المنتجات.',
-    );
+    if (id == 'bazar_ghaith' && !isBazaarApproved) {
+      blockers.add(
+        'يلزم موافقة الإدارة قبل النشر داخل قسم بازار ومطاعم الغيث.',
+      );
+    }
+    return blockers;
+  }
+
+  bool canPublishForService(String serviceId) =>
+      publishBlockersForService(serviceId).isEmpty;
+
+  void assertCanPublishForService(String serviceId) {
+    final blockers = publishBlockersForService(serviceId);
+    if (blockers.isEmpty) return;
+    throw StateError(blockers.join('\n'));
   }
 
   int get merchantDeliveryFee => merchantActiveServiceId == 'professionals'
@@ -392,7 +418,6 @@ class MerchantService extends ChangeNotifier {
 
   // ── Merchant store ─────────────────────────────────────────────
   Future<void> setMerchantStore(Map<String, dynamic> storeData) async {
-    final wasApproved = MerchantProfileFields.isApproved(_merchantStore);
     final serviceIds = (storeData['serviceIds'] as List?)
             ?.map((item) => item.toString())
             .where((item) => item.isNotEmpty)
@@ -696,7 +721,11 @@ class MerchantService extends ChangeNotifier {
     _items = _dedupeMerchantItemsById(_items);
     notifyListeners();
     final phone = _normalizeStoredPhone(_authPhone ?? merchantPhone);
-    if (phone.isEmpty) return;
+    if (phone.isEmpty) {
+      _items.removeWhere((entry) => entry.id == finalItem.id);
+      notifyListeners();
+      throw StateError('انتهت جلسة الدخول. سجل الدخول ثم أعد نشر المنتج.');
+    }
     try {
       try {
         await _ensureMerchantProfileSynced();
@@ -710,8 +739,10 @@ class MerchantService extends ChangeNotifier {
       );
       await _persistLocalBackup();
     } catch (error) {
+      _items.removeWhere((entry) => entry.id == finalItem.id);
+      notifyListeners();
       debugPrint('SAVE_PRODUCT_REMOTE_ERROR: $error');
-      unawaited(_persistMerchantItems());
+      rethrow;
     }
   }
 
@@ -1640,10 +1671,13 @@ class MerchantService extends ChangeNotifier {
     }
     try {
       final row = await SupabaseService.loadMerchantProfile(phone);
-      final onServer = row != null &&
-          MerchantProfileFields.storeNameOrEmpty(row).isNotEmpty;
+      if (row == null) {
+        _markMerchantProfileOnServer(false);
+        return false;
+      }
+      final onServer = MerchantProfileFields.storeNameOrEmpty(row).isNotEmpty;
       _markMerchantProfileOnServer(onServer);
-      if (onServer && mergeApprovalFields && row != null) {
+      if (onServer && mergeApprovalFields) {
         _mergeMerchantApprovalFromServerRow(row);
         notifyListeners();
       }

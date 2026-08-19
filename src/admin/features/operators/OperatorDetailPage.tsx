@@ -15,6 +15,8 @@ import {
 import type { CourierSummary, DriverSummary } from '../../../admin-types';
 import { AdminMediaGallery } from '../../components/AdminAvatar';
 import { WhatsAppButton } from '../../components/WhatsAppButton';
+import { formatAdminDateTime } from '../../utils/formatNumbers';
+import { googleMapsPinUrl, isValidMapCoord } from '../../utils/googleMaps';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
 import {
   ApprovalStatusBadge,
@@ -44,6 +46,7 @@ export function OperatorDetailPage({ kind }: Props) {
     queryKey: [queryKey],
     queryFn: () => (isDriver ? loadDrivers(token) : loadCouriers(token)),
     refetchOnMount: 'always',
+    refetchInterval: 15_000,
   });
 
   const row = useMemo(
@@ -171,12 +174,68 @@ export function OperatorDetailPage({ kind }: Props) {
                 <span className="adm-stat-label">المختار</span>
                 <div>{driver.mukhtarName || '—'}</div>
               </div>
+              <div>
+                <span className="adm-stat-label">الموقع الحالي</span>
+                <div>
+                  {isValidMapCoord(driver.lastLat, driver.lastLng) &&
+                  driver.lastLat &&
+                  driver.lastLng ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <a
+                        className="adm-btn adm-btn-sm adm-btn-primary"
+                        href={driver.mapsUrl || googleMapsPinUrl(driver.lastLat, driver.lastLng)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ textDecoration: 'none', width: 'fit-content' }}
+                      >
+                        فتح الموقع على الخريطة
+                      </a>
+                      {driver.locationUpdatedAt ? (
+                        <span style={{ fontSize: 12, color: 'var(--adm-muted)' }}>
+                          آخر تحديث: {formatAdminDateTime(driver.locationUpdatedAt)}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <span style={{ color: 'var(--adm-muted)' }}>
+                      لا موقع حديث — يظهر عندما يكون الكابتن متصلاً في تطبيق التكسي
+                    </span>
+                  )}
+                </div>
+              </div>
             </>
           ) : (
             <>
               <div>
                 <span className="adm-stat-label">عنوان السكن</span>
                 <div>{courier.homeAddress || '—'}</div>
+              </div>
+              <div>
+                <span className="adm-stat-label">الموقع الحالي</span>
+                <div>
+                  {isValidMapCoord(courier.lastLat, courier.lastLng) &&
+                  courier.lastLat &&
+                  courier.lastLng ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <a
+                        className="adm-btn adm-btn-sm adm-btn-primary"
+                        href={courier.mapsUrl || googleMapsPinUrl(courier.lastLat, courier.lastLng)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ textDecoration: 'none', width: 'fit-content' }}
+                      >
+                        فتح الموقع على الخريطة
+                      </a>
+                      {courier.locationUpdatedAt ? (
+                        <span style={{ fontSize: 12, color: 'var(--adm-muted)' }}>
+                          آخر تحديث: {formatAdminDateTime(courier.locationUpdatedAt)}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <span style={{ color: 'var(--adm-muted)' }}>لا موقع حديث — يظهر عندما يفتح المندوب تطبيق التوصيل</span>
+                  )}
+                </div>
               </div>
               <div>
                 <span className="adm-stat-label">المختار</span>

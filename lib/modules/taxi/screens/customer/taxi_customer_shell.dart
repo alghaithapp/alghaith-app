@@ -196,24 +196,24 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
                       0,
                       Icons.directions_car_filled_rounded,
                       Icons.directions_car_rounded,
-                      'طلبي الحالي',
+                      'طلبي',
                     ),
                     _buildNavItem(
                       1,
                       Icons.history_rounded,
                       Icons.history,
-                      'سجل الطلبات',
+                      'السجل',
                     ),
                     _buildNavAction(
                       Icons.speed_rounded,
-                      'رحلة مفتوحة',
+                      'مفتوحة',
                       onTap: _openOpenTrip,
                     ),
                     _buildNavItem(
                       2,
                       Icons.headset_rounded,
                       Icons.headset,
-                      'تواصل معنا',
+                      'تواصل',
                     ),
                     _buildNavItem(
                       3,

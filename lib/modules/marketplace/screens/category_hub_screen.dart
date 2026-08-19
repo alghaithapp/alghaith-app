@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../marketplace_router.dart';
 import '../widgets/marketplace_category_tile.dart';
-import '../widgets/hub_banner_image.dart';
+import '../../../widgets/app_image.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 
 class CategoryHubScreen extends StatelessWidget {
@@ -57,7 +57,7 @@ class CategoryHubScreen extends StatelessWidget {
                     hubSubtitle: hubSubtitle,
                     category: category,
                   )
-                : category.id == 'beauty'
+                : category.id == 'beauty' || category.id == 'product'
                     ? _VerticalBannerHubBody(
                         subs: subs,
                         hubSubtitle: hubSubtitle,
@@ -107,7 +107,7 @@ class CategoryHubScreen extends StatelessWidget {
   }
 }
 
-/// كروت مستطيلة بعرض الشاشة — واحد أسفل الآخر (الصحة والجمال).
+/// كروت مستطيلة بعرض الشاشة — واحد أسفل الآخر (الصحة والجمال، التسوق).
 class _VerticalBannerHubBody extends StatelessWidget {
   const _VerticalBannerHubBody({
     required this.subs,
@@ -260,13 +260,11 @@ class _VerticalSubCategoryCard extends StatelessWidget {
             final cardHeight = constraints.maxHeight;
             return ClipRRect(
               borderRadius: BorderRadius.circular(15),
-              child: ColoredBox(
-                color: Colors.white,
-                child: HubBannerImage(
-                  imageData: sub.image,
-                  width: cardWidth,
-                  height: cardHeight,
-                ),
+              child: AppImage(
+                imageData: sub.image,
+                width: cardWidth,
+                height: cardHeight,
+                fit: BoxFit.cover,
               ),
             );
           },

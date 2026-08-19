@@ -32,9 +32,9 @@ type Draft = {
 const DEFAULT_DRAFT: Draft = {
   kmRate: 300,
   returnPercent: 60,
-  minKm: 50,
-  minOneWay: 28000,
-  minRound: 45000,
+  minKm: 13,
+    minOneWay: 0,
+    minRound: 0,
   roundingStep: 250,
   economicBase: 2000,
   economicIncludedKm: 1.5,
@@ -93,9 +93,9 @@ function draftFromConfig(raw: Record<string, unknown>): Draft {
   return {
     kmRate: num(raw.interGovernorateKmRate, 300),
     returnPercent,
-    minKm: num(raw.interGovernorateMinKm, 50),
-    minOneWay: num(raw.interGovernorateMinOneWayFare, 28000),
-    minRound: num(raw.interGovernorateMinRoundTripFare, 45000),
+    minKm: num(raw.flatKmRateMinKm, 13),
+    minOneWay: num(raw.interGovernorateMinOneWayFare, 0),
+    minRound: num(raw.interGovernorateMinRoundTripFare, 0),
     roundingStep: num(raw.roundingStep, 250),
     economicBase: economic.base,
     economicIncludedKm: economic.includedKm ?? 1.5,
@@ -116,9 +116,9 @@ function previewFares(distanceKm: number, draft: Draft) {
   const km = Number(distanceKm);
   if (!Number.isFinite(km) || km <= 0) return null;
   const oneRaw = Math.round(km * draft.kmRate);
-  const oneWay = roundStep(Math.max(oneRaw, draft.minOneWay), draft.roundingStep);
+  const oneWay = roundStep(oneRaw, draft.roundingStep);
   const roundRaw = Math.round(oneWay * (1 + draft.returnPercent / 100));
-  const roundTrip = roundStep(Math.max(roundRaw, draft.minRound), draft.roundingStep);
+  const roundTrip = roundStep(roundRaw, draft.roundingStep);
   const usesGovernorate = km > draft.minKm;
   return { oneWay, roundTrip, usesGovernorate };
 }
@@ -163,7 +163,7 @@ function Field({
 export function TaxiPricingForm({ token, canOperate }: Props) {
   const [loaded, setLoaded] = useState<Record<string, unknown>>({});
   const [draft, setDraft] = useState<Draft>(DEFAULT_DRAFT);
-  const [previewKm, setPreviewKm] = useState(63);
+  const [previewKm, setPreviewKm] = useState(35);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -238,10 +238,11 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
         longDistanceExtraKm: draft.longDistanceExtraKm,
         roundingStep: draft.roundingStep,
         interGovernorateKmRate: draft.kmRate,
+        flatKmRateMinKm: draft.minKm,
         interGovernorateMinKm: draft.minKm,
         interGovernorateReturnRate: draft.returnPercent / 100,
-        interGovernorateMinOneWayFare: draft.minOneWay,
-        interGovernorateMinRoundTripFare: draft.minRound,
+        interGovernorateMinOneWayFare: 0,
+        interGovernorateMinRoundTripFare: 0,
       };
       await saveTaxiPricing(token, payload);
       setLoaded(payload);
@@ -271,10 +272,9 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
       ) : null}
 
       <div className="adm-card">
-        <h2 style={{ margin: '0 0 8px', fontSize: '1.1rem' }}>تسعيرة المحافظات</h2>
+        <h2 style={{ margin: '0 0 8px', fontSize: '1.1rem' }}>تسعيرة المسافات الطويلة</h2>
         <p style={{ color: 'var(--adm-muted)', marginTop: 0 }}>
-          تنطبق على كل العراق عندما تختلف محافظة الانطلاق عن الوصول (أو عندما تتجاوز المسافة الحد
-          الأدنى). ليست مرتبطة بمحافظة واحدة.
+          أي رحلة أطول من الحد أدناه تُحسب 300 دينار من أول كيلومتر، داخل المحافظة أو بينها.
         </p>
         <div className="adm-grid adm-grid-2" style={{ gap: 16 }}>
           <Field
@@ -293,21 +293,8 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
             onChange={(returnPercent) => patch({ returnPercent })}
           />
           <Field
-            label="أقل أجرة ذهاب (د.ع)"
-            hint="حتى لو كان حاصل الكم أقل، لا ينزل السعر عن هذا"
-            value={draft.minOneWay}
-            disabled={!canOperate}
-            onChange={(minOneWay) => patch({ minOneWay })}
-          />
-          <Field
-            label="أقل أجرة ذهاب وعودة (د.ع)"
-            value={draft.minRound}
-            disabled={!canOperate}
-            onChange={(minRound) => patch({ minRound })}
-          />
-          <Field
-            label="تبدأ تسعيرة المحافظات بعد (كم)"
-            hint="أقل من هذا تبقى تسعيرة المدينة حتى لو اختلفت المحافظة"
+            label="تبدأ تسعيرة 300 د.ع/كم بعد (كم)"
+            hint="فوق هذا الرقم يُحسب كل كم من الأول على سعر الكيلومتر أعلاه"
             value={draft.minKm}
             disabled={!canOperate}
             onChange={(minKm) => patch({ minKm })}
@@ -342,9 +329,9 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
           {[
-            { km: 63, label: '63 كم · واسط/بغداد' },
-            { km: 93.5, label: '93.5 كم · واسط/كربلاء' },
-            { km: 150, label: '150 كم' },
+            { km: 13, label: '13 كم · يومية' },
+            { km: 35, label: '35 كم · 300/كم' },
+            { km: 63, label: '63 كم' },
           ].map((item) => (
             <button
               key={item.km}
@@ -358,16 +345,15 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
         </div>
         {preview && !preview.usesGovernorate ? (
           <p style={{ color: 'var(--adm-danger)', marginBottom: 0, marginTop: 12 }}>
-            هذه المسافة أقل من {formatAdminNumber(draft.minKm)} كم، فالتطبيق سيستخدم تسعيرة المدينة
-            لا تسعيرة المحافظات.
+            هذه المسافة ليست فوق {formatAdminNumber(draft.minKm)} كم، فتُستخدم تسعيرة المدينة.
           </p>
         ) : null}
       </div>
 
       <div className="adm-card">
-        <h2 style={{ margin: '0 0 8px', fontSize: '1.1rem' }}>تسعيرة المدينة (نفس المحافظة)</h2>
+        <h2 style={{ margin: '0 0 8px', fontSize: '1.1rem' }}>تسعيرة المدينة (حتى 13 كم)</h2>
         <p style={{ color: 'var(--adm-muted)', marginTop: 0 }}>
-          للرحلات داخل المحافظة أو الأقصر من حد المحافظات. التكسي الاقتصادي هو النوع الفعّال حالياً.
+          للرحلات حتى حد المسافة الطويلة. التكسي الاقتصادي هو النوع الفعّال حالياً.
         </p>
         <div className="adm-grid adm-grid-2" style={{ gap: 16 }}>
           <Field

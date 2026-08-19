@@ -140,6 +140,7 @@ class AppCartState {
         merchantIsFrozen: item.merchantIsFrozen,
         optionAr: pizzaLabel == null ? null : 'الحجم: $pizzaLabel',
         optionEn: pizzaLabel == null ? null : 'Size: $pizzaLabel',
+        subCategory: item.subCategory,
       ));
     }
     lastBlockReason = null;

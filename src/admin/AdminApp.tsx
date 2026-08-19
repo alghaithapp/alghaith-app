@@ -26,6 +26,7 @@ import { TaxiOpsPage } from './features/taxi/TaxiOpsPage';
 import { TaxiDeliveryPage } from './features/taxi/TaxiDeliveryPage';
 import { SupportChatPage } from './features/support-chat/SupportChatPage';
 import { OrdersOpsPage } from './features/orders/OrdersOpsPage';
+import { KashierOpsPage } from './features/kashier/KashierOpsPage';
 import { LiveOpsPage } from './features/live/LiveOpsPage';
 import { UnifiedSearchPage } from './features/search/UnifiedSearchPage';
 import { SupportTicketsPage } from './features/tickets/SupportTicketsPage';
@@ -84,6 +85,7 @@ function ProtectedRoutes() {
         <Route path="support-chat" element={<SupportChatPage />} />
         <Route path="tickets" element={<SupportTicketsPage />} />
         <Route path="orders" element={<OrdersOpsPage />} />
+        <Route path="kashier" element={<KashierOpsPage />} />
         <Route path="taxi" element={<TaxiOpsPage />} />
         <Route path="live" element={<LiveOpsPage />} />
         <Route path="search" element={<UnifiedSearchPage />} />

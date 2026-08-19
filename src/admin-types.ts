@@ -86,21 +86,21 @@ export interface MerchantCategoryUpdateResponse {
 
 /** فئات فرعية لقسم التسوق (product) */
 export const SHOPPING_PRODUCT_SUBCATEGORIES = [
-  { id: 'cosmetics', labelAr: 'كوزمتك' },
-  { id: 'home_goods', labelAr: 'مواد منزلية' },
-  { id: 'electrical_appliances', labelAr: 'أجهزة كهربائية' },
   { id: 'food_items', labelAr: 'مواد غذائية' },
-  { id: 'construction', labelAr: 'مواد إنشائية' },
-  { id: 'school', labelAr: 'لوازم مكتبية ومدرسية' },
-  { id: 'bakery', labelAr: 'مخابز ومعجنات' },
-  { id: 'meat', labelAr: 'لحوم' },
+  { id: 'home_goods', labelAr: 'مواد منزلية' },
   { id: 'grocery', labelAr: 'بقالة' },
-  { id: 'shoes_bags', labelAr: 'أحذية وحقائب' },
-  { id: 'kids_clothing', labelAr: 'ملابس أطفال' },
+  { id: 'meat', labelAr: 'لحوم' },
+  { id: 'bakery', labelAr: 'مخابز ومعجنات' },
+  { id: 'electrical_appliances', labelAr: 'أجهزة كهربائية' },
   { id: 'women_clothing', labelAr: 'ملابس نسائية' },
   { id: 'men_clothing', labelAr: 'ملابس رجالية' },
-  { id: 'gifts', labelAr: 'زهور وهدايا' },
+  { id: 'kids_clothing', labelAr: 'ملابس أطفال' },
+  { id: 'shoes_bags', labelAr: 'أحذية وحقائب' },
+  { id: 'cosmetics', labelAr: 'كوزمتك' },
   { id: 'accessories', labelAr: 'اكسسوارات' },
+  { id: 'gifts', labelAr: 'زهور وهدايا' },
+  { id: 'school', labelAr: 'لوازم مكتبية ومدرسية' },
+  { id: 'construction', labelAr: 'مواد إنشائية' },
   { id: 'hookah_cigarettes', labelAr: 'الأراكيل والسجائر' },
 ] as const;
 
@@ -366,6 +366,7 @@ export interface TaxiPricingConfig {
   longDistanceExtraKm: number;
   roundingStep: number;
   interGovernorateKmRate: number;
+  flatKmRateMinKm: number;
   interGovernorateMinKm: number;
   interGovernorateReturnRate: number;
   interGovernorateMinOneWayFare: number;
@@ -382,6 +383,10 @@ export interface AdminTaxiTrip {
   driverName?: string;
   pickupAddress: string;
   dropoffAddress: string;
+  pickupLat?: number;
+  pickupLng?: number;
+  dropoffLat?: number;
+  dropoffLng?: number;
   fare: number;
   taxiType: string;
   driverRating?: number;
@@ -433,6 +438,11 @@ export interface AdminOpsOrder {
   customerNameAr?: string;
   merchantPhone?: string;
   merchantStoreName?: string;
+  addressAr?: string;
+  merchantLatitude?: number | null;
+  merchantLongitude?: number | null;
+  customerLatitude?: number | null;
+  customerLongitude?: number | null;
   statusKey: string;
   statusAr?: string;
   cancelledBy?: string | null;
@@ -811,6 +821,10 @@ export interface CourierSummary {
   rating?: number;
   ratingCount?: number;
   documents?: OperatorDocuments;
+  lastLat?: number | null;
+  lastLng?: number | null;
+  locationUpdatedAt?: string | null;
+  mapsUrl?: string | null;
 }
 
 export interface DriverSummary {
@@ -833,6 +847,10 @@ export interface DriverSummary {
   taxiType?: string;
   carImage?: string;
   documents?: OperatorDocuments;
+  lastLat?: number | null;
+  lastLng?: number | null;
+  locationUpdatedAt?: string | null;
+  mapsUrl?: string | null;
 }
 
 export interface OperatorDocuments {

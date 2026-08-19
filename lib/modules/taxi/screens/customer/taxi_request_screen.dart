@@ -27,8 +27,7 @@ import '../../../../utils/guest_gate.dart';
 import '../../services/taxi_places_service.dart';
 import '../../widgets/taxi_map_widget.dart';
 import '../../widgets/taxi_type_image.dart';
-import '../../widgets/taxi_favorite_places_row.dart';
-import '../../widgets/taxi_saved_place_role_sheet.dart';
+import 'taxi_saved_places_screen.dart';
 import '../../widgets/taxi_customer_trip_actions.dart';
 import '../../utils/taxi_labels.dart';
 import '../../utils/taxi_stop_wait_options.dart';
@@ -169,10 +168,17 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     await _applySavedPlace(pending.place, pending.field);
   }
 
-  Future<void> _promptAndApplySavedPlace(TaxiFavoritePlace place) async {
-    final field = await showTaxiSavedPlaceRoleSheet(context, place: place);
-    if (field == null || !mounted) return;
-    await _applySavedPlace(place, field);
+  Future<void> _openSavedPlacesFromRequest() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (ctx) => TaxiSavedPlacesScreen(
+          onPlaceSelected: (place, field) {
+            Navigator.pop(ctx);
+            unawaited(_applySavedPlace(place, field));
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _applySavedPlace(
@@ -480,7 +486,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                   .toList(),
               routePoints: _draft.routePoints,
               showCrosshair: !tripLocked && _draft.pickupCoord == null,
-              onMapTap: tripLocked ? null : _onMapTapped,
+              onMapLongPress: tripLocked ? null : _onMapLongPressed,
               onPickupDragEnd: tripLocked ? null : _onPickupDragEnd,
               onDropoffDragEnd: tripLocked ? null : _onDropoffDragEnd,
             ),
@@ -496,7 +502,6 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                   isLocating: _isGettingLocation,
                   autoLocateEnabled: _autoLocateEnabled,
                   onLocate: _handleLocateTap,
-                  title: 'طلب تكسي',
                 ),
               ),
 
@@ -588,6 +593,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                       setState(() => _autoLocateEnabled = value),
                   withStop: _withStop,
                   stopWaitMinutes: _draft.stopWaitMinutes,
+                  distanceKm: _draft.distanceKm,
                   onStopWaitChanged: _draft.setStopWaitMinutes,
                   onTripModeChanged: (value) {
                     if (_withStop != value) {
@@ -634,8 +640,8 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                       ? 'رحلة مفتوحة'
                       : _draft.dropoffController.text.trim(),
                   onReset: _resetTripData,
-                  favoritesRow: TaxiFavoritePlacesRow(
-                    onSelected: (place) => _promptAndApplySavedPlace(place),
+                  favoritesRow: _SavedAddressesButton(
+                    onTap: _openSavedPlacesFromRequest,
                   ),
                   fieldsCard: TaxiTripRouteFieldsCard(
                     pickupController: _draft.pickupController,
@@ -690,182 +696,106 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                 left: 0,
                 right: 0,
                 bottom: widget.bottomNavInset,
-                child: ClipRRect(
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(28),
-                    topRight: Radius.circular(28),
-                  ),
-                  child: BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 300),
-                      curve: Curves.easeOutCubic,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.82),
-                        borderRadius: const BorderRadius.only(
-                          topLeft: Radius.circular(28),
-                          topRight: Radius.circular(28),
-                        ),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.25),
-                          width: 1.5,
-                        ),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x1A000000),
-                            blurRadius: 30,
-                            offset: Offset(0, -6),
-                          ),
-                        ],
+                child: Container(
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFF8FAFB),
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color(0x38000000),
+                        blurRadius: 40,
+                        offset: Offset(0, -8),
                       ),
-                      child: SafeArea(
+                    ],
+                  ),
+                  child: SafeArea(
                     top: false,
                     bottom: false,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          // ── شريط تدرج علوي ──
                           Container(
-                            height: 4,
-                            width: 60,
-                            margin: const EdgeInsets.only(top: 8, bottom: 10),
+                            width: 42,
+                            height: 5,
                             decoration: BoxDecoration(
-                              gradient: AppColors.accentGradientLinear,
-                              borderRadius: BorderRadius.circular(2),
+                              color: const Color(0xFFD0D5DD),
+                              borderRadius: BorderRadius.circular(99),
                             ),
                           ),
-
-                          // ── العنوان مع زر الخروج ──
+                          const SizedBox(height: 12),
                           Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Row(
-                                children: [
-                                  Icon(Icons.local_taxi, color: AppColors.primary, size: 22),
-                                  SizedBox(width: 8),
-                                  Text(
-                                    'اختر نوع السيارة',
-                                    style: TextStyle(
-                                      fontFamily: 'Cairo',
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                              const Expanded(
+                                child: Text(
+                                  'اختر نوع المركبة',
+                                  style: TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w900,
+                                    color: AppColors.primaryDark,
                                   ),
-                                ],
+                                ),
                               ),
                               GestureDetector(
                                 onTap: _onDismissCarSelection,
                                 child: Container(
-                                  width: 32, height: 32,
+                                  width: 32,
+                                  height: 32,
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFF2F2F2),
-                                    borderRadius: BorderRadius.circular(8),
+                                    color: const Color(0xFFEEF2F4),
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
                                   child: const Icon(
                                     Icons.close,
                                     size: 18,
-                                    color: AppColors.textSecondary,
+                                    color: Color(0xFF667085),
                                   ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-
-                          // ── صف المسافة ووقت الوصول ──
-                          Row(
-                            children: [
-                              if (_draft.displayedDistanceKm > 0) ...[
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary.withValues(alpha: 0.08),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(Icons.straighten, size: 14, color: AppColors.primary),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        '${_draft.displayedDistanceKm.toStringAsFixed(1)} كم',
-                                        style: const TextStyle(
-                                          fontFamily: 'Cairo',
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.primary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                              ],
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                decoration: BoxDecoration(
-                                  color: AppColors.accent.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(Icons.access_time, size: 14, color: AppColors.accent),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      _tripEtaLabel,
-                                      style: const TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.accent,
-                                      ),
-                                    ),
-                                  ],
                                 ),
                               ),
                             ],
                           ),
                           const SizedBox(height: 10),
-
-                          if (_draft.isOpenTrip) ...[
-                            // ── الرحلة المفتوحة: العداد بدل بطاقات الأسعار ──
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              if (_draft.displayedDistanceKm > 0)
+                                _MetaPill(
+                                  text:
+                                      '${_draft.displayedDistanceKm.toStringAsFixed(1)} كم',
+                                ),
+                              _MetaPill(
+                                text: _tripEtaLabel,
+                                gold: true,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          if (_draft.isOpenTrip)
                             Container(
+                              width: double.infinity,
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 0.06),
-                                borderRadius: BorderRadius.circular(14),
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
-                                  color: AppColors.primary
-                                      .withValues(alpha: 0.18),
+                                  color: AppColors.primary,
+                                  width: 2,
                                 ),
                               ),
-                              child: const Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Icon(Icons.speed_rounded,
-                                          color: AppColors.primary, size: 20),
-                                      SizedBox(width: 8),
-                                      Text(
-                                        'تكسي اقتصادي — رحلة مفتوحة',
-                                        style: TextStyle(
-                                          fontFamily: 'Cairo',
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w800,
-                                          color: AppColors.primary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
+                              child: const Text(
+                                'تكسي اقتصادي — رحلة مفتوحة بالعداد',
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primary,
+                                ),
                               ),
-                            ),
-                          ] else ...[
-                            // ── المركبات: تكتك/واز معروضان لكن غير متاحين، اقتصادي فقط فعّال ──
+                            )
+                          else ...[
                             _FareOptionCard(
                               type: TaxiType.tuktuk,
                               price: '${_draft.fareTuktuk} د.ع',
@@ -873,7 +803,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                               enabled: false,
                               onTap: () {},
                             ),
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 8),
                             _FareOptionCard(
                               type: TaxiType.wazz,
                               price: '${_draft.fareWazz} د.ع',
@@ -881,82 +811,42 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                               enabled: false,
                               onTap: () {},
                             ),
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 8),
                             _FareOptionCard(
                               type: TaxiType.economic,
                               price: '${_draft.fareEconomic} د.ع',
                               isSelected: _draft.selectedTaxiType ==
                                   TaxiType.economic,
-                              onTap: () =>
-                                  _draft.setSelectedTaxiType(TaxiType.economic),
+                              onTap: () => _draft
+                                  .setSelectedTaxiType(TaxiType.economic),
                             ),
-                            // ── Toggle: ذهاب فقط / ذهاب وعودة ──
+                            const SizedBox(height: 10),
                             Container(
                               padding: const EdgeInsets.all(4),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFF2F2F7),
+                                color: const Color(0xFFEEF2F4),
                                 borderRadius: BorderRadius.circular(14),
                               ),
                               child: Row(
                                 children: [
                                   Expanded(
-                                    child: GestureDetector(
+                                    child: _TripKindTab(
+                                      label: 'ذهاب فقط',
+                                      selected: !_draft.isRoundTrip,
                                       onTap: () {
                                         _draft.setRoundTrip(false);
                                         unawaited(_calculateFares());
                                       },
-                                      child: AnimatedContainer(
-                                        duration: const Duration(milliseconds: 200),
-                                        padding: const EdgeInsets.symmetric(vertical: 10),
-                                        decoration: BoxDecoration(
-                                          color: !_draft.isRoundTrip ? Colors.white : Colors.transparent,
-                                          borderRadius: BorderRadius.circular(11),
-                                          boxShadow: !_draft.isRoundTrip
-                                              ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 6, offset: const Offset(0, 2))]
-                                              : null,
-                                        ),
-                                        child: Row(
-                                          mainAxisAlignment: MainAxisAlignment.center,
-                                          children: [
-                                            Icon(Icons.arrow_forward, size: 16, color: !_draft.isRoundTrip ? AppColors.primary : Colors.grey),
-                                            const SizedBox(width: 4),
-                                            Text('ذهاب فقط',
-                                              style: TextStyle(fontFamily: 'Cairo', fontSize: 13, fontWeight: FontWeight.w700,
-                                                color: !_draft.isRoundTrip ? AppColors.primary : Colors.grey),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
                                     ),
                                   ),
                                   Expanded(
-                                    child: GestureDetector(
+                                    child: _TripKindTab(
+                                      label: 'ذهاب وعودة',
+                                      selected: _draft.isRoundTrip,
                                       onTap: () {
                                         _draft.setRoundTrip(true);
                                         unawaited(_calculateFares());
                                       },
-                                      child: AnimatedContainer(
-                                        duration: const Duration(milliseconds: 200),
-                                        padding: const EdgeInsets.symmetric(vertical: 10),
-                                        decoration: BoxDecoration(
-                                          color: _draft.isRoundTrip ? Colors.white : Colors.transparent,
-                                          borderRadius: BorderRadius.circular(11),
-                                          boxShadow: _draft.isRoundTrip
-                                              ? [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 6, offset: const Offset(0, 2))]
-                                              : null,
-                                        ),
-                                        child: Row(
-                                          mainAxisAlignment: MainAxisAlignment.center,
-                                          children: [
-                                            const Icon(Icons.replay, size: 16, color: AppColors.primary),
-                                            const SizedBox(width: 4),
-                                            Text('ذهاب وعودة',
-                                              style: TextStyle(fontFamily: 'Cairo', fontSize: 13, fontWeight: FontWeight.w700,
-                                                color: _draft.isRoundTrip ? AppColors.primary : Colors.grey),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
                                     ),
                                   ),
                                 ],
@@ -964,50 +854,23 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                             ),
                           ],
                           const SizedBox(height: 12),
-
-                          const SizedBox(height: 8),
-
-                          // ── زر "تأكيد وطلب" بتدرج احترافي ──
                           SizedBox(
-                            width: double.infinity, height: 56,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(16),
-                                gradient: AppColors.accentGradientLinear,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: AppColors.accent.withValues(alpha: 0.4),
-                                    blurRadius: 12,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: ElevatedButton(
-                                onPressed: _onConfirmRequest,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.transparent,
-                                  shadowColor: Colors.transparent,
-                                  foregroundColor: Colors.white,
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
+                            width: double.infinity,
+                            height: 48,
+                            child: FilledButton(
+                              onPressed: _onConfirmRequest,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
                                 ),
-                                child: const Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Text(
-                                      'تأكيد وطلب',
-                                      style: TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w800,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                    SizedBox(width: 8),
-                                    Icon(Icons.arrow_back_rounded, color: Colors.white, size: 22),
-                                  ],
+                              ),
+                              child: const Text(
+                                'تأكيد وطلب',
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w900,
                                 ),
                               ),
                             ),
@@ -1015,10 +878,8 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                         ],
                       ),
                     ),
-                    ),
                   ),
                 ),
-              ),
               ),
 
             // ── Overlay اختيار الموقع من الخريطة (Crosshair + تأكيد) ──
@@ -1160,9 +1021,11 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     await _fitMapToLocations();
   }
 
-  void _onMapTapped(LatLng latlng) async {
-    HapticFeedback.selectionClick();
-    final place = await TaxiPlacesService.resolveMapTapPlace(latlng);    if (!mounted) return;
+  /// عند الضغط المطوّل على الخريطة — يُعيَّن الانطلاق أو الوصول حسب الحقل النشط.
+  void _onMapLongPressed(LatLng latlng) async {
+    HapticFeedback.mediumImpact();
+    final place = await TaxiPlacesService.resolveMapTapPlace(latlng);
+    if (!mounted) return;
     _draft.clearSuggestions();
     final coord = place.latLng ?? latlng;
     final address = place.displayName;
@@ -1372,6 +1235,7 @@ class _TaxiRequestPanel extends StatelessWidget {
     required this.onTripModeChanged,
     this.stopWaitMinutes,
     this.onStopWaitChanged,
+    this.distanceKm = 0,
     required this.pickupSet,
     required this.dropoffSet,
     required this.pickupAddress,
@@ -1397,6 +1261,7 @@ class _TaxiRequestPanel extends StatelessWidget {
   final ValueChanged<bool> onTripModeChanged;
   final int? stopWaitMinutes;
   final ValueChanged<int?>? onStopWaitChanged;
+  final double distanceKm;
   final bool pickupSet;
   final bool dropoffSet;
   final String pickupAddress;
@@ -1423,12 +1288,27 @@ class _TaxiRequestPanel extends StatelessWidget {
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeOut,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-        decoration: TaxiD.surfaceCard(radius: TaxiD.radiusXLarge),
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF7FAFB),
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: TaxiD.shadowFloating,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Center(
+              child: Container(
+                width: 42,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD0D5DD),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
             // ═══ اختيار نوع الرحلة ═══
             _TripModeSelector(
               withStop: withStop,
@@ -1438,10 +1318,16 @@ class _TaxiRequestPanel extends StatelessWidget {
               const SizedBox(height: 10),
               _StopWaitDurationPicker(
                 selectedMinutes: stopWaitMinutes,
+                distanceKm: distanceKm,
                 onChanged: onStopWaitChanged,
               ),
             ],
             const SizedBox(height: 12),
+
+            if (!dropoffSet) ...[
+              favoritesRow,
+              const SizedBox(height: 8),
+            ],
 
             // ═══ حالة A: لا انطلاق ← اختيار الانطلاق ═══
             if (!pickupSet) ...[
@@ -1449,8 +1335,6 @@ class _TaxiRequestPanel extends StatelessWidget {
                 enabled: autoLocateEnabled,
                 onChanged: onAutoLocateChanged,
               ),
-              const SizedBox(height: 8),
-              favoritesRow,
               const SizedBox(height: 8),
               fieldsCard,
               if (suggestionsPanel != null) ...[
@@ -1929,76 +1813,99 @@ class _FloatingTopBar extends StatelessWidget {
     required this.isLocating,
     required this.autoLocateEnabled,
     required this.onLocate,
-    required this.title,
   });
 
   final VoidCallback onBack;
   final bool isLocating;
   final bool autoLocateEnabled;
   final VoidCallback onLocate;
-  final String title;
 
   @override
   Widget build(BuildContext context) {
-    return TaxiFloatingPanel(
-      radius: TaxiD.radiusPill,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      child: Row(
-        children: [
-          // زر رجوع
-          Material(
-            color: Colors.white.withValues(alpha: 0.7),
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onBack,
-              child: const Padding(
-                padding: EdgeInsets.all(9),
-                child: Icon(Icons.arrow_forward_rounded,
-                    size: 20, color: TaxiD.textPrimary),
+    return Row(
+      children: [
+        _roundMapButton(
+          onTap: onBack,
+          child: const Icon(
+            Icons.arrow_forward_rounded,
+            size: 18,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const Spacer(),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withValues(alpha: 0.94),
+            borderRadius: BorderRadius.circular(999),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.2),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
               ),
-            ),
+            ],
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TaxiText.h2,
-            ),
-          ),
-          const SizedBox(width: 10),
-          // زر الموقع
-          Material(
-            color: autoLocateEnabled
-                ? TaxiD.primary
-                : Colors.grey.shade400,
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: isLocating ? null : onLocate,
-              child: Padding(
-                padding: const EdgeInsets.all(9),
-                child: isLocating
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white),
-                      )
-                    : Icon(
-                        autoLocateEnabled
-                            ? Icons.my_location_rounded
-                            : Icons.search_rounded,
-                        size: 20,
-                        color: Colors.white,
-                      ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.circle, size: 8, color: AppColors.accent),
+              SizedBox(width: 8),
+              Text(
+                'الغيث تكسي',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
+        const Spacer(),
+        _roundMapButton(
+          onTap: isLocating ? null : onLocate,
+          background: autoLocateEnabled ? AppColors.primary : Colors.white,
+          child: isLocating
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: autoLocateEnabled ? Colors.white : AppColors.primary,
+                  ),
+                )
+              : Icon(
+                  autoLocateEnabled
+                      ? Icons.my_location_rounded
+                      : Icons.search_rounded,
+                  size: 18,
+                  color: autoLocateEnabled ? Colors.white : AppColors.textPrimary,
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _roundMapButton({
+    required Widget child,
+    VoidCallback? onTap,
+    Color background = Colors.white,
+  }) {
+    return Material(
+      color: background,
+      borderRadius: BorderRadius.circular(14),
+      elevation: 3,
+      shadowColor: Colors.black26,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Center(child: child),
+        ),
       ),
     );
   }
@@ -2027,7 +1934,6 @@ class _TripModeSelector extends StatelessWidget {
           Expanded(
             child: _ModeOption(
               label: 'رحلة عادية',
-              icon: Icons.local_taxi_rounded,
               selected: !withStop,
               onTap: () => onChanged(false),
             ),
@@ -2036,7 +1942,6 @@ class _TripModeSelector extends StatelessWidget {
           Expanded(
             child: _ModeOption(
               label: 'مع نقطة توقف',
-              icon: Icons.alt_route_rounded,
               selected: withStop,
               onTap: () => onChanged(true),
             ),
@@ -2051,15 +1956,20 @@ class _TripModeSelector extends StatelessWidget {
 class _StopWaitDurationPicker extends StatelessWidget {
   const _StopWaitDurationPicker({
     required this.selectedMinutes,
+    this.distanceKm = 0,
     this.onChanged,
   });
 
   final int? selectedMinutes;
+  final double distanceKm;
   final ValueChanged<int?>? onChanged;
 
   Future<void> _openOptions(BuildContext context) async {
+    final options = TaxiStopWaitOptions.optionsForDistance(distanceKm);
+    final longTrip = TaxiStopWaitOptions.isLongTripWait(distanceKm);
     final selected = await showModalBottomSheet<int>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
@@ -2094,61 +2004,85 @@ class _StopWaitDurationPicker extends StatelessWidget {
                       color: AppColors.primary,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  for (final option in TaxiStopWaitOptions.all)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Material(
-                        color: selectedMinutes == option.minutes
-                            ? AppColors.primary.withValues(alpha: 0.1)
-                            : const Color(0xFFF4F7F8),
-                        borderRadius: BorderRadius.circular(14),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => Navigator.of(context).pop(option.minutes),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  selectedMinutes == option.minutes
-                                      ? Icons.radio_button_checked_rounded
-                                      : Icons.radio_button_off_rounded,
-                                  size: 20,
-                                  color: AppColors.primary,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    option.labelAr,
-                                    style: const TextStyle(
-                                      fontFamily: 'Cairo',
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFF145B66),
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  TaxiStopWaitOptions.extraFareText(
-                                    option.extraFare,
-                                  ),
-                                  style: const TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.accent,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                  if (longTrip) ...[
+                    const SizedBox(height: 6),
+                    const Text(
+                      'للرحلات من 20 كم: أول 4 ساعات مجانية، بعدها 4,000 د.ع لكل ساعة تُضاف لأجور الرحلة.',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF5B6B73),
+                        height: 1.4,
                       ),
                     ),
+                  ],
+                  const SizedBox(height: 10),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(context).height * 0.55,
+                    ),
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: options.length,
+                      itemBuilder: (context, index) {
+                        final option = options[index];
+                        final fee = option.extraFareFor(distanceKm);
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Material(
+                            color: selectedMinutes == option.minutes
+                                ? AppColors.primary.withValues(alpha: 0.1)
+                                : const Color(0xFFF4F7F8),
+                            borderRadius: BorderRadius.circular(14),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () =>
+                                  Navigator.of(context).pop(option.minutes),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      selectedMinutes == option.minutes
+                                          ? Icons.radio_button_checked_rounded
+                                          : Icons.radio_button_off_rounded,
+                                      size: 20,
+                                      color: AppColors.primary,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        option.labelAr,
+                                        style: const TextStyle(
+                                          fontFamily: 'Cairo',
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF145B66),
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      TaxiStopWaitOptions.extraFareText(fee),
+                                      style: const TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.accent,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -2162,9 +2096,12 @@ class _StopWaitDurationPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final option = TaxiStopWaitOptions.optionForMinutes(selectedMinutes);
-    final label = option == null
-        ? 'اختر مدة التوقف'
-        : '${option.labelAr}  ${TaxiStopWaitOptions.extraFareText(option.extraFare)}';
+    final fee = option == null
+        ? null
+        : TaxiStopWaitOptions.feeForMinutes(
+            option.minutes,
+            distanceKm: distanceKm,
+          );
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -2181,42 +2118,33 @@ class _StopWaitDurationPicker extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const Icon(
-                Icons.timer_outlined,
-                size: 20,
-                color: AppColors.primary,
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'مدة التوقف',
-                style: TextStyle(
+              Text(
+                option == null
+                    ? 'مدة التوقف: اختر المدة'
+                    : 'مدة التوقف: ${option.labelAr}',
+                style: const TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
                   color: Color(0xFF145B66),
                 ),
               ),
               const Spacer(),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.left,
-                  style: TextStyle(
+              if (fee != null)
+                Text(
+                  TaxiStopWaitOptions.extraFareText(fee),
+                  style: const TextStyle(
                     fontFamily: 'Cairo',
-                    fontSize: 13,
+                    fontSize: 12,
                     fontWeight: FontWeight.w800,
-                    color: option == null
-                        ? Colors.grey.shade600
-                        : AppColors.primary,
+                    color: AppColors.accent,
                   ),
                 ),
-              ),
               const SizedBox(width: 4),
               Icon(
                 Icons.keyboard_arrow_down_rounded,
                 color: Colors.grey.shade600,
+                size: 20,
               ),
             ],
           ),
@@ -2229,13 +2157,11 @@ class _StopWaitDurationPicker extends StatelessWidget {
 class _ModeOption extends StatelessWidget {
   const _ModeOption({
     required this.label,
-    required this.icon,
     required this.selected,
     required this.onTap,
   });
 
   final String label;
-  final IconData icon;
   final bool selected;
   final VoidCallback onTap;
 
@@ -2246,46 +2172,26 @@ class _ModeOption extends StatelessWidget {
       curve: Curves.easeOut,
       decoration: BoxDecoration(
         color: selected ? AppColors.primary : Colors.transparent,
-        borderRadius: BorderRadius.circular(13),
-        boxShadow: selected
-            ? [
-                BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.3),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ]
-            : null,
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(12),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: 20,
-                  color: selected ? Colors.white : Colors.grey.shade500,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color:
-                        selected ? Colors.white : Colors.grey.shade600,
-                  ),
-                ),
-              ],
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: selected ? Colors.white : AppColors.primary,
+              ),
             ),
           ),
         ),
@@ -2517,6 +2423,45 @@ class _ResetButton extends StatelessWidget {
   }
 }
 
+/// زر عناوين محفوظة — نفس أسلوب «اطلب رحلة»: تركوازي ونص أبيض واضح.
+class _SavedAddressesButton extends StatelessWidget {
+  const _SavedAddressesButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      height: 48,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          color: TaxiD.primary,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: const Center(
+              child: Text(
+                'عناويني المحفوظة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// زر "اطلب رحلة" — تركوازي بنص أبيض وتصميم عصري.
 class _RequestRideButton extends StatelessWidget {
   const _RequestRideButton({
@@ -2531,51 +2476,40 @@ class _RequestRideButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: double.infinity,
-      height: 60,
+      height: 48,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(14),
           color: TaxiD.primary,
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF145B66).withValues(alpha: 0.35),
-              blurRadius: 18,
-              offset: const Offset(0, 8),
-            ),
-          ],
         ),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
             onTap: loading ? null : onPressed,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(14),
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),
               child: loading
-                  ? const SizedBox(
-                      width: 26,
-                      height: 26,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: Colors.white,
+                  ? const Center(
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: Colors.white,
+                        ),
                       ),
                     )
-                  : const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.local_taxi_rounded,
-                            size: 22, color: Colors.white),
-                        SizedBox(width: 10),
-                        Text(
-                          'اطلب رحلة',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 19,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.white,
-                          ),
+                  : const Center(
+                      child: Text(
+                        'اطلب رحلة',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
                         ),
-                      ],
+                      ),
                     ),
             ),
           ),
@@ -2780,6 +2714,72 @@ class _PendingTripBanner extends StatelessWidget {
   }
 }
 
+class _MetaPill extends StatelessWidget {
+  const _MetaPill({required this.text, this.gold = false});
+
+  final String text;
+  final bool gold;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: gold
+            ? AppColors.accent.withValues(alpha: 0.14)
+            : AppColors.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
+          color: gold ? const Color(0xFFB45309) : AppColors.primary,
+        ),
+      ),
+    );
+  }
+}
+
+class _TripKindTab extends StatelessWidget {
+  const _TripKindTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(11),
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+            color: selected ? AppColors.primary : const Color(0xFF98A2B3),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _FareOptionCard extends StatelessWidget {
   final TaxiType type;
   final String price;
@@ -2811,20 +2811,25 @@ class _FareOptionCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(TaxiD.radiusMedium),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: borderColor,
               width: isSelected && enabled ? 2 : 1,
             ),
-            boxShadow: isSelected && enabled ? TaxiD.shadowSoft : null,
           ),
           child: Row(
             children: [
               Opacity(
                 opacity: enabled ? 1 : 0.55,
-                child: TaxiTypeImage(type: type, width: 44, height: 44),
+                child: TaxiTypeImage(
+                  type: type,
+                  width: 56,
+                  height: 56,
+                  fit: BoxFit.contain,
+                  showBackground: true,
+                ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -2833,18 +2838,31 @@ class _FareOptionCard extends StatelessWidget {
                       type.labelAr,
                       style: TextStyle(
                         fontFamily: 'Cairo',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
                         color: enabled ? TaxiD.textPrimary : TaxiD.textMuted,
                       ),
                     ),
-                    if (!enabled) ...[
+                    if (enabled) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        type.subtitleAr,
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF667085),
+                        ),
+                      ),
+                    ] else ...[
                       const SizedBox(height: 2),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
-                          color: TaxiD.divider,
+                          color: const Color(0xFFEEF2F4),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: const Text(
@@ -2852,8 +2870,8 @@ class _FareOptionCard extends StatelessWidget {
                           style: TextStyle(
                             fontFamily: 'Cairo',
                             fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: TaxiD.textMuted,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF667085),
                           ),
                         ),
                       ),
@@ -2866,9 +2884,9 @@ class _FareOptionCard extends StatelessWidget {
                 style: TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 15,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w900,
                   color: enabled
-                      ? (isSelected ? TaxiD.primary : TaxiD.textPrimary)
+                      ? (isSelected ? AppColors.primary : TaxiD.textPrimary)
                       : TaxiD.textMuted,
                 ),
               ),

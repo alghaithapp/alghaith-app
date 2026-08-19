@@ -58,7 +58,7 @@ class _HubBannerImageState extends State<HubBannerImage> {
     if (ImageStorageService.isRemoteUrl(ref)) {
       provider = NetworkImage(ref);
     } else if (ref.startsWith('assets/')) {
-      provider = AssetImage(ref);
+      provider = AssetImage(ImageStorageService.bundledAssetFallbacks(ref).first);
     } else {
       return;
     }

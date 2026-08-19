@@ -341,6 +341,18 @@ class DatabaseRepository {
     });
   }
 
+  Future<void> updateCourierLiveLocation(
+    String phone,
+    double lat,
+    double lng,
+  ) async {
+    await ApiClient.instance.post('/db/courier-location', body: {
+      'phone': _phone(phone),
+      'lat': lat,
+      'lng': lng,
+    });
+  }
+
   Future<void> saveDeviceToken({
     required String phone,
     required String token,

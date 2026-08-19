@@ -233,7 +233,7 @@ class TaxiPlacesService {
     return resolved.displayName;
   }
 
-  /// عند النقر على الخريطة: يعرض إحداثيات رقمية مباشرة
+  /// عند الضغط المطوّل على الخريطة: يعرض إحداثيات رقمية مباشرة
   /// (بدلاً من اسم أقرب حي أو مكان — بناءً على طلب المستخدم).
   static Future<TaxiPlaceSuggestion> resolveMapTapPlace(LatLng point) async {
     return TaxiPlaceSuggestion(

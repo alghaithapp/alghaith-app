@@ -49,7 +49,7 @@ class AppImage extends StatelessWidget {
     );
     final layoutWidth = _finiteDimension(width);
     final layoutHeight = _finiteDimension(height);
-    final imageWidget = _buildImage(displayUrl, layoutWidth, layoutHeight);
+    final imageWidget = _buildImage(displayUrl, layoutWidth, layoutHeight, context);
 
     if (borderRadius != null) {
       return ClipRRect(
@@ -69,7 +69,12 @@ class AppImage extends StatelessWidget {
     );
   }
 
-  Widget _buildImage(String? normalizedData, double? layoutWidth, double? layoutHeight) {
+  Widget _buildImage(
+    String? normalizedData,
+    double? layoutWidth,
+    double? layoutHeight,
+    BuildContext context,
+  ) {
     if (normalizedData == null || normalizedData.isEmpty) {
       return _buildPlaceholder(layoutWidth, layoutHeight);
     }
@@ -104,17 +109,46 @@ class AppImage extends StatelessWidget {
     }
 
     if (normalizedData.startsWith('assets/')) {
-      return Image.asset(
-        normalizedData,
-        width: layoutWidth,
-        height: layoutHeight,
-        fit: fit,
-        errorBuilder: (context, error, stackTrace) =>
-            _buildError(layoutWidth, layoutHeight),
+      return _buildAssetImage(
+        ImageStorageService.bundledAssetFallbacks(normalizedData),
+        0,
+        layoutWidth,
+        layoutHeight,
+        context,
       );
     }
 
     return _buildPlaceholder(layoutWidth, layoutHeight);
+  }
+
+  Widget _buildAssetImage(
+    List<String> candidates,
+    int index,
+    double? layoutWidth,
+    double? layoutHeight,
+    BuildContext context,
+  ) {
+    if (index >= candidates.length) {
+      return _buildError(layoutWidth, layoutHeight);
+    }
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2;
+    final cacheWidth = layoutWidth == null
+        ? null
+        : (layoutWidth * dpr).round().clamp(64, 2048);
+    return Image.asset(
+      candidates[index],
+      width: layoutWidth,
+      height: layoutHeight,
+      fit: fit,
+      cacheWidth: cacheWidth,
+      errorBuilder: (context, error, stackTrace) => _buildAssetImage(
+        candidates,
+        index + 1,
+        layoutWidth,
+        layoutHeight,
+        context,
+      ),
+    );
   }
 
   Widget _buildNetworkImage(

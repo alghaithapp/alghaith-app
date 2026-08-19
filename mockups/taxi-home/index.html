@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>موكاب — الصفحة الرئيسية لتكسي الغيث</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --teal: #145B66;
+      --teal-dark: #0F4F5C;
+      --gold: #F5A01D;
+      --ink: #1A1A1A;
+      --muted: #667085;
+      --sheet: #F7FAFB;
+      --red: #C62828;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: Cairo, sans-serif;
+      background:
+        radial-gradient(1200px 600px at 80% -10%, #1a7a88 0%, transparent 50%),
+        linear-gradient(160deg, #0c3a42 0%, #145B66 45%, #0a2c32 100%);
+      padding: 16px 16px 28px;
+    }
+    .studio {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) 360px;
+      gap: 28px;
+      align-items: center;
+    }
+    .copy { color: #fff; }
+    .badge {
+      display: inline-block;
+      background: rgba(245,160,29,.18);
+      color: #FFD58A;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    .copy h1 { font-size: 24px; font-weight: 900; line-height: 1.35; margin-bottom: 8px; }
+    .copy p { color: rgba(255,255,255,.78); font-size: 14px; line-height: 1.7; margin-bottom: 12px; }
+    .note {
+      background: rgba(255,255,255,.08);
+      border: 1px solid rgba(255,255,255,.12);
+      border-radius: 16px;
+      padding: 12px 14px;
+      color: rgba(255,255,255,.85);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .phone {
+      width: 360px;
+      height: 740px;
+      background: #111;
+      border-radius: 46px;
+      padding: 10px;
+      box-shadow: 0 40px 80px rgba(0,0,0,.45), inset 0 0 0 2px rgba(255,255,255,.12);
+      position: relative;
+    }
+    .notch {
+      position: absolute;
+      top: 18px; left: 50%; transform: translateX(-50%);
+      width: 120px; height: 28px; background: #111; border-radius: 20px; z-index: 30;
+    }
+    .screen {
+      height: 100%;
+      border-radius: 36px;
+      overflow: hidden;
+      position: relative;
+      background: #0d3d44;
+    }
+    .map {
+      position: absolute; inset: 0;
+      background:
+        linear-gradient(180deg, rgba(20,91,102,.22) 0%, rgba(8,28,32,.55) 100%),
+        url("assets/taxi-home-map.png") center / cover no-repeat;
+    }
+    .status { position: relative; z-index: 8; display: flex; justify-content: space-between; padding: 16px 20px 0; color: #fff; font-size: 12px; font-weight: 700; }
+    .top {
+      position: relative; z-index: 8;
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 14px 0;
+    }
+    .icon-btn {
+      width: 40px; height: 40px; border-radius: 14px; background: rgba(255,255,255,.94);
+      display: grid; place-items: center; box-shadow: 0 8px 18px rgba(0,0,0,.16); font-size: 15px; border: 0; cursor: pointer;
+    }
+    .brand {
+      background: rgba(20,91,102,.94); color: #fff; padding: 8px 12px; border-radius: 999px;
+      font-size: 12px; font-weight: 800; display: flex; gap: 8px; align-items: center;
+    }
+    .brand i { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); display: block; }
+
+    .sheet {
+      position: absolute; left: 10px; right: 10px; bottom: 78px;
+      background: var(--sheet); border-radius: 24px;
+      padding: 10px 14px 14px; z-index: 12;
+      box-shadow: 0 -16px 36px rgba(0,0,0,.2);
+      max-height: 58%;
+      overflow: auto;
+    }
+    .handle { width: 42px; height: 5px; border-radius: 99px; background: #D0D5DD; margin: 2px auto 10px; }
+    .modes {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      background: rgba(20,91,102,.08); padding: 4px; border-radius: 16px; margin-bottom: 10px;
+    }
+    .mode {
+      border: 0; background: transparent; font-family: Cairo, sans-serif;
+      font-size: 12px; font-weight: 800; color: var(--teal); padding: 10px 6px;
+      border-radius: 12px; cursor: pointer;
+    }
+    .mode.on { background: var(--teal); color: #fff; }
+    .wait {
+      display: none; margin-bottom: 10px;
+      background: #fff; border: 1px solid #EEF2F4; border-radius: 14px;
+      padding: 10px 12px; font-size: 12px; font-weight: 800; color: var(--teal);
+      justify-content: space-between; align-items: center;
+    }
+    .wait.show { display: flex; }
+    .wait b { color: var(--gold); }
+
+    .favs { display: flex; gap: 6px; margin-bottom: 10px; overflow: auto; }
+    .chip {
+      flex: 0 0 auto; background: #fff; border: 1px solid #EEF2F4; border-radius: 999px;
+      padding: 6px 10px; font-size: 11px; font-weight: 800; color: var(--teal);
+    }
+
+    .field {
+      background: #fff; border: 1px solid #EEF2F4; border-radius: 16px; padding: 8px 10px; margin-bottom: 8px;
+    }
+    .row { display: flex; gap: 8px; align-items: center; padding: 6px 2px; }
+    .pin { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .pin.a { background: var(--gold); }
+    .pin.s { background: #F59E0B; }
+    .pin.b { background: var(--red); }
+    .lbl { font-size: 10px; color: var(--muted); font-weight: 700; }
+    .val { font-size: 13px; font-weight: 800; color: var(--ink); }
+    .stop-extra { display: none; }
+    .stop-extra.show { display: block; }
+    .add {
+      width: 100%; border: 1px dashed #C9D6D9; background: #fff; color: var(--teal);
+      font-family: Cairo, sans-serif; font-weight: 800; font-size: 12px;
+      padding: 9px; border-radius: 12px; cursor: pointer; margin-bottom: 8px;
+    }
+    .cta {
+      width: 100%; height: 48px; border: 0; border-radius: 14px;
+      background: var(--teal); color: #fff; font-family: Cairo, sans-serif;
+      font-size: 16px; font-weight: 900; cursor: pointer;
+    }
+    .open-link {
+      text-align: center; margin-top: 8px; font-size: 11px; font-weight: 800; color: #B45309; cursor: pointer;
+    }
+
+    .nav {
+      position: absolute; left: 14px; right: 14px; bottom: 10px; height: 58px;
+      background: rgba(255,255,255,.86); border-radius: 28px; z-index: 16;
+      display: grid; grid-template-columns: repeat(5, 1fr);
+      backdrop-filter: blur(16px);
+      box-shadow: 0 10px 24px rgba(20,91,102,.16);
+    }
+    .nav button {
+      border: 0; background: transparent; font-family: Cairo, sans-serif;
+      font-size: 9px; font-weight: 800; color: #98A2B3; cursor: pointer;
+    }
+    .nav button.on { color: var(--teal); }
+    .nav .ic { font-size: 16px; display: block; margin-bottom: 2px; }
+
+    .page {
+      display: none; position: absolute; inset: 0; z-index: 20;
+      background: #F2F2F7; padding: 48px 16px 80px; overflow: auto;
+    }
+    .page.show { display: block; }
+    .page h2 { font-size: 20px; color: var(--teal-dark); margin: 8px 0 14px; }
+    .card {
+      background: #fff; border-radius: 16px; padding: 14px; margin-bottom: 10px;
+      font-size: 13px; font-weight: 700; color: var(--ink);
+    }
+    .muted { color: var(--muted); font-weight: 700; font-size: 12px; }
+
+    @media (max-width: 860px) {
+      .studio { grid-template-columns: 1fr; justify-items: center; }
+      .copy { text-align: center; order: 2; max-width: 520px; }
+      .phone { order: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="studio">
+    <div class="copy">
+      <div class="badge">موكاب فقط — لم يُستبدل في التطبيق بعد</div>
+      <h1>الصفحة الرئيسية لطلب التكسي</h1>
+      <p>
+        نفس الشاشة: خريطة + نوع الرحلة (عادية أو مع نقطة توقف) + الانطلاق والوصول + اطلب رحلة.
+        أزرار التنقل في الأسفل تفتح طلبي الحالي والسجل والتواصل والحساب ورحلة مفتوحة دون الخروج من الخدمة.
+      </p>
+      <div class="note">
+        جرّب التبديل بين «رحلة عادية» و«مع نقطة توقف»، ثم اضغط أزرار الشريط السفلي. إن أعجبك الاتجاه نطبّقه في التطبيق.
+      </div>
+    </div>
+
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="screen">
+        <div class="map"></div>
+        <div class="status"><span>9:41</span><span>●●●</span></div>
+        <div class="top">
+          <button class="icon-btn" type="button">☰</button>
+          <div class="brand"><i></i> الغيث تكسي</div>
+          <button class="icon-btn" type="button">⌖</button>
+        </div>
+
+        <div class="sheet" id="sheet">
+          <div class="handle"></div>
+          <div class="modes">
+            <button class="mode on" id="modeNormal" type="button">رحلة عادية</button>
+            <button class="mode" id="modeStop" type="button">مع نقطة توقف</button>
+          </div>
+          <div class="wait" id="waitRow">مدة التوقف: 15 دقيقة <b>+500 د.ع</b></div>
+          <div class="favs">
+            <span class="chip">البيت</span>
+            <span class="chip">العمل</span>
+            <span class="chip">السوق</span>
+            <span class="chip">المستشفى</span>
+          </div>
+          <div class="field">
+            <div class="row">
+              <span class="pin a"></span>
+              <div>
+                <div class="lbl">الانطلاق</div>
+                <div class="val">موقف السوق — الصويرة</div>
+              </div>
+            </div>
+            <div class="stop-extra" id="stopBlock">
+              <div class="row">
+                <span class="pin s"></span>
+                <div>
+                  <div class="lbl">نقطة التوقف</div>
+                  <div class="val">مجمع المدارس</div>
+                </div>
+              </div>
+              <button class="add" type="button">+ إضافة نقطة توقف</button>
+            </div>
+            <div class="row">
+              <span class="pin b"></span>
+              <div>
+                <div class="lbl">الوصول</div>
+                <div class="val">المستشفى العام</div>
+              </div>
+            </div>
+          </div>
+          <button class="cta" type="button">اطلب رحلة</button>
+          <div class="open-link" id="openHint">أو رحلة مفتوحة بالعداد من الشريط أدناه</div>
+        </div>
+
+        <div class="page" id="page-order">
+          <h2>طلبي الحالي</h2>
+          <div class="card">لا يوجد طلب نشط الآن.<div class="muted">عند الطلب تظهر الرحلة هنا وعلى الخريطة.</div></div>
+        </div>
+        <div class="page" id="page-history">
+          <h2>سجل الطلبات</h2>
+          <div class="card">الصويرة → المستشفى<div class="muted">أمس · 8,500 د.ع · مكتملة</div></div>
+          <div class="card">البيت → السوق<div class="muted">الأحد · 6,000 د.ع · مكتملة</div></div>
+        </div>
+        <div class="page" id="page-open">
+          <h2>رحلة مفتوحة</h2>
+          <div class="card">عداد حي أثناء الرحلة. تحدد الانطلاق ثم يُحسب السعر حسب المسافة والوقت.</div>
+        </div>
+        <div class="page" id="page-support">
+          <h2>تواصل معنا</h2>
+          <div class="card">محادثة الدعم · اتصال · بلاغ عن رحلة</div>
+        </div>
+        <div class="page" id="page-account">
+          <h2>حسابي</h2>
+          <div class="card">الأماكن المحفوظة · بياناتي · تسجيل الخروج</div>
+        </div>
+
+        <nav class="nav">
+          <button type="button" data-page="order"><span class="ic">▣</span>طلبي</button>
+          <button type="button" data-page="history"><span class="ic">◷</span>السجل</button>
+          <button type="button" data-page="open"><span class="ic">⏱</span>مفتوحة</button>
+          <button type="button" data-page="support"><span class="ic">☎</span>تواصل</button>
+          <button type="button" data-page="account"><span class="ic">☺</span>حسابي</button>
+        </nav>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const modeNormal = document.getElementById('modeNormal');
+    const modeStop = document.getElementById('modeStop');
+    const stopBlock = document.getElementById('stopBlock');
+    const waitRow = document.getElementById('waitRow');
+    const pages = [...document.querySelectorAll('.page')];
+    const navBtns = [...document.querySelectorAll('.nav button')];
+
+    function setStop(on) {
+      modeNormal.classList.toggle('on', !on);
+      modeStop.classList.toggle('on', on);
+      stopBlock.classList.toggle('show', on);
+      waitRow.classList.toggle('show', on);
+    }
+    modeNormal.onclick = () => setStop(false);
+    modeStop.onclick = () => setStop(true);
+
+    let active = null;
+    navBtns.forEach((btn) => {
+      btn.onclick = () => {
+        const id = btn.dataset.page;
+        if (active === id) {
+          active = null;
+          pages.forEach((p) => p.classList.remove('show'));
+          navBtns.forEach((b) => b.classList.remove('on'));
+          return;
+        }
+        active = id;
+        pages.forEach((p) => p.classList.toggle('show', p.id === 'page-' + id));
+        navBtns.forEach((b) => b.classList.toggle('on', b === btn));
+      };
+    });
+  </script>
+</body>
+</html>

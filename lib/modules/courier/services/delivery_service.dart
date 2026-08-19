@@ -6,6 +6,7 @@ import '../../../services/supabase_service.dart';
 import '../../../models/app_models.dart';
 import '../../../modules/notifications/services/notification_hub.dart';
 import '../../../utils/courier_profile_fields.dart';
+import '../../../data/repositories/database_repository.dart';
 
 class DeliveryService extends ChangeNotifier {
   // ── Delivery state ─────────────────────────────────────────────
@@ -460,6 +461,16 @@ class DeliveryService extends ChangeNotifier {
 
   Future<void> setCourierAvailability(bool available) async {
     await setCourierProfile({'available': available});
+  }
+
+  Future<void> reportLiveLocation(double lat, double lng) async {
+    final phone = courierPhone.trim();
+    if (phone.isEmpty) return;
+    try {
+      await DatabaseRepository.instance.updateCourierLiveLocation(phone, lat, lng);
+    } catch (error) {
+      debugPrint('COURIER_LOCATION_ERROR: $error');
+    }
   }
 
   void notifyCourierApprovalTransition({

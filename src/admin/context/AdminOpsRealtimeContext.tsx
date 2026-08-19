@@ -47,10 +47,13 @@ export function AdminOpsRealtimeProvider({ children }: { children: React.ReactNo
       (import.meta.env.VITE_SOCKET_URL as string | undefined) ||
       'https://socket.alghaithst.com';
     const socket = io(url, {
-      transports: ['websocket'],
-      reconnectionAttempts: 1000,
-      reconnectionDelay: 500,
-      reconnectionDelayMax: 3000,
+      transports: ['websocket', 'polling'],
+      upgrade: true,
+      timeout: 12000,
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 400,
+      reconnectionDelayMax: 4000,
     });
     socketRef.current = socket;
 
@@ -59,6 +62,7 @@ export function AdminOpsRealtimeProvider({ children }: { children: React.ReactNo
       socket.emit('join', 'admin:ops');
     });
     socket.on('disconnect', () => setConnected(false));
+    socket.on('connect_error', () => setConnected(false));
     socket.on('live:ops', (payload: AdminLiveOpsEvent) => {
       const event = payload && typeof payload === 'object' ? payload : {};
       listenersRef.current.forEach((listener) => {
@@ -70,7 +74,17 @@ export function AdminOpsRealtimeProvider({ children }: { children: React.ReactNo
       });
     });
 
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && !socket.connected) {
+        socket.connect();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+
     return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
       socket.disconnect();
       socketRef.current = null;
       setConnected(false);

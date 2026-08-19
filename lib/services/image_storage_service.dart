@@ -234,6 +234,41 @@ class ImageStorageService {
     return trimmed.startsWith('assets/');
   }
 
+  static const List<String> bundledImageExtensions = [
+    '.png',
+    '.jpg',
+    '.jpeg',
+    '.webp',
+  ];
+
+  /// مسارات بديلة لنفس الأصل: PNG / JPG / JPEG / WebP.
+  static List<String> bundledAssetFallbacks(String? path) {
+    final trimmed = path?.trim() ?? '';
+    if (trimmed.isEmpty) return const [];
+    if (!trimmed.startsWith('assets/')) return [trimmed];
+
+    final lower = trimmed.toLowerCase();
+    var stem = trimmed;
+    for (final ext in bundledImageExtensions) {
+      if (lower.endsWith(ext)) {
+        stem = trimmed.substring(0, trimmed.length - ext.length);
+        break;
+      }
+    }
+
+    final seen = <String>{};
+    final out = <String>[];
+    void add(String value) {
+      if (seen.add(value)) out.add(value);
+    }
+
+    add(trimmed);
+    for (final ext in bundledImageExtensions) {
+      add('$stem$ext');
+    }
+    return out;
+  }
+
   /// صورة رفعها التاجر (رابط أو Base64) — تستبعد مسارات assets الافتراضية.
   static bool isMerchantUploadedImage(String? value) {
     final ref = normalizeImageRef(value);

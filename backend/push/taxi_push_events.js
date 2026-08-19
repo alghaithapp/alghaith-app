@@ -473,16 +473,23 @@ async function notifySingleDriver(requestMeta, driverPhone) {
 /**
  * إشعار الزبون بقبول السائق
  */
-async function notifyDriverAccepted(customerPhone, driverName, vehicleInfo) {
+function tripIds(requestId) {
+  const id = String(requestId || '').trim();
+  return id ? { orderId: id, requestId: id } : {};
+}
+
+async function notifyDriverAccepted(customerPhone, driverName, vehicleInfo, requestId) {
   if (!customerPhone) return;
 
   const payload = buildPushPayload({
-    title: '✅ تم قبول طلبك',
-    body: `السائق ${driverName || 'سائق'} في الطريق إليك`,
+    title: 'تم قبول طلبك',
+    body: `وافق الكابتن ${driverName || ''} على طلبك وهو في الطريق إليك`,
     data: {
       eventKey: 'taxi:driver_accepted',
+      audience: 'customer',
       driverName: String(driverName || '').trim(),
       vehicleInfo: String(vehicleInfo || '').trim(),
+      ...tripIds(requestId),
     },
   });
 
@@ -492,13 +499,15 @@ async function notifyDriverAccepted(customerPhone, driverName, vehicleInfo) {
 /**
  * إشعار الزبون بوصول السائق
  */
-async function notifyDriverArrived(customerPhone) {
+async function notifyDriverArrived(customerPhone, requestId) {
   if (!customerPhone) return;
   const payload = buildPushPayload({
-    title: '🚗 وصل السائق',
-    body: 'السائق في مكان الالتقاء',
+    title: 'وصل الكابتن',
+    body: 'الكابتن في مكان الالتقاء وهو بانتظارك',
     data: {
       eventKey: 'taxi:driver_arrived',
+      audience: 'customer',
+      ...tripIds(requestId),
     },
   });
 
@@ -511,12 +520,12 @@ async function notifyDriverArrived(customerPhone) {
 /**
  * إشعار الزبون أن السائق انطلق نحوه
  */
-async function notifyDriverOnWay(customerPhone) {
+async function notifyDriverOnWay(customerPhone, requestId) {
   if (!customerPhone) return;
   const payload = buildPushPayload({
     title: 'الكابتن في الطريق',
     body: 'الكابتن في الطريق إليك الآن',
-    data: { eventKey: 'taxi:driver_on_way' },
+    data: { eventKey: 'taxi:driver_on_way', audience: 'customer', ...tripIds(requestId) },
   });
   await sendPushToPhone(customerPhone, payload, {
     showSystemBanner: true,
@@ -527,12 +536,12 @@ async function notifyDriverOnWay(customerPhone) {
 /**
  * إشعار الزبون ببدء الرحلة بعد الركوب
  */
-async function notifyTripStarted(customerPhone) {
+async function notifyTripStarted(customerPhone, requestId) {
   if (!customerPhone) return;
   const payload = buildPushPayload({
     title: 'بدأت الرحلة',
     body: 'تم الاستلام — أنت في الطريق إلى الوجهة',
-    data: { eventKey: 'taxi:trip_started' },
+    data: { eventKey: 'taxi:trip_started', audience: 'customer', ...tripIds(requestId) },
   });
   await sendPushToPhone(customerPhone, payload, {
     showSystemBanner: true,
@@ -543,22 +552,27 @@ async function notifyTripStarted(customerPhone) {
 /**
  * إشعار الطرفين باكتمال الرحلة
  */
-async function notifyTripCompleted(customerPhone, driverPhone, fare) {
+async function notifyTripCompleted(customerPhone, driverPhone, fare, requestId) {
   const fareLabel = Number(fare || 0).toLocaleString('en-US');
+  const ids = tripIds(requestId);
   const customerPayload = buildPushPayload({
-    title: '✅ اكتملت الرحلة',
+    title: 'اكتملت الرحلة',
     body: `وصلت بسلام — نتمنى لك يوماً رائعاً. الأجرة: ${fareLabel} د.ع`,
     data: {
       eventKey: 'taxi:trip_completed',
+      audience: 'customer',
       fare: String(fare || '0'),
+      ...ids,
     },
   });
   const driverPayload = buildPushPayload({
-    title: '✅ اكتملت الرحلة',
+    title: 'اكتملت الرحلة',
     body: `تم إنهاء الرحلة بنجاح. الأجرة: ${fareLabel} د.ع`,
     data: {
       eventKey: 'taxi:trip_completed',
+      audience: 'driver',
       fare: String(fare || '0'),
+      ...ids,
     },
   });
 

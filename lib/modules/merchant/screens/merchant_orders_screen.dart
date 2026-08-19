@@ -701,7 +701,7 @@ class _OrderCard extends StatelessWidget {
                   ),
                   _StatusChip(
                     statusKey: order.statusKey,
-                    label: order.statusAr,
+                    label: order.merchantFacingStatusAr,
                   ),
                 ],
               ),
@@ -809,7 +809,7 @@ class _StatusChip extends StatelessWidget {
   String get _shortLabel {
     switch (statusKey) {
       case 'pending':
-        return 'جديد';
+        return 'طلب جديد';
       case 'accepted':
       case 'preparing':
         return 'قيد التحضير';

@@ -37,9 +37,21 @@ void main() {
       expect(TaxiFareCalculator.fareForType(5.0, TaxiType.economic), 3750);
     });
 
-    test('economic switches to 400 IQD per km after 15km', () {
-      expect(TaxiFareCalculator.fareForType(15.0, TaxiType.economic), 8750);
-      expect(TaxiFareCalculator.fareForType(20.0, TaxiType.economic), 10750);
+    test('economic city formula at 13km then 300 IQD/km above that', () {
+      expect(TaxiFareCalculator.fareForType(13.0, TaxiType.economic), 7750);
+      expect(
+        TaxiFareCalculator.fareForType(35.0, TaxiType.economic, interGovernorate: true),
+        10500,
+      );
+      expect(
+        TaxiFareCalculator.fareForTypeWithRoundTrip(
+          35.0,
+          TaxiType.economic,
+          true,
+          interGovernorate: true,
+        ),
+        16750,
+      );
     });
 
     test('only economic is allowed above 10km', () {
@@ -48,13 +60,16 @@ void main() {
     });
 
     test('has no maximum fare cap', () {
-      expect(TaxiFareCalculator.fareForType(200.0, TaxiType.economic), 82750);
+      expect(
+        TaxiFareCalculator.fareForType(200.0, TaxiType.economic, interGovernorate: true),
+        60000,
+      );
     });
 
-    test('inter-governorate uses a national floor for short hops', () {
+    test('inter-governorate economic is 300 IQD per km without a floor', () {
       expect(
         TaxiFareCalculator.fareForType(63, TaxiType.economic, interGovernorate: true),
-        28000,
+        19000,
       );
       expect(
         TaxiFareCalculator.fareForTypeWithRoundTrip(
@@ -63,11 +78,8 @@ void main() {
           true,
           interGovernorate: true,
         ),
-        45000,
+        30500,
       );
-    });
-
-    test('inter-governorate economic is 300 IQD per km', () {
       expect(
         TaxiFareCalculator.fareForType(93.5, TaxiType.economic, interGovernorate: true),
         28000,
@@ -79,7 +91,7 @@ void main() {
           true,
           interGovernorate: true,
         ),
-        45000,
+        44750,
       );
     });
 
@@ -98,14 +110,22 @@ void main() {
       );
     });
 
-    test('keeps same-governorate long trips on city formula', () {
+    test('uses 300 IQD/km for any trip over 13km', () {
       expect(
         TaxiFareCalculator.isInterGovernorateTrip(
-          oneWayDistanceKm: 60,
+          oneWayDistanceKm: 13,
           pickupAddress: 'الصويرة، محافظة واسط',
           dropoffAddress: 'الكوت، محافظة واسط',
         ),
         isFalse,
+      );
+      expect(
+        TaxiFareCalculator.isInterGovernorateTrip(
+          oneWayDistanceKm: 35,
+          pickupAddress: 'الصويرة، محافظة واسط',
+          dropoffAddress: 'الكوت، محافظة واسط',
+        ),
+        isTrue,
       );
     });
 

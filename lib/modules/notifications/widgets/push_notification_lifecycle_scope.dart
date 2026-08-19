@@ -284,11 +284,14 @@ class _PushNotificationLifecycleScopeState
     Map<String, dynamic> data,
   ) {
     switch (eventKey) {
-      case 'taxi:driver_on_way':
+      case 'taxi:driver_accepted':
+        final driverName = (data['driverName'] ?? '').toString().trim();
         return (
-          title: 'الكابتن في الطريق',
-          body: 'الكابتن في الطريق إليك الآن — ترقّبه قريباً.',
-          icon: Icons.directions_car_filled_rounded,
+          title: 'تم قبول طلبك',
+          body: driverName.isNotEmpty
+              ? 'وافق الكابتن $driverName على طلبك وهو في الطريق إليك.'
+              : 'وافق الكابتن على طلبك وهو في الطريق إليك.',
+          icon: Icons.check_circle_rounded,
         );
       case 'taxi:driver_arrived':
         return (
@@ -296,38 +299,18 @@ class _PushNotificationLifecycleScopeState
           body: 'الكابتن في مكان الالتقاء وهو بانتظارك.',
           icon: Icons.place_rounded,
         );
-      case 'taxi:trip_started':
-        return (
-          title: 'بدأت الرحلة',
-          body: 'تم الاستلام — أنت في الطريق إلى الوجهة.',
-          icon: Icons.navigation_rounded,
-        );
       case 'taxi:trip_completed':
         return (
           title: 'اكتملت الرحلة',
           body: 'شكراً لاستخدامك تكسي الغيث — قيّم تجربتك مع الكابتن.',
           icon: Icons.check_circle_rounded,
         );
-      case 'taxi:return_waiting':
-        final code = (data['tripCode'] ?? '').toString().trim();
+      case 'taxi:trip_cancelled':
+      case 'taxi:cancel_approved':
         return (
-          title: 'انتظار العودة',
-          body: code.isNotEmpty
-              ? 'العودة مجانية — الكود $code'
-              : 'الكابتن بانتظارك للعودة.',
-          icon: Icons.hourglass_top_rounded,
-        );
-      case 'taxi:return_on_way':
-        return (
-          title: 'في طريق العودة',
-          body: 'الكابتن في طريق العودة إليك.',
-          icon: Icons.u_turn_left_rounded,
-        );
-      case 'taxi:return_arrived':
-        return (
-          title: 'وصل الكابتن',
-          body: 'العودة مجانية — اكتملت الرحلة تقريباً.',
-          icon: Icons.flag_rounded,
+          title: 'أُلغيت الرحلة',
+          body: 'تم إلغاء طلب التكسي.',
+          icon: Icons.cancel_rounded,
         );
       default:
         return null;
