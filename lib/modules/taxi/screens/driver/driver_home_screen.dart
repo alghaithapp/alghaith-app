@@ -16,6 +16,7 @@ import '../../utils/taxi_labels.dart';
 import '../../utils/taxi_stop_wait_options.dart';
 import '../../widgets/taxi_map_widget.dart';
 import '../../widgets/taxi_party_avatar.dart';
+import '../../widgets/taxi_trip_kind_badge.dart';
 import 'driver_earnings_screen.dart';
 import 'driver_trip_screen.dart';
 
@@ -839,6 +840,11 @@ class _IncomingRequestCard extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 10),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TaxiTripKindBadge(request: request),
                 ),
                 const SizedBox(height: 14),
                 _MiniRouteTimeline(

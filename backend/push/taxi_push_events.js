@@ -136,8 +136,37 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
   const distanceValue = Number(requestMeta.distanceKm || requestMeta.distance_km) || 0;
   const pickupText = String(requestMeta.pickupAddress || requestMeta.pickup_address || '').trim();
   const dropoffText = String(requestMeta.dropoffAddress || requestMeta.dropoff_address || '').trim();
+  const tripTypeRaw = String(
+    requestMeta.tripType ||
+      requestMeta.trip_type ||
+      requestMeta.payload?.tripType ||
+      '',
+  ).trim();
+  const serviceKindRaw = String(
+    requestMeta.serviceKind ||
+      requestMeta.payload?.serviceKind ||
+      serviceKind ||
+      '',
+  ).trim();
+  const tripModeRaw = String(
+    requestMeta.tripMode || requestMeta.payload?.tripMode || '',
+  ).trim();
+  let tripKindAr = 'ذهاب فقط';
+  if (serviceKindRaw === 'open_trip' || tripModeRaw === 'open') {
+    tripKindAr = 'رحلة مفتوحة';
+  } else if (isDelivery) {
+    tripKindAr = 'توصيل بازار';
+  } else if (
+    tripTypeRaw === 'round_trip' ||
+    tripTypeRaw === 'bazaar_round_trip' ||
+    requestMeta.isRoundTrip === true ||
+    requestMeta.payload?.isRoundTrip === true
+  ) {
+    tripKindAr = 'ذهاب وعودة';
+  }
 
   const detailParts = [];
+  detailParts.push(tripKindAr);
   if (distanceValue > 0) {
     detailParts.push(`المسافة: ${distanceValue.toFixed(1)} كم`);
   }
@@ -152,8 +181,8 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
     title: isDelivery
       ? '🚕 طلب تكسي البازار'
       : isAdminCustomer
-        ? `🚕 طلب ${taxiTypeAr} من الإدارة`
-        : `🚕 طلب ${taxiTypeAr}`,
+        ? `🚕 طلب ${taxiTypeAr} من الإدارة — ${tripKindAr}`
+        : `🚕 طلب ${taxiTypeAr} — ${tripKindAr}`,
     body: isDelivery
       ? 'طلب توصيل إلى بازار ومطاعم الغيث — افتح التطبيق لعرض التفاصيل.'
       : isAdminCustomer
@@ -358,9 +387,35 @@ async function notifySingleDriver(requestMeta, driverPhone) {
   const phone = String(driverPhone || '').trim();
   if (!requestId || !phone) return emptyAudit;
 
+  const tripTypeRaw = String(
+    requestMeta.tripType ||
+      requestMeta.trip_type ||
+      requestMeta.payload?.tripType ||
+      '',
+  ).trim();
+  const serviceKindRaw = String(
+    requestMeta.serviceKind || requestMeta.payload?.serviceKind || '',
+  ).trim();
+  const tripModeRaw = String(
+    requestMeta.tripMode || requestMeta.payload?.tripMode || '',
+  ).trim();
+  let tripKindAr = 'ذهاب فقط';
+  if (serviceKindRaw === 'open_trip' || tripModeRaw === 'open') {
+    tripKindAr = 'رحلة مفتوحة';
+  } else if (serviceKindRaw === 'taxi_delivery') {
+    tripKindAr = 'توصيل بازار';
+  } else if (
+    tripTypeRaw === 'round_trip' ||
+    tripTypeRaw === 'bazaar_round_trip' ||
+    requestMeta.isRoundTrip === true ||
+    requestMeta.payload?.isRoundTrip === true
+  ) {
+    tripKindAr = 'ذهاب وعودة';
+  }
+
   const payload = buildPushPayload({
-    title: '🚕 طلب تكسي جديد',
-    body: `من: ${requestMeta.pickupAddress || 'غير محدد'} → إلى: ${requestMeta.dropoffAddress || 'غير محدد'}`,
+    title: `🚕 طلب تكسي جديد — ${tripKindAr}`,
+    body: `${tripKindAr} · من: ${requestMeta.pickupAddress || 'غير محدد'} → إلى: ${requestMeta.dropoffAddress || 'غير محدد'}`,
     data: {
       audience: 'driver',
       eventKey: 'taxi:pool_new',

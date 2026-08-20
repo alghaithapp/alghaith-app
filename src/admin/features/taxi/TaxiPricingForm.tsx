@@ -11,6 +11,7 @@ type Props = {
 type Draft = {
   kmRate: number;
   returnPercent: number;
+  localReturnPercent: number;
   minKm: number;
   minOneWay: number;
   minRound: number;
@@ -32,6 +33,7 @@ type Draft = {
 const DEFAULT_DRAFT: Draft = {
   kmRate: 300,
   returnPercent: 60,
+  localReturnPercent: 70,
   minKm: 13,
     minOneWay: 0,
     minRound: 0,
@@ -90,9 +92,13 @@ function draftFromConfig(raw: Record<string, unknown>): Draft {
   const wazz = typePricing(raw.wazz, { base: 1500, extraKm: 300, min: 1500 });
   const returnRate = num(raw.interGovernorateReturnRate, 0.6);
   const returnPercent = returnRate > 2 ? returnRate : Math.round(returnRate * 1000) / 10;
+  const localReturnRate = num(raw.localRoundTripReturnRate, 0.7);
+  const localReturnPercent =
+    localReturnRate > 2 ? localReturnRate : Math.round(localReturnRate * 1000) / 10;
   return {
     kmRate: num(raw.interGovernorateKmRate, 300),
     returnPercent,
+    localReturnPercent,
     minKm: num(raw.flatKmRateMinKm, 13),
     minOneWay: num(raw.interGovernorateMinOneWayFare, 0),
     minRound: num(raw.interGovernorateMinRoundTripFare, 0),
@@ -202,7 +208,11 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
       return;
     }
     if (draft.returnPercent < 0 || draft.returnPercent > 200) {
-      setError('نسبة العودة يجب أن تكون بين 0 و 200.');
+      setError('نسبة العودة للمسافات الطويلة يجب أن تكون بين 0 و 200.');
+      return;
+    }
+    if (draft.localReturnPercent < 0 || draft.localReturnPercent > 200) {
+      setError('نسبة العودة للرحلات القصيرة يجب أن تكون بين 0 و 200.');
       return;
     }
     setSaving(true);
@@ -241,6 +251,7 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
         flatKmRateMinKm: draft.minKm,
         interGovernorateMinKm: draft.minKm,
         interGovernorateReturnRate: draft.returnPercent / 100,
+        localRoundTripReturnRate: draft.localReturnPercent / 100,
         interGovernorateMinOneWayFare: 0,
         interGovernorateMinRoundTripFare: 0,
       };
@@ -285,12 +296,20 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
             onChange={(kmRate) => patch({ kmRate })}
           />
           <Field
-            label="العودة نسبة من سعر الذهاب (%)"
-            hint="60 تعني أن الذهاب والعودة = الذهاب + 60٪ منه"
+            label="العودة نسبة من سعر الذهاب — فوق الحد (%)"
+            hint="للمسافات الطويلة فوق الحد. 60 تعني الذهاب + 60٪ عودة"
             value={draft.returnPercent}
             step="1"
             disabled={!canOperate}
             onChange={(returnPercent) => patch({ returnPercent })}
+          />
+          <Field
+            label="العودة نسبة من سعر الذهاب — داخل المدينة (%)"
+            hint="لرحلات ≤ الحد أعلاه. 70 تعني الذهاب + 70٪ عودة"
+            value={draft.localReturnPercent}
+            step="1"
+            disabled={!canOperate}
+            onChange={(localReturnPercent) => patch({ localReturnPercent })}
           />
           <Field
             label="تبدأ تسعيرة 300 د.ع/كم بعد (كم)"

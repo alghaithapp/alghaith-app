@@ -10,6 +10,7 @@ import '../../providers/taxi_provider.dart';
 import '../../utils/taxi_driver_request_actions.dart';
 import '../../utils/taxi_stop_wait_options.dart';
 import '../../widgets/taxi_party_avatar.dart';
+import '../../widgets/taxi_trip_kind_badge.dart';
 import 'driver_earnings_screen.dart';
 
 /// تنبيه طلب تكسي بملء الشاشة — ليس مكالمة هاتفية.
@@ -293,6 +294,12 @@ class _DriverIncomingRequestScreenState
                                   color: Colors.white70,
                                 ),
                               ),
+                              const SizedBox(height: 6),
+                              TaxiTripKindBadge(
+                                request: request,
+                                compact: true,
+                                onDark: true,
+                              ),
                             ],
                           ),
                         ],
@@ -313,6 +320,14 @@ class _DriverIncomingRequestScreenState
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: TaxiTripKindBadge(
+                                request: request,
+                                onDark: true,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
                             _RouteRow(
                               icon: Icons.trip_origin,
                               iconColor: AppColors.accent,

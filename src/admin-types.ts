@@ -369,6 +369,7 @@ export interface TaxiPricingConfig {
   flatKmRateMinKm: number;
   interGovernorateMinKm: number;
   interGovernorateReturnRate: number;
+  localRoundTripReturnRate?: number;
   interGovernorateMinOneWayFare: number;
   interGovernorateMinRoundTripFare: number;
 }
@@ -400,6 +401,17 @@ export interface AdminTaxiTrip {
   complaintNote?: string | null;
   adminComplaintNote?: string | null;
   driverPushAudit?: TaxiPushAuditWave[];
+}
+
+/** إحصاءات أداء كابتن تكسي لترتيب الأدمن. */
+export interface AdminTaxiCaptainStats {
+  rank: number;
+  driverPhone: string;
+  driverName: string;
+  completedCount: number;
+  cancelledCount: number;
+  totalTrips: number;
+  totalFares: number;
 }
 
 export interface AdminMerchantReview {

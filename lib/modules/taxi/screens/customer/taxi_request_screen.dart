@@ -214,8 +214,10 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     if (mounted) setState(() {});
   }
 
-  /// عند فتح الخدمة: طلب إذن الموقع وتعيين الموقع الحالي كنقطة انطلاق.
+  /// عند فتح الخدمة: طلب إذن الموقع وتعيين الموقع الحالي كنقطة انطلاق
+  /// فقط إذا كان «موقعي التلقائي» مفعّلاً.
   Future<void> _autoSetPickupFromCurrentLocation(TaxiRequest? request) async {
+    if (!_autoLocateEnabled) return;
     if (_draft.pickupCoord != null || _draft.dropoffCoord != null) return;
     if (request != null &&
         !request.isCompleted &&
@@ -589,8 +591,16 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                       )
                     : _TaxiRequestPanel(
                   autoLocateEnabled: _autoLocateEnabled,
-                  onAutoLocateChanged: (value) =>
-                      setState(() => _autoLocateEnabled = value),
+                  onAutoLocateChanged: (value) {
+                    setState(() => _autoLocateEnabled = value);
+                    if (value) {
+                      unawaited(
+                        _getCurrentLocation(
+                          focusDropoffOnSuccess: _draft.dropoffCoord == null,
+                        ),
+                      );
+                    }
+                  },
                   withStop: _withStop,
                   stopWaitMinutes: _draft.stopWaitMinutes,
                   distanceKm: _draft.distanceKm,
@@ -1209,11 +1219,14 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
   }
 
   /// تصفير بيانات الرحلة بالكامل (الانطلاق + الوصول + المسار).
+  /// بعد التصفير يعود اختيار الانطلاق (تلقائي أو يدوي عبر المفتاح).
   void _resetTripData() {
     _draft.reset();
     _draft.showCarSelection = false;
     _withStop = false;
     _panelCollapsed = false;
+    // بعد التصفير: الوضع اليدوي حتى لا يُعاد ملء الانطلاق تلقائياً فوراً.
+    _autoLocateEnabled = false;
     if (mounted) {
       setState(() {});
       FocusScope.of(context).unfocus();
@@ -1324,13 +1337,10 @@ class _TaxiRequestPanel extends StatelessWidget {
             ],
             const SizedBox(height: 12),
 
-            if (!dropoffSet) ...[
+            // ═══ حالة A: لا انطلاق ← اختيار الانطلاق (تلقائي/يدوي) ═══
+            if (!pickupSet) ...[
               favoritesRow,
               const SizedBox(height: 8),
-            ],
-
-            // ═══ حالة A: لا انطلاق ← اختيار الانطلاق ═══
-            if (!pickupSet) ...[
               _AutoLocateToggle(
                 enabled: autoLocateEnabled,
                 onChanged: onAutoLocateChanged,
@@ -1350,8 +1360,15 @@ class _TaxiRequestPanel extends StatelessWidget {
               ],
             ]
 
-            // ═══ حالة B: انطلاق محدد + لا وصول ← اختيار الوصول ═══
+            // ═══ حالة B: انطلاق محدد + لا وصول ← وصول فقط + تصفير لتغيير الانطلاق ═══
             else if (!dropoffSet) ...[
+              favoritesRow,
+              const SizedBox(height: 8),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: _ResetButton(onTap: onReset),
+              ),
+              const SizedBox(height: 8),
               fieldsCard,
               if (suggestionsPanel != null) ...[
                 const SizedBox(height: 8),

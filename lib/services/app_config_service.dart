@@ -113,6 +113,8 @@ class AppConfigService {
   double get interGovernorateMinKm => flatKmRateMinKm;
   double get interGovernorateReturnRate =>
       _d(taxiPricing, 'interGovernorateReturnRate', 0.6);
+  double get localRoundTripReturnRate =>
+      _d(taxiPricing, 'localRoundTripReturnRate', 0.7);
   int get interGovernorateMinOneWayFare =>
       _i(taxiPricing, 'interGovernorateMinOneWayFare', 0);
   int get interGovernorateMinRoundTripFare =>

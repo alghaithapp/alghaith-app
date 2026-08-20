@@ -52,6 +52,7 @@ async function getTaxiPricing() {
     flatKmRateMinKm: 13,
     interGovernorateMinKm: 13,
     interGovernorateReturnRate: 0.6,
+    localRoundTripReturnRate: 0.7,
     interGovernorateMinOneWayFare: 0,
     interGovernorateMinRoundTripFare: 0,
     longTripWaitMinKm: 20,

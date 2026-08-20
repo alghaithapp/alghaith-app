@@ -7,6 +7,7 @@ import '../../models/taxi_request.dart';
 import '../../providers/taxi_provider.dart';
 import '../../widgets/taxi_type_image.dart';
 import '../../widgets/taxi_party_avatar.dart';
+import '../../widgets/taxi_trip_kind_badge.dart';
 import '../../utils/taxi_driver_request_actions.dart';
 import '../../utils/taxi_labels.dart';
 import '../../utils/taxi_stop_wait_options.dart';
@@ -295,6 +296,12 @@ class _RequestCardState extends State<_RequestCard> {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 10),
+
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TaxiTripKindBadge(request: req),
             ),
             const SizedBox(height: 10),
 

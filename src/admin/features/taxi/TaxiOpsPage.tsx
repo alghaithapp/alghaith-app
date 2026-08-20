@@ -3,12 +3,17 @@ import { useSearchParams } from 'react-router-dom';
 import {
   adminCancelTaxiTrip,
   adminCompleteTaxiTrip,
+  loadAdminTaxiCaptainLeaderboard,
   loadAdminTaxiTripsFiltered,
   loadTaxiComplaints,
   loadTaxiDriversPushHealth,
   resolveTaxiComplaint,
 } from '../../../admin-api';
-import type { AdminTaxiComplaint, AdminTaxiTrip } from '../../../admin-types';
+import type {
+  AdminTaxiCaptainStats,
+  AdminTaxiComplaint,
+  AdminTaxiTrip,
+} from '../../../admin-types';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { AdminPagination } from '../../components/AdminPagination';
 import { formatAdminDateTime, formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
@@ -206,6 +211,7 @@ function WhatsAppButton({
 
 const TABS = [
   ['trips', 'الرحلات'],
+  ['captains', 'أفضل الكباتن'],
   ['complaints', 'الشكاوى'],
   ['pricing', 'التسعير'],
   ['push', 'مراقبة الإشعارات'],
@@ -225,12 +231,24 @@ export function TaxiOpsPage() {
   const [tripsTotal, setTripsTotal] = useState(0);
   const [tripStats, setTripStats] = useState<{
     total: number;
+    tripsToday: number;
     pending: number;
     active: number;
     completed: number;
     cancelled: number;
-  }>({ total: 0, pending: 0, active: 0, completed: 0, cancelled: 0 });
+    completedFareTotal: number;
+  }>({
+    total: 0,
+    tripsToday: 0,
+    pending: 0,
+    active: 0,
+    completed: 0,
+    cancelled: 0,
+    completedFareTotal: 0,
+  });
   const TRIPS_PAGE_SIZE = 10;
+  const [captains, setCaptains] = useState<AdminTaxiCaptainStats[]>([]);
+  const [captainDays, setCaptainDays] = useState(30);
   const [complaints, setComplaints] = useState<AdminTaxiComplaint[]>([]);
   const [complaintsPage, setComplaintsPage] = useState(1);
   const [complaintsTotal, setComplaintsTotal] = useState(0);
@@ -290,6 +308,23 @@ export function TaxiOpsPage() {
     [token, status, phone, requestId, tripsPage],
   );
 
+  const refreshCaptains = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError('');
+    try {
+      const result = await loadAdminTaxiCaptainLeaderboard(token, {
+        days: captainDays,
+        limit: 40,
+      });
+      setCaptains(result.items);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'تعذّر تحميل ترتيب الكباتن');
+    } finally {
+      setLoading(false);
+    }
+  }, [token, captainDays]);
+
   const refreshComplaints = useCallback(async () => {
     if (!token) return;
     setLoading(true);
@@ -320,9 +355,10 @@ export function TaxiOpsPage() {
 
   useEffect(() => {
     if (tab === 'trips') void refreshTrips();
+    if (tab === 'captains') void refreshCaptains();
     if (tab === 'complaints') void refreshComplaints();
     if (tab === 'push') void refreshPushHealth();
-  }, [tab, refreshTrips, refreshComplaints, refreshPushHealth]);
+  }, [tab, refreshTrips, refreshCaptains, refreshComplaints, refreshPushHealth]);
 
   async function run(tripId: string, fn: () => Promise<unknown>, after: () => Promise<void>) {
     setBusyId(tripId);
@@ -370,6 +406,10 @@ export function TaxiOpsPage() {
         <>
           <div className="adm-grid adm-grid-3" style={{ marginBottom: 16 }}>
             <div className="adm-card">
+              <div className="adm-stat-value">{formatAdminNumber(tripStats.tripsToday)}</div>
+              <div className="adm-stat-label">رحلات اليوم</div>
+            </div>
+            <div className="adm-card">
               <div className="adm-stat-value">{formatAdminNumber(tripStats.pending)}</div>
               <div className="adm-stat-label">بانتظار موافقة</div>
             </div>
@@ -380,6 +420,14 @@ export function TaxiOpsPage() {
             <div className="adm-card">
               <div className="adm-stat-value">{formatAdminNumber(tripStats.completed)}</div>
               <div className="adm-stat-label">مكتملة (7 أيام)</div>
+            </div>
+            <div className="adm-card">
+              <div className="adm-stat-value">{formatAdminNumber(tripStats.cancelled)}</div>
+              <div className="adm-stat-label">ملغاة (7 أيام)</div>
+            </div>
+            <div className="adm-card">
+              <div className="adm-stat-value">{formatAdminMoney(tripStats.completedFareTotal)}</div>
+              <div className="adm-stat-label">أجور المكتملة (7 أيام)</div>
             </div>
           </div>
 
@@ -666,6 +714,87 @@ export function TaxiOpsPage() {
                 total={tripsTotal}
                 onPageChange={setTripsPage}
               />
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === 'captains' && (
+        <>
+          <div
+            className="adm-card"
+            style={{
+              marginBottom: 16,
+              display: 'flex',
+              gap: 8,
+              flexWrap: 'wrap',
+              alignItems: 'center',
+            }}
+          >
+            <span style={{ color: 'var(--adm-muted)', fontSize: 13 }}>الفترة:</span>
+            <select
+              className="adm-input"
+              value={captainDays}
+              onChange={(e) => setCaptainDays(Number(e.target.value))}
+              style={{ width: 140 }}
+            >
+              <option value={7}>آخر 7 أيام</option>
+              <option value={30}>آخر 30 يوماً</option>
+              <option value={90}>آخر 90 يوماً</option>
+            </select>
+            <button type="button" className="adm-btn" onClick={() => void refreshCaptains()}>
+              تحديث
+            </button>
+            <span style={{ color: 'var(--adm-muted)', fontSize: 12 }}>
+              الترتيب حسب أكثر الرحلات المكتملة ثم أعلى مجموع الأجور
+            </span>
+          </div>
+
+          {loading ? (
+            <p style={{ color: 'var(--adm-muted)' }}>جاري التحميل...</p>
+          ) : (
+            <div className="adm-card adm-table-wrap">
+              <table className="adm-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>الكابتن</th>
+                    <th>الهاتف</th>
+                    <th>مكتملة</th>
+                    <th>ملغاة</th>
+                    <th>إجمالي الرحلات</th>
+                    <th>مجموع الأجور</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {captains.map((c) => (
+                    <tr key={c.driverPhone}>
+                      <td>{formatAdminNumber(c.rank)}</td>
+                      <td style={{ fontWeight: c.rank <= 3 ? 800 : 600 }}>{c.driverName}</td>
+                      <td dir="ltr">{c.driverPhone}</td>
+                      <td>
+                        <span className="adm-badge adm-badge-success">
+                          {formatAdminNumber(c.completedCount)}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="adm-badge adm-badge-danger">
+                          {formatAdminNumber(c.cancelledCount)}
+                        </span>
+                      </td>
+                      <td>{formatAdminNumber(c.totalTrips)}</td>
+                      <td>{formatAdminMoney(c.totalFares)}</td>
+                    </tr>
+                  ))}
+                  {captains.length === 0 && (
+                    <tr>
+                      <td colSpan={7} style={{ color: 'var(--adm-muted)' }}>
+                        لا توجد بيانات كباتن في هذه الفترة
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
           )}
         </>

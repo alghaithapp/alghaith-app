@@ -300,6 +300,14 @@ class TaxiRequest {
   /// رحلة مفتوحة (عداد): بدون وجهة، والأجرة بالمسافة + الوقت.
   bool get isOpenTrip => tripMode == 'open' || serviceKind == 'open_trip';
 
+  /// نوع الرحلة للكابتن: ذهاب فقط / ذهاب وعودة / مفتوحة / بازار.
+  String get tripKindLabelAr {
+    if (isOpenTrip) return 'رحلة مفتوحة';
+    if (isBazaarDelivery) return 'توصيل بازار';
+    if (isRoundTrip) return 'ذهاب وعودة';
+    return 'ذهاب فقط';
+  }
+
   /// أول 100 متر مجاناً — العداد لا يضيف قيمة للمسافة قبل تجاوزها.
   double get meterFreeDistanceKm => tripFreeKm > 0 ? tripFreeKm : 0.1;
 

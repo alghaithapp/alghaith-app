@@ -10,6 +10,7 @@ import '../../widgets/taxi_navigation_sheet.dart';
 import '../../widgets/taxi_open_trip_meter.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import '../../widgets/taxi_party_contact_buttons.dart';
+import '../../widgets/taxi_trip_kind_badge.dart';
 import '../../utils/taxi_labels.dart';
 import '../../widgets/taxi_trip_stage_strip.dart';
 import '../../utils/taxi_stop_wait_options.dart';
@@ -436,6 +437,12 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
               externalCallDefault: true,
             ),
             const SizedBox(height: 14),
+
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TaxiTripKindBadge(request: req),
+            ),
+            const SizedBox(height: 10),
 
             // مسار الأماكن
             _TripRouteTimeline(
@@ -886,6 +893,11 @@ class _DriverHistoryTripCard extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 10),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TaxiTripKindBadge(request: req),
                 ),
                 const SizedBox(height: 14),
                 _TripRouteTimeline(

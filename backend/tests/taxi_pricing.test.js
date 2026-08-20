@@ -98,3 +98,12 @@ test('المسافة القصيرة لا تستخدم تسعيرة المحاف�
   assert.equal(short.interGovernorate, false);
   assert.equal(short.fare, 5250);
 });
+
+test('ذهاب وعودة قصيرة ≤ 13 كم = الذهاب + 70٪', async () => {
+  const one = await pricing.calculateFare(8, 'economic', 'one_way');
+  const round = await pricing.calculateFare(8, 'economic', 'round_trip');
+  assert.equal(one.interGovernorate, false);
+  assert.equal(one.fare, 5250);
+  // 5250 * 1.7 = 8925 → تقريب لأقرب 250 = 9000
+  assert.equal(round.fare, 9000);
+});

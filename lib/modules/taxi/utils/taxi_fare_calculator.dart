@@ -21,6 +21,7 @@ class FareResult {
 ///   تكتك: حتى 2 كم = 1,000 د.ع، ثم +250 لكل كم إضافي
 ///   واز: حتى 2 كم = 1,500 د.ع، ثم +300 لكل كم إضافي
 ///   تكسي اقتصادي (يومية حتى 13 كم): حتى 1.5 كم = 2,000 د.ع، ثم +500 لكل كم.
+///   ذهاب وعودة ≤ 13 كم: الذهاب + 70٪ عودة.
 ///   فوق 13 كم: 300 د.ع لكل كم من أول كيلومتر، والعودة = 60٪ من سعر الذهاب.
 class TaxiFareCalculator {
   static const double economicOnlyThresholdKm = 10.0;
@@ -67,6 +68,9 @@ class TaxiFareCalculator {
   static double get interGovernorateMinKm => flatKmRateMinKm;
   static double get interGovernorateReturnRate =>
       _getDouble(AppConfigService.instance.taxiPricing, 'interGovernorateReturnRate', 0.6);
+  /// نسبة أجرة العودة لرحلات ذهاب وعودة داخل المدينة (≤ حد 13 كم).
+  static double get localRoundTripReturnRate =>
+      _getDouble(AppConfigService.instance.taxiPricing, 'localRoundTripReturnRate', 0.7);
   static int get interGovernorateMinOneWayFare =>
       _getInt(AppConfigService.instance.taxiPricing, 'interGovernorateMinOneWayFare', 0);
   static int get interGovernorateMinRoundTripFare =>
@@ -110,6 +114,11 @@ class TaxiFareCalculator {
     return roundFareToNearestStep(total);
   }
 
+  static int applyLocalRoundTrip(int oneWayFare) {
+    final total = (oneWayFare * (1 + localRoundTripReturnRate)).round();
+    return roundFareToNearestStep(total);
+  }
+
   static FareResult calculateFare(
     double distanceKm, {
     TaxiType? taxiType,
@@ -131,10 +140,23 @@ class TaxiFareCalculator {
         fare: fare,
       );
     }
-    final effectiveDistance = isRoundTrip ? distanceKm * 2 : distanceKm;
-    final fare = fareForType(effectiveDistance, type, interGovernorate: interGovernorate);
+    if (isRoundTrip) {
+      final oneWay = fareForType(distanceKm, type, interGovernorate: interGovernorate);
+      final oneWayEconomic = fareForType(
+        distanceKm,
+        TaxiType.economic,
+        interGovernorate: interGovernorate,
+      );
+      final fare = applyLocalRoundTrip(oneWay);
+      return FareResult(
+        fareEconomic: applyLocalRoundTrip(oneWayEconomic),
+        fareSuper: fare,
+        fare: fare,
+      );
+    }
+    final fare = fareForType(distanceKm, type, interGovernorate: interGovernorate);
     final economicFare = fareForType(
-      effectiveDistance,
+      distanceKm,
       TaxiType.economic,
       interGovernorate: interGovernorate,
     );
@@ -164,8 +186,11 @@ class TaxiFareCalculator {
       final oneWay = fareForType(distanceKm, type, interGovernorate: true);
       return applyInterGovernorateRoundTrip(oneWay);
     }
-    final effectiveDistance = isRoundTrip ? distanceKm * 2 : distanceKm;
-    return fareForType(effectiveDistance, type, interGovernorate: interGovernorate);
+    if (isRoundTrip) {
+      final oneWay = fareForType(distanceKm, type, interGovernorate: interGovernorate);
+      return applyLocalRoundTrip(oneWay);
+    }
+    return fareForType(distanceKm, type, interGovernorate: interGovernorate);
   }
 
   static int fareForType(

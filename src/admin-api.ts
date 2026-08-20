@@ -10,6 +10,7 @@ import type {
   AdminSession,
   AdminSummary,
   AdminTaxiComplaint,
+  AdminTaxiCaptainStats,
   AdminTaxiTrip,
   AdminMerchantReview,
   AppUpdatePolicy,
@@ -1110,10 +1111,37 @@ export async function loadAdminTaxiTripsFiltered(
     total: number;
     page: number;
     limit: number;
-    stats?: { total: number; pending: number; active: number; completed: number; cancelled: number };
+    stats?: {
+      total: number;
+      tripsToday: number;
+      pending: number;
+      active: number;
+      completed: number;
+      cancelled: number;
+      completedFareTotal: number;
+    };
   }>(
     DATABASE_API_BASE_URL,
     `/db/admin/taxi/trips${query}`,
+    { token },
+  );
+}
+
+export async function loadAdminTaxiCaptainLeaderboard(
+  token: string,
+  params: { days?: number; limit?: number } = {},
+) {
+  const qs = new URLSearchParams();
+  if (params.days) qs.set('days', String(params.days));
+  if (params.limit) qs.set('limit', String(params.limit));
+  const query = qs.toString() ? `?${qs}` : '';
+  return request<{
+    days: number;
+    generatedAt: string;
+    items: AdminTaxiCaptainStats[];
+  }>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/taxi/captain-leaderboard${query}`,
     { token },
   );
 }

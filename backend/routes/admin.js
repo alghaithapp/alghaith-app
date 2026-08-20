@@ -185,12 +185,31 @@ router.get('/admin/taxi/trips', async (req, res) => {
       status: parseQueryValue(req.query.status),
       phone: parseQueryValue(req.query.phone),
       requestId: parseQueryValue(req.query.requestId),
+      page: Number(req.query.page ?? 1),
       limit: Number(req.query.limit ?? 100),
     });
     return res.json(trips);
   } catch (error) {
     console.error('admin taxi trips error:', error);
     const message = error?.message || 'Failed to load taxi trips.';
+    const status = message.includes('Admin access') ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.get('/admin/taxi/captain-leaderboard', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const adminOps = require('../supabase_repo/admin_ops');
+    const leaderboard = await adminOps.getAdminTaxiCaptainLeaderboard(phone, {
+      days: Number(req.query.days ?? 30),
+      limit: Number(req.query.limit ?? 30),
+    });
+    return res.json(leaderboard);
+  } catch (error) {
+    console.error('admin taxi captain leaderboard error:', error);
+    const message = error?.message || 'Failed to load captain leaderboard.';
     const status = message.includes('Admin access') ? 403 : 500;
     return res.status(status).json({ message });
   }

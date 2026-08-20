@@ -46,6 +46,27 @@ function sinceDaysIso(days) {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 }
 
+function iraqDayKey(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Date(d.getTime() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+/** بداية اليوم بتوقيت بغداد (UTC+3) بصيغة ISO. */
+function iraqTodayStartIso() {
+  const now = Date.now();
+  const iraqOffsetMs = 3 * 60 * 60 * 1000;
+  const iraqNow = new Date(now + iraqOffsetMs);
+  const y = iraqNow.getUTCFullYear();
+  const m = iraqNow.getUTCMonth();
+  const d = iraqNow.getUTCDate();
+  return new Date(Date.UTC(y, m, d) - iraqOffsetMs).toISOString();
+}
+
+function phoneDigitsKey(phone) {
+  return String(phone || '').replace(/\D/g, '').slice(-10);
+}
+
 function enrichAdminOrder(mapped, meta) {
   const p = meta?.payload || {};
   const cancel = resolveOrderCancelActor(p, meta?.statusKey || mapped?.statusKey);
@@ -634,9 +655,27 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
   const offset = (page - 1) * limit;
   const items = all.slice(offset, offset + limit);
 
-  // إحصاءات سريعة لبطاقات الصفحة (محسوبة من نفس النافذة).
+  const completedTrips = all.filter((t) => t.statusKey === 'completed');
+  const completedFareTotal = completedTrips.reduce(
+    (sum, t) => sum + (Number(t.fare) || 0),
+    0,
+  );
+
+  // رحلات اليوم — عدد مستقل عن فلاتر البحث (بتوقيت بغداد).
+  let tripsToday = all.filter((t) => iraqDayKey(t.createdAt) === iraqDayKey(new Date().toISOString())).length;
+  try {
+    const supabase = assertSupabaseAdmin();
+    const { count, error } = await supabase
+      .from('taxi_requests')
+      .select('id', { count: 'exact', head: true })
+      .gte('created_at', iraqTodayStartIso());
+    if (!error) tripsToday = Number(count || 0);
+  } catch (_) {}
+
+  // إحصاءات سريعة لبطاقات الصفحة (محسوبة من نفس النافذة + رحلات اليوم).
   const stats = {
     total,
+    tripsToday,
     pending: all.filter((t) => t.statusKey === 'pending').length,
     active: all.filter(
       (t) =>
@@ -645,11 +684,104 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
         t.statusKey !== 'completed' &&
         t.statusKey !== 'cancelled',
     ).length,
-    completed: all.filter((t) => t.statusKey === 'completed').length,
+    completed: completedTrips.length,
     cancelled: all.filter((t) => t.statusKey === 'cancelled').length,
+    completedFareTotal,
   };
 
   return { items, total, page, limit, stats };
+}
+
+/**
+ * ترتيب كباتن التكسي حسب الأداء (مكتملة / ملغاة / مجموع أجور المكتملة).
+ * @param {string} adminPhone
+ * @param {{ days?: number, limit?: number }} [query]
+ */
+async function getAdminTaxiCaptainLeaderboard(adminPhone, query = {}) {
+  await assertAdminAccess(adminPhone);
+  const days = Math.min(Math.max(Number(query.days) || 30, 1), 90);
+  const limit = Math.min(Math.max(Number(query.limit) || 30, 1), 100);
+  const sinceIso = sinceDaysIso(days);
+  const supabase = assertSupabaseAdmin();
+
+  const { data, error } = await supabase
+    .from('taxi_requests')
+    .select('driver_phone, driver_name, status_key, fare, created_at, request_payload')
+    .gte('created_at', sinceIso)
+    .not('driver_phone', 'is', null)
+    .neq('driver_phone', '')
+    .order('created_at', { ascending: false })
+    .limit(5000);
+
+  if (error) throw new Error(error.message);
+
+  /** @type {Map<string, {
+   *   driverPhone: string,
+   *   driverName: string,
+   *   completedCount: number,
+   *   cancelledCount: number,
+   *   totalTrips: number,
+   *   totalFares: number,
+   * }>} */
+  const byDriver = new Map();
+
+  for (const row of data || []) {
+    const phone = String(row.driver_phone || '').trim();
+    const key = phoneDigitsKey(phone);
+    if (!key) continue;
+
+    const payload =
+      row.request_payload && typeof row.request_payload === 'object'
+        ? row.request_payload
+        : {};
+    const name = String(row.driver_name || payload.driverName || '').trim();
+    const status = String(row.status_key || payload.statusKey || '').trim();
+    const fare = Number(row.fare ?? payload.fare ?? 0) || 0;
+
+    let entry = byDriver.get(key);
+    if (!entry) {
+      entry = {
+        driverPhone: phone,
+        driverName: name,
+        completedCount: 0,
+        cancelledCount: 0,
+        totalTrips: 0,
+        totalFares: 0,
+      };
+      byDriver.set(key, entry);
+    } else if (!entry.driverName && name) {
+      entry.driverName = name;
+    }
+
+    entry.totalTrips += 1;
+    if (status === 'completed' || status === 'done') {
+      entry.completedCount += 1;
+      entry.totalFares += fare;
+    } else if (status === 'cancelled') {
+      entry.cancelledCount += 1;
+    }
+  }
+
+  const items = Array.from(byDriver.values())
+    .sort((a, b) => {
+      if (b.completedCount !== a.completedCount) {
+        return b.completedCount - a.completedCount;
+      }
+      if (b.totalFares !== a.totalFares) return b.totalFares - a.totalFares;
+      return b.totalTrips - a.totalTrips;
+    })
+    .slice(0, limit)
+    .map((item, index) => ({
+      rank: index + 1,
+      ...item,
+      driverName: item.driverName || 'كابتن',
+    }));
+
+  return {
+    days,
+    generatedAt: nowIso(),
+    items,
+  };
 }
 
 async function getAdminLiveOverview(adminPhone) {
@@ -1094,6 +1226,7 @@ module.exports = {
   adminCompleteTaxiTrip,
   adminResolveTaxiComplaint,
   getAdminTaxiTripsFiltered,
+  getAdminTaxiCaptainLeaderboard,
   getAdminLiveOverview,
   adminUnifiedSearch,
   listSupportTickets,
