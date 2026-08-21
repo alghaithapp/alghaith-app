@@ -411,7 +411,7 @@ export function OrderAlertsTopbarToggle() {
         title="تفعيل إشعارات ويندوز للطلبات"
       >
         <BellOff size={16} />
-        تفعيل الإشعارات
+        <span className="adm-topbar-label">تفعيل الإشعارات</span>
       </button>
     );
   }
@@ -424,7 +424,9 @@ export function OrderAlertsTopbarToggle() {
       title={muted ? 'الإشعارات مكتومة — اضغط للتشغيل' : 'إشعارات الطلبات تعمل — اضغط للكتم'}
     >
       {muted ? <BellOff size={16} /> : <Bell size={16} />}
-      {muted ? 'مكتوم' : connected ? 'إشعارات الطلبات' : 'إشعارات (احتياطي)'}
+      <span className="adm-topbar-label">
+        {muted ? 'مكتوم' : connected ? 'إشعارات الطلبات' : 'إشعارات (احتياطي)'}
+      </span>
     </button>
   );
 }

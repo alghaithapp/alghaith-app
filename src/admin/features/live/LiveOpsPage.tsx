@@ -6,6 +6,7 @@ import { useAdminOpsRealtime } from '../../context/AdminOpsRealtimeContext';
 import { useAdminToken } from '../../context/AuthContext';
 import { formatAdminDateTime, formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
 import { OrderCourierCell } from '../orders/OrderCourierCell';
+import { LiveFleetMapPanel } from './LiveFleetMapPanel';
 
 export function LiveOpsPage() {
   const token = useAdminToken();
@@ -77,7 +78,7 @@ export function LiveOpsPage() {
   return (
     <div>
       <div className="adm-page-header">
-        <h1 style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <h1 style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           المراقبة اللحظية
           {newItems > 0 && (
             <span
@@ -106,7 +107,7 @@ export function LiveOpsPage() {
             </span>
           )}
         </h1>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="adm-page-header-actions">
           {newItems > 0 && (
             <button type="button" className="adm-btn" onClick={() => setNewItems(0)}>
               مسح التنبيه
@@ -201,6 +202,10 @@ export function LiveOpsPage() {
           <p style={{ color: 'var(--adm-muted)', fontSize: 13 }}>
             آخر تحديث: {formatAdminDateTime(data.refreshedAt)}
           </p>
+
+          <div style={{ marginTop: 16, marginBottom: 16 }}>
+            <LiveFleetMapPanel data={data} />
+          </div>
 
           <div className="adm-card" style={{ marginTop: 16 }}>
             <h3 style={{ marginTop: 0 }}>الكباتن الجاهزون لاستقبال طلبات التكسي</h3>

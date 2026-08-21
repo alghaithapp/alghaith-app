@@ -151,9 +151,10 @@ class AppConfig {
     return roundedFare;
   }
 
-  /// تسعيرة التوصيل: الكيلومتر الأول بـ 1000 د.ع، وكل كيلومتر إضافي بـ 500 د.ع.
+  /// تسعيرة مندوب التوصيل: أول 1.5 كم (1500 م) بـ 1000 د.ع، وكل كم إضافي بـ 400 د.ع.
   static const int deliveryFeeFirstKmIqd = 1000;
-  static const int deliveryFeeExtraKmPriceIqd = 500;
+  static const double deliveryFeeIncludedKm = 1.5;
+  static const int deliveryFeeExtraKmPriceIqd = 400;
 
   /// التقريب يتم لأقرب فئة قابلة للدفع (250 د.ع للأعلى): 250, 500, 750, 1000...
   static const int deliveryFeeRoundingStepIqd = 250;
@@ -171,11 +172,11 @@ class AppConfig {
     if (!distanceKm.isFinite || distanceKm <= 0) return 0;
 
     double rawFee;
-    if (distanceKm <= 1.0) {
+    if (distanceKm <= deliveryFeeIncludedKm) {
       rawFee = deliveryFeeFirstKmIqd.toDouble();
     } else {
       rawFee = deliveryFeeFirstKmIqd +
-          ((distanceKm - 1.0) * deliveryFeeExtraKmPriceIqd);
+          ((distanceKm - deliveryFeeIncludedKm) * deliveryFeeExtraKmPriceIqd);
     }
 
     // تقريب للأعلى لأقرب فئة 250 د.ع (1350→1500، 1100→1250).

@@ -511,10 +511,6 @@ async function createTaxiRequest(customerPhone, data = {}) {
     if (!deliveryCfg.enabled) {
       throw new Error('خدمة تكسي البازار غير مفعّلة حالياً.');
     }
-    if (!Array.isArray(deliveryCfg.designatedDriverPhones) ||
-        deliveryCfg.designatedDriverPhones.length === 0) {
-      throw new Error('لا يوجد سائقون مخصّصون لهذه الخدمة حالياً. تواصل مع الإدارة.');
-    }
     dropoffLat = Number(deliveryCfg.destinationLat) || 0;
     dropoffLng = Number(deliveryCfg.destinationLng) || 0;
     dropoffAddress = String(deliveryCfg.destinationNameAr || 'بازار ومطاعم الغيث').trim();
@@ -905,16 +901,7 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
   }
 
   const meta = readTaxiMeta(row);
-  if (String(meta.payload.serviceKind || '').trim() === 'taxi_delivery') {
-    const {
-      getTaxiDeliveryConfig,
-      isPhoneInDesignatedList,
-    } = require('../../../services/app_config_service');
-    const deliveryCfg = await getTaxiDeliveryConfig();
-    if (!isPhoneInDesignatedList(normalizedDriver, deliveryCfg.designatedDriverPhones)) {
-      throw new Error('هذا الطلب مخصّص لسائقين محددين من الإدارة.');
-    }
-  }
+  // تكسي البازار متاح لكل كباتن النوع (اقتصادي) — مثل الطلب العادي.
   const acceptedAt = nowIso();
 
   let driverLatAtAccept = 0;
@@ -1080,33 +1067,16 @@ async function rejectTaxiRequest(driverPhone, requestId) {
   // البحث عن سائق بديل تلقائياً
   try {
     const serviceKind = String(meta.payload.serviceKind || '').trim();
+    // بازار والتكسي العادي: إعادة بث لكل كباتن النوع (ليست قائمة ضيقة).
     if (serviceKind === 'taxi_delivery') {
-      const {
-        getTaxiDeliveryConfig,
-        isPhoneInDesignatedList,
-        normalizePhoneLast10,
-      } = require('../../../services/app_config_service');
-      const deliveryCfg = await getTaxiDeliveryConfig();
-      const rejectedKeys = new Set(
-        rejectedIds.map(normalizePhoneLast10).filter(Boolean)
-      );
-      const nextPhone = (deliveryCfg.designatedDriverPhones || []).find((p) => {
-        const key = normalizePhoneLast10(p);
-        return key && !rejectedKeys.has(key);
-      });
-      if (nextPhone) {
-        const refreshed = await selectSingle('taxi_requests', 'id', id);
-        const formatted = formatTaxiRequestForClient(refreshed);
-        const { notifySingleDriver } = require('../../../push/taxi_push_events');
-        notifySingleDriver(
-          { ...formatted, taxiType: meta.taxiType, serviceKind: 'taxi_delivery' },
-          nextPhone
-        )
-          .then((waveResult) =>
-            appendDriverPushAudit(id, { trigger: 'reject_rematch_delivery', ...waveResult })
-          )
-          .catch((e) => console.error('taxi delivery reject push notify error:', e));
-      }
+      const refreshed = await selectSingle('taxi_requests', 'id', id);
+      const payload = refreshed?.request_payload || nextPayload;
+      void notifyDriversForNewRequest(
+        refreshed || { id, ...payload },
+        { ...payload, id, rejectedByDriverIds: rejectedIds },
+        meta.taxiType || 'economic',
+        'reject_rematch_delivery',
+      ).catch((e) => console.error('taxi delivery reject rematch error:', e));
     } else {
       const { findNextAvailableDriver } = require('../../../services/taxi_matching_service');
       findNextAvailableDriver(
@@ -1909,12 +1879,12 @@ async function updateDriverPresenceLocation(driverPhone, data = {}) {
     isApproved: profile.isApproved !== false,
   });
   // استرجاع الطلبات المعلقة (لقطة لمرة واحدة / لا تحجب الاستجابة).
-  void recoverPendingRequestPushes(
+  schedulePendingRequestRecovery(
     normalizedDriver,
     profile.taxiType || 'economic',
     lat,
     lng,
-  ).catch(() => {});
+  );
   return result || { success: true, phone: normalizedDriver };
 }
 
@@ -1922,7 +1892,7 @@ const _lastPendingRecovery = new Map();
 const PENDING_RECOVERY_THROTTLE_MS = 60_000;
 
 /**
- * استرجاع الطلبات المعلقة للسائق عند حضور التطبيق:
+ * استرجاع الطلبات المعلقة للسائق عند حضور التطبيق / الاتصال:
  * إذا فات الكابتن إشعاراً (تطبيق مقفل / تقييد خلفية من OEM) يعيد إرسال
  * إشعار لأي طلب ما زال pending لم يُرفض منه، مع حد زمني (60 ثانية) ضد التكرار.
  */
@@ -1940,7 +1910,6 @@ async function recoverPendingRequestPushes(normalizedDriver, taxiType, lat, lng)
       }
     }
 
-    const hasLocation = Number(lat) && Number(lng);
     const rows = await selectMany(
       'taxi_requests',
       [{ method: 'eq', column: 'status_key', value: 'pending' }],
@@ -1953,9 +1922,8 @@ async function recoverPendingRequestPushes(normalizedDriver, taxiType, lat, lng)
     for (const row of rows || []) {
       const meta = readTaxiMeta(row);
       const serviceKind = String(meta.payload.serviceKind || '').trim();
-      // طلبات البازار مخصّصة لسائقين معيّنين — لا تُسترجَع هنا.
-      if (serviceKind === 'taxi_delivery') continue;
 
+      // بازار والتكسي العادي: نفس نوع المركبة (البازار اقتصادي).
       const requestType = normalizeTaxiType(
         row.taxi_type || meta.taxiType || meta.payload?.taxiType
       );
@@ -1969,10 +1937,7 @@ async function recoverPendingRequestPushes(normalizedDriver, taxiType, lat, lng)
         if (variants.some((v) => rejectedIds.includes(v))) continue;
       }
 
-      if (hasLocation && meta.pickupLat && meta.pickupLng) {
-        const dist = haversineDistance(lat, lng, meta.pickupLat, meta.pickupLng);
-        if (dist > 15) continue;
-      }
+      // بلا قطع مسافة — يطابق قائمة incoming-requests.
 
       // تخطٍّ إن أُرسل لهذا السائق إشعار حديثاً (من سجل الدفع).
       const audit = Array.isArray(meta.payload.driverPushAudit)
@@ -1992,7 +1957,11 @@ async function recoverPendingRequestPushes(normalizedDriver, taxiType, lat, lng)
 
       const formatted = formatTaxiRequestForClient(row);
       const wave = await notifySingleDriver(
-        { ...formatted, taxiType: meta.taxiType, serviceKind },
+        {
+          ...formatted,
+          taxiType: meta.taxiType || row.taxi_type || notifyDriverType,
+          serviceKind,
+        },
         normalizedDriver
       );
       await appendDriverPushAudit(meta.id, { trigger: 'presence_recovery', ...wave });
@@ -2000,6 +1969,15 @@ async function recoverPendingRequestPushes(normalizedDriver, taxiType, lat, lng)
   } catch (error) {
     console.error('taxi pending recovery error:', error?.message || error);
   }
+}
+
+function schedulePendingRequestRecovery(normalizedDriver, taxiType, lat, lng) {
+  void recoverPendingRequestPushes(
+    normalizedDriver,
+    taxiType || 'economic',
+    lat,
+    lng,
+  ).catch(() => {});
 }
 
 async function expireStalePendingTaxiRequests() {
@@ -2218,43 +2196,8 @@ async function notifyDriversForNewRequest(saved, requestPayload, taxiType, trigg
   const serviceKind = String(requestPayload.serviceKind || '').trim();
   const excludePhones = rejectedIds;
 
-  if (serviceKind === 'taxi_delivery') {
-    const {
-      getTaxiDeliveryConfig,
-      normalizePhoneLast10,
-    } = require('../../../services/app_config_service');
-    const deliveryCfg = await getTaxiDeliveryConfig();
-    const rejectedKeys = new Set(
-      rejectedIds.map(normalizePhoneLast10).filter(Boolean)
-    );
-    const designated = (deliveryCfg.designatedDriverPhones || []).filter((p) => {
-      const key = normalizePhoneLast10(p);
-      return key && !rejectedKeys.has(key);
-    });
-    const waveResult = await notifyNewTaxiRequest(
-      {
-        ...saved,
-        taxiType,
-        excludePhones,
-        isAdminCustomer: Boolean(requestPayload.isAdminCustomer),
-        pickupAddress: requestPayload.pickupAddress,
-        dropoffAddress: requestPayload.dropoffAddress,
-        fare: requestPayload.fare,
-        distanceKm: requestPayload.distanceKm,
-        serviceKind: 'taxi_delivery',
-      },
-      [],
-      { restrictToPhones: designated }
-    );
-    await appendDriverPushAudit(saved.id || requestPayload.id, {
-      trigger,
-      ...waveResult,
-    });
-    return;
-  }
-
-  // كل الكباتن المتصلين من نفس النوع + المعتمدون المتاحون (حتى غير المتصلين)
-  // ليصل إشعار خارجي فوري إجباري لكل من لديه توكن.
+  // تكسي عادي وبازار: كل الكباتن المتصلين من نفس النوع + المعتمدون المتاحون
+  // (حتى غير المتصلين) ليصل إشعار خارجي فوري لكل من لديه توكن.
   let nearbyDrivers = [];
   try {
     nearbyDrivers = await driverLocations.getActiveDriversByTaxiType({
@@ -2297,6 +2240,7 @@ async function notifyDriversForNewRequest(saved, requestPayload, taxiType, trigg
       dropoffAddress: requestPayload.dropoffAddress,
       fare: requestPayload.fare,
       distanceKm: requestPayload.distanceKm,
+      serviceKind: serviceKind === 'taxi_delivery' ? 'taxi_delivery' : serviceKind || undefined,
     },
     nearbyDrivers
   );
@@ -2392,18 +2336,10 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
   const normalizedDriver = await resolvePhoneKey(driverPhone);
   const hasLocation = Number(lat) && Number(lng);
   const driverType = normalizeTaxiType(taxiType);
-  const {
-    getTaxiDeliveryConfig,
-    isPhoneInDesignatedList,
-  } = require('../../../services/app_config_service');
-  const deliveryCfg = await getTaxiDeliveryConfig();
-  const isDesignatedDeliveryDriver = isPhoneInDesignatedList(
-    normalizedDriver,
-    deliveryCfg.designatedDriverPhones
-  );
 
   // فلتر SQL بالنوع + حد أقصى 100 — بدل جلب كل الطلبات المعلقة (تأخير واضح).
   // القائمة تتطابق مع إشعار FCM (كل الكباتن المفعّلين من النوع) — بلا قطع 15 كم.
+  // يشمل طلبات تكسي البازار (اقتصادي) مع الطلبات العادية.
   const rows = await selectMany(
     'taxi_requests',
     [
@@ -2442,11 +2378,6 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
 
   for (const row of rows) {
     const meta = readTaxiMeta(row);
-    const serviceKind = String(meta.payload.serviceKind || '').trim();
-    const isDeliveryRequest = serviceKind === 'taxi_delivery';
-
-    // طلبات تكسي البازار لا تظهر في قائمة التكسي العادية — لها شاشة مخصّصة.
-    if (isDeliveryRequest) continue;
 
     if (!matchesType(row, meta)) {
       continue;
@@ -2465,7 +2396,6 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
     if (hasLocation && meta.pickupLat && meta.pickupLng) {
       const distance = haversineDistance(lat, lng, meta.pickupLat, meta.pickupLng);
       roundedDistance = Math.round(distance * 100) / 100;
-      // لا نقطع بالمسافة: الإشعار يصل لكل كباتن النوع، والقائمة يجب أن تطابقه.
     } else if (!hasLocation) {
       // بدون موقع نعرض الطلب مع مسافة 0
     } else {
@@ -2496,17 +2426,9 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
   return withinRadius;
 }
 
-/** طلبات تكسي توصيل البازار الواردة للسائقين المخصّصين فقط. */
+/** طلبات تكسي توصيل البازار الواردة — لكل كباتن اقتصادي (نفس بركة الإشعارات). */
 async function getDriverBazaarIncomingRequests(driverPhone) {
   const normalizedDriver = await resolvePhoneKey(driverPhone);
-  const {
-    getTaxiDeliveryConfig,
-    isPhoneInDesignatedList,
-  } = require('../../../services/app_config_service');
-  const deliveryCfg = await getTaxiDeliveryConfig();
-  if (!isPhoneInDesignatedList(normalizedDriver, deliveryCfg.designatedDriverPhones)) {
-    return [];
-  }
 
   const rows = await selectMany(
     'taxi_requests',
@@ -2541,13 +2463,10 @@ async function getDriverBazaarIncomingRequests(driverPhone) {
 
 async function assertDesignatedBazaarDriver(driverPhone) {
   const normalizedDriver = await resolvePhoneKey(driverPhone);
-  const {
-    getTaxiDeliveryConfig,
-    isPhoneInDesignatedList,
-  } = require('../../../services/app_config_service');
+  const { getTaxiDeliveryConfig } = require('../../../services/app_config_service');
   const deliveryCfg = await getTaxiDeliveryConfig();
-  if (!isPhoneInDesignatedList(normalizedDriver, deliveryCfg.designatedDriverPhones)) {
-    throw new Error('هذه الخدمة مخصّصة لسائقين محددين من الإدارة.');
+  if (!deliveryCfg.enabled) {
+    throw new Error('خدمة تكسي البازار غير مفعّلة حالياً.');
   }
   return normalizedDriver;
 }
@@ -3518,6 +3437,25 @@ async function setDriverOnlineStatus(driverPhone, isOnline) {
   }
 
   const supabase = assertSupabaseAdmin();
+  const { getUserState, saveUserState } = require('../../../supabase_repo/users');
+
+  const scheduleRecoveryIfOnline = async () => {
+    if (!Boolean(isOnline)) return;
+    // السماح باستعادة فورية عند الضغط على «متصل» حتى لو حدثت محاولة حضور مؤخراً.
+    _lastPendingRecovery.delete(phoneKey);
+    try {
+      const state = (await getUserState(phoneKey)) || {};
+      const profile = state.driverProfile || {};
+      schedulePendingRequestRecovery(
+        phoneKey,
+        profile.taxiType || 'economic',
+        profile.latitude ?? profile.lat,
+        profile.longitude ?? profile.lng,
+      );
+    } catch (error) {
+      console.error('taxi online pending recovery schedule error:', error?.message || error);
+    }
+  };
 
   // Try atomic RPC first
   try {
@@ -3529,6 +3467,7 @@ async function setDriverOnlineStatus(driverPhone, isOnline) {
       await driverLocations.setDriverOnline(phoneKey, Boolean(isOnline)).catch((locationError) => {
         console.error('driver location status upsert error:', locationError?.message || locationError);
       });
+      await scheduleRecoveryIfOnline();
       return { success: true, phone: phoneKey, isOnline: Boolean(isOnline) };
     }
     console.error('atomic_set_driver_online RPC error:', error?.message || error);
@@ -3536,7 +3475,6 @@ async function setDriverOnlineStatus(driverPhone, isOnline) {
     console.error('atomic_set_driver_online RPC exception (falling back):', rpcError?.message || rpcError);
   }
 
-  const { getUserState, saveUserState } = require('../../../supabase_repo/users');
   const state = (await getUserState(phoneKey)) || {};
   const profile = state.driverProfile || {};
 
@@ -3580,6 +3518,7 @@ async function setDriverOnlineStatus(driverPhone, isOnline) {
       );
   }
 
+  await scheduleRecoveryIfOnline();
   return { success: true, phone: phoneKey, isOnline: Boolean(isOnline) };
 }
 

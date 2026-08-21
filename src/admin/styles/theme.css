@@ -131,7 +131,24 @@
 .adm-topbar-actions {
   display: flex;
   align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.adm-topbar-start {
+  display: flex;
+  align-items: center;
   gap: 10px;
+  min-width: 0;
+}
+
+.adm-topbar-title {
+  color: var(--adm-muted);
+  font-size: 0.9rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .adm-topbar-pending {
@@ -377,6 +394,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
 }
 
 .adm-content {
@@ -748,6 +766,13 @@ a.adm-btn-whatsapp {
   margin-bottom: 24px;
   flex-wrap: wrap;
   gap: 12px;
+}
+
+.adm-page-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
 }
 
 .adm-page-header h1 {
@@ -1281,18 +1306,20 @@ a.adm-btn-whatsapp {
   pointer-events: none;
 }
 
-/* ═══ الجوال: درج قائمة منسدل + تمرير الجداول ═══ */
+/* ═══ الجوال: درج قائمة + تخطيط ضيق + جداول قابلة للتمرير ═══ */
 .adm-mobile-menu {
   display: none;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
   border: 1px solid var(--adm-border);
   border-radius: var(--adm-radius);
   background: var(--adm-surface);
   color: var(--adm-text);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .adm-drawer-backdrop {
@@ -1302,9 +1329,19 @@ a.adm-btn-whatsapp {
 .adm-table-wrap {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
 }
 
 @media (max-width: 900px) {
+  .admin-v2 {
+    min-height: 100dvh;
+  }
+
+  .adm-shell {
+    min-height: 100dvh;
+    overflow-x: clip;
+  }
+
   .adm-mobile-menu {
     display: inline-flex;
   }
@@ -1314,11 +1351,14 @@ a.adm-btn-whatsapp {
     top: 0;
     right: 0;
     height: 100dvh;
-    width: min(300px, 82vw);
+    height: 100svh;
+    width: min(300px, 86vw);
     z-index: 60;
     transform: translateX(100%);
     transition: transform 0.25s ease;
     box-shadow: 0 0 40px rgba(0, 0, 0, 0.18);
+    padding-top: env(safe-area-inset-top, 0);
+    padding-bottom: env(safe-area-inset-bottom, 0);
   }
 
   .adm-sidebar.open {
@@ -1337,18 +1377,416 @@ a.adm-btn-whatsapp {
 
   .adm-main {
     width: 100%;
+    max-width: 100%;
   }
 
   .adm-topbar {
-    padding: 12px 14px;
-    gap: 10px;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    padding: 10px 12px;
+    padding-top: max(10px, env(safe-area-inset-top, 0px));
+    gap: 8px;
+  }
+
+  .adm-topbar-title {
+    font-size: 0.85rem;
+  }
+
+  .adm-topbar-actions {
+    gap: 6px;
+    max-width: 62%;
+  }
+
+  .adm-topbar-pending,
+  .adm-topbar-alerts {
+    padding: 8px 10px;
+    font-size: 0.75rem;
+  }
+
+  .adm-topbar-role {
+    max-width: 7.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .adm-content {
-    padding: 14px;
+    padding: 12px;
+    padding-bottom: max(20px, env(safe-area-inset-bottom, 0px));
   }
 
   .adm-card {
     padding: 14px;
   }
+
+  .adm-page-header {
+    flex-direction: column;
+    align-items: stretch;
+    margin-bottom: 16px;
+    gap: 10px;
+  }
+
+  .adm-page-header h1 {
+    font-size: 1.25rem;
+    line-height: 1.35;
+  }
+
+  .adm-page-header > div,
+  .adm-page-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .adm-page-header .adm-btn,
+  .adm-page-header-actions .adm-btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+
+  .adm-section-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: 6px;
+    margin-bottom: 14px;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+
+  .adm-section-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .adm-section-nav a {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .adm-grid-2,
+  .adm-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .adm-stat-value {
+    font-size: 1.35rem;
+  }
+
+  .adm-chart-row {
+    grid-template-columns: 72px 1fr 52px;
+    gap: 8px;
+    font-size: 12px;
+  }
+
+  .adm-table {
+    font-size: 0.8rem;
+    min-width: 560px;
+  }
+
+  .adm-table th,
+  .adm-table td {
+    padding: 10px 10px;
+    white-space: nowrap;
+  }
+
+  .adm-table td:last-child,
+  .adm-table th:last-child {
+    white-space: normal;
+  }
+
+  .adm-btn {
+    min-height: 42px;
+  }
+
+  .adm-btn-sm {
+    min-height: 36px;
+  }
+
+  .adm-input,
+  .adm-select,
+  .adm-textarea {
+    font-size: 16px; /* يمنع تكبير iOS عند التركيز */
+    min-height: 44px;
+  }
+
+  .adm-textarea {
+    min-height: 88px;
+  }
+
+  .adm-tabs {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    flex-wrap: nowrap;
+  }
+
+  .adm-tab {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 40px;
+  }
+
+  .adm-moderation-permission,
+  .adm-moderation-alert {
+    padding: 12px;
+  }
+
+  .adm-moderation-permission {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .adm-moderation-permission .adm-btn {
+    width: 100%;
+  }
+
+  .adm-auth {
+    padding: 16px;
+    padding-top: max(16px, env(safe-area-inset-top, 0px));
+    padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+    align-items: flex-start;
+  }
+
+  .adm-auth-card {
+    padding: 22px 18px;
+    border-radius: 14px;
+  }
+
+  .adm-lightbox {
+    padding: 12px;
+  }
+
+  .adm-product-thumb {
+    width: 72px;
+    height: 72px;
+  }
+
+  .adm-pager {
+    gap: 8px;
+  }
+
+  .adm-pager .adm-btn {
+    flex: 1 1 120px;
+  }
 }
+
+@media (max-width: 560px) {
+  .adm-grid-2,
+  .adm-grid-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .adm-content {
+    padding: 10px;
+  }
+
+  .adm-card {
+    padding: 12px;
+  }
+
+  .adm-card .adm-card {
+    padding: 12px;
+  }
+
+  .adm-stat-value {
+    font-size: 1.5rem;
+  }
+
+  .adm-chart-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .adm-chart-row > :nth-child(2) {
+    order: 3;
+  }
+
+  .adm-topbar-pending .adm-topbar-label,
+  .adm-topbar-alerts .adm-topbar-label {
+    display: none;
+  }
+
+  .adm-topbar-pending,
+  .adm-topbar-alerts {
+    padding: 8px;
+  }
+
+  .adm-contact-actions {
+    width: 100%;
+  }
+
+  .adm-contact-actions .adm-btn {
+    flex: 1 1 auto;
+  }
+}
+
+/* ═══ خريطة الأسطول الحي ═══ */
+.adm-live-map-card {
+  margin: 0;
+}
+
+.adm-live-map-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.adm-live-map-meta {
+  margin: 6px 0 0;
+  color: var(--adm-muted);
+  font-size: 0.85rem;
+}
+
+.adm-live-map-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.adm-live-map-shell {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) 1fr;
+  gap: 12px;
+  min-height: 460px;
+}
+
+.adm-live-map-list {
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius);
+  background: var(--adm-surface-2);
+  overflow-y: auto;
+  max-height: 480px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.adm-live-map-empty {
+  margin: 16px 10px;
+  color: var(--adm-muted);
+  font-size: 0.88rem;
+}
+
+.adm-live-map-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  text-align: right;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--adm-surface);
+  padding: 10px;
+  cursor: pointer;
+  font-family: inherit;
+  color: inherit;
+}
+
+.adm-live-map-row:hover {
+  border-color: var(--adm-border);
+}
+
+.adm-live-map-row.active {
+  border-color: var(--adm-brand);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--adm-brand) 35%, transparent);
+}
+
+.adm-live-map-row.no-loc {
+  opacity: 0.78;
+}
+
+.adm-live-map-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+
+.adm-live-map-dot.taxi {
+  background: #145b66;
+}
+
+.adm-live-map-dot.courier {
+  background: #1d4ed8;
+}
+
+.adm-live-map-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.adm-live-map-row-body strong {
+  font-size: 0.9rem;
+}
+
+.adm-live-map-row-body span {
+  font-size: 0.8rem;
+  color: var(--adm-muted);
+}
+
+.adm-live-map-row-sub {
+  font-size: 0.75rem !important;
+}
+
+.adm-live-map-canvas {
+  position: relative;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius);
+  overflow: hidden;
+  min-height: 460px;
+  background: #e8eef0;
+}
+
+.adm-live-leaflet {
+  width: 100%;
+  height: 100%;
+  min-height: 460px;
+  z-index: 0;
+}
+
+.adm-fleet-marker {
+  background: transparent !important;
+  border: none !important;
+}
+
+.adm-live-map-popup {
+  font-family: Cairo, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  min-width: 140px;
+}
+
+.adm-live-map-popup a {
+  color: var(--adm-brand);
+  font-weight: 700;
+}
+
+@media (max-width: 900px) {
+  .adm-live-map-shell {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .adm-live-map-list {
+    max-height: 220px;
+    order: 2;
+  }
+
+  .adm-live-map-canvas,
+  .adm-live-leaflet {
+    min-height: 320px;
+    order: 1;
+  }
+}
+

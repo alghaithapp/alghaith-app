@@ -838,7 +838,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         content: Text(
           ok
               ? 'تم إلغاء الطلب.'
-              : 'لا يمكن إلغاء هذا الطلب حالياً.',
+              : 'تعذر إلغاء الطلب. تحقق من حالة الطلب أو أعد المحاولة.',
           style: const TextStyle(fontFamily: 'Cairo'),
         ),
       ),

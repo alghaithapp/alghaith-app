@@ -201,6 +201,15 @@ export function AdminShell() {
   }, [location.pathname]);
 
   useEffect(() => {
+    if (!mobileNavOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [mobileNavOpen]);
+
+  useEffect(() => {
     setOpenSections((prev) => {
       const next = { ...prev };
       let changed = false;
@@ -250,20 +259,22 @@ export function AdminShell() {
         </aside>
         <div className="adm-main">
           <header className="adm-topbar">
-            <button
-              type="button"
-              className="adm-mobile-menu"
-              aria-label="فتح القائمة"
-              onClick={() => setMobileNavOpen(true)}
-            >
-              <Menu size={20} />
-            </button>
-            <span style={{ color: 'var(--adm-muted)', fontSize: '0.9rem' }}>لوحة التحكم</span>
+            <div className="adm-topbar-start">
+              <button
+                type="button"
+                className="adm-mobile-menu"
+                aria-label="فتح القائمة"
+                onClick={() => setMobileNavOpen(true)}
+              >
+                <Menu size={20} />
+              </button>
+              <span className="adm-topbar-title">لوحة التحكم</span>
+            </div>
             <div className="adm-topbar-actions">
               <OrderAlertsTopbarToggle />
               <ModerationTopbarBadge />
               {role && (
-                <span className="adm-badge adm-badge-muted">
+                <span className="adm-badge adm-badge-muted adm-topbar-role">
                   {ADMIN_ROLE_LABELS[role] || role}
                 </span>
               )}

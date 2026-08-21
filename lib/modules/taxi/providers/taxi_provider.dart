@@ -285,6 +285,12 @@ class TaxiProvider extends ChangeNotifier {
 
     try {
       await TaxiApiService.setDriverOnlineStatus(value, manual: true);
+      if (value) {
+        // بعد الاتصال: أعد لقطة القائمة ليُعرض أي طلب معلّق فات الكابتن وهو غير متصل.
+        _incomingSnapshotReady = false;
+        _seenIncomingRequestIds.clear();
+        unawaited(fetchIncomingRequests());
+      }
     } catch (e) {
       _isOnline = previous;
       _error = e.toString();
@@ -1040,6 +1046,10 @@ class TaxiProvider extends ChangeNotifier {
         _incomingSnapshotReady = true;
         _incomingRequests = next;
         notifyListeners();
+        // عند أول جلب والكابتن متصل: اعرض الطلبات المعلقة التي فاتته وهو غير متصل.
+        if (_isOnline && next.isNotEmpty) {
+          onNewIncomingRequests?.call(List<TaxiRequest>.unmodifiable(next));
+        }
         return;
       }
 

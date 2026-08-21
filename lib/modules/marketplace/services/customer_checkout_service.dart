@@ -314,11 +314,9 @@ class CustomerCheckoutService extends ChangeNotifier {
       return false;
     }
     final cleanedReason = (reason ?? '').trim();
-    final words = cleanedReason
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .toList();
-    if (words.length < 3) return false;
+    // الحد الأدنى 3 أحرف (يطابق حوار الإلغاء والتكسي) — لا يشترط 3 كلمات
+    // حتى تعمل الخيارات القصيرة مثل «طلبت بالخطأ».
+    if (cleanedReason.length < 3) return false;
 
     final goodsWithCourier = order.statusKey == 'delivering' &&
         (order.deliveryStatusKey == 'picked_up' ||
