@@ -144,7 +144,9 @@ router.post('/cancel', async (req, res) => {
     return res.json(result);
   } catch (error) {
     console.error('taxi cancel error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to cancel taxi request.' });
+    const message = error?.message || 'Failed to cancel taxi request.';
+    const status = /سبب الإلغاء|لا يمكن إلغاء/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
   }
 });
 
@@ -158,7 +160,9 @@ router.post('/request-cancellation', async (req, res) => {
     return res.json(result);
   } catch (error) {
     console.error('taxi request-cancellation error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to request cancellation.' });
+    const message = error?.message || 'Failed to request cancellation.';
+    const status = /سبب الإلغاء|لا يمكن طلب الإلغاء/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
   }
 });
 

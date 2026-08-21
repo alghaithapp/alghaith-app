@@ -177,6 +177,18 @@ class AppNotificationInboxState {
     return added;
   }
 
+  bool markAllRead() {
+    var changed = false;
+    for (var i = 0; i < items.length; i++) {
+      final n = items[i];
+      if (!n.read) {
+        items[i] = n.copyWith(read: true);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
   bool markAllReadForAudience(String audience) {
     var changed = false;
     for (var i = 0; i < items.length; i++) {

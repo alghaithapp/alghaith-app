@@ -419,7 +419,69 @@ async function tryServeDefaultSnapshot(request, env, corsHeaders, upstreamPath, 
   return serveR2Object(env, snapshotKey, corsHeaders, 'public, max-age=120, s-maxage=300');
 }
 
+/** مسارات إلغاء التكسي — النسخ القديمة قد لا ترسل سبباً. */
+const TAXI_CANCEL_PATHS = new Set([
+  '/db/taxi/cancel',
+  '/db/taxi/request-cancellation',
+]);
+
+const LEGACY_TAXI_CANCEL_REASON = 'إلغاء من التطبيق (بدون سبب مكتوب)';
+
+/**
+ * يحقن سبب إلغاء افتراضي إذا كان مفقوداً/قصيراً حتى تعمل النسخ القديمة
+ * بينما السيرفر يفرض وجود سبب — دون الرجوع عن شرط السبب.
+ */
+async function withTaxiCancelReasonFallback(request, upstreamPath) {
+  if (request.method !== 'POST' || !TAXI_CANCEL_PATHS.has(upstreamPath)) {
+    return request;
+  }
+
+  const contentType = String(request.headers.get('content-type') || '').toLowerCase();
+  if (contentType && !contentType.includes('application/json')) {
+    return request;
+  }
+
+  let bodyText = '';
+  try {
+    bodyText = await request.text();
+  } catch (_) {
+    return request;
+  }
+
+  let payload = {};
+  try {
+    payload = bodyText ? JSON.parse(bodyText) : {};
+  } catch (_) {
+    const headers = new Headers(request.headers);
+    return new Request(request.url, {
+      method: request.method,
+      headers,
+      body: bodyText,
+    });
+  }
+
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    payload = {};
+  }
+
+  const reason = String(payload.reason || '').trim();
+  if (reason.length < 3) {
+    payload = { ...payload, reason: LEGACY_TAXI_CANCEL_REASON };
+  }
+
+  const headers = new Headers(request.headers);
+  headers.set('content-type', 'application/json');
+  headers.delete('content-length');
+
+  return new Request(request.url, {
+    method: request.method,
+    headers,
+    body: JSON.stringify(payload),
+  });
+}
+
 async function fetchRailwayUpstream(request, env, upstreamPath, search) {
+  const proxiedRequest = await withTaxiCancelReasonFallback(request, upstreamPath);
   const targetUrl = `${getRailwayOrigin(env)}${upstreamPath}${search || ''}`;
   const headers = new Headers();
   const passHeaders = [
@@ -430,17 +492,17 @@ async function fetchRailwayUpstream(request, env, upstreamPath, search) {
     'x-request-id',
   ];
   for (const name of passHeaders) {
-    const value = request.headers.get(name);
+    const value = proxiedRequest.headers.get(name);
     if (value) headers.set(name, value);
   }
 
   const init = {
-    method: request.method,
+    method: proxiedRequest.method,
     headers,
     redirect: 'follow',
   };
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    init.body = request.body;
+  if (proxiedRequest.method !== 'GET' && proxiedRequest.method !== 'HEAD') {
+    init.body = proxiedRequest.body;
   }
 
   return fetch(targetUrl, init);

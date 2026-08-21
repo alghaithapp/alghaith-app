@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/taxi_request.dart';
 import '../providers/taxi_provider.dart';
+import 'taxi_cancel_dialog.dart';
 
 /// أزرار إلغاء / إنهاء الرحلة للزبون — تظهر حسب حالة الطلب.
 class TaxiCustomerTripActions extends StatefulWidget {
@@ -27,49 +28,28 @@ class _TaxiCustomerTripActionsState extends State<TaxiCustomerTripActions> {
     final request = widget.request;
     if (_busy) return;
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: const Text(
-            'إلغاء الرحلة',
-            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
-          ),
-          content: const Text(
-            'هل تريد إلغاء الرحلة؟',
-            style: TextStyle(fontFamily: 'Cairo', fontSize: 15),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('رجوع', style: TextStyle(fontFamily: 'Cairo')),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text(
-                'نعم، إلغاء',
-                style: TextStyle(fontFamily: 'Cairo', color: Colors.red),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    final reason = await showTaxiCancelDialog(context);
+    if (reason == null || reason.isEmpty || !mounted) return;
 
     setState(() => _busy = true);
     final provider = context.read<TaxiProvider>();
-    final ok = await provider.cancelRequest(request.id);
+    final bool ok;
+    if (request.canCustomerRequestCancel) {
+      ok = await provider.requestTripCancellation(request.id, reason: reason);
+    } else {
+      ok = await provider.cancelRequest(request.id, reason: reason);
+    }
     if (!mounted) return;
     setState(() => _busy = false);
 
     if (ok) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'تم إلغاء الرحلة',
-            style: TextStyle(fontFamily: 'Cairo'),
+            request.canCustomerRequestCancel
+                ? 'تم إرسال طلب الإلغاء للكابتن'
+                : 'تم إلغاء الرحلة',
+            style: const TextStyle(fontFamily: 'Cairo'),
           ),
         ),
       );

@@ -319,13 +319,15 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
       if (!phone || seenPhones.has(phone)) continue;
       seenPhones.add(phone);
       orderedPhones.push(phone);
-      tierByPhone.set(phone, 'nearby');
+      tierByPhone.set(phone, String(driver?.tier || 'active_online'));
     }
-    // الإشعار يصل فقط للسائقين القريبين ضمن نطاق الكيلومترات المحدد.
-    // لا يُعمّم على جميع السائقين المتصلين من نفس النوع.
   }
 
-  const maxTargets = restrictToPhones ? Math.max(restrictToPhones.length, 40) : 40;
+  // إشعار فوري إجباري لكل كباتن النوع المستهدفين (لا نقطع عند 40).
+  const maxTargets = Math.min(
+    Math.max(orderedPhones.length, restrictToPhones ? restrictToPhones.length : 0, 1),
+    500,
+  );
   const targetPhones = orderedPhones.slice(0, maxTargets);
   const { tokens, phonesWithoutTokens } = await collectTokensForPhones(targetPhones);
   const noTokenKeys = new Set(
@@ -333,6 +335,28 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
       .map((p) => String(p || '').replace(/\D/g, '').slice(-10))
       .filter(Boolean)
   );
+
+  // إشعار داخلي (صندوق الإشعارات) لكل كابتن مستهدف — بالتوازي مع FCM الخارجي.
+  try {
+    const { insertUserNotificationsBulk } = require('../supabase_repo/user_notifications');
+    const { nowIso } = require('../supabase_repo/common');
+    const inboxRows = targetPhones.map((phone) => ({
+      phone,
+      title: driverPayload.title,
+      body: driverPayload.body,
+      audience: 'driver',
+      category: 'taxi',
+      event_key: `taxi:pool_new:${requestId}`,
+      is_read: false,
+      created_at: nowIso(),
+    }));
+    await insertUserNotificationsBulk(inboxRows);
+  } catch (inboxError) {
+    console.warn(
+      'taxi pool in-app notification insert skipped:',
+      inboxError?.message || inboxError,
+    );
+  }
 
   const result = await sendPushToTokensDirect(tokens, {
     title: driverPayload.title,

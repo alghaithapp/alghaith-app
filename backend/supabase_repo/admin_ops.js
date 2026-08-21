@@ -787,29 +787,139 @@ async function getAdminTaxiCaptainLeaderboard(adminPhone, query = {}) {
 async function getAdminLiveOverview(adminPhone) {
   await assertAdminAccess(adminPhone);
   const supabase = assertSupabaseAdmin();
+  const { getDeviceTokensForPhone } = require('./push_notifications');
+  const { readCourierLiveLocations } = require('./operator_profiles');
+
+  async function pushMetaForPhones(phones) {
+    const unique = [...new Set((phones || []).map((p) => String(p || '').trim()).filter(Boolean))];
+    const byPhone = new Map();
+    await Promise.all(
+      unique.map(async (phone) => {
+        try {
+          const tokens = await getDeviceTokensForPhone(phone);
+          const tokenCount = (tokens || []).filter((t) => String(t.token || '').trim()).length;
+          byPhone.set(phone, {
+            hasPushToken: tokenCount > 0,
+            tokenCount,
+          });
+        } catch (_) {
+          byPhone.set(phone, { hasPushToken: false, tokenCount: 0 });
+        }
+      }),
+    );
+    return byPhone;
+  }
 
   let drivers = [];
   try {
+    // نفس شروط استهداف طلبات التكسي تقريباً: متصل + متاح + معتمد
     const { data, error } = await supabase
       .from('driver_locations')
-      .select('*')
+      .select(
+        'phone, driver_name, taxi_type, plate_number, lat, lng, is_online, available, is_approved, updated_at, location_updated_at',
+      )
       .eq('is_online', true)
+      .eq('available', true)
+      .eq('is_approved', true)
       .order('updated_at', { ascending: false })
-      .limit(80);
+      .limit(200);
     if (!error && Array.isArray(data)) {
-      drivers = data.map((row) => ({
-        phone: String(row.phone || '').trim(),
-        name: String(row.driver_name || '').trim(),
-        lat: Number(row.lat || 0),
-        lng: Number(row.lng || 0),
-        taxiType: String(row.taxi_type || '').trim(),
-        plateNumber: String(row.plate_number || '').trim(),
-        updatedAt: row.location_updated_at || row.updated_at || null,
-        mapsUrl:
-          Number(row.lat) && Number(row.lng)
-            ? `https://www.google.com/maps?q=${row.lat},${row.lng}`
-            : null,
-      }));
+      const pushByPhone = await pushMetaForPhones(data.map((row) => row.phone));
+      drivers = data.map((row) => {
+        const phone = String(row.phone || '').trim();
+        const push = pushByPhone.get(phone) || { hasPushToken: false, tokenCount: 0 };
+        return {
+          phone,
+          name: String(row.driver_name || '').trim(),
+          lat: Number(row.lat || 0),
+          lng: Number(row.lng || 0),
+          taxiType: String(row.taxi_type || '').trim(),
+          plateNumber: String(row.plate_number || '').trim(),
+          updatedAt: row.location_updated_at || row.updated_at || null,
+          hasPushToken: push.hasPushToken,
+          tokenCount: push.tokenCount,
+          canReceiveRequests: push.hasPushToken,
+          mapsUrl:
+            Number(row.lat) && Number(row.lng)
+              ? `https://www.google.com/maps?q=${row.lat},${row.lng}`
+              : null,
+        };
+      });
+    }
+  } catch (_) {}
+
+  const taxiByType = {};
+  for (const d of drivers) {
+    const key = d.taxiType || 'unknown';
+    taxiByType[key] = (taxiByType[key] || 0) + 1;
+  }
+
+  let couriers = [];
+  try {
+    const { data: courierRows, error: courierError } = await supabase
+      .from('courier_profiles')
+      .select('phone, display_name, available, is_approved, is_suspended, updated_at, profile_payload')
+      .eq('is_approved', true)
+      .eq('available', true)
+      .eq('is_suspended', false)
+      .order('updated_at', { ascending: false })
+      .limit(300);
+    if (!courierError && Array.isArray(courierRows) && courierRows.length) {
+      const phones = [
+        ...new Set(
+          courierRows.map((row) => String(row.phone || '').trim()).filter(Boolean),
+        ),
+      ];
+      const { data: userRows } = await supabase
+        .from('app_users')
+        .select('phone, role')
+        .in('phone', phones)
+        .eq('role', 'delivery');
+      const deliveryPhones = new Set(
+        (userRows || []).map((row) => String(row.phone || '').trim()).filter(Boolean),
+      );
+      const activeRows = courierRows.filter((row) =>
+        deliveryPhones.has(String(row.phone || '').trim()),
+      );
+      const liveByKey = await readCourierLiveLocations(
+        activeRows.map((row) => String(row.phone || '').trim()),
+      );
+      const pushByPhone = await pushMetaForPhones(
+        activeRows.map((row) => String(row.phone || '').trim()),
+      );
+
+      couriers = activeRows.map((row) => {
+        const phone = String(row.phone || '').trim();
+        const digits = phone.replace(/\D/g, '').slice(-10);
+        const live = liveByKey.get(digits) || null;
+        const push = pushByPhone.get(phone) || { hasPushToken: false, tokenCount: 0 };
+        const liveNow = Boolean(
+          live &&
+            Number.isFinite(Number(live.lat)) &&
+            Number.isFinite(Number(live.lng)) &&
+            Math.abs(Number(live.lat)) > 0.0001,
+        );
+        const payload =
+          row.profile_payload && typeof row.profile_payload === 'object'
+            ? row.profile_payload
+            : {};
+        return {
+          phone,
+          name: String(row.display_name || payload.name || '').trim(),
+          updatedAt: row.updated_at || null,
+          liveNow,
+          liveUpdatedAt: live?.updatedAt || null,
+          lat: liveNow ? Number(live.lat) : null,
+          lng: liveNow ? Number(live.lng) : null,
+          hasPushToken: push.hasPushToken,
+          tokenCount: push.tokenCount,
+          canReceiveOrders: push.hasPushToken,
+          mapsUrl:
+            liveNow && live
+              ? `https://www.google.com/maps?q=${live.lat},${live.lng}`
+              : null,
+        };
+      });
     }
   } catch (_) {}
 
@@ -864,8 +974,18 @@ async function getAdminLiveOverview(adminPhone) {
     }
   } catch (_) {}
 
+  const taxiReadyWithPush = drivers.filter((d) => d.hasPushToken).length;
+  const couriersLiveNow = couriers.filter((c) => c.liveNow).length;
+  const couriersReadyWithPush = couriers.filter((c) => c.hasPushToken).length;
+
   return {
     driversOnline: drivers.length,
+    taxiCaptainsReady: drivers.length,
+    taxiCaptainsReadyWithPush: taxiReadyWithPush,
+    taxiCaptainsByType: taxiByType,
+    couriersAvailable: couriers.length,
+    couriersLiveNow,
+    couriersReadyWithPush,
     activeTaxiTrips: taxiActive.length,
     activeOrders: deliveryActive.length,
     openComplaints,
@@ -873,6 +993,7 @@ async function getAdminLiveOverview(adminPhone) {
     latestComplaintAt,
     latestTicketAt,
     drivers,
+    couriers,
     taxiTrips: taxiActive.map(formatTaxiRow),
     orders: deliveryActive.map((row) => {
       const meta = readOrderMeta(row);

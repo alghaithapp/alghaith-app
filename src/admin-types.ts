@@ -478,6 +478,17 @@ export interface AdminOpsOrder {
 
 export interface AdminLiveOverview {
   driversOnline: number;
+  /** كباتن متصلون ومتاحون ومعتمدون (يمكن استهدافهم لطلبات التكسي) */
+  taxiCaptainsReady?: number;
+  /** منهم لديهم توكن إشعارات فعّال */
+  taxiCaptainsReadyWithPush?: number;
+  taxiCaptainsByType?: Record<string, number>;
+  /** مندوبون معتمدون ومتاحون ودورهم delivery */
+  couriersAvailable?: number;
+  /** مندوبون لديهم موقع حي حديث */
+  couriersLiveNow?: number;
+  /** مندوبون لديهم توكن إشعارات */
+  couriersReadyWithPush?: number;
   activeTaxiTrips: number;
   activeOrders: number;
   openComplaints: number;
@@ -493,6 +504,22 @@ export interface AdminLiveOverview {
     plateNumber: string;
     updatedAt?: string | null;
     mapsUrl?: string | null;
+    hasPushToken?: boolean;
+    tokenCount?: number;
+    canReceiveRequests?: boolean;
+  }>;
+  couriers?: Array<{
+    phone: string;
+    name: string;
+    updatedAt?: string | null;
+    liveNow?: boolean;
+    liveUpdatedAt?: string | null;
+    lat?: number | null;
+    lng?: number | null;
+    mapsUrl?: string | null;
+    hasPushToken?: boolean;
+    tokenCount?: number;
+    canReceiveOrders?: boolean;
   }>;
   taxiTrips: AdminTaxiTrip[];
   orders: AdminOpsOrder[];

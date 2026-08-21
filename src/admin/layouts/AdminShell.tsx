@@ -78,10 +78,17 @@ const navSections: NavSection[] = [
       { to: '/admin/live', label: 'المراقبة اللحظية', icon: Radio, access: 'live' },
       { to: '/admin/search', label: 'بحث موحّد', icon: Search, access: 'search' },
       { to: '/admin/orders', label: 'الطلبات', icon: ShoppingBag, access: 'orders' },
-      { to: '/admin/kashier', label: 'كاشير الغيث', icon: Store, access: 'kashier' },
       { to: '/admin/taxi', label: 'تشغيل التكسي', icon: Car, access: 'taxi' },
       { to: '/admin/taxi-places', label: 'أماكن التكسي', icon: MapPin, access: 'taxiPlaces' },
       { to: '/admin/taxi-delivery', label: 'تكسي البازار', icon: Car, access: 'taxiDelivery' },
+    ],
+  },
+  {
+    id: 'kashier',
+    label: 'كاشير الغيث',
+    icon: Store,
+    items: [
+      { to: '/admin/kashier', label: 'إدارة الكاشير', icon: Store, access: 'kashier' },
     ],
   },
   {

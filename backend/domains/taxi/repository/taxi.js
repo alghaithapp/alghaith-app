@@ -743,7 +743,16 @@ async function createTaxiRequest(customerPhone, data = {}) {
     void socketBroadcast({
       room: adminOpsRoom(),
       event: 'live:ops',
-      payload: { type: 'taxi_request', orderId: saved.id, requestNumber: saved.requestNumber },
+      payload: {
+        type: 'taxi_request',
+        orderId: saved.id,
+        requestNumber: saved.requestNumber,
+        taxiType,
+        pickupAddress: requestPayload.pickupAddress,
+        dropoffAddress: requestPayload.dropoffAddress,
+        fare: requestPayload.fare,
+        distanceKm: requestPayload.distanceKm,
+      },
     });
   } catch (socketError) {
     console.error('taxi socket broadcast pool_new error:', socketError?.message || socketError);
@@ -1593,6 +1602,11 @@ async function cancelTaxiRequest(customerPhone, requestId, reason) {
   const id = String(requestId || '').trim();
   if (!id) throw new Error('Request id is required.');
 
+  const trimmedReason = String(reason || '').trim().slice(0, 300);
+  if (trimmedReason.length < 3) {
+    throw new Error('يرجى كتابة سبب الإلغاء.');
+  }
+
   const row = await selectSingle('taxi_requests', 'id', id);
   if (!row) throw new Error('Request not found.');
 
@@ -1626,7 +1640,7 @@ async function cancelTaxiRequest(customerPhone, requestId, reason) {
     ...meta.payload,
     statusKey: 'cancelled',
     statusAr: 'ملغي',
-    cancellationReason: reason || 'ألغى الزبون الطلب',
+    cancellationReason: trimmedReason,
     cancelledBy: 'customer',
     cancelledAt,
     updatedAt: cancelledAt,
@@ -1638,7 +1652,7 @@ async function cancelTaxiRequest(customerPhone, requestId, reason) {
     .update({
       status_key: 'cancelled',
       request_payload: nextPayload,
-      cancellation_reason: reason || 'ألغى الزبون الطلب',
+      cancellation_reason: trimmedReason,
       updated_at: cancelledAt,
     })
     .eq('id', id)
@@ -1649,7 +1663,7 @@ async function cancelTaxiRequest(customerPhone, requestId, reason) {
   if (error) throw new Error(error.message);
   if (!updated) throw new Error('لا يمكن إلغاء هذا الطلب حالياً.');
 
-  const cancelReason = reason || 'ألغى الزبون الطلب';
+  const cancelReason = trimmedReason;
   const wasPending = currentStatus === 'pending';
 
   try {
@@ -1729,11 +1743,14 @@ async function requestTripCancellation(customerPhone, requestId, reason) {
   }
 
   const trimmedReason = String(reason || '').trim().slice(0, 300);
+  if (trimmedReason.length < 3) {
+    throw new Error('يرجى كتابة سبب الإلغاء.');
+  }
   const nextPayload = {
     ...meta.payload,
     statusKey: 'cancel_requested',
     statusAr: 'بانتظار موافقة السائق على الإلغاء',
-    cancelRequestReason: trimmedReason || 'طلب إلغاء من الزبون',
+    cancelRequestReason: trimmedReason,
     cancelRequestedAt: nowIso(),
     updatedAt: nowIso(),
   };
@@ -2146,6 +2163,47 @@ async function getAdminTaxiComplaints(adminPhone, { limit = 100 } = {}) {
 
 // ── إشعار السائقين (خلفية) ───────────────────────────────────────
 
+async function listApprovedDriverTargetsByTaxiType(taxiType, excludeDriverIds = []) {
+  const supabase = assertSupabaseAdmin();
+  const requestedType = normalizeTaxiType(taxiType);
+  const excludeSet = new Set(
+    (excludeDriverIds || [])
+      .flatMap((id) => getPhoneVariants(id))
+      .map((p) => String(p || '').replace(/\D/g, '').slice(-10))
+      .filter(Boolean),
+  );
+
+  const { data, error } = await supabase
+    .from('driver_profiles')
+    .select('phone, driver_type, is_approved, available, is_suspended, profile_payload')
+    .eq('is_approved', true)
+    .eq('available', true)
+    .eq('is_suspended', false)
+    .limit(500);
+  if (error) throw new Error(error.message);
+
+  const result = [];
+  for (const row of data || []) {
+    const phone = String(row.phone || '').trim();
+    if (!phone) continue;
+    const key = phone.replace(/\D/g, '').slice(-10);
+    if (key && excludeSet.has(key)) continue;
+
+    const payload = typeof row.profile_payload === 'object' && row.profile_payload
+      ? row.profile_payload
+      : {};
+    const services = payload.services && typeof payload.services === 'object'
+      ? payload.services
+      : { taxi: true };
+    if (services.taxi === false) continue;
+
+    const driverType = normalizeTaxiType(row.driver_type || payload.taxiType || 'economic');
+    if (driverType !== requestedType) continue;
+    result.push({ phone });
+  }
+  return result;
+}
+
 function scheduleNewTaxiRequestNotifications(saved, requestPayload, taxiType) {
   void notifyDriversForNewRequest(saved, requestPayload, taxiType).catch((error) => {
     console.error('taxi create push error:', error?.message || error);
@@ -2195,16 +2253,40 @@ async function notifyDriversForNewRequest(saved, requestPayload, taxiType, trigg
     return;
   }
 
-  // جلب كل الكباتن المتصلين من نفس النوع — بدون قياس مسافة
+  // كل الكباتن المتصلين من نفس النوع + المعتمدون المتاحون (حتى غير المتصلين)
+  // ليصل إشعار خارجي فوري إجباري لكل من لديه توكن.
   let nearbyDrivers = [];
   try {
     nearbyDrivers = await driverLocations.getActiveDriversByTaxiType({
       taxiType,
       excludeDriverIds: rejectedIds,
+      limit: 500,
     });
   } catch (error) {
     console.error('taxi active drivers by type error:', error?.message || error);
   }
+
+  try {
+    const approvedExtra = await listApprovedDriverTargetsByTaxiType(taxiType, rejectedIds);
+    const seen = new Set(
+      nearbyDrivers
+        .map((d) => String(d.phone || d.driverPhone || '').replace(/\D/g, '').slice(-10))
+        .filter(Boolean),
+    );
+    for (const extra of approvedExtra) {
+      const key = String(extra.phone || '').replace(/\D/g, '').slice(-10);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      nearbyDrivers.push({
+        phone: extra.phone,
+        driverPhone: extra.phone,
+        tier: 'approved_roster',
+      });
+    }
+  } catch (error) {
+    console.error('taxi approved roster merge error:', error?.message || error);
+  }
+
   const waveResult = await notifyNewTaxiRequest(
     {
       ...saved,

@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../marketplace/providers/customer_checkout_context.dart';
 import '../../../models/app_models.dart';
 import '../../../utils/extensions.dart';
+import '../../../widgets/cancel_reason_picker_dialog.dart';
 import '../../../widgets/order_tracking_sheet.dart';
 import '../models/customer_activity_item.dart';
 import '../../taxi/models/taxi_request.dart';
@@ -810,64 +811,23 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   Future<void> _confirmCancelRequest(ActiveOrder order) async {
-    final reasonController = TextEditingController();
-    final confirmed = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (dialogContext) => CupertinoAlertDialog(
-        title: const Text('إلغاء الطلب'),
-        content: Column(
-          children: [
-            const SizedBox(height: 8),
-            Text(
-              order.statusKey == 'delivering' &&
-                      (order.deliveryStatusKey == 'picked_up' ||
-                          order.deliveryStatusKey == 'on_way')
-                  ? 'الطلب مع المندوب. سيُرجع المنتج أو الطعام للمتجر بعد الإلغاء. اكتب سبب الإلغاء (3 كلمات على الأقل).'
-                  : 'سيتم إلغاء الطلب مباشرة بدون موافقة التاجر. اكتب سبب الإلغاء (3 كلمات على الأقل).',
-              style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            CupertinoTextField(
-              controller: reasonController,
-              placeholder: 'سبب الإلغاء',
-              maxLines: 3,
-              padding: const EdgeInsets.all(10),
-              style: const TextStyle(fontFamily: 'Cairo', fontSize: 14),
-            ),
-          ],
-        ),
-        actions: [
-          CupertinoDialogAction(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('تراجع'),
-          ),
-          CupertinoDialogAction(
-            isDestructiveAction: true,
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('تأكيد الإلغاء'),
-          ),
-        ],
-      ),
+    final isRestaurant = order.isRestaurantOrder;
+    final reason = await showCancelReasonPickerDialog(
+      context,
+      title: 'إلغاء الطلب',
+      subtitle: order.statusKey == 'delivering' &&
+              (order.deliveryStatusKey == 'picked_up' ||
+                  order.deliveryStatusKey == 'on_way')
+          ? (isRestaurant
+              ? 'الطلب مع المندوب. سيُرجع الطعام للمتجر بعد الإلغاء. اختر سبب الإلغاء.'
+              : 'الطلب مع المندوب. سيُرجع المنتج للمتجر بعد الإلغاء. اختر سبب الإلغاء.')
+          : 'سيتم إلغاء الطلب مباشرة بدون موافقة التاجر. اختر سبب الإلغاء.',
+      options: isRestaurant
+          ? CancelReasonPresets.restaurant
+          : CancelReasonPresets.store,
     );
-    if (confirmed != true || !mounted) {
-      reasonController.dispose();
-      return;
-    }
-    final reason = reasonController.text.trim();
-    reasonController.dispose();
-    final words =
-        reason.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-    if (words.length < 3) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'سبب الإلغاء مطلوب ويجب أن يكون 3 كلمات على الأقل.',
-            style: TextStyle(fontFamily: 'Cairo'),
-          ),
-        ),
-      );
-      return;
-    }
+    if (reason == null || reason.isEmpty || !mounted) return;
+
     final ok = context.checkoutProvider.requestOrderCancellation(
       order.id,
       reason: reason,

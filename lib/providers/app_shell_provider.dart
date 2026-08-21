@@ -88,16 +88,17 @@ class AppShellProvider extends ChangeNotifier {
   Future<void> persistUiState() => _persistUiState();
 
   // ── Notifications ────────────────────────────────────────────────
+  /// كل الإشعارات المرتبطة بالحساب — لا تُفلتر حسب الدور الحالي.
   List<AppNotificationItem> get notifications {
-    final audience = auth.userRole;
-    if (audience == null) return const [];
-    return notificationInbox.forAudience(audience);
+    if (!auth.hasPhoneSession) return const [];
+    final items = List<AppNotificationItem>.from(notificationInbox.items)
+      ..sort((a, b) => b.createdAtMs.compareTo(a.createdAtMs));
+    return List.unmodifiable(items);
   }
 
   int get unreadNotificationCount {
-    final audience = auth.userRole;
-    if (audience == null) return 0;
-    return notificationInbox.unreadCountFor(audience);
+    if (!auth.hasPhoneSession) return 0;
+    return notificationInbox.items.where((n) => !n.read).length;
   }
 
   List<AppNotificationItem> unreadNotificationsForRole(String role) {
@@ -195,9 +196,8 @@ class AppShellProvider extends ChangeNotifier {
   }
 
   void markAllNotificationsRead() {
-    final audience = auth.userRole;
-    if (audience == null) return;
-    if (!notificationInbox.markAllReadForAudience(audience)) return;
+    if (!auth.hasPhoneSession) return;
+    if (!notificationInbox.markAllRead()) return;
     notifyListeners();
     final phone = _trimmedOrNull(auth.authPhone);
     if (phone != null) {

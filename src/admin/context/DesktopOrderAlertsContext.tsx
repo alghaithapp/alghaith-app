@@ -16,6 +16,7 @@ import {
   isBrowserAlertsEnabled,
   isOrderAlertsMuted,
   playAlertSound,
+  playTaxiAlertSound,
   requestBrowserNotificationPermission,
   setOrderAlertsMuted,
   showDesktopNotification,
@@ -67,11 +68,17 @@ function eventToAlert(event: AdminLiveOpsEvent): IncomingOrderAlert | null {
   if (type === 'taxi_request') {
     const id = String(event.orderId || event.id || '').trim();
     const number = String(event.requestNumber || id || '').trim() || '—';
+    const pickup = String(event.pickupAddress || '').trim();
+    const dropoff = String(event.dropoffAddress || '').trim();
+    const route =
+      pickup || dropoff
+        ? ` — ${[pickup, dropoff].filter(Boolean).join(' ← ')}`
+        : '';
     return {
       key: `taxi:${id || number}:${Date.now()}`,
       kind: 'taxi',
-      title: 'طلب تكسي جديد — الغيث',
-      body: `وصل طلب تكسي رقم ${number}`,
+      title: '🚕 طلب تكسي جديد — الغيث',
+      body: `وصل طلب تكسي رقم ${number}${route}`,
       href: '/admin/taxi',
     };
   }
@@ -105,6 +112,22 @@ export function DesktopOrderAlertsProvider({ children }: { children: React.React
         if (first) seenIdsRef.current.delete(first);
       }
       setRecent((prev) => [alert, ...prev].slice(0, 8));
+
+      // طلبات التكسي: صوت إجباري + بانر داخل اللوحة حتى لو كتم تنبيهات الطلبات العادية.
+      if (alert.kind === 'taxi') {
+        unlockAlertAudio();
+        playTaxiAlertSound();
+        if (permission === 'granted' && enabled) {
+          showDesktopNotification({
+            title: alert.title,
+            body: alert.body,
+            tag: dedupeId,
+            href: alert.href,
+          });
+        }
+        return;
+      }
+
       if (!muted && enabled && permission === 'granted') {
         showDesktopNotification({
           title: alert.title,
@@ -341,7 +364,13 @@ export function DesktopOrderAlertsBanner() {
         <div className="adm-moderation-alert" role="status">
           <div className="adm-moderation-alert-head">
             <strong>
-              {recent.length === 1 ? 'طلب جديد' : `${recent.length} طلبات جديدة`}
+              {recent.some((r) => r.kind === 'taxi')
+                ? recent.length === 1
+                  ? '🚕 طلب تكسي جديد'
+                  : `🚕 ${recent.length} تنبيهات جديدة`
+                : recent.length === 1
+                  ? 'طلب جديد'
+                  : `${recent.length} طلبات جديدة`}
             </strong>
             <button
               type="button"

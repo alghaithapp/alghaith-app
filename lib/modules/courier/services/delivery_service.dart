@@ -511,7 +511,7 @@ class DeliveryService extends ChangeNotifier {
   }
 
   Future<void> refreshCourierApprovalIfNeeded() async {
-    if (_userRole != 'delivery' || !hasCourierProfile || isCourierApproved) {
+    if (!hasCourierProfile || isCourierApproved) {
       return;
     }
     if (_onRefreshAccountFromCloud != null) {
@@ -520,14 +520,12 @@ class DeliveryService extends ChangeNotifier {
   }
 
   Future<void> handleCourierStatusPush() async {
-    if (_userRole == 'driver' || _userRole == 'delivery') {
+    // لا نربط التحديث بالدور الحالي: أي حساب مسجّل مندوب يستقبل تحديثات التوصيل.
+    if (canUseCourierAccount || hasCourierRegistration) {
       if (_onRefreshAccountFromCloud != null) await _onRefreshAccountFromCloud!();
-      if (_userRole == 'driver' && _onRefreshDriverProfile != null) {
-        await _onRefreshDriverProfile!();
-      } else if (_userRole == 'delivery') {
-        await refreshCourierOrders();
-      }
-    } else if (_userRole == 'merchant' && _onRefreshAccountFromCloud != null) {
+      await refreshCourierOrders();
+    }
+    if (_userRole == 'merchant' && _onRefreshAccountFromCloud != null) {
       await _onRefreshAccountFromCloud!();
     }
   }

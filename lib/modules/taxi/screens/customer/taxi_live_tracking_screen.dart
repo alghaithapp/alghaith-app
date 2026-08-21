@@ -17,6 +17,7 @@ import '../../utils/taxi_labels.dart';
 import '../../utils/taxi_rating_navigation.dart';
 import '../../utils/taxi_stop_wait_options.dart';
 import '../../widgets/taxi_customer_trip_actions.dart';
+import '../../widgets/taxi_cancel_dialog.dart';
 import '../../widgets/taxi_map_widget.dart';
 import '../../widgets/taxi_open_trip_meter.dart';
 import '../../widgets/taxi_party_avatar.dart';
@@ -370,10 +371,30 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
     return request.isPending || !request.hasAssignedDriver;
   }
 
-  void _cancelSearch(TaxiProvider provider) {
+  Future<void> _cancelSearch(TaxiProvider provider) async {
+    final request = provider.currentRequest;
+    if (request == null || !request.isPending) {
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+
+    final reason = await showTaxiCancelDialog(context);
+    if (reason == null || reason.isEmpty || !mounted) return;
+
     _timer?.cancel();
-    if (provider.currentRequest?.isPending ?? false) {
-      provider.cancelRequest(provider.currentRequest!.id);
+    final ok = await provider.cancelRequest(request.id, reason: reason);
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            provider.error ?? 'تعذر إلغاء الطلب',
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
     }
     Navigator.of(context).pop();
   }

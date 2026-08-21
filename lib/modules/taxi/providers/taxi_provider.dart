@@ -297,7 +297,10 @@ class TaxiProvider extends ChangeNotifier {
   Future<void> _cancelActiveRequestIfAny() async {
     if (_currentRequest != null && _currentRequest!.canCustomerCancel) {
       try {
-        await TaxiApiService.cancelRequest(_currentRequest!.id);
+        await TaxiApiService.cancelRequest(
+          _currentRequest!.id,
+          reason: 'تم استبداله بطلب جديد',
+        );
       } catch (_) {}
     }
   }

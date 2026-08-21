@@ -73,17 +73,22 @@ class _PushNotificationLifecycleScopeState
     }
   }
 
+  /// يستقبل إشعارات التكسي إذا كان مسجّلاً كسائق معتمد — حتى لو الدور الحالي زبون/تاجر.
+  bool _canReceiveDriverTaxiAlerts() {
+    if (!mounted) return false;
+    final driver = context.driverProvider;
+    return driver.hasDriverProfile && driver.isDriverApproved;
+  }
+
   Future<void> _handleTaxiIncomingPush() async {
     if (!mounted) return;
-    final auth = context.authProvider;
-    if (auth.userRole != 'driver') return;
+    if (!_canReceiveDriverTaxiAlerts()) return;
     await context.read<TaxiProvider>().fetchIncomingRequests();
   }
 
   Future<void> _handleNewIncomingRequests(List<TaxiRequest> requests) async {
     if (!mounted || requests.isEmpty) return;
-    final auth = context.authProvider;
-    if (auth.userRole != 'driver') return;
+    if (!_canReceiveDriverTaxiAlerts()) return;
 
     final fresh = <TaxiRequest>[];
     for (final request in requests) {
@@ -158,11 +163,16 @@ class _PushNotificationLifecycleScopeState
 
   Future<void> _handleTaxiStatusPush(Map<String, dynamic> data) async {
     if (!mounted) return;
-    final auth = context.authProvider;
     final taxi = context.read<TaxiProvider>();
-    if (auth.userRole == 'driver') {
-      final eventKey = data['eventKey']?.toString() ?? '';
-      if (eventKey == 'taxi:pool_new') {
+    final eventKey = data['eventKey']?.toString() ?? '';
+    final audience = data['audience']?.toString() ?? '';
+    final isDriverDirected = audience == 'driver' ||
+        eventKey.contains(':pool_new') ||
+        eventKey.contains(':pool_returned') ||
+        eventKey == 'taxi:cancelled';
+
+    if (_canReceiveDriverTaxiAlerts() && isDriverDirected) {
+      if (eventKey == 'taxi:pool_new' || eventKey.contains(':pool_returned')) {
         final requestId = (data['requestId'] ?? data['orderId'] ?? '')
             .toString()
             .trim();
@@ -234,7 +244,6 @@ class _PushNotificationLifecycleScopeState
     await taxi.loadActiveRequest();
     if (!mounted) return;
 
-    final eventKey = data['eventKey']?.toString() ?? '';
     final shell = context.shellProvider;
 
     // بانر داخلي لمراحل تقدم الرحلة — الزبون يرى التقدم حتى دون فتح الشاشة.
@@ -371,10 +380,12 @@ class _PushNotificationLifecycleScopeState
         : (message.notification?.body?.trim() ?? '');
     if (title.isEmpty && body.isEmpty) return;
 
-    final audience = notificationAudienceForRole(
-          context.authProvider.userRole,
-        ) ??
-        'customer';
+    // احفظ الإشعار بجمهور الرسالة نفسه (تاجر/مندوب/سائق...) وليس الدور الحالي فقط.
+    final messageAudience = message.data['audience']?.toString().trim();
+    final audience = (messageAudience != null && messageAudience.isNotEmpty)
+        ? messageAudience
+        : (notificationAudienceForRole(context.authProvider.userRole) ??
+            'customer');
     final category = _inboxCategoryForPush(categoryName, eventKey);
     final dedupe = eventKey.isNotEmpty
         ? eventKey
@@ -424,7 +435,8 @@ class _PushNotificationLifecycleScopeState
     }
 
     await PushNotificationService.instance.ensureUserBinding(phone);
-    if (auth.userRole == 'driver') {
+    // أبقِ اتصال الكابتن نشطاً إذا كان مسجّلاً كسائق — حتى وهو بواجهة الزبون/التاجر.
+    if (_canReceiveDriverTaxiAlerts()) {
       final taxi = context.read<TaxiProvider>();
       final driver = context.driverProvider;
       final presence = DriverPresenceService.instance;

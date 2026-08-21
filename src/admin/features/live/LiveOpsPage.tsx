@@ -120,6 +120,50 @@ export function LiveOpsPage() {
       {error && <p className="adm-error">{error}</p>}
       {data && (
         <>
+          <div className="adm-card" style={{ marginBottom: 16 }}>
+            <h3 style={{ marginTop: 0, marginBottom: 8 }}>القوة الجاهزة الآن</h3>
+            <p style={{ color: 'var(--adm-muted)', fontSize: 13, marginTop: 0 }}>
+              عدد من يستطيع استلام طلبات جديدة حالياً (متاح + معتمد + متصل/نشط).
+            </p>
+            <div className="adm-grid adm-grid-3">
+              <div className="adm-card">
+                <div className="adm-stat-value" style={{ color: '#0f766e' }}>
+                  {formatAdminNumber(data.taxiCaptainsReady ?? data.driversOnline)}
+                </div>
+                <div className="adm-stat-label">كباتن تكسي جاهزون</div>
+                <div style={{ fontSize: 12, color: 'var(--adm-muted)', marginTop: 6 }}>
+                  بإشعارات: {formatAdminNumber(data.taxiCaptainsReadyWithPush ?? 0)}
+                </div>
+              </div>
+              <div className="adm-card">
+                <div className="adm-stat-value" style={{ color: '#1d4ed8' }}>
+                  {formatAdminNumber(data.couriersAvailable ?? 0)}
+                </div>
+                <div className="adm-stat-label">مندوبو توصيل متاحون</div>
+                <div style={{ fontSize: 12, color: 'var(--adm-muted)', marginTop: 6 }}>
+                  نشطون بالموقع: {formatAdminNumber(data.couriersLiveNow ?? 0)} · بإشعارات:{' '}
+                  {formatAdminNumber(data.couriersReadyWithPush ?? 0)}
+                </div>
+              </div>
+              <div className="adm-card">
+                <div className="adm-stat-label" style={{ marginBottom: 8 }}>
+                  كباتن حسب النوع
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {Object.keys(data.taxiCaptainsByType || {}).length === 0 ? (
+                    <span style={{ color: 'var(--adm-muted)', fontSize: 13 }}>لا يوجد</span>
+                  ) : (
+                    Object.entries(data.taxiCaptainsByType || {}).map(([type, count]) => (
+                      <span key={type} className="adm-badge adm-badge-muted">
+                        {type}: {formatAdminNumber(count)}
+                      </span>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div className="adm-grid adm-grid-3" style={{ marginBottom: 16 }}>
             <div className="adm-card">
               <div className="adm-stat-value">{formatAdminNumber(data.driversOnline)}</div>
@@ -159,7 +203,7 @@ export function LiveOpsPage() {
           </p>
 
           <div className="adm-card" style={{ marginTop: 16 }}>
-            <h3 style={{ marginTop: 0 }}>الكباتن المتصلون</h3>
+            <h3 style={{ marginTop: 0 }}>الكباتن الجاهزون لاستقبال طلبات التكسي</h3>
             <div className="adm-table-wrap">
               <table className="adm-table">
                 <thead>
@@ -167,15 +211,30 @@ export function LiveOpsPage() {
                     <th>الاسم</th>
                     <th>الهاتف</th>
                     <th>النوع</th>
+                    <th>الإشعارات</th>
                     <th>الموقع</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.drivers.map((d) => (
-                    <tr key={d.phone}>
+                    <tr
+                      key={d.phone}
+                      style={
+                        d.hasPushToken === false
+                          ? { background: 'rgba(192, 57, 43, 0.06)' }
+                          : undefined
+                      }
+                    >
                       <td>{d.name || '—'}</td>
                       <td dir="ltr">{d.phone}</td>
                       <td>{d.taxiType || '—'}</td>
+                      <td>
+                        {d.hasPushToken ? (
+                          <span className="adm-badge adm-badge-success">جاهز</span>
+                        ) : (
+                          <span className="adm-badge adm-badge-danger">بدون إشعار</span>
+                        )}
+                      </td>
                       <td>
                         {d.mapsUrl ? (
                           <a href={d.mapsUrl} target="_blank" rel="noreferrer">
@@ -189,8 +248,70 @@ export function LiveOpsPage() {
                   ))}
                   {data.drivers.length === 0 && (
                     <tr>
-                      <td colSpan={4} style={{ color: 'var(--adm-muted)' }}>
-                        لا يوجد كباتن متصلون حالياً
+                      <td colSpan={5} style={{ color: 'var(--adm-muted)' }}>
+                        لا يوجد كباتن جاهزون حالياً
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="adm-card" style={{ marginTop: 16 }}>
+            <h3 style={{ marginTop: 0 }}>مندوبو التوصيل المتاحون</h3>
+            <div className="adm-table-wrap">
+              <table className="adm-table">
+                <thead>
+                  <tr>
+                    <th>الاسم</th>
+                    <th>الهاتف</th>
+                    <th>النشاط</th>
+                    <th>الإشعارات</th>
+                    <th>الموقع</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data.couriers ?? []).map((c) => (
+                    <tr
+                      key={c.phone}
+                      style={
+                        c.hasPushToken === false
+                          ? { background: 'rgba(192, 57, 43, 0.06)' }
+                          : undefined
+                      }
+                    >
+                      <td>{c.name || '—'}</td>
+                      <td dir="ltr">{c.phone}</td>
+                      <td>
+                        {c.liveNow ? (
+                          <span className="adm-badge adm-badge-success">نشط الآن</span>
+                        ) : (
+                          <span className="adm-badge adm-badge-muted">متاح</span>
+                        )}
+                      </td>
+                      <td>
+                        {c.hasPushToken ? (
+                          <span className="adm-badge adm-badge-success">جاهز</span>
+                        ) : (
+                          <span className="adm-badge adm-badge-danger">بدون إشعار</span>
+                        )}
+                      </td>
+                      <td>
+                        {c.mapsUrl ? (
+                          <a href={c.mapsUrl} target="_blank" rel="noreferrer">
+                            فتح الخريطة
+                          </a>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {(data.couriers?.length ?? 0) === 0 && (
+                    <tr>
+                      <td colSpan={5} style={{ color: 'var(--adm-muted)' }}>
+                        لا يوجد مندوبون متاحون حالياً
                       </td>
                     </tr>
                   )}

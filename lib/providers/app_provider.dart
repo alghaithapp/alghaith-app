@@ -238,7 +238,7 @@ class AppProvider extends ChangeNotifier {
       unawaited(_preloadAllOperatorProfiles());
       unawaited(_checkMerchantServerProfileIfNeeded());
       unawaited(shell.syncUserNotificationsFromServer());
-      if (auth.userRole == 'driver') {
+      if (auth.userRole == 'driver' || driver.hasDriverProfile) {
         unawaited(taxi.refreshDriverTaxiRequests());
       }
     }
@@ -246,7 +246,7 @@ class AppProvider extends ChangeNotifier {
   }
 
   Future<void> _checkMerchantServerProfileIfNeeded() async {
-    if (auth.userRole != 'merchant') return;
+    // راقب موافقة التاجر حتى لو كان الدور الحالي زبون.
     if (!merchant.hasCompletedMerchantProfile || merchant.isMerchantApproved) {
       return;
     }

@@ -322,4 +322,5 @@ module.exports = {
   countUnreadUserNotifications,
   broadcastAdminUserMessage,
   serializeUserNotificationRow,
+  insertUserNotificationsBulk,
 };

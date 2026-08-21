@@ -144,6 +144,34 @@ export function playAlertSound() {
   }
 }
 
+/** صوت أقوى لطلبات التكسي (عدة نغمات). */
+export function playTaxiAlertSound() {
+  try {
+    unlockAlertAudio();
+    if (!audioCtx) return;
+    const ctx = audioCtx;
+    const now = ctx.currentTime;
+    const beep = (start: number, freq: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.24);
+    };
+    beep(now, 980);
+    beep(now + 0.28, 1240);
+    beep(now + 0.56, 980);
+  } catch {
+    // ignore
+  }
+}
+
 export function showDesktopNotification(options: {
   title: string;
   body: string;
