@@ -710,7 +710,8 @@ class MerchantService extends ChangeNotifier {
         serviceId: normalized,
         serviceSubCategory:
             (cached['serviceSubCategory'] ?? cached['service_sub_category'])
-                ?.toString(),
+                    ?.toString() ??
+                '',
       );
     } else {
       _merchantStore = {
@@ -1965,7 +1966,8 @@ class MerchantService extends ChangeNotifier {
           serviceId: active,
           serviceSubCategory:
               (cached['serviceSubCategory'] ?? cached['service_sub_category'])
-                  ?.toString(),
+                      ?.toString() ??
+                  '',
         );
       }
     }
