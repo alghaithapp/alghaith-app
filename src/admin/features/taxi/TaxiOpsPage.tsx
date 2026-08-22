@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
+  adminAssignTaxiCaptain,
   adminCancelTaxiTrip,
   adminCompleteTaxiTrip,
   loadAdminTaxiCaptainLeaderboard,
@@ -18,10 +19,12 @@ import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { AdminPagination } from '../../components/AdminPagination';
 import { formatAdminDateTime, formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
 import { MapPin, Navigation, Route } from 'lucide-react';
+import { AssignTaxiCaptainModal } from './AssignTaxiCaptainModal';
 
 const TRIGGER_LABELS: Record<string, string> = {
   create: 'طلب جديد',
   transfer: 'تحويل الرحلة',
+  admin_assign: 'تعيين من الإدارة',
   reject_rematch: 'بحث بديل بعد الرفض',
 };
 
@@ -256,6 +259,7 @@ export function TaxiOpsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
+  const [assignTrip, setAssignTrip] = useState<AdminTaxiTrip | null>(null);
   const [expandedTripId, setExpandedTripId] = useState('');
   const [pushHealth, setPushHealth] = useState<{
     onlineCount: number;
@@ -585,6 +589,18 @@ export function TaxiOpsPage() {
                           <td>
                             {canOperate ? (
                             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="adm-btn adm-btn-sm adm-btn-primary"
+                                disabled={
+                                  busyId === t.id ||
+                                  t.statusKey === 'completed' ||
+                                  t.statusKey === 'cancelled'
+                                }
+                                onClick={() => setAssignTrip(t)}
+                              >
+                                تعيين كابتن
+                              </button>
                               <button
                                 type="button"
                                 className="adm-btn adm-btn-sm"
@@ -968,6 +984,24 @@ export function TaxiOpsPage() {
           </div>
         </div>
       )}
+      {assignTrip ? (
+        <AssignTaxiCaptainModal
+          trip={assignTrip}
+          busy={busyId === assignTrip.id}
+          onClose={() => setAssignTrip(null)}
+          onAssign={(driver) => {
+            void run(
+              assignTrip.id,
+              () =>
+                adminAssignTaxiCaptain(token, assignTrip.id, {
+                  driverPhone: driver.phone,
+                  driverName: driver.name,
+                }),
+              refreshTrips,
+            ).then(() => setAssignTrip(null));
+          }}
+        />
+      ) : null}
     </div>
   );
 }

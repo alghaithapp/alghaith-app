@@ -7,6 +7,7 @@ const {
   phonesOverlap,
   resolvePhoneKey,
   selectSingle,
+  selectSingleByPhone,
   selectMany,
   hasColumn,
   saveRow,
@@ -3708,6 +3709,244 @@ async function setDriverOnlineStatus(driverPhone, isOnline) {
   return { success: true, phone: phoneKey, isOnline: Boolean(isOnline) };
 }
 
+const ADMIN_ASSIGNABLE_TAXI_STATUSES = new Set([
+  'pending',
+  'accepted',
+  'on_way',
+  'arrived',
+  'picked_up',
+  'in_progress',
+  'return_waiting',
+  'return_on_way',
+  'return_arrived',
+]);
+
+async function resolveRegisteredTaxiCaptain(rawPhone) {
+  const normalized = await resolvePhoneKey(rawPhone);
+  if (!normalized) {
+    throw new Error('رقم الكابتن غير صالح.');
+  }
+
+  const row = await selectSingleByPhone('driver_profiles', normalized);
+  const { getDriverProfile } = require('../../../supabase_repo/operator_profiles');
+  const profile = (await getDriverProfile(normalized)) || {};
+  if (!row && (!profile || Object.keys(profile).length === 0)) {
+    throw new Error('لا يوجد كابتن مسجّل بهذا الرقم. اختر من قائمة الكباتن.');
+  }
+
+  const isApproved = row ? row.is_approved !== false : profile.isApproved !== false;
+  if (!isApproved) {
+    throw new Error('هذا الكابتن غير معتمد بعد.');
+  }
+
+  const name =
+    String(profile.name || row?.driver_name || '').trim() || 'كابتن الغيث';
+  const taxiType = normalizeTaxiType(profile.taxiType || row?.taxi_type || 'economic');
+  const vehicleModel = String(profile.vehicleModel || profile.carModel || '').trim();
+  const plateNumber = String(profile.plateNumber || profile.plate || '').trim();
+  const vehicleInfo = [vehicleModel, plateNumber].filter(Boolean).join(' / ');
+  const driverPhoto = String(profile.profileImage || profile.photo || '').trim();
+  const carImage = String(profile.carImage || profile.vehicleImage || '').trim();
+
+  return {
+    phone: normalized,
+    name,
+    taxiType,
+    vehicleModel,
+    plateNumber,
+    vehicleInfo,
+    driverPhoto: driverPhoto || null,
+    carImage: carImage || null,
+  };
+}
+
+/**
+ * تعيين/تحويل رحلة تكسي لكابتن مسجّل — من لوحة الإدارة.
+ */
+async function adminAssignTaxiRequest(requestId, targetDriverPhone, options = {}) {
+  const captain = await resolveRegisteredTaxiCaptain(targetDriverPhone);
+  const normalizedTarget = captain.phone;
+  const id = String(requestId || '').trim();
+  if (!id) throw new Error('Request id is required.');
+
+  const lock = await acquireLock(`taxi:admin_assign:${id}`, 10_000);
+  if (!lock.ok) {
+    throw new Error('جاري معالجة الرحلة... حاول مجدداً.');
+  }
+
+  try {
+    const row = await selectSingle('taxi_requests', 'id', id);
+    if (!row) throw new Error('Trip not found.');
+
+    const meta = readTaxiMeta(row);
+    if (!ADMIN_ASSIGNABLE_TAXI_STATUSES.has(meta.statusKey)) {
+      throw new Error('لا يمكن تعيين كابتن لهذه الرحلة في حالتها الحالية.');
+    }
+
+    const requestType = normalizeTaxiType(
+      row.taxi_type || meta.taxiType || meta.payload?.taxiType
+    );
+    if (requestType !== captain.taxiType) {
+      throw new Error('نوع مركبة الكابتن لا يطابق نوع الرحلة.');
+    }
+
+    const previousDriver = String(row.driver_phone || meta.driverPhone || '').trim();
+    if (phonesOverlap(previousDriver, normalizedTarget)) {
+      throw new Error('هذا الكابتن معيّن للرحلة بالفعل.');
+    }
+
+    const targetActive = await getDriverActiveRequest(normalizedTarget);
+    if (targetActive && String(targetActive.id) !== id) {
+      throw new Error('الكابتن لديه رحلة نشطة أخرى.');
+    }
+
+    const wasPending = meta.statusKey === 'pending';
+    const assignedAt = nowIso();
+    const nextStatusKey = wasPending ? 'accepted' : meta.statusKey;
+    const nextStatusAr = wasPending
+      ? 'تم القبول'
+      : String(meta.payload.statusAr || meta.statusAr || 'قيد التنفيذ').trim();
+
+    let driverLatAtAccept = Number(meta.payload.driverLatAtAccept ?? meta.payload.driverLat ?? 0);
+    let driverLngAtAccept = Number(meta.payload.driverLngAtAccept ?? meta.payload.driverLng ?? 0);
+    if (!driverLatAtAccept || !driverLngAtAccept) {
+      try {
+        const state = await getUserState(normalizedTarget);
+        const profile = state?.driverProfile || {};
+        driverLatAtAccept = Number(profile.latitude ?? profile.lat ?? 0);
+        driverLngAtAccept = Number(profile.longitude ?? profile.lng ?? 0);
+      } catch (_) {}
+    }
+
+    const nextPayload = {
+      ...meta.payload,
+      statusKey: nextStatusKey,
+      statusAr: nextStatusAr,
+      driverId: normalizedTarget,
+      driverName: captain.name,
+      driverPhone: normalizedTarget,
+      driverPhoto: captain.driverPhoto,
+      carImage: captain.carImage,
+      driverVehicleInfo: captain.vehicleInfo || null,
+      vehicleModel: captain.vehicleModel || null,
+      plateNumber: captain.plateNumber || null,
+      driverLat: driverLatAtAccept || meta.payload.driverLat || null,
+      driverLng: driverLngAtAccept || meta.payload.driverLng || null,
+      driverLocationUpdatedAt: assignedAt,
+      driverLatAtAccept: driverLatAtAccept || null,
+      driverLngAtAccept: driverLngAtAccept || null,
+      acceptedAt: wasPending ? assignedAt : meta.payload.acceptedAt || assignedAt,
+      adminAssignedAt: assignedAt,
+      adminAssignedBy: String(options.adminPhone || '').trim() || null,
+      adminAssignedCaptainPhone: normalizedTarget,
+      adminAssignedPreviousDriverPhone: previousDriver || null,
+      assignedByAdmin: true,
+      updatedAt: assignedAt,
+    };
+
+    const supabase = assertSupabaseAdmin();
+    const { data: updated, error } = await supabase
+      .from('taxi_requests')
+      .update({
+        driver_phone: normalizedTarget,
+        driver_name: captain.name,
+        vehicle_info: captain.vehicleInfo || null,
+        status_key: nextStatusKey,
+        request_payload: nextPayload,
+        accepted_at: wasPending ? assignedAt : row.accepted_at || assignedAt,
+        updated_at: assignedAt,
+      })
+      .eq('id', id)
+      .select()
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    if (!updated) throw new Error('تعذّر تعيين الكابتن. حدّث الحالة وحاول مجدداً.');
+
+    const formatted = formatTaxiRequestForClient(updated);
+    const customerPhone = String(row.phone ?? meta.customerPhone ?? '').trim();
+
+    try {
+      const { notifySingleDriver, notifyDriverAccepted } = require('../../../push/taxi_push_events');
+      const { sendPushToPhone } = require('../../../push_events');
+
+      const wave = await notifySingleDriver(
+        {
+          ...formatted,
+          taxiType: requestType,
+          serviceKind: meta.payload?.serviceKind,
+        },
+        normalizedTarget,
+      );
+      await appendDriverPushAudit(id, { trigger: 'admin_assign', ...wave });
+
+      if (wasPending) {
+        notifyDriverAccepted(customerPhone, captain.name, captain.vehicleInfo, id).catch(() => {});
+      } else if (customerPhone) {
+        await sendPushToPhone(
+          customerPhone,
+          {
+            title: 'تم تعيين كابتن جديد',
+            body: `الكابتن ${captain.name} سيتابع رحلتك`,
+            data: {
+              audience: 'customer',
+              eventKey: 'taxi:admin_reassigned',
+              requestId: id,
+              orderId: id,
+            },
+          },
+          { showSystemBanner: true, immediate: true },
+        );
+      }
+
+      if (previousDriver && !phonesOverlap(previousDriver, normalizedTarget)) {
+        await sendPushToPhone(
+          previousDriver,
+          {
+            title: 'تم سحب الرحلة',
+            body: 'أعادت الإدارة تعيين هذه الرحلة لكابتن آخر',
+            data: {
+              audience: 'driver',
+              eventKey: 'taxi:admin_unassigned',
+              requestId: id,
+              orderId: id,
+            },
+          },
+          { showSystemBanner: true, immediate: true },
+        );
+      }
+    } catch (pushError) {
+      console.error('taxi admin assign push error:', pushError?.message || pushError);
+    }
+
+    try {
+      const { socketBroadcast, customerRoom, tripRoom } = require('../../../lib/socket_broadcast');
+      void socketBroadcast({
+        room: customerRoom(customerPhone),
+        event: 'taxi:status',
+        payload: formatted,
+      });
+      void socketBroadcast({
+        room: tripRoom(id),
+        event: 'taxi:status',
+        payload: formatted,
+      });
+    } catch (socketError) {
+      console.error('taxi admin assign socket error:', socketError?.message || socketError);
+    }
+
+    if (wasPending) {
+      const { recordRequestAccepted, recordDriverAccepted } = require('../../../services/taxi_metrics_service');
+      recordRequestAccepted(id, row.created_at);
+      recordDriverAccepted(normalizedTarget);
+    }
+
+    return formatTaxiRequestForAdmin(updated);
+  } finally {
+    await releaseLock(`taxi:admin_assign:${id}`, lock.token);
+  }
+}
+
 module.exports = {
   formatTaxiRequestForClient,
   formatTaxiRequestForDriver,
@@ -3722,6 +3961,8 @@ module.exports = {
   acceptTaxiRequest,
   rejectTaxiRequest,
   transferTaxiRequest,
+  adminAssignTaxiRequest,
+  resolveRegisteredTaxiCaptain,
   updateTaxiRequestStatus,
   cancelTaxiRequest,
   requestTripCancellation,

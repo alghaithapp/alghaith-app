@@ -1338,6 +1338,18 @@ export async function adminCompleteTaxiTrip(token: string, tripId: string) {
   );
 }
 
+export async function adminAssignTaxiCaptain(
+  token: string,
+  tripId: string,
+  body: { driverPhone: string; driverName?: string },
+) {
+  return request<AdminTaxiTrip>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/taxi/trips/${encodeURIComponent(tripId)}/assign-captain`,
+    { method: 'PUT', token, body: JSON.stringify(body) },
+  );
+}
+
 export async function adminResolveTaxiComplaint(token: string, tripId: string, note?: string) {
   return request<AdminTaxiTrip>(
     DATABASE_API_BASE_URL,

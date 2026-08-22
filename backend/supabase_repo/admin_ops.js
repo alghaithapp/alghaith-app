@@ -491,6 +491,41 @@ async function adminCompleteTaxiTrip(adminPhone, requestId) {
   return formatTaxiRow(data);
 }
 
+async function adminAssignTaxiCaptain(adminPhone, requestId, body = {}) {
+  await assertAdminAccess(adminPhone);
+  const id = String(requestId || '').trim();
+  if (!id) throw new Error('Request id is required.');
+  const driverPhone = String(body.driverPhone || '').trim();
+  if (!driverPhone) throw new Error('اختر كابتاً من القائمة.');
+
+  const beforeRow = await selectSingle('taxi_requests', 'id', id);
+  if (!beforeRow) throw new Error('Trip not found.');
+  const beforePayload = normalizeObject(beforeRow.request_payload);
+  const previousDriverPhone = String(
+    beforeRow.driver_phone || beforePayload.driverPhone || '',
+  ).trim();
+
+  const taxiRepo = require('../domains/taxi/repository/taxi');
+  const trip = await taxiRepo.adminAssignTaxiRequest(id, driverPhone, { adminPhone });
+
+  try {
+    const { recordAdminAudit } = require('../lib/admin_audit');
+    await recordAdminAudit({
+      actorPhone: adminPhone,
+      action: 'taxi.assign_captain',
+      entityType: 'taxi_request',
+      entityId: id,
+      summaryAr: `تعيين كابتن ${trip.driverName || driverPhone} للرحلة ${trip.requestNumber || id}`,
+      details: {
+        driverPhone: trip.driverPhone || driverPhone,
+        previousDriverPhone: previousDriverPhone || null,
+      },
+    });
+  } catch (_) {}
+
+  return trip;
+}
+
 async function adminResolveTaxiComplaint(adminPhone, requestId, body = {}) {
   await assertAdminAccess(adminPhone);
   const id = String(requestId || '').trim();
@@ -1602,6 +1637,7 @@ module.exports = {
   getAdminTaxiTripById,
   adminCancelTaxiTrip,
   adminCompleteTaxiTrip,
+  adminAssignTaxiCaptain,
   adminResolveTaxiComplaint,
   getAdminTaxiTripsFiltered,
   getAdminTaxiRatings,

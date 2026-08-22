@@ -1638,6 +1638,17 @@ router.put('/admin/taxi/trips/:id/complete', async (req, res) => {
   }
 });
 
+router.put('/admin/taxi/trips/:id/assign-captain', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const trip = await adminOps.adminAssignTaxiCaptain(phone, req.params.id, req.body || {});
+    return res.json(trip);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to assign taxi captain.');
+  }
+});
+
 router.put('/admin/taxi/complaints/:id/resolve', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
