@@ -1044,7 +1044,9 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
   }
 
   const meta = readTaxiMeta(row);
-  // تكسي البازار متاح لكل كباتن النوع (اقتصادي) — مثل الطلب العادي.
+  if (isBazaarDeliveryPayload(meta.payload)) {
+    await assertDesignatedBazaarDriver(normalizedDriver);
+  }
   const acceptedAt = nowIso();
 
   let driverLatAtAccept = 0;
@@ -1210,7 +1212,6 @@ async function rejectTaxiRequest(driverPhone, requestId) {
   // البحث عن سائق بديل تلقائياً
   try {
     const serviceKind = String(meta.payload.serviceKind || '').trim();
-    // بازار والتكسي العادي: إعادة بث لكل كباتن النوع (ليست قائمة ضيقة).
     if (serviceKind === 'taxi_delivery') {
       const refreshed = await selectSingle('taxi_requests', 'id', id);
       const payload = refreshed?.request_payload || nextPayload;
@@ -2066,7 +2067,14 @@ async function recoverPendingRequestPushes(normalizedDriver, taxiType, lat, lng)
       const meta = readTaxiMeta(row);
       const serviceKind = String(meta.payload.serviceKind || '').trim();
 
-      // بازار والتكسي العادي: نفس نوع المركبة (البازار اقتصادي).
+      if (isBazaarDeliveryPayload(meta.payload)) {
+        try {
+          await assertDesignatedBazaarDriver(normalizedDriver);
+        } catch (_) {
+          continue;
+        }
+      }
+
       const requestType = normalizeTaxiType(
         row.taxi_type || meta.taxiType || meta.payload?.taxiType
       );
@@ -2338,39 +2346,55 @@ async function notifyDriversForNewRequest(saved, requestPayload, taxiType, trigg
     : [];
   const serviceKind = String(requestPayload.serviceKind || '').trim();
   const excludePhones = rejectedIds;
+  const isBazaarDelivery = serviceKind === 'taxi_delivery';
 
-  // تكسي عادي وبازار: كل الكباتن المتصلين من نفس النوع + المعتمدون المتاحون
-  // (حتى غير المتصلين) ليصل إشعار خارجي فوري لكل من لديه توكن.
+  let notifyOptions = {};
   let nearbyDrivers = [];
-  try {
-    nearbyDrivers = await driverLocations.getActiveDriversByTaxiType({
-      taxiType,
-      excludeDriverIds: rejectedIds,
-      limit: 500,
-    });
-  } catch (error) {
-    console.error('taxi active drivers by type error:', error?.message || error);
-  }
 
-  try {
-    const approvedExtra = await listApprovedDriverTargetsByTaxiType(taxiType, rejectedIds);
-    const seen = new Set(
-      nearbyDrivers
-        .map((d) => String(d.phone || d.driverPhone || '').replace(/\D/g, '').slice(-10))
-        .filter(Boolean),
+  if (isBazaarDelivery) {
+    const { getTaxiDeliveryConfig, normalizePhoneLast10 } = require('../../../services/app_config_service');
+    const deliveryCfg = await getTaxiDeliveryConfig();
+    const rejectedSet = new Set(
+      (rejectedIds || []).map((phone) => normalizePhoneLast10(phone)).filter(Boolean),
     );
-    for (const extra of approvedExtra) {
-      const key = String(extra.phone || '').replace(/\D/g, '').slice(-10);
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      nearbyDrivers.push({
-        phone: extra.phone,
-        driverPhone: extra.phone,
-        tier: 'approved_roster',
+    notifyOptions = {
+      restrictToPhones: (deliveryCfg.designatedDriverPhones || []).filter((phone) => {
+        const key = normalizePhoneLast10(phone);
+        return key && !rejectedSet.has(key);
+      }),
+    };
+  } else {
+    // تكسي عادي: كل الكباتن المتصلين من نفس النوع + المعتمدون المتاحون.
+    try {
+      nearbyDrivers = await driverLocations.getActiveDriversByTaxiType({
+        taxiType,
+        excludeDriverIds: rejectedIds,
+        limit: 500,
       });
+    } catch (error) {
+      console.error('taxi active drivers by type error:', error?.message || error);
     }
-  } catch (error) {
-    console.error('taxi approved roster merge error:', error?.message || error);
+
+    try {
+      const approvedExtra = await listApprovedDriverTargetsByTaxiType(taxiType, rejectedIds);
+      const seen = new Set(
+        nearbyDrivers
+          .map((d) => String(d.phone || d.driverPhone || '').replace(/\D/g, '').slice(-10))
+          .filter(Boolean),
+      );
+      for (const extra of approvedExtra) {
+        const key = String(extra.phone || '').replace(/\D/g, '').slice(-10);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        nearbyDrivers.push({
+          phone: extra.phone,
+          driverPhone: extra.phone,
+          tier: 'approved_roster',
+        });
+      }
+    } catch (error) {
+      console.error('taxi approved roster merge error:', error?.message || error);
+    }
   }
 
   const waveResult = await notifyNewTaxiRequest(
@@ -2383,9 +2407,10 @@ async function notifyDriversForNewRequest(saved, requestPayload, taxiType, trigg
       dropoffAddress: requestPayload.dropoffAddress,
       fare: requestPayload.fare,
       distanceKm: requestPayload.distanceKm,
-      serviceKind: serviceKind === 'taxi_delivery' ? 'taxi_delivery' : serviceKind || undefined,
+      serviceKind: isBazaarDelivery ? 'taxi_delivery' : serviceKind || undefined,
     },
-    nearbyDrivers
+    nearbyDrivers,
+    notifyOptions,
   );
   await appendDriverPushAudit(saved.id || requestPayload.id, {
     trigger,
@@ -2480,9 +2505,17 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
   const hasLocation = Number(lat) && Number(lng);
   const driverType = normalizeTaxiType(taxiType);
 
+  let canReceiveBazaarRequests = false;
+  try {
+    const { getTaxiDeliveryConfig, isPhoneInDesignatedList } = require('../../../services/app_config_service');
+    const deliveryCfg = await getTaxiDeliveryConfig();
+    canReceiveBazaarRequests =
+      deliveryCfg.enabled &&
+      isPhoneInDesignatedList(normalizedDriver, deliveryCfg.designatedDriverPhones);
+  } catch (_) {}
+
   // فلتر SQL بالنوع + حد أقصى 100 — بدل جلب كل الطلبات المعلقة (تأخير واضح).
-  // القائمة تتطابق مع إشعار FCM (كل الكباتن المفعّلين من النوع) — بلا قطع 15 كم.
-  // يشمل طلبات تكسي البازار (اقتصادي) مع الطلبات العادية.
+  // طلبات تكسي البازار تظهر فقط للسائقين المضافين من لوحة «تكسي البازار».
   const rows = await selectMany(
     'taxi_requests',
     [
@@ -2523,6 +2556,10 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
     const meta = readTaxiMeta(row);
 
     if (!matchesType(row, meta)) {
+      continue;
+    }
+
+    if (isBazaarDeliveryPayload(meta.payload) && !canReceiveBazaarRequests) {
       continue;
     }
 
@@ -2569,8 +2606,10 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
   return withinRadius;
 }
 
-/** طلبات تكسي توصيل البازار الواردة — لكل كباتن اقتصادي (نفس بركة الإشعارات). */
+/** طلبات تكسي توصيل البازار الواردة — للسائقين المضافين من لوحة «تكسي البازار» فقط. */
 async function getDriverBazaarIncomingRequests(driverPhone) {
+  const designated = await isDesignatedBazaarDriver(driverPhone);
+  if (!designated) return [];
   const normalizedDriver = await resolvePhoneKey(driverPhone);
 
   const rows = await selectMany(
@@ -2606,10 +2645,14 @@ async function getDriverBazaarIncomingRequests(driverPhone) {
 
 async function assertDesignatedBazaarDriver(driverPhone) {
   const normalizedDriver = await resolvePhoneKey(driverPhone);
-  const { getTaxiDeliveryConfig } = require('../../../services/app_config_service');
+  const { getTaxiDeliveryConfig, isPhoneInDesignatedList } = require('../../../services/app_config_service');
   const deliveryCfg = await getTaxiDeliveryConfig();
   if (!deliveryCfg.enabled) {
     throw new Error('خدمة تكسي البازار غير مفعّلة حالياً.');
+  }
+  const designated = deliveryCfg.designatedDriverPhones || [];
+  if (!isPhoneInDesignatedList(normalizedDriver, designated)) {
+    throw new Error('هذا الحساب غير مخصّص لتكسي البازار.');
   }
   return normalizedDriver;
 }

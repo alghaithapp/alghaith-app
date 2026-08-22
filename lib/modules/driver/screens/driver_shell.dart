@@ -195,6 +195,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         if (!mounted) return;
         final taxiProvider = context.read<TaxiProvider>();
         final request = TaxiRequest.fromMap(data);
+        if (request.isBazaarDelivery && !_isDesignatedBazaar) return;
         if (request.id.isNotEmpty) {
           taxiProvider.injectIncomingRequest(request);
           TaxiRequestCoordinator.presentRequest(request);
