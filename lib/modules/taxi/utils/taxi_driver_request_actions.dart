@@ -11,8 +11,10 @@ import '../screens/driver/driver_trip_screen.dart';
 
 Future<bool> handleDriverAcceptRequest(
   BuildContext context,
-  TaxiRequest request,
-) async {
+  TaxiRequest request, {
+  /// عند القبول من نافذة التنبيه بملء الشاشة: false — تُغلق النافذة أولاً ثم تُفتح الرحلة.
+  bool navigateToTrip = true,
+}) async {
   final taxi = context.read<TaxiProvider>();
   final profile = context.driverProvider.driverProfile ?? const {};
   if (DriverProfileFields.profileImage(profile).isEmpty) {
@@ -55,12 +57,14 @@ Future<bool> handleDriverAcceptRequest(
           backgroundColor: Colors.green,
         ),
       );
-      // انتقل تلقائياً لشاشة الرحلة النشطة — لا تنتظر إغلاقها (كان يبقي رنين التنبيه).
-      unawaited(
-        Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const DriverTripScreen()),
-        ),
-      );
+      // لا ندفع شاشة الرحلة فوق نافذة التنبيه — وإلا pop يغلق الرحلة ويُبقي التنبيه.
+      if (navigateToTrip) {
+        unawaited(
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const DriverTripScreen()),
+          ),
+        );
+      }
     }
   } else {
     ScaffoldMessenger.of(context).showSnackBar(

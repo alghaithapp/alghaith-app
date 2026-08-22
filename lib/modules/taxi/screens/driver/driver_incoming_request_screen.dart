@@ -148,7 +148,12 @@ class _DriverIncomingRequestScreenState
     if (_resolved || _accepting || _rejecting) return;
     setState(() => _accepting = true);
     await TaxiRequestCoordinator.stopAlertSound();
-    final ok = await handleDriverAcceptRequest(context, widget.request);
+    // لا نفتح شاشة الرحلة هنا — وإلا تُدفع فوق هذه النافذة وpop يغلق الرحلة لا التنبيه.
+    final ok = await handleDriverAcceptRequest(
+      context,
+      widget.request,
+      navigateToTrip: false,
+    );
     if (!mounted) return;
     setState(() => _accepting = false);
     if (!ok) {
@@ -164,6 +169,7 @@ class _DriverIncomingRequestScreenState
     _resolved = true;
     _countdownTimer?.cancel();
     if (!mounted) return;
+    // يستقبل المنسّق true ويفتح شاشة الرحلة بعد إغلاق نافذة التنبيه.
     Navigator.of(context).pop(true);
   }
 

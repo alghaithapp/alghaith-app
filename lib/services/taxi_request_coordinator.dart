@@ -8,6 +8,7 @@ import '../modules/notifications/services/push_notification_inbox.dart';
 import '../modules/notifications/services/push_notification_service.dart';
 import '../modules/taxi/models/taxi_request.dart';
 import '../modules/taxi/screens/driver/driver_incoming_request_screen.dart';
+import '../modules/taxi/screens/driver/driver_trip_screen.dart';
 import 'taxi_request_alert_sound.dart';
 
 /// عرض طلب تكسي بملء الشاشة للكابتن (أندرويد أولاً).
@@ -41,25 +42,35 @@ class TaxiRequestCoordinator {
     if (nav == null || !nav.mounted) return;
 
     _visibleRequestId = id;
+    var accepted = false;
     try {
       await TaxiRequestAlertSound.instance.start();
-      await nav.push<bool>(
-        PageRouteBuilder<bool>(
-          opaque: true,
-          fullscreenDialog: true,
-          pageBuilder: (_, __, ___) =>
-              DriverIncomingRequestScreen(request: request),
-          transitionsBuilder: (_, animation, __, child) {
-            return FadeTransition(opacity: animation, child: child);
-          },
-        ),
-      );
+      accepted = await nav.push<bool>(
+            PageRouteBuilder<bool>(
+              opaque: true,
+              fullscreenDialog: true,
+              pageBuilder: (_, __, ___) =>
+                  DriverIncomingRequestScreen(request: request),
+              transitionsBuilder: (_, animation, __, child) {
+                return FadeTransition(opacity: animation, child: child);
+              },
+            ),
+          ) ??
+          false;
     } finally {
       if (_visibleRequestId == id) {
         _visibleRequestId = null;
       }
       await TaxiRequestAlertSound.instance.stop();
       PushNotificationInbox.cancelTaxiRequestNotification(id);
+    }
+    // بعد إغلاق نافذة التنبيه فقط — وإلا كانت شاشة الرحلة تُغلق بـ pop الخاطئ.
+    if (accepted && nav.mounted) {
+      unawaited(
+        nav.push(
+          MaterialPageRoute(builder: (_) => const DriverTripScreen()),
+        ),
+      );
     }
   }
 
