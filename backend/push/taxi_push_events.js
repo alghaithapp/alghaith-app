@@ -575,6 +575,102 @@ async function notifyDriverAccepted(customerPhone, driverName, vehicleInfo, requ
   await sendPushToPhone(customerPhone, payload, { showSystemBanner: true, immediate: true });
 }
 
+/** إشعار الزبون بتحويل الرحلة لكابتن آخر من الإدارة. */
+async function notifyAdminReassignedCaptain(
+  customerPhone,
+  driverName,
+  vehicleInfo,
+  requestId,
+) {
+  if (!customerPhone) return;
+  const name = String(driverName || '').trim();
+  const payload = buildPushPayload({
+    title: 'تم تعيين كابتن جديد',
+    body: name
+      ? `الكابتن ${name} سيتابع رحلتك — تم التحديث من الإدارة`
+      : 'تم تعيين كابتن جديد لرحلتك من الإدارة',
+    data: {
+      eventKey: 'taxi:admin_reassigned',
+      audience: 'customer',
+      driverName: name,
+      vehicleInfo: String(vehicleInfo || '').trim(),
+      ...tripIds(requestId),
+    },
+  });
+  await sendPushToPhone(customerPhone, payload, { showSystemBanner: true, immediate: true });
+}
+
+/** إشعار الكابتn بأن الإدارة عيّنته للرحلة (ليس طلب pool عادي). */
+async function notifyDriverAdminAssigned(requestMeta, driverPhone) {
+  const emptyAudit = {
+    targetCount: 0,
+    targets: [],
+    fcmSent: 0,
+    fcmFailed: 0,
+  };
+  const requestId = String(requestMeta?.id || requestMeta?.requestId || '').trim();
+  const phone = String(driverPhone || '').trim();
+  if (!requestId || !phone) return emptyAudit;
+
+  const requestNumber = String(
+    requestMeta.requestNumber || requestMeta.payload?.requestNumber || '',
+  ).trim();
+  const pickupText = String(requestMeta.pickupAddress || requestMeta.payload?.pickupAddress || '').trim();
+  const dropoffText = String(requestMeta.dropoffAddress || requestMeta.payload?.dropoffAddress || '').trim();
+
+  const payload = buildPushPayload({
+    title: '🚕 تم تعيينك للرحلة',
+    body: requestNumber
+      ? `عيّنتك الإدارة للرحلة ${requestNumber} — افتح التطبيق للمتابعة`
+      : 'عيّنتك الإدارة لرحلة — افتح التطبيق للمتابعة',
+    data: {
+      audience: 'driver',
+      eventKey: 'taxi:admin_assigned',
+      orderId: requestId,
+      requestId,
+      requestNumber,
+      pickupAddress: pickupText,
+      dropoffAddress: dropoffText,
+      pickupLat: String(requestMeta.pickupLat || requestMeta.payload?.pickupLat || '0'),
+      pickupLng: String(requestMeta.pickupLng || requestMeta.payload?.pickupLng || '0'),
+      dropoffLat: String(requestMeta.dropoffLat || requestMeta.payload?.dropoffLat || '0'),
+      dropoffLng: String(requestMeta.dropoffLng || requestMeta.payload?.dropoffLng || '0'),
+      fare: String(requestMeta.fare || requestMeta.payload?.fare || '0'),
+      distanceKm: String(requestMeta.distanceKm || requestMeta.payload?.distanceKm || '0'),
+      taxiType: String(requestMeta.taxiType || requestMeta.payload?.taxiType || 'economic'),
+      serviceKind: String(requestMeta.serviceKind || requestMeta.payload?.serviceKind || ''),
+      statusKey: String(requestMeta.statusKey || requestMeta.payload?.statusKey || 'accepted'),
+    },
+  });
+
+  const { tokens } = await collectTokensForPhones([phone]);
+  if (tokens.length === 0) {
+    return {
+      targetCount: 1,
+      targets: [{ phone, tier: 'admin_assigned', deliveryStatus: 'no_token' }],
+      fcmSent: 0,
+      fcmFailed: 0,
+    };
+  }
+
+  const result = await sendPushToTokensDirect(tokens, {
+    title: payload.title,
+    body: payload.body,
+    data: payload.data,
+    showSystemBanner: true,
+  });
+  if (result.invalidTokens?.length) {
+    await removeDeviceTokens(result.invalidTokens);
+  }
+
+  return {
+    targetCount: 1,
+    targets: [{ phone, tier: 'admin_assigned', deliveryStatus: 'attempted' }],
+    fcmSent: Number(result?.sent || 0),
+    fcmFailed: Number(result?.failed || 0),
+  };
+}
+
 /**
  * إشعار الزبون بوصول السائق
  */
@@ -928,6 +1024,8 @@ async function notifyTripTransferredToPool(customerPhone, requestId) {
 module.exports = {
   notifyNewTaxiRequest,
   notifySingleDriver,
+  notifyDriverAdminAssigned,
+  notifyAdminReassignedCaptain,
   notifyDriverAccepted,
   notifyDriverOnWay,
   notifyDriverArrived,

@@ -49,6 +49,7 @@ export function AssignTaxiCaptainModal({ trip, busy, onClose, onAssign }: Props)
   }, [drivers, query, tripType]);
 
   const currentPhone = (trip.driverPhone || '').trim();
+  const hasCaptain = Boolean(trip.driverName?.trim() || currentPhone);
 
   return (
     <div
@@ -76,15 +77,23 @@ export function AssignTaxiCaptainModal({ trip, busy, onClose, onAssign }: Props)
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 style={{ marginTop: 0, marginBottom: 6 }}>تعيين كابتن للرحلة</h2>
+        <h2 style={{ marginTop: 0, marginBottom: 6 }}>
+          {hasCaptain ? 'تحويل الرحلة لكابتن آخر' : 'تعيين كابتن للرحلة'}
+        </h2>
         <div style={{ fontSize: 13, color: 'var(--adm-muted)', marginBottom: 12 }}>
           الرحلة {trip.requestNumber || trip.id.slice(0, 8)}
           {' · '}
           {TAXI_TYPE_LABELS[tripType] || tripType}
-          {trip.driverName || currentPhone ? (
-            <div style={{ marginTop: 4 }}>
-              الحالي: {trip.driverName || currentPhone}
-            </div>
+          {hasCaptain ? (
+            <>
+              <div style={{ marginTop: 4 }}>
+                الكابتن الحالي: {trip.driverName || currentPhone}
+              </div>
+              <div style={{ marginTop: 4, color: 'var(--adm-brand)' }}>
+                اختر كابتاً آخر إذا لم يتوفر الحالي — سيُبلَّغ الزبون والكابتنان
+                تلقائياً.
+              </div>
+            </>
           ) : (
             <div style={{ marginTop: 4 }}>لم يُعيَّن كابتن بعد</div>
           )}
@@ -142,7 +151,7 @@ export function AssignTaxiCaptainModal({ trip, busy, onClose, onAssign }: Props)
                         : 'adm-badge adm-badge-muted'
                     }
                   >
-                    {selected ? 'المعيَّن حالياً' : driver.available ? 'متاح' : 'غير متاح'}
+                    {selected ? 'المعيَّن حالياً' : driver.available ? 'اختيار' : 'اختيار (غير متاح)'}
                   </span>
                 </button>
               );

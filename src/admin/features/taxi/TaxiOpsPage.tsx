@@ -25,6 +25,7 @@ const TRIGGER_LABELS: Record<string, string> = {
   create: 'طلب جديد',
   transfer: 'تحويل الرحلة',
   admin_assign: 'تعيين من الإدارة',
+  admin_reassign: 'تحويل كابتن من الإدارة',
   reject_rematch: 'بحث بديل بعد الرفض',
 };
 
@@ -599,7 +600,7 @@ export function TaxiOpsPage() {
                                 }
                                 onClick={() => setAssignTrip(t)}
                               >
-                                تعيين كابتن
+                                {t.driverPhone || t.driverName ? 'تغيير الكابتن' : 'تعيين كابتن'}
                               </button>
                               <button
                                 type="button"
@@ -990,6 +991,18 @@ export function TaxiOpsPage() {
           busy={busyId === assignTrip.id}
           onClose={() => setAssignTrip(null)}
           onAssign={(driver) => {
+            const currentLabel =
+              assignTrip.driverName?.trim() ||
+              assignTrip.driverPhone?.trim() ||
+              '';
+            const nextLabel = driver.name?.trim() || driver.phone;
+            const isChange = Boolean(currentLabel);
+            const ok = isChange
+              ? window.confirm(
+                  `تحويل الرحلة ${assignTrip.requestNumber || assignTrip.id.slice(0, 8)} من «${currentLabel}» إلى «${nextLabel}»؟`,
+                )
+              : window.confirm(`تعيين ${nextLabel} لهذه الرحلة؟`);
+            if (!ok) return;
             void run(
               assignTrip.id,
               () =>

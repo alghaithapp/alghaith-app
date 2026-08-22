@@ -172,6 +172,39 @@ class _PushNotificationLifecycleScopeState
         eventKey == 'taxi:cancelled';
 
     if (_canReceiveDriverTaxiAlerts() && isDriverDirected) {
+      if (eventKey == 'taxi:admin_assigned') {
+        await taxi.loadDriverActiveRequest();
+        if (!mounted) return;
+        if (context.shellProvider.inAppAlertsEnabled) {
+          unawaited(showInAppNotificationBanner(
+            context: context,
+            title: 'تم تعيينك للرحلة',
+            body: 'عيّنتك الإدارة لرحلة — افتح التطبيق للمتابعة',
+            accentColor: const Color(0xFF0EA5E9),
+            icon: Icons.assignment_ind_rounded,
+            autoHide: const Duration(seconds: 6),
+            dedupeKey: 'taxi:admin_assigned:${data['requestId'] ?? data['orderId'] ?? ''}',
+          ));
+        }
+        return;
+      }
+      if (eventKey == 'taxi:admin_unassigned') {
+        await taxi.loadDriverActiveRequest();
+        await taxi.fetchIncomingRequests();
+        if (!mounted) return;
+        if (context.shellProvider.inAppAlertsEnabled) {
+          unawaited(showInAppNotificationBanner(
+            context: context,
+            title: 'تم سحب الرحلة',
+            body: 'أعادت الإدارة تعيين هذه الرحلة لكابتن آخر',
+            accentColor: const Color(0xFFDC2626),
+            icon: Icons.swap_horiz_rounded,
+            autoHide: const Duration(seconds: 5),
+            dedupeKey: 'taxi:admin_unassigned:${data['requestId'] ?? data['orderId'] ?? ''}',
+          ));
+        }
+        return;
+      }
       if (eventKey == 'taxi:pool_new' || eventKey.contains(':pool_returned')) {
         final requestId = (data['requestId'] ?? data['orderId'] ?? '')
             .toString()
@@ -301,6 +334,15 @@ class _PushNotificationLifecycleScopeState
               ? 'وافق الكابتن $driverName على طلبك وهو في الطريق إليك.'
               : 'وافق الكابتن على طلبك وهو في الطريق إليك.',
           icon: Icons.check_circle_rounded,
+        );
+      case 'taxi:admin_reassigned':
+        final newCaptain = (data['driverName'] ?? '').toString().trim();
+        return (
+          title: 'تم تعيين كابتن جديد',
+          body: newCaptain.isNotEmpty
+              ? 'الكابتن $newCaptain سيتابع رحلتك — تم التحديث من الإدارة.'
+              : 'تم تعيين كابتن جديد لرحلتك من الإدارة.',
+          icon: Icons.swap_horiz_rounded,
         );
       case 'taxi:driver_arrived':
         return (

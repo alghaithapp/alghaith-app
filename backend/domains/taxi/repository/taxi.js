@@ -3867,10 +3867,14 @@ async function adminAssignTaxiRequest(requestId, targetDriverPhone, options = {}
     const customerPhone = String(row.phone ?? meta.customerPhone ?? '').trim();
 
     try {
-      const { notifySingleDriver, notifyDriverAccepted } = require('../../../push/taxi_push_events');
+      const {
+        notifyDriverAdminAssigned,
+        notifyDriverAccepted,
+        notifyAdminReassignedCaptain,
+      } = require('../../../push/taxi_push_events');
       const { sendPushToPhone } = require('../../../push_events');
 
-      const wave = await notifySingleDriver(
+      const wave = await notifyDriverAdminAssigned(
         {
           ...formatted,
           taxiType: requestType,
@@ -3878,25 +3882,21 @@ async function adminAssignTaxiRequest(requestId, targetDriverPhone, options = {}
         },
         normalizedTarget,
       );
-      await appendDriverPushAudit(id, { trigger: 'admin_assign', ...wave });
+      const auditTrigger =
+        previousDriver && !phonesOverlap(previousDriver, normalizedTarget)
+          ? 'admin_reassign'
+          : 'admin_assign';
+      await appendDriverPushAudit(id, { trigger: auditTrigger, ...wave });
 
       if (wasPending) {
         notifyDriverAccepted(customerPhone, captain.name, captain.vehicleInfo, id).catch(() => {});
       } else if (customerPhone) {
-        await sendPushToPhone(
+        notifyAdminReassignedCaptain(
           customerPhone,
-          {
-            title: 'تم تعيين كابتن جديد',
-            body: `الكابتن ${captain.name} سيتابع رحلتك`,
-            data: {
-              audience: 'customer',
-              eventKey: 'taxi:admin_reassigned',
-              requestId: id,
-              orderId: id,
-            },
-          },
-          { showSystemBanner: true, immediate: true },
-        );
+          captain.name,
+          captain.vehicleInfo,
+          id,
+        ).catch(() => {});
       }
 
       if (previousDriver && !phonesOverlap(previousDriver, normalizedTarget)) {
