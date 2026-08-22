@@ -461,6 +461,25 @@ export interface AdminTaxiComplaint {
   resolvedBy?: string;
 }
 
+export interface AdminTaxiDriverCancellation {
+  id: string;
+  requestId: string;
+  requestNumber?: string;
+  driverPhone?: string;
+  driverName?: string;
+  customerPhone?: string;
+  reason: string;
+  taxiType?: string;
+  statusAtCancel?: string;
+  reviewStatus: 'pending' | 'approved' | 'rejected' | string;
+  reviewedAt?: string | null;
+  reviewedBy?: string | null;
+  reviewNote?: string | null;
+  penaltyApplied?: boolean;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
 export interface AdminOpsOrder {
   id: string;
   orderNumber: string;

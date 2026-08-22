@@ -1649,6 +1649,47 @@ router.put('/admin/taxi/trips/:id/assign-captain', async (req, res) => {
   }
 });
 
+router.get('/admin/taxi/driver-cancellations', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { assertAdminAccess } = require('../supabase_repo/users');
+    await assertAdminAccess(phone);
+    const cancellations = require('../supabase_repo/taxi_driver_cancellations');
+    const result = await cancellations.listDriverCancellationsForAdmin({
+      status: parseQueryValue(req.query.status),
+      page: Number(req.query.page ?? 1),
+      limit: Number(req.query.limit ?? 25),
+    });
+    return res.json(result);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to load driver cancellations.');
+  }
+});
+
+router.put('/admin/taxi/driver-cancellations/:id/review', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { assertAdminAccess } = require('../supabase_repo/users');
+    await assertAdminAccess(phone);
+    const cancellations = require('../supabase_repo/taxi_driver_cancellations');
+    const decision = String(req.body?.decision || req.body?.status || '').trim();
+    if (decision !== 'approved' && decision !== 'rejected') {
+      return res.status(400).json({ message: 'decision must be approved or rejected.' });
+    }
+    const result = await cancellations.reviewDriverCancellation(
+      phone,
+      req.params.id,
+      decision,
+      req.body?.note,
+    );
+    return res.json(result);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to review driver cancellation.');
+  }
+});
+
 router.put('/admin/taxi/complaints/:id/resolve', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);

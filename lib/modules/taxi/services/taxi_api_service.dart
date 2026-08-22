@@ -86,6 +86,25 @@ class TaxiApiService {
     return TaxiRequest.fromMap(Map<String, dynamic>.from(result as Map));
   }
 
+  /// إلغاء الرحلة من الكابتن بعد القبول (سبب إلزامي) — تُلغى فوراً للزبون.
+  static Future<TaxiRequest> driverCancelRequest(
+    String requestId, {
+    required String reason,
+  }) async {
+    final result = await ApiClient.instance.post('$_basePath/driver-cancel', body: {
+      'requestId': requestId,
+      'reason': reason.trim(),
+    });
+    return TaxiRequest.fromMap(Map<String, dynamic>.from(result as Map));
+  }
+
+  /// حالة عقوبات/تجميد حساب الكابتن.
+  static Future<Map<String, dynamic>> getDriverPenaltyStatus() async {
+    final result = await ApiClient.instance.get('$_basePath/driver-penalty-status');
+    if (result is Map) return Map<String, dynamic>.from(result);
+    return {};
+  }
+
   /// تحديث حالة الطلب (arrived, picked_up, completed)
   static Future<void> updateStatus(
     String requestId,

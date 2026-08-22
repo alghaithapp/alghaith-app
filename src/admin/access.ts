@@ -134,6 +134,7 @@ export function accessKeyForPath(pathname: string): AdminAccessKey | null {
   if (p.startsWith('/admin/taxi-places')) return 'taxiPlaces';
   if (p.startsWith('/admin/taxi-delivery')) return 'taxiDelivery';
   if (p.startsWith('/admin/taxi-ratings')) return 'taxi';
+  if (p.startsWith('/admin/taxi-cancellations')) return 'taxi';
   if (p.startsWith('/admin/taxi')) return 'taxi';
   if (p.startsWith('/admin/tickets')) return 'tickets';
   if (p.startsWith('/admin/support-chat')) return 'supportChat';

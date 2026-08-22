@@ -12,6 +12,7 @@ import type {
   AdminTaxiComplaint,
   AdminTaxiCaptainStats,
   AdminTaxiTrip,
+  AdminTaxiDriverCancellation,
   AdminMerchantReview,
   AppUpdatePolicy,
   MaintenancePolicy,
@@ -1346,6 +1347,38 @@ export async function adminAssignTaxiCaptain(
   return request<AdminTaxiTrip>(
     DATABASE_API_BASE_URL,
     `/db/admin/taxi/trips/${encodeURIComponent(tripId)}/assign-captain`,
+    { method: 'PUT', token, body: JSON.stringify(body) },
+  );
+}
+
+export async function loadAdminTaxiDriverCancellations(
+  token: string,
+  params: { status?: string; page?: number; limit?: number } = {},
+) {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set('status', params.status);
+  if (params.page) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+  const query = qs.toString() ? `?${qs.toString()}` : '';
+  return request<{
+    items: AdminTaxiDriverCancellation[];
+    page: number;
+    limit: number;
+    total: number;
+  }>(DATABASE_API_BASE_URL, `/db/admin/taxi/driver-cancellations${query}`, { token });
+}
+
+export async function reviewAdminTaxiDriverCancellation(
+  token: string,
+  cancellationId: string,
+  body: { decision: 'approved' | 'rejected'; note?: string },
+) {
+  return request<{
+    cancellation: AdminTaxiDriverCancellation;
+    freeze?: { frozen?: boolean; freezeUntil?: string; rejectedToday?: number } | null;
+  }>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/taxi/driver-cancellations/${encodeURIComponent(cancellationId)}/review`,
     { method: 'PUT', token, body: JSON.stringify(body) },
   );
 }

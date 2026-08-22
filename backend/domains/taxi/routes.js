@@ -134,6 +134,42 @@ router.post('/transfer', async (req, res) => {
   }
 });
 
+// POST /db/taxi/driver-cancel — إلغاء فوري من الكابتن بعد القبول (سبب إلزامي)
+router.post('/driver-cancel', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { requestId, reason } = req.body || {};
+    const cancellations = require('../../supabase_repo/taxi_driver_cancellations');
+    const result = await cancellations.driverCancelTaxiRequest(phone, requestId, reason);
+    return res.json({
+      ...hideCustomerPhone(result.trip),
+      cancellation: result.cancellation,
+    });
+  } catch (error) {
+    console.error('taxi driver-cancel error:', error);
+    const message = error?.message || 'Failed to cancel taxi request.';
+    const status =
+      error?.statusCode ||
+      (/سبب الإلغاء|غير معيّنة|حالتها الحالية|مجمّد|تعذّر إلغاء/.test(message) ? 400 : 500);
+    return res.status(status).json({ message, code: error?.code || undefined });
+  }
+});
+
+// GET /db/taxi/driver-penalty-status — حالة التجميد/العقوبات للكابتن
+router.get('/driver-penalty-status', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const cancellations = require('../../supabase_repo/taxi_driver_cancellations');
+    const status = await cancellations.getDriverPenaltyStatus(phone);
+    return res.json(status);
+  } catch (error) {
+    console.error('taxi driver-penalty-status error:', error);
+    return res.status(500).json({ message: error?.message || 'Failed.' });
+  }
+});
+
 // POST /db/taxi/cancel - إلغاء من الزبون
 router.post('/cancel', async (req, res) => {
   try {

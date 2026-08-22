@@ -999,6 +999,19 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
   const id = String(requestId || '').trim();
   if (!id) throw new Error('Request id is required.');
 
+  try {
+    const {
+      clearExpiredPenaltyFreeze,
+      assertDriverNotPenaltyFrozen,
+    } = require('../../../supabase_repo/taxi_driver_cancellations');
+    await clearExpiredPenaltyFreeze(normalizedDriver);
+    await assertDriverNotPenaltyFrozen(normalizedDriver);
+  } catch (freezeError) {
+    if (freezeError?.code === 'DRIVER_PENALTY_FROZEN' || String(freezeError?.message || '').includes('مجمّد')) {
+      throw freezeError;
+    }
+  }
+
   const lock = await acquireLock(`taxi:accept:${id}`, 10_000);
   if (!lock.ok) {
     throw new Error('Request is being accepted. Try again.');
@@ -2503,6 +2516,20 @@ async function getNearbyDrivers(pickupLat, pickupLng, taxiType = 'economic', exc
 
 async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radiusKm = 15) {
   const normalizedDriver = await resolvePhoneKey(driverPhone);
+
+  try {
+    const {
+      clearExpiredPenaltyFreeze,
+      isDriverPenaltyFrozen,
+    } = require('../../../supabase_repo/taxi_driver_cancellations');
+    const { getDriverProfile } = require('../../../supabase_repo/operator_profiles');
+    await clearExpiredPenaltyFreeze(normalizedDriver);
+    const profile = (await getDriverProfile(normalizedDriver)) || {};
+    if (isDriverPenaltyFrozen(profile)) {
+      return [];
+    }
+  } catch (_) {}
+
   const hasLocation = Number(lat) && Number(lng);
   const driverType = normalizeTaxiType(taxiType);
 
@@ -3607,6 +3634,21 @@ async function getDriverHistory(driverPhone) {
 
 async function setDriverOnlineStatus(driverPhone, isOnline) {
   const phoneKey = await resolvePhoneKey(driverPhone);
+
+  if (Boolean(isOnline)) {
+    try {
+      const {
+        clearExpiredPenaltyFreeze,
+        assertDriverNotPenaltyFrozen,
+      } = require('../../../supabase_repo/taxi_driver_cancellations');
+      await clearExpiredPenaltyFreeze(phoneKey);
+      await assertDriverNotPenaltyFrozen(phoneKey);
+    } catch (freezeError) {
+      if (freezeError?.code === 'DRIVER_PENALTY_FROZEN') throw freezeError;
+      // لا نكسر الاتصال إن فشل فحص التجميد لسبب آخر غير التجميد.
+      if (String(freezeError?.message || '').includes('مجمّد')) throw freezeError;
+    }
+  }
 
   // شرط إلزامي: لا اتصال بدون توكن FCM على الجهاز.
   if (Boolean(isOnline)) {

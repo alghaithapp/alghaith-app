@@ -31,6 +31,7 @@ import {
   Menu,
   History,
   Star,
+  Ban,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -88,6 +89,7 @@ const navSections: NavSection[] = [
     icon: Car,
     items: [
       { to: '/admin/taxi', label: 'تشغيل التكسي', icon: Car, access: 'taxi' },
+      { to: '/admin/taxi-cancellations', label: 'إلغاءات الكباتن', icon: Ban, access: 'taxi' },
       { to: '/admin/taxi-ratings', label: 'تقييمات التكسي', icon: Star, access: 'taxi' },
       { to: '/admin/taxi-places', label: 'أماكن التكسي', icon: MapPin, access: 'taxiPlaces' },
       { to: '/admin/taxi-delivery', label: 'تكسي البازار', icon: Car, access: 'taxiDelivery' },

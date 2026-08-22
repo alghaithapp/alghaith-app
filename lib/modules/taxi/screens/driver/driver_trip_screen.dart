@@ -544,9 +544,22 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                   ),
                   if (showTransfer) ...[
                     const SizedBox(height: 10),
-                    _DriverTransferButton(
-                      enabled: !_isBusy,
-                      onTap: () => _confirmTransfer(taxi, req),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _DriverTransferButton(
+                            enabled: !_isBusy,
+                            onTap: () => _confirmTransfer(taxi, req),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _DriverCancelTripButton(
+                            enabled: !_isBusy,
+                            onTap: () => _confirmDriverCancel(taxi, req),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ],
@@ -621,6 +634,96 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
             style: const TextStyle(fontFamily: 'Cairo'),
           ),
           backgroundColor: ok ? Colors.green : Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  Future<void> _confirmDriverCancel(TaxiProvider taxi, TaxiRequest req) async {
+    final reasonController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'إلغاء الرحلة؟',
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'ستُلغى الرحلة فوراً ويحتاج الزبون طلب رحلة جديدة. '
+              'سيُرسل السبب للإدارة للمراجعة (موافقة بلا عقوبة أو رفض مع عقوبة).',
+              style: TextStyle(fontFamily: 'Cairo', height: 1.5),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonController,
+              maxLines: 3,
+              maxLength: 300,
+              decoration: const InputDecoration(
+                hintText: 'اكتب سبب الإلغاء...',
+                hintStyle: TextStyle(fontFamily: 'Cairo'),
+                border: OutlineInputBorder(),
+              ),
+              style: const TextStyle(fontFamily: 'Cairo'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('رجوع', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+          TextButton(
+            onPressed: () {
+              if (reasonController.text.trim().length < 3) return;
+              Navigator.pop(ctx, true);
+            },
+            child: const Text(
+              'تأكيد الإلغاء',
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w800,
+                color: Color(0xFFE53935),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    final reason = reasonController.text.trim();
+    reasonController.dispose();
+    if (confirmed != true || !mounted) return;
+    if (reason.length < 3) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'يرجى كتابة سبب الإلغاء',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isBusy = true);
+    try {
+      final ok = await taxi.driverCancelRequest(req.id, reason: reason);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? 'تم إلغاء الرحلة — بانتظار مراجعة الإدارة'
+                : (taxi.error ?? 'تعذر إلغاء الرحلة'),
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+          backgroundColor: ok ? Colors.orange : Colors.red,
         ),
       );
     } finally {
@@ -1305,6 +1408,59 @@ class _DriverTransferButton extends StatelessWidget {
                   color: enabled
                       ? Colors.deepOrange.shade700
                       : Colors.deepOrange.shade200,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DriverCancelTripButton extends StatelessWidget {
+  final bool enabled;
+  final VoidCallback onTap;
+
+  const _DriverCancelTripButton({
+    required this.enabled,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(14),
+        child: Ink(
+          height: 44,
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFEBEE),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFFFCDD2)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.cancel_rounded,
+                size: 18,
+                color: enabled
+                    ? const Color(0xFFC62828)
+                    : const Color(0xFFEF9A9A),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'إلغاء الرحلة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: enabled
+                      ? const Color(0xFFC62828)
+                      : const Color(0xFFEF9A9A),
                 ),
               ),
             ],

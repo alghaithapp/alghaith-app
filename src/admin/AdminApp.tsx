@@ -26,6 +26,7 @@ import { TaxiPlacesPage } from './features/taxi/TaxiPlacesPage';
 import { TaxiOpsPage } from './features/taxi/TaxiOpsPage';
 import { TaxiDeliveryPage } from './features/taxi/TaxiDeliveryPage';
 import { TaxiRatingsPage } from './features/taxi/TaxiRatingsPage';
+import { TaxiDriverCancellationsPage } from './features/taxi/TaxiDriverCancellationsPage';
 import { SupportChatPage } from './features/support-chat/SupportChatPage';
 import { OrdersOpsPage } from './features/orders/OrdersOpsPage';
 import { KashierOpsPage } from './features/kashier/KashierOpsPage';
@@ -91,6 +92,7 @@ function ProtectedRoutes() {
         <Route path="kashier" element={<KashierOpsPage />} />
         <Route path="taxi" element={<TaxiOpsPage />} />
         <Route path="taxi-ratings" element={<TaxiRatingsPage />} />
+        <Route path="taxi-cancellations" element={<TaxiDriverCancellationsPage />} />
         <Route path="live" element={<LiveOpsPage />} />
         <Route path="search" element={<UnifiedSearchPage />} />
         <Route path="drivers" element={<OperatorsListPage kind="driver" />} />

@@ -10,6 +10,7 @@ import '../../../providers/app_provider.dart';
 import '../../../providers/app_shell_context.dart';
 import '../providers/driver_provider_context.dart';
 import '../services/driver_service.dart';
+import '../../taxi/providers/taxi_provider.dart';
 import '../../../utils/account_role_switch.dart';
 import '../../common/screens/notifications_screen.dart';
 import '../../merchant/screens/merchant_chat_inbox_screen.dart';
@@ -33,10 +34,47 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
     final profile = driver.driverProfile ?? const {};
     const typeLabel = 'سائق';
     final isAvailable = profile['available'] as bool? ?? true;
+    final taxi = context.watch<TaxiProvider>();
+    final frozen = taxi.isDriverPenaltyFrozen;
+    final remainingMinutes = (() {
+      final raw = taxi.driverPenaltyStatus?['remainingMs'];
+      final ms = raw is num ? raw.toInt() : int.tryParse('$raw') ?? 0;
+      return (ms / 60000).ceil().clamp(1, 999);
+    })();
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (frozen)
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFEBEE),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFFFCDD2)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.block_rounded, color: Color(0xFFC62828)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'حسابك محظور مؤقتاً بسبب 3 عقوبات إلغاء خلال يوم واحد.\n'
+                    'يمكنك استقبال طلبات الزبائن بعد حوالي $remainingMinutes دقيقة.',
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFFB71C1C),
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(

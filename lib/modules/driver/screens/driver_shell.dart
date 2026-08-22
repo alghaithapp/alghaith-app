@@ -95,6 +95,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         context.read<TaxiProvider>().loadDriverHistory();
         unawaited(context.courierProvider.refreshCourierOrders());
         unawaited(_checkBazaarDesignation());
+        unawaited(context.read<TaxiProvider>().refreshDriverPenaltyStatus());
         AppRealtimeService.instance.connectCourier(
           phone: phone,
           onPoolEvent: (_) {
@@ -302,6 +303,13 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
     _resolvePendingNavigation();
     final isDark = Theme.of(context).brightness == Brightness.dark;
     const accentColor = AppColors.accent;
+    final taxi = context.watch<TaxiProvider>();
+    final frozen = taxi.isDriverPenaltyFrozen;
+    final remainingMinutes = (() {
+      final raw = taxi.driverPenaltyStatus?['remainingMs'];
+      final ms = raw is num ? raw.toInt() : int.tryParse('$raw') ?? 0;
+      return (ms / 60000).ceil().clamp(1, 999);
+    })();
 
     return RoleNotificationPoller(
       role: 'driver',
@@ -309,6 +317,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         await Future.wait([
           context.taxiProvider.refreshDriverTaxiRequests(),
           context.courierProvider.refreshCourierOrders(),
+          context.taxiProvider.refreshDriverPenaltyStatus(),
         ]);
       },
       pollBanners: (context) => context.taxiProvider.pollTaxiBanners(),
@@ -319,6 +328,32 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
           bottom: false,
           child: Column(
             children: [
+              if (frozen)
+                Material(
+                  color: const Color(0xFFB91C1C),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.block_rounded, color: Colors.white, size: 22),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'حسابك محظور مؤقتاً بسبب عقوبات الإلغاء.\n'
+                            'يمكنك استقبال الطلبات بعد حوالي $remainingMinutes دقيقة.',
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               const DriverReadinessBanner(),
               Expanded(child: _screens[_currentIndex]),
             ],

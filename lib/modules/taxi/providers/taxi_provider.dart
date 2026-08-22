@@ -278,6 +278,18 @@ class TaxiProvider extends ChangeNotifier {
 
   Future<void> setOnline(bool value, {bool force = false}) async {
     if (!force && _isOnline == value) return;
+    if (value) {
+      await refreshDriverPenaltyStatus();
+      if (isDriverPenaltyFrozen) {
+        final raw = _driverPenaltyStatus?['remainingMs'];
+        final ms = raw is num ? raw.toInt() : int.tryParse('$raw') ?? 0;
+        final mins = (ms / 60000).ceil().clamp(1, 999);
+        _error =
+            'حسابك محظور مؤقتاً بسبب عقوبات الإلغاء. حاول بعد حوالي $mins دقيقة.';
+        notifyListeners();
+        throw Exception(_error);
+      }
+    }
     final previous = _isOnline;
     _isOnline = value;
     _error = null;
@@ -487,6 +499,67 @@ class TaxiProvider extends ChangeNotifier {
     } finally {
       _isLoading = false;
       notifyListeners();
+    }
+  }
+
+  /// إلغاء الرحلة من الكابتن بعد القبول — تُلغى فوراً ويحتاج الزبون طلب جديد.
+  Future<bool> driverCancelRequest(String requestId, {required String reason}) async {
+    final trimmedId = requestId.trim();
+    final trimmedReason = reason.trim();
+    if (trimmedId.isEmpty) {
+      _error = 'معرّف الطلب غير صالح';
+      notifyListeners();
+      return false;
+    }
+    if (trimmedReason.length < 3) {
+      _error = 'يرجى كتابة سبب الإلغاء';
+      notifyListeners();
+      return false;
+    }
+
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+
+    try {
+      await TaxiApiService.driverCancelRequest(trimmedId, reason: trimmedReason);
+      if (_currentRequest?.id == trimmedId) {
+        _currentRequest = null;
+        unawaited(TaxiActiveTripStore.instance.clear());
+      }
+      _syncedDriverAssignedRequests = _syncedDriverAssignedRequests
+          .where((r) => r.id != trimmedId)
+          .toList(growable: false);
+      _incomingRequests.removeWhere((r) => r.id == trimmedId);
+      return true;
+    } catch (e) {
+      _error = e.toString().replaceFirst('ApiException: ', '');
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Map<String, dynamic>? _driverPenaltyStatus;
+  Map<String, dynamic>? get driverPenaltyStatus => _driverPenaltyStatus;
+
+  bool get isDriverPenaltyFrozen {
+    final status = _driverPenaltyStatus;
+    if (status == null) return false;
+    if (status['frozen'] == true) return true;
+    final until = DateTime.tryParse('${status['freezeUntil'] ?? ''}');
+    return until != null && until.isAfter(DateTime.now());
+  }
+
+  Future<Map<String, dynamic>?> refreshDriverPenaltyStatus() async {
+    try {
+      final status = await TaxiApiService.getDriverPenaltyStatus();
+      _driverPenaltyStatus = status;
+      notifyListeners();
+      return status;
+    } catch (_) {
+      return _driverPenaltyStatus;
     }
   }
 
