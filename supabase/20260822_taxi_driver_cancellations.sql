@@ -1,8 +1,9 @@
 -- إلغاءات الكباتن بعد قبول الرحلة + مراجعة الإدارة للعقوبات.
+-- NOTE: taxi_requests.id is text (not uuid).
 
 CREATE TABLE IF NOT EXISTS public.taxi_driver_cancellations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  request_id uuid NOT NULL REFERENCES public.taxi_requests(id) ON DELETE CASCADE,
+  request_id text NOT NULL REFERENCES public.taxi_requests(id) ON DELETE CASCADE,
   request_number text,
   driver_phone text NOT NULL,
   driver_name text,
