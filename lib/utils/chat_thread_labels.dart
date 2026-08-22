@@ -1,4 +1,5 @@
 import '../models/chat_thread_summary.dart';
+import 'store_chat_thread.dart';
 
 /// عناوين المحادثات للمستخدم — تبقى واضحة حتى بعد انتهاء الطلب.
 class ChatThreadLabels {
@@ -9,7 +10,7 @@ class ChatThreadLabels {
     if (fromServer != null && fromServer.isNotEmpty) return fromServer;
     switch (thread.threadType) {
       case 'store':
-        return 'محادثة متجر';
+        return StoreChatThread.contextLabelAr(thread.threadId);
       case 'taxi':
         return 'رحلة تكسي';
       case 'order':
@@ -40,7 +41,7 @@ class ChatThreadLabels {
     if (label != null && label.isNotEmpty) return label;
     switch (threadType) {
       case 'store':
-        return 'محادثة متجر';
+        return StoreChatThread.contextLabelAr(threadId);
       case 'taxi':
         return 'محادثة تكسي — رحلة $threadId';
       case 'order':

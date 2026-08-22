@@ -5,6 +5,7 @@ import '../utils/call_navigation.dart';
 import '../modules/chat/utils/chat_navigation.dart';
 import '../utils/guest_gate.dart';
 import '../utils/merchant_profile_fields.dart';
+import '../utils/store_chat_thread.dart';
 
 /// أزرار تواصل داخلية — مراسلة + مكالمة صوتية داخل التطبيق فقط.
 class InternalContactButtons extends StatelessWidget {
@@ -70,14 +71,22 @@ class InternalContactButtons extends StatelessWidget {
     required String merchantPhone,
     required String storeName,
     Map<String, dynamic>? merchantProfile,
+    String? serviceId,
+    String? serviceSubCategory,
     String chatLabel = 'مراسلة',
     String callLabel = 'اتصال',
     bool filledPair = false,
   }) {
     final phone = merchantPhone.trim();
+    final threadId = StoreChatThread.buildId(
+      phone,
+      serviceId: serviceId,
+      serviceSubCategory: serviceSubCategory,
+      merchantProfile: merchantProfile,
+    );
     return InternalContactButtons(
       threadType: 'store',
-      threadId: phone,
+      threadId: threadId,
       otherPartyName: storeName,
       receiverPhone: phone,
       merchantProfile: merchantProfile,

@@ -292,11 +292,11 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
     }
     if (!existingRow) {
       const {
-        isPlatformNightClosed,
-        PLATFORM_NIGHT_CLOSED_MESSAGE_AR,
+        merchantAcceptsCustomerOrders,
       } = require('../services/merchant_working_hours');
-      if (isPlatformNightClosed()) {
-        throw new Error(PLATFORM_NIGHT_CLOSED_MESSAGE_AR);
+      const orderCheck = merchantAcceptsCustomerOrders(merchantProfile);
+      if (!orderCheck.allowed) {
+        throw new Error(orderCheck.messageAr || 'MERCHANT_CLOSED');
       }
       if (isPosEnabledProfile(merchantProfile)) {
         order.posEnabled = true;

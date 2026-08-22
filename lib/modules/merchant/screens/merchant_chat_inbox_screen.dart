@@ -251,6 +251,7 @@ class _ChatInboxScreenState extends State<ChatInboxScreen>
       threadId: thread.threadId,
       otherPartyName: ChatThreadLabels.title(thread),
       receiverPhone: thread.otherPartyPhone,
+      contextLabel: thread.contextLabel,
     );
     if (!mounted) return;
     await _loadInbox();
@@ -748,6 +749,9 @@ class _ThreadCard extends StatelessWidget {
   }
 
   Widget _buildTypeBadge() {
+    final label = thread.threadType == 'store'
+        ? ChatThreadLabels.contextLabel(thread)
+        : visual.label;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
@@ -755,7 +759,7 @@ class _ThreadCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
-        visual.label,
+        label,
         style: TextStyle(
           fontFamily: 'Cairo',
           fontSize: 10,

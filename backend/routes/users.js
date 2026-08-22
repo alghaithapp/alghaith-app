@@ -302,10 +302,14 @@ router.put('/customer-order', async (req, res) => {
     const {
       PLATFORM_NIGHT_CLOSED_MESSAGE_AR,
     } = require('../services/merchant_working_hours');
-    const status =
-      message === 'MERCHANT_FROZEN' || message === PLATFORM_NIGHT_CLOSED_MESSAGE_AR
-        ? 409
-        : 500;
+    const isHoursBlocked =
+      message === 'MERCHANT_FROZEN' ||
+      message === PLATFORM_NIGHT_CLOSED_MESSAGE_AR ||
+      message === 'MERCHANT_CLOSED' ||
+      String(message).includes('انتهى وقت الدوام') ||
+      String(message).includes('المتجر مغلق حالياً') ||
+      String(message).includes('لا يمكن الطلب');
+    const status = isHoursBlocked ? 409 : 500;
     return res.status(status).json({ message });
   }
 });

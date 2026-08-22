@@ -17,6 +17,7 @@ import '../services/voice_call_state.dart';
 import '../services/zego_voice_service.dart';
 import '../utils/guest_gate.dart';
 import '../utils/merchant_profile_fields.dart';
+import '../utils/store_chat_thread.dart';
 
 /// فتح مكالمة صوتية داخلية عبر LiveKit (Zego احتياطي حسب إعداد الخادم).
 class CallNavigation {
@@ -302,10 +303,14 @@ class CallNavigation {
     Map<String, dynamic>? merchantProfile,
   }) {
     final phone = merchantPhone.trim();
+    final threadId = StoreChatThread.buildId(
+      phone,
+      merchantProfile: merchantProfile,
+    );
     return openOutgoing(
       context,
       threadType: 'store',
-      threadId: phone,
+      threadId: threadId,
       otherPartyName: storeName,
       receiverPhone: phone,
       callerName: callerName,

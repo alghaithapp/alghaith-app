@@ -78,6 +78,66 @@ function shortThreadId(value) {
   return trimmed.slice(-8);
 }
 
+/** Store thread id: phone | phone|serviceId | phone|serviceId|subEncoded */
+function parseStoreThreadId(threadId) {
+  const raw = String(threadId || '').trim();
+  if (!raw) return { phone: '', serviceId: '', serviceSub: '' };
+  const parts = raw.split('|');
+  const phone = String(parts[0] || '').trim();
+  const serviceId = String(parts[1] || '').trim();
+  let serviceSub = '';
+  if (parts.length >= 3) {
+    try {
+      serviceSub = decodeURIComponent(parts.slice(2).join('|')).trim();
+    } catch (_) {
+      serviceSub = parts.slice(2).join('|').trim();
+    }
+  }
+  return { phone: phone || raw, serviceId, serviceSub };
+}
+
+function storeMerchantPhoneFromThreadId(threadId) {
+  return parseStoreThreadId(threadId).phone;
+}
+
+function storeServiceContextLabelAr(serviceId, serviceSub) {
+  const id = String(serviceId || '').trim();
+  const sub = String(serviceSub || '').trim();
+  if (sub === 'صيدلية' || id === 'pharmacy') return 'من قسم الصيدليات';
+  if (sub === 'أطباء وعيادات') return 'من قسم الأطباء والعيادات';
+  if (sub === 'صالون رجالي' || sub === 'صالون نسائي') return 'من قسم الصالونات';
+  switch (id) {
+    case 'restaurant':
+      return 'من قسم المطاعم';
+    case 'product':
+    case 'global_shopping':
+    case 'bazar_ghaith':
+      return 'من قسم المتاجر';
+    case 'beauty':
+      return 'من قسم الصحة والجمال';
+    case 'professionals':
+      return 'من قسم المهنيين';
+    case 'cars':
+      return 'من قسم السيارات';
+    case 'cars_request':
+      return 'من قسم طلب السيارات';
+    case 'real_estate':
+      return 'من قسم العقارات';
+    case 'tourism':
+      return 'من قسم السياحة';
+    case 'offers':
+      return 'من قسم العروض';
+    case 'used':
+      return 'من قسم المستعمل';
+    default:
+      return id ? 'محادثة قسم' : 'محادثة متجر';
+  }
+}
+
+function isStoreMerchantActor(actorPhone, threadId) {
+  return phonesOverlap(actorPhone, storeMerchantPhoneFromThreadId(threadId));
+}
+
 function orderDisplayNumber(row) {
   const payload = normalizeObject(row?.payload ?? row?.order_payload);
   const explicit =
@@ -247,12 +307,15 @@ async function buildThreadContext(threadType, threadId, myPhone, otherPartyPhone
       break;
     }
     case 'store': {
-      const merchant = await selectSingleByPhone('merchant_profiles', trimmedId);
+      const { phone: merchantPhone, serviceId, serviceSub } =
+        parseStoreThreadId(trimmedId);
+      const merchant = await selectSingleByPhone('merchant_profiles', merchantPhone);
       const storeName = merchant?.store_name
         ? String(merchant.store_name).trim()
         : 'متجر';
-      contextLabel = 'محادثة متجر';
-      if (phonesOverlap(myPhone, trimmedId)) {
+      const sectionLabel = storeServiceContextLabelAr(serviceId, serviceSub);
+      contextLabel = sectionLabel;
+      if (isStoreMerchantActor(myPhone, trimmedId)) {
         const customer = otherPartyPhone
           ? await selectSingleByPhone('app_users', otherPartyPhone)
           : null;
@@ -336,12 +399,13 @@ function formatLastMessagePreview(row) {
 function inboxThreadKey(row, myPhone) {
   const type = String(row.thread_type || '').trim();
   const id = String(row.thread_id || '').trim();
-  if (type === 'store' && phonesOverlap(id, myPhone)) {
+  if (type === 'store' && isStoreMerchantActor(myPhone, id)) {
     const other = phonesOverlap(row.sender_phone, myPhone)
       ? String(row.receiver_phone || '').trim()
       : String(row.sender_phone || '').trim();
     const otherKey = phoneIdentityKey(other);
-    if (otherKey) return `${type}:${phoneIdentityKey(id)}:${otherKey}`;
+    const merchantKey = phoneIdentityKey(storeMerchantPhoneFromThreadId(id));
+    if (otherKey) return `${type}:${id}:${merchantKey}:${otherKey}`;
   }
   return `${type}:${id}`;
 }
@@ -349,10 +413,11 @@ function inboxThreadKey(row, myPhone) {
 function summaryThreadKey(summary, myPhone) {
   const type = String(summary.thread_type || '').trim();
   const id = String(summary.thread_id || '').trim();
-  if (type === 'store' && phonesOverlap(id, myPhone)) {
+  if (type === 'store' && isStoreMerchantActor(myPhone, id)) {
     const other = String(summary.other_party_phone || '').trim();
     const otherKey = phoneIdentityKey(other);
-    if (otherKey) return `${type}:${phoneIdentityKey(id)}:${otherKey}`;
+    const merchantKey = phoneIdentityKey(storeMerchantPhoneFromThreadId(id));
+    if (otherKey) return `${type}:${id}:${merchantKey}:${otherKey}`;
   }
   return `${type}:${id}`;
 }
@@ -476,13 +541,15 @@ async function assertCanAccessThread(threadType, threadId, requestPhone) {
       return;
     }
     case 'store': {
-      const contact = await resolveStoreContact(trimmedId);
+      const contact = await resolveStoreContact(
+        storeMerchantPhoneFromThreadId(trimmedId)
+      );
       if (!contact) throw new Error('Store not found.');
       const decision = evaluateThreadAccess({
         threadType: 'store',
         actorPhone: phone,
         threadId: trimmedId,
-        parties: { merchantPhone: trimmedId },
+        parties: { merchantPhone: storeMerchantPhoneFromThreadId(trimmedId) },
       });
       if (!decision.allowed) throw new Error(decision.reason || 'Unauthorized chat access.');
       return;
@@ -538,12 +605,13 @@ async function resolveReceiverPhone(threadType, threadId, senderPhone, explicitR
       return driverPhone || customerPhone || null;
     }
     case 'store': {
-      // Customer → store: receiver is the merchant phone (thread id).
+      // Customer → store: receiver is the merchant phone (from thread id).
       // Merchant → customer: explicit receiver is required (handled above).
-      if (phonesOverlap(sender, trimmedId)) {
+      const merchantPhone = storeMerchantPhoneFromThreadId(trimmedId);
+      if (phonesOverlap(sender, merchantPhone)) {
         throw new Error('Receiver phone is required for store chat.');
       }
-      return trimmedId;
+      return merchantPhone;
     }
     case 'support': {
       if (await isAdminChatPhone(sender)) {
@@ -574,7 +642,9 @@ async function getChatMessages(threadType, threadId, requestPhone, options = {})
   // Store merchant inboxes share one thread_id (merchant phone). Fetch a wider
   // window then filter to the requested customer pair.
   const storeMerchantInbox =
-    trimmedType === 'store' && phonesOverlap(phone, trimmedId) && otherPartyPhone;
+    trimmedType === 'store' &&
+    isStoreMerchantActor(phone, trimmedId) &&
+    otherPartyPhone;
   const fetchLimit = storeMerchantInbox
     ? Math.min(Math.max(limitNum * 8, 80), 400)
     : limitNum;
@@ -602,7 +672,7 @@ async function getChatMessages(threadType, threadId, requestPhone, options = {})
   let rows = data || [];
 
   if (trimmedType === 'store') {
-    if (phonesOverlap(phone, trimmedId)) {
+    if (isStoreMerchantActor(phone, trimmedId)) {
       if (otherPartyPhone) {
         const otherKey = await resolvePhoneKey(otherPartyPhone);
         rows = rows.filter(
@@ -894,7 +964,7 @@ async function markThreadAsRead(threadType, threadId, requestPhone, otherPartyPh
     .in('receiver_phone', receiverVariants)
     .is('read_at', null);
 
-  if (trimmedType === 'store' && phonesOverlap(trimmedId, phone)) {
+  if (trimmedType === 'store' && isStoreMerchantActor(phone, trimmedId)) {
     const other = String(otherPartyPhone || '').trim();
     if (other) {
       const senderVariants = getPhoneVariants(await resolvePhoneKey(other));
@@ -953,7 +1023,7 @@ function threadRowMatchesDeleteScope(row, phone, threadType, threadId, otherPart
   }
 
   if (threadType === 'store') {
-    const merchantPhone = String(threadId).trim();
+    const merchantPhone = storeMerchantPhoneFromThreadId(threadId);
     if (phonesOverlap(merchantPhone, phone)) {
       const other = String(otherPartyPhone || '').trim();
       if (!other) return false;
@@ -970,7 +1040,7 @@ function threadRowMatchesDeleteScope(row, phone, threadType, threadId, otherPart
 
 function callLogMatchesDeleteScope(row, phone, threadType, threadId, otherPartyPhone) {
   if (threadType !== 'store') return true;
-  if (phonesOverlap(threadId, phone)) {
+  if (isStoreMerchantActor(phone, threadId)) {
     const other = String(otherPartyPhone || '').trim();
     if (!other) return false;
     return (

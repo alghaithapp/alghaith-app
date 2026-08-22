@@ -161,4 +161,35 @@ class MerchantServiceProfileCache {
     });
     return out;
   }
+
+  /// Ensures legacy flat-store data is copied into per-service cache entries
+  /// without overwriting profiles that already exist.
+  static void backfillMissingProfiles(
+    Map<String, Map<String, dynamic>> profiles,
+    Map<String, dynamic> store,
+    List<String> serviceIds,
+  ) {
+    if (store.isEmpty || serviceIds.isEmpty) return;
+    final name = (store['name'] ?? store['store_name'] ?? '').toString().trim();
+    if (name.isEmpty) return;
+
+    final sub = resolveSubCategory(store);
+
+    for (final rawId in serviceIds) {
+      final serviceId = rawId.trim();
+      if (serviceId.isEmpty) continue;
+      final hasProfile = profiles.entries.any((entry) {
+        final parsed = parseProfileKey(entry.key);
+        return parsed['serviceId'] == serviceId;
+      });
+      if (hasProfile) continue;
+
+      profiles[profileKey(serviceId, serviceSubCategory: sub)] =
+          extractFromStore(
+        store,
+        serviceId: serviceId,
+        serviceSubCategory: sub,
+      );
+    }
+  }
 }

@@ -117,7 +117,15 @@ function isWithinAnyShift(shifts, referenceDate = nowInBaghdad()) {
   );
 }
 
-function merchantAcceptsCustomerCalls(profile, referenceDate = nowInBaghdad()) {
+function merchantAvailabilityCheck(
+  profile,
+  referenceDate = nowInBaghdad(),
+  {
+    closedManualMessageAr,
+    outsideHoursWithLabelAr,
+    outsideHoursFallbackAr,
+  } = {},
+) {
   if (isPlatformNightClosed(referenceDate)) {
     return {
       allowed: false,
@@ -132,7 +140,7 @@ function merchantAcceptsCustomerCalls(profile, referenceDate = nowInBaghdad()) {
   if (profile.is_open === false) {
     return {
       allowed: false,
-      messageAr: 'المتجر مغلق حالياً — الاتصال غير متاح.',
+      messageAr: closedManualMessageAr,
     };
   }
 
@@ -148,8 +156,8 @@ function merchantAcceptsCustomerCalls(profile, referenceDate = nowInBaghdad()) {
     return {
       allowed: false,
       messageAr: labels.length
-        ? `انتهى وقت الدوام (${labels.join(' · ')}). الاتصال متاح خلال ساعات العمل فقط.`
-        : 'انتهى وقت الدوام. الاتصال متاح خلال ساعات العمل فقط.',
+        ? outsideHoursWithLabelAr(labels.join(' · '))
+        : outsideHoursFallbackAr,
     };
   }
 
@@ -161,9 +169,30 @@ function merchantAcceptsCustomerCalls(profile, referenceDate = nowInBaghdad()) {
   return {
     allowed: false,
     messageAr: hours
-      ? `انتهى وقت الدوام (${hours}). الاتصال متاح خلال ساعات العمل فقط.`
-      : 'انتهى وقت الدوام. الاتصال متاح خلال ساعات العمل فقط.',
+      ? outsideHoursWithLabelAr(hours)
+      : outsideHoursFallbackAr,
   };
+}
+
+function merchantAcceptsCustomerCalls(profile, referenceDate = nowInBaghdad()) {
+  return merchantAvailabilityCheck(profile, referenceDate, {
+    closedManualMessageAr: 'المتجر مغلق حالياً — الاتصال غير متاح.',
+    outsideHoursWithLabelAr: (hours) =>
+      `انتهى وقت الدوام (${hours}). الاتصال متاح خلال ساعات العمل فقط.`,
+    outsideHoursFallbackAr:
+      'انتهى وقت الدوام. الاتصال متاح خلال ساعات العمل فقط.',
+  });
+}
+
+function merchantAcceptsCustomerOrders(profile, referenceDate = nowInBaghdad()) {
+  return merchantAvailabilityCheck(profile, referenceDate, {
+    closedManualMessageAr:
+      'المتجر مغلق حالياً — لا يمكن إضافة المنتجات إلى السلة.',
+    outsideHoursWithLabelAr: (hours) =>
+      `انتهى وقت الدوام (${hours}). لا يمكن الطلب خارج ساعات العمل.`,
+    outsideHoursFallbackAr:
+      'انتهى وقت الدوام. لا يمكن الطلب خارج ساعات العمل.',
+  });
 }
 
 module.exports = {
@@ -173,6 +202,7 @@ module.exports = {
   workingHoursLabel,
   resolveMerchantHours,
   merchantAcceptsCustomerCalls,
+  merchantAcceptsCustomerOrders,
   isPlatformNightClosed,
   PLATFORM_NIGHT_CLOSED_MESSAGE_AR,
   PLATFORM_NIGHT_CLOSE_HOUR,

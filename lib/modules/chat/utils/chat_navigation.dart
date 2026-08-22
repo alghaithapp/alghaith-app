@@ -7,6 +7,7 @@ import '../../auth/providers/auth_provider_context.dart';
 import '../../../providers/app_provider.dart';
 import '../../../utils/guest_gate.dart';
 import '../../../utils/helpers.dart';
+import '../../../utils/store_chat_thread.dart';
 
 /// فتح محادثة داخلية بين طرفين داخل التطبيق.
 class ChatNavigation {
@@ -19,6 +20,7 @@ class ChatNavigation {
     required String otherPartyName,
     String? receiverPhone,
     Map<String, dynamic>? merchantProfile,
+    String? contextLabel,
   }) async {
     if (!GuestGate.requireAccount(
       context,
@@ -29,6 +31,11 @@ class ChatNavigation {
     if (!context.mounted) return;
     final trimmedThreadId = threadId.trim();
     final trimmedReceiver = receiverPhone?.trim() ?? '';
+    final resolvedContext = (contextLabel?.trim().isNotEmpty == true)
+        ? contextLabel!.trim()
+        : (threadType == 'store'
+            ? StoreChatThread.contextLabelAr(trimmedThreadId)
+            : null);
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ChatScreen(
@@ -40,6 +47,7 @@ class ChatNavigation {
           otherPartyName: otherPartyName,
           receiverPhone: trimmedReceiver.isEmpty ? null : trimmedReceiver,
           merchantProfile: merchantProfile,
+          contextLabel: resolvedContext,
         ),
       ),
     );
@@ -93,15 +101,24 @@ class ChatNavigation {
     required String merchantPhone,
     required String storeName,
     Map<String, dynamic>? merchantProfile,
+    String? serviceId,
+    String? serviceSubCategory,
   }) {
     final phone = merchantPhone.trim();
+    final threadId = StoreChatThread.buildId(
+      phone,
+      serviceId: serviceId,
+      serviceSubCategory: serviceSubCategory,
+      merchantProfile: merchantProfile,
+    );
     return open(
       context,
       threadType: 'store',
-      threadId: phone,
+      threadId: threadId,
       otherPartyName: storeName,
       receiverPhone: phone,
       merchantProfile: merchantProfile,
+      contextLabel: StoreChatThread.contextLabelAr(threadId),
     );
   }
 

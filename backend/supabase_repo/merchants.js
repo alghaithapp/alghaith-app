@@ -40,6 +40,8 @@ const {
   enrichMerchantProfileWithServiceProfiles,
   saveMerchantServiceProfile,
   resolveActiveServiceContext,
+  loadServiceProfilesByPhone,
+  resolveListingProfileFromRows,
 } = require('./merchant_service_profiles');
 
 // خدمات التواصل المباشر دون منتجات (جمال، مهنيون، سياحة)
@@ -2238,6 +2240,7 @@ async function listMerchantStoresByService({
   const channel = String(marketplaceCategory || '').trim();
   const normalizedSubCategoryId = String(subCategoryId || '').trim();
   const isContactOnly = CONTACT_ONLY_SERVICES.has(normalizedServiceId);
+  const serviceProfilesByPhone = await loadServiceProfilesByPhone();
 
   if (normalizedServiceId === 'beauty' && normalizedSubCategoryId === 'صيدلية') {
     // إصلاحات رحّالية قديمة لملفات الصيدليات — تُنفَّذ في الخلفية (لا توقف
@@ -2266,6 +2269,22 @@ async function listMerchantStoresByService({
       continue;
     }
 
+    const phoneKey = String(profile.phone || '').trim();
+    const profileRows = (() => {
+      for (const variant of getPhoneVariants(phoneKey)) {
+        const rows = serviceProfilesByPhone.get(variant);
+        if (rows && rows.length > 0) return rows;
+      }
+      return serviceProfilesByPhone.get(phoneKey) || [];
+    })();
+    const listingProfile = resolveListingProfileFromRows(
+      profile,
+      normalizedServiceId,
+      normalizedSubCategoryId,
+      profileRows,
+    );
+    if (!listingProfile) continue;
+
     // تصفية حسب serviceSubCategory في الملف — لخدمات مثل الصحة/السياحة فقط.
     // قسم التسوق (product): الاعتماد على منتجات المتجر في القسم المطلوب،
     // لأن كثيراً من المتاجر لا تضبط service_sub_category على الملف.
@@ -2274,12 +2293,12 @@ async function listMerchantStoresByService({
       normalizedServiceId !== 'product' &&
       channel !== 'product';
     if (useProfileSubCategoryGate) {
-      if (!merchantMatchesSubCategoryFilter(profile, normalizedSubCategoryId)) {
+      if (!merchantMatchesSubCategoryFilter(listingProfile, normalizedSubCategoryId)) {
         continue;
       }
     }
 
-    qualifiedProfiles.push(profile);
+    qualifiedProfiles.push(listingProfile);
   }
 
   if (isContactOnly) {

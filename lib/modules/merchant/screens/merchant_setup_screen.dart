@@ -1,4 +1,5 @@
-﻿import 'dart:io';
+﻿import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../../core/catalog/food_venue_types.dart';
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/phone_utils.dart';
 import '../../../providers/app_provider.dart';
 import '../providers/merchant_provider_context.dart';
 import '../../../services/image_storage_service.dart';
@@ -23,7 +25,14 @@ import '../widgets/doctor_clinic_fields.dart';
 import '../widgets/doctor_working_hours_picker.dart';
 
 class MerchantSetupScreen extends StatefulWidget {
-  const MerchantSetupScreen({super.key});
+  final String? initialServiceId;
+  final bool addServiceMode;
+
+  const MerchantSetupScreen({
+    super.key,
+    this.initialServiceId,
+    this.addServiceMode = false,
+  });
 
   @override
   State<MerchantSetupScreen> createState() => _MerchantSetupScreenState();
@@ -132,6 +141,12 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       (_selectedProfessionalCategoryId == null ||
           _selectedProfessionalCategoryId!.isEmpty);
 
+  /// بعد اختيار «الصحة والجمال» نطلب التخصص أولاً قبل أي حقل باسم متجر.
+  bool get _awaitingBeautySubCategoryPick =>
+      _isBeautySetup &&
+      (_selectedServiceSubCategory == null ||
+          _selectedServiceSubCategory!.trim().isEmpty);
+
   bool get _awaitingCarServiceSpecialty =>
       _isProfessionalSetup &&
       _selectedProfessionalCategoryId == 'car_services' &&
@@ -149,8 +164,14 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   bool get _isPharmacySetup =>
       _isBeautySetup && _selectedServiceSubCategory == 'صيدلية';
 
+  bool get _isCarsSetup => _primaryServiceId == 'cars';
+
+  static const String _carsShowroomSubCategory = 'بيع سيارات';
+
+  static const List<String> _realEstateSubCategories = ['بيع', 'إيجار'];
+
   bool get _hasServiceSubCategories =>
-      const {'beauty', 'cars', 'cars_request', 'real_estate', 'tourism'}
+      const {'beauty', 'cars_request', 'real_estate', 'tourism'}
           .contains(_primaryServiceId);
 
   List<String> get _serviceSubCategories {
@@ -158,11 +179,11 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       case 'beauty':
         return ['صالون رجالي', 'صالون نسائي', 'أطباء وعيادات', 'صيدلية'];
       case 'cars':
-        return ['بيع سيارات', 'قطع غيار', 'صيانة'];
+        return [_carsShowroomSubCategory];
       case 'cars_request':
         return ['4 راكب', '11 راكب', 'حمل', 'باص'];
       case 'real_estate':
-        return ['بيع', 'إيجار', 'مكتب عقاري'];
+        return _realEstateSubCategories;
       case 'tourism':
         return ['رحلات', 'فنادق', 'تأشيرات'];
       default:
@@ -175,7 +196,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       case 'beauty': return 'تخصص النشاط';
       case 'cars': return 'نوع نشاط المعرض';
       case 'cars_request': return 'نوع خدمة الطلب';
-      case 'real_estate': return 'نوع الخدمة العقارية';
+      case 'real_estate': return 'نوع نشاط المكتب';
       case 'tourism': return 'نوع الخدمة السياحية';
       default: return 'التخصص';
     }
@@ -198,7 +219,9 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
             ? 'لوكيشن العيادة على الخريطة'
             : _isPharmacySetup
                 ? 'لوكيشن الصيدلية على الخريطة'
-                : 'تحديد موقعك على الخريطة';
+                : merchantIsSalonSubCategory(_selectedServiceSubCategory)
+                    ? 'لوكيشن الصالون على الخريطة'
+                    : 'تحديد موقعك على الخريطة';
       default:
         return 'تحديد موقعك على الخريطة';
     }
@@ -214,21 +237,58 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     return _primaryServiceId;
   }
 
+  void _bootstrapAddServiceMode() {
+    final rawId = widget.initialServiceId?.trim() ?? '';
+    if (rawId.isEmpty) return;
+    if (rawId == 'pharmacy') {
+      _selectedServiceIds
+        ..clear()
+        ..add('beauty');
+      _selectedServiceSubCategory = 'صيدلية';
+      return;
+    }
+    _selectedServiceIds
+      ..clear()
+      ..add(rawId);
+    if (rawId == 'beauty') {
+      _selectedServiceSubCategory = null;
+      _selectedDoctorSpecialties.clear();
+      _selectedWorkingDays.clear();
+    } else if (rawId == 'cars') {
+      _selectedServiceSubCategory = _carsShowroomSubCategory;
+    } else if (rawId == 'professionals') {
+      _selectedProfessionalCategoryId = null;
+      _selectedCarServiceSpecialty = null;
+    } else {
+      _selectedServiceSubCategory = null;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    if (widget.addServiceMode) {
+      _bootstrapAddServiceMode();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (widget.addServiceMode) {
+        _syncSetupSnapshot();
+        return;
+      }
       final merchant = context.merchantProvider;
       if (_nameController.text.isEmpty)
         _nameController.text = merchant.merchantStoreName;
       if (_descController.text.isEmpty)
         _descController.text = merchant.merchantDescription;
-      if (_phoneController.text.isEmpty)
-        _phoneController.text = merchant.merchantPhone;
+      if (_phoneController.text.isEmpty) {
+        _phoneController.text =
+            PhoneUtils.toLocalDisplay(merchant.merchantPhone);
+      }
       if (_whatsappController.text.isEmpty) {
-        _whatsappController.text =
-            (merchant.merchantStore?['whatsapp'] as String?)?.trim() ?? '';
+        _whatsappController.text = PhoneUtils.toLocalDisplay(
+          (merchant.merchantStore?['whatsapp'] as String?)?.trim() ?? '',
+        );
       }
       if (_addressController.text.isEmpty) {
         _addressController.text = merchant.merchantAddress;
@@ -290,6 +350,12 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       _selectedServiceSubCategory ??=
           merchant.merchantStore?['serviceSubCategory']?.toString() ??
               merchant.merchantStore?['service_sub_category']?.toString();
+      if (_isCarsSetup) {
+        _selectedServiceSubCategory = _carsShowroomSubCategory;
+      } else if (_primaryServiceId == 'real_estate' &&
+          !_realEstateSubCategories.contains(_selectedServiceSubCategory)) {
+        _selectedServiceSubCategory = null;
+      }
       if (_selectedDoctorSpecialties.isEmpty) {
         _selectedDoctorSpecialties.addAll(
           MerchantProfileFields.specialties(merchant.merchantStore),
@@ -305,13 +371,15 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         final store = merchant.merchantStore;
         final info = store?['professionalInfo'] ?? store?['professional_info'];
         final infoMap = info is Map ? Map<String, dynamic>.from(info) : null;
-        _clinicPhoneController.text = (store?['clinicPhone'] ??
-                    store?['clinic_phone'] ??
-                    infoMap?['clinicPhone'] ??
-                    infoMap?['clinic_phone'] ??
-                    '')
-                .toString()
-                .trim();
+        _clinicPhoneController.text = PhoneUtils.toLocalDisplay(
+          (store?['clinicPhone'] ??
+                      store?['clinic_phone'] ??
+                      infoMap?['clinicPhone'] ??
+                      infoMap?['clinic_phone'] ??
+                      '')
+                  .toString()
+                  .trim(),
+        );
       }
       if (_phoneController.text.isEmpty) {
         final store = merchant.merchantStore;
@@ -325,7 +393,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
             .toString()
             .trim();
         if (doctorPhone.isNotEmpty) {
-          _phoneController.text = doctorPhone;
+          _phoneController.text = PhoneUtils.toLocalDisplay(doctorPhone);
         }
       }
       _storeLatitude ??= merchant.merchantLatitude;
@@ -338,6 +406,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         );
       }
       setState(() {});
+      _syncSetupSnapshot();
     });
   }
 
@@ -381,7 +450,407 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     );
   }
 
-  void _handleBack(AppProvider appProvider) {
+  Map<String, dynamic> _buildMerchantStorePayload({
+    required String name,
+    required bool hideFee,
+    String? professionalProfileImage,
+  }) {
+    return {
+      'name': name,
+      'description': _descController.text.trim(),
+      'category': _primaryServiceId,
+      'serviceIds': List<String>.from(_selectedServiceIds),
+      'activeServiceId': _primaryServiceId,
+      'image': '',
+      'coverImageBase64': _coverImageBase64,
+      'logoImageBase64': _logoImageBase64,
+      'restaurantCategory': _selectedRestaurantCategory,
+      'serviceSubCategory': _selectedRestaurantCategory ==
+              FoodVenueTypes.restaurants
+          ? _selectedRestaurantCuisine
+          : (_isCarsSetup
+              ? _carsShowroomSubCategory
+              : _selectedServiceSubCategory),
+      if (_isDoctorSetup) ...{
+        'specialty': _selectedDoctorSpecialties.first,
+        'specialties': List<String>.from(_selectedDoctorSpecialties),
+        'workingDays': List<String>.from(_selectedWorkingDays),
+        'doctorPhone': _phoneController.text.trim(),
+        'doctor_phone': _phoneController.text.trim(),
+        'clinicPhone': _clinicPhoneController.text.trim(),
+        'clinic_phone': _clinicPhoneController.text.trim(),
+        ..._doctorShifts.toPayload(),
+      },
+      'profileImageBase64': _isRestaurantSetup
+          ? _logoImageBase64
+          : (_isProfessionalSetup
+              ? professionalProfileImage
+              : _profileImageBase64),
+      'phone': _phoneController.text.trim(),
+      'whatsapp': _resolveWhatsAppNumber(),
+      'address': _addressController.text.trim(),
+      'latitude': _storeLatitude,
+      'longitude': _storeLongitude,
+      'openTime':
+          _isDoctorSetup ? _doctorShifts.openTime : _openTime.trim(),
+      'closeTime':
+          _isDoctorSetup ? _doctorShifts.closeTime : _closeTime.trim(),
+      'deliveryFee': hideFee
+          ? 0
+          : int.tryParse(_deliveryFeeController.text.trim()) ?? 0,
+      'isOpen': true,
+      'rating': 0,
+      if (!_isRestaurantSetup)
+        'workSampleImagesBase64':
+            List<String>.from(_workSampleImagesBase64),
+      'professionalInfo': _isProfessionalSetup
+          ? {
+              'name': _nameController.text.trim(),
+              'address': _addressController.text.trim(),
+              'latitude': _storeLatitude,
+              'longitude': _storeLongitude,
+              'phone': _phoneController.text.trim(),
+              'whatsapp': _resolveWhatsAppNumber(),
+              'openTime': _openTime.trim(),
+              'closeTime': _closeTime.trim(),
+              'profileImageBase64': professionalProfileImage,
+              'workSampleImagesBase64':
+                  List<String>.from(_workSampleImagesBase64),
+              'professionId': _selectedProfessionalCategoryId,
+              'professionNameAr': _selectedProfessionalCategoryNameAr,
+              'professionNameEn': _selectedProfessionalCategoryId == null
+                  ? null
+                  : DummyData.professionalsSubCategories
+                      .firstWhere(
+                        (item) =>
+                            item.id == _selectedProfessionalCategoryId,
+                      )
+                      .titleEn,
+              if (_selectedCarServiceSpecialty != null) ...{
+                'carServiceSpecialtyId': _selectedCarServiceSpecialty,
+                'carServiceSpecialtyAr': _selectedCarServiceSpecialtyNameAr,
+                'carServiceSpecialtyEn': _selectedCarServiceSpecialty == null
+                    ? null
+                    : DummyData.carServiceSpecialties
+                        .firstWhere(
+                          (item) => item.id == _selectedCarServiceSpecialty,
+                        )
+                        .titleEn,
+              },
+            }
+          : _isDoctorSetup
+              ? {
+                  'specialty': _selectedDoctorSpecialties.first,
+                  'specialties':
+                      List<String>.from(_selectedDoctorSpecialties),
+                  'workingDays': List<String>.from(_selectedWorkingDays),
+                  'doctorPhone': _phoneController.text.trim(),
+                  'clinicPhone': _clinicPhoneController.text.trim(),
+                  'phone': _phoneController.text.trim(),
+                  'whatsapp': _resolveWhatsAppNumber(),
+                  'address': _addressController.text.trim(),
+                  'latitude': _storeLatitude,
+                  'longitude': _storeLongitude,
+                  ..._doctorShifts.toPayload(),
+                }
+              : _isPharmacySetup
+                  ? {
+                      'phone': _phoneController.text.trim(),
+                      'whatsapp': _resolveWhatsAppNumber(),
+                      'address': _addressController.text.trim(),
+                      'latitude': _storeLatitude,
+                      'longitude': _storeLongitude,
+                      'openTime': _openTime.trim(),
+                      'closeTime': _closeTime.trim(),
+                      'profileImageBase64': _logoImageBase64,
+                      'clinicImageBase64': _coverImageBase64,
+                    }
+                  : null,
+      'professionalCategoryId': _selectedProfessionalCategoryId,
+    };
+  }
+
+  String? _savedSetupSnapshot;
+
+  bool get _isOnMainSetupForm =>
+      _selectedServiceIds.isNotEmpty &&
+      !_awaitingBeautySubCategoryPick &&
+      !_awaitingProfessionPick &&
+      !_awaitingCarServiceSpecialty;
+
+  void _syncSetupSnapshot() {
+    _savedSetupSnapshot = _captureSetupSnapshot();
+  }
+
+  void _markSetupFormBaseline() {
+    if (!widget.addServiceMode) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncSetupSnapshot();
+    });
+  }
+
+  String _captureSetupSnapshot() {
+    return jsonEncode({
+      'name': _nameController.text.trim(),
+      'desc': _descController.text.trim(),
+      'phone': _phoneController.text.trim(),
+      'whatsapp': _whatsappController.text.trim(),
+      'address': _addressController.text.trim(),
+      'openTime': _openTime.trim(),
+      'closeTime': _closeTime.trim(),
+      'deliveryFee': _deliveryFeeController.text.trim(),
+      'lat': _storeLatitude,
+      'lng': _storeLongitude,
+      'cover': _coverImageBase64 ?? '',
+      'logo': _logoImageBase64 ?? '',
+      'profile': _profileImageBase64 ?? '',
+      'workSamples': _workSampleImagesBase64,
+      'serviceIds': _selectedServiceIds,
+      'restaurantCategory': _selectedRestaurantCategory ?? '',
+      'restaurantCuisine': _selectedRestaurantCuisine ?? '',
+      'serviceSubCategory': _isCarsSetup
+          ? _carsShowroomSubCategory
+          : (_selectedServiceSubCategory ?? ''),
+      'professionalCategoryId': _selectedProfessionalCategoryId ?? '',
+      'carServiceSpecialty': _selectedCarServiceSpecialty ?? '',
+      'doctorSpecialties': _selectedDoctorSpecialties,
+      'workingDays': _selectedWorkingDays,
+      'clinicPhone': _clinicPhoneController.text.trim(),
+      'doctorShifts': _doctorShifts.toPayload(),
+    });
+  }
+
+  bool _hasUnsavedSetupChanges() {
+    if (_savedSetupSnapshot == null) return false;
+    return _captureSetupSnapshot() != _savedSetupSnapshot;
+  }
+
+  Future<String?> _promptUnsavedSetupChanges() async {
+    return showCupertinoDialog<String>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text(
+          'حفظ التغييرات؟',
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
+        ),
+        content: const Text(
+          'لديك تغييرات لم تُحفظ. هل تريد حفظها قبل المغادرة؟',
+          style: TextStyle(fontFamily: 'Cairo', height: 1.5),
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.of(ctx).pop('discard'),
+            child: const Text('لا', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(ctx).pop('save'),
+            child: const Text('حفظ', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<bool> _submitSetupForm(
+    AppProvider appProvider, {
+    required bool hideFee,
+    required MerchantServiceLabels brandLabels,
+    required MerchantServiceLabels labels,
+    bool popOnSuccess = true,
+  }) async {
+    if (_isSaving || _isUploadingImages) return false;
+    setState(() => _isSaving = true);
+
+    bool failWith(String msg) {
+      setState(() => _isSaving = false);
+      _showMessage(msg);
+      return false;
+    }
+
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      return failWith('يرجى إدخال الاسم أولاً');
+    }
+
+    if (_showsStoreBrandingImages) {
+      if (!ImageStorageService.isMerchantUploadedImage(_coverImageBase64) ||
+          !ImageStorageService.isMerchantUploadedImage(_logoImageBase64)) {
+        return failWith(
+          'يرجى رفع ${brandLabels.coverLabelAr} و${brandLabels.logoLabelAr}',
+        );
+      }
+    }
+    if (_isRestaurantSetup) {
+      if (_selectedRestaurantCategory == null ||
+          !FoodVenueTypes.merchantVenueOptions
+              .contains(_selectedRestaurantCategory)) {
+        return failWith(
+          'يرجى اختيار نوع المنشأة (مطاعم، كوفيات، أو مرطبات)',
+        );
+      }
+      if (_selectedRestaurantCategory == FoodVenueTypes.restaurants &&
+          (_selectedRestaurantCuisine == null ||
+              !FoodVenueTypes.restaurantCuisineOptions
+                  .contains(_selectedRestaurantCuisine))) {
+        return failWith(
+          'يرجى اختيار تخصص المطبخ (مشويات أو وجبات سريعة)',
+        );
+      }
+    }
+    if (_hasServiceSubCategories &&
+        (_selectedServiceSubCategory == null ||
+            _selectedServiceSubCategory!.isEmpty)) {
+      return failWith('يرجى اختيار $_serviceSubCategoryLabel');
+    }
+    if (_isDoctorSetup) {
+      if (_selectedDoctorSpecialties.isEmpty) {
+        return failWith('يرجى اختيار تخصص طبي واحد على الأقل');
+      }
+      if (_selectedWorkingDays.isEmpty) {
+        return failWith('يرجى اختيار أيام دوام العيادة');
+      }
+      if (!_doctorShifts.morningEnabled && !_doctorShifts.eveningEnabled) {
+        return failWith('فعّل فترة صباحية أو مسائية على الأقل');
+      }
+      if (_phoneController.text.trim().isEmpty) {
+        return failWith('يرجى إدخال رقم هاتف الطبيب');
+      }
+      if (_clinicPhoneController.text.trim().isEmpty) {
+        return failWith('يرجى إدخال رقم هاتف العيادة');
+      }
+    }
+    if (_isPharmacySetup) {
+      if (_phoneController.text.trim().isEmpty) {
+        return failWith('يرجى إدخال رقم التواصل');
+      }
+      if (!ImageStorageService.isMerchantUploadedImage(_logoImageBase64) ||
+          !ImageStorageService.isMerchantUploadedImage(_coverImageBase64)) {
+        return failWith('يرجى رفع شعار الصيدلية وصورة الواجهة');
+      }
+    }
+
+    final address = _addressController.text.trim();
+    if (address.isEmpty) {
+      return failWith('يرجى إدخال العنوان النصي');
+    }
+    if (_storeLatitude == null || _storeLongitude == null) {
+      return failWith('يرجى تحديد الموقع على الخريطة');
+    }
+    if (_isProfessionalSetup) {
+      final phone = _phoneController.text.trim();
+      final openTime = _openTime.trim();
+      final closeTime = _closeTime.trim();
+      final professionId = _selectedProfessionalCategoryId;
+      if (professionId == null || professionId.isEmpty) {
+        return failWith('يرجى اختيار تخصص المهنة');
+      }
+      if (professionId == 'car_services' &&
+          (_selectedCarServiceSpecialty == null ||
+              _selectedCarServiceSpecialty!.isEmpty)) {
+        return failWith('يرجى اختيار نوع خدمة السيارة');
+      }
+      if (phone.isEmpty) {
+        return failWith('يرجى إدخال رقم الهاتف');
+      }
+      if (openTime.isEmpty || closeTime.isEmpty) {
+        return failWith('يرجى تحديد وقت الافتتاح ووقت الإغلاق');
+      }
+      final professionalProfileImage = _resolvedProfessionalProfileImage();
+      if (professionalProfileImage == null) {
+        return failWith(
+          'يرجى رفع صورتك الشخصية والانتظار حتى يكتمل الرفع',
+        );
+      }
+    }
+    if (!_isDoctorSetup &&
+        (_openTime.trim().isEmpty || _closeTime.trim().isEmpty)) {
+      return failWith('يرجى تحديد وقت الافتتاح ووقت الإغلاق');
+    }
+
+    try {
+      final professionalProfileImage = _resolvedProfessionalProfileImage();
+      final payload = _buildMerchantStorePayload(
+        name: name,
+        hideFee: hideFee,
+        professionalProfileImage: professionalProfileImage,
+      );
+      if (widget.addServiceMode) {
+        await context.merchantProvider.completeMerchantServiceProfile(
+          _primaryServiceId,
+          payload,
+        );
+        if (!context.mounted) return false;
+        _syncSetupSnapshot();
+        if (popOnSuccess) {
+          Navigator.of(context).pop(true);
+        }
+        _showMessage('تم حفظ بيانات ${labels.storeLabelAr} بنجاح.');
+        return true;
+      } else {
+        await context.merchantProvider.setMerchantStore(payload);
+        await appProvider.activateMerchantRole();
+        if (!context.mounted) return false;
+        _syncSetupSnapshot();
+        _showMessage(
+          context.merchantProvider.isMerchantApproved
+              ? (_isProfessionalSetup
+                  ? 'تم حفظ بياناتك بنجاح.'
+                  : 'تم حفظ بيانات المتجر بنجاح.')
+              : (_isProfessionalSetup
+                  ? 'تم إرسال طلبك. سيظهر ملفك في قسم المهنيين بعد موافقة الإدارة.'
+                  : 'تم إرسال طلبك. سيتم تفعيل حسابك بعد موافقة الإدارة.'),
+        );
+        return true;
+      }
+    } catch (error) {
+      _showMessage('تعذر حفظ البيانات حالياً. حاول مرة أخرى.');
+      return false;
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _handleBack(AppProvider appProvider) async {
+    if (widget.addServiceMode) {
+      if (_awaitingBeautySubCategoryPick ||
+          _awaitingProfessionPick ||
+          _awaitingCarServiceSpecialty) {
+        if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop(false);
+        }
+        return;
+      }
+      if (_isOnMainSetupForm) {
+        if (_hasUnsavedSetupChanges()) {
+          final choice = await _promptUnsavedSetupChanges();
+          if (choice == null) return;
+          if (choice == 'save') {
+            final hideFee = merchantServiceHidesDeliveryFee(
+              _primaryServiceId,
+              _selectedServiceSubCategory,
+            );
+            final labels = merchantServiceLabelsForStore(
+              _primaryServiceId,
+              _selectedServiceSubCategory,
+            );
+            final brandLabels = merchantServiceLabels(_brandingServiceId);
+            await _submitSetupForm(
+              appProvider,
+              hideFee: hideFee,
+              brandLabels: brandLabels,
+              labels: labels,
+              popOnSuccess: true,
+            );
+            return;
+          }
+        }
+        if (mounted && Navigator.of(context).canPop()) {
+          Navigator.of(context).pop(false);
+        }
+        return;
+      }
+    }
     if (_awaitingCarServiceSpecialty) {
       setState(() => _selectedCarServiceSpecialty = null);
       return;
@@ -391,6 +860,25 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         _selectedServiceIds.clear();
         _selectedProfessionalCategoryId = null;
         _selectedCarServiceSpecialty = null;
+      });
+      return;
+    }
+    if (_awaitingBeautySubCategoryPick) {
+      setState(() {
+        _selectedServiceIds.clear();
+        _selectedServiceSubCategory = null;
+        _selectedDoctorSpecialties.clear();
+        _selectedWorkingDays.clear();
+      });
+      return;
+    }
+    if (_isBeautySetup &&
+        _selectedServiceSubCategory != null &&
+        _selectedServiceSubCategory!.isNotEmpty) {
+      setState(() {
+        _selectedServiceSubCategory = null;
+        _selectedDoctorSpecialties.clear();
+        _selectedWorkingDays.clear();
       });
       return;
     }
@@ -406,6 +894,9 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         _selectedServiceIds.clear();
         _selectedProfessionalCategoryId = null;
         _selectedCarServiceSpecialty = null;
+        _selectedServiceSubCategory = null;
+        _selectedDoctorSpecialties.clear();
+        _selectedWorkingDays.clear();
       });
       return;
     }
@@ -417,26 +908,39 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   }
 
   String _navigationTitle(MerchantServiceLabels labels) {
+    if (widget.addServiceMode && _selectedServiceIds.isNotEmpty) {
+      return 'إعداد ${labels.storeLabelAr}';
+    }
     if (_selectedServiceIds.isEmpty) return 'إنشاء حساب تجاري';
+    if (_awaitingBeautySubCategoryPick) return 'اختر تخصصك';
     if (_awaitingCarServiceSpecialty) return 'اختر نوع خدمة السيارة';
     if (_awaitingProfessionPick) return 'اختر تخصصك المهني';
     if (_isProfessionalSetup) return 'إعداد ملف المهنة';
+    if (_isBeautySetup) return labels.accountTitleAr;
     return labels.accountTitleAr;
   }
 
   @override
   Widget build(BuildContext context) {
     final appProvider = Provider.of<AppProvider>(context);
-    final labels = _isPharmacySetup
-        ? merchantServiceLabels('pharmacy')
-        : merchantServiceLabels(_primaryServiceId);
+    final labels = merchantServiceLabelsForStore(
+      _primaryServiceId,
+      _selectedServiceSubCategory,
+    );
     final brandLabels = merchantServiceLabels(_brandingServiceId);
-    final hideFee = _primaryServiceId == 'professionals' ||
-        _primaryServiceId == 'restaurant' ||
-        _isDoctorSetup ||
-        _isPharmacySetup;
+    final hideFee = merchantServiceHidesDeliveryFee(
+      _primaryServiceId,
+      _selectedServiceSubCategory,
+    );
 
-    return CupertinoPageScaffold(
+    return PopScope(
+      canPop: !widget.addServiceMode,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        if (!mounted) return;
+        await _handleBack(appProvider);
+      },
+      child: CupertinoPageScaffold(
       backgroundColor: const Color(0xFFF4F5F9),
       navigationBar: CupertinoNavigationBar(
         backgroundColor: Colors.white.withValues(alpha: 0.92),
@@ -444,7 +948,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         leading: CupertinoButton(
           padding: EdgeInsets.zero,
           minSize: 0,
-          onPressed: () => _handleBack(appProvider),
+          onPressed: _isSaving ? null : () => _handleBack(appProvider),
           child: const Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -472,13 +976,15 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         ),
       ),
       child: SafeArea(
-        child: _selectedServiceIds.isEmpty
+        child: _selectedServiceIds.isEmpty && !widget.addServiceMode
             ? _buildInitialActivitySelection()
-            : _awaitingProfessionPick
-                ? _buildProfessionPicker()
-                : _awaitingCarServiceSpecialty
-                    ? _buildCarServiceSpecialtyPicker()
-                    : CustomScrollView(
+            : _awaitingBeautySubCategoryPick
+                ? _buildBeautySubCategoryPicker()
+                : _awaitingProfessionPick
+                    ? _buildProfessionPicker()
+                    : _awaitingCarServiceSpecialty
+                        ? _buildCarServiceSpecialtyPicker()
+                        : CustomScrollView(
                 slivers: [
                   SliverToBoxAdapter(
                     child: Padding(
@@ -509,8 +1015,11 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                 color: Colors.white.withValues(alpha: 0.18),
                                 borderRadius: BorderRadius.circular(18),
                               ),
-                              child: const Icon(Icons.storefront,
-                                  color: Colors.white, size: 34),
+                              child: Icon(
+                                _categoryIcon(_primaryServiceId),
+                                color: Colors.white,
+                                size: 34,
+                              ),
                             ),
                             const SizedBox(width: 14),
                             Expanded(
@@ -550,26 +1059,158 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (_isCarsSetup) ...[
+                            _sectionTitle('نوع نشاط المعرض'),
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF7F8FC),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: const Color(0xFF1565C0)
+                                      .withValues(alpha: 0.25),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      _carsShowroomSubCategory,
+                                      style: const TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.directions_car_rounded,
+                                    color: const Color(0xFF1565C0)
+                                        .withValues(alpha: 0.85),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'ينشر المعرض سيارات للبيع فقط.',
+                              style: TextStyle(
+                                color: Colors.grey.shade600,
+                                fontSize: 12,
+                                fontFamily: 'Cairo',
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                          ],
+                          // لغير الصحة والجمال: اختيار التخصص داخل النموذج.
+                          // للصحة والجمال: التخصص يُختار في شاشة منفصلة قبل هذه الصفحة.
+                          if (_hasServiceSubCategories && !_isBeautySetup) ...[
+                            _sectionTitle(_serviceSubCategoryLabel),
+                            const SizedBox(height: 6),
+                            Text(
+                              'حدد نوع نشاطك ليظهر في القسم المناسب للزبائن.',
+                              style: TextStyle(
+                                color: Colors.grey.shade600,
+                                fontSize: 12,
+                                fontFamily: 'Cairo',
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: _serviceSubCategories
+                                  .map(
+                                    (sub) => _ChoiceChip(
+                                      label: sub,
+                                      selected:
+                                          _selectedServiceSubCategory == sub,
+                                      onTap: () => setState(() {
+                                        _selectedServiceSubCategory = sub;
+                                      }),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                            const SizedBox(height: 20),
+                          ],
+                          if (_isBeautySetup) ...[
+                            _sectionTitle('تخصصك في الصحة والجمال'),
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF7F8FC),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: const Color(0xFFE91E8C)
+                                      .withValues(alpha: 0.25),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      _selectedServiceSubCategory ?? '',
+                                      style: const TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                  ),
+                                  CupertinoButton(
+                                    padding: EdgeInsets.zero,
+                                    minSize: 0,
+                                    onPressed: () => setState(() {
+                                      _selectedServiceSubCategory = null;
+                                      _selectedDoctorSpecialties.clear();
+                                      _selectedWorkingDays.clear();
+                                    }),
+                                    child: const Text(
+                                      'تغيير',
+                                      style: TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (_isDoctorSetup) ...[
+                              const SizedBox(height: 16),
+                              DoctorClinicFields(
+                                specialties: _selectedDoctorSpecialties,
+                                workingDays: _selectedWorkingDays,
+                                shifts: _doctorShifts,
+                                onSpecialtiesChanged: (value) => setState(() {
+                                  _selectedDoctorSpecialties
+                                    ..clear()
+                                    ..addAll(value);
+                                }),
+                                onWorkingDaysChanged: (value) => setState(() {
+                                  _selectedWorkingDays
+                                    ..clear()
+                                    ..addAll(value);
+                                }),
+                                onShiftsChanged: (value) =>
+                                    setState(() => _doctorShifts = value),
+                              ),
+                            ],
+                            const SizedBox(height: 20),
+                          ],
                           _sectionTitle('معلومات ${labels.storeLabelAr}'),
                           const SizedBox(height: 12),
                           _buildField(
-                              _isDoctorSetup
-                                  ? 'اسم الطبيب'
-                                  : _isPharmacySetup
-                                      ? 'اسم الصيدلية'
-                                      : _isProfessionalSetup
-                                          ? 'اسم صاحب المهنة'
-                                          : 'اسم ${labels.storeLabelAr}',
+                              labels.storeNameLabelAr,
                               _nameController),
                           const SizedBox(height: 14),
                           _buildField(
-                              _isDoctorSetup
-                                  ? 'وصف العيادة (اختياري)'
-                                  : _isPharmacySetup
-                                      ? 'وصف الصيدلية (اختياري)'
-                                      : _isProfessionalSetup
-                                          ? 'وصف المهنة'
-                                          : 'وصف ${labels.storeLabelAr}',
+                              _isDoctorSetup || _isPharmacySetup
+                                  ? '${labels.descriptionLabelAr} (اختياري)'
+                                  : labels.descriptionLabelAr,
                               _descController,
                               maxLines: 3),
                           const SizedBox(height: 14),
@@ -681,7 +1322,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                             'العنوان النصي (مطلوب)',
                             _addressController,
                             maxLines: 2,
-                            hintText: 'مثال: بغداد، الكرادة، شارع ...',
+                            hintText: 'مثال: الصويرة - حي السراي',
                           ),
                           const SizedBox(height: 12),
                           _buildLocationCard(required: true),
@@ -787,128 +1428,16 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                 ),
                               ],
                             ],
-                            if (_hasServiceSubCategories) ...[
-                              const SizedBox(height: 20),
-                              _sectionTitle(_serviceSubCategoryLabel),
-                              const SizedBox(height: 6),
-                              Text(
-                                'حدد نوع نشاطك ليظهر في القسم المناسب للزبائن.',
-                                style: TextStyle(
-                                  color: Colors.grey.shade600,
-                                  fontSize: 12,
-                                  fontFamily: 'Cairo',
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: _serviceSubCategories.map((sub) => _ChoiceChip(
-                                  label: sub,
-                                  selected: _selectedServiceSubCategory == sub,
-                                  onTap: () => setState(
-                                    () {
-                                      _selectedServiceSubCategory = sub;
-                                      if (sub != 'أطباء وعيادات') {
-                                        _selectedDoctorSpecialties.clear();
-                                        _selectedWorkingDays.clear();
-                                      }
-                                    },
-                                  ),
-                                )).toList(),
-                              ),
-                              if (_isDoctorSetup) ...[
-                                const SizedBox(height: 16),
-                                DoctorClinicFields(
-                                  specialties: _selectedDoctorSpecialties,
-                                  workingDays: _selectedWorkingDays,
-                                  shifts: _doctorShifts,
-                                  onSpecialtiesChanged: (value) => setState(
-                                    () {
-                                      _selectedDoctorSpecialties
-                                        ..clear()
-                                        ..addAll(value);
-                                    },
-                                  ),
-                                  onWorkingDaysChanged: (value) => setState(
-                                    () {
-                                      _selectedWorkingDays
-                                        ..clear()
-                                        ..addAll(value);
-                                    },
-                                  ),
-                                  onShiftsChanged: (value) =>
-                                      setState(() => _doctorShifts = value),
-                                ),
-                              ],
-                            ],
                           ] else if (_isBeautySetup) ...[
-                            _sectionTitle(_serviceSubCategoryLabel),
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: _serviceSubCategories
-                                  .map(
-                                    (sub) => _ChoiceChip(
-                                      label: sub,
-                                      selected:
-                                          _selectedServiceSubCategory == sub,
-                                      onTap: () => setState(
-                                        () {
-                                          _selectedServiceSubCategory = sub;
-                                          if (sub != 'أطباء وعيادات') {
-                                            _selectedDoctorSpecialties.clear();
-                                            _selectedWorkingDays.clear();
-                                          }
-                                        },
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
-                            ),
-                            if (_isDoctorSetup) ...[
-                              const SizedBox(height: 16),
-                              DoctorClinicFields(
-                                specialties: _selectedDoctorSpecialties,
-                                workingDays: _selectedWorkingDays,
-                                shifts: _doctorShifts,
-                                onSpecialtiesChanged: (value) => setState(
-                                  () {
-                                    _selectedDoctorSpecialties
-                                      ..clear()
-                                      ..addAll(value);
-                                  },
-                                ),
-                                onWorkingDaysChanged: (value) => setState(
-                                  () {
-                                    _selectedWorkingDays
-                                      ..clear()
-                                      ..addAll(value);
-                                  },
-                                ),
-                                onShiftsChanged: (value) =>
-                                    setState(() => _doctorShifts = value),
-                              ),
-                            ],
-                            const SizedBox(height: 16),
                             MerchantImageUploadSlot(
-                              title: _isPharmacySetup
-                                  ? 'صورة واجهة الصيدلية *'
-                                  : _isDoctorSetup
-                                      ? 'صورة واجهة العيادة'
-                                      : 'صورة غلاف الصالون/العيادة',
+                              title: labels.coverLabelAr,
                               imageRef: _coverImageBase64,
                               icon: Icons.storefront_rounded,
                               onTap: _pickCoverImage,
                             ),
                             const SizedBox(height: 12),
                             MerchantImageUploadSlot(
-                              title: _isPharmacySetup
-                                  ? 'شعار الصيدلية *'
-                                  : _isDoctorSetup
-                                      ? 'صورة الطبيب'
-                                      : 'شعار أو صورة بارزة',
+                              title: labels.logoLabelAr,
                               imageRef: _logoImageBase64,
                               icon: Icons.badge_rounded,
                               onTap: _pickLogoImage,
@@ -935,7 +1464,9 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                               onAddTap: _pickWorkSamples,
                             ),
                           ],
-                          if (!_isProfessionalSetup && !_isBeautySetup) ...[
+                          if (!_isProfessionalSetup &&
+                              !_isBeautySetup &&
+                              !widget.addServiceMode) ...[
                               const SizedBox(height: 20),
                               _sectionTitle('الخدمات المشمولة'),
                             const SizedBox(height: 6),
@@ -1092,336 +1623,19 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                               borderRadius: BorderRadius.circular(18),
                               onPressed: (_isSaving || _isUploadingImages)
                                   ? null
-                                  : () async {
-                                setState(() => _isSaving = true);
-
-                                void failWith(String msg) {
-                                  setState(() => _isSaving = false);
-                                  _showMessage(msg);
-                                }
-
-                                final name = _nameController.text.trim();
-                                if (name.isEmpty) {
-                                  return failWith('يرجى إدخال الاسم أولاً');
-                                }
-
-                                if (_showsStoreBrandingImages) {
-                                  if (!ImageStorageService
-                                          .isMerchantUploadedImage(
-                                              _coverImageBase64) ||
-                                      !ImageStorageService
-                                          .isMerchantUploadedImage(
-                                              _logoImageBase64)) {
-                                    return failWith(
-                                      'يرجى رفع ${brandLabels.coverLabelAr} و${brandLabels.logoLabelAr}',
-                                    );
-                                  }
-                                }
-                                if (_isRestaurantSetup) {
-                                  if (_selectedRestaurantCategory == null ||
-                                      !FoodVenueTypes.merchantVenueOptions
-                                          .contains(_selectedRestaurantCategory)) {
-                                    return failWith(
-                                      'يرجى اختيار نوع المنشأة (مطاعم، كوفيات، أو مرطبات)',
-                                    );
-                                  }
-                                  if (_selectedRestaurantCategory ==
-                                          FoodVenueTypes.restaurants &&
-                                      (_selectedRestaurantCuisine == null ||
-                                          !FoodVenueTypes
-                                              .restaurantCuisineOptions
-                                              .contains(
-                                                  _selectedRestaurantCuisine))) {
-                                    return failWith(
-                                      'يرجى اختيار تخصص المطبخ (مشويات أو وجبات سريعة)',
-                                    );
-                                  }
-                                }
-                                if (_hasServiceSubCategories &&
-                                    (_selectedServiceSubCategory == null ||
-                                        _selectedServiceSubCategory!.isEmpty)) {
-                                  return failWith(
-                                      'يرجى اختيار $_serviceSubCategoryLabel');
-                                }
-                                if (_isDoctorSetup) {
-                                  if (_selectedDoctorSpecialties.isEmpty) {
-                                    return failWith(
-                                        'يرجى اختيار تخصص طبي واحد على الأقل');
-                                  }
-                                  if (_selectedWorkingDays.isEmpty) {
-                                    return failWith(
-                                        'يرجى اختيار أيام دوام العيادة');
-                                  }
-                                  if (!_doctorShifts.morningEnabled &&
-                                      !_doctorShifts.eveningEnabled) {
-                                    return failWith(
-                                        'فعّل فترة صباحية أو مسائية على الأقل');
-                                  }
-                                  if (_phoneController.text.trim().isEmpty) {
-                                    return failWith('يرجى إدخال رقم هاتف الطبيب');
-                                  }
-                                  if (_clinicPhoneController.text.trim().isEmpty) {
-                                    return failWith('يرجى إدخال رقم هاتف العيادة');
-                                  }
-                                }
-                                if (_isPharmacySetup) {
-                                  if (_phoneController.text.trim().isEmpty) {
-                                    return failWith('يرجى إدخال رقم التواصل');
-                                  }
-                                  if (!ImageStorageService.isMerchantUploadedImage(
-                                          _logoImageBase64) ||
-                                      !ImageStorageService.isMerchantUploadedImage(
-                                          _coverImageBase64)) {
-                                    return failWith(
-                                        'يرجى رفع شعار الصيدلية وصورة الواجهة');
-                                  }
-                                }
-
-                                final address =
-                                    _addressController.text.trim();
-                                if (address.isEmpty) {
-                                  return failWith(
-                                      'يرجى إدخال العنوان النصي');
-                                }
-                                if (_storeLatitude == null ||
-                                    _storeLongitude == null) {
-                                  return failWith(
-                                      'يرجى تحديد الموقع على الخريطة');
-                                }
-                                if (_isProfessionalSetup) {
-                                  final phone = _phoneController.text.trim();
-                                  final openTime = _openTime.trim();
-                                  final closeTime = _closeTime.trim();
-                                  final professionId =
-                                      _selectedProfessionalCategoryId;
-                                  if (professionId == null ||
-                                      professionId.isEmpty) {
-                                    return failWith('يرجى اختيار تخصص المهنة');
-                                  }
-                                  if (professionId == 'car_services' &&
-                                      (_selectedCarServiceSpecialty == null ||
-                                          _selectedCarServiceSpecialty!
-                                              .isEmpty)) {
-                                    return failWith(
-                                        'يرجى اختيار نوع خدمة السيارة');
-                                  }
-                                  if (phone.isEmpty) {
-                                    return failWith('يرجى إدخال رقم الهاتف');
-                                  }
-                                  if (openTime.isEmpty || closeTime.isEmpty) {
-                                    return failWith(
-                                        'يرجى تحديد وقت الافتتاح ووقت الإغلاق');
-                                  }
-                                  final professionalProfileImage =
-                                      _resolvedProfessionalProfileImage();
-                                  if (professionalProfileImage == null) {
-                                    return failWith(
-                                      'يرجى رفع صورتك الشخصية والانتظار حتى يكتمل الرفع',
-                                    );
-                                  }
-                                }
-                                if (!_isDoctorSetup &&
-                                    (_openTime.trim().isEmpty ||
-                                        _closeTime.trim().isEmpty)) {
-                                  return failWith(
-                                      'يرجى تحديد وقت الافتتاح ووقت الإغلاق');
-                                }
-
-                                try {
-                                  final professionalProfileImage =
-                                      _resolvedProfessionalProfileImage();
-                                  await context.merchantProvider.setMerchantStore({
-                                    'name': name,
-                                    'description': _descController.text.trim(),
-                                    'category': _primaryServiceId,
-                                    'serviceIds':
-                                        List<String>.from(_selectedServiceIds),
-                                    'activeServiceId': _primaryServiceId,
-                                    'image': '',
-                                    'coverImageBase64': _coverImageBase64,
-                                    'logoImageBase64': _logoImageBase64,
-                                    'restaurantCategory':
-                                        _selectedRestaurantCategory,
-                                    'serviceSubCategory':
-                                        _selectedRestaurantCategory ==
-                                                FoodVenueTypes.restaurants
-                                            ? _selectedRestaurantCuisine
-                                            : _selectedServiceSubCategory,
-                                    if (_isDoctorSetup) ...{
-                                      'specialty':
-                                          _selectedDoctorSpecialties.first,
-                                      'specialties': List<String>.from(
-                                          _selectedDoctorSpecialties),
-                                      'workingDays': List<String>.from(
-                                          _selectedWorkingDays),
-                                      'doctorPhone':
-                                          _phoneController.text.trim(),
-                                      'doctor_phone':
-                                          _phoneController.text.trim(),
-                                      'clinicPhone':
-                                          _clinicPhoneController.text.trim(),
-                                      'clinic_phone':
-                                          _clinicPhoneController.text.trim(),
-                                      ..._doctorShifts.toPayload(),
-                                    },
-                                    'profileImageBase64': _isRestaurantSetup
-                                        ? _logoImageBase64
-                                        : (_isProfessionalSetup
-                                            ? professionalProfileImage
-                                            : _profileImageBase64),
-                                    'phone': _phoneController.text.trim(),
-                                    'whatsapp': _resolveWhatsAppNumber(),
-                                    'address': _addressController.text.trim(),
-                                    'latitude': _storeLatitude,
-                                    'longitude': _storeLongitude,
-                                    'openTime': _isDoctorSetup
-                                        ? _doctorShifts.openTime
-                                        : _openTime.trim(),
-                                    'closeTime': _isDoctorSetup
-                                        ? _doctorShifts.closeTime
-                                        : _closeTime.trim(),
-                                    'deliveryFee': hideFee
-                                        ? 0
-                                        : int.tryParse(_deliveryFeeController
-                                                .text
-                                                .trim()) ??
-                                            0,
-                                    'isOpen': true,
-                                    'rating': 0,
-                                    if (!_isRestaurantSetup)
-                                      'workSampleImagesBase64':
-                                          List<String>.from(
-                                              _workSampleImagesBase64),
-                                    'professionalInfo': _isProfessionalSetup
-                                        ? {
-                                            'name': _nameController.text.trim(),
-                                            'address': _addressController.text
-                                                .trim(),
-                                            'latitude': _storeLatitude,
-                                            'longitude': _storeLongitude,
-                                            'phone':
-                                                _phoneController.text.trim(),
-                                            'whatsapp':
-                                                _resolveWhatsAppNumber(),
-                                            'openTime': _openTime.trim(),
-                                            'closeTime': _closeTime.trim(),
-                                            'profileImageBase64':
-                                                professionalProfileImage,
-                                            'workSampleImagesBase64':
-                                                List<String>.from(
-                                                    _workSampleImagesBase64),
-                                            'professionId':
-                                                _selectedProfessionalCategoryId,
-                                            'professionNameAr':
-                                                _selectedProfessionalCategoryNameAr,
-                                            'professionNameEn':
-                                                _selectedProfessionalCategoryId ==
-                                                        null
-                                                    ? null
-                                                    : DummyData
-                                                        .professionalsSubCategories
-                                                        .firstWhere(
-                                                          (item) =>
-                                                              item.id ==
-                                                              _selectedProfessionalCategoryId,
-                                                        )
-                                                        .titleEn,
-                                            if (_selectedCarServiceSpecialty !=
-                                                null) ...{
-                                              'carServiceSpecialtyId':
-                                                  _selectedCarServiceSpecialty,
-                                              'carServiceSpecialtyAr':
-                                                  _selectedCarServiceSpecialtyNameAr,
-                                              'carServiceSpecialtyEn':
-                                                  _selectedCarServiceSpecialty ==
-                                                          null
-                                                      ? null
-                                                      : DummyData
-                                                          .carServiceSpecialties
-                                                          .firstWhere(
-                                                            (item) =>
-                                                                item.id ==
-                                                                _selectedCarServiceSpecialty,
-                                                          )
-                                                          .titleEn,
-                                            },
-                                          }
-                                        : _isDoctorSetup
-                                            ? {
-                                                'specialty':
-                                                    _selectedDoctorSpecialties
-                                                        .first,
-                                                'specialties': List<String>.from(
-                                                    _selectedDoctorSpecialties),
-                                                'workingDays':
-                                                    List<String>.from(
-                                                        _selectedWorkingDays),
-                                                'doctorPhone':
-                                                    _phoneController.text
-                                                        .trim(),
-                                                'clinicPhone':
-                                                    _clinicPhoneController.text
-                                                        .trim(),
-                                                'phone': _phoneController.text
-                                                    .trim(),
-                                                'whatsapp':
-                                                    _resolveWhatsAppNumber(),
-                                                'address': _addressController
-                                                    .text
-                                                    .trim(),
-                                                'latitude': _storeLatitude,
-                                                'longitude': _storeLongitude,
-                                                ..._doctorShifts.toPayload(),
-                                              }
-                                            : _isPharmacySetup
-                                                ? {
-                                                    'phone': _phoneController
-                                                        .text
-                                                        .trim(),
-                                                    'whatsapp':
-                                                        _resolveWhatsAppNumber(),
-                                                    'address':
-                                                        _addressController.text
-                                                            .trim(),
-                                                    'latitude': _storeLatitude,
-                                                    'longitude':
-                                                        _storeLongitude,
-                                                    'openTime':
-                                                        _openTime.trim(),
-                                                    'closeTime':
-                                                        _closeTime.trim(),
-                                                    'profileImageBase64':
-                                                        _logoImageBase64,
-                                                    'clinicImageBase64':
-                                                        _coverImageBase64,
-                                                  }
-                                                : null,
-                                    'professionalCategoryId':
-                                        _selectedProfessionalCategoryId,
-                                  });
-                                  await appProvider.activateMerchantRole();
-                                  if (!context.mounted) return;
-                                  _showMessage(
-                                    context.merchantProvider.isMerchantApproved
-                                        ? (_isProfessionalSetup
-                                            ? 'تم حفظ بياناتك بنجاح.'
-                                            : 'تم حفظ بيانات المتجر بنجاح.')
-                                        : (_isProfessionalSetup
-                                            ? 'تم إرسال طلبك. سيظهر ملفك في قسم المهنيين بعد موافقة الإدارة.'
-                                            : 'تم إرسال طلبك. سيتم تفعيل حسابك بعد موافقة الإدارة.'),
-                                  );
-                                } catch (error) {
-                                  _showMessage(
-                                      'تعذر حفظ البيانات حالياً. حاول مرة أخرى.');
-                                } finally {
-                                  if (mounted) setState(() => _isSaving = false);
-                                }
-                              },
+                                  : () => _submitSetupForm(
+                                        appProvider,
+                                        hideFee: hideFee,
+                                        brandLabels: brandLabels,
+                                        labels: labels,
+                                      ),
                               child: (_isSaving || _isUploadingImages)
                                   ? const CupertinoActivityIndicator(color: Colors.white)
                                   : Text(
-          'إرسال طلب ${labels.storeLabelAr}',
-          style: const TextStyle(
+                                      widget.addServiceMode
+                                          ? 'حفظ بيانات ${labels.storeLabelAr}'
+                                          : 'إرسال طلب ${labels.storeLabelAr}',
+                                      style: const TextStyle(
             fontWeight: FontWeight.w800,
             fontFamily: 'Cairo',
             color: Colors.white,
@@ -1436,6 +1650,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                 ],
               ),
       ),
+    ),
     );
   }
 
@@ -1503,6 +1718,146 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     });
   }
 
+  Widget _buildBeautySubCategoryPicker() {
+    final options = [
+      (
+        id: 'أطباء وعيادات',
+        title: 'أطباء وعيادات',
+        subtitle: 'عيادة أو طبيب — اسم الطبيب والتخصصات وساعات الدوام',
+        icon: Icons.medical_services_rounded,
+        color: const Color(0xFF00897B),
+        image: 'assets/images/health_doctors.png',
+      ),
+      (
+        id: 'صيدلية',
+        title: 'صيدلية',
+        subtitle: 'صيدلية — اسم الصيدلية وواجهة وشعار وموقع',
+        icon: Icons.local_pharmacy_rounded,
+        color: const Color(0xFF00BCD4),
+        image: 'assets/images/health_pharmacies.png',
+      ),
+      (
+        id: 'صالون نسائي',
+        title: 'صالون نسائي',
+        subtitle: 'صالون نسائي — الاسم وصور المكان ووسائل التواصل',
+        icon: Icons.spa_rounded,
+        color: const Color(0xFFE91E8C),
+        image: 'assets/images/health_salon.png',
+      ),
+      (
+        id: 'صالون رجالي',
+        title: 'صالون رجالي',
+        subtitle: 'صالون رجالي — الاسم وصور المكان ووسائل التواصل',
+        icon: Icons.content_cut_rounded,
+        color: const Color(0xFF5C6BC0),
+        image: 'assets/images/cat_pharmacy.png',
+      ),
+    ];
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+      children: [
+        const Text(
+          'ما تخصصك ضمن الصحة والجمال؟',
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
+            color: Color(0xFF1A1A1A),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'هذا القسم ليس متاجر منتجات. اختر نوع نشاطك أولاً، ثم سنعرض لك الحقول المطلوبة فقط (اسم الصيدلية أو الطبيب أو الصالون).',
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 14,
+            color: Colors.grey.shade600,
+            height: 1.5,
+          ),
+        ),
+        const SizedBox(height: 20),
+        ...options.map((opt) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () => setState(() {
+                  _selectedServiceSubCategory = opt.id;
+                  if (opt.id != 'أطباء وعيادات') {
+                    _selectedDoctorSpecialties.clear();
+                    _selectedWorkingDays.clear();
+                  }
+                  _applyServiceProfileToForm(
+                    'beauty',
+                    serviceSubCategory: opt.id,
+                  );
+                  _markSetupFormBaseline();
+                }),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: opt.color.withValues(alpha: 0.22),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: AppImage(
+                          imageData: opt.image,
+                          width: 64,
+                          height: 64,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              opt.title,
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontWeight: FontWeight.w900,
+                                fontSize: 16,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              opt.subtitle,
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 12,
+                                color: Colors.grey.shade600,
+                                height: 1.35,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        CupertinoIcons.chevron_left,
+                        color: Colors.grey.shade400,
+                        size: 18,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
   Widget _buildProfessionPicker() {
     final professions = DummyData.professionalsSubCategories;
     return CustomScrollView(
@@ -1554,6 +1909,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                     () {
                       _selectedProfessionalCategoryId = profession.id;
                       _selectedCarServiceSpecialty = null;
+                      _markSetupFormBaseline();
                     },
                   ),
                   child: Container(
@@ -1637,7 +1993,10 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                 final specialty = specialties[index];
                 return GestureDetector(
                   onTap: () => setState(
-                    () => _selectedCarServiceSpecialty = specialty.id,
+                    () {
+                      _selectedCarServiceSpecialty = specialty.id;
+                      _markSetupFormBaseline();
+                    },
                   ),
                   child: Container(
                     padding: const EdgeInsets.all(12),
@@ -1694,8 +2053,10 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
 
     _nameController.text = (profile['name'] ?? profile['storeName'] ?? '').toString();
     _descController.text = (profile['description'] ?? '').toString();
-    _phoneController.text = (profile['phone'] ?? '').toString();
-    _whatsappController.text = (profile['whatsapp'] ?? '').toString();
+    _phoneController.text =
+        PhoneUtils.toLocalDisplay((profile['phone'] ?? '').toString());
+    _whatsappController.text =
+        PhoneUtils.toLocalDisplay((profile['whatsapp'] ?? '').toString());
     _addressController.text = (profile['address'] ?? '').toString();
     _openTime = (profile['openTime'] ?? profile['open_time'] ?? '').toString();
     _closeTime = (profile['closeTime'] ?? profile['close_time'] ?? '').toString();
@@ -1749,7 +2110,14 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
           ..clear()
           ..add(serviceId);
       }
-      if (serviceId != 'beauty') {
+      if (serviceId == 'beauty') {
+        // شاشة مستقلة لاختيار أطباء / صيدلية / صالون قبل أي حقول.
+        _selectedServiceSubCategory = null;
+        _selectedDoctorSpecialties.clear();
+        _selectedWorkingDays.clear();
+      } else if (serviceId == 'cars') {
+        _selectedServiceSubCategory = _carsShowroomSubCategory;
+      } else {
         _selectedServiceSubCategory = null;
       }
       if (serviceId == 'professionals') {
@@ -1780,7 +2148,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         id: 'professionals',
         icon: Icons.engineering_rounded,
         titleAr: 'مهني',
-        subtitleAr: 'طبيب، محامٍ، مهندس وغيرهم',
+        subtitleAr: 'سباك، كهربائي، نجار، صيانة…',
         color: const Color(0xFF5C6BC0),
       ),
     ];
@@ -2079,6 +2447,10 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         return Icons.shopping_bag_rounded;
       case 'beauty':
         return Icons.spa_rounded;
+      case 'pharmacy':
+        return Icons.medical_services_rounded;
+      case 'used':
+        return Icons.recycling_rounded;
       case 'professionals':
         return Icons.engineering_rounded;
       case 'real_estate':
@@ -2248,7 +2620,11 @@ class _ChoiceChip extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? Colors.white : Colors.black87,
+            color: selected
+                ? Colors.white
+                : Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white
+                    : Colors.black87,
             fontWeight: FontWeight.bold,
             fontFamily: 'Cairo',
           ),

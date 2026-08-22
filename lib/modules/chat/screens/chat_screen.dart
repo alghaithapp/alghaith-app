@@ -48,6 +48,7 @@ class ChatScreen extends StatefulWidget {
   final String otherPartyName;
   final String? receiverPhone;
   final Map<String, dynamic>? merchantProfile;
+  final String? contextLabel;
 
   const ChatScreen({
     super.key,
@@ -56,6 +57,7 @@ class ChatScreen extends StatefulWidget {
     required this.otherPartyName,
     this.receiverPhone,
     this.merchantProfile,
+    this.contextLabel,
   });
 
   @override
@@ -1854,6 +1856,7 @@ class _ChatScreenState extends State<ChatScreen>
                       ChatThreadLabels.chatScreenSubtitle(
                         threadType: widget.threadType,
                         threadId: widget.threadId,
+                        contextLabel: widget.contextLabel,
                       ),
                       style: const TextStyle(
                         fontFamily: 'Cairo',

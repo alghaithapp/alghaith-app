@@ -59,7 +59,7 @@ class AddressesScreen extends StatelessWidget {
         title: const Text("إضافة عنوان جديد", style: TextStyle(fontFamily: 'Cairo')),
         content: Padding(
           padding: const EdgeInsets.only(top: 10),
-          child: CupertinoTextField(controller: controller, placeholder: "مثال: بغداد، الكرادة..."),
+          child: CupertinoTextField(controller: controller, placeholder: 'مثال: الصويرة - حي السراي'),
         ),
         actions: [
           CupertinoDialogAction(child: const Text("إلغاء"), onPressed: () => Navigator.pop(context)),

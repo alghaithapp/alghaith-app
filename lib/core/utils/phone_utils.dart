@@ -37,6 +37,18 @@ class PhoneUtils {
     return phone.trim().startsWith('+') ? phone.trim() : '+$digits';
   }
 
+  /// عرض محلي للحقول: `07744009992` بدون `+964` / `964`.
+  static String toLocalDisplay(String phone) {
+    final digits = digitsOnly(phone);
+    if (digits.isEmpty) return phone.trim();
+    if (digits.length >= 10) {
+      final core = digits.substring(digits.length - 10);
+      if (core.startsWith('7')) return '0$core';
+    }
+    if (digits.startsWith('0')) return digits;
+    return phone.trim();
+  }
+
   static List<String> variants(String phone) {
     final digits = digitsOnly(phone);
     if (digits.length < 10) {

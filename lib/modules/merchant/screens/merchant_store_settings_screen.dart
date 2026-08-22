@@ -9,12 +9,14 @@ import 'package:provider/provider.dart';
 import '../../../core/catalog/food_venue_types.dart';
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/phone_utils.dart';
 import '../../../providers/app_provider.dart';
 import '../providers/merchant_provider_context.dart';
 import '../services/merchant_service.dart';
 import '../../../utils/dummy_data.dart';
 import '../../../utils/helpers.dart';
 import '../../../utils/merchant_profile_fields.dart';
+import '../../../utils/merchant_service_labels.dart';
 import '../../../services/image_storage_service.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/location_picker_screen.dart';
@@ -22,6 +24,7 @@ import '../widgets/merchant_image_upload_slot.dart';
 import '../widgets/merchant_working_hours_picker.dart';
 import '../widgets/doctor_clinic_fields.dart';
 import '../widgets/doctor_working_hours_picker.dart';
+import 'merchant_setup_screen.dart';
 
 class MerchantStoreSettingsScreen extends StatefulWidget {
   const MerchantStoreSettingsScreen({super.key});
@@ -54,6 +57,7 @@ class _MerchantStoreSettingsScreenState
   String? _selectedProfessionalCategoryId;
   String? _selectedRestaurantCategory;
   String? _selectedRestaurantCuisine;
+  String? _selectedServiceSubCategory;
   double? _storeLatitude;
   double? _storeLongitude;
   bool _isSaving = false;
@@ -77,11 +81,17 @@ class _MerchantStoreSettingsScreenState
 
   void _populateFromProvider() {
     final merchant = context.merchantProvider;
+    _reloadFormFromActiveService(merchant);
+    _syncSavedSnapshot(merchant);
+  }
+
+  void _reloadFormFromActiveService(MerchantService merchant) {
     _nameController.text = merchant.merchantStoreName;
     _descController.text = merchant.merchantDescription;
-    _phoneController.text = merchant.merchantPhone;
-    _whatsappController.text =
-        (merchant.merchantStore?['whatsapp'] as String?)?.trim() ?? '';
+    _phoneController.text = PhoneUtils.toLocalDisplay(merchant.merchantPhone);
+    _whatsappController.text = PhoneUtils.toLocalDisplay(
+      (merchant.merchantStore?['whatsapp'] as String?)?.trim() ?? '',
+    );
     _addressController.text = merchant.merchantAddress;
     _openTime = merchant.merchantOpenTime;
     _closeTime = merchant.merchantCloseTime;
@@ -93,63 +103,380 @@ class _MerchantStoreSettingsScreenState
       _showWhatsAppToCustomers = merchant.merchantShowWhatsAppToCustomers;
       _contactVisibilityInitialized = true;
     }
-    _coverImageBase64 ??=
+    _coverImageBase64 =
         ImageStorageService.merchantUploadedImageRef(merchant.merchantCoverImage);
-    _logoImageBase64 ??=
+    _logoImageBase64 =
         ImageStorageService.merchantUploadedImageRef(merchant.merchantLogoImage);
-    _profileImageBase64 ??=
+    _profileImageBase64 =
         ImageStorageService.merchantUploadedImageRef(
           merchant.merchantProfileImageBase64,
         );
-    _selectedProfessionalCategoryId ??= merchant.merchantProfessionalCategoryId;
+    _selectedProfessionalCategoryId = merchant.merchantProfessionalCategoryId;
     final parsedVenue = FoodVenueTypes.parseStoredVenue(
       restaurantCategory:
           merchant.merchantStore?['restaurantCategory']?.toString(),
       serviceSubCategory:
           merchant.merchantStore?['serviceSubCategory']?.toString(),
     );
-    _selectedRestaurantCategory ??=
+    _selectedRestaurantCategory =
         parsedVenue.venue.isEmpty ? null : parsedVenue.venue;
-    _selectedRestaurantCuisine ??=
+    _selectedRestaurantCuisine =
         parsedVenue.cuisine.isEmpty ? null : parsedVenue.cuisine;
-    _storeLatitude ??= merchant.merchantLatitude;
-    _storeLongitude ??= merchant.merchantLongitude;
-    if (_selectedDoctorSpecialties.isEmpty) {
-      _selectedDoctorSpecialties.addAll(
-        MerchantProfileFields.specialties(merchant.merchantStore),
-      );
-    }
-    if (_selectedWorkingDays.isEmpty) {
-      _selectedWorkingDays.addAll(
-        MerchantProfileFields.workingDayIds(merchant.merchantStore),
-      );
-    }
+    _selectedServiceSubCategory =
+        merchant.merchantStore?['serviceSubCategory']?.toString() ??
+            merchant.merchantStore?['service_sub_category']?.toString();
+    _storeLatitude = merchant.merchantLatitude;
+    _storeLongitude = merchant.merchantLongitude;
+    _selectedDoctorSpecialties
+      ..clear()
+      ..addAll(MerchantProfileFields.specialties(merchant.merchantStore));
+    _selectedWorkingDays
+      ..clear()
+      ..addAll(MerchantProfileFields.workingDayIds(merchant.merchantStore));
     _doctorShifts = DoctorShiftHours.fromMap(merchant.merchantStore);
-    if (_clinicPhoneController.text.isEmpty) {
-      final store = merchant.merchantStore;
-      final info = store?['professionalInfo'] ?? store?['professional_info'];
-      final infoMap = info is Map ? Map<String, dynamic>.from(info) : null;
-      _clinicPhoneController.text = (store?['clinicPhone'] ??
+    final store = merchant.merchantStore;
+    final info = store?['professionalInfo'] ?? store?['professional_info'];
+    final infoMap = info is Map ? Map<String, dynamic>.from(info) : null;
+    _clinicPhoneController.text = PhoneUtils.toLocalDisplay(
+      (store?['clinicPhone'] ??
                   store?['clinic_phone'] ??
                   infoMap?['clinicPhone'] ??
                   infoMap?['clinic_phone'] ??
                   '')
               .toString()
-              .trim();
-    }
-    if (_workSampleImagesBase64.isEmpty) {
-      _workSampleImagesBase64.addAll(
+              .trim(),
+    );
+    _workSampleImagesBase64
+      ..clear()
+      ..addAll(
         merchant.merchantWorkSampleImagesBase64.where(
           ImageStorageService.isMerchantUploadedImage,
         ),
       );
-    }
   }
 
   String _resolveWhatsAppNumber() {
     final whatsapp = _whatsappController.text.trim();
     if (whatsapp.isNotEmpty) return whatsapp;
     return _phoneController.text.trim();
+  }
+
+  String? _savedFormSnapshot;
+
+  void _syncSavedSnapshot(MerchantService merchant) {
+    _savedFormSnapshot = _captureFormSnapshot(merchant);
+  }
+
+  String _captureFormSnapshot(MerchantService merchant) {
+    return jsonEncode({
+      'activeService': merchant.merchantActiveServiceId,
+      'name': _nameController.text.trim(),
+      'desc': _descController.text.trim(),
+      'phone': _phoneController.text.trim(),
+      'whatsapp': _whatsappController.text.trim(),
+      'address': _addressController.text.trim(),
+      'openTime': _openTime.trim(),
+      'closeTime': _closeTime.trim(),
+      'deliveryAreas': _deliveryAreasController.text.trim(),
+      'deliveryFee': _deliveryFeeController.text.trim(),
+      'isOpen': _isOpen,
+      'lat': _storeLatitude,
+      'lng': _storeLongitude,
+      'cover': _coverImageBase64 ?? '',
+      'logo': _logoImageBase64 ?? '',
+      'profile': _profileImageBase64 ?? '',
+      'restaurantCategory': _selectedRestaurantCategory ?? '',
+      'restaurantCuisine': _selectedRestaurantCuisine ?? '',
+      'serviceSubCategory': _selectedServiceSubCategory ?? '',
+      'professionalCategoryId': _selectedProfessionalCategoryId ?? '',
+      'doctorSpecialties': _selectedDoctorSpecialties,
+      'workingDays': _selectedWorkingDays,
+      'clinicPhone': _clinicPhoneController.text.trim(),
+      'workSamples': _workSampleImagesBase64,
+      'doctorShifts': _doctorShifts.toPayload(),
+    });
+  }
+
+  bool _hasUnsavedChanges(MerchantService merchant) {
+    if (_savedFormSnapshot == null) return false;
+    return _captureFormSnapshot(merchant) != _savedFormSnapshot;
+  }
+
+  Future<String?> _promptUnsavedChanges() async {
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'حفظ التغييرات؟',
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
+        ),
+        content: const Text(
+          'لديك تغييرات لم تُحفظ. هل تريد حفظها قبل المغادرة؟',
+          style: TextStyle(fontFamily: 'Cairo', height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop('discard'),
+            child: const Text('لا', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop('save'),
+            child: const Text('حفظ', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<bool> _handleLeaveRequest(MerchantService merchant) async {
+    if (!_hasUnsavedChanges(merchant)) return true;
+    final choice = await _promptUnsavedChanges();
+    if (choice == null) return false;
+    if (choice == 'discard') return true;
+    if (choice == 'save') {
+      return _saveStoreSettings(merchant, popOnSuccess: false);
+    }
+    return false;
+  }
+
+  Future<bool> _saveStoreSettings(
+    MerchantService merchant, {
+    bool popOnSuccess = true,
+  }) async {
+    final store = merchant.merchantStore;
+    final subCategory = (_selectedServiceSubCategory ??
+            store?['serviceSubCategory'] ??
+            store?['service_sub_category'] ??
+            '')
+        .toString()
+        .trim();
+    final isProfessional = merchant.merchantActiveServiceId == 'professionals';
+    final isDoctor = merchant.merchantActiveServiceId == 'beauty' &&
+        subCategory == 'أطباء وعيادات';
+    final isPharmacy = merchant.merchantActiveServiceId == 'beauty' &&
+        subCategory == 'صيدلية';
+    final isBeauty = merchant.merchantActiveServiceId == 'beauty';
+    final hideFee = merchantServiceHidesDeliveryFee(
+      merchant.merchantActiveServiceId,
+      subCategory,
+    );
+
+    if (isBeauty &&
+        (_selectedServiceSubCategory == null ||
+            _selectedServiceSubCategory!.trim().isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'يرجى اختيار تخصص النشاط (أطباء وعيادات، صيدلية، أو صالون)',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+      return false;
+    }
+    if (_addressController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('يرجى إدخال العنوان النصي')),
+      );
+      return false;
+    }
+    if (_storeLatitude == null || _storeLongitude == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('حدد موقع المتجر على الخريطة أولاً')),
+      );
+      return false;
+    }
+    if (!isDoctor &&
+        (_openTime.trim().isEmpty || _closeTime.trim().isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('يرجى تحديد وقت الافتتاح ووقت الإغلاق'),
+        ),
+      );
+      return false;
+    }
+    if (isDoctor) {
+      if (_selectedDoctorSpecialties.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('يرجى اختيار تخصص طبي واحد على الأقل'),
+          ),
+        );
+        return false;
+      }
+      if (_selectedWorkingDays.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('يرجى اختيار أيام دوام العيادة'),
+          ),
+        );
+        return false;
+      }
+      if (!_doctorShifts.morningEnabled && !_doctorShifts.eveningEnabled) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('فعّل فترة صباحية أو مسائية على الأقل'),
+          ),
+        );
+        return false;
+      }
+      if (_clinicPhoneController.text.trim().isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('يرجى إدخال رقم هاتف العيادة')),
+        );
+        return false;
+      }
+    }
+
+    final contactVisibility = <String, dynamic>{
+      'showPhoneToCustomers': isProfessional,
+      'showWhatsAppToCustomers': isProfessional,
+      'show_phone_to_customers': isProfessional,
+      'show_whatsapp_to_customers': isProfessional,
+    };
+    final professionalInfoPayload = isProfessional
+        ? {
+            'name': _nameController.text.trim(),
+            'address': _addressController.text.trim(),
+            'latitude': _storeLatitude,
+            'longitude': _storeLongitude,
+            'phone': _phoneController.text.trim(),
+            'whatsapp': _resolveWhatsAppNumber(),
+            'openTime': _openTime,
+            'closeTime': _closeTime,
+            'profileImageBase64': _profileImageBase64,
+            'workSampleImagesBase64':
+                List<String>.from(_workSampleImagesBase64),
+            'professionId': _selectedProfessionalCategoryId,
+            'professionNameAr': _selectedProfessionalCategoryId == null
+                ? null
+                : DummyData.professionalsSubCategories
+                    .firstWhere(
+                      (item) => item.id == _selectedProfessionalCategoryId,
+                    )
+                    .titleAr,
+            'professionNameEn': _selectedProfessionalCategoryId == null
+                ? null
+                : DummyData.professionalsSubCategories
+                    .firstWhere(
+                      (item) => item.id == _selectedProfessionalCategoryId,
+                    )
+                    .titleEn,
+            'contact_visibility': contactVisibility,
+            'contactVisibility': contactVisibility,
+          }
+        : isDoctor
+            ? {
+                'specialty': _selectedDoctorSpecialties.first,
+                'specialties': List<String>.from(_selectedDoctorSpecialties),
+                'workingDays': List<String>.from(_selectedWorkingDays),
+                'doctorPhone': _phoneController.text.trim(),
+                'clinicPhone': _clinicPhoneController.text.trim(),
+                'phone': _phoneController.text.trim(),
+                'whatsapp': _resolveWhatsAppNumber(),
+                'address': _addressController.text.trim(),
+                'latitude': _storeLatitude,
+                'longitude': _storeLongitude,
+                ..._doctorShifts.toPayload(),
+                'contact_visibility': contactVisibility,
+                'contactVisibility': contactVisibility,
+              }
+            : isPharmacy
+                ? {
+                    'phone': _phoneController.text.trim(),
+                    'whatsapp': _resolveWhatsAppNumber(),
+                    'address': _addressController.text.trim(),
+                    'latitude': _storeLatitude,
+                    'longitude': _storeLongitude,
+                    'openTime': _openTime,
+                    'closeTime': _closeTime,
+                    'contact_visibility': contactVisibility,
+                    'contactVisibility': contactVisibility,
+                  }
+                : {
+                    'contact_visibility': contactVisibility,
+                    'contactVisibility': contactVisibility,
+                  };
+
+    setState(() => _isSaving = true);
+    try {
+      await merchant.updateMerchantStore({
+        'name': _nameController.text.trim(),
+        'description': _descController.text.trim(),
+        'phone': _phoneController.text.trim(),
+        'whatsapp': _resolveWhatsAppNumber(),
+        'showPhoneToCustomers': isProfessional,
+        'showWhatsAppToCustomers': isProfessional,
+        'show_phone_to_customers': isProfessional,
+        'show_whatsapp_to_customers': isProfessional,
+        'address': _addressController.text.trim(),
+        'latitude': _storeLatitude,
+        'longitude': _storeLongitude,
+        'openTime': isDoctor ? _doctorShifts.openTime : _openTime,
+        'closeTime': isDoctor ? _doctorShifts.closeTime : _closeTime,
+        if (isDoctor) ...{
+          'specialty': _selectedDoctorSpecialties.first,
+          'specialties': List<String>.from(_selectedDoctorSpecialties),
+          'workingDays': List<String>.from(_selectedWorkingDays),
+          'doctorPhone': _phoneController.text.trim(),
+          'doctor_phone': _phoneController.text.trim(),
+          'clinicPhone': _clinicPhoneController.text.trim(),
+          'clinic_phone': _clinicPhoneController.text.trim(),
+          ..._doctorShifts.toPayload(),
+        },
+        'deliveryAreas': _deliveryAreasController.text.trim(),
+        'deliveryFee': hideFee
+            ? 0
+            : int.tryParse(_deliveryFeeController.text.trim()) ??
+                merchant.merchantDeliveryFee,
+        'isOpen': _isOpen,
+        'coverImageBase64': _coverImageBase64,
+        'logoImageBase64': _logoImageBase64,
+        'restaurantCategory': _selectedRestaurantCategory,
+        'serviceSubCategory': isBeauty
+            ? _selectedServiceSubCategory
+            : (_selectedRestaurantCategory == FoodVenueTypes.restaurants
+                ? _selectedRestaurantCuisine
+                : merchant.merchantStore?['serviceSubCategory']),
+        'service_sub_category': isBeauty
+            ? _selectedServiceSubCategory
+            : (_selectedRestaurantCategory == FoodVenueTypes.restaurants
+                ? _selectedRestaurantCuisine
+                : merchant.merchantStore?['service_sub_category']),
+        'profileImageBase64':
+            merchant.merchantActiveServiceId == 'restaurant'
+                ? _logoImageBase64
+                : _profileImageBase64,
+        'workSampleImagesBase64':
+            merchant.merchantActiveServiceId == 'restaurant'
+                ? const []
+                : List<String>.from(_workSampleImagesBase64),
+        'professionalCategoryId': _selectedProfessionalCategoryId,
+        'professionalInfo': professionalInfoPayload,
+      });
+      if (!mounted) return false;
+      _syncSavedSnapshot(merchant);
+      setState(() => _isSaving = false);
+      if (popOnSuccess) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم حفظ التغييرات بنجاح')),
+        );
+        Navigator.of(context).pop(true);
+      }
+      return true;
+    } catch (error) {
+      if (!mounted) return false;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'تعذر حفظ التغييرات: ${error.toString().replaceFirst('Exception: ', '')}',
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+      return false;
+    }
   }
 
   @override
@@ -168,30 +495,60 @@ class _MerchantStoreSettingsScreenState
   @override
   Widget build(BuildContext context) {
     final merchant = context.watchMerchantProvider();
-    final labels = merchant.merchantActiveLabels;
     final serviceIds = merchant.merchantServiceIds;
     final availableToAdd = MarketplaceCatalog.merchantAvailableCategories
         .where((category) => !serviceIds.contains(category.id))
         .toList();
     final isProfessional = merchant.merchantActiveServiceId == 'professionals';
     final store = merchant.merchantStore;
-    final subCategory = (store?['serviceSubCategory'] ??
+    final subCategory = (_selectedServiceSubCategory ??
+            store?['serviceSubCategory'] ??
             store?['service_sub_category'] ??
             '')
         .toString()
         .trim();
+    final labels = merchantServiceLabelsForStore(
+      merchant.merchantActiveServiceId,
+      subCategory,
+    );
     final isDoctor = merchant.merchantActiveServiceId == 'beauty' &&
         subCategory == 'أطباء وعيادات';
     final isPharmacy = merchant.merchantActiveServiceId == 'beauty' &&
         subCategory == 'صيدلية';
+    final isBeauty = merchant.merchantActiveServiceId == 'beauty';
+    const beautySubCategories = [
+      'صالون رجالي',
+      'صالون نسائي',
+      'أطباء وعيادات',
+      'صيدلية',
+    ];
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        if (!context.mounted) return;
+        if (await _handleLeaveRequest(merchant)) {
+          if (context.mounted) Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
       backgroundColor: const Color(0xFFF4F4F6),
       appBar: AppBar(
         title: Text(
           labels.storeSettingsTitleAr,
           style:
               const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: _isSaving
+              ? null
+              : () async {
+                  if (await _handleLeaveRequest(merchant)) {
+                    if (context.mounted) Navigator.of(context).pop();
+                  }
+                },
         ),
       ),
       body: ListView(
@@ -254,8 +611,17 @@ class _MerchantStoreSettingsScreenState
                           Expanded(
                             child: InkWell(
                               borderRadius: BorderRadius.circular(12),
-                              onTap: () =>
-                                  merchant.setMerchantActiveService(serviceId),
+                              onTap: () async {
+                                if (!await _handleLeaveRequest(merchant)) {
+                                  return;
+                                }
+                                await merchant.setMerchantActiveService(serviceId);
+                                if (!context.mounted) return;
+                                setState(() {
+                                  _reloadFormFromActiveService(merchant);
+                                  _syncSavedSnapshot(merchant);
+                                });
+                              },
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 4,
@@ -270,7 +636,10 @@ class _MerchantStoreSettingsScreenState
                                         fontWeight: FontWeight.w800,
                                         color: selected
                                             ? AppColors.accent
-                                            : Colors.black87,
+                                            : Theme.of(context).brightness ==
+                                                    Brightness.dark
+                                                ? Colors.white
+                                                : Colors.black87,
                                       ),
                                     ),
                                     const SizedBox(height: 2),
@@ -358,22 +727,39 @@ class _MerchantStoreSettingsScreenState
                         ),
                         label: Text(
                           category.titleAr,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'Cairo',
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF1A1A1A),
+                            color: Theme.of(context).brightness == Brightness.dark
+                                ? Colors.white
+                                : const Color(0xFF1A1A1A),
                           ),
                         ),
                         onPressed: () async {
-                          await merchant.addMerchantService(category.id);
+                          if (!await _handleLeaveRequest(merchant)) return;
                           if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'تمت إضافة خدمة ${category.titleAr} إلى حسابك.',
+                          final completed = await Navigator.of(context).push<bool>(
+                            CupertinoPageRoute(
+                              builder: (_) => MerchantSetupScreen(
+                                initialServiceId: category.id,
+                                addServiceMode: true,
                               ),
                             ),
                           );
+                          if (!context.mounted) return;
+                          if (completed == true) {
+                            setState(() {
+                              _reloadFormFromActiveService(merchant);
+                              _syncSavedSnapshot(merchant);
+                            });
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'تم إعداد خدمة ${category.titleAr} بنجاح.',
+                                ),
+                              ),
+                            );
+                          }
                         },
                       );
                     }).toList(),
@@ -395,7 +781,7 @@ class _MerchantStoreSettingsScreenState
           const SizedBox(height: 12),
           MerchantImageUploadSlot(
             title: labels.coverLabelAr,
-            subtitle: 'اختر صورة الغلاف الرئيسية للمطعم أو المتجر',
+            subtitle: 'اختر ${labels.coverLabelAr}',
             imageRef: _coverImageBase64,
             icon: Icons.storefront_rounded,
             style: MerchantImageUploadStyle.row,
@@ -404,7 +790,7 @@ class _MerchantStoreSettingsScreenState
           const SizedBox(height: 12),
           MerchantImageUploadSlot(
             title: labels.logoLabelAr,
-            subtitle: 'اختر الشعار الظاهر في الواجهة',
+            subtitle: 'اختر ${labels.logoLabelAr}',
             imageRef: _logoImageBase64,
             icon: Icons.badge_rounded,
             style: MerchantImageUploadStyle.row,
@@ -481,6 +867,46 @@ class _MerchantStoreSettingsScreenState
               ),
             ],
           ],
+          if (isBeauty) ...[
+            const SizedBox(height: 16),
+            const _SectionTitle(title: 'تخصص النشاط'),
+            const SizedBox(height: 6),
+            const Text(
+              'اختر أطباء وعيادات أو صيدلية أو صالون ليظهر حسابك في القسم الصحيح للزبائن.',
+              style: TextStyle(
+                color: Colors.grey,
+                fontSize: 12,
+                height: 1.5,
+                fontFamily: 'Cairo',
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: beautySubCategories.map((sub) {
+                  final selected = _selectedServiceSubCategory == sub;
+                  return _CategoryChoiceButton(
+                    label: sub,
+                    selected: selected,
+                    onTap: () => setState(() {
+                      _selectedServiceSubCategory = sub;
+                      if (sub != 'أطباء وعيادات') {
+                        _selectedDoctorSpecialties.clear();
+                        _selectedWorkingDays.clear();
+                      }
+                    }),
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           const _SectionTitle(title: 'معلومات أساسية'),
           const SizedBox(height: 10),
@@ -555,7 +981,7 @@ class _MerchantStoreSettingsScreenState
             label: 'العنوان النصي (مطلوب)',
             controller: _addressController,
             maxLines: 2,
-            hintText: 'مثال: بغداد، الكرادة، شارع ...',
+            hintText: 'مثال: الصويرة - حي السراي',
           ),
           _buildStoreLocationCard(),
           const SizedBox(height: 6),
@@ -653,207 +1079,7 @@ class _MerchantStoreSettingsScreenState
                   borderRadius: BorderRadius.circular(18)),
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
-            onPressed: _isSaving ? null : () async {
-              if (_addressController.text.trim().isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('يرجى إدخال العنوان النصي'),
-                  ),
-                );
-                return;
-              }
-              if (_storeLatitude == null || _storeLongitude == null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('حدد موقع المتجر على الخريطة أولاً'),
-                  ),
-                );
-                return;
-              }
-              if (!isDoctor &&
-                  (_openTime.trim().isEmpty || _closeTime.trim().isEmpty)) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('يرجى تحديد وقت الافتتاح ووقت الإغلاق'),
-                  ),
-                );
-                return;
-              }
-              if (isDoctor) {
-                if (_selectedDoctorSpecialties.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('يرجى اختيار تخصص طبي واحد على الأقل'),
-                    ),
-                  );
-                  return;
-                }
-                if (_selectedWorkingDays.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('يرجى اختيار أيام دوام العيادة'),
-                    ),
-                  );
-                  return;
-                }
-                if (!_doctorShifts.morningEnabled &&
-                    !_doctorShifts.eveningEnabled) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('فعّل فترة صباحية أو مسائية على الأقل'),
-                    ),
-                  );
-                  return;
-                }
-                if (_clinicPhoneController.text.trim().isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('يرجى إدخال رقم هاتف العيادة'),
-                    ),
-                  );
-                  return;
-                }
-              }
-              final contactVisibility = <String, dynamic>{
-                'showPhoneToCustomers': isProfessional,
-                'showWhatsAppToCustomers': isProfessional,
-                'show_phone_to_customers': isProfessional,
-                'show_whatsapp_to_customers': isProfessional,
-              };
-              final professionalInfoPayload = isProfessional
-                  ? {
-                      'name': _nameController.text.trim(),
-                      'address': _addressController.text.trim(),
-                      'latitude': _storeLatitude,
-                      'longitude': _storeLongitude,
-                      'phone': _phoneController.text.trim(),
-                      'whatsapp': _resolveWhatsAppNumber(),
-                      'openTime': _openTime,
-                      'closeTime': _closeTime,
-                      'profileImageBase64': _profileImageBase64,
-                      'workSampleImagesBase64':
-                          List<String>.from(_workSampleImagesBase64),
-                      'professionId': _selectedProfessionalCategoryId,
-                      'professionNameAr': _selectedProfessionalCategoryId == null
-                          ? null
-                          : DummyData.professionalsSubCategories
-                              .firstWhere(
-                                (item) => item.id == _selectedProfessionalCategoryId,
-                              )
-                              .titleAr,
-                      'professionNameEn': _selectedProfessionalCategoryId == null
-                          ? null
-                          : DummyData.professionalsSubCategories
-                              .firstWhere(
-                                (item) => item.id == _selectedProfessionalCategoryId,
-                              )
-                              .titleEn,
-                      'contact_visibility': contactVisibility,
-                      'contactVisibility': contactVisibility,
-                    }
-                  : isDoctor
-                      ? {
-                          'specialty': _selectedDoctorSpecialties.first,
-                          'specialties':
-                              List<String>.from(_selectedDoctorSpecialties),
-                          'workingDays': List<String>.from(_selectedWorkingDays),
-                          'doctorPhone': _phoneController.text.trim(),
-                          'clinicPhone': _clinicPhoneController.text.trim(),
-                          'phone': _phoneController.text.trim(),
-                          'whatsapp': _resolveWhatsAppNumber(),
-                          'address': _addressController.text.trim(),
-                          'latitude': _storeLatitude,
-                          'longitude': _storeLongitude,
-                          ..._doctorShifts.toPayload(),
-                          'contact_visibility': contactVisibility,
-                          'contactVisibility': contactVisibility,
-                        }
-                      : isPharmacy
-                          ? {
-                              'phone': _phoneController.text.trim(),
-                              'whatsapp': _resolveWhatsAppNumber(),
-                              'address': _addressController.text.trim(),
-                              'latitude': _storeLatitude,
-                              'longitude': _storeLongitude,
-                              'openTime': _openTime,
-                              'closeTime': _closeTime,
-                              'contact_visibility': contactVisibility,
-                              'contactVisibility': contactVisibility,
-                            }
-                          : {
-                          'contact_visibility': contactVisibility,
-                          'contactVisibility': contactVisibility,
-                        };
-              setState(() => _isSaving = true);
-              try {
-                await merchant.updateMerchantStore({
-                'name': _nameController.text.trim(),
-                'description': _descController.text.trim(),
-                'phone': _phoneController.text.trim(),
-                'whatsapp': _resolveWhatsAppNumber(),
-                'showPhoneToCustomers': isProfessional,
-                'showWhatsAppToCustomers': isProfessional,
-                'show_phone_to_customers': isProfessional,
-                'show_whatsapp_to_customers': isProfessional,
-                'address': _addressController.text.trim(),
-                'latitude': _storeLatitude,
-                'longitude': _storeLongitude,
-                'openTime': isDoctor ? _doctorShifts.openTime : _openTime,
-                'closeTime': isDoctor ? _doctorShifts.closeTime : _closeTime,
-                if (isDoctor) ...{
-                  'specialty': _selectedDoctorSpecialties.first,
-                  'specialties': List<String>.from(_selectedDoctorSpecialties),
-                  'workingDays': List<String>.from(_selectedWorkingDays),
-                  'doctorPhone': _phoneController.text.trim(),
-                  'doctor_phone': _phoneController.text.trim(),
-                  'clinicPhone': _clinicPhoneController.text.trim(),
-                  'clinic_phone': _clinicPhoneController.text.trim(),
-                  ..._doctorShifts.toPayload(),
-                },
-                'deliveryAreas': _deliveryAreasController.text.trim(),
-                'deliveryFee':
-                    int.tryParse(_deliveryFeeController.text.trim()) ??
-                        merchant.merchantDeliveryFee,
-                'isOpen': _isOpen,
-                'coverImageBase64': _coverImageBase64,
-                'logoImageBase64': _logoImageBase64,
-                'restaurantCategory': _selectedRestaurantCategory,
-                'serviceSubCategory':
-                    _selectedRestaurantCategory == FoodVenueTypes.restaurants
-                        ? _selectedRestaurantCuisine
-                        : merchant.merchantStore?['serviceSubCategory'],
-                'profileImageBase64': merchant.merchantActiveServiceId ==
-                        'restaurant'
-                    ? _logoImageBase64
-                    : _profileImageBase64,
-                'workSampleImagesBase64':
-                    merchant.merchantActiveServiceId == 'restaurant'
-                        ? const []
-                        : List<String>.from(_workSampleImagesBase64),
-                'professionalCategoryId': _selectedProfessionalCategoryId,
-                'professionalInfo': professionalInfoPayload,
-                });
-                if (!context.mounted) return;
-                setState(() => _isSaving = false);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('تم حفظ التغييرات بنجاح'),
-                  ),
-                );
-                Navigator.of(context).pop(true);
-              } catch (error) {
-                if (!context.mounted) return;
-                setState(() => _isSaving = false);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'تعذر حفظ التغييرات: ${error.toString().replaceFirst('Exception: ', '')}',
-                      style: const TextStyle(fontFamily: 'Cairo'),
-                    ),
-                  ),
-                );
-              }
-            },
+            onPressed: _isSaving ? null : () => _saveStoreSettings(merchant),
             child: _isSaving
                 ? const SizedBox(
                     width: 22,
@@ -874,6 +1100,7 @@ class _MerchantStoreSettingsScreenState
           ),
         ],
       ),
+    ),
     );
   }
 
@@ -1084,7 +1311,11 @@ class _CategoryChoiceButton extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? Colors.white : Colors.black87,
+            color: selected
+                ? Colors.white
+                : Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white
+                    : Colors.black87,
             fontWeight: FontWeight.bold,
             fontFamily: 'Cairo',
             fontSize: 13,

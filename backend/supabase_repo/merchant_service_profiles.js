@@ -326,6 +326,8 @@ async function enrichMerchantProfileWithServiceProfiles(phone, profile) {
   if (!profile) return profile;
   if (!(await serviceProfilesTableReady())) return profile;
 
+  await ensureLegacyServiceProfilesMigrated(phone, profile);
+
   const rows = await listMerchantServiceProfiles(phone);
   const serviceProfiles = serializeServiceProfilesForClient(rows);
   const { activeServiceId, serviceSubCategory } = resolveActiveServiceContext(profile);
@@ -349,6 +351,89 @@ async function enrichMerchantProfileWithServiceProfiles(phone, profile) {
   };
 }
 
+function parseProfileServiceIds(profile = {}) {
+  const raw = profile.service_ids ?? profile.serviceIds;
+  if (Array.isArray(raw)) {
+    return raw.map((value) => String(value || '').trim()).filter(Boolean);
+  }
+  const primary = String(profile.primary_service_id || profile.category || '').trim();
+  return primary ? [primary] : [];
+}
+
+async function ensureLegacyServiceProfilesMigrated(phone, shellProfile = {}) {
+  if (!(await serviceProfilesTableReady())) return;
+  const phoneKey = await resolvePhoneKey(phone);
+  const storeName = String(shellProfile.store_name || '').trim();
+  if (!storeName) return;
+
+  const serviceIds = parseProfileServiceIds(shellProfile);
+  if (serviceIds.length === 0) return;
+
+  const rows = await listMerchantServiceProfiles(phoneKey);
+  for (const sid of serviceIds) {
+    const hasRow = rows.some((row) => String(row.service_id) === sid);
+    if (hasRow) continue;
+    await saveMerchantServiceProfile(phoneKey, sid, shellProfile, '');
+  }
+}
+
+function resolveListingProfileFromRows(
+  shellProfile,
+  serviceId,
+  subCategoryId = '',
+  rows = [],
+) {
+  const sid = String(serviceId || '').trim();
+  if (!sid) return shellProfile;
+
+  const sub =
+    normalizeSubCategory(subCategoryId) ||
+    resolveServiceSubCategoryFromProfile(shellProfile, sid);
+
+  let row =
+    rows.find(
+      (entry) =>
+        String(entry.service_id) === sid &&
+        normalizeSubCategory(entry.service_sub_category) === sub,
+    ) || null;
+  if (!row && sub) {
+    row =
+      rows.find(
+        (entry) =>
+          String(entry.service_id) === sid &&
+          normalizeSubCategory(entry.service_sub_category) === '',
+      ) || null;
+  }
+  if (!row) {
+    row = rows.find((entry) => String(entry.service_id) === sid) || null;
+  }
+  if (row) {
+    return mergeServiceProfileIntoMerchantShell(shellProfile, row);
+  }
+
+  const serviceIds = parseProfileServiceIds(shellProfile);
+  const name = String(shellProfile.store_name || '').trim();
+  if (!name) return null;
+
+  if (serviceIds.includes(sid)) {
+    return shellProfile;
+  }
+  return null;
+}
+
+async function loadServiceProfilesByPhone() {
+  if (!(await serviceProfilesTableReady())) return new Map();
+  const rows = await selectMany(TABLE, [], { column: 'updated_at', ascending: false }, 5000);
+  const map = new Map();
+  for (const row of rows) {
+    const phone = String(row.phone || '').trim();
+    if (!phone) continue;
+    if (!map.has(phone)) map.set(phone, []);
+    map.get(phone).push(row);
+  }
+  return map;
+}
+
 module.exports = {
   serviceProfilesTableReady,
   serviceProfileKey,
@@ -362,4 +447,8 @@ module.exports = {
   resolveServiceSubCategoryFromProfile,
   resolveActiveServiceContext,
   enrichMerchantProfileWithServiceProfiles,
+  ensureLegacyServiceProfilesMigrated,
+  resolveListingProfileFromRows,
+  loadServiceProfilesByPhone,
+  parseProfileServiceIds,
 };
