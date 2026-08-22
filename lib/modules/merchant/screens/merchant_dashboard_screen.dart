@@ -8,6 +8,8 @@ import '../../../providers/app_shell_context.dart';
 import '../providers/merchant_provider_context.dart';
 import '../../../models/app_models.dart';
 import '../../../utils/merchant_service_labels.dart';
+import '../../chat/services/chat_service.dart';
+import 'merchant_chat_inbox_screen.dart';
 import 'merchant_notifications_screen.dart';
 import 'merchant_orders_screen.dart';
 import 'merchant_profile_screen.dart';
@@ -76,6 +78,11 @@ class MerchantDashboardScreen extends StatelessWidget {
                 onNotifications: () => Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => const MerchantNotificationsScreen(),
+                  ),
+                ),
+                onChats: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const MerchantChatInboxScreen(),
                   ),
                 ),
               ),
@@ -340,17 +347,30 @@ class MerchantDashboardScreen extends StatelessWidget {
 class _DashboardTitleBar extends StatelessWidget {
   final int unreadCount;
   final VoidCallback onNotifications;
+  final VoidCallback onChats;
 
   const _DashboardTitleBar({
     required this.unreadCount,
     required this.onNotifications,
+    required this.onChats,
   });
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const SizedBox(width: 44),
+        FutureBuilder<int>(
+          future: ChatService.fetchUnreadCount(),
+          builder: (context, snapshot) {
+            final chatUnread = snapshot.data ?? 0;
+            return _TitleIconButton(
+              icon: CupertinoIcons.chat_bubble_2_fill,
+              iconColor: AppColors.primary,
+              badgeCount: chatUnread,
+              onTap: onChats,
+            );
+          },
+        ),
         const Expanded(
           child: Text(
             'الرئيسية',
@@ -363,66 +383,86 @@ class _DashboardTitleBar extends StatelessWidget {
             ),
           ),
         ),
-        Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onNotifications,
-            borderRadius: BorderRadius.circular(14),
-            child: Ink(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE8EEF0)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  const Icon(
-                    CupertinoIcons.bell_fill,
-                    color: AppColors.accent,
-                    size: 20,
-                  ),
-                  if (unreadCount > 0)
-                    Positioned(
-                      top: 6,
-                      left: 6,
-                      child: Container(
-                        constraints: const BoxConstraints(minWidth: 16),
-                        height: 16,
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.red,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: Colors.white, width: 1.5),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          unreadCount > 9 ? '9+' : '$unreadCount',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
-                            fontFamily: 'Cairo',
-                            height: 1,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
+        _TitleIconButton(
+          icon: CupertinoIcons.bell_fill,
+          iconColor: AppColors.accent,
+          badgeCount: unreadCount,
+          onTap: onNotifications,
         ),
       ],
+    );
+  }
+}
+
+class _TitleIconButton extends StatelessWidget {
+  const _TitleIconButton({
+    required this.icon,
+    required this.iconColor,
+    required this.badgeCount,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final int badgeCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Ink(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE8EEF0)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Icon(icon, color: iconColor, size: 20),
+              if (badgeCount > 0)
+                Positioned(
+                  top: 6,
+                  left: 6,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 16),
+                    height: 16,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.red,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: Colors.white, width: 1.5),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      badgeCount > 9 ? '9+' : '$badgeCount',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                        fontFamily: 'Cairo',
+                        height: 1,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

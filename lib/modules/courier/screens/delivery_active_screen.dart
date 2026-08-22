@@ -6,6 +6,7 @@ import '../../../models/app_models.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/helpers.dart';
 import '../../../widgets/whatsapp_icon.dart';
+import '../../../widgets/cancel_delivery_sheet.dart';
 import '../../chat/utils/chat_navigation.dart';
 import '../../courier/providers/courier_provider_context.dart';
 import '../services/delivery_service.dart';
@@ -553,48 +554,31 @@ class DeliveryActiveGroupCard extends StatelessWidget {
   }
 
   Future<void> _confirmCancelDelivery(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            title: const Text(
-              'إلغاء التوصيل',
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            content: const Text(
-              'لن يُلغى طلب الزبون. سيُعاد الطلب إلى قائمة التوصيل ويُعرض على مندوبين وكباتن آخرين، ولن يصلك هذا الطلب مجدداً.',
-              style: TextStyle(fontFamily: 'Cairo'),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: const Text(
-                  'تراجع',
-                  style: TextStyle(fontFamily: 'Cairo'),
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: const Text(
-                  'إلغاء التوصيل',
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFFC62828),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+    final storeName = group.isSingle
+        ? (group.orders.first.merchantStoreName?.trim().isNotEmpty == true
+            ? group.orders.first.merchantStoreName!.trim()
+            : 'طلب #${group.orderNumber}')
+        : 'مجموعة طلبات (${group.orders.length})';
+    final orderLabel = group.isSingle
+        ? (group.orderNumber.isEmpty
+            ? 'توصيل نشط'
+            : 'طلب #${group.orderNumber} · توصيل نشط')
+        : 'طلبات: ${group.orders.map((o) => '#${o.orderNumber}').join(' · ')}';
+
+    final confirmed = await showCancelDeliverySheet(
+      context,
+      storeName: storeName,
+      orderLabel: orderLabel,
+      pickupAddress: group.isSingle
+          ? (group.orders.first.merchantStoreName?.trim().isNotEmpty == true
+              ? 'من ${group.orders.first.merchantStoreName!.trim()}'
+              : 'موقع المتجر')
+          : 'استلام من ${group.orders.length} متاجر',
+      dropoffAddress: group.customerAddress.trim().isEmpty
+          ? 'عنوان الزبون'
+          : group.customerAddress.trim(),
     );
-    if (confirmed != true || !context.mounted) return;
+    if (!confirmed || !context.mounted) return;
 
     final courier = context.courierProvider;
     try {

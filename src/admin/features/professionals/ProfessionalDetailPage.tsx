@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -7,9 +7,11 @@ import {
   rejectMerchantApplication,
   toggleMerchantApproval,
   toggleMerchantFreeze,
+  updateProfessionalCategory,
 } from '../../../admin-api';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { WhatsAppButton } from '../../components/WhatsAppButton';
+import { useProfessionalCategories, enabledProfessionalCategories } from './useProfessionalCategories';
 
 export function ProfessionalDetailPage() {
   const { phone = '' } = useParams();
@@ -18,8 +20,13 @@ export function ProfessionalDetailPage() {
   const { hasPermission } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { data: categoriesData } = useProfessionalCategories();
+  const categories = enabledProfessionalCategories(categoriesData);
   const [tab, setTab] = useState<'info' | 'gallery' | 'approval'>('info');
   const [rejectReason, setRejectReason] = useState('');
+  const [selectedProfessionId, setSelectedProfessionId] = useState('');
+  const [categoryMessage, setCategoryMessage] = useState('');
+  const [categoryError, setCategoryError] = useState('');
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['professional-details', professionalPhone],
@@ -63,6 +70,33 @@ export function ProfessionalDetailPage() {
       navigate('/admin/professionals/list');
     },
   });
+
+  const categoryMut = useMutation({
+    mutationFn: (professionId: string) =>
+      updateProfessionalCategory(token, {
+        professionalPhone,
+        professionId,
+      }),
+    onSuccess: (result) => {
+      setCategoryError('');
+      setCategoryMessage(
+        result.unchanged
+          ? 'المهني مسجّل بالفعل في هذا التخصص.'
+          : `تم نقل المهني إلى «${result.categoryLabel}».`,
+      );
+      invalidate();
+    },
+    onError: (err: unknown) => {
+      setCategoryMessage('');
+      setCategoryError(err instanceof Error ? err.message : 'فشل تغيير التخصص');
+    },
+  });
+
+  useEffect(() => {
+    if (data?.professional.categoryId) {
+      setSelectedProfessionId(data.professional.categoryId);
+    }
+  }, [data?.professional.categoryId]);
 
   if (isLoading) return <p style={{ color: 'var(--adm-muted)' }}>جاري التحميل...</p>;
   if (error || !data) {
@@ -174,6 +208,59 @@ export function ProfessionalDetailPage() {
               <div>{m.isFrozen ? <span className="adm-badge adm-badge-danger">مجمّد</span> : <span className="adm-badge adm-badge-success">نشط</span>}</div>
             </div>
           </div>
+          {hasPermission('canRegister') && categories.length > 0 && (
+            <div
+              className="adm-card"
+              style={{
+                marginBottom: 20,
+                padding: 16,
+                background: 'var(--adm-surface-2, rgba(255,255,255,0.03))',
+                border: '1px solid var(--adm-border)',
+              }}
+            >
+              <h3 style={{ margin: '0 0 8px', fontSize: 16 }}>تغيير التخصص</h3>
+              <p style={{ margin: '0 0 12px', color: 'var(--adm-muted)', fontSize: 14 }}>
+                انقل المهني من قسم إلى آخر — مثل تحويل صباغ إلى فني كاميرات مراقبة.
+              </p>
+              <div className="adm-grid adm-grid-2" style={{ alignItems: 'end' }}>
+                <div className="adm-field" style={{ marginBottom: 0 }}>
+                  <label className="adm-label">التخصص الجديد</label>
+                  <select
+                    className="adm-select"
+                    value={selectedProfessionId || p.categoryId}
+                    onChange={(e) => {
+                      setSelectedProfessionId(e.target.value);
+                      setCategoryMessage('');
+                      setCategoryError('');
+                    }}
+                  >
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <button
+                    type="button"
+                    className="adm-btn adm-btn-primary"
+                    disabled={
+                      categoryMut.isPending ||
+                      (selectedProfessionId || p.categoryId) === p.categoryId
+                    }
+                    onClick={() => categoryMut.mutate(selectedProfessionId || p.categoryId)}
+                  >
+                    {categoryMut.isPending ? 'جاري الحفظ...' : 'حفظ التخصص الجديد'}
+                  </button>
+                </div>
+              </div>
+              {categoryMessage ? (
+                <p style={{ marginTop: 12, color: 'var(--adm-success, #16a34a)' }}>{categoryMessage}</p>
+              ) : null}
+              {categoryError ? <p className="adm-error" style={{ marginTop: 12 }}>{categoryError}</p> : null}
+            </div>
+          )}
           {p.description && (
             <div style={{ marginBottom: 20 }}>
               <span className="adm-stat-label">الوصف</span>

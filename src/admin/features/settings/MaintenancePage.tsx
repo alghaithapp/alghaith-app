@@ -202,7 +202,10 @@ export function MaintenancePage() {
 
           {policy?.updatedAt && (
             <p style={{ color: 'var(--adm-muted)', fontSize: '0.85rem', marginBottom: 16 }}>
-              آخر تحديث: {new Date(policy.updatedAt).toLocaleString('ar-IQ')}
+              آخر تحديث: {new Date(policy.updatedAt).toLocaleString('en-GB', {
+                timeZone: 'Asia/Baghdad',
+                numberingSystem: 'latn',
+              })}
             </p>
           )}
 

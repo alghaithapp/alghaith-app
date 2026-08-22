@@ -30,6 +30,7 @@ import {
   Settings,
   Menu,
   History,
+  Star,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -78,7 +79,16 @@ const navSections: NavSection[] = [
       { to: '/admin/live', label: 'المراقبة اللحظية', icon: Radio, access: 'live' },
       { to: '/admin/search', label: 'بحث موحّد', icon: Search, access: 'search' },
       { to: '/admin/orders', label: 'الطلبات', icon: ShoppingBag, access: 'orders' },
+      { to: '/admin/ops-settings', label: 'إعدادات التشغيل', icon: Settings, access: 'opsSettings' },
+    ],
+  },
+  {
+    id: 'taxi',
+    label: 'التكسي',
+    icon: Car,
+    items: [
       { to: '/admin/taxi', label: 'تشغيل التكسي', icon: Car, access: 'taxi' },
+      { to: '/admin/taxi-ratings', label: 'تقييمات التكسي', icon: Star, access: 'taxi' },
       { to: '/admin/taxi-places', label: 'أماكن التكسي', icon: MapPin, access: 'taxiPlaces' },
       { to: '/admin/taxi-delivery', label: 'تكسي البازار', icon: Car, access: 'taxiDelivery' },
     ],
@@ -199,6 +209,11 @@ export function AdminShell() {
   useEffect(() => {
     setMobileNavOpen(false);
   }, [location.pathname]);
+
+  // أرقام لاتينية في كل لوحة الأدمن (حتى مع نظام ويندوز عربي)
+  useEffect(() => {
+    document.documentElement.setAttribute('lang', 'ar-IQ-u-nu-latn');
+  }, []);
 
   useEffect(() => {
     if (!mobileNavOpen) return;

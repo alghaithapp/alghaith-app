@@ -151,12 +151,52 @@ async function upsertKashierStaff(merchantPhone, input) {
 async function enablePosStore(merchantPhone, config = {}, staffSeeds = []) {
   const phone = await resolvePhoneKey(merchantPhone);
   const supabase = assertSupabaseAdmin();
-  const posConfig = parsePosConfig({ pos_config: config });
-  const { error } = await supabase
+  const { data: profile, error: profileError } = await supabase
+    .from('merchant_profiles')
+    .select('phone, store_name, pos_enabled, pos_config')
+    .eq('phone', phone)
+    .maybeSingle();
+  if (profileError) throw profileError;
+  if (!profile) {
+    throw new Error(
+      'لا يوجد ملف تاجر لهذا الرقم. سجّل التاجر أولاً من قسم التجار ثم فعّل الكاشير.',
+    );
+  }
+
+  const parsed = parsePosConfig({ pos_config: { ...(profile.pos_config || {}), ...config } });
+  const grocerySeed = staffSeeds.find(
+    (s) => s.username === 'grocery' || s.department === 'grocery',
+  );
+  const householdSeed = staffSeeds.find(
+    (s) => s.username === 'household' || s.department === 'household',
+  );
+  const existingHints =
+    (profile.pos_config && typeof profile.pos_config === 'object'
+      ? profile.pos_config.adminPinHints
+      : null) ||
+    (config.adminPinHints && typeof config.adminPinHints === 'object'
+      ? config.adminPinHints
+      : {});
+  const posConfig = {
+    ...(profile.pos_config && typeof profile.pos_config === 'object' ? profile.pos_config : {}),
+    ...config,
+    grocery: parsed.grocery,
+    household: parsed.household,
+    adminPinHints: {
+      grocery: String(grocerySeed?.pin || existingHints.grocery || '').trim(),
+      household: String(householdSeed?.pin || existingHints.household || '').trim(),
+    },
+  };
+  const { data: updated, error } = await supabase
     .from('merchant_profiles')
     .update({ pos_enabled: true, pos_config: posConfig })
-    .eq('phone', phone);
+    .eq('phone', phone)
+    .select('phone')
+    .maybeSingle();
   if (error) throw error;
+  if (!updated) {
+    throw new Error('تعذّر تفعيل الكاشير لهذا التاجر.');
+  }
 
   const created = [];
   for (const seed of staffSeeds) {
@@ -168,7 +208,13 @@ async function enablePosStore(merchantPhone, config = {}, staffSeeds = []) {
       pin: seed.pin || null,
     });
   }
-  return { merchantPhone: phone, posEnabled: true, posConfig, staff: created };
+  return {
+    merchantPhone: phone,
+    storeName: profile.store_name || '',
+    posEnabled: true,
+    posConfig,
+    staff: created,
+  };
 }
 
 async function getPosMerchantOverview(merchantPhone) {
@@ -226,11 +272,24 @@ async function getPosMerchantOverview(merchantPhone) {
 
   const posSalesTotal = (sales || []).reduce((sum, row) => sum + Number(row.total || 0), 0);
 
+  const rawConfig =
+    profile?.pos_config && typeof profile.pos_config === 'object'
+      ? profile.pos_config
+      : {};
+  const hints =
+    rawConfig.adminPinHints && typeof rawConfig.adminPinHints === 'object'
+      ? rawConfig.adminPinHints
+      : {};
+
   return {
     merchantPhone: phone,
     storeName: profile?.store_name || '',
     posEnabled: profile?.pos_enabled === true,
     posConfig: parsePosConfig(profile || {}),
+    adminPinHints: {
+      grocery: String(hints.grocery || '').trim(),
+      household: String(hints.household || '').trim(),
+    },
     products: {
       grocery: groceryProducts,
       household: householdProducts,
@@ -242,6 +301,30 @@ async function getPosMerchantOverview(merchantPhone) {
     staff,
     shiftsToday: (await listShiftsToday(phone)).length,
   };
+}
+
+async function listPosEnabledMerchants({ limit = 50 } = {}) {
+  const supabase = assertSupabaseAdmin();
+  const { data, error } = await supabase
+    .from('merchant_profiles')
+    .select('phone, store_name, pos_enabled, pos_config')
+    .eq('pos_enabled', true)
+    .order('store_name', { ascending: true })
+    .limit(Math.min(Math.max(Number(limit) || 50, 1), 100));
+  if (error) throw error;
+  return (data || []).map((row) => {
+    const raw = row.pos_config && typeof row.pos_config === 'object' ? row.pos_config : {};
+    const hints =
+      raw.adminPinHints && typeof raw.adminPinHints === 'object' ? raw.adminPinHints : {};
+    return {
+      phone: String(row.phone || '').trim(),
+      storeName: String(row.store_name || '').trim(),
+      adminPinHints: {
+        grocery: String(hints.grocery || '').trim(),
+        household: String(hints.household || '').trim(),
+      },
+    };
+  });
 }
 
 async function listShiftsToday(merchantPhone) {
@@ -256,7 +339,7 @@ async function listShiftsToday(merchantPhone) {
     .gte('opened_at', start.toISOString())
     .order('opened_at', { ascending: false });
   if (error) {
-    if (/does not exist|relation/i.test(String(error.message || ''))) return [];
+    if (/does not exist|relation|schema cache/i.test(String(error.message || ''))) return [];
     throw error;
   }
   return data || [];
@@ -277,7 +360,7 @@ async function getOpenShift(merchantPhone, department) {
   }
   const { data, error } = await query.maybeSingle();
   if (error) {
-    if (/does not exist|relation/i.test(String(error.message || ''))) return null;
+    if (/does not exist|relation|schema cache/i.test(String(error.message || ''))) return null;
     throw error;
   }
   return data || null;
@@ -303,7 +386,14 @@ async function openShift({ merchantPhone, staffId, department, cashierName, open
     })
     .select()
     .maybeSingle();
-  if (error) throw error;
+  if (error) {
+    if (/does not exist|relation|schema cache/i.test(String(error.message || ''))) {
+      throw new Error(
+        'جدول الورديات غير مُنشأ بعد. نفّذ supabase/20260819_kashier_shifts.sql في Supabase SQL Editor.',
+      );
+    }
+    throw error;
+  }
   return data;
 }
 
@@ -407,6 +497,7 @@ module.exports = {
   upsertKashierStaff,
   enablePosStore,
   getPosMerchantOverview,
+  listPosEnabledMerchants,
   getOpenShift,
   openShift,
   closeShift,

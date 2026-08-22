@@ -20,10 +20,12 @@ import { AllProfessionalsPage, PendingProfessionalsPage } from './features/profe
 import { ProfessionalDetailPage } from './features/professionals/ProfessionalDetailPage';
 import { PushNotificationsPage } from './features/notifications/PushNotificationsPage';
 import { MaintenancePage } from './features/settings/MaintenancePage';
+import { OpsSettingsPage } from './features/settings/OpsSettingsPage';
 import { AuditLogsPage } from './features/audit/AuditLogsPage';
 import { TaxiPlacesPage } from './features/taxi/TaxiPlacesPage';
 import { TaxiOpsPage } from './features/taxi/TaxiOpsPage';
 import { TaxiDeliveryPage } from './features/taxi/TaxiDeliveryPage';
+import { TaxiRatingsPage } from './features/taxi/TaxiRatingsPage';
 import { SupportChatPage } from './features/support-chat/SupportChatPage';
 import { OrdersOpsPage } from './features/orders/OrdersOpsPage';
 import { KashierOpsPage } from './features/kashier/KashierOpsPage';
@@ -85,8 +87,10 @@ function ProtectedRoutes() {
         <Route path="support-chat" element={<SupportChatPage />} />
         <Route path="tickets" element={<SupportTicketsPage />} />
         <Route path="orders" element={<OrdersOpsPage />} />
+        <Route path="ops-settings" element={<OpsSettingsPage />} />
         <Route path="kashier" element={<KashierOpsPage />} />
         <Route path="taxi" element={<TaxiOpsPage />} />
+        <Route path="taxi-ratings" element={<TaxiRatingsPage />} />
         <Route path="live" element={<LiveOpsPage />} />
         <Route path="search" element={<UnifiedSearchPage />} />
         <Route path="drivers" element={<OperatorsListPage kind="driver" />} />

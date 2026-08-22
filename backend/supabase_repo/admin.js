@@ -85,6 +85,7 @@ const {
   deleteMerchantProfile,
   saveMerchantProduct,
 } = require('./merchants');
+const { saveMerchantServiceProfile } = require('./merchant_service_profiles');
 const {
   deleteCustomerProfile,
   deleteAppUser,
@@ -822,7 +823,7 @@ function mapAdminProductRow(product) {
   };
 }
 
-async function getAdminMerchantDetails(adminPhone, merchantPhone) {
+async function getAdminMerchantDetails(adminPhone, merchantPhone, options = {}) {
   await assertAdminAccess(adminPhone);
 
   const profile = await getMerchantProfile(merchantPhone);
@@ -830,9 +831,20 @@ async function getAdminMerchantDetails(adminPhone, merchantPhone) {
     throw new Error('Merchant not found.');
   }
 
+  const skipProducts = options.skipProducts === true;
+  const skipOrders = options.skipOrders === true;
+
   const [orders, products, appUser, merchantState] = await Promise.all([
-    getMerchantIncomingOrders(profile.phone),
-    getMerchantProducts(profile.phone),
+    skipOrders ? Promise.resolve([]) : getMerchantIncomingOrders(profile.phone),
+    skipProducts
+      ? Promise.resolve([])
+      : getMerchantProducts(profile.phone).catch((error) => {
+          console.warn(
+            'getAdminMerchantDetails products skipped:',
+            error?.message || error,
+          );
+          return [];
+        }),
     getAppUser(profile.phone),
     getUserState(profile.phone).catch(() => null),
   ]);
@@ -1162,7 +1174,10 @@ async function getAllProfessionals(adminPhone) {
 }
 
 async function getAdminProfessionalDetails(adminPhone, professionalPhone) {
-  const base = await getAdminMerchantDetails(adminPhone, professionalPhone);
+  const base = await getAdminMerchantDetails(adminPhone, professionalPhone, {
+    skipProducts: true,
+    skipOrders: true,
+  });
   const profile = await getMerchantProfile(professionalPhone);
   if (!profile) {
     throw new Error('Professional not found.');
@@ -2611,6 +2626,118 @@ async function preRegisterMerchantAccount(adminPhone, payload = {}) {
     storeName: String(refreshed?.store_name ?? '').trim(),
     isBazaarMember,
     serviceSubCategory: serviceSubCategory || null,
+  };
+}
+
+async function updateProfessionalCategoryByAdmin(adminPhone, payload = {}) {
+  await assertAdminAccess(adminPhone);
+
+  const rawPhone = String(
+    payload.professionalPhone ?? payload.merchantPhone ?? payload.phone ?? '',
+  ).trim();
+  if (!rawPhone) {
+    throw new Error('رقم الهاتف مطلوب.');
+  }
+
+  const phoneKey = await resolvePhoneKey(rawPhone);
+  const profile = await getMerchantProfile(phoneKey);
+  if (!profile) {
+    throw new Error('المهني غير موجود.');
+  }
+  if (!isProfessionalMerchantProfile(profile)) {
+    throw new Error('هذا الحساب ليس مهنياً.');
+  }
+
+  const professionId = String(
+    payload.professionId ??
+      payload.profession_id ??
+      payload.professionalCategoryId ??
+      payload.professional_category_id ??
+      '',
+  ).trim();
+  const category = await resolveProfessionalCategory(professionId);
+  if (!category) {
+    throw new Error('يرجى اختيار تخصص مهني صحيح.');
+  }
+
+  const existingInfo = normalizeObject(profile.professional_info);
+  const currentId = String(
+    profile.professional_category_id || existingInfo.professionId || '',
+  ).trim();
+  if (currentId === professionId) {
+    return {
+      success: true,
+      phone: phoneKey,
+      professionId,
+      professionNameAr: category.labelAr,
+      professionNameEn: category.labelEn,
+      categoryLabel: mapProfessionalCategoryLabel(professionId),
+      previousProfessionId: currentId || null,
+      unchanged: true,
+    };
+  }
+
+  const professionalInfo = {
+    ...existingInfo,
+    professionId,
+    professionNameAr: category.labelAr,
+    professionNameEn: category.labelEn,
+  };
+
+  const serviceIds = normalizeArray(profile.service_ids);
+  const nextServiceIds = serviceIds.length
+    ? [...new Set([...serviceIds.map(String), 'professionals'])]
+    : ['professionals'];
+
+  await saveMerchantProfile(phoneKey, {
+    primary_service_id: 'professionals',
+    service_ids: nextServiceIds,
+    active_service_id: 'professionals',
+    professional_category_id: professionId,
+    professional_info: professionalInfo,
+    _adminModerationBypass: true,
+  });
+
+  const merchantState = (await getUserState(phoneKey)) || {};
+  const merchantStore = normalizeObject(merchantState.merchantStore);
+  merchantStore.category = 'professionals';
+  merchantStore.primary_service_id = 'professionals';
+  merchantStore.primaryServiceId = 'professionals';
+  merchantStore.active_service_id = 'professionals';
+  merchantStore.activeServiceId = 'professionals';
+  merchantStore.service_ids = nextServiceIds;
+  merchantStore.serviceIds = nextServiceIds;
+  merchantStore.professionalCategoryId = professionId;
+  merchantStore.professionalInfo = professionalInfo;
+  merchantStore.isProfessional = true;
+
+  await saveUserState(phoneKey, {
+    ...merchantState,
+    merchantStore,
+    multiRoleAccount: true,
+  });
+
+  try {
+    await saveMerchantServiceProfile(phoneKey, 'professionals', {
+      professional_category_id: professionId,
+      professional_info: professionalInfo,
+      store_name: profile.store_name,
+    });
+  } catch (serviceProfileError) {
+    console.warn(
+      'updateProfessionalCategory service profile:',
+      serviceProfileError?.message || serviceProfileError,
+    );
+  }
+
+  return {
+    success: true,
+    phone: phoneKey,
+    professionId,
+    professionNameAr: category.labelAr,
+    professionNameEn: category.labelEn,
+    categoryLabel: mapProfessionalCategoryLabel(professionId),
+    previousProfessionId: currentId || null,
   };
 }
 
@@ -4248,6 +4375,7 @@ module.exports = {
   assertPlatformAdminAccess,
   preRegisterMerchantAccount,
   updateMerchantCategoryByAdmin,
+  updateProfessionalCategoryByAdmin,
   preRegisterCustomerAccount,
   preRegisterDriverAccount,
   preRegisterCourierAccount,

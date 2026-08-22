@@ -61,7 +61,15 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
 
   @override
   void dispose() {
-    context.read<TaxiProvider>().stopPolling();
+    final taxi = context.read<TaxiProvider>();
+    final active = taxi.currentRequest;
+    final keepAlive = active != null &&
+        !active.isCompleted &&
+        !active.isCancelled;
+    // إبقاء التحديثات حيّة إذا خرج الزبون والطلب ما زال نشطاً.
+    if (!keepAlive) {
+      taxi.stopPolling();
+    }
     super.dispose();
   }
 
@@ -143,7 +151,8 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
               child: const TaxiCurrentRequestTab(),
             ),
             _TaxiTabPage(
-              title: 'سجل الطلبات',
+              title: 'سجل الرحلات',
+              subtitle: 'رحلاتك المكتملة والملغاة',
               onBackToMap: _openMapTab,
               child: TaxiHistoryTab(onReplayTrip: _replayTripFromHistory),
             ),
@@ -154,9 +163,11 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
             ),
             _TaxiTabPage(
               title: 'حسابي',
+              subtitle: 'حسابك في خدمة طلب التكسي',
               onBackToMap: _openMapTab,
               child: TaxiCustomerAccountScreen(
                 onUseSavedPlace: _useSavedPlaceForTrip,
+                onOpenHistory: () => _openBottomTab(1),
               ),
             ),
           ],
@@ -315,6 +326,7 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
 
 class _TaxiTabPage extends StatelessWidget {
   final String title;
+  final String? subtitle;
   final Widget child;
   final VoidCallback onBackToMap;
 
@@ -322,29 +334,70 @@ class _TaxiTabPage extends StatelessWidget {
     required this.title,
     required this.child,
     required this.onBackToMap,
+    this.subtitle,
   });
 
   @override
   Widget build(BuildContext context) {
+    final branded = subtitle != null && subtitle!.trim().isNotEmpty;
+
     return Scaffold(
       backgroundColor: const Color(0xFFF2F2F7),
       appBar: AppBar(
         leading: IconButton(
           onPressed: onBackToMap,
-          icon: const Icon(Icons.map_outlined, color: AppColors.primary),
+          icon: Icon(
+            branded ? Icons.arrow_forward_rounded : Icons.map_outlined,
+            color: branded ? Colors.white : AppColors.primary,
+          ),
           tooltip: 'طلب رحلة',
         ),
-        title: Text(
-          title,
-          style: const TextStyle(
-            fontFamily: 'Cairo',
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        centerTitle: true,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        title: branded
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.w900,
+                      fontSize: 18,
+                      color: Colors.white,
+                    ),
+                  ),
+                  Text(
+                    subtitle!,
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                      color: Colors.white.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ],
+              )
+            : Text(
+                title,
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+        centerTitle: !branded,
+        backgroundColor: branded ? AppColors.primary : Colors.white,
+        foregroundColor: branded ? Colors.white : Colors.black,
         elevation: 0,
+        flexibleSpace: branded
+            ? Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF1A6D7A), AppColors.primary],
+                  ),
+                ),
+              )
+            : null,
       ),
       body: child,
     );

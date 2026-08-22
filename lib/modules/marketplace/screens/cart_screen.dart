@@ -11,6 +11,7 @@ import '../services/customer_checkout_service.dart';
 import '../providers/customer_provider_context.dart';
 import '../services/customer_service.dart';
 import '../../../core/config/app_config.dart';
+import '../../../services/app_config_service.dart';
 import '../../../services/app_location_service.dart';
 import '../../../core/navigation/customer_navigation.dart';
 import '../../../core/ui/app_bottom_nav_style.dart';
@@ -288,7 +289,7 @@ class _CartScreenState extends State<CartScreen> {
           );
 
           if (dist != null && dist > 0) {
-            final fee = AppConfig.calculateDeliveryFee(dist);
+            final fee = AppConfigService.instance.calculateCourierDeliveryFee(dist);
             newMerchantFees[phone] = fee;
             totalFee += fee;
             if (dist > maxDistance) maxDistance = dist;

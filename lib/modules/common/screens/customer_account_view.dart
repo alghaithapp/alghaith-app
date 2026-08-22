@@ -252,6 +252,58 @@ class _QuickActionsCard extends StatelessWidget {
             showDivider: true,
           ),
           _QuickActionRow(
+            icon: Icons.chat_bubble_rounded,
+            title: 'المحادثات',
+            subtitle: 'رسائل الطلبات والدعم',
+            onTap: () => Navigator.of(context, rootNavigator: true).push(
+              CupertinoPageRoute(builder: (_) => const ChatInboxScreen()),
+            ),
+            showDivider: true,
+            trailing: FutureBuilder<int>(
+              future: ChatService.fetchUnreadCount(),
+              builder: (context, snapshot) {
+                final count = snapshot.data ?? 0;
+                if (count <= 0) {
+                  return Icon(
+                    CupertinoIcons.chevron_left,
+                    size: 16,
+                    color: Colors.grey.shade300,
+                  );
+                }
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.red,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        count > 99 ? '99+' : '$count',
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      CupertinoIcons.chevron_left,
+                      size: 16,
+                      color: Colors.grey.shade300,
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          _QuickActionRow(
             icon: Icons.badge_rounded,
             title: 'بيانات الحساب الكامل',
             subtitle: 'عرض وتحديث بياناتك',
@@ -274,6 +326,7 @@ class _QuickActionRow extends StatelessWidget {
   final String subtitle;
   final VoidCallback onTap;
   final bool showDivider;
+  final Widget? trailing;
 
   const _QuickActionRow({
     required this.icon,
@@ -281,6 +334,7 @@ class _QuickActionRow extends StatelessWidget {
     required this.subtitle,
     required this.onTap,
     required this.showDivider,
+    this.trailing,
   });
 
   @override
@@ -338,11 +392,12 @@ class _QuickActionRow extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(
-                CupertinoIcons.chevron_left,
-                size: 16,
-                color: Colors.grey.shade300,
-              ),
+              trailing ??
+                  Icon(
+                    CupertinoIcons.chevron_left,
+                    size: 16,
+                    color: Colors.grey.shade300,
+                  ),
             ],
           ),
         ),
@@ -363,49 +418,6 @@ class _SettingsListCard extends StatelessWidget {
         title: 'سجل الطلبات',
         onTap: () => Navigator.of(context, rootNavigator: true).push(
           CupertinoPageRoute(builder: (_) => const OrdersScreen()),
-        ),
-      ),
-      _SettingsItemData(
-        icon: CupertinoIcons.chat_bubble_2_fill,
-        color: AppColors.primary,
-        title: 'المحادثات',
-        onTap: () => Navigator.of(context, rootNavigator: true).push(
-          CupertinoPageRoute(builder: (_) => const ChatInboxScreen()),
-        ),
-        trailingBadge: FutureBuilder<int>(
-          future: ChatService.fetchUnreadCount(),
-          builder: (context, snapshot) {
-            final count = snapshot.data ?? 0;
-            if (count <= 0) {
-              return Icon(CupertinoIcons.chevron_left,
-                  size: 16, color: Colors.grey.shade300);
-            }
-            return Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: Colors.red,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    count > 99 ? '99+' : '$count',
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Icon(CupertinoIcons.chevron_left,
-                    size: 16, color: Colors.grey.shade300),
-              ],
-            );
-          },
         ),
       ),
       _SettingsItemData(

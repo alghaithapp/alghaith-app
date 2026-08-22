@@ -217,7 +217,7 @@ class DrvToggleRow extends StatelessWidget {
 }
 
 /// A card showing a delivery order for a driver.
-class DrvDeliveryCard extends StatelessWidget {
+class DrvDeliveryCard extends StatefulWidget {
   final ActiveOrder order;
 
   const DrvDeliveryCard({
@@ -226,8 +226,55 @@ class DrvDeliveryCard extends StatelessWidget {
   });
 
   @override
+  State<DrvDeliveryCard> createState() => _DrvDeliveryCardState();
+}
+
+class _DrvDeliveryCardState extends State<DrvDeliveryCard> {
+  bool _accepting = false;
+  bool _rejecting = false;
+
+  bool get _busy => _accepting || _rejecting;
+
+  Future<void> _onAccept(DeliveryService courier) async {
+    if (_busy) return;
+    setState(() => _accepting = true);
+    try {
+      await courier.acceptDeliveryOrder(widget.order.id);
+    } catch (e) {
+      if (!mounted) return;
+      final raw = '$e';
+      final message = raw.contains(DeliveryService.busyDeliveryMessage)
+          ? DeliveryService.busyDeliveryMessage
+          : raw.replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message, style: const TextStyle(fontFamily: 'Cairo')),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _accepting = false);
+    }
+  }
+
+  Future<void> _onReject(DeliveryService courier) async {
+    if (_busy) return;
+    setState(() => _rejecting = true);
+    try {
+      await courier.rejectDeliveryOrder(widget.order.id);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$e')),
+      );
+    } finally {
+      if (mounted) setState(() => _rejecting = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final courier = context.courierProvider;
+    final order = widget.order;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -290,18 +337,21 @@ class DrvDeliveryCard extends StatelessWidget {
                     color: Colors.red,
                     borderRadius: BorderRadius.circular(12),
                     minimumSize: Size.zero,
-                    onPressed: () async {
-                      try {
-                        await courier.rejectDeliveryOrder(order.id);
-                      } catch (e) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('$e')),
-                        );
-                      }
-                    },
-                    child: Text('رفض',
-                        style:
-                            const TextStyle(color: Colors.white, fontSize: 12)),
+                    onPressed: _busy ? null : () => _onReject(courier),
+                    child: _rejecting
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'رفض',
+                            style:
+                                TextStyle(color: Colors.white, fontSize: 12),
+                          ),
                   ),
                   const SizedBox(width: 8),
                   CupertinoButton(
@@ -310,28 +360,21 @@ class DrvDeliveryCard extends StatelessWidget {
                     color: Colors.green,
                     borderRadius: BorderRadius.circular(12),
                     minimumSize: Size.zero,
-                    onPressed: () async {
-                      try {
-                        await courier.acceptDeliveryOrder(order.id);
-                      } catch (e) {
-                        final raw = '$e';
-                        final message = raw.contains(
-                                DeliveryService.busyDeliveryMessage)
-                            ? DeliveryService.busyDeliveryMessage
-                            : raw.replaceFirst('Exception: ', '');
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              message,
-                              style: const TextStyle(fontFamily: 'Cairo'),
+                    onPressed: _busy ? null : () => _onAccept(courier),
+                    child: _accepting
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
                             ),
+                          )
+                        : const Text(
+                            'موافقة',
+                            style:
+                                TextStyle(color: Colors.white, fontSize: 12),
                           ),
-                        );
-                      }
-                    },
-                    child: Text('موافقة',
-                        style:
-                            const TextStyle(color: Colors.white, fontSize: 12)),
                   ),
                 ],
               ),

@@ -457,6 +457,21 @@ export async function updateMerchantCategory(
   );
 }
 
+export async function updateProfessionalCategory(
+  token: string,
+  payload: import('./admin-types').ProfessionalCategoryUpdatePayload,
+) {
+  return request<import('./admin-types').ProfessionalCategoryUpdateResponse>(
+    DATABASE_API_BASE_URL,
+    '/db/admin/professional-category',
+    {
+      method: 'PUT',
+      token,
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
 export interface AdminMerchantProfilePatch {
   merchantPhone: string;
   storeName?: string;
@@ -766,6 +781,13 @@ export async function saveAppConfig(token: string, key: string, value: unknown) 
   });
 }
 
+export async function loadDeliveryConfig(token: string) {
+  return loadAppConfig<Record<string, unknown>>(token, 'delivery-config');
+}
+export async function saveDeliveryConfig(token: string, value: Record<string, unknown>) {
+  return saveAppConfig(token, 'delivery_config', value);
+}
+
 export async function loadTaxiPricing(token: string) {
   return loadAppConfig<Record<string, unknown>>(token, 'taxi-pricing');
 }
@@ -971,6 +993,46 @@ export interface SupportChatMessage {
   message_type: string;
   content: string;
   created_at: string;
+  read_at?: string | null;
+  deleted_at?: string | null;
+}
+
+export interface SupportContextOrder {
+  id: string;
+  orderNumber?: string;
+  statusAr?: string;
+  total?: number;
+  createdAt?: string | null;
+  href: string;
+}
+
+export interface SupportContextTrip {
+  id: string;
+  statusAr?: string;
+  fare?: number;
+  createdAt?: string | null;
+  href: string;
+}
+
+export interface SupportCustomerContext {
+  phone: string;
+  name: string | null;
+  role: string;
+  roleLabel: string;
+  storeName: string | null;
+  orders: SupportContextOrder[];
+  trips: SupportContextTrip[];
+  tickets: SupportTicket[];
+  conversation: {
+    messageCount: number;
+    firstMessageAt: string | null;
+    lastMessageAt: string | null;
+  };
+  links: {
+    account: string;
+    tickets: string;
+  };
+  refreshedAt: string;
 }
 
 export async function loadSupportThreads(token: string): Promise<SupportChatThread[]> {
@@ -980,28 +1042,93 @@ export async function loadSupportThreads(token: string): Promise<SupportChatThre
 export async function loadSupportMessages(
   token: string,
   userPhone: string,
+  options: {
+    limit?: number;
+    offset?: number;
+    after?: string;
+    before?: string;
+  } = {},
 ): Promise<SupportChatMessage[]> {
   const encoded = encodeURIComponent(userPhone.trim());
+  const params = new URLSearchParams();
+  if (options.limit != null) params.set('limit', String(options.limit));
+  if (options.offset != null) params.set('offset', String(options.offset));
+  if (options.after?.trim()) params.set('after', options.after.trim());
+  if (options.before?.trim()) params.set('before', options.before.trim());
+  const query = params.toString() ? `?${params.toString()}` : '';
   const rows = await request<SupportChatMessage[]>(
     DATABASE_API_BASE_URL,
-    `/db/chat/support/${encoded}`,
+    `/db/chat/support/${encoded}${query}`,
     { token },
   );
-  return Array.isArray(rows) ? [...rows].reverse() : [];
+  return Array.isArray(rows) ? rows : [];
 }
 
 export async function sendSupportMessage(
   token: string,
   userPhone: string,
   content: string,
-  senderName = 'الإدارة',
+  options: { senderName?: string; messageType?: string } = {},
 ): Promise<SupportChatMessage> {
   const encoded = encodeURIComponent(userPhone.trim());
   return request<SupportChatMessage>(DATABASE_API_BASE_URL, `/db/chat/support/${encoded}`, {
     method: 'POST',
     token,
-    body: JSON.stringify({ content, senderName }),
+    body: JSON.stringify({
+      content,
+      senderName: options.senderName ?? 'فريق الدعم — الغيث',
+      messageType: options.messageType ?? 'text',
+    }),
   });
+}
+
+export async function loadSupportContext(token: string, userPhone: string): Promise<SupportCustomerContext> {
+  const encoded = encodeURIComponent(userPhone.trim());
+  return request<SupportCustomerContext>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/support-context/${encoded}`,
+    { token },
+  );
+}
+
+async function fileToBase64(file: File): Promise<string> {
+  const arrayBuffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(arrayBuffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+export async function uploadChatMediaImage(
+  token: string,
+  file: File,
+  ownerId: string,
+): Promise<string> {
+  const imageBase64 = await fileToBase64(file);
+  const result = await request<{
+    url?: string;
+    urls?: Record<string, string>;
+  }>(DATABASE_API_BASE_URL, '/db/media/upload', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({
+      imageBase64,
+      ownerType: 'admin',
+      ownerId: ownerId.trim(),
+      role: 'chat',
+    }),
+  });
+
+  const direct = result.url?.trim();
+  if (direct) return direct;
+  const urls = result.urls || {};
+  for (const key of ['512', '256', 'thumbnail', 'original']) {
+    const candidate = urls[key]?.trim();
+    if (candidate) return candidate;
+  }
+  throw new Error('لم يتم استلام رابط الصورة من الخادم.');
 }
 
 export async function markSupportThreadRead(token: string, userPhone: string) {
@@ -1146,6 +1273,47 @@ export async function loadAdminTaxiCaptainLeaderboard(
   );
 }
 
+export async function loadAdminTaxiRatings(
+  token: string,
+  params: {
+    days?: number;
+    page?: number;
+    limit?: number;
+    minRating?: number;
+    maxRating?: number;
+    phone?: string;
+    needsReview?: boolean;
+  } = {},
+) {
+  const qs = new URLSearchParams();
+  if (params.days) qs.set('days', String(params.days));
+  if (params.page) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.minRating != null) qs.set('minRating', String(params.minRating));
+  if (params.maxRating != null) qs.set('maxRating', String(params.maxRating));
+  if (params.phone) qs.set('phone', params.phone);
+  if (params.needsReview) qs.set('needsReview', '1');
+  const query = qs.toString() ? `?${qs}` : '';
+  return request<{
+    items: AdminTaxiTrip[];
+    total: number;
+    page: number;
+    limit: number;
+    stats?: {
+      total: number;
+      averageRating: number;
+      lowCount: number;
+      withComment: number;
+      needsReviewCount: number;
+      days: number;
+    };
+  }>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/taxi/ratings${query}`,
+    { token },
+  );
+}
+
 export async function loadAdminTaxiTripById(token: string, tripId: string) {
   return request<AdminTaxiTrip>(
     DATABASE_API_BASE_URL,
@@ -1253,11 +1421,31 @@ export async function loadTaxiDriversPushHealth(token: string) {
 }
 
 export async function loadAdminKashierOverview(token: string, merchantPhone: string) {
-  return request<Record<string, unknown>>(
+  return request<{
+    merchantPhone?: string;
+    storeName?: string;
+    posEnabled?: boolean;
+    adminPinHints?: { grocery?: string; household?: string };
+    products?: { grocery?: number; household?: number; total?: number };
+    orders?: Record<string, number>;
+    posSalesTotal?: number;
+    staff?: Array<{ username: string; role: string; department: string; display_name: string }>;
+    shiftsToday?: number;
+  }>(
     DATABASE_API_BASE_URL,
     `/db/admin/kashier/overview?merchantPhone=${encodeURIComponent(merchantPhone)}`,
     { token },
   );
+}
+
+export async function loadAdminKashierStores(token: string) {
+  return request<{
+    items: Array<{
+      phone: string;
+      storeName: string;
+      adminPinHints?: { grocery?: string; household?: string };
+    }>;
+  }>(DATABASE_API_BASE_URL, '/db/admin/kashier/stores', { token });
 }
 
 export async function enableAdminKashierStore(

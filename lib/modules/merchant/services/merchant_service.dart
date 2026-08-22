@@ -14,10 +14,12 @@ import '../../../core/orders/order_adjustment.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/phone_utils.dart';
+import 'merchant_service_profile_cache.dart';
 
 class MerchantService extends ChangeNotifier {
   // ── Merchant store state ───────────────────────────────────────
   Map<String, dynamic>? _merchantStore;
+  Map<String, Map<String, dynamic>> _serviceProfiles = {};
   List<ListItem> _items = [];
 
   // ── Offers & reviews ──────────────────────────────────────────
@@ -41,6 +43,81 @@ class MerchantService extends ChangeNotifier {
 
   // ── Getters ─────────────────────────────────────────────────────
   Map<String, dynamic>? get merchantStore => _merchantStore;
+  Map<String, Map<String, dynamic>> get merchantServiceProfiles =>
+      Map.unmodifiable(_serviceProfiles);
+
+  Map<String, dynamic>? serviceProfileFor(String serviceId, {String? serviceSubCategory}) {
+    final normalized = normalizeMerchantServiceId(serviceId.trim());
+    if (normalized.isEmpty) return null;
+    final sub = (serviceSubCategory ?? '').trim();
+    if (sub.isNotEmpty) {
+      return _serviceProfiles[
+          MerchantServiceProfileCache.profileKey(normalized, serviceSubCategory: sub)];
+    }
+    final direct = _serviceProfiles[normalized];
+    if (direct != null) return direct;
+    for (final entry in _serviceProfiles.entries) {
+      final parsed = MerchantServiceProfileCache.parseProfileKey(entry.key);
+      if (parsed['serviceId'] == normalized) return entry.value;
+    }
+    return null;
+  }
+
+  void _syncServiceProfilesToStore() {
+    if (_merchantStore == null) return;
+    if (_serviceProfiles.isEmpty) return;
+    _merchantStore!['serviceProfiles'] = Map<String, dynamic>.from(
+      _serviceProfiles.map((key, value) => MapEntry(key, Map<String, dynamic>.from(value))),
+    );
+    _merchantStore!['service_profiles'] = _merchantStore!['serviceProfiles'];
+  }
+
+  void _persistActiveServiceProfileToCache() {
+    if (_merchantStore == null) return;
+    final serviceId = merchantActiveServiceId;
+    if (serviceId.isEmpty) return;
+    final sub = MerchantServiceProfileCache.resolveSubCategory(_merchantStore);
+    final key = MerchantServiceProfileCache.profileKey(
+      serviceId,
+      serviceSubCategory: sub,
+    );
+    _serviceProfiles[key] = MerchantServiceProfileCache.extractFromStore(
+      _merchantStore!,
+      serviceId: serviceId,
+      serviceSubCategory: sub,
+    );
+    _syncServiceProfilesToStore();
+  }
+
+  Map<String, dynamic> _storeWithSwitchedActiveService(String serviceId) {
+    final base = Map<String, dynamic>.from(_merchantStore ?? {});
+    final keepKeys = {
+      'name',
+      'phone',
+      'whatsapp',
+      'address',
+      'latitude',
+      'longitude',
+      'lat',
+      'lng',
+      'serviceIds',
+      'service_ids',
+      'serviceEnabled',
+      'service_enabled',
+      'isApproved',
+      'approvalStatus',
+      'isBazaarMember',
+      'adminPreRegistered',
+    };
+    final next = <String, dynamic>{};
+    for (final key in keepKeys) {
+      if (base.containsKey(key)) next[key] = base[key];
+    }
+    next['category'] = serviceId;
+    next['activeServiceId'] = serviceId;
+    next['active_service_id'] = serviceId;
+    return next;
+  }
   List<MerchantOffer> get merchantOffers =>
       List<MerchantOffer>.unmodifiable(_merchantOffers);
   List<MerchantReview> get merchantReviews =>
@@ -437,7 +514,12 @@ class MerchantService extends ChangeNotifier {
         _toDoubleValue(storeData['lat']);
     final longitude = _toDoubleValue(storeData['longitude']) ??
         _toDoubleValue(storeData['lng']);
+    final previous = _merchantStore == null
+        ? <String, dynamic>{}
+        : Map<String, dynamic>.from(_merchantStore!);
+    _persistActiveServiceProfileToCache();
     final nextStore = {
+      ...previous,
       ...storeData,
       'name': (storeData['name'] as String?)?.trim() ?? '',
       'description': (storeData['description'] as String?)?.trim() ?? '',
@@ -488,7 +570,25 @@ class MerchantService extends ChangeNotifier {
         'professionalCategoryId':
             (storeData['professionalInfo'] as Map)['professionId'],
     };
+    if (storeData['professionalInfo'] == null &&
+        storeData['professional_info'] == null) {
+      nextStore.remove('professionalInfo');
+      nextStore.remove('professional_info');
+    }
+    final activeForCache =
+        (nextStore['activeServiceId'] as String?)?.trim() ??
+            activeServiceId;
+    final subForCache = MerchantServiceProfileCache.resolveSubCategory(nextStore);
+    _serviceProfiles[MerchantServiceProfileCache.profileKey(
+      activeForCache,
+      serviceSubCategory: subForCache,
+    )] = MerchantServiceProfileCache.extractFromStore(
+      nextStore,
+      serviceId: activeForCache,
+      serviceSubCategory: subForCache,
+    );
     _merchantStore = {...nextStore};
+    _syncServiceProfilesToStore();
     final requiresAccountApproval = MerchantProfileFields.accountRequiresApproval(
       _merchantStore,
     );
@@ -593,6 +693,8 @@ class MerchantService extends ChangeNotifier {
     final normalized = normalizeMerchantServiceId(serviceId.trim());
     if (normalized.isEmpty) return;
 
+    _persistActiveServiceProfileToCache();
+
     var ids = merchantServiceIds;
     if (!ids.contains(normalized)) {
       ids = <String>[...ids, normalized];
@@ -600,8 +702,24 @@ class MerchantService extends ChangeNotifier {
       _merchantStore!['service_ids'] = ids;
     }
 
-    _merchantStore!['activeServiceId'] = normalized;
-    _merchantStore!['active_service_id'] = normalized;
+    final cached = serviceProfileFor(normalized);
+    if (cached != null) {
+      _merchantStore = MerchantServiceProfileCache.applyToStore(
+        _merchantStore!,
+        cached,
+        serviceId: normalized,
+        serviceSubCategory:
+            (cached['serviceSubCategory'] ?? cached['service_sub_category'])
+                ?.toString(),
+      );
+    } else {
+      _merchantStore = {
+        ..._storeWithSwitchedActiveService(normalized),
+        'serviceIds': ids,
+        'service_ids': ids,
+      };
+    }
+    _syncServiceProfilesToStore();
     notifyListeners();
     await _persistMerchantStoreAndState();
   }
@@ -1817,6 +1935,41 @@ class MerchantService extends ChangeNotifier {
         MerchantProfileFields.rejectionMessage(previousStore);
 
     _merchantStore = _normalizeMerchantSnapshot(snapshot);
+    _serviceProfiles = MerchantServiceProfileCache.parseRemoteProfiles(
+      snapshot['service_profiles'] ?? snapshot['serviceProfiles'],
+    );
+    if (_serviceProfiles.isEmpty) {
+      final sid = (_merchantStore?['activeServiceId'] ??
+              _merchantStore?['active_service_id'] ??
+              _merchantStore?['category'])
+          ?.toString()
+          .trim();
+      if (sid != null && sid.isNotEmpty && _merchantStore != null) {
+        final sub = MerchantServiceProfileCache.resolveSubCategory(_merchantStore);
+        _serviceProfiles[MerchantServiceProfileCache.profileKey(
+          sid,
+          serviceSubCategory: sub,
+        )] = MerchantServiceProfileCache.extractFromStore(
+          _merchantStore!,
+          serviceId: sid,
+          serviceSubCategory: sub,
+        );
+      }
+    } else {
+      final active = merchantActiveServiceId;
+      final cached = serviceProfileFor(active);
+      if (cached != null && _merchantStore != null) {
+        _merchantStore = MerchantServiceProfileCache.applyToStore(
+          _merchantStore!,
+          cached,
+          serviceId: active,
+          serviceSubCategory:
+              (cached['serviceSubCategory'] ?? cached['service_sub_category'])
+                  ?.toString(),
+        );
+      }
+    }
+    _syncServiceProfilesToStore();
     final looksLikeRemoteRow = snapshot.containsKey('store_name') ||
         snapshot.containsKey('service_ids') ||
         snapshot.containsKey('is_approved') ||

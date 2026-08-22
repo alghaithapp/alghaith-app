@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -53,9 +55,11 @@ Future<bool> handleDriverAcceptRequest(
           backgroundColor: Colors.green,
         ),
       );
-      // انتقل تلقائياً لشاشة الرحلة النشطة — لا يحتاج الكابتن للتنقل يدوياً.
-      await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const DriverTripScreen()),
+      // انتقل تلقائياً لشاشة الرحلة النشطة — لا تنتظر إغلاقها (كان يبقي رنين التنبيه).
+      unawaited(
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const DriverTripScreen()),
+        ),
       );
     }
   } else {

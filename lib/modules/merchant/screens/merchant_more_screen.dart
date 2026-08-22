@@ -105,6 +105,42 @@ class MerchantMoreScreen extends StatelessWidget {
                 title: 'تبديل بين الحسابات',
                 onTap: () => showRoleSwitcher(context, app),
               ),
+              _MenuRow(
+                icon: Icons.chat_bubble_outline_rounded,
+                title: 'المحادثات',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const MerchantChatInboxScreen(),
+                  ),
+                ),
+                trailing: FutureBuilder<int>(
+                  future: ChatService.fetchUnreadCount(),
+                  builder: (context, snapshot) {
+                    final count = snapshot.data ?? 0;
+                    if (count <= 0) return const SizedBox.shrink();
+                    return Container(
+                      margin: const EdgeInsetsDirectional.only(end: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE53935),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        count > 99 ? '99+' : '$count',
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
               if (!isPharmacy)
                 _MenuRow(
                   icon: Icons.sync_rounded,
@@ -144,42 +180,6 @@ class MerchantMoreScreen extends StatelessWidget {
                   MaterialPageRoute(
                     builder: (_) => const MerchantStoreSettingsScreen(),
                   ),
-                ),
-              ),
-              _MenuRow(
-                icon: Icons.chat_bubble_outline_rounded,
-                title: 'المحادثات',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const MerchantChatInboxScreen(),
-                  ),
-                ),
-                trailing: FutureBuilder<int>(
-                  future: ChatService.fetchUnreadCount(),
-                  builder: (context, snapshot) {
-                    final count = snapshot.data ?? 0;
-                    if (count <= 0) return const SizedBox.shrink();
-                    return Container(
-                      margin: const EdgeInsetsDirectional.only(end: 6),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE53935),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        count > 99 ? '99+' : '$count',
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
-                      ),
-                    );
-                  },
                 ),
               ),
               _MenuRow(

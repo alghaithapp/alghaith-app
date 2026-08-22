@@ -5,6 +5,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../controllers/taxi_trip_draft_controller.dart';
 import '../providers/taxi_provider.dart';
 import '../services/taxi_places_service.dart';
+import '../utils/taxi_distance_calculator.dart';
 
 /// Bottom Sheet منبثق للبحث عن الانطلاق/الوجهة (نمط أوبر).
 class TaxiSearchBottomSheet extends StatefulWidget {
@@ -413,6 +414,18 @@ class _SuggestionTile extends StatelessWidget {
                   ],
                 ),
               ),
+              if (item.distanceKm != null) ...[
+                Text(
+                  TaxiDistanceCalculator.formatDistanceKm(item.distanceKm!),
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white54 : Colors.grey.shade700,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               Icon(
                 Icons.north_west_rounded,
                 size: 18,

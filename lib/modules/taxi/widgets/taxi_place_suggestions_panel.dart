@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:latlong2/latlong.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../services/taxi_places_service.dart';
+import '../utils/taxi_distance_calculator.dart';
 
 /// قائمة اقتراحات البحث عن مكان.
 class TaxiPlaceSuggestionsPanel extends StatelessWidget {
@@ -66,6 +66,19 @@ class TaxiPlaceSuggestionsPanel extends StatelessWidget {
                     ),
                   ),
                   subtitle: _SuggestionSubtitle(item: item),
+                  trailing: item.distanceKm != null
+                      ? Text(
+                          TaxiDistanceCalculator.formatDistanceKm(
+                            item.distanceKm!,
+                          ),
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.grey.shade700,
+                          ),
+                        )
+                      : null,
                   onTap: () => onSelect(item),
                 );
               },

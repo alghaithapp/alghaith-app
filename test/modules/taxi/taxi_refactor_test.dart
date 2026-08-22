@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 void main() {
   group('TaxiPlaceSearchService.mergeSuggestions', () {
     test('prefers local hits and deduplicates by display name', () {
+      final from = const LatLng(32.9256, 44.7766);
       final merged = TaxiPlaceSearchService.mergeSuggestions(
         localHits: [
           PlaceSearchHit(
@@ -32,11 +33,14 @@ void main() {
             googlePlaceId: 'def',
           ),
         ],
+        distanceFrom: from,
         maxResults: 5,
       );
 
       expect(merged.length, 2);
       expect(merged.first.source, 'server');
+      expect(merged.first.distanceKm, isNotNull);
+      expect(merged.first.distanceKm!, greaterThanOrEqualTo(0));
       expect(merged.last.displayName, 'مستشفى الصويرة');
     });
   });

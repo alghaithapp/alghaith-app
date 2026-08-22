@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/taxi_request.dart';
 import '../providers/taxi_provider.dart';
 import 'taxi_cancel_dialog.dart';
+import 'taxi_complete_trip_sheet.dart';
 
 /// أزرار إلغاء / إنهاء الرحلة للزبون — تظهر حسب حالة الطلب.
 class TaxiCustomerTripActions extends StatefulWidget {
@@ -71,37 +72,12 @@ class _TaxiCustomerTripActionsState extends State<TaxiCustomerTripActions> {
     final request = widget.request;
     if (!request.canCustomerCompleteTrip || _busy) return;
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: const Text(
-            'إنهاء الرحلة',
-            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
-          ),
-          content: const Text(
-            'هل وصلت إلى وجهتك وتريد إنهاء الرحلة؟\n'
-            'استخدم هذا الخيار إذا نسي الكابتن إكمال الطلب.',
-            style: TextStyle(fontFamily: 'Cairo'),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('رجوع', style: TextStyle(fontFamily: 'Cairo')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-  child: const Text(
-    'نعم، أنهيت الرحلة',
-    style: TextStyle(fontFamily: 'Cairo', color: Colors.white),
-  ),
-            ),
-          ],
-        ),
-      ),
+    final confirmed = await showTaxiCompleteTripSheet(
+      context,
+      pickupAddress: request.pickupAddress,
+      dropoffAddress: request.dropoffAddress,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
 
     setState(() => _busy = true);
     final provider = context.read<TaxiProvider>();

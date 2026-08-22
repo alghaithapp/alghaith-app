@@ -1,7 +1,43 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { enableAdminKashierStore, loadAdminKashierOverview } from '../../../admin-api';
+import { useSearchParams } from 'react-router-dom';
+import {
+  enableAdminKashierStore,
+  loadAdminKashierOverview,
+  loadAdminKashierStores,
+} from '../../../admin-api';
 import { useAuth } from '../../context/AuthContext';
+
+const STORAGE_KEY = 'adm-kashier-draft-v1';
+
+type KashierDraft = {
+  phone: string;
+  groceryPin: string;
+  householdPin: string;
+};
+
+function readDraft(): KashierDraft {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { phone: '', groceryPin: '1234', householdPin: '1234' };
+    const parsed = JSON.parse(raw) as Partial<KashierDraft>;
+    return {
+      phone: String(parsed.phone || '').trim(),
+      groceryPin: String(parsed.groceryPin || '1234'),
+      householdPin: String(parsed.householdPin || '1234'),
+    };
+  } catch {
+    return { phone: '', groceryPin: '1234', householdPin: '1234' };
+  }
+}
+
+function writeDraft(draft: KashierDraft) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
+  } catch {
+    /* ignore quota */
+  }
+}
 
 function useAdminToken() {
   return useAuth().token || '';
@@ -9,21 +45,62 @@ function useAdminToken() {
 
 export function KashierOpsPage() {
   const token = useAdminToken();
-  const [phone, setPhone] = useState('');
-  const [groceryPin, setGroceryPin] = useState('1234');
-  const [householdPin, setHouseholdPin] = useState('1234');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initial = useMemo(() => {
+    const fromUrl = String(searchParams.get('phone') || '').trim();
+    const draft = readDraft();
+    return {
+      phone: fromUrl || draft.phone,
+      groceryPin: draft.groceryPin || '1234',
+      householdPin: draft.householdPin || '1234',
+    };
+  }, [searchParams]);
+
+  const [phone, setPhone] = useState(initial.phone);
+  const [groceryPin, setGroceryPin] = useState(initial.groceryPin);
+  const [householdPin, setHouseholdPin] = useState(initial.householdPin);
   const [pinsResult, setPinsResult] = useState<Record<string, string> | null>(null);
+  const [loadedHintsFor, setLoadedHintsFor] = useState('');
+
+  const trimmedPhone = phone.trim();
+
+  useEffect(() => {
+    writeDraft({ phone: trimmedPhone, groceryPin, householdPin });
+  }, [trimmedPhone, groceryPin, householdPin]);
+
+  useEffect(() => {
+    const current = String(searchParams.get('phone') || '').trim();
+    if (trimmedPhone === current) return;
+    const next = new URLSearchParams(searchParams);
+    if (trimmedPhone) next.set('phone', trimmedPhone);
+    else next.delete('phone');
+    setSearchParams(next, { replace: true });
+  }, [trimmedPhone, searchParams, setSearchParams]);
+
+  const storesQuery = useQuery({
+    queryKey: ['admin-kashier-stores'],
+    queryFn: () => loadAdminKashierStores(token),
+    enabled: Boolean(token),
+  });
 
   const overviewQuery = useQuery({
-    queryKey: ['admin-kashier', phone],
-    queryFn: () => loadAdminKashierOverview(token, phone),
-    enabled: Boolean(token && phone.trim()),
+    queryKey: ['admin-kashier', trimmedPhone],
+    queryFn: () => loadAdminKashierOverview(token, trimmedPhone),
+    enabled: Boolean(token && trimmedPhone),
   });
+
+  useEffect(() => {
+    const hints = overviewQuery.data?.adminPinHints;
+    if (!hints || !trimmedPhone || loadedHintsFor === trimmedPhone) return;
+    if (hints.grocery) setGroceryPin(hints.grocery);
+    if (hints.household) setHouseholdPin(hints.household);
+    setLoadedHintsFor(trimmedPhone);
+  }, [overviewQuery.data, trimmedPhone, loadedHintsFor]);
 
   const enableMut = useMutation({
     mutationFn: () =>
       enableAdminKashierStore(token, {
-        merchantPhone: phone.trim(),
+        merchantPhone: trimmedPhone,
         groceryPin,
         householdPin,
         posConfig: {
@@ -32,22 +109,34 @@ export function KashierOpsPage() {
         },
       }),
     onSuccess: (data) => {
-      setPinsResult((data.pins as Record<string, string>) || null);
+      const pins = (data.pins as Record<string, string>) || {
+        grocery: groceryPin,
+        household: householdPin,
+      };
+      setPinsResult(pins);
+      if (pins.grocery) setGroceryPin(String(pins.grocery));
+      if (pins.household) setHouseholdPin(String(pins.household));
+      writeDraft({
+        phone: trimmedPhone,
+        groceryPin: String(pins.grocery || groceryPin),
+        householdPin: String(pins.household || householdPin),
+      });
+      setLoadedHintsFor(trimmedPhone);
       void overviewQuery.refetch();
+      void storesQuery.refetch();
     },
   });
 
-  const data = overviewQuery.data as
-    | {
-        storeName?: string;
-        posEnabled?: boolean;
-        products?: { grocery?: number; household?: number; total?: number };
-        orders?: Record<string, number>;
-        posSalesTotal?: number;
-        staff?: Array<{ username: string; role: string; department: string; display_name: string }>;
-        shiftsToday?: number;
-      }
-    | undefined;
+  const data = overviewQuery.data;
+  const stores = storesQuery.data?.items || [];
+
+  function selectStore(storePhone: string, hints?: { grocery?: string; household?: string }) {
+    setPhone(storePhone);
+    setLoadedHintsFor('');
+    if (hints?.grocery) setGroceryPin(hints.grocery);
+    if (hints?.household) setHouseholdPin(hints.household);
+    setPinsResult(null);
+  }
 
   return (
     <div>
@@ -63,26 +152,72 @@ export function KashierOpsPage() {
           <input
             className="adm-input"
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            onChange={(e) => {
+              setPhone(e.target.value);
+              setLoadedHintsFor('');
+              setPinsResult(null);
+            }}
             placeholder="9647XXXXXXXX"
             style={{ display: 'block', marginTop: 8, width: '100%', maxWidth: 360 }}
           />
         </label>
+        {stores.length > 0 ? (
+          <label style={{ display: 'block', marginTop: 12 }}>
+            تبديل سريع لمتجر مفعّل
+            <select
+              className="adm-input"
+              style={{ display: 'block', marginTop: 8, maxWidth: 360 }}
+              value={stores.some((s) => s.phone === trimmedPhone) ? trimmedPhone : ''}
+              onChange={(e) => {
+                const selected = stores.find((s) => s.phone === e.target.value);
+                if (selected) selectStore(selected.phone, selected.adminPinHints);
+              }}
+            >
+              <option value="">اختر من المتاجر المفعّلة للكاشير…</option>
+              {stores.map((store) => (
+                <option key={store.phone} value={store.phone}>
+                  {(store.storeName || 'بدون اسم') + ' — ' + store.phone}
+                </option>
+              ))}
+            </select>
+            <span
+              style={{
+                display: 'block',
+                marginTop: 6,
+                fontSize: 12,
+                color: 'var(--adm-muted)',
+              }}
+            >
+              لاختيار متجر سبق تفعيله بدون إعادة كتابة الرقم والرموز.
+            </span>
+          </label>
+        ) : null}
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 12 }}>
           <label>
             PIN غذائية
-            <input className="adm-input" value={groceryPin} onChange={(e) => setGroceryPin(e.target.value)} />
+            <input
+              className="adm-input"
+              value={groceryPin}
+              onChange={(e) => setGroceryPin(e.target.value)}
+            />
           </label>
           <label>
             PIN منزلية
-            <input className="adm-input" value={householdPin} onChange={(e) => setHouseholdPin(e.target.value)} />
+            <input
+              className="adm-input"
+              value={householdPin}
+              onChange={(e) => setHouseholdPin(e.target.value)}
+            />
           </label>
         </div>
+        <p style={{ marginTop: 10, marginBottom: 0, fontSize: 12, color: 'var(--adm-muted)' }}>
+          يُحفظ رقم التاجر والرموز في هذا الجهاز، وبعد التفعيل تُحفظ الرموز مع إعدادات المتجر.
+        </p>
         <button
           className="adm-btn adm-btn-primary"
           style={{ marginTop: 16 }}
           type="button"
-          disabled={!phone.trim() || enableMut.isPending}
+          disabled={!trimmedPhone || enableMut.isPending}
           onClick={() => enableMut.mutate()}
         >
           تفعيل الكاشير وإنشاء الموظفين

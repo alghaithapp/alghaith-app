@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { loadTaxiPricing, saveTaxiPricing } from '../../../admin-api';
 import type { TaxiPricingConfig, TaxiTypePricing } from '../../../admin-types';
+import { AdminNumberInput } from '../../components/AdminNumberInput';
 import { formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
 
 type Props = {
@@ -147,15 +148,12 @@ function Field({
   return (
     <label className="adm-field" style={{ marginBottom: 0 }}>
       <span className="adm-label">{label}</span>
-      <input
-        className="adm-input"
-        type="number"
-        dir="ltr"
+      <AdminNumberInput
         step={step}
         min={0}
         value={Number.isFinite(value) ? value : 0}
         disabled={disabled}
-        onChange={(e) => onChange(Number(e.target.value))}
+        onValueChange={onChange}
       />
       {hint ? (
         <span style={{ display: 'block', marginTop: 6, fontSize: 12, color: 'var(--adm-muted)' }}>

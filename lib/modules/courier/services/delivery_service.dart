@@ -188,6 +188,35 @@ class DeliveryService extends ChangeNotifier {
 
   int get courierCompletedCount => deliveryCompletedOrders.length;
 
+  /// Move accepted orders from pool → assigned immediately so the UI
+  /// does not wait on a full refresh round-trip.
+  void _applyAcceptedLocally(Iterable<String> orderIds) {
+    final idSet = orderIds.map((id) => id.trim()).where((id) => id.isNotEmpty).toSet();
+    if (idSet.isEmpty) return;
+
+    final accepted = <ActiveOrder>[];
+    for (final order in _courierPoolOrders) {
+      if (!idSet.contains(order.id)) continue;
+      accepted.add(
+        order.copyWith(
+          deliveryStatusKey: 'accepted',
+          deliveryStatusAr: 'تم قبول الطلب',
+          deliveryStatusEn: 'Accepted',
+        ),
+      );
+    }
+    if (accepted.isEmpty) return;
+
+    _courierPoolOrders =
+        _courierPoolOrders.where((o) => !idSet.contains(o.id)).toList();
+    final existing = _courierAssignedOrders.map((o) => o.id).toSet();
+    _courierAssignedOrders = [
+      ...accepted.where((o) => !existing.contains(o.id)),
+      ..._courierAssignedOrders,
+    ];
+    notifyListeners();
+  }
+
   Future<void> acceptDeliveryOrder(String orderId) async {
     final phone = _trimmedOrNull(_authPhone);
     if (phone == null) return;
@@ -212,7 +241,8 @@ class DeliveryService extends ChangeNotifier {
         orderId,
         courierName: deliveryCourierName,
       );
-      await refreshCourierOrders();
+      _applyAcceptedLocally([orderId]);
+      unawaited(refreshCourierOrders());
     } catch (error) {
       debugPrint('ACCEPT_DELIVERY_ERROR: $error');
       await refreshCourierOrders();
@@ -230,14 +260,17 @@ class DeliveryService extends ChangeNotifier {
     _ensureCanAcceptNewDelivery(groupId: groupId);
 
     try {
-      for (final order in related) {
-        await SupabaseService.acceptDeliveryOrder(
-          phone,
-          order.id,
-          courierName: deliveryCourierName,
-        );
-      }
-      await refreshCourierOrders();
+      await Future.wait(
+        related.map(
+          (order) => SupabaseService.acceptDeliveryOrder(
+            phone,
+            order.id,
+            courierName: deliveryCourierName,
+          ),
+        ),
+      );
+      _applyAcceptedLocally(related.map((o) => o.id));
+      unawaited(refreshCourierOrders());
     } catch (error) {
       debugPrint('ACCEPT_GROUP_ERROR: $error');
       await refreshCourierOrders();

@@ -151,10 +151,10 @@ class AppConfig {
     return roundedFare;
   }
 
-  /// تسعيرة مندوب التوصيل: أول 1.5 كم (1500 م) بـ 1000 د.ع، وكل كم إضافي بـ 400 د.ع.
+  /// تسعيرة مندوب التوصيل (افتراضات محلية — القيم الحية من AppConfigService / الأدمن).
   static const int deliveryFeeFirstKmIqd = 1000;
   static const double deliveryFeeIncludedKm = 1.5;
-  static const int deliveryFeeExtraKmPriceIqd = 400;
+  static const int deliveryFeeExtraKmPriceIqd = 250;
 
   /// التقريب يتم لأقرب فئة قابلة للدفع (250 د.ع للأعلى): 250, 500, 750, 1000...
   static const int deliveryFeeRoundingStepIqd = 250;
@@ -167,25 +167,32 @@ class AppConfig {
   /// المسافة المستقيمة بهذا المعامل لتقريبها من المسافة الحقيقية.
   static const double straightLineRoadFactor = 1.3;
 
-
-  static int calculateDeliveryFee(double distanceKm) {
+  static int calculateDeliveryFee(
+    double distanceKm, {
+    int? firstFee,
+    double? includedKm,
+    int? extraKmPrice,
+    int? roundingStep,
+    int? minFee,
+  }) {
     if (!distanceKm.isFinite || distanceKm <= 0) return 0;
 
+    final first = firstFee ?? deliveryFeeFirstKmIqd;
+    final included = includedKm ?? deliveryFeeIncludedKm;
+    final extra = extraKmPrice ?? deliveryFeeExtraKmPriceIqd;
+    final step = (roundingStep ?? deliveryFeeRoundingStepIqd);
+    final min = minFee ?? deliveryFeeMinIqd;
+    final safeStep = step > 0 ? step : deliveryFeeRoundingStepIqd;
+
     double rawFee;
-    if (distanceKm <= deliveryFeeIncludedKm) {
-      rawFee = deliveryFeeFirstKmIqd.toDouble();
+    if (distanceKm <= included) {
+      rawFee = first.toDouble();
     } else {
-      rawFee = deliveryFeeFirstKmIqd +
-          ((distanceKm - deliveryFeeIncludedKm) * deliveryFeeExtraKmPriceIqd);
+      rawFee = first + ((distanceKm - included) * extra);
     }
 
-    // تقريب للأعلى لأقرب فئة 250 د.ع (1350→1500، 1100→1250).
-    final roundedFee =
-        (rawFee / deliveryFeeRoundingStepIqd).ceil() *
-            deliveryFeeRoundingStepIqd;
-
-    // حد أدنى 1000 د.ع لأي توصيل.
-    return roundedFee < deliveryFeeMinIqd ? deliveryFeeMinIqd : roundedFee;
+    final roundedFee = (rawFee / safeStep).ceil() * safeStep;
+    return roundedFee < min ? min : roundedFee;
   }
 
   static int calculateBazarDeliveryFee(double distanceKm) {

@@ -9,6 +9,7 @@ import '../../../models/app_models.dart';
 import '../../../utils/extensions.dart';
 import '../../../widgets/cancel_reason_picker_dialog.dart';
 import '../../../widgets/order_tracking_sheet.dart';
+import '../../../widgets/store_rating_sheet.dart';
 import '../models/customer_activity_item.dart';
 import '../../taxi/models/taxi_request.dart';
 import '../../taxi/providers/taxi_provider.dart';
@@ -852,88 +853,42 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
   }
 
-  void _showRatingDialog(ActiveOrder order) {
-    int selectedStars = 5;
-    final commentController = TextEditingController();
-    bool isSubmitting = false;
-
-    showCupertinoDialog(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => CupertinoAlertDialog(
-          title:
-              const Text('تقييم المتجر', style: TextStyle(fontFamily: 'Cairo')),
-          content: Column(
-            children: [
-              const SizedBox(height: 12),
-              Text(order.merchantStoreName ?? 'المتجر',
-                  style: const TextStyle(fontFamily: 'Cairo')),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(5, (index) {
-                  return GestureDetector(
-                    onTap: () =>
-                        setDialogState(() => selectedStars = index + 1),
-                    child: Icon(
-                      index < selectedStars
-                          ? CupertinoIcons.star_fill
-                          : CupertinoIcons.star,
-                      color: index < selectedStars
-                          ? Colors.amber
-                          : Colors.grey.shade400,
-                      size: 28,
-                    ),
-                  );
-                }),
-              ),
-              const SizedBox(height: 16),
-              CupertinoTextField(
-                controller: commentController,
-                placeholder: 'اكتب رأيك هنا (اختياري)',
-                maxLines: 3,
-                style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
-              ),
-            ],
-          ),
-          actions: [
-            CupertinoDialogAction(
-              child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
-              onPressed: () => Navigator.pop(context),
-            ),
-            CupertinoDialogAction(
-              isDefaultAction: true,
-              onPressed: isSubmitting
-                  ? null
-                  : () async {
-                      setDialogState(() => isSubmitting = true);
-                      try {
-                        await context.checkoutProvider.submitMerchantReview(
-                              orderId: order.id,
-                              stars: selectedStars,
-                              comment: commentController.text.trim(),
-                            );
-                        if (context.mounted) {
-                          Navigator.pop(context);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('شكراً لتقييمك!')),
-                          );
-                        }
-                      } catch (e) {
-                        setDialogState(() => isSubmitting = false);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('خطأ: $e')),
-                        );
-                      }
-                    },
-              child: isSubmitting
-                  ? const CupertinoActivityIndicator()
-                  : const Text('إرسال', style: TextStyle(fontFamily: 'Cairo')),
-            ),
-          ],
-        ),
-      ),
+  Future<void> _showRatingDialog(ActiveOrder order) async {
+    final result = await showStoreRatingSheet(
+      context,
+      storeName: order.merchantStoreName ?? 'المتجر',
+      orderLabel: order.orderNumber.isEmpty
+          ? null
+          : 'طلب #${order.orderNumber}',
     );
+    if (result == null || !mounted) return;
+
+    try {
+      await context.checkoutProvider.submitMerchantReview(
+        orderId: order.id,
+        stars: result.stars,
+        comment: result.comment,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'شكراً لتقييمك!',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'خطأ: $e',
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+    }
   }
 }
 

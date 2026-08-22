@@ -84,6 +84,22 @@ export interface MerchantCategoryUpdateResponse {
   storeName: string;
 }
 
+export interface ProfessionalCategoryUpdatePayload {
+  professionalPhone: string;
+  professionId: string;
+}
+
+export interface ProfessionalCategoryUpdateResponse {
+  success: boolean;
+  phone: string;
+  professionId: string;
+  professionNameAr: string;
+  professionNameEn: string;
+  categoryLabel: string;
+  previousProfessionId?: string | null;
+  unchanged?: boolean;
+}
+
 /** فئات فرعية لقسم التسوق (product) */
 export const SHOPPING_PRODUCT_SUBCATEGORIES = [
   { id: 'food_items', labelAr: 'مواد غذائية' },
@@ -380,6 +396,7 @@ export interface AdminTaxiTrip {
   statusKey: string;
   statusAr?: string;
   customerPhone?: string;
+  customerName?: string;
   driverPhone?: string;
   driverName?: string;
   pickupAddress: string;
@@ -395,6 +412,7 @@ export interface AdminTaxiTrip {
   completedAt?: string | null;
   acceptedAt?: string | null;
   createdAt?: string | null;
+  ratedAt?: string | null;
   cancellationReason?: string | null;
   cancelledBy?: string | null;
   ratingComment?: string | null;

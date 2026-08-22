@@ -42,6 +42,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   final TextEditingController _deliveryFeeController = TextEditingController();
 
   bool _isSaving = false;
+  int _uploadingImageCount = 0;
   final List<String> _selectedServiceIds = [];
   String? _coverImageBase64;
   String? _logoImageBase64;
@@ -65,6 +66,49 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     final whatsapp = _whatsappController.text.trim();
     if (whatsapp.isNotEmpty) return whatsapp;
     return _phoneController.text.trim();
+  }
+
+  bool get _isUploadingImages => _uploadingImageCount > 0;
+
+  String? _resolvedProfessionalProfileImage() {
+    return ImageStorageService.merchantUploadedImageRef(_profileImageBase64);
+  }
+
+  Future<String?> _uploadSetupImage(File file) async {
+    final merchant = context.merchantProvider;
+    final ownerId = merchant.merchantPhone.trim().isNotEmpty
+        ? merchant.merchantPhone.trim()
+        : _phoneController.text.trim();
+    return ImageStorageService.uploadImageFile(
+      file,
+      ownerType: 'user',
+      ownerId: ownerId.isNotEmpty ? ownerId : null,
+      role: 'gallery',
+    );
+  }
+
+  Future<void> _pickSetupImage({
+    required void Function(String url) onUploaded,
+    required String errorMessage,
+  }) async {
+    final picked = await AppHelpers.pickImage(context);
+    if (picked == null || !mounted) return;
+    setState(() => _uploadingImageCount += 1);
+    try {
+      final url = await _uploadSetupImage(File(picked.path));
+      if (!mounted) return;
+      if (url == null ||
+          url.trim().isEmpty ||
+          !ImageStorageService.isMerchantUploadedImage(url)) {
+        _showMessage(errorMessage);
+        return;
+      }
+      setState(() => onUploaded(url.trim()));
+    } finally {
+      if (mounted) {
+        setState(() => _uploadingImageCount -= 1);
+      }
+    }
   }
 
   @override
@@ -207,6 +251,18 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
           ImageStorageService.merchantUploadedImageRef(
             merchant.merchantProfileImageBase64,
           );
+      if (_profileImageBase64 == null) {
+        final store = merchant.merchantStore;
+        final info = store?['professionalInfo'] ?? store?['professional_info'];
+        if (info is Map) {
+          _profileImageBase64 = ImageStorageService.merchantUploadedImageRef(
+            info['profileImageBase64'] ??
+                info['profile_image_base64'] ??
+                info['profileImageUrl'] ??
+                info['profile_image_url'],
+          );
+        }
+      }
       // استعادة الأقسام من حساب مُسجَّل مسبقاً أو من إعداد موجود
       if (_selectedServiceIds.isEmpty) {
         final existingServices = merchant.merchantServiceIds;
@@ -1034,7 +1090,9 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                               padding: const EdgeInsets.symmetric(vertical: 16),
                               color: const Color(0xFF007A7A),
                               borderRadius: BorderRadius.circular(18),
-                              onPressed: _isSaving ? null : () async {
+                              onPressed: (_isSaving || _isUploadingImages)
+                                  ? null
+                                  : () async {
                                 setState(() => _isSaving = true);
 
                                 void failWith(String msg) {
@@ -1154,10 +1212,12 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                     return failWith(
                                         'يرجى تحديد وقت الافتتاح ووقت الإغلاق');
                                   }
-                                  if (!ImageStorageService
-                                      .isMerchantUploadedImage(
-                                          _profileImageBase64)) {
-                                    return failWith('يرجى رفع صورتك الشخصية');
+                                  final professionalProfileImage =
+                                      _resolvedProfessionalProfileImage();
+                                  if (professionalProfileImage == null) {
+                                    return failWith(
+                                      'يرجى رفع صورتك الشخصية والانتظار حتى يكتمل الرفع',
+                                    );
                                   }
                                 }
                                 if (!_isDoctorSetup &&
@@ -1168,6 +1228,8 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                 }
 
                                 try {
+                                  final professionalProfileImage =
+                                      _resolvedProfessionalProfileImage();
                                   await context.merchantProvider.setMerchantStore({
                                     'name': name,
                                     'description': _descController.text.trim(),
@@ -1204,7 +1266,9 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                     },
                                     'profileImageBase64': _isRestaurantSetup
                                         ? _logoImageBase64
-                                        : _profileImageBase64,
+                                        : (_isProfessionalSetup
+                                            ? professionalProfileImage
+                                            : _profileImageBase64),
                                     'phone': _phoneController.text.trim(),
                                     'whatsapp': _resolveWhatsAppNumber(),
                                     'address': _addressController.text.trim(),
@@ -1242,7 +1306,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                             'openTime': _openTime.trim(),
                                             'closeTime': _closeTime.trim(),
                                             'profileImageBase64':
-                                                _profileImageBase64,
+                                                professionalProfileImage,
                                             'workSampleImagesBase64':
                                                 List<String>.from(
                                                     _workSampleImagesBase64),
@@ -1353,9 +1417,9 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                   if (mounted) setState(() => _isSaving = false);
                                 }
                               },
-                              child: _isSaving
+                              child: (_isSaving || _isUploadingImages)
                                   ? const CupertinoActivityIndicator(color: Colors.white)
-: Text(
+                                  : Text(
           'إرسال طلب ${labels.storeLabelAr}',
           style: const TextStyle(
             fontWeight: FontWeight.w800,
@@ -1375,56 +1439,50 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     );
   }
 
-  Future<void> _pickProfileImage() async {
-    final picked = await AppHelpers.pickImage(context);
-    if (picked == null) return;
-    final base64 = await context.read<AppProvider>().uploadImage(File(picked.path));
-    if (base64 != null) {
-      setState(() {
-        _profileImageBase64 = base64;
-      });
-    }
-  }
+  Future<void> _pickProfileImage() => _pickSetupImage(
+        errorMessage: 'تعذّر رفع الصورة الشخصية. تحقق من الاتصال وحاول مرة أخرى.',
+        onUploaded: (url) => _profileImageBase64 = url,
+      );
 
-  Future<void> _pickCoverImage() async {
-    final picked = await AppHelpers.pickImage(context);
-    if (picked == null) return;
-    final base64 = await context.read<AppProvider>().uploadImage(File(picked.path));
-    if (base64 != null) {
-      setState(() {
-        _coverImageBase64 = base64;
-      });
-    }
-  }
+  Future<void> _pickCoverImage() => _pickSetupImage(
+        errorMessage: 'تعذّر رفع صورة الغلاف. تحقق من الاتصال وحاول مرة أخرى.',
+        onUploaded: (url) => _coverImageBase64 = url,
+      );
 
-  Future<void> _pickLogoImage() async {
-    final picked = await AppHelpers.pickImage(context);
-    if (picked == null) return;
-    final base64 = await context.read<AppProvider>().uploadImage(File(picked.path));
-    if (base64 != null) {
-      setState(() {
-        _logoImageBase64 = base64;
-      });
-    }
-  }
+  Future<void> _pickLogoImage() => _pickSetupImage(
+        errorMessage: 'تعذّر رفع الشعار. تحقق من الاتصال وحاول مرة أخرى.',
+        onUploaded: (url) => _logoImageBase64 = url,
+      );
 
   Future<void> _pickWorkSamples() async {
     final picked = await AppHelpers.pickMultiImage(context);
-    if (picked.isEmpty) return;
+    if (picked.isEmpty || !mounted) return;
 
-    final provider = context.read<AppProvider>();
-    final images = <String>[];
-    for (final image in picked) {
-      final base64 = await provider.uploadImage(File(image.path));
-      if (base64 != null) images.add(base64);
-    }
+    setState(() => _uploadingImageCount += 1);
+    try {
+      final images = <String>[];
+      for (final image in picked) {
+        final url = await _uploadSetupImage(File(image.path));
+        if (url != null && ImageStorageService.isMerchantUploadedImage(url)) {
+          images.add(url.trim());
+        }
+      }
 
-    if (images.isNotEmpty) {
+      if (!mounted) return;
+      if (images.isEmpty) {
+        _showMessage(
+          'تعذّر رفع صور نماذج الأعمال. تحقق من الاتصال وحاول مرة أخرى.',
+        );
+        return;
+      }
+
       setState(() {
-        _workSampleImagesBase64
-          ..clear()
-          ..addAll(images);
+        _workSampleImagesBase64.addAll(images);
       });
+    } finally {
+      if (mounted) {
+        setState(() => _uploadingImageCount -= 1);
+      }
     }
   }
 
@@ -1626,25 +1684,78 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     );
   }
 
+  void _applyServiceProfileToForm(String serviceId, {String? serviceSubCategory}) {
+    final merchant = context.merchantProvider;
+    final profile = merchant.serviceProfileFor(
+      serviceId,
+      serviceSubCategory: serviceSubCategory,
+    );
+    if (profile == null) return;
+
+    _nameController.text = (profile['name'] ?? profile['storeName'] ?? '').toString();
+    _descController.text = (profile['description'] ?? '').toString();
+    _phoneController.text = (profile['phone'] ?? '').toString();
+    _whatsappController.text = (profile['whatsapp'] ?? '').toString();
+    _addressController.text = (profile['address'] ?? '').toString();
+    _openTime = (profile['openTime'] ?? profile['open_time'] ?? '').toString();
+    _closeTime = (profile['closeTime'] ?? profile['close_time'] ?? '').toString();
+    if (profile['latitude'] is num) {
+      _storeLatitude = (profile['latitude'] as num).toDouble();
+    }
+    if (profile['longitude'] is num) {
+      _storeLongitude = (profile['longitude'] as num).toDouble();
+    }
+    _coverImageBase64 = ImageStorageService.merchantUploadedImageRef(
+      profile['coverImageBase64'] ?? profile['coverImageUrl'],
+    );
+    _logoImageBase64 = ImageStorageService.merchantUploadedImageRef(
+      profile['logoImageBase64'] ?? profile['logoImageUrl'],
+    );
+    _profileImageBase64 = ImageStorageService.merchantUploadedImageRef(
+      profile['profileImageBase64'] ?? profile['profileImageUrl'],
+    );
+    final samples = profile['workSampleImagesBase64'];
+    if (samples is List) {
+      _workSampleImagesBase64
+        ..clear()
+        ..addAll(samples.map((e) => e.toString()).where((e) => e.isNotEmpty));
+    }
+    _selectedProfessionalCategoryId =
+        (profile['professionalCategoryId'] ?? profile['professional_category_id'])?.toString();
+    final info = profile['professionalInfo'] ?? profile['professional_info'];
+    if (info is Map && _selectedProfessionalCategoryId == null) {
+      _selectedProfessionalCategoryId = info['professionId']?.toString();
+    }
+    _selectedServiceSubCategory =
+        (profile['serviceSubCategory'] ?? profile['service_sub_category'])?.toString() ??
+            serviceSubCategory;
+    _selectedRestaurantCategory = profile['restaurantCategory']?.toString();
+  }
+
   void _selectService(String serviceId) {
     setState(() {
       if (serviceId == 'pharmacy') {
-        _selectedServiceIds
-          ..clear()
-          ..add('beauty');
+        if (!_selectedServiceIds.contains('beauty')) {
+          _selectedServiceIds.add('beauty');
+        }
         _selectedServiceSubCategory = 'صيدلية';
+        _applyServiceProfileToForm('beauty', serviceSubCategory: 'صيدلية');
         return;
       }
-      _selectedServiceIds
-        ..clear()
-        ..add(serviceId);
+      if (!_selectedServiceIds.contains(serviceId)) {
+        _selectedServiceIds.add(serviceId);
+      } else {
+        _selectedServiceIds
+          ..clear()
+          ..add(serviceId);
+      }
       if (serviceId != 'beauty') {
         _selectedServiceSubCategory = null;
       }
       if (serviceId == 'professionals') {
-        _selectedProfessionalCategoryId = null;
         _selectedCarServiceSpecialty = null;
       }
+      _applyServiceProfileToForm(serviceId, serviceSubCategory: _selectedServiceSubCategory);
     });
   }
 

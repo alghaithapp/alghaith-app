@@ -300,6 +300,9 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
     PushNotificationInbox.onTaxiRequestAction = (requestId, accepted, success) {
       final nav = _navigatorKey.currentState;
       if (nav == null || !nav.mounted) return;
+      TaxiRequestCoordinator.dismissIfShowing(requestId);
+      unawaited(TaxiRequestCoordinator.stopAlertSound());
+      PushNotificationInbox.cancelTaxiRequestNotification(requestId);
       final taxi = nav.context.read<TaxiProvider>();
       unawaited(taxi.fetchIncomingRequests());
       if (accepted) {

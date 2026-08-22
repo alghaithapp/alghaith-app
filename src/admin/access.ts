@@ -5,6 +5,7 @@ export const ADMIN_ACCESS_KEYS = [
   'live',
   'search',
   'orders',
+  'opsSettings',
   'taxi',
   'taxiPlaces',
   'taxiDelivery',
@@ -41,6 +42,7 @@ const MODERATOR_KEYS = new Set<AdminAccessKey>([
   'live',
   'search',
   'orders',
+  'opsSettings',
   'taxi',
   'kashier',
   'tickets',
@@ -68,6 +70,7 @@ const SUPPORT_KEYS = new Set<AdminAccessKey>([
   'live',
   'search',
   'orders',
+  'opsSettings',
   'taxi',
   'tickets',
   'supportChat',
@@ -80,6 +83,7 @@ const FINANCE_KEYS = new Set<AdminAccessKey>([
   'live',
   'search',
   'orders',
+  'opsSettings',
   'taxi',
   'kashier',
 ]);
@@ -125,9 +129,11 @@ export function accessKeyForPath(pathname: string): AdminAccessKey | null {
   if (p.startsWith('/admin/live')) return 'live';
   if (p.startsWith('/admin/search')) return 'search';
   if (p.startsWith('/admin/orders')) return 'orders';
+  if (p.startsWith('/admin/ops-settings')) return 'opsSettings';
   if (p.startsWith('/admin/kashier')) return 'kashier';
   if (p.startsWith('/admin/taxi-places')) return 'taxiPlaces';
   if (p.startsWith('/admin/taxi-delivery')) return 'taxiDelivery';
+  if (p.startsWith('/admin/taxi-ratings')) return 'taxi';
   if (p.startsWith('/admin/taxi')) return 'taxi';
   if (p.startsWith('/admin/tickets')) return 'tickets';
   if (p.startsWith('/admin/support-chat')) return 'supportChat';

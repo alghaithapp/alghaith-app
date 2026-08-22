@@ -9,6 +9,7 @@ import '../../../../services/app_location_service.dart';
 import '../models/taxi_favorite_place.dart';
 import '../services/taxi_place_search_service.dart';
 import '../services/taxi_places_service.dart';
+import '../utils/taxi_distance_calculator.dart';
 
 /// حوار إضافة/تعديل مكان مفضل.
 Future<TaxiFavoritePlace?> showTaxiFavoritePlaceSheet(
@@ -382,6 +383,19 @@ class _TaxiFavoritePlaceSheetState extends State<_TaxiFavoritePlaceSheet> {
                                 color: Color(0xFF667085),
                               ),
                             ),
+                      trailing: item.distanceKm != null
+                          ? Text(
+                              TaxiDistanceCalculator.formatDistanceKm(
+                                item.distanceKm!,
+                              ),
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF475467),
+                              ),
+                            )
+                          : null,
                       onTap: () => _selectSuggestion(item),
                     );
                   },

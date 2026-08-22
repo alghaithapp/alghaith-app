@@ -383,6 +383,7 @@ class TaxiTripDraftController extends ChangeNotifier {
     isSearching = true;
     notifyListeners();
 
+    // نقطة المرجع للمسافة: من الانطلاق عند اختيار الوجهة، وإلا موقع الانطلاق الحالي.
     final bias = pickupCoord;
     final results = await TaxiPlaceSearchService.search(
       query: trimmed,

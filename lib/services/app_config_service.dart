@@ -1,3 +1,4 @@
+import '../core/config/app_config.dart';
 import '../core/network/api_client.dart';
 
 /// خدمة الإعدادات الديناميكية — تُقرأ من Backend وتُخزّن مؤقتاً.
@@ -203,8 +204,35 @@ class AppConfigService {
   }
 
   // ═══════════════ Delivery Config ═══════════════
-  double get defaultDeliveryFee => _d(_configs['deliveryConfig'], 'defaultFee', 3000);
-  int get processingTimeoutMinutes => _i(_configs['deliveryConfig'], 'processingTimeoutMinutes', 30);
+  Map<String, dynamic> get deliveryConfig =>
+      _configs['deliveryConfig'] as Map<String, dynamic>? ?? {};
+
+  double get defaultDeliveryFee => _d(deliveryConfig, 'defaultFee', 3000);
+  int get processingTimeoutMinutes =>
+      _i(deliveryConfig, 'processingTimeoutMinutes', 30);
+
+  int get deliveryFeeFirstIqd =>
+      _i(deliveryConfig, 'firstFee', AppConfig.deliveryFeeFirstKmIqd);
+  double get deliveryFeeIncludedKm =>
+      _d(deliveryConfig, 'includedKm', AppConfig.deliveryFeeIncludedKm);
+  int get deliveryFeeExtraKmIqd =>
+      _i(deliveryConfig, 'extraKm', AppConfig.deliveryFeeExtraKmPriceIqd);
+  int get deliveryFeeRoundingStepIqd =>
+      _i(deliveryConfig, 'roundingStep', AppConfig.deliveryFeeRoundingStepIqd);
+  int get deliveryFeeMinIqd =>
+      _i(deliveryConfig, 'minFee', AppConfig.deliveryFeeMinIqd);
+
+  /// أجرة توصيل المندوب حسب المسافة — تُقرأ من الأدمن عند توفرها.
+  int calculateCourierDeliveryFee(double distanceKm) {
+    return AppConfig.calculateDeliveryFee(
+      distanceKm,
+      firstFee: deliveryFeeFirstIqd,
+      includedKm: deliveryFeeIncludedKm,
+      extraKmPrice: deliveryFeeExtraKmIqd,
+      roundingStep: deliveryFeeRoundingStepIqd,
+      minFee: deliveryFeeMinIqd,
+    );
+  }
 
   // ═══════════════ Error Messages ═══════════════
   String get networkErrorMessage => _s(_configs['errorMessages'], 'network', 'خطأ في الاتصال. تحقق من الإنترنت وحاول مجدداً.');

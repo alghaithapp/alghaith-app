@@ -166,6 +166,7 @@ async function handleGet(req, res, threadType, threadId) {
     limit: Number(req.query.limit) || undefined,
     offset: Number(req.query.offset) || undefined,
     after: String(req.query.after || '').trim() || undefined,
+    before: String(req.query.before || '').trim() || undefined,
     otherPartyPhone:
       String(
         req.query?.otherPartyPhone ??

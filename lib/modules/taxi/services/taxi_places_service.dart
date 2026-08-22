@@ -19,6 +19,8 @@ class TaxiPlaceSuggestion {
   final String? googlePlaceId;
   /// مصدر الاقتراح: builtin | extra | server | google
   final String? source;
+  /// مسافة تقريبية (خط مستقيم) من نقطة المرجع بالكيلومتر.
+  final double? distanceKm;
 
   const TaxiPlaceSuggestion({
     required this.displayName,
@@ -26,9 +28,28 @@ class TaxiPlaceSuggestion {
     this.latLng,
     this.googlePlaceId,
     this.source,
+    this.distanceKm,
   });
 
   bool get isGoogle => source == 'google' || googlePlaceId != null;
+
+  TaxiPlaceSuggestion copyWith({
+    String? displayName,
+    String? subtitle,
+    LatLng? latLng,
+    String? googlePlaceId,
+    String? source,
+    double? distanceKm,
+  }) {
+    return TaxiPlaceSuggestion(
+      displayName: displayName ?? this.displayName,
+      subtitle: subtitle ?? this.subtitle,
+      latLng: latLng ?? this.latLng,
+      googlePlaceId: googlePlaceId ?? this.googlePlaceId,
+      source: source ?? this.source,
+      distanceKm: distanceKm ?? this.distanceKm,
+    );
+  }
 
   String? get sourceLabelAr {
     switch (source) {

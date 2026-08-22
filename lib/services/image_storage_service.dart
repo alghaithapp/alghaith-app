@@ -15,7 +15,10 @@ class ImageStorageService {
 
   static bool isRemoteUrl(String? value) {
     final trimmed = value?.trim() ?? '';
-    return trimmed.startsWith('http://') || trimmed.startsWith('https://');
+    return trimmed.startsWith('http://') ||
+        trimmed.startsWith('https://') ||
+        trimmed.startsWith('//') ||
+        trimmed.startsWith('data:image/');
   }
 
   static bool isBase64Image(String? value) {

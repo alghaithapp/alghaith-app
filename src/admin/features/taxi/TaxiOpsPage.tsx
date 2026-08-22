@@ -18,7 +18,6 @@ import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { AdminPagination } from '../../components/AdminPagination';
 import { formatAdminDateTime, formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
 import { MapPin, Navigation, Route } from 'lucide-react';
-import { TaxiPricingForm } from './TaxiPricingForm';
 
 const TRIGGER_LABELS: Record<string, string> = {
   create: 'طلب جديد',
@@ -213,7 +212,6 @@ const TABS = [
   ['trips', 'الرحلات'],
   ['captains', 'أفضل الكباتن'],
   ['complaints', 'الشكاوى'],
-  ['pricing', 'التسعير'],
   ['push', 'مراقبة الإشعارات'],
 ] as const;
 
@@ -900,10 +898,6 @@ export function TaxiOpsPage() {
             )}
           </div>
         ))}
-
-      {tab === 'pricing' && token && (
-        <TaxiPricingForm token={token} canOperate={canOperate} />
-      )}
 
       {tab === 'push' && (
         <div className="adm-card">

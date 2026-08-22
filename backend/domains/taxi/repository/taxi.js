@@ -150,6 +150,7 @@ function formatTaxiRequestForClient(row) {
     cancelledBy: payload.cancelledBy ?? null,
     isPaid: Boolean(row.is_paid ?? payload.isPaid ?? false),
     ratingComment: String(payload.ratingComment ?? '').trim() || null,
+    ratedAt: payload.ratedAt || null,
     complaintNote: String(payload.complaintNote ?? '').trim() || null,
     complaintAt: payload.complaintAt || null,
     waypoints: Array.isArray(payload.waypoints) ? payload.waypoints : [],
@@ -213,35 +214,177 @@ function formatTaxiRequestForAdmin(row) {
   };
 }
 
-async function appendDriverPushAudit(requestId, wave = {}) {
-  const id = String(requestId || '').trim();
-  if (!id) return;
+/** In-process lock per request — fallback if RPC is unavailable (single instance). */
+const pushAuditLocks = new Map();
+
+async function withTaxiPushAuditLock(requestId, fn) {
+  const key = String(requestId || '').trim();
+  const prev = pushAuditLocks.get(key) || Promise.resolve();
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const chained = prev.then(() => gate);
+  pushAuditLocks.set(key, chained);
+  await prev;
   try {
-    const row = await selectSingle('taxi_requests', 'id', id);
+    return await fn();
+  } finally {
+    release();
+    if (pushAuditLocks.get(key) === chained) pushAuditLocks.delete(key);
+  }
+}
+
+function buildDriverPushAuditEntry(wave = {}) {
+  return {
+    id: uuidv4(),
+    trigger: String(wave.trigger || 'create').trim() || 'create',
+    at: nowIso(),
+    targetCount: Number(wave.targetCount || 0),
+    targets: Array.isArray(wave.targets) ? wave.targets : [],
+    fcmSent: Number(wave.fcmSent || 0),
+    fcmFailed: Number(wave.fcmFailed || 0),
+  };
+}
+
+function mapTaxiPushAuditRow(row) {
+  if (!row) return null;
+  return {
+    id: String(row.id || ''),
+    trigger: String(row.trigger || 'create').trim() || 'create',
+    at: row.created_at || row.at || null,
+    targetCount: Number(row.target_count ?? row.targetCount ?? 0),
+    targets: Array.isArray(row.targets) ? row.targets : [],
+    fcmSent: Number(row.fcm_sent ?? row.fcmSent ?? 0),
+    fcmFailed: Number(row.fcm_failed ?? row.fcmFailed ?? 0),
+  };
+}
+
+/**
+ * Loads push audits from taxi_push_audit (preferred) keyed by request id.
+ * Returns null if the table is missing / unreachable (caller keeps payload).
+ */
+async function loadTaxiPushAuditsByRequestIds(requestIds = []) {
+  const ids = [
+    ...new Set(
+      (Array.isArray(requestIds) ? requestIds : [])
+        .map((id) => String(id || '').trim())
+        .filter(Boolean)
+    ),
+  ];
+  if (!ids.length) return new Map();
+
+  try {
+    const supabase = assertSupabaseAdmin();
+    const { data, error } = await supabase
+      .from('taxi_push_audit')
+      .select(
+        'id, request_id, trigger, target_count, fcm_sent, fcm_failed, targets, created_at'
+      )
+      .in('request_id', ids)
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+
+    const map = new Map();
+    for (const row of data || []) {
+      const rid = String(row.request_id || '').trim();
+      if (!rid) continue;
+      if (!map.has(rid)) map.set(rid, []);
+      const mapped = mapTaxiPushAuditRow(row);
+      if (mapped) map.get(rid).push(mapped);
+    }
+    return map;
+  } catch (error) {
+    const msg = String(error?.message || error || '');
+    if (/taxi_push_audit|schema cache|does not exist/i.test(msg)) {
+      return null;
+    }
+    console.error('taxi loadTaxiPushAuditsByRequestIds error:', msg);
+    return null;
+  }
+}
+
+/** Prefer dedicated audit table when it has rows; otherwise keep payload audit. */
+async function attachTaxiPushAudits(trips) {
+  const list = (Array.isArray(trips) ? trips : [trips]).filter(Boolean);
+  if (!list.length) return trips;
+
+  const map = await loadTaxiPushAuditsByRequestIds(list.map((t) => t.id));
+  if (!map) return trips;
+
+  for (const trip of list) {
+    const fromTable = map.get(String(trip.id || '').trim());
+    if (fromTable && fromTable.length) {
+      trip.driverPushAudit = fromTable;
+    }
+  }
+  return trips;
+}
+
+async function appendDriverPushAuditFallback(requestId, entry) {
+  const supabase = assertSupabaseAdmin();
+  try {
+    const { error } = await supabase.from('taxi_push_audit').insert({
+      id: entry.id,
+      request_id: requestId,
+      trigger: entry.trigger,
+      target_count: entry.targetCount,
+      fcm_sent: entry.fcmSent,
+      fcm_failed: entry.fcmFailed,
+      targets: entry.targets,
+      created_at: entry.at,
+    });
+    if (error) throw error;
+  } catch (error) {
+    const msg = String(error?.message || error || '');
+    if (!/taxi_push_audit|schema cache|does not exist/i.test(msg)) {
+      console.error('taxi_push_audit insert fallback error:', msg);
+    }
+  }
+
+  await withTaxiPushAuditLock(requestId, async () => {
+    const row = await selectSingle('taxi_requests', 'id', requestId);
     if (!row) return;
     const meta = readTaxiMeta(row);
     const existing = Array.isArray(meta.payload.driverPushAudit)
       ? meta.payload.driverPushAudit
       : [];
-    const entry = {
-      id: uuidv4(),
-      trigger: String(wave.trigger || 'create').trim() || 'create',
-      at: nowIso(),
-      targetCount: Number(wave.targetCount || 0),
-      targets: Array.isArray(wave.targets) ? wave.targets : [],
-      fcmSent: Number(wave.fcmSent || 0),
-      fcmFailed: Number(wave.fcmFailed || 0),
-    };
     const nextPayload = {
       ...meta.payload,
-      driverPushAudit: [...existing, entry].slice(-20),
+      driverPushAudit: [...existing, entry].slice(-40),
     };
-    await updateRow('taxi_requests', 'id', id, {
+    await updateRow('taxi_requests', 'id', requestId, {
       request_payload: nextPayload,
       updated_at: nowIso(),
     });
+  });
+}
+
+async function appendDriverPushAudit(requestId, wave = {}) {
+  const id = String(requestId || '').trim();
+  if (!id) return;
+  const entry = buildDriverPushAuditEntry(wave);
+  try {
+    const supabase = assertSupabaseAdmin();
+    const { error } = await supabase.rpc('append_taxi_request_push_audit', {
+      p_request_id: id,
+      p_wave: entry,
+    });
+    if (error) throw error;
   } catch (error) {
-    console.error('taxi appendDriverPushAudit error:', error?.message || error);
+    const msg = String(error?.message || error || '');
+    console.error(
+      'taxi appendDriverPushAudit rpc error (using fallback):',
+      msg
+    );
+    try {
+      await appendDriverPushAuditFallback(id, entry);
+    } catch (fallbackError) {
+      console.error(
+        'taxi appendDriverPushAudit fallback error:',
+        fallbackError?.message || fallbackError
+      );
+    }
   }
 }
 async function enrichTaxiRequestForClient(row) {
@@ -3526,6 +3669,7 @@ module.exports = {
   formatTaxiRequestForClient,
   formatTaxiRequestForDriver,
   formatTaxiRequestForAdmin,
+  attachTaxiPushAudits,
   hideCustomerPhoneFromTaxiRequest,
   enrichTaxiRequestForClient,
   readTaxiMeta,

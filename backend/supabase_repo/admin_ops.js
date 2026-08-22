@@ -9,6 +9,7 @@ const {
   getPhoneVariants,
   resolvePhoneKey,
   selectSingle,
+  selectSingleByPhone,
   selectMany,
   assertSupabaseAdmin,
   saveRow,
@@ -406,7 +407,10 @@ async function getAdminTaxiTripById(adminPhone, requestId) {
   if (!id) throw new Error('Request id is required.');
   const row = await selectSingle('taxi_requests', 'id', id);
   if (!row) throw new Error('Trip not found.');
-  return formatTaxiRow(row);
+  const taxiRepo = require('../domains/taxi/repository/taxi');
+  const trip = formatTaxiRow(row);
+  await taxiRepo.attachTaxiPushAudits(trip);
+  return trip;
 }
 
 async function adminCancelTaxiTrip(adminPhone, requestId, body = {}) {
@@ -654,6 +658,8 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
   const total = all.length;
   const offset = (page - 1) * limit;
   const items = all.slice(offset, offset + limit);
+  const taxiRepo = require('../domains/taxi/repository/taxi');
+  await taxiRepo.attachTaxiPushAudits(items);
 
   const completedTrips = all.filter((t) => t.statusKey === 'completed');
   const completedFareTotal = completedTrips.reduce(
@@ -688,6 +694,112 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
     cancelled: all.filter((t) => t.statusKey === 'cancelled').length,
     completedFareTotal,
   };
+
+  return { items, total, page, limit, stats };
+}
+
+/**
+ * تقييمات رحلات التكسي (تقييم الزبون للكابتن بعد اكتمال الرحلة).
+ * @param {string} adminPhone
+ * @param {{
+ *   days?: number,
+ *   page?: number,
+ *   limit?: number,
+ *   minRating?: number,
+ *   maxRating?: number,
+ *   phone?: string,
+ *   needsReview?: boolean|string,
+ * }} [query]
+ */
+async function getAdminTaxiRatings(adminPhone, query = {}) {
+  await assertAdminAccess(adminPhone);
+  const days = Math.min(Math.max(Number(query.days) || 90, 1), 365);
+  const limit = Math.min(Math.max(Number(query.limit) || 25, 1), 100);
+  const page = Math.max(Number(query.page) || 1, 1);
+  const minRatingRaw = query.minRating;
+  const maxRatingRaw = query.maxRating;
+  const minRating =
+    minRatingRaw === undefined || minRatingRaw === null || minRatingRaw === ''
+      ? null
+      : Number(minRatingRaw);
+  const maxRating =
+    maxRatingRaw === undefined || maxRatingRaw === null || maxRatingRaw === ''
+      ? null
+      : Number(maxRatingRaw);
+  const phone = String(query.phone || '').trim();
+  const needsReview =
+    query.needsReview === true ||
+    query.needsReview === '1' ||
+    query.needsReview === 'true';
+  const sinceIso = sinceDaysIso(days);
+  const supabase = assertSupabaseAdmin();
+
+  let dbQuery = supabase
+    .from('taxi_requests')
+    .select('*')
+    .eq('status_key', 'completed')
+    .gt('driver_rating', 0)
+    .gte('updated_at', sinceIso)
+    .order('updated_at', { ascending: false })
+    .limit(3000);
+
+  if (Number.isFinite(minRating)) {
+    dbQuery = dbQuery.gte('driver_rating', minRating);
+  }
+  if (Number.isFinite(maxRating)) {
+    dbQuery = dbQuery.lte('driver_rating', maxRating);
+  }
+
+  const { data, error } = await dbQuery;
+  if (error) throw new Error(error.message);
+
+  const phoneVariants = phone ? new Set(getPhoneVariants(phone)) : null;
+
+  let items = (data || [])
+    .map(formatTaxiRow)
+    .filter(Boolean)
+    .filter((trip) => {
+      const rating = Number(trip.driverRating || 0);
+      if (!(rating > 0)) return false;
+      if (needsReview && !trip.adminReviewRequired) return false;
+      if (phoneVariants) {
+        const customer = String(trip.customerPhone || '').trim();
+        const driver = String(trip.driverPhone || '').trim();
+        const matchCustomer = getPhoneVariants(customer).some((v) =>
+          phoneVariants.has(v),
+        );
+        const matchDriver = getPhoneVariants(driver).some((v) =>
+          phoneVariants.has(v),
+        );
+        if (!matchCustomer && !matchDriver) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      const aAt = Date.parse(a.ratedAt || a.updatedAt || a.completedAt || a.createdAt || 0);
+      const bAt = Date.parse(b.ratedAt || b.updatedAt || b.completedAt || b.createdAt || 0);
+      return bAt - aAt;
+    });
+
+  const total = items.length;
+  const ratingSum = items.reduce((sum, t) => sum + (Number(t.driverRating) || 0), 0);
+  const lowCount = items.filter((t) => Number(t.driverRating) <= 2).length;
+  const withComment = items.filter(
+    (t) => String(t.ratingComment || '').trim().length > 0,
+  ).length;
+  const needsReviewCount = items.filter((t) => t.adminReviewRequired).length;
+
+  const stats = {
+    total,
+    averageRating: total > 0 ? Math.round((ratingSum / total) * 10) / 10 : 0,
+    lowCount,
+    withComment,
+    needsReviewCount,
+    days,
+  };
+
+  const offset = (page - 1) * limit;
+  items = items.slice(offset, offset + limit);
 
   return { items, total, page, limit, stats };
 }
@@ -1155,6 +1267,151 @@ async function listSupportTickets(adminPhone, query = {}) {
   return rows.map(mapTicketRow);
 }
 
+async function getSupportContextForAdmin(adminPhone, userPhone) {
+  await assertAdminAccess(adminPhone);
+  const phoneKey = await resolvePhoneKey(String(userPhone || '').trim());
+  if (!phoneKey) throw new Error('رقم الزبون مطلوب.');
+
+  const variants = getPhoneVariants(phoneKey);
+  const { getUserState, getAppUser } = require('./users');
+
+  let name = '';
+  let role = '';
+  let storeName = null;
+
+  try {
+    const appUser = await getAppUser(phoneKey);
+    if (appUser) {
+      name = String(appUser.full_name || '').trim();
+      role = String(appUser.role || '').trim();
+    }
+  } catch (_) {}
+
+  try {
+    const state = await getUserState(phoneKey);
+    if (state) {
+      name = name || String(state.customerName || state.name || '').trim();
+      role = role || String(state.userRole || state.role || '').trim();
+      const merchantStore = state.merchantStore || state.merchant_store || {};
+      storeName =
+        String(merchantStore.storeName || merchantStore.store_name || '').trim() || storeName;
+    }
+  } catch (_) {}
+
+  try {
+    const merchant = await selectSingleByPhone('merchant_profiles', phoneKey);
+    if (merchant?.store_name) {
+      storeName = String(merchant.store_name).trim();
+      if (!name) name = storeName;
+    }
+  } catch (_) {}
+
+  const orderRows = await selectMany(
+    'customer_orders',
+    [{ method: 'in', column: 'phone', value: variants }],
+    { column: 'created_at', ascending: false },
+    5
+  );
+  const orders = orderRows.map((row) => {
+    const meta = readOrderMeta(row);
+    const mapped = enrichAdminOrder(mapOrderRow(row), meta);
+    return {
+      id: mapped.id,
+      orderNumber: mapped.orderNumber,
+      statusAr: mapped.statusAr,
+      total: mapped.total,
+      createdAt: mapped.createdAt,
+      href: `/admin/orders?id=${encodeURIComponent(mapped.id)}`,
+    };
+  });
+
+  const tripRows = await selectMany(
+    'taxi_requests',
+    [{ method: 'in', column: 'phone', value: variants }],
+    { column: 'created_at', ascending: false },
+    5
+  );
+  const trips = tripRows.map((row) => {
+    const trip = formatTaxiRow(row);
+    return {
+      id: trip.id,
+      statusAr: trip.statusAr,
+      fare: trip.fare,
+      createdAt: trip.createdAt,
+      href: `/admin/taxi?id=${encodeURIComponent(trip.id)}`,
+    };
+  });
+
+  const ticketRows = await selectMany(
+    'support_tickets',
+    [{ method: 'in', column: 'user_phone', value: variants }],
+    { column: 'updated_at', ascending: false },
+    8
+  );
+  const tickets = ticketRows.map(mapTicketRow).filter(Boolean);
+
+  let messageCount = 0;
+  let firstMessageAt = null;
+  let lastMessageAt = null;
+  try {
+    const supabase = assertSupabaseAdmin();
+    const { count } = await supabase
+      .from('chat_messages')
+      .select('id', { count: 'exact', head: true })
+      .eq('thread_type', 'support')
+      .in('thread_id', variants);
+    messageCount = count || 0;
+
+    const { data: edgeRows } = await supabase
+      .from('chat_messages')
+      .select('created_at')
+      .eq('thread_type', 'support')
+      .in('thread_id', variants)
+      .order('created_at', { ascending: true })
+      .limit(1);
+    firstMessageAt = edgeRows?.[0]?.created_at || null;
+
+    const { data: latestRows } = await supabase
+      .from('chat_messages')
+      .select('created_at')
+      .eq('thread_type', 'support')
+      .in('thread_id', variants)
+      .order('created_at', { ascending: false })
+      .limit(1);
+    lastMessageAt = latestRows?.[0]?.created_at || null;
+  } catch (_) {}
+
+  const roleLabels = {
+    customer: 'زبون',
+    merchant: 'تاجر',
+    driver: 'سائق',
+    courier: 'مندوب',
+    professional: 'مهني',
+    admin: 'أدمن',
+  };
+
+  return {
+    phone: phoneKey,
+    name: name || null,
+    role: role || 'customer',
+    roleLabel: roleLabels[String(role || 'customer').trim()] || role || 'زبون',
+    storeName,
+    orders,
+    trips,
+    tickets,
+    conversation: {
+      messageCount,
+      firstMessageAt,
+      lastMessageAt,
+    },
+    links: {
+      account: `/admin/accounts?q=${encodeURIComponent(phoneKey)}`,
+      tickets: `/admin/tickets`,
+    },
+    refreshedAt: nowIso(),
+  };
+}
+
 async function notifySupportTicketStatus(userPhone, ticketId, subject, status) {
   const phone = String(userPhone || '').trim();
   const id = String(ticketId || '').trim();
@@ -1347,10 +1604,12 @@ module.exports = {
   adminCompleteTaxiTrip,
   adminResolveTaxiComplaint,
   getAdminTaxiTripsFiltered,
+  getAdminTaxiRatings,
   getAdminTaxiCaptainLeaderboard,
   getAdminLiveOverview,
   adminUnifiedSearch,
   listSupportTickets,
+  getSupportContextForAdmin,
   createSupportTicket,
   updateSupportTicket,
   listMerchantReviewsForAdmin,

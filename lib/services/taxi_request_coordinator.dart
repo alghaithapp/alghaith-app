@@ -23,6 +23,8 @@ class TaxiRequestCoordinator {
   static bool get isPresenting =>
       _visibleRequestId != null && _visibleRequestId!.isNotEmpty;
 
+  static Future<void> stopAlertSound() => TaxiRequestAlertSound.instance.stop();
+
   static void presentFromMap(Map<String, dynamic> data) {
     final request = TaxiRequest.fromMap(data);
     if (request.id.isEmpty) return;
@@ -64,6 +66,7 @@ class TaxiRequestCoordinator {
   static void dismissIfShowing(String requestId) {
     final id = requestId.trim();
     if (id.isEmpty || _visibleRequestId != id) return;
+    unawaited(stopAlertSound());
     final nav = PushNotificationService.rootNavigatorKey?.currentState;
     if (nav == null || !nav.mounted) return;
     nav.pop(false);

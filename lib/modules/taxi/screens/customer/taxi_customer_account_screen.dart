@@ -13,12 +13,20 @@ import '../../providers/taxi_provider.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import 'taxi_saved_places_screen.dart';
 
+const _muted = Color(0xFF6B7C80);
+const _line = Color(0xFFD7E0E3);
+
 /// حساب الزبون داخل خدمة التكسي — مستقل عن حساب التطبيق العام.
 class TaxiCustomerAccountScreen extends StatefulWidget {
   final void Function(TaxiFavoritePlace place, TaxiSavedPlaceField field)?
       onUseSavedPlace;
+  final VoidCallback? onOpenHistory;
 
-  const TaxiCustomerAccountScreen({super.key, this.onUseSavedPlace});
+  const TaxiCustomerAccountScreen({
+    super.key,
+    this.onUseSavedPlace,
+    this.onOpenHistory,
+  });
 
   @override
   State<TaxiCustomerAccountScreen> createState() =>
@@ -32,7 +40,9 @@ class _TaxiCustomerAccountScreenState extends State<TaxiCustomerAccountScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<TaxiProvider>().loadFavoritePlaces();
+      final taxi = context.read<TaxiProvider>();
+      taxi.loadFavoritePlaces();
+      taxi.loadHistory();
     });
   }
 
@@ -73,196 +83,369 @@ class _TaxiCustomerAccountScreenState extends State<TaxiCustomerAccountScreen> {
   Widget build(BuildContext context) {
     final app = context.watch<AppProvider>();
     final customer = context.watchCustomerProvider();
-    final places = context.watch<TaxiProvider>().favoritePlaces;
+    final taxi = context.watch<TaxiProvider>();
+    final places = taxi.favoritePlaces;
     final name = customer.customerName.trim().isNotEmpty
         ? customer.customerName.trim()
         : 'زبون التكسي';
     final phone = customer.customerPhone.trim();
     final savedCount = places.length;
+    final completedCount =
+        taxi.requests.where((r) => r.isCompleted).length;
     final avatar = customer.customerAvatarBase64;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _ProfileCard(
+            name: name,
+            phone: phone,
+            avatarUrl: avatar,
+            uploading: _isUploadingPhoto,
+            onPickAvatar: () => _pickAvatar(app),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _StatCard(
+                  label: 'عناوين محفوظة',
+                  value: '$savedCount',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _StatCard(
+                  label: 'رحلات مكتملة',
+                  value: '$completedCount',
+                ),
               ),
             ],
           ),
-          child: Row(
-            children: [
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  TaxiPartyAvatar(
-                    photoUrl: avatar,
-                    displayName: name,
-                    radius: 28,
+          const SizedBox(height: 10),
+          _MenuItem(
+            icon: Icons.place_rounded,
+            iconColor: AppColors.primary,
+            iconBg: AppColors.primary.withValues(alpha: 0.1),
+            title: 'عناويني المحفوظة',
+            subtitle: savedCount == 0
+                ? 'أضف المنزل والعمل وأماكن أخرى'
+                : 'المنزل · العمل · أماكن أخرى',
+            onTap: _openSavedPlaces,
+          ),
+          const SizedBox(height: 8),
+          _MenuItem(
+            icon: Icons.history_rounded,
+            iconColor: const Color(0xFFC07A0A),
+            iconBg: AppColors.accent.withValues(alpha: 0.14),
+            title: 'سجل الرحلات',
+            subtitle: 'عرض وإعادة طلب رحلة سابقة',
+            onTap: widget.onOpenHistory,
+          ),
+          const Spacer(),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.07),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 18,
+                  color: AppColors.primary,
+                ),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'عند اختيار عنوان محفوظ حدّد هل تريده كنقطة انطلاق أم وجهة، ثم أكمل الحقل الآخر من شاشة الطلب.',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 12,
+                      height: 1.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF0F4A53),
+                    ),
                   ),
-                  if (_isUploadingPhoto)
-                    Positioned.fill(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: Colors.black38,
-                          borderRadius: BorderRadius.circular(28),
-                        ),
-                        child: const Center(
-                          child: SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProfileCard extends StatelessWidget {
+  const _ProfileCard({
+    required this.name,
+    required this.phone,
+    required this.avatarUrl,
+    required this.uploading,
+    required this.onPickAvatar,
+  });
+
+  final String name;
+  final String phone;
+  final String? avatarUrl;
+  final bool uploading;
+  final VoidCallback onPickAvatar;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              TaxiPartyAvatar(
+                photoUrl: avatarUrl,
+                displayName: name,
+                radius: 32,
+              ),
+              if (uploading)
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.black38,
+                      borderRadius: BorderRadius.circular(32),
+                    ),
+                    child: const Center(
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
                         ),
                       ),
                     ),
-                  Positioned(
-                    right: -2,
-                    bottom: -2,
-                    child: Material(
-                      color: AppColors.primary,
-                      shape: const CircleBorder(),
-                      child: InkWell(
-                        onTap: _isUploadingPhoto ? null : () => _pickAvatar(app),
-                        customBorder: const CircleBorder(),
-                        child: const Padding(
-                          padding: EdgeInsets.all(6),
-                          child: Icon(Icons.camera_alt, size: 14, color: Colors.white),
-                        ),
+                  ),
+                ),
+              Positioned(
+                left: -2,
+                bottom: -2,
+                child: Material(
+                  color: AppColors.primary,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    onTap: uploading ? null : onPickAvatar,
+                    customBorder: const CircleBorder(),
+                    child: const Padding(
+                      padding: EdgeInsets.all(6),
+                      child: Icon(
+                        Icons.photo_camera_rounded,
+                        size: 14,
+                        color: Colors.white,
                       ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF152024),
+                  ),
+                ),
+                if (phone.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    phone,
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: _muted,
                     ),
                   ),
                 ],
+                const SizedBox(height: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: const Text(
+                    'زبون تكسي الغيث',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'الصورة اختيارية — تظهر للكابتن عند طلبك',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF8A9699),
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  const _StatCard({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _line, width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: _muted,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: AppColors.primary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MenuItem extends StatelessWidget {
+  const _MenuItem({
+    required this.icon,
+    required this.iconColor,
+    required this.iconBg,
+    required this.title,
+    required this.subtitle,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBg;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _line, width: 1.5),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: iconBg,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(icon, color: iconColor, size: 22),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 11),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      name,
+                      title,
                       style: const TextStyle(
                         fontFamily: 'Cairo',
-                        fontSize: 17,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w800,
+                        color: Color(0xFF152024),
                       ),
                     ),
-                    if (phone.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        phone,
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 13,
-                          color: Colors.grey.shade600,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 1),
                     Text(
-                      'حسابك في خدمة طلب التكسي',
-                      style: TextStyle(
+                      subtitle,
+                      style: const TextStyle(
                         fontFamily: 'Cairo',
                         fontSize: 12,
-                        color: Colors.grey.shade500,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'الصورة اختيارية — تظهر للكابتن عند طلبك',
-                      style: TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 11,
-                        color: Colors.grey.shade500,
+                        fontWeight: FontWeight.w600,
+                        color: _muted,
                       ),
                     ),
                   ],
                 ),
               ),
+              Icon(Icons.chevron_left_rounded, color: Colors.grey.shade400),
             ],
           ),
         ),
-        const SizedBox(height: 20),
-        Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          child: InkWell(
-            onTap: _openSavedPlaces,
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(
-                      Icons.bookmark_added_rounded,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'عناويني المحفوظة',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          savedCount == 0
-                              ? 'أضف عنوان المنزل والعمل وأماكن أخرى'
-                              : '$savedCount ${savedCount == 1 ? 'عنوان محفوظ' : 'عناوين محفوظة'}',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 12,
-                            color: Colors.grey.shade600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(Icons.chevron_left, color: Colors.grey.shade400),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          'احفظ عناوينك المعتادة، وعند اختيار أي عنوان حدّد هل تريده كنقطة انطلاق أم وجهة — ثم أكمل الحقل الآخر في شاشة الطلب.',
-          style: TextStyle(
-            fontFamily: 'Cairo',
-            fontSize: 12,
-            color: Colors.grey.shade600,
-            height: 1.5,
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

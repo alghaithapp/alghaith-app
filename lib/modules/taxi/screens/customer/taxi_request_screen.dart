@@ -263,6 +263,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
       _resetTripFormToEmpty();
       return;
     }
+    // الخروج من خدمة التكسي دون إلغاء الطلب النشط.
     Navigator.of(context).maybePop();
   }
 
@@ -453,6 +454,9 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
         (activeRequest.hasAssignedDriver || activeRequest.isPending);
     final showPendingBanner = hasActiveTrip && activeRequest.isPending;
     final showAcceptedBanner = hasActiveTrip && activeRequest.hasAssignedDriver;
+    final topPad = MediaQuery.paddingOf(context).top;
+    // إبقاء الطلب فعّالاً مع السماح بالخروج من خدمة التكسي.
+    final bannerTop = topPad + 64;
 
     // أثناء البحث/الرحلة: اعرض مواقع الطلب النشط إن فُقدت الحالة المحلية.
     final mapPickup = _draft.pickupCoord ??
@@ -467,7 +471,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: PopScope(
-        canPop: !_hasTripDraft && !tripLocked,
+        canPop: !_hasTripDraft,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) return;
           _handleBackPressed();
@@ -494,22 +498,22 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
             ),
 
             // ── الرأس العائم فوق الخريطة (بدل AppBar التقليدي) ──
-            if (!tripLocked)
-              Positioned(
-                top: MediaQuery.of(context).padding.top + 8,
-                left: 14,
-                right: 14,
-                child: _FloatingTopBar(
-                  onBack: _handleBackPressed,
-                  isLocating: _isGettingLocation,
-                  autoLocateEnabled: _autoLocateEnabled,
-                  onLocate: _handleLocateTap,
-                ),
+            Positioned(
+              top: topPad + 8,
+              left: 14,
+              right: 14,
+              child: _FloatingTopBar(
+                onBack: _handleBackPressed,
+                isLocating: _isGettingLocation,
+                autoLocateEnabled: _autoLocateEnabled,
+                onLocate: _handleLocateTap,
+                showLocate: !tripLocked,
               ),
+            ),
 
             if (showAcceptedBanner)
               Positioned(
-                top: 16,
+                top: bannerTop,
                 left: 20,
                 right: 20,
                 child: _ActiveTripBanner(
@@ -527,7 +531,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
 
             if (showPendingBanner)
               Positioned(
-                top: 16,
+                top: bannerTop,
                 left: 20,
                 right: 20,
                 child: _PendingTripBanner(
@@ -1830,12 +1834,14 @@ class _FloatingTopBar extends StatelessWidget {
     required this.isLocating,
     required this.autoLocateEnabled,
     required this.onLocate,
+    this.showLocate = true,
   });
 
   final VoidCallback onBack;
   final bool isLocating;
   final bool autoLocateEnabled;
   final VoidCallback onLocate;
+  final bool showLocate;
 
   @override
   Widget build(BuildContext context) {
@@ -1881,26 +1887,32 @@ class _FloatingTopBar extends StatelessWidget {
           ),
         ),
         const Spacer(),
-        _roundMapButton(
-          onTap: isLocating ? null : onLocate,
-          background: autoLocateEnabled ? AppColors.primary : Colors.white,
-          child: isLocating
-              ? SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: autoLocateEnabled ? Colors.white : AppColors.primary,
+        if (showLocate)
+          _roundMapButton(
+            onTap: isLocating ? null : onLocate,
+            background: autoLocateEnabled ? AppColors.primary : Colors.white,
+            child: isLocating
+                ? SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color:
+                          autoLocateEnabled ? Colors.white : AppColors.primary,
+                    ),
+                  )
+                : Icon(
+                    autoLocateEnabled
+                        ? Icons.my_location_rounded
+                        : Icons.search_rounded,
+                    size: 18,
+                    color: autoLocateEnabled
+                        ? Colors.white
+                        : AppColors.textPrimary,
                   ),
-                )
-              : Icon(
-                  autoLocateEnabled
-                      ? Icons.my_location_rounded
-                      : Icons.search_rounded,
-                  size: 18,
-                  color: autoLocateEnabled ? Colors.white : AppColors.textPrimary,
-                ),
-        ),
+          )
+        else
+          const SizedBox(width: 44),
       ],
     );
   }

@@ -36,6 +36,11 @@ const {
   isBase64Image,
   pickRemoteImageUrl,
 } = require('../services/image_refs');
+const {
+  enrichMerchantProfileWithServiceProfiles,
+  saveMerchantServiceProfile,
+  resolveActiveServiceContext,
+} = require('./merchant_service_profiles');
 
 // خدمات التواصل المباشر دون منتجات (جمال، مهنيون، سياحة)
 const CONTACT_ONLY_SERVICES = new Set(['beauty', 'professionals', 'tourism']);
@@ -1098,6 +1103,13 @@ async function getMerchantProfile(phone) {
   return selectSingleByPhone('merchant_profiles', phone);
 }
 
+async function getMerchantProfileForClient(phone) {
+  const profile = await getMerchantProfile(phone);
+  if (!profile) return null;
+  const enriched = await enrichMerchantProfileWithServiceProfiles(phone, profile);
+  return serializeMerchantProfileForClient(enriched);
+}
+
 async function saveMerchantProfile(phone, data = {}) {
   const appUser = await ensureAppUser(phone, data);
   const basePayload = { updated_at: nowIso() };
@@ -1211,9 +1223,11 @@ async function saveMerchantProfile(phone, data = {}) {
     }
   }
   if (await hasColumn('merchant_profiles', 'work_sample_images_base64')) {
-    basePayload.work_sample_images_base64 = normalizeArray(
-      data.work_sample_images_base64 ?? data.workSampleImagesBase64
-    );
+    const incomingWorkSamples =
+      data.work_sample_images_base64 ?? data.workSampleImagesBase64;
+    if (incomingWorkSamples !== undefined) {
+      basePayload.work_sample_images_base64 = normalizeArray(incomingWorkSamples);
+    }
   }
   if (await hasColumn('merchant_profiles', 'professional_info')) {
     // دمج جزئي: التحديثات التي لا ترسل professional_info كاملاً لا تمسح
@@ -1263,7 +1277,10 @@ async function saveMerchantProfile(phone, data = {}) {
     );
   }
   if (await hasColumn('merchant_profiles', 'service_ids')) {
-    basePayload.service_ids = normalizeArray(data.service_ids ?? data.serviceIds);
+    const incomingServiceIds = data.service_ids ?? data.serviceIds;
+    if (incomingServiceIds !== undefined) {
+      basePayload.service_ids = normalizeArray(incomingServiceIds);
+    }
   }
   if (await hasColumn('merchant_profiles', 'service_enabled')) {
     if (data.service_enabled !== undefined || data.serviceEnabled !== undefined) {
@@ -1288,9 +1305,10 @@ async function saveMerchantProfile(phone, data = {}) {
     );
   }
   if (await hasColumn('merchant_profiles', 'product_sections')) {
-    basePayload.product_sections = normalizeArray(
-      data.product_sections ?? data.productSections
-    );
+    const incomingSections = data.product_sections ?? data.productSections;
+    if (incomingSections !== undefined) {
+      basePayload.product_sections = normalizeArray(incomingSections);
+    }
   }
   if (await hasColumn('merchant_profiles', 'restaurant_category')) {
     assignIfDefined(
@@ -1437,7 +1455,37 @@ async function saveMerchantProfile(phone, data = {}) {
   } catch (_) {
     // ignore missing R2 / snapshot config
   }
-  return saved;
+  try {
+    const serviceId = String(
+      basePayload.active_service_id ??
+        data.active_service_id ??
+        data.activeServiceId ??
+        basePayload.primary_service_id ??
+        data.primary_service_id ??
+        data.primaryServiceId ??
+        existingProfile?.active_service_id ??
+        existingProfile?.primary_service_id ??
+        '',
+    ).trim();
+    if (serviceId) {
+      const { serviceSubCategory } = resolveActiveServiceContext(
+        { ...(existingProfile || {}), ...basePayload },
+        data,
+      );
+      await saveMerchantServiceProfile(
+        phoneKey,
+        serviceId,
+        { ...(existingProfile || {}), ...basePayload, ...data },
+        serviceSubCategory,
+      );
+    }
+  } catch (serviceProfileError) {
+    console.warn(
+      'saveMerchantServiceProfile:',
+      serviceProfileError?.message || serviceProfileError,
+    );
+  }
+  return enrichMerchantProfileWithServiceProfiles(phoneKey, saved);
 }
 
 async function deleteMerchantProfile(phone) {
@@ -3208,6 +3256,7 @@ module.exports = {
   findProfileForPhone,
   merchantProfileSections,
   getMerchantProfile,
+  getMerchantProfileForClient,
   saveMerchantProfile,
   deleteMerchantProfile,
   enrichProfessionalProfileRow,

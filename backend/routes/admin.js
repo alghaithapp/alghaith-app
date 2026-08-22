@@ -40,6 +40,7 @@ const {
   deleteUserState,
   preRegisterMerchantAccount,
   updateMerchantCategoryByAdmin,
+  updateProfessionalCategoryByAdmin,
   updateMerchantProfileByAdmin,
   preRegisterCustomerAccount,
   preRegisterDriverAccount,
@@ -210,6 +211,29 @@ router.get('/admin/taxi/captain-leaderboard', async (req, res) => {
   } catch (error) {
     console.error('admin taxi captain leaderboard error:', error);
     const message = error?.message || 'Failed to load captain leaderboard.';
+    const status = message.includes('Admin access') ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.get('/admin/taxi/ratings', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const adminOps = require('../supabase_repo/admin_ops');
+    const ratings = await adminOps.getAdminTaxiRatings(phone, {
+      days: Number(req.query.days ?? 90),
+      page: Number(req.query.page ?? 1),
+      limit: Number(req.query.limit ?? 25),
+      minRating: parseQueryValue(req.query.minRating),
+      maxRating: parseQueryValue(req.query.maxRating),
+      phone: parseQueryValue(req.query.phone),
+      needsReview: parseQueryValue(req.query.needsReview),
+    });
+    return res.json(ratings);
+  } catch (error) {
+    console.error('admin taxi ratings error:', error);
+    const message = error?.message || 'Failed to load taxi ratings.';
     const status = message.includes('Admin access') ? 403 : 500;
     return res.status(status).json({ message });
   }
@@ -662,6 +686,28 @@ router.put('/admin/merchant-category', async (req, res) => {
     const status = message.includes('Admin access')
       ? 403
       : message.includes('غير موجود') ||
+          message.includes('مطلوب') ||
+          message.includes('غير صالح')
+        ? 400
+        : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.put('/admin/professional-category', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const result = await updateProfessionalCategoryByAdmin(phone, req.body || {});
+    return res.json(result);
+  } catch (error) {
+    console.error('professional category update error:', error);
+    const message = error?.message || 'Failed to update professional category.';
+    const status = message.includes('Admin access')
+      ? 403
+      : message.includes('غير موجود') ||
+          message.includes('ليس مهنياً') ||
           message.includes('مطلوب') ||
           message.includes('غير صالح')
         ? 400
@@ -1391,6 +1437,17 @@ router.get('/admin/support-threads', async (req, res) => {
   }
 });
 
+router.get('/admin/support-context/:phone', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const context = await adminOps.getSupportContextForAdmin(phone, req.params.phone);
+    return res.json(context);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to load support context.');
+  }
+});
+
 /// إرسال إشعار يدوي من لوحة الأدمن (يتضمن حفظ داخل التطبيق + push)
 router.post('/admin/push/send', handleAdminBroadcast);
 
@@ -1725,6 +1782,24 @@ router.get('/admin/kashier/overview', async (req, res) => {
     console.error('admin kashier overview error:', error);
     const status = String(error?.message || '').includes('Admin') ? 403 : 500;
     return res.status(status).json({ message: error?.message || 'Failed to load POS overview.' });
+  }
+});
+
+router.get('/admin/kashier/stores', async (req, res) => {
+  try {
+    const adminPhone = requireOptionalAuthorizedPhone(req, res);
+    if (!adminPhone) return;
+    const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
+    if (!adminRole) return;
+    const { listPosEnabledMerchants } = require('../supabase_repo/kashier_staff');
+    const stores = await listPosEnabledMerchants({
+      limit: Number(req.query.limit ?? 50),
+    });
+    return res.json({ items: stores });
+  } catch (error) {
+    console.error('admin kashier stores error:', error);
+    const status = String(error?.message || '').includes('Admin') ? 403 : 500;
+    return res.status(status).json({ message: error?.message || 'Failed to load POS stores.' });
   }
 });
 

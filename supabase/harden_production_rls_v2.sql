@@ -57,7 +57,11 @@ declare
     'notification_outbox',
     'user_notifications',
     'voice_call_logs',
-    'salary_cashout_requests'
+    'salary_cashout_requests',
+    'kashier_staff',
+    'kashier_pos_sales',
+    'kashier_shifts',
+    'taxi_push_audit'
   ];
 begin
   foreach t in array tables loop

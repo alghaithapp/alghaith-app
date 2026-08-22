@@ -458,5 +458,10 @@ export function TaxiPlacesPage() {
 function formatDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString('ar-IQ', { dateStyle: 'short', timeStyle: 'short' });
+  return date.toLocaleString('en-GB', {
+    timeZone: 'Asia/Baghdad',
+    dateStyle: 'short',
+    timeStyle: 'short',
+    numberingSystem: 'latn',
+  });
 }

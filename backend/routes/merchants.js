@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const {
   getMerchantProfile,
+  getMerchantProfileForClient,
   saveMerchantProfile,
   deleteMerchantProfile,
   getMerchantProducts,
@@ -29,7 +30,7 @@ router.get('/merchant-profile', async (req, res) => {
   try {
     const phone = requireAuthorizedPhone(req, res);
     if (!phone) return;
-    const row = await getMerchantProfile(phone);
+    const row = await getMerchantProfileForClient(phone);
     return res.json(row);
   } catch (error) {
     console.error('get merchant-profile error:', error);
@@ -42,7 +43,8 @@ router.put('/merchant-profile', async (req, res) => {
     const phone = requireAuthorizedPhone(req, res);
     if (!phone) return;
     const row = await saveMerchantProfile(phone, req.body || {});
-    return res.json(row);
+    const { serializeMerchantProfileForClient } = require('../services/image_refs');
+    return res.json(serializeMerchantProfileForClient(row));
   } catch (error) {
     console.error('save merchant-profile error:', error);
     return res.status(500).json({ message: error?.message || 'Failed to save merchant profile.' });

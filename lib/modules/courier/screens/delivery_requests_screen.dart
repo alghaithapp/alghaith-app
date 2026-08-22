@@ -541,7 +541,7 @@ class _BusyBanner extends StatelessWidget {
 
 // ── Group Card ───────────────────────────────────────────────────
 
-class DeliveryGroupCard extends StatelessWidget {
+class DeliveryGroupCard extends StatefulWidget {
   final CourierGroupedOrder group;
   final double? actorLat;
   final double? actorLng;
@@ -554,8 +554,72 @@ class DeliveryGroupCard extends StatelessWidget {
   });
 
   @override
+  State<DeliveryGroupCard> createState() => _DeliveryGroupCardState();
+}
+
+class _DeliveryGroupCardState extends State<DeliveryGroupCard> {
+  bool _accepting = false;
+  bool _rejecting = false;
+
+  bool get _busy => _accepting || _rejecting;
+
+  Future<void> _onAccept(DeliveryService courier) async {
+    if (_busy) return;
+    setState(() => _accepting = true);
+    try {
+      final group = widget.group;
+      if (group.groupId != null) {
+        await courier.acceptDeliveryGroup(group.groupId!);
+      } else {
+        await courier.acceptDeliveryOrder(group.orders.first.id);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      final raw = e.toString();
+      final message = raw.contains(DeliveryService.busyDeliveryMessage)
+          ? DeliveryService.busyDeliveryMessage
+          : raw.replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message, style: const TextStyle(fontFamily: 'Cairo')),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _accepting = false);
+    }
+  }
+
+  Future<void> _onReject(DeliveryService courier) async {
+    if (_busy) return;
+    setState(() => _rejecting = true);
+    try {
+      final group = widget.group;
+      if (group.groupId != null) {
+        await courier.rejectDeliveryGroup(group.groupId!);
+      } else {
+        await courier.rejectDeliveryOrder(group.orders.first.id);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            e.toString().replaceFirst('Exception: ', ''),
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _rejecting = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final courier = context.courierProvider;
+    final group = widget.group;
+    final actorLat = widget.actorLat;
+    final actorLng = widget.actorLng;
     final isGroup = !group.isSingle;
     final isRestaurant = group.isRestaurantGroup;
     final toCustomer = group.distanceToCustomerKm(actorLat, actorLng);
@@ -736,27 +800,7 @@ class DeliveryGroupCard extends StatelessWidget {
             children: [
               Expanded(
                 child: OutlinedButton(
-                  onPressed: () async {
-                    try {
-                      if (group.groupId != null) {
-                        await courier.rejectDeliveryGroup(group.groupId!);
-                      } else {
-                        await courier
-                            .rejectDeliveryOrder(group.orders.first.id);
-                      }
-                    } catch (e) {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'خطأ: $e',
-                              style: const TextStyle(fontFamily: 'Cairo'),
-                            ),
-                          ),
-                        );
-                      }
-                    }
-                  },
+                  onPressed: _busy ? null : () => _onReject(courier),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.error,
                     side: BorderSide(
@@ -767,79 +811,76 @@ class DeliveryGroupCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  child: const Text(
-                    'رفض',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
+                  child: _rejecting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: AppColors.error,
+                          ),
+                        )
+                      : const Text(
+                          'رفض',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 flex: 2,
                 child: ElevatedButton(
-                  onPressed: canAccept
-                      ? () async {
-                          try {
-                            if (group.groupId != null) {
-                              await courier
-                                  .acceptDeliveryGroup(group.groupId!);
-                            } else {
-                              await courier.acceptDeliveryOrder(
-                                  group.orders.first.id);
-                            }
-                          } catch (e) {
-                            if (context.mounted) {
-                              final raw = e.toString();
-                              final message = raw.contains(
-                                      DeliveryService.busyDeliveryMessage)
-                                  ? DeliveryService.busyDeliveryMessage
-                                  : raw.replaceFirst('Exception: ', '');
+                  onPressed: _busy
+                      ? null
+                      : (canAccept
+                          ? () => _onAccept(courier)
+                          : () {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
+                                const SnackBar(
                                   content: Text(
-                                    message,
-                                    style:
-                                        const TextStyle(fontFamily: 'Cairo'),
+                                    DeliveryService.busyDeliveryMessage,
+                                    style: TextStyle(fontFamily: 'Cairo'),
                                   ),
                                 ),
                               );
-                            }
-                          }
-                        }
-                      : () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                DeliveryService.busyDeliveryMessage,
-                                style: TextStyle(fontFamily: 'Cairo'),
-                              ),
-                            ),
-                          );
-                        },
+                            }),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: canAccept
                         ? AppColors.accent
                         : const Color(0xFFBDBDBD),
+                    disabledBackgroundColor: canAccept
+                        ? AppColors.accent.withValues(alpha: 0.72)
+                        : const Color(0xFFBDBDBD),
                     foregroundColor: Colors.white,
+                    disabledForegroundColor: Colors.white,
                     elevation: 0,
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  child: Text(
-                    canAccept
-                        ? (isGroup ? 'قبول المجموعة' : 'قبول الطلب')
-                        : 'أكمل الطلب النشط أولاً',
-                    style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontWeight: FontWeight.w900,
-                      fontSize: 14,
-                    ),
-                  ),
+                  child: _accepting
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(
+                          canAccept
+                              ? (isGroup ? 'قبول المجموعة' : 'قبول الطلب')
+                              : 'أكمل الطلب النشط أولاً',
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.w900,
+                            fontSize: 14,
+                          ),
+                        ),
                 ),
               ),
             ],

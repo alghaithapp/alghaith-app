@@ -566,31 +566,34 @@ async function getChatMessages(threadType, threadId, requestPhone, options = {})
   const limitNum = Math.min(Math.max(Number(options.limit) || 30, 1), 100);
   const offsetNum = Math.max(Number(options.offset) || 0, 0);
   const afterTimestamp = String(options.after || '').trim();
+  const beforeTimestamp = String(options.before || '').trim();
   const otherPartyPhone = String(options.otherPartyPhone || '').trim();
 
   const supabase = assertSupabaseAdmin();
 
   // Store merchant inboxes share one thread_id (merchant phone). Fetch a wider
   // window then filter to the requested customer pair.
-  const fetchLimit =
-    trimmedType === 'store' && phonesOverlap(phone, trimmedId) && otherPartyPhone
-      ? Math.min(Math.max(limitNum * 8, 80), 400)
-      : limitNum;
+  const storeMerchantInbox =
+    trimmedType === 'store' && phonesOverlap(phone, trimmedId) && otherPartyPhone;
+  const fetchLimit = storeMerchantInbox
+    ? Math.min(Math.max(limitNum * 8, 80), 400)
+    : limitNum;
 
   let query = supabase
     .from('chat_messages')
     .select('*')
     .eq('thread_type', trimmedType)
     .eq('thread_id', trimmedId)
-    .order('created_at', { ascending: false })
-    .limit(fetchLimit);
-
-  if (offsetNum > 0 && !(trimmedType === 'store' && phonesOverlap(phone, trimmedId))) {
-    query = query.range(offsetNum, offsetNum + limitNum - 1);
-  }
+    .order('created_at', { ascending: false });
 
   if (afterTimestamp) {
-    query = query.gt('created_at', afterTimestamp);
+    query = query.gt('created_at', afterTimestamp).limit(limitNum);
+  } else if (beforeTimestamp) {
+    query = query.lt('created_at', beforeTimestamp).limit(limitNum);
+  } else if (offsetNum > 0 && !storeMerchantInbox) {
+    query = query.range(offsetNum, offsetNum + limitNum - 1);
+  } else {
+    query = query.limit(fetchLimit);
   }
 
   const { data, error } = await query;

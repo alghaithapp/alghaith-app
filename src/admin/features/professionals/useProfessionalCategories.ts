@@ -40,5 +40,9 @@ export function enabledProfessionalCategories(
   data: { items: Array<{ id: string; labelAr: string; enabled?: boolean }> } | undefined,
 ) {
   const items = data?.items?.filter((item) => item.enabled !== false) ?? [];
-  return items.map((item) => ({ id: item.id, label: item.labelAr }));
+  return items.map((item) => ({
+    id: item.id,
+    label: item.labelAr,
+    labelAr: item.labelAr,
+  }));
 }

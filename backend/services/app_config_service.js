@@ -238,6 +238,12 @@ async function getDeliveryConfig() {
   return _mergeWithDefaults('delivery_config', configs['delivery_config'], {
     defaultFee: 3000,
     processingTimeoutMinutes: 30,
+    // تسعيرة مندوب التوصيل (قابلة للتعديل من الأدمن بدون تحديث التطبيق)
+    firstFee: 1000,
+    includedKm: 1.5,
+    extraKm: 250,
+    roundingStep: 250,
+    minFee: 1000,
   });
 }
 
