@@ -508,8 +508,10 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
   Widget build(BuildContext context) {
     final merchant = context.watchMerchantProvider();
     final labels = merchant.merchantActiveLabels;
+    // الطلبات/الأرباح فقط لأنشطة السلة؛ الكتالوج يبقى متاحاً لعقارات وغيرها
+    // (خدمات تواصل فقط) — كان مربوطاً خطأً بـ purchaseTabsEnabled فيُعطَّل.
     final purchaseTabsEnabled = !_contactOnlyFor(merchant);
-    final catalogTabEnabled = purchaseTabsEnabled && !_isPharmacyAccount(merchant);
+    final catalogTabEnabled = !_isPharmacyAccount(merchant);
     var safeIndex = _currentIndex.clamp(0, 4);
     if (!_isTabEnabled(merchant, safeIndex)) {
       safeIndex = 0;
