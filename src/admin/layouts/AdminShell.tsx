@@ -6,14 +6,10 @@ import {
   Users,
   Store,
   UserPlus,
-  Wrench,
   Shield,
   LogOut,
   HeartPulse,
   ChevronDown,
-  Pill,
-  Stethoscope,
-  UserRound,
   HardHat,
   ClipboardCheck,
   Bell,
@@ -46,6 +42,14 @@ import {
   DesktopOrderAlertsProvider,
   OrderAlertsTopbarToggle,
 } from '../context/DesktopOrderAlertsContext';
+import {
+  AdminInboxNotificationsProvider,
+  AdminInboxTopbarButton,
+} from '../context/AdminInboxNotificationsContext';
+import {
+  SupportAlertsProvider,
+  SupportAlertsTopbarLinks,
+} from '../context/SupportAlertsContext';
 import {
   ModerationAlertsBanner,
   ModerationAlertsProvider,
@@ -129,18 +133,25 @@ const navSections: NavSection[] = [
   },
   {
     id: 'people',
-    label: 'الحسابات والتشغيل',
+    label: 'الحسابات',
     icon: Users,
     items: [
       { to: '/admin/accounts', label: 'الحسابات', icon: Users, access: 'accounts' },
       { to: '/admin/merchants', end: true, label: 'التجار', icon: Store, access: 'merchants' },
-      { to: '/admin/merchants/new', label: 'تسجيل تاجر', icon: UserPlus, access: 'merchantRegister' },
       { to: '/admin/drivers', end: true, label: 'السائقون', icon: Car, access: 'drivers' },
-      { to: '/admin/drivers/new', label: 'تسجيل سائق', icon: UserPlus, access: 'driverRegister' },
       { to: '/admin/couriers', end: true, label: 'المندوبون', icon: Truck, access: 'couriers' },
+      { to: '/admin/admins', label: 'المشرفين', icon: Shield, access: 'admins' },
+    ],
+  },
+  {
+    id: 'people-register',
+    label: 'تسجيل حسابات',
+    icon: UserPlus,
+    items: [
+      { to: '/admin/merchants/new', label: 'تسجيل تاجر', icon: UserPlus, access: 'merchantRegister' },
+      { to: '/admin/drivers/new', label: 'تسجيل سائق', icon: UserPlus, access: 'driverRegister' },
       { to: '/admin/couriers/new', label: 'تسجيل مندوب', icon: UserPlus, access: 'courierRegister' },
       { to: '/admin/customers/new', label: 'تسجيل زبون', icon: UserPlus, access: 'customerRegister' },
-      { to: '/admin/admins', label: 'المشرفين', icon: Shield, access: 'admins' },
     ],
   },
   {
@@ -148,11 +159,7 @@ const navSections: NavSection[] = [
     label: 'المهنيين',
     icon: HardHat,
     items: [
-      { to: '/admin/professionals', end: true, label: 'نظرة عامة', icon: HardHat, access: 'professionals' },
-      { to: '/admin/professionals/list', end: true, label: 'كل المهنيين', icon: Wrench, access: 'professionals' },
-      { to: '/admin/professionals/pending', end: true, label: 'طلبات الموافقة', icon: UserRound, access: 'professionals' },
-      { to: '/admin/professionals/categories', label: 'التصنيفات', icon: Wrench, access: 'professionalCategories' },
-      { to: '/admin/professionals/new', label: 'تسجيل مهني', icon: UserPlus, access: 'professionalRegister' },
+      { to: '/admin/professionals', end: true, label: 'إدارة المهنيين', icon: HardHat, access: 'professionals' },
     ],
   },
   {
@@ -160,11 +167,7 @@ const navSections: NavSection[] = [
     label: 'الصحة والجمال',
     icon: HeartPulse,
     items: [
-      { to: '/admin/health-beauty', end: true, label: 'نظرة عامة', icon: HeartPulse, access: 'healthBeauty' },
-      { to: '/admin/health-beauty/pharmacies', end: true, label: 'الصيدليات', icon: Pill, access: 'healthBeauty' },
-      { to: '/admin/health-beauty/pharmacies/new', label: 'تسجيل صيدلية', icon: UserPlus, access: 'pharmacyRegister' },
-      { to: '/admin/health-beauty/doctors', end: true, label: 'الأطباء', icon: Stethoscope, access: 'healthBeauty' },
-      { to: '/admin/health-beauty/doctors/new', label: 'تسجيل طبيب', icon: UserRound, access: 'doctorRegister' },
+      { to: '/admin/health-beauty', end: true, label: 'الصحة والجمال', icon: HeartPulse, access: 'healthBeauty' },
     ],
   },
   {
@@ -253,6 +256,8 @@ export function AdminShell() {
     <ModerationAlertsProvider>
       <AdminOpsRealtimeProvider>
         <DesktopOrderAlertsProvider>
+          <SupportAlertsProvider>
+            <AdminInboxNotificationsProvider>
       <div className="admin-v2 adm-shell">
         {mobileNavOpen && (
           <button
@@ -288,6 +293,8 @@ export function AdminShell() {
               <span className="adm-topbar-title">لوحة التحكم</span>
             </div>
             <div className="adm-topbar-actions">
+              <AdminInboxTopbarButton />
+              <SupportAlertsTopbarLinks />
               <OrderAlertsTopbarToggle />
               <ModerationTopbarBadge />
               {role && (
@@ -308,6 +315,8 @@ export function AdminShell() {
           </main>
         </div>
       </div>
+            </AdminInboxNotificationsProvider>
+          </SupportAlertsProvider>
         </DesktopOrderAlertsProvider>
       </AdminOpsRealtimeProvider>
     </ModerationAlertsProvider>

@@ -16,6 +16,9 @@ export type AdminLiveOpsEvent = {
   orderNumber?: string;
   requestNumber?: string;
   id?: string;
+  subject?: string;
+  body?: string;
+  title?: string;
 };
 
 type Listener = (event: AdminLiveOpsEvent) => void;

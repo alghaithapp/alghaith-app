@@ -32,7 +32,7 @@ const MAX_SEEN = 200;
 
 type IncomingOrderAlert = {
   key: string;
-  kind: 'order' | 'taxi';
+  kind: 'order' | 'taxi' | 'taxi_complaint' | 'support_ticket';
   title: string;
   body: string;
   href: string;
@@ -82,6 +82,27 @@ function eventToAlert(event: AdminLiveOpsEvent): IncomingOrderAlert | null {
       href: '/admin/taxi',
     };
   }
+  if (type === 'taxi_complaint') {
+    const id = String(event.id || event.orderId || '').trim();
+    return {
+      key: `complaint:${id || Date.now()}`,
+      kind: 'taxi_complaint',
+      title: 'شكوى تكسي — الغيث',
+      body: 'وصلت شكوى جديدة على كابتن — راجع قسم التكسي',
+      href: '/admin/taxi',
+    };
+  }
+  if (type === 'support_ticket') {
+    const id = String(event.id || '').trim();
+    const subject = String(event.subject || event.title || '').trim();
+    return {
+      key: `ticket:${id || Date.now()}`,
+      kind: 'support_ticket',
+      title: 'تذكرة دعم جديدة — الغيث',
+      body: subject || 'وصلت تذكرة دعم جديدة',
+      href: '/admin/tickets',
+    };
+  }
   return null;
 }
 
@@ -117,6 +138,20 @@ export function DesktopOrderAlertsProvider({ children }: { children: React.React
       if (alert.kind === 'taxi') {
         unlockAlertAudio();
         playTaxiAlertSound();
+        if (permission === 'granted' && enabled) {
+          showDesktopNotification({
+            title: alert.title,
+            body: alert.body,
+            tag: dedupeId,
+            href: alert.href,
+          });
+        }
+        return;
+      }
+
+      if (alert.kind === 'taxi_complaint' || alert.kind === 'support_ticket') {
+        unlockAlertAudio();
+        playAlertSound();
         if (permission === 'granted' && enabled) {
           showDesktopNotification({
             title: alert.title,
@@ -175,7 +210,11 @@ export function DesktopOrderAlertsProvider({ children }: { children: React.React
       const dedupeId =
         alert.kind === 'taxi'
           ? `taxi:${String(event.orderId || event.id || event.requestNumber || '')}`
-          : `order:${String(event.orderId || event.id || event.orderNumber || '')}`;
+          : alert.kind === 'taxi_complaint'
+            ? `complaint:${String(event.id || event.orderId || '')}`
+            : alert.kind === 'support_ticket'
+              ? `ticket:${String(event.id || '')}`
+              : `order:${String(event.orderId || event.id || event.orderNumber || '')}`;
       announce(alert, dedupeId);
     });
   }, [announce, canWatch, subscribe]);
@@ -368,9 +407,17 @@ export function DesktopOrderAlertsBanner() {
                 ? recent.length === 1
                   ? '🚕 طلب تكسي جديد'
                   : `🚕 ${recent.length} تنبيهات جديدة`
-                : recent.length === 1
-                  ? 'طلب جديد'
-                  : `${recent.length} طلبات جديدة`}
+                : recent.some((r) => r.kind === 'taxi_complaint')
+                  ? recent.length === 1
+                    ? 'شكوى تكسي جديدة'
+                    : `${recent.length} شكاوى تكسي`
+                  : recent.some((r) => r.kind === 'support_ticket')
+                    ? recent.length === 1
+                      ? 'تذكرة دعم جديدة'
+                      : `${recent.length} تذاكر دعم`
+                    : recent.length === 1
+                      ? 'طلب جديد'
+                      : `${recent.length} طلبات جديدة`}
             </strong>
             <button
               type="button"

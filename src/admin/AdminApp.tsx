@@ -107,7 +107,7 @@ function ProtectedRoutes() {
         <Route path="professionals" element={<ProfessionalsLayout />}>
           <Route index element={<ProfessionalsOverviewPage />} />
           <Route path="list" element={<AllProfessionalsPage />} />
-          <Route path="pending" element={<PendingProfessionalsPage />} />
+          <Route path="pending" element={<Navigate to="/admin/moderation/professionals" replace />} />
           <Route path="categories" element={<ProfessionalCategoriesPage />} />
           <Route path="new" element={<RegisterProfessionalPage />} />
           <Route path=":phone" element={<ProfessionalDetailPage />} />

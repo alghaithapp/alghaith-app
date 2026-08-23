@@ -9,8 +9,9 @@ export const HEALTH_BEAUTY_SERVICE_ID = 'beauty';
 export const HEALTH_BEAUTY_NAV: { id: string; to: string; end?: boolean; label: string }[] = [
   { id: 'overview', to: '/admin/health-beauty', end: true, label: 'نظرة عامة' },
   { id: 'pharmacies', to: '/admin/health-beauty/pharmacies', end: true, label: 'الصيدليات' },
+  { id: 'pharmacies-new', to: '/admin/health-beauty/pharmacies/new', label: 'تسجيل صيدلية' },
   { id: 'doctors', to: '/admin/health-beauty/doctors', end: true, label: 'الأطباء' },
-  { id: 'doctor-register', to: '/admin/health-beauty/doctors/new', label: 'الدكتور' },
+  { id: 'doctors-new', to: '/admin/health-beauty/doctors/new', label: 'تسجيل طبيب' },
 ] as const;
 
 export const HEALTH_BEAUTY_CATEGORIES: {

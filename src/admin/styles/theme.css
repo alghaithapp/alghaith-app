@@ -195,6 +195,103 @@
   color: var(--adm-muted);
 }
 
+.adm-inbox-wrap {
+  position: relative;
+}
+
+.adm-inbox-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--adm-danger);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+}
+
+.adm-topbar-pending.has-count {
+  border-color: rgba(198, 40, 40, 0.35);
+}
+
+.adm-inbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: transparent;
+  border: none;
+  cursor: default;
+}
+
+.adm-inbox-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 100;
+  width: min(360px, calc(100vw - 24px));
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+}
+
+.adm-inbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--adm-border);
+}
+
+.adm-inbox-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.adm-inbox-empty {
+  margin: 0;
+  padding: 16px 14px;
+  color: var(--adm-muted);
+  font-size: 0.9rem;
+}
+
+.adm-inbox-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.adm-inbox-item {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 10px;
+  transition: background 0.15s;
+}
+
+.adm-inbox-item:hover {
+  background: var(--adm-surface-2);
+}
+
+.adm-inbox-item-title {
+  display: block;
+  font-weight: 800;
+  font-size: 0.88rem;
+  margin-bottom: 4px;
+}
+
+.adm-inbox-item-body {
+  display: block;
+  color: var(--adm-muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
 .adm-moderation-permission,
 .adm-moderation-alert {
   margin-bottom: 16px;
