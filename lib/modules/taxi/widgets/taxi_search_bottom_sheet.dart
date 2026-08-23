@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../controllers/taxi_trip_draft_controller.dart';
+import '../data/taxi_known_places.dart';
 import '../providers/taxi_provider.dart';
 import '../services/taxi_places_service.dart';
 import '../utils/taxi_distance_calculator.dart';
@@ -224,6 +225,7 @@ class _TaxiSearchBottomSheetState extends State<TaxiSearchBottomSheet> {
               )
             else ...[
               _buildSavedPlacesSection(isDark),
+              _buildKnownPlacesSection(isDark),
               if (suggestions.isEmpty && _searchController.text.trim().isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 32, bottom: 24),
@@ -275,6 +277,52 @@ class _TaxiSearchBottomSheetState extends State<TaxiSearchBottomSheet> {
       ),
     );
   }
+  /// قسم الأماكن المعروفة (كتالوج الصويرة) — يظهر مع الأماكن المحفوظة.
+  Widget _buildKnownPlacesSection(bool isDark) {
+    final query = _searchController.text.trim().toLowerCase();
+    final matched = taxiKnownPlaces.where((place) {
+      if (query.isEmpty) return true;
+      return place.displayName.toLowerCase().contains(query) ||
+          (place.subtitle ?? '').toLowerCase().contains(query);
+    }).toList();
+    if (matched.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 6, 18, 4),
+          child: Row(
+            children: [
+              Icon(Icons.location_city_outlined,
+                  size: 15,
+                  color: isDark ? Colors.white38 : Colors.grey.shade500),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'أماكن معروفة',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white38 : Colors.grey.shade500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        ...matched.map((suggestion) {
+          return _SuggestionTile(
+            item: suggestion,
+            onTap: () => _onSelect(suggestion),
+          );
+        }),
+        const SizedBox(height: 6),
+      ],
+    );
+  }
+
   /// قسم الأماكن المحفوظة (المفضلة) — يظهر أعلى النتائج أثناء الكتابة.
   Widget _buildSavedPlacesSection(bool isDark) {
     final query = _searchController.text.trim().toLowerCase();
