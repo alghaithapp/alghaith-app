@@ -22,6 +22,8 @@ const call_logs = require('./call_logs');
 const operator_profiles = require('./operator_profiles');
 const merchant_offers = require('./merchant_offers');
 const media_assets = require('./media_assets');
+const customer_offers = require('./customer_offers');
+const customer_used = require('./customer_used');
 
 module.exports = {
   // Common / Config
@@ -74,6 +76,12 @@ module.exports = {
 
   // Media assets
   ...media_assets,
+
+  // Customer offers (public offers section)
+  ...customer_offers,
+
+  // Customer used listings
+  ...customer_used,
 
   // Notification outbox
   ...require('./notification_outbox'),

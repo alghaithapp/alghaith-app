@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>موكاب — تواصل مع الدعم | الغيث تكسي</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --brand: #145b66;
+      --brand-deep: #0f4a53;
+      --wa: #25d366;
+      --text: #152024;
+      --muted: #6b7c80;
+      --line: #d7e0e3;
+      --bg: #f2f2f7;
+      --surface: #ffffff;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      font-family: "Cairo", sans-serif;
+      color: var(--text);
+    }
+    body {
+      display: grid;
+      place-items: center;
+      padding: 24px 16px 40px;
+      background:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(20, 91, 102, 0.18), transparent 55%),
+        linear-gradient(180deg, #f7f9fa 0%, #e8eef0 100%);
+    }
+
+    .page-note {
+      width: min(420px, 100%);
+      margin-bottom: 14px;
+      text-align: center;
+    }
+    .page-note h1 {
+      margin: 0 0 6px;
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--brand);
+    }
+    .page-note p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.88rem;
+      line-height: 1.55;
+    }
+
+    .phone {
+      width: min(390px, 100%);
+      background: #1a1a1a;
+      border-radius: 36px;
+      padding: 12px;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.25);
+    }
+    .phone-screen {
+      position: relative;
+      height: 720px;
+      border-radius: 28px;
+      overflow: hidden;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .app-bar {
+      flex-shrink: 0;
+      background: linear-gradient(165deg, #1a6d7a, var(--brand));
+      color: #fff;
+      padding: 12px 16px 14px;
+    }
+    .app-bar .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.75rem;
+      opacity: 0.85;
+      margin-bottom: 10px;
+    }
+    .app-bar .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .back {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      background: rgba(255,255,255,0.16);
+      display: grid;
+      place-items: center;
+    }
+    .back svg { width: 16px; height: 16px; fill: #fff; }
+    .app-bar h2 {
+      margin: 0;
+      font-size: 1.1rem;
+      font-weight: 800;
+    }
+    .app-bar .sub {
+      margin-top: 2px;
+      opacity: 0.85;
+      font-size: 0.78rem;
+    }
+
+    .content {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 12px 14px 78px;
+      gap: 10px;
+      overflow: hidden;
+    }
+
+    .hero {
+      background: var(--surface);
+      border-radius: 18px;
+      padding: 14px 14px 12px;
+      text-align: center;
+      box-shadow: 0 8px 20px rgba(15, 40, 48, 0.05);
+      flex-shrink: 0;
+    }
+    .hero-icon {
+      width: 52px;
+      height: 52px;
+      margin: 0 auto 10px;
+      border-radius: 16px;
+      background: rgba(20, 91, 102, 0.1);
+      color: var(--brand);
+      display: grid;
+      place-items: center;
+    }
+    .hero-icon svg { width: 26px; height: 26px; fill: currentColor; }
+    .hero h3 {
+      margin: 0 0 6px;
+      font-size: 1.05rem;
+      font-weight: 800;
+    }
+    .hero p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.8rem;
+      line-height: 1.45;
+    }
+    .hours {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 10px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: rgba(20, 91, 102, 0.07);
+      color: var(--brand-deep);
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+    .hours .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #2e9b5a;
+      box-shadow: 0 0 0 3px rgba(46,155,90,0.18);
+    }
+
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .action {
+      appearance: none;
+      border: 1.5px solid transparent;
+      width: 100%;
+      text-align: right;
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 11px 12px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      cursor: pointer;
+      font-family: inherit;
+      color: inherit;
+      box-shadow: 0 6px 16px rgba(15, 40, 48, 0.04);
+      transition: transform 0.12s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .action:active { transform: scale(0.98); }
+    .action.wa { border-color: rgba(37, 211, 102, 0.28); }
+    .action.call { border-color: rgba(20, 91, 102, 0.2); }
+
+    .action-ico {
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      color: #fff;
+    }
+    .action.wa .action-ico { background: var(--wa); }
+    .action.call .action-ico { background: var(--brand); }
+    .action-ico svg { width: 22px; height: 22px; fill: currentColor; }
+
+    .action-text { flex: 1; min-width: 0; }
+    .action-text strong {
+      display: block;
+      font-size: 0.92rem;
+      font-weight: 800;
+      margin-bottom: 1px;
+    }
+    .action-text span {
+      color: var(--muted);
+      font-size: 0.74rem;
+      font-weight: 600;
+    }
+    .chev svg {
+      width: 16px;
+      height: 16px;
+      fill: #b7c4c8;
+      display: block;
+    }
+
+    .tips {
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 12px 13px;
+      border: 1.5px solid var(--line);
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .tips h4 {
+      margin: 0 0 8px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--brand);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tips h4 svg {
+      width: 16px;
+      height: 16px;
+      fill: currentColor;
+    }
+    .tip {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      font-size: 0.78rem;
+      line-height: 1.45;
+      color: var(--text);
+      font-weight: 600;
+    }
+    .tip + .tip { margin-top: 8px; }
+    .tip .n {
+      width: 20px;
+      height: 20px;
+      border-radius: 7px;
+      background: rgba(20, 91, 102, 0.1);
+      color: var(--brand);
+      display: grid;
+      place-items: center;
+      font-size: 0.68rem;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .bottom-nav {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 12px;
+      height: 56px;
+      border-radius: 28px;
+      background: rgba(255,255,255,0.94);
+      border: 1px solid rgba(255,255,255,0.7);
+      box-shadow: 0 10px 24px rgba(20, 91, 102, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      padding: 0 4px;
+    }
+    .nav-item {
+      text-align: center;
+      font-size: 0.62rem;
+      font-weight: 700;
+      color: #8a9699;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .nav-item.active { color: var(--brand); }
+    .nav-item svg {
+      width: 20px;
+      height: 20px;
+      fill: currentColor;
+    }
+
+    .toast {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 78px;
+      background: #12343a;
+      color: #fff;
+      border-radius: 14px;
+      padding: 11px 14px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-align: center;
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: 0.25s ease;
+      z-index: 5;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="page-note">
+    <h1>موكاب تواصل مع الدعم الفني</h1>
+    <p>صفحة كاملة بدون تمرير، وأيقونات أوضح. إن أعجبك نطبّقه في التطبيق.</p>
+  </div>
+
+  <div class="phone">
+    <div class="phone-screen">
+      <div class="app-bar">
+        <div class="top"><span>٩:٤١</span><span>الغيث تكسي</span></div>
+        <div class="row">
+          <div class="back" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
+          </div>
+          <div>
+            <h2>تواصل معنا</h2>
+            <div class="sub">الدعم الفني لخدمة التكسي</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="content">
+        <div class="hero">
+          <div class="hero-icon" aria-hidden="true">
+            <!-- headset -->
+            <svg viewBox="0 0 24 24"><path d="M12 1a9 9 0 0 0-9 9v5a3 3 0 0 0 3 3h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H5v-1a7 7 0 0 1 14 0v1h-2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a3 3 0 0 0 2.83-2H19a1 1 0 0 0 1-1v-4a9 9 0 0 0-8-8.95V1zm-5 12h1v3H7a1 1 0 0 1-1-1v-2zm10 0v2a1 1 0 0 1-1 1h-1v-3h2z"/></svg>
+          </div>
+          <h3>نحن هنا لمساعدتك</h3>
+          <p>استفسار عن رحلة أو مشكلة مع الكابتن — فريق الدعم جاهز للرد.</p>
+          <div class="hours">
+            <span class="dot"></span>
+            ساعات العمل: ٩ صباحاً — ١٢ ليلاً
+          </div>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="action wa" id="btnWa">
+            <span class="action-ico" aria-hidden="true">
+              <!-- WhatsApp -->
+              <svg viewBox="0 0 24 24"><path d="M17.47 14.38c-.28-.14-1.64-.81-1.89-.9-.25-.09-.44-.14-.62.14-.19.28-.71.9-.87 1.08-.16.19-.32.21-.6.07-.28-.14-1.17-.43-2.23-1.37-.82-.73-1.38-1.64-1.54-1.92-.16-.28-.02-.43.12-.57.13-.13.28-.32.42-.48.14-.16.19-.28.28-.46.09-.19.05-.35-.02-.49-.07-.14-.62-1.49-.85-2.04-.22-.53-.45-.46-.62-.47h-.53c-.19 0-.49.07-.74.35-.25.28-.97.95-.97 2.3s.99 2.67 1.13 2.85c.14.19 1.95 2.98 4.72 4.18.66.28 1.18.45 1.58.58.66.21 1.27.18 1.75.11.53-.08 1.64-.67 1.87-1.32.23-.65.23-1.2.16-1.32-.07-.11-.25-.18-.53-.32zM12.04 21.3h-.01a9.27 9.27 0 0 1-4.72-1.29l-.34-.2-3.5.92.93-3.41-.22-.35a9.27 9.27 0 0 1-1.42-4.95 9.3 9.3 0 0 1 9.29-9.29c2.48 0 4.81.97 6.57 2.72a9.25 9.25 0 0 1 2.72 6.57 9.3 9.3 0 0 1-9.3 9.28zm7.97-16.57A10.9 10.9 0 0 0 12.04 1.5 10.91 10.91 0 0 0 1.13 12.4c0 1.92.5 3.8 1.45 5.45L1 23l5.3-1.39a10.9 10.9 0 0 0 5.73 1.46h.01c6.01 0 10.9-4.89 10.9-10.9 0-2.91-1.13-5.65-3.19-7.71z"/></svg>
+            </span>
+            <span class="action-text">
+              <strong>واتساب الدعم</strong>
+              <span>الأسرع للرد · رسالة جاهزة عن التكسي</span>
+            </span>
+            <span class="chev" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+            </span>
+          </button>
+          <button type="button" class="action call" id="btnCall">
+            <span class="action-ico" aria-hidden="true">
+              <!-- phone -->
+              <svg viewBox="0 0 24 24"><path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.4 21 3 13.6 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.58a1 1 0 0 1-.25 1.02l-2.2 2.19z"/></svg>
+            </span>
+            <span class="action-text">
+              <strong>اتصال هاتفي</strong>
+              <span>0783 088 9994</span>
+            </span>
+            <span class="chev" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+            </span>
+          </button>
+        </div>
+
+        <div class="tips">
+          <h4>
+            <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 .001 20.001A10 10 0 0 0 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+            قبل التواصل
+          </h4>
+          <div class="tip">
+            <span class="n">١</span>
+            <span>جهّز رقم الرحلة إن وُجد (مثل TX-854720) لتسريع المساعدة.</span>
+          </div>
+          <div class="tip">
+            <span class="n">٢</span>
+            <span>صف المشكلة باختصار: انتظار، مسار، أجرة، أو سلوك الكابتن.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="bottom-nav" aria-hidden="true">
+        <div class="nav-item">
+          <svg viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h12v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-8l-2.08-5.99zM6.5 16A1.5 1.5 0 1 1 8 14.5 1.5 1.5 0 0 1 6.5 16zm11 0a1.5 1.5 0 1 1 1.5-1.5 1.5 1.5 0 0 1-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg>
+          طلبي
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 24 24"><path d="M13 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm-1 5v5l4.25 2.52.75-1.23-3.5-2.09V8H12z"/></svg>
+          السجل
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 24 24"><path d="M20.38 8.57l-1.23 1.82a.995.995 0 0 1-.53.39c-.4.13-.82-.14-.9-.55l-.28-1.54-3.2 6.4c-.18.36-.54.59-.94.59h-4.6c-.4 0-.76-.23-.94-.59l-1.7-3.4-1.55.78a1 1 0 1 1-.9-1.79l2.5-1.25c.38-.19.84-.12 1.13.19l1.9 2.07h3.54l3.84-7.68A1.99 1.99 0 0 1 18.5 3h.01c.74 0 1.4.43 1.7 1.1l.17.4zM7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
+          مفتوحة
+        </div>
+        <div class="nav-item active">
+          <svg viewBox="0 0 24 24"><path d="M12 1a9 9 0 0 0-9 9v5a3 3 0 0 0 3 3h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H5v-1a7 7 0 0 1 14 0v1h-2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a3 3 0 0 0 2.83-2H19a1 1 0 0 0 1-1v-4A9 9 0 0 0 12 1zm-5 12h1v3H7a1 1 0 0 1-1-1v-2zm10 0v2a1 1 0 0 1-1 1h-1v-3h2z"/></svg>
+          تواصل
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.33 0-8 2.17-8 5v1h16v-1c0-2.83-3.67-5-8-5z"/></svg>
+          حسابي
+        </div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+
+  <script>
+    const toast = document.getElementById("toast");
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 2200);
+    }
+    document.getElementById("btnWa").addEventListener("click", () => {
+      showToast("موكاب — سيفتح واتساب الدعم");
+    });
+    document.getElementById("btnCall").addEventListener("click", () => {
+      showToast("موكاب — سيتصل بالدعم");
+    });
+  </script>
+</body>
+</html>

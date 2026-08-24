@@ -223,7 +223,7 @@ export function PendingProductsPage({
             setPage(1);
           }}
         />
-        <p style={{ margin: '10px 0 0', fontSize: '0.85rem', color: 'var(--adm-muted)' }}>
+        <p className="adm-item-card-desc" style={{ marginTop: 10 }}>
           يمكنك تصحيح القسم والفئة قبل الموافقة حتى يظهر المنتج للمستخدمين في المكان الصحيح.
         </p>
       </div>
@@ -235,101 +235,90 @@ export function PendingProductsPage({
           <p style={{ margin: 0, color: 'var(--adm-muted)' }}>{emptyHint}</p>
         </div>
       ) : (
-        <div className="adm-table-wrap">
-          <table className="adm-table">
-            <thead>
-              <tr>
-                <th>المحتوى</th>
-                <th>التاجر</th>
-                <th>القسم والفئة</th>
-                <th>السعر</th>
-                <th>إجراء</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pageRows.map((item) => (
-                <PendingProductRow
-                  key={item.id}
-                  item={item}
-                  draft={placementDrafts[item.id] ?? draftFromItem(item)}
-                  canApprove={hasPermission('canApprove')}
-                  canDelete={hasPermission('canApprove') || hasPermission('canDelete')}
-                  rejectReason={rejectReason[item.id] ?? ''}
-                  onRejectReasonChange={(value) =>
-                    setRejectReason((prev) => ({ ...prev, [item.id]: value }))
+        <>
+          <div className="adm-stack-list">
+            {pageRows.map((item) => (
+              <PendingProductCard
+                key={item.id}
+                item={item}
+                draft={placementDrafts[item.id] ?? draftFromItem(item)}
+                canApprove={hasPermission('canApprove')}
+                canDelete={hasPermission('canApprove') || hasPermission('canDelete')}
+                rejectReason={rejectReason[item.id] ?? ''}
+                onRejectReasonChange={(value) =>
+                  setRejectReason((prev) => ({ ...prev, [item.id]: value }))
+                }
+                onDraftChange={(patch) => updateDraft(item.id, patch)}
+                onSavePlacement={() => {
+                  const draft = placementDrafts[item.id] ?? draftFromItem(item);
+                  if (!draft.category.trim()) {
+                    setActionError('اختر القسم الرئيسي قبل الحفظ.');
+                    return;
                   }
-                  onDraftChange={(patch) => updateDraft(item.id, patch)}
-                  onSavePlacement={() => {
-                    const draft = placementDrafts[item.id] ?? draftFromItem(item);
-                    if (!draft.category.trim()) {
-                      setActionError('اختر القسم الرئيسي قبل الحفظ.');
-                      return;
-                    }
-                    placementMut.mutate({
-                      merchantPhone: item.merchantPhone,
-                      productId: item.id,
-                      placement: {
-                        category: draft.category,
-                        subCategory: draft.subCategory,
-                        sectionId: draft.sectionId,
-                        listingMode: draft.listingMode,
-                      },
-                    });
-                  }}
-                  onApprove={() => {
-                    const draft = placementDrafts[item.id] ?? draftFromItem(item);
-                    if (!draft.category.trim()) {
-                      setActionError('اختر القسم الرئيسي قبل الموافقة.');
-                      return;
-                    }
-                    approveMut.mutate({
-                      merchantPhone: item.merchantPhone,
-                      productId: item.id,
-                      isApproved: true,
-                      placement: {
-                        category: draft.category,
-                        subCategory: draft.subCategory,
-                        sectionId: draft.sectionId,
-                        listingMode: draft.listingMode,
-                      },
-                    });
-                  }}
-                  onReject={() =>
-                    approveMut.mutate({
-                      merchantPhone: item.merchantPhone,
-                      productId: item.id,
-                      isApproved: false,
-                      rejectionMessageAr:
-                        rejectReason[item.id]?.trim() || 'تم رفض المحتوى من الإدارة.',
-                    })
+                  placementMut.mutate({
+                    merchantPhone: item.merchantPhone,
+                    productId: item.id,
+                    placement: {
+                      category: draft.category,
+                      subCategory: draft.subCategory,
+                      sectionId: draft.sectionId,
+                      listingMode: draft.listingMode,
+                    },
+                  });
+                }}
+                onApprove={() => {
+                  const draft = placementDrafts[item.id] ?? draftFromItem(item);
+                  if (!draft.category.trim()) {
+                    setActionError('اختر القسم الرئيسي قبل الموافقة.');
+                    return;
                   }
-                  onDelete={() => {
-                    const name = item.name_ar ?? item.nameAr ?? 'هذا المحتوى';
-                    if (
-                      !window.confirm(
-                        `حذف «${name}» نهائياً من قاعدة البيانات؟\nالرفض يبقي السجل عند التاجر؛ الحذف لا يمكن التراجع عنه.`,
-                      )
-                    ) {
-                      return;
-                    }
-                    deleteMut.mutate({
-                      merchantPhone: item.merchantPhone,
-                      productId: item.id,
-                    });
-                  }}
-                  busy={actionBusy}
-                />
-              ))}
-            </tbody>
-          </table>
+                  approveMut.mutate({
+                    merchantPhone: item.merchantPhone,
+                    productId: item.id,
+                    isApproved: true,
+                    placement: {
+                      category: draft.category,
+                      subCategory: draft.subCategory,
+                      sectionId: draft.sectionId,
+                      listingMode: draft.listingMode,
+                    },
+                  });
+                }}
+                onReject={() =>
+                  approveMut.mutate({
+                    merchantPhone: item.merchantPhone,
+                    productId: item.id,
+                    isApproved: false,
+                    rejectionMessageAr:
+                      rejectReason[item.id]?.trim() || 'تم رفض المحتوى من الإدارة.',
+                  })
+                }
+                onDelete={() => {
+                  const name = item.name_ar ?? item.nameAr ?? 'هذا المحتوى';
+                  if (
+                    !window.confirm(
+                      `حذف «${name}» نهائياً من قاعدة البيانات؟\nالرفض يبقي السجل عند التاجر؛ الحذف لا يمكن التراجع عنه.`,
+                    )
+                  ) {
+                    return;
+                  }
+                  deleteMut.mutate({
+                    merchantPhone: item.merchantPhone,
+                    productId: item.id,
+                  });
+                }}
+                busy={actionBusy}
+              />
+            ))}
+          </div>
           <AdminPagination page={page} pageSize={PAGE_SIZE} total={filtered.length} onPageChange={setPage} />
-        </div>
+        </>
       )}
     </div>
   );
 }
 
-type PendingProductRowProps = {
+type PendingProductCardProps = {
   item: PendingProductSummary;
   draft: PlacementDraft;
   canApprove: boolean;
@@ -344,7 +333,7 @@ type PendingProductRowProps = {
   busy: boolean;
 };
 
-const PendingProductRow: React.FC<PendingProductRowProps> = ({
+const PendingProductCard: React.FC<PendingProductCardProps> = ({
   item,
   draft,
   canApprove,
@@ -369,42 +358,40 @@ const PendingProductRow: React.FC<PendingProductRowProps> = ({
     draft.subCategory !== original.subCategory ||
     draft.sectionId !== original.sectionId ||
     draft.listingMode !== original.listingMode;
+  const description = item.description_ar ?? item.descriptionAr;
 
   return (
-    <tr>
-      <td>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          {image ? (
-            <ClickableImageThumb src={image} alt={name} />
-          ) : (
-            <div className="adm-product-thumb adm-product-thumb-empty">—</div>
-          )}
-          <div>
-            <div>{name}</div>
-            {(item.description_ar ?? item.descriptionAr) && (
-              <div style={{ fontSize: '0.8rem', color: 'var(--adm-muted)' }}>
-                {String(item.description_ar ?? item.descriptionAr).slice(0, 80)}
-              </div>
-            )}
-            <div className="adm-placement-inline">طلب النشر في: {placement.fullLabel}</div>
-          </div>
+    <article className="adm-item-card">
+      <div className="adm-item-card-head">
+        {image ? (
+          <ClickableImageThumb src={image} alt={name} />
+        ) : (
+          <div className="adm-product-thumb adm-product-thumb-empty">—</div>
+        )}
+        <div className="adm-item-card-body">
+          <h3 className="adm-item-card-title">{name}</h3>
+          {description ? (
+            <p className="adm-item-card-desc">{String(description).slice(0, 120)}</p>
+          ) : null}
+          <div className="adm-placement-inline">طلب النشر في: {placement.fullLabel}</div>
         </div>
-      </td>
-      <td>
-        <div>{item.merchantStoreName || '—'}</div>
-        <div dir="ltr" style={{ fontSize: '0.8rem', color: 'var(--adm-muted)' }}>
-          {item.merchantPhone}
-        </div>
-        <Link
-          to={`/admin/merchants/${encodeURIComponent(item.merchantPhone)}`}
-          style={{ fontSize: '0.8rem' }}
-        >
-          عرض التاجر
-        </Link>
-      </td>
-      <td>
-        {canApprove ? (
-          <div className="adm-placement-card" style={{ minWidth: 220, gap: 8 }}>
+      </div>
+
+      <div className="adm-item-card-meta">
+        <span>
+          المتجر: <strong>{item.merchantStoreName || '—'}</strong>
+        </span>
+        <span dir="ltr">{item.merchantPhone}</span>
+        <span>
+          السعر: <strong>{item.price > 0 ? formatAdminMoney(item.price) : '—'}</strong>
+        </span>
+        <Link to={`/admin/merchants/${encodeURIComponent(item.merchantPhone)}`}>عرض التاجر</Link>
+      </div>
+
+      {canApprove ? (
+        <div className="adm-item-card-section">
+          <p className="adm-item-card-section-title">التصنيف قبل الموافقة</p>
+          <div className="adm-field-tight">
             <label className="adm-placement-label" htmlFor={`cat-${item.id}`}>
               القسم الرئيسي
             </label>
@@ -422,7 +409,9 @@ const PendingProductRow: React.FC<PendingProductRowProps> = ({
                 </option>
               ))}
             </select>
+          </div>
 
+          <div className="adm-field-tight">
             <label className="adm-placement-label" htmlFor={`sub-${item.id}`}>
               الفئة الفرعية
             </label>
@@ -440,106 +429,110 @@ const PendingProductRow: React.FC<PendingProductRowProps> = ({
                 </option>
               ))}
             </select>
-
-            {(draft.category === 'cars' ||
-              draft.category === 'real_estate' ||
-              draft.category === 'used') && (
-              <>
-                <label className="adm-placement-label" htmlFor={`mode-${item.id}`}>
-                  نوع النشر
-                </label>
-                <select
-                  id={`mode-${item.id}`}
-                  className="adm-input"
-                  value={draft.listingMode}
-                  disabled={busy}
-                  onChange={(e) => onDraftChange({ listingMode: e.target.value })}
-                >
-                  <option value="">— بدون —</option>
-                  {LISTING_MODE_OPTIONS.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.labelAr}
-                    </option>
-                  ))}
-                </select>
-              </>
-            )}
-
-            {sections.length > 0 ? (
-              <>
-                <label className="adm-placement-label" htmlFor={`sec-${item.id}`}>
-                  قسم المتجر
-                </label>
-                <select
-                  id={`sec-${item.id}`}
-                  className="adm-input"
-                  value={draft.sectionId}
-                  disabled={busy}
-                  onChange={(e) => onDraftChange({ sectionId: e.target.value })}
-                >
-                  <option value="">— بدون قسم متجر —</option>
-                  {sections.map((section) => (
-                    <option key={section.id} value={section.id}>
-                      {section.nameAr}
-                    </option>
-                  ))}
-                </select>
-              </>
-            ) : null}
-
-            <button
-              type="button"
-              className="adm-btn adm-btn-secondary"
-              onClick={onSavePlacement}
-              disabled={busy || !dirty || !draft.category}
-              title="يحفظ التصنيف فقط دون موافقة"
-            >
-              حفظ التصنيف
-            </button>
           </div>
-        ) : (
-          <div className="adm-placement-card">
-            <span className="adm-placement-label">القسم الرئيسي</span>
-            <strong>{placement.categoryLabel}</strong>
-            {placement.subCategoryLabel && (
-              <>
-                <span className="adm-placement-label">القسم الفرعي</span>
-                <strong>{placement.subCategoryLabel}</strong>
-              </>
-            )}
-          </div>
-        )}
-      </td>
-      <td>{item.price > 0 ? formatAdminMoney(item.price) : '—'}</td>
-      <td>
-        {canApprove || canDelete ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 180 }}>
-            {canApprove ? (
-              <>
-                <button type="button" className="adm-btn adm-btn-primary" onClick={onApprove} disabled={busy}>
-                  موافقة
-                </button>
-                <input
-                  className="adm-input"
-                  placeholder="سبب الرفض (اختياري)"
-                  value={rejectReason}
-                  onChange={(e) => onRejectReasonChange(e.target.value)}
-                />
+
+          {(draft.category === 'cars' ||
+            draft.category === 'real_estate' ||
+            draft.category === 'used') && (
+            <div className="adm-field-tight">
+              <label className="adm-placement-label" htmlFor={`mode-${item.id}`}>
+                نوع النشر
+              </label>
+              <select
+                id={`mode-${item.id}`}
+                className="adm-input"
+                value={draft.listingMode}
+                disabled={busy}
+                onChange={(e) => onDraftChange({ listingMode: e.target.value })}
+              >
+                <option value="">— بدون —</option>
+                {LISTING_MODE_OPTIONS.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.labelAr}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {sections.length > 0 ? (
+            <div className="adm-field-tight">
+              <label className="adm-placement-label" htmlFor={`sec-${item.id}`}>
+                قسم المتجر
+              </label>
+              <select
+                id={`sec-${item.id}`}
+                className="adm-input"
+                value={draft.sectionId}
+                disabled={busy}
+                onChange={(e) => onDraftChange({ sectionId: e.target.value })}
+              >
+                <option value="">— بدون قسم متجر —</option>
+                {sections.map((section) => (
+                  <option key={section.id} value={section.id}>
+                    {section.nameAr}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            className="adm-btn adm-btn-secondary"
+            onClick={onSavePlacement}
+            disabled={busy || !dirty || !draft.category}
+            title="يحفظ التصنيف فقط دون موافقة"
+          >
+            حفظ التصنيف
+          </button>
+        </div>
+      ) : (
+        <div className="adm-item-card-meta">
+          <span>
+            القسم: <strong>{placement.categoryLabel}</strong>
+          </span>
+          {placement.subCategoryLabel ? (
+            <span>
+              الفرعي: <strong>{placement.subCategoryLabel}</strong>
+            </span>
+          ) : null}
+        </div>
+      )}
+
+      {canApprove || canDelete ? (
+        <div className="adm-action-stack">
+          {canApprove ? (
+            <>
+              <button type="button" className="adm-btn adm-btn-primary" onClick={onApprove} disabled={busy}>
+                موافقة
+              </button>
+              <input
+                className="adm-input"
+                placeholder="سبب الرفض (اختياري)"
+                value={rejectReason}
+                onChange={(e) => onRejectReasonChange(e.target.value)}
+              />
+              <div className="adm-action-row">
                 <button type="button" className="adm-btn adm-btn-danger" onClick={onReject} disabled={busy}>
                   رفض
                 </button>
-              </>
-            ) : null}
-            {canDelete ? (
-              <button type="button" className="adm-btn adm-btn-secondary" onClick={onDelete} disabled={busy}>
-                حذف نهائي
-              </button>
-            ) : null}
-          </div>
-        ) : (
-          <span className="adm-badge adm-badge-muted">لا صلاحية</span>
-        )}
-      </td>
-    </tr>
+                {canDelete ? (
+                  <button type="button" className="adm-btn adm-btn-secondary" onClick={onDelete} disabled={busy}>
+                    حذف نهائي
+                  </button>
+                ) : null}
+              </div>
+            </>
+          ) : canDelete ? (
+            <button type="button" className="adm-btn adm-btn-secondary" onClick={onDelete} disabled={busy}>
+              حذف نهائي
+            </button>
+          ) : null}
+        </div>
+      ) : (
+        <span className="adm-badge adm-badge-muted">لا صلاحية</span>
+      )}
+    </article>
   );
-}
+};

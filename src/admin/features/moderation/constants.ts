@@ -5,6 +5,7 @@ export const MODERATION_NAV: { id: string; to: string; end?: boolean; label: str
   { id: 'real-estate', to: '/admin/moderation/real-estate', label: 'عقارات' },
   { id: 'cars', to: '/admin/moderation/cars', label: 'سيارات' },
   { id: 'used', to: '/admin/moderation/used', label: 'مستعمل' },
+  { id: 'offers', to: '/admin/moderation/offers', label: 'عروض زبائن' },
   { id: 'tourism', to: '/admin/moderation/tourism', label: 'سياحة' },
   { id: 'health-beauty', to: '/admin/health-beauty', label: 'صحة وجمال' },
   { id: 'professionals', to: '/admin/moderation/professionals', label: 'مهنيين' },
@@ -31,4 +32,6 @@ export const PRODUCT_LISTING_MODE_LABELS: Record<string, string> = {
   rent: 'إيجار',
   request: 'طلب',
   buy: 'شراء',
+  customer_offer: 'عرض زبون',
+  customer_used: 'إعلان زبون مستعمل',
 };

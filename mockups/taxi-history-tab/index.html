@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>موكاب — سجل الرحلات (مضغوط) | الغيث تكسي</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --brand: #145b66;
+      --gold: #f5a01d;
+      --ok: #1b7a4e;
+      --danger: #c62828;
+      --text: #152024;
+      --muted: #6b7c80;
+      --line: #d7e0e3;
+      --bg: #f2f2f7;
+      --surface: #ffffff;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      font-family: "Cairo", sans-serif;
+      color: var(--text);
+    }
+    body {
+      display: grid;
+      place-items: center;
+      padding: 24px 16px 40px;
+      background:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(20, 91, 102, 0.18), transparent 55%),
+        linear-gradient(180deg, #f7f9fa 0%, #e8eef0 100%);
+    }
+
+    .page-note {
+      width: min(420px, 100%);
+      margin-bottom: 14px;
+      text-align: center;
+    }
+    .page-note h1 {
+      margin: 0 0 6px;
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--brand);
+    }
+    .page-note p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.88rem;
+      line-height: 1.55;
+    }
+
+    .phone {
+      width: min(390px, 100%);
+      background: #1a1a1a;
+      border-radius: 36px;
+      padding: 12px;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.25);
+    }
+    .phone-screen {
+      height: 720px;
+      border-radius: 28px;
+      overflow: hidden;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .app-bar {
+      flex-shrink: 0;
+      background: linear-gradient(165deg, #1a6d7a, var(--brand));
+      color: #fff;
+      padding: 12px 16px 14px;
+    }
+    .app-bar .top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      opacity: 0.85;
+      margin-bottom: 10px;
+    }
+    .app-bar .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .back {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      background: rgba(255,255,255,0.16);
+      display: grid;
+      place-items: center;
+    }
+    .back svg { width: 16px; height: 16px; fill: #fff; }
+    .app-bar h2 {
+      margin: 0;
+      font-size: 1.1rem;
+      font-weight: 800;
+    }
+    .app-bar .sub {
+      margin-top: 2px;
+      font-size: 0.78rem;
+      opacity: 0.85;
+    }
+
+    .filters {
+      flex-shrink: 0;
+      display: flex;
+      gap: 8px;
+      padding: 10px 14px 0;
+    }
+    .chip {
+      appearance: none;
+      border: 1.5px solid var(--line);
+      background: var(--surface);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-family: inherit;
+      font-size: 0.76rem;
+      font-weight: 800;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .chip.active {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: #fff;
+    }
+
+    .list {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      padding: 10px 14px 78px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .list::-webkit-scrollbar { width: 0; }
+
+    .card {
+      background: var(--surface);
+      border-radius: 14px;
+      padding: 11px 12px;
+      border: 1.5px solid var(--line);
+      flex-shrink: 0;
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .code {
+      background: rgba(20, 91, 102, 0.1);
+      color: var(--brand);
+      font-size: 0.7rem;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 7px;
+    }
+    .date {
+      margin-inline-start: auto;
+      font-size: 0.7rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .status {
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 7px;
+    }
+    .status.ok {
+      background: rgba(27, 122, 78, 0.12);
+      color: var(--ok);
+    }
+    .status.cancel {
+      background: rgba(198, 40, 40, 0.1);
+      color: var(--danger);
+    }
+
+    .route-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      line-height: 1.3;
+      color: var(--text);
+      min-width: 0;
+    }
+    .route-line + .route-line { margin-top: 4px; }
+    .route-line .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .route-line .dot.pick { background: var(--brand); }
+    .route-line .dot.drop { background: var(--gold); }
+    .route-line .txt {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .route-line .lbl {
+      color: var(--muted);
+      font-size: 0.68rem;
+      font-weight: 700;
+      flex-shrink: 0;
+      width: 1.4em;
+    }
+
+    .footer {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed #d5dee2;
+    }
+    .meta {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+    .meta .fare {
+      color: var(--brand);
+      font-weight: 800;
+    }
+    .rated {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      color: #c9a100;
+      font-weight: 800;
+      font-size: 0.74rem;
+    }
+    .rated svg { width: 13px; height: 13px; fill: currentColor; }
+
+    .actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .btn {
+      appearance: none;
+      border: none;
+      border-radius: 10px;
+      height: 34px;
+      padding: 0 10px;
+      font-family: inherit;
+      font-size: 0.74rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: transform 0.12s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn svg { width: 14px; height: 14px; fill: currentColor; }
+    .btn-ghost {
+      background: #eef2f4;
+      color: var(--text);
+    }
+    .btn-primary {
+      background: var(--brand);
+      color: #fff;
+    }
+
+    .bottom-nav {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 12px;
+      height: 56px;
+      border-radius: 28px;
+      background: rgba(255,255,255,0.94);
+      border: 1px solid rgba(255,255,255,0.7);
+      box-shadow: 0 10px 24px rgba(20, 91, 102, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+    }
+    .nav-item {
+      text-align: center;
+      font-size: 0.62rem;
+      font-weight: 700;
+      color: #8a9699;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .nav-item.active { color: var(--brand); }
+    .nav-item svg { width: 20px; height: 20px; fill: currentColor; }
+
+    .toast {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 78px;
+      background: #12343a;
+      color: #fff;
+      border-radius: 14px;
+      padding: 11px 14px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-align: center;
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: 0.25s ease;
+      z-index: 5;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="page-note">
+    <h1>موكاب سجل الرحلات — نسخة مضغوطة</h1>
+    <p>بطاقات أقصر لعرض أكثر في الشاشة. زر التقييم يختفي بعد التقييم ويظهر النجوم بدلًا منه.</p>
+  </div>
+
+  <div class="phone">
+    <div class="phone-screen">
+      <div class="app-bar">
+        <div class="top"><span>٩:٤١</span><span>الغيث تكسي</span></div>
+        <div class="row">
+          <div class="back" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg>
+          </div>
+          <div>
+            <h2>سجل الرحلات</h2>
+            <div class="sub">رحلاتك المكتملة والملغاة</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="filters">
+        <button type="button" class="chip active" data-filter="all">الكل</button>
+        <button type="button" class="chip" data-filter="done">مكتمل</button>
+        <button type="button" class="chip" data-filter="cancel">ملغي</button>
+      </div>
+
+      <div class="list" id="list">
+        <!-- مكتمل + لم يُقيَّم بعد → زر تقييم -->
+        <article class="card" data-status="done">
+          <div class="card-top">
+            <span class="code">TX-854720</span>
+            <span class="date">٢٠٢٦/٠٣/١٨</span>
+            <span class="status ok">مكتمل</span>
+          </div>
+          <div class="route-line">
+            <span class="dot pick"></span>
+            <span class="lbl">من</span>
+            <span class="txt">حي الحسين — قرب جامع الحسين</span>
+          </div>
+          <div class="route-line">
+            <span class="dot drop"></span>
+            <span class="lbl">إلى</span>
+            <span class="txt">الكرادة داخل — قرب ساحة الفردوس</span>
+          </div>
+          <div class="footer">
+            <div class="meta">
+              <span>6.4 كم</span>
+              <span class="fare">4,500 د.ع</span>
+            </div>
+            <div class="actions">
+              <button type="button" class="btn btn-ghost" data-toast="موكاب — فتح التقييم">
+                <svg viewBox="0 0 24 24"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+                تقييم
+              </button>
+              <button type="button" class="btn btn-primary" data-toast="موكاب — إعادة الطلب">
+                <svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>
+                إعادة
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <!-- مكتمل + مُقيَّم → لا زر تقييم، نجوم فقط -->
+        <article class="card" data-status="done">
+          <div class="card-top">
+            <span class="code">TX-812903</span>
+            <span class="date">٢٠٢٦/٠٣/١٦</span>
+            <span class="status ok">مكتمل</span>
+          </div>
+          <div class="route-line">
+            <span class="dot pick"></span>
+            <span class="lbl">من</span>
+            <span class="txt">الجادرية — قرب الجامعة</span>
+          </div>
+          <div class="route-line">
+            <span class="dot drop"></span>
+            <span class="lbl">إلى</span>
+            <span class="txt">زيونة — شارع الربيعي</span>
+          </div>
+          <div class="footer">
+            <div class="meta">
+              <span>4.2 كم</span>
+              <span class="fare">3,500 د.ع</span>
+              <span class="rated" title="تم التقييم">
+                <svg viewBox="0 0 24 24"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+                5
+              </span>
+            </div>
+            <div class="actions">
+              <button type="button" class="btn btn-primary" data-toast="موكاب — إعادة الطلب">
+                <svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>
+                إعادة
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <!-- ملغي → إعادة فقط -->
+        <article class="card" data-status="cancel">
+          <div class="card-top">
+            <span class="code">TX-771204</span>
+            <span class="date">٢٠٢٦/٠٣/١٥</span>
+            <span class="status cancel">ملغي</span>
+          </div>
+          <div class="route-line">
+            <span class="dot pick"></span>
+            <span class="lbl">من</span>
+            <span class="txt">المنصور — قرب مول بغداد</span>
+          </div>
+          <div class="route-line">
+            <span class="dot drop"></span>
+            <span class="lbl">إلى</span>
+            <span class="txt">اليرموك — شارع 14 رمضان</span>
+          </div>
+          <div class="footer">
+            <div class="meta">
+              <span>3.1 كم</span>
+              <span class="fare">2,500 د.ع</span>
+            </div>
+            <div class="actions">
+              <button type="button" class="btn btn-primary" data-toast="موكاب — إعادة الطلب">
+                <svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>
+                إعادة
+              </button>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <div class="bottom-nav" aria-hidden="true">
+        <div class="nav-item">
+          <svg viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h12v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-8l-2.08-5.99zM6.5 16A1.5 1.5 0 1 1 8 14.5 1.5 1.5 0 0 1 6.5 16zm11 0a1.5 1.5 0 1 1 1.5-1.5 1.5 1.5 0 0 1-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg>
+          طلبي
+        </div>
+        <div class="nav-item active">
+          <svg viewBox="0 0 24 24"><path d="M13 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7V3zm-1 5v5l4.25 2.52.75-1.23-3.5-2.09V8H12z"/></svg>
+          السجل
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 24 24"><path d="M20.38 8.57l-1.23 1.82a.995.995 0 0 1-.53.39c-.4.13-.82-.14-.9-.55l-.28-1.54-3.2 6.4c-.18.36-.54.59-.94.59h-4.6c-.4 0-.76-.23-.94-.59l-1.7-3.4-1.55.78a1 1 0 1 1-.9-1.79l2.5-1.25c.38-.19.84-.12 1.13.19l1.9 2.07h3.54l3.84-7.68A1.99 1.99 0 0 1 18.5 3h.01c.74 0 1.4.43 1.7 1.1l.17.4zM7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>
+          مفتوحة
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 24 24"><path d="M12 1a9 9 0 0 0-9 9v5a3 3 0 0 0 3 3h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H5v-1a7 7 0 0 1 14 0v1h-2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a3 3 0 0 0 2.83-2H19a1 1 0 0 0 1-1v-4A9 9 0 0 0 12 1zm-5 12h1v3H7a1 1 0 0 1-1-1v-2zm10 0v2a1 1 0 0 1-1 1h-1v-3h2z"/></svg>
+          تواصل
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.33 0-8 2.17-8 5v1h16v-1c0-2.83-3.67-5-8-5z"/></svg>
+          حسابي
+        </div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+
+  <script>
+    const toast = document.getElementById("toast");
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 2200);
+    }
+
+    const chips = [...document.querySelectorAll(".chip")];
+    const cards = [...document.querySelectorAll(".card")];
+
+    chips.forEach((chip) => {
+      chip.addEventListener("click", () => {
+        chips.forEach((c) => c.classList.remove("active"));
+        chip.classList.add("active");
+        const f = chip.dataset.filter;
+        cards.forEach((card) => {
+          card.style.display = f === "all" || card.dataset.status === f ? "" : "none";
+        });
+      });
+    });
+
+    document.querySelectorAll("[data-toast]").forEach((btn) => {
+      btn.addEventListener("click", () => showToast(btn.dataset.toast));
+    });
+  </script>
+</body>
+</html>

@@ -72,50 +72,36 @@ export function PendingAccountsPage({
           <p style={{ margin: 0, color: 'var(--adm-muted)' }}>{emptyHint}</p>
         </div>
       ) : (
-        <div className="adm-table-wrap">
-          <table className="adm-table">
-            <thead>
-              <tr>
-                <th>الصورة</th>
-                <th>الحساب</th>
-                <th>الهاتف</th>
-                <th>القسم</th>
-                <th>تواصل</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {pending.map((m) => (
-                <tr key={m.phone}>
-                  <td>
-                    <AdminAvatar src={pickMerchantAvatarUrl(m)} alt={m.storeName || m.fullName || ''} />
-                  </td>
-                  <td>{m.storeName || m.fullName || '—'}</td>
-                  <td dir="ltr">{m.phone}</td>
-                  <td>
-                    {formatPrimaryServiceLabel(m.primaryServiceId)}
-                  </td>
-                  <td>
-                    <WhatsAppButton
-                      phone={m.phone}
-                      role={merchantWhatsAppRole(m.primaryServiceId)}
-                      displayName={m.storeName || m.fullName}
-                    />
-                  </td>
-                  <td>
-                    <div className="adm-contact-actions">
-                      <Link
-                        to={merchantModerationReviewPath(m)}
-                        className="adm-btn adm-btn-secondary adm-btn-sm"
-                      >
-                        مراجعة
-                      </Link>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="adm-stack-list">
+          {pending.map((m) => (
+            <article key={m.phone} className="adm-item-card">
+              <div className="adm-item-card-head">
+                <AdminAvatar src={pickMerchantAvatarUrl(m)} alt={m.storeName || m.fullName || ''} />
+                <div className="adm-item-card-body">
+                  <h3 className="adm-item-card-title">{m.storeName || m.fullName || '—'}</h3>
+                  <div className="adm-item-card-meta">
+                    <span dir="ltr">{m.phone}</span>
+                    <span>
+                      القسم: <strong>{formatPrimaryServiceLabel(m.primaryServiceId)}</strong>
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div className="adm-action-row">
+                <WhatsAppButton
+                  phone={m.phone}
+                  role={merchantWhatsAppRole(m.primaryServiceId)}
+                  displayName={m.storeName || m.fullName}
+                />
+                <Link
+                  to={merchantModerationReviewPath(m)}
+                  className="adm-btn adm-btn-secondary"
+                >
+                  مراجعة
+                </Link>
+              </div>
+            </article>
+          ))}
         </div>
       )}
 

@@ -1,13 +1,18 @@
 import fs from 'fs';
 import path from 'path';
-import sharp from 'sharp';
+import { createRequire } from 'module';
+import { fileURLToPath } from 'url';
 
-const IMAGES_DIR = path.resolve('assets/images');
-/** Max edge length for UI assets (768 is enough for 2–3× mobile cards). */
-const MAX_DIMENSION = 768;
-const MIN_BYTES_TO_PROCESS = 50 * 1024;
-const PNG_OPTS = { compressionLevel: 9, effort: 10, palette: false };
-const JPEG_QUALITY = 82;
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, '..');
+const require = createRequire(path.join(rootDir, 'backend', 'package.json'));
+const sharp = require('sharp');
+
+const IMAGES_DIR = path.join(rootDir, 'assets', 'images');
+/** Category tiles are small on phone; 512 covers 2–3× density. */
+const MAX_DIMENSION = 512;
+const MIN_BYTES_TO_PROCESS = 30 * 1024;
+const JPEG_QUALITY = 78;
 
 const exts = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 
@@ -17,19 +22,8 @@ function formatBytes(n) {
   return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-async function compressFile(filePath) {
-  const before = fs.statSync(filePath).size;
-  if (before < MIN_BYTES_TO_PROCESS) {
-    return { skipped: true, reason: 'small', before };
-  }
-
-  const ext = path.extname(filePath).toLowerCase();
-  const meta = await sharp(filePath).metadata();
-  const w = meta.width ?? 0;
-  const h = meta.height ?? 0;
-  const maxSide = Math.max(w, h);
-
-  let pipeline = sharp(filePath, { failOn: 'none' });
+function resizedPipeline(filePath, w, h, maxSide) {
+  let pipeline = sharp(filePath, { failOn: 'none' }).rotate();
   if (maxSide > MAX_DIMENSION) {
     pipeline = pipeline.resize({
       width: w >= h ? MAX_DIMENSION : undefined,
@@ -38,20 +32,47 @@ async function compressFile(filePath) {
       withoutEnlargement: true,
     });
   }
+  return pipeline;
+}
 
+async function compressFile(filePath) {
+  const before = fs.statSync(filePath).size;
+  if (before < MIN_BYTES_TO_PROCESS) {
+    return { skipped: true, reason: 'small', before };
+  }
+
+  const ext = path.extname(filePath).toLowerCase();
+  const meta = await sharp(filePath, { failOn: 'none' }).metadata();
+  const w = meta.width ?? 0;
+  const h = meta.height ?? 0;
+  const maxSide = Math.max(w, h);
+  const hasAlpha = Boolean(meta.hasAlpha);
   const tmp = `${filePath}.compress.tmp`;
+  const pipeline = resizedPipeline(filePath, w, h, maxSide);
+
   if (ext === '.png') {
-    await pipeline.png(PNG_OPTS).toFile(tmp);
+    // Keep PNG for alpha. Opaque PNGs: try palette PNG (same path, no dart changes).
+    await pipeline
+      .png({
+        compressionLevel: 9,
+        effort: 10,
+        palette: true,
+        quality: hasAlpha ? 85 : 78,
+        colors: hasAlpha ? 192 : 128,
+      })
+      .toFile(tmp);
   } else if (ext === '.jpg' || ext === '.jpeg') {
-    await pipeline.jpeg({ quality: JPEG_QUALITY, mozjpeg: true }).toFile(tmp);
+    await pipeline
+      .jpeg({ quality: JPEG_QUALITY, mozjpeg: true, progressive: true })
+      .toFile(tmp);
   } else if (ext === '.webp') {
-    await pipeline.webp({ quality: 80, effort: 6 }).toFile(tmp);
+    await pipeline.webp({ quality: 78, effort: 6 }).toFile(tmp);
   } else {
     return { skipped: true, reason: 'ext', before };
   }
 
   const after = fs.statSync(tmp).size;
-  if (after >= before) {
+  if (after >= before * 0.98) {
     fs.unlinkSync(tmp);
     return { skipped: true, reason: 'no_gain', before, after };
   }
@@ -61,6 +82,11 @@ async function compressFile(filePath) {
 }
 
 async function main() {
+  if (!fs.existsSync(IMAGES_DIR)) {
+    console.error('Missing', IMAGES_DIR);
+    process.exit(1);
+  }
+
   const files = fs
     .readdirSync(IMAGES_DIR)
     .filter((f) => exts.has(path.extname(f).toLowerCase()))
@@ -71,6 +97,8 @@ async function main() {
   let totalAfter = 0;
   let compressed = 0;
   let skipped = 0;
+
+  console.log(`Compressing ${files.length} files → max ${MAX_DIMENSION}px`);
 
   for (const filePath of files) {
     try {
@@ -94,8 +122,7 @@ async function main() {
   }
 
   const saved = totalBefore - totalAfter;
-  const pct =
-    totalBefore > 0 ? ((saved / totalBefore) * 100).toFixed(1) : '0';
+  const pct = totalBefore > 0 ? ((saved / totalBefore) * 100).toFixed(1) : '0';
   console.log('---');
   console.log(
     `Files: ${files.length} | compressed: ${compressed} | skipped: ${skipped}`,

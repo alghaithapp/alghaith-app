@@ -7,10 +7,13 @@ import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/extensions.dart';
+import '../../../utils/guest_gate.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/catalog_contact_buttons.dart';
 import '../providers/customer_provider_context.dart';
 import '../services/customer_service.dart';
+import 'customer_used_form_screen.dart';
+import 'my_customer_used_screen.dart';
 import 'product_details_screen.dart';
 import 'shopping_shared_widgets.dart';
 
@@ -169,6 +172,35 @@ class _UsedProductsScreenState extends State<UsedProductsScreen> {
                           Material(
                             color: Colors.transparent,
                             child: InkWell(
+                              onTap: () {
+                                if (!GuestGate.requireAccount(
+                                  context,
+                                  message: 'سجّل دخولك لإدارة إعلاناتك.',
+                                )) {
+                                  return;
+                                }
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        const MyCustomerUsedScreen(),
+                                  ),
+                                );
+                              },
+                              borderRadius: BorderRadius.circular(16),
+                              child: const SizedBox(
+                                width: 48,
+                                height: 48,
+                                child: Icon(
+                                  Icons.inventory_2_outlined,
+                                  color: AppColors.accent,
+                                  size: 22,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Material(
+                            color: Colors.transparent,
+                            child: InkWell(
                               onTap: () => setState(() {
                                 _searchOpen = !_searchOpen;
                                 if (!_searchOpen) {
@@ -193,6 +225,46 @@ class _UsedProductsScreenState extends State<UsedProductsScreen> {
                         ],
                       ),
                     ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+            child: SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: ElevatedButton.icon(
+                onPressed: () async {
+                  if (!GuestGate.requireAccount(
+                    context,
+                    message: 'سجّل دخولك لنشر منتج مستعمل.',
+                  )) {
+                    return;
+                  }
+                  final saved = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) => const CustomerUsedFormScreen(),
+                    ),
+                  );
+                  if (saved == true && mounted) _reload();
+                },
+                icon: const Icon(Icons.add_rounded, size: 20),
+                label: const Text(
+                  'انشر منتجك المستعمل',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w900,
+                    fontSize: 15,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.accent,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
                   ),
                 ),
               ),

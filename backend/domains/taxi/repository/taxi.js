@@ -161,6 +161,8 @@ function formatTaxiRequestForClient(row) {
     cancelRequestReason: payload.cancelRequestReason ?? null,
     isRoundTrip: payload.tripType === 'round_trip' ||
       payload.tripType === 'bazaar_round_trip',
+    tripType: String(payload.tripType || 'one_way').trim(),
+    serviceKind: String(payload.serviceKind || '').trim(),
     waitingMinutes: payload.waitingMinutes ? Number(payload.waitingMinutes) : null,
     isAdminCustomer: Boolean(payload.isAdminCustomer ?? false),
     createdAt: meta.createdAt ?? null,
@@ -963,6 +965,31 @@ async function getTaxiRequestForActor(actorPhone, requestId) {
  * إن كانت الدالة غير مثبتة بعد يُرمى خطأ "could not find the function"
  * ليتعامل معه المتصل بالرجوع إلى المسار القديم الآمن.
  */
+function messageForUnavailableTaxiAccept(statusKey, row = null) {
+  const status = String(statusKey || row?.status_key || '').trim().toLowerCase();
+  if (status === 'cancelled' || status === 'canceled') {
+    return 'ألغى الزبون الطلب.';
+  }
+  if (
+    [
+      'accepted',
+      'on_way',
+      'arrived',
+      'picked_up',
+      'cancel_requested',
+      'return_waiting',
+      'return_on_way',
+      'return_arrived',
+      'completed',
+      'done',
+      'finished',
+    ].includes(status)
+  ) {
+    return 'قبله كابتن آخر.';
+  }
+  return 'لم يعد الطلب متاحاً.';
+}
+
 async function performAtomicTaxiAccept({
   id,
   driverPhone,
@@ -983,8 +1010,25 @@ async function performAtomicTaxiAccept({
     if (msg.includes('REQUEST_NOT_FOUND')) {
       throw new Error('Request not found.');
     }
-    if (msg.includes('REQUEST_NOT_PENDING')) {
-      throw new Error('ألغى الزبون الطلب أو أخذه كابتن آخر.');
+    if (msg.includes('REQUEST_CANCELLED_BY_CUSTOMER')) {
+      throw new Error('ألغى الزبون الطلب.');
+    }
+    if (msg.includes('REQUEST_TAKEN_BY_OTHER_DRIVER')) {
+      throw new Error('قبله كابتن آخر.');
+    }
+    if (msg.includes('REQUEST_NOT_AVAILABLE') || msg.includes('REQUEST_NOT_PENDING')) {
+      // نسخة قديمة من الدالة أو حالة غير مصنّفة — نقرأ الحالة الفعلية للرسالة الدقيقة.
+      try {
+        const latest = await selectSingle('taxi_requests', 'id', id);
+        throw new Error(messageForUnavailableTaxiAccept(latest?.status_key, latest));
+      } catch (lookupError) {
+        if (String(lookupError?.message || '').includes('ألغى') ||
+            String(lookupError?.message || '').includes('قبله') ||
+            String(lookupError?.message || '').includes('متاحاً')) {
+          throw lookupError;
+        }
+        throw new Error('لم يعد الطلب متاحاً.');
+      }
     }
     if (msg.includes('DRIVER_BUSY')) {
       throw new Error('لديك رحلة نشطة بالفعل. أكملها قبل قبول طلب جديد.');
@@ -1028,7 +1072,7 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
   if (!row) throw new Error('Request not found.');
 
   if (row.status_key !== 'pending') {
-    throw new Error('ألغى الزبون الطلب أو أخذه كابتن آخر.');
+    throw new Error(messageForUnavailableTaxiAccept(row.status_key, row));
   }
 
   if (driverActive && String(driverActive.id) !== id) {
@@ -1146,7 +1190,10 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
       .select()
       .maybeSingle();
     if (error) throw new Error(error.message);
-    if (!legacyUpdated) throw new Error('ألغى الزبون الطلب أو أخذه كابتن آخر.');
+    if (!legacyUpdated) {
+      const latest = await selectSingle('taxi_requests', 'id', id).catch(() => null);
+      throw new Error(messageForUnavailableTaxiAccept(latest?.status_key, latest));
+    }
     updated = legacyUpdated;
   }
 

@@ -2161,8 +2161,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       _BusinessTypeOption(id: 'cars_request', icon: Icons.airport_shuttle_rounded, titleAr: 'خدمات طلب سيارة', color: const Color(0xFF0277BD)),
       _BusinessTypeOption(id: 'real_estate', icon: Icons.home_work_rounded, titleAr: 'العقارات', color: const Color(0xFF43A047)),
       _BusinessTypeOption(id: 'tourism', icon: Icons.travel_explore_rounded, titleAr: 'السياحة والسفر', color: const Color(0xFF00897B)),
-      _BusinessTypeOption(id: 'used', icon: Icons.recycling_rounded, titleAr: 'المستعمل', color: const Color(0xFF6D4C41)),
-      _BusinessTypeOption(id: 'offers', icon: Icons.local_offer_rounded, titleAr: 'العروض والخصومات', color: const Color(0xFFE53935)),
       _BusinessTypeOption(id: 'bazar_ghaith', icon: Icons.auto_awesome_rounded, titleAr: 'بازار الغيث', color: const Color(0xFFF5A01D), requiresApproval: true),
     ];
 

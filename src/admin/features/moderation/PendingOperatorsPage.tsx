@@ -100,53 +100,42 @@ export function PendingOperatorsPage({ kind, title, emptyHint }: Props) {
           <p style={{ margin: 0, color: 'var(--adm-muted)' }}>{emptyHint}</p>
         </div>
       ) : (
-        <div className="adm-table-wrap">
-          <table className="adm-table">
-            <thead>
-              <tr>
-                <th>الصورة</th>
-                <th>الاسم</th>
-                <th>الهاتف</th>
-                <th>التفاصيل</th>
-                <th>إجراء</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pageRows.map((row) => (
-                <OperatorRow
-                  key={row.phone}
-                  kind={kind}
-                  row={row}
-                  detailPath={`${basePath}/${encodeURIComponent(row.phone)}`}
-                  canApprove={hasPermission('canApprove')}
-                  rejectReason={rejectReason[row.phone] ?? ''}
-                  onRejectReasonChange={(value) =>
-                    setRejectReason((prev) => ({ ...prev, [row.phone]: value }))
-                  }
-                  onApprove={() => approveMut.mutate({ phone: row.phone, isApproved: true })}
-                  onReject={() =>
-                    rejectMut.mutate({
-                      phone: row.phone,
-                      message:
-                        rejectReason[row.phone]?.trim() ||
-                        (kind === 'driver'
-                          ? 'يرجى مراجعة بيانات السائق وإعادة التقديم.'
-                          : 'يرجى مراجعة بيانات المندوب وإعادة التقديم.'),
-                    })
-                  }
-                  busy={approveMut.isPending || rejectMut.isPending}
-                />
-              ))}
-            </tbody>
-          </table>
+        <>
+          <div className="adm-stack-list">
+            {pageRows.map((row) => (
+              <OperatorCard
+                key={row.phone}
+                kind={kind}
+                row={row}
+                detailPath={`${basePath}/${encodeURIComponent(row.phone)}`}
+                canApprove={hasPermission('canApprove')}
+                rejectReason={rejectReason[row.phone] ?? ''}
+                onRejectReasonChange={(value) =>
+                  setRejectReason((prev) => ({ ...prev, [row.phone]: value }))
+                }
+                onApprove={() => approveMut.mutate({ phone: row.phone, isApproved: true })}
+                onReject={() =>
+                  rejectMut.mutate({
+                    phone: row.phone,
+                    message:
+                      rejectReason[row.phone]?.trim() ||
+                      (kind === 'driver'
+                        ? 'يرجى مراجعة بيانات السائق وإعادة التقديم.'
+                        : 'يرجى مراجعة بيانات المندوب وإعادة التقديم.'),
+                  })
+                }
+                busy={approveMut.isPending || rejectMut.isPending}
+              />
+            ))}
+          </div>
           <AdminPagination page={page} pageSize={PAGE_SIZE} total={pending.length} onPageChange={setPage} />
-        </div>
+        </>
       )}
     </div>
   );
 }
 
-type OperatorRowProps = {
+type OperatorCardProps = {
   kind: OperatorKind;
   row: DriverSummary | CourierSummary;
   detailPath: string;
@@ -158,7 +147,7 @@ type OperatorRowProps = {
   busy: boolean;
 };
 
-const OperatorRow: React.FC<OperatorRowProps> = ({
+const OperatorCard: React.FC<OperatorCardProps> = ({
   kind,
   row,
   detailPath,
@@ -175,43 +164,47 @@ const OperatorRow: React.FC<OperatorRowProps> = ({
       : `${(row as CourierSummary).homeAddress || '—'}`;
 
   return (
-    <tr>
-      <td>
+    <article className="adm-item-card">
+      <div className="adm-item-card-head">
         <OperatorAvatar row={row} />
-      </td>
-      <td>{row.name || '—'}</td>
-      <td dir="ltr">{row.phone}</td>
-      <td style={{ fontSize: '0.85rem', color: 'var(--adm-muted)' }}>{details}</td>
-      <td>
-        <div className="adm-contact-actions" style={{ marginBottom: 8 }}>
-          <WhatsAppButton
-            phones={[row.contactPhone, row.phone]}
-            role={kind === 'driver' ? 'driver' : 'courier'}
-            displayName={row.name}
-          />
-          <Link to={detailPath} className="adm-btn adm-btn-secondary adm-btn-sm">
-            فتح الملف
-          </Link>
-        </div>
-        {canApprove ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 180 }}>
-            <button type="button" className="adm-btn adm-btn-primary" onClick={onApprove} disabled={busy}>
-              موافقة
-            </button>
-            <input
-              className="adm-input"
-              placeholder="سبب الرفض (اختياري)"
-              value={rejectReason}
-              onChange={(e) => onRejectReasonChange(e.target.value)}
-            />
-            <button type="button" className="adm-btn adm-btn-danger" onClick={onReject} disabled={busy}>
-              رفض
-            </button>
+        <div className="adm-item-card-body">
+          <h3 className="adm-item-card-title">{row.name || '—'}</h3>
+          <div className="adm-item-card-meta">
+            <span dir="ltr">{row.phone}</span>
+            <span>{details}</span>
           </div>
-        ) : (
-          <span className="adm-badge adm-badge-muted">لا صلاحية</span>
-        )}
-      </td>
-    </tr>
+        </div>
+      </div>
+
+      <div className="adm-action-row">
+        <WhatsAppButton
+          phones={[row.contactPhone, row.phone]}
+          role={kind === 'driver' ? 'driver' : 'courier'}
+          displayName={row.name}
+        />
+        <Link to={detailPath} className="adm-btn adm-btn-secondary">
+          فتح الملف
+        </Link>
+      </div>
+
+      {canApprove ? (
+        <div className="adm-action-stack">
+          <button type="button" className="adm-btn adm-btn-primary" onClick={onApprove} disabled={busy}>
+            موافقة
+          </button>
+          <input
+            className="adm-input"
+            placeholder="سبب الرفض (اختياري)"
+            value={rejectReason}
+            onChange={(e) => onRejectReasonChange(e.target.value)}
+          />
+          <button type="button" className="adm-btn adm-btn-danger" onClick={onReject} disabled={busy}>
+            رفض
+          </button>
+        </div>
+      ) : (
+        <span className="adm-badge adm-badge-muted">لا صلاحية</span>
+      )}
+    </article>
   );
-}
+};

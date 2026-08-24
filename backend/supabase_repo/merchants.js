@@ -1531,6 +1531,26 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
     });
   }
   assertCanPublishEdenPrinting(phoneKey, targetCategoryEarly, merchantProfile);
+  if (
+    String(targetCategoryEarly).trim() === 'offers' &&
+    options.allowCustomerOffers !== true &&
+    options.adminSave !== true &&
+    data._adminModerationBypass !== true
+  ) {
+    throw new Error(
+      'OFFERS_CUSTOMER_ONLY: نشر العروض متاح من حساب الزبون في قسم العروض فقط.',
+    );
+  }
+  if (
+    String(targetCategoryEarly).trim() === 'used' &&
+    options.allowCustomerUsed !== true &&
+    options.adminSave !== true &&
+    data._adminModerationBypass !== true
+  ) {
+    throw new Error(
+      'USED_CUSTOMER_ONLY: نشر المستعمل متاح من حساب الزبون في قسم المستعمل فقط.',
+    );
+  }
   if (!merchantProfile) {
     throw new Error('Merchant profile not found.');
   }
@@ -2452,13 +2472,22 @@ async function listOfferCatalogProducts() {
   }
 
   if (offersByPhone.size === 0) {
-    return listCatalogProducts('offers', '');
+    return enrichDirectOfferProducts(await listCatalogProducts('offers', ''));
   }
 
+  const directOffers = enrichDirectOfferProducts(
+    await listCatalogProducts('offers', ''),
+  );
+  const directIds = new Set(
+    directOffers.map((row) => String(row.id || '').trim()).filter(Boolean),
+  );
+
   const products = await listCatalogProducts('', '');
-  const result = [];
+  const result = [...directOffers];
 
   for (const product of products) {
+    const productId = String(product.id || '').trim();
+    if (productId && directIds.has(productId)) continue;
     const phone = String(product.merchant_phone || product.phone || '').trim();
     const phoneVariants = getPhoneVariants(phone);
     let matchedOffers = [];
@@ -2514,6 +2543,37 @@ async function listOfferCatalogProducts() {
   return result.sort(
     (a, b) => Number(b.offer_discount_percent || 0) - Number(a.offer_discount_percent || 0)
   );
+}
+
+function enrichDirectOfferProducts(products) {
+  return (products || []).map((product) => {
+    const price = Number(product.price || 0);
+    const until =
+      product.available_until ||
+      product.availableUntil ||
+      product.offer_end_date ||
+      '';
+    const sub = String(product.sub_category || product.subCategory || '').trim();
+    const titleFallback =
+      sub === 'daily_deal' ? 'عرض يومي' : sub === 'discount' ? 'خصم' : '';
+    return {
+      ...product,
+      category: product.category || 'offers',
+      offer_title_ar:
+        String(product.offer_title_ar || product.name_ar || titleFallback).trim(),
+      offer_discount_percent: Number(product.offer_discount_percent || 0),
+      original_price:
+        product.original_price != null
+          ? Number(product.original_price)
+          : price,
+      discounted_price:
+        product.discounted_price != null
+          ? Number(product.discounted_price)
+          : price,
+      offer_start_date: String(product.offer_start_date || '').trim(),
+      offer_end_date: String(until || '').trim(),
+    };
+  });
 }
 
 const MARKETPLACE_CATEGORY_DEFS = [
@@ -2739,6 +2799,24 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
       }
 
       const profile = findProfileForPhone(profileByPhone, phone);
+      const listingMode = String(row.listing_mode || row.listingMode || '').trim();
+      const isCustomerOffer =
+        productService === 'offers' && listingMode === 'customer_offer';
+      const isCustomerUsed =
+        productService === 'used' && listingMode === 'customer_used';
+
+      if (isCustomerOffer || isCustomerUsed) {
+        // إعلانات الزبون: لا تتطلب ملف تاجر؛ تظهر بعد الموافقة فقط (أعلاه).
+        if (target) {
+          if (isCustomerOffer) {
+            if (String(row.sub_category || '').trim() !== target) return false;
+          } else if (!shoppingSubCategoryMatches(row.sub_category, target)) {
+            return false;
+          }
+        }
+        return true;
+      }
+
       if (!profile) return false;
       if (!isMerchantApproved(profile)) return false;
 
@@ -2793,19 +2871,41 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
       const productService = String(row.category || row.service_id || '').trim();
       const edenOwner =
         isEdenPrintingCategory(productService) && isEdenPrintingOwnerPhone(phone);
+      const listingMode = String(row.listing_mode || row.listingMode || '').trim();
+      const isCustomerOffer =
+        productService === 'offers' && listingMode === 'customer_offer';
+      const isCustomerUsed =
+        productService === 'used' && listingMode === 'customer_used';
+      const isCustomerListing = isCustomerOffer || isCustomerUsed;
+      const contactPhone = isCustomerListing
+        ? String(row.action_label_en || '').trim() || phone
+        : phone;
+      const publisherLabel = isCustomerListing
+        ? String(row.action_label_ar || '').trim() ||
+          (isCustomerUsed ? 'مستعمل' : 'عرض')
+        : '';
       return serializeProductRowForClient({
         ...row,
-        merchant_phone: phone,
-        merchant_whatsapp: profileContacts.customer_whatsapp ?? (edenOwner ? phone : ''),
-        merchant_customer_phone: profileContacts.customer_phone ?? '',
-        merchant_customer_whatsapp: profileContacts.customer_whatsapp ?? '',
-        merchant_show_phone_to_customers:
-          profileContacts.show_phone_to_customers ?? true,
-        merchant_show_whatsapp_to_customers:
-          profileContacts.show_whatsapp_to_customers ?? true,
-        merchant_store_name:
-          profile?.store_name ??
-          (edenOwner ? getEdenPrintingStoreNameForPhone(phone) : ''),
+        merchant_phone: contactPhone,
+        merchant_whatsapp: isCustomerListing
+          ? contactPhone
+          : profileContacts.customer_whatsapp ?? (edenOwner ? phone : ''),
+        merchant_customer_phone: isCustomerListing
+          ? contactPhone
+          : profileContacts.customer_phone ?? '',
+        merchant_customer_whatsapp: isCustomerListing
+          ? contactPhone
+          : profileContacts.customer_whatsapp ?? '',
+        merchant_show_phone_to_customers: isCustomerListing
+          ? true
+          : profileContacts.show_phone_to_customers ?? true,
+        merchant_show_whatsapp_to_customers: isCustomerListing
+          ? true
+          : profileContacts.show_whatsapp_to_customers ?? true,
+        merchant_store_name: isCustomerListing
+          ? publisherLabel
+          : profile?.store_name ??
+            (edenOwner ? getEdenPrintingStoreNameForPhone(phone) : ''),
         merchant_address: profile?.address ?? '',
         merchant_latitude:
           profile?.latitude ?? profile?.lat ?? null,

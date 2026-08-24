@@ -19,6 +19,10 @@ export type AdminLiveOpsEvent = {
   subject?: string;
   body?: string;
   title?: string;
+  threadId?: string;
+  senderPhone?: string;
+  senderName?: string;
+  preview?: string;
 };
 
 type Listener = (event: AdminLiveOpsEvent) => void;

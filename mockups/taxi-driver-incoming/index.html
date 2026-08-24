@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>موكاب — طلب تكسي للكابتن (أندرويد) | الغيث</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --brand: #145b66;
+      --brand-light: #1a7a88;
+      --brand-deep: #0c4a6e;
+      --brand-night: #0f172a;
+      --gold: #f5a01d;
+      --gold-soft: #fbbf24;
+      --ok: #16a34a;
+      --danger: #ef4444;
+      --text: #f8fafc;
+      --muted: rgba(255, 255, 255, 0.72);
+      --glass: rgba(255, 255, 255, 0.11);
+      --glass-border: rgba(255, 255, 255, 0.16);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      font-family: "Cairo", sans-serif;
+      color: var(--text);
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 16px 32px;
+      background:
+        radial-gradient(900px 500px at 15% -5%, rgba(245, 160, 29, 0.14), transparent 55%),
+        radial-gradient(700px 420px at 85% 0%, rgba(26, 122, 136, 0.22), transparent 50%),
+        linear-gradient(165deg, #0a2c32 0%, #0f3d46 40%, #081820 100%);
+    }
+
+    .studio-header {
+      width: min(920px, 100%);
+      text-align: center;
+      margin-bottom: 18px;
+    }
+
+    .studio-header .tag {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(245, 160, 29, 0.16);
+      color: #ffd58a;
+      font-size: 12px;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+
+    .studio-header h1 {
+      margin: 0 0 8px;
+      font-size: clamp(1.15rem, 3vw, 1.45rem);
+      font-weight: 900;
+      color: #fff;
+    }
+
+    .studio-header p {
+      margin: 0;
+      color: rgba(255, 255, 255, 0.72);
+      font-size: 0.9rem;
+      line-height: 1.65;
+      max-width: 520px;
+      margin-inline: auto;
+    }
+
+    .stage {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 28px;
+      justify-content: center;
+      align-items: flex-start;
+      width: min(920px, 100%);
+    }
+
+    /* ── Android phone frame ── */
+    .phone {
+      width: min(390px, 100%);
+      background: #111;
+      border-radius: 40px;
+      padding: 11px;
+      box-shadow:
+        0 40px 90px rgba(0, 0, 0, 0.45),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+      position: relative;
+    }
+
+    .phone::before {
+      content: "";
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 92px;
+      height: 26px;
+      background: #000;
+      border-radius: 20px;
+      z-index: 20;
+    }
+
+    .screen {
+      position: relative;
+      height: 780px;
+      border-radius: 32px;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 18%, rgba(245, 160, 29, 0.12), transparent 42%),
+        linear-gradient(180deg, var(--brand-deep) 0%, var(--brand-light) 38%, var(--brand-night) 100%);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Android status bar */
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 22px 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.92);
+      z-index: 5;
+    }
+
+    .status-icons {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .status-icons svg {
+      width: 16px;
+      height: 16px;
+      fill: currentColor;
+      opacity: 0.9;
+    }
+
+    /* Incoming screen content */
+    .incoming {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 8px 20px 22px;
+      min-height: 0;
+    }
+
+    .incoming-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+
+    .incoming-top h2 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 900;
+      line-height: 1.25;
+    }
+
+    .incoming-top .sub {
+      margin-top: 4px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .timer-ring {
+      position: relative;
+      width: 54px;
+      height: 54px;
+      flex-shrink: 0;
+    }
+
+    .timer-ring svg {
+      width: 54px;
+      height: 54px;
+      transform: rotate(-90deg);
+    }
+
+    .timer-ring .track {
+      fill: none;
+      stroke: rgba(255, 255, 255, 0.14);
+      stroke-width: 4;
+    }
+
+    .timer-ring .progress {
+      fill: none;
+      stroke: var(--gold);
+      stroke-width: 4;
+      stroke-linecap: round;
+      stroke-dasharray: 138;
+      stroke-dashoffset: 46;
+      animation: timerDrain 60s linear infinite;
+    }
+
+    .timer-ring .num {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      font-weight: 900;
+      color: var(--gold-soft);
+    }
+
+    @keyframes timerDrain {
+      from { stroke-dashoffset: 0; }
+      to { stroke-dashoffset: 138; }
+    }
+
+    .pulse-zone {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 10px 0 18px;
+    }
+
+    .pulse-icon {
+      position: relative;
+      width: 108px;
+      height: 108px;
+      display: grid;
+      place-items: center;
+    }
+
+    .pulse-icon::before,
+    .pulse-icon::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 2px solid rgba(245, 160, 29, 0.35);
+      animation: pulseRing 1.6s ease-out infinite;
+    }
+
+    .pulse-icon::after {
+      animation-delay: 0.55s;
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.72); opacity: 0.85; }
+      100% { transform: scale(1.35); opacity: 0; }
+    }
+
+    .pulse-icon .core {
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 12px 40px rgba(245, 160, 29, 0.25);
+      animation: iconBob 1.6s ease-in-out infinite;
+    }
+
+    @keyframes iconBob {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+
+    .pulse-icon .core svg {
+      width: 40px;
+      height: 40px;
+      fill: var(--gold);
+    }
+
+    .pulse-label {
+      margin-top: 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--gold-soft);
+      letter-spacing: 0.02em;
+    }
+
+    .customer-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .avatar {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #2dd4bf, #145b66);
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      display: grid;
+      place-items: center;
+      font-size: 1.35rem;
+      font-weight: 900;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .customer-meta h3 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 900;
+    }
+
+    .customer-meta .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .chip.gold {
+      background: rgba(245, 160, 29, 0.18);
+      color: #ffd58a;
+      border-color: rgba(245, 160, 29, 0.35);
+    }
+
+    .route-card {
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      border-radius: 20px;
+      padding: 16px;
+      backdrop-filter: blur(8px);
+      margin-bottom: auto;
+    }
+
+    .route-row {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+    }
+
+    .route-row + .route-row {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px dashed rgba(255, 255, 255, 0.12);
+    }
+
+    .route-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      font-size: 14px;
+    }
+
+    .route-dot.pickup { background: rgba(245, 160, 29, 0.22); }
+    .route-dot.drop { background: rgba(239, 68, 68, 0.22); }
+
+    .route-text .label {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    .route-text .addr {
+      font-size: 0.92rem;
+      font-weight: 700;
+      line-height: 1.45;
+    }
+
+    .fare-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .fare-row .label {
+      font-size: 0.88rem;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .fare-row .amount {
+      font-size: 1.45rem;
+      font-weight: 900;
+      color: var(--gold-soft);
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1.65fr;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 16px;
+      padding: 16px 12px;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 900;
+      cursor: pointer;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-reject {
+      background: transparent;
+      color: #fff;
+      border: 1.5px solid rgba(255, 255, 255, 0.45);
+    }
+
+    .btn-reject:hover {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.55);
+    }
+
+    .btn-accept {
+      background: linear-gradient(135deg, var(--gold) 0%, #db8e15 100%);
+      color: #1a1200;
+      box-shadow: 0 10px 28px rgba(245, 160, 29, 0.38);
+    }
+
+    .btn-accept:hover {
+      filter: brightness(1.05);
+    }
+
+    .btn.loading {
+      pointer-events: none;
+      opacity: 0.85;
+    }
+
+    .btn.loading::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: 22px;
+      height: 22px;
+      border: 2.5px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    .btn.loading span { visibility: hidden; }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .dismiss-hint {
+      text-align: center;
+      margin-top: 12px;
+      font-size: 0.78rem;
+      color: rgba(255, 255, 255, 0.45);
+      font-weight: 600;
+    }
+
+    /* Side notes panel */
+    .notes {
+      flex: 1;
+      min-width: 260px;
+      max-width: 340px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 22px;
+      padding: 18px 20px;
+    }
+
+    .notes h3 {
+      margin: 0 0 12px;
+      font-size: 1rem;
+      font-weight: 900;
+      color: #fff;
+    }
+
+    .notes ul {
+      margin: 0;
+      padding: 0 18px 0 0;
+      color: rgba(255, 255, 255, 0.78);
+      font-size: 0.86rem;
+      line-height: 1.75;
+    }
+
+    .notes li { margin-bottom: 6px; }
+
+    .demo-bar {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .demo-bar button {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      cursor: pointer;
+    }
+
+    .demo-bar button:hover {
+      background: rgba(245, 160, 29, 0.2);
+    }
+
+    @media (max-width: 820px) {
+      .notes { max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header class="studio-header">
+    <span class="tag">موكاب أندرويد — كابتن التكسي</span>
+    <h1>شاشة طلب تكسي بملء الشاشة</h1>
+    <p>
+      تظهر تلقائياً عند وصول طلب جديد (سوكيت / إشعار). مع صوت تنبيه، عدّاد 60 ثانية،
+      وزرّي <strong>قبول</strong> و<strong>رفض</strong>.
+    </p>
+  </header>
+
+  <div class="stage">
+    <div class="phone" aria-label="معاينة أندرويد">
+      <div class="screen" id="incomingScreen">
+        <div class="status-bar">
+          <span>3:10</span>
+          <div class="status-icons">
+            <svg viewBox="0 0 24 24"><path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8l3 3 3-3c-1.65-1.66-4.34-1.66-6 0zm-4-4l2 2c2.76-2.76 7.24-2.76 10 0l2-2C15.14 9.14 8.87 9.14 5 13z"/></svg>
+            <svg viewBox="0 0 24 24"><path d="M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.33C7 21.4 7.6 22 8.33 22h7.33c.74 0 1.34-.6 1.34-1.33V5.33C17 4.6 16.4 4 15.67 4z"/></svg>
+          </div>
+        </div>
+
+        <div class="incoming">
+          <div class="incoming-top">
+            <div>
+              <h2>طلب تكسي جديد</h2>
+              <div class="sub">اضغط قبول للاستلام فوراً</div>
+            </div>
+            <div class="timer-ring" aria-label="الوقت المتبقي">
+              <svg viewBox="0 0 54 54">
+                <circle class="track" cx="27" cy="27" r="22" />
+                <circle class="progress" cx="27" cy="27" r="22" />
+              </svg>
+              <span class="num" id="timerNum">47</span>
+            </div>
+          </div>
+
+          <div class="pulse-zone">
+            <div class="pulse-icon">
+              <div class="core">
+                <svg viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg>
+              </div>
+            </div>
+            <div class="pulse-label">🔔 تنبيه صوتي نشط</div>
+          </div>
+
+          <div class="customer-row">
+            <div class="avatar">م</div>
+            <div class="customer-meta">
+              <h3>محمد علي</h3>
+              <div class="chips">
+                <span class="chip">اقتصادي</span>
+                <span class="chip gold">4.2 كم</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="route-card">
+            <div class="route-row">
+              <div class="route-dot pickup">●</div>
+              <div class="route-text">
+                <div class="label">من — نقطة الانطلاق</div>
+                <div class="addr">سوق الشورجة، قرب مدخل السوق الرئيسي</div>
+              </div>
+            </div>
+            <div class="route-row">
+              <div class="route-dot drop">●</div>
+              <div class="route-text">
+                <div class="label">إلى — الوجهة</div>
+                <div class="addr">حي الجامعة، شارع 14 رمضان</div>
+              </div>
+            </div>
+            <div class="fare-row">
+              <span class="label">الأجرة التقريبية</span>
+              <span class="amount">5,500 د.ع</span>
+            </div>
+          </div>
+
+          <div class="actions">
+            <button type="button" class="btn btn-reject" id="btnReject">
+              <span>رفض</span>
+            </button>
+            <button type="button" class="btn btn-accept" id="btnAccept">
+              <span>قبول الطلب</span>
+            </button>
+          </div>
+          <div class="dismiss-hint">زر الرجوع يغلق الشاشة دون رفض — الطلب يبقى في القائمة</div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="notes">
+      <h3>ماذا يحدث في التطبيق؟</h3>
+      <ul>
+        <li>تفتح فوق كل الشاشات (fullscreen dialog)</li>
+        <li>صوت تنبيه حتى القبول أو الإغلاق</li>
+        <li>تُغلق تلقائياً بعد 60 ثانية</li>
+        <li>إذا أُلغي الطلب تُغلق وحدها</li>
+        <li>أزرار قبول/رفض في الإشعار أيضاً</li>
+      </ul>
+      <div class="demo-bar">
+        <button type="button" id="demoAccept">جرّب: قبول (تحميل)</button>
+        <button type="button" id="demoReset">إعادة</button>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const timerNum = document.getElementById('timerNum');
+    const btnAccept = document.getElementById('btnAccept');
+    const btnReject = document.getElementById('btnReject');
+    let seconds = 47;
+    let timerId = setInterval(() => {
+      seconds = seconds > 0 ? seconds - 1 : 60;
+      timerNum.textContent = seconds;
+    }, 1000);
+
+    btnAccept.addEventListener('click', () => {
+      btnAccept.classList.add('loading');
+      btnReject.disabled = true;
+      setTimeout(() => {
+        btnAccept.classList.remove('loading');
+        btnReject.disabled = false;
+        alert('✅ تم قبول الطلب — في التطبيق ينتقل الكابتن لشاشة الرحلة');
+      }, 1800);
+    });
+
+    btnReject.addEventListener('click', () => {
+      if (confirm('رفض هذا الطلب؟')) {
+        alert('تم الرفض — في التطبيق يُزال من قائمة الواردة');
+      }
+    });
+
+    document.getElementById('demoAccept').addEventListener('click', () => btnAccept.click());
+    document.getElementById('demoReset').addEventListener('click', () => {
+      btnAccept.classList.remove('loading');
+      btnReject.disabled = false;
+      seconds = 47;
+      timerNum.textContent = seconds;
+    });
+  </script>
+</body>
+</html>

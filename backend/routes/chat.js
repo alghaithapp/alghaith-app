@@ -211,6 +211,64 @@ async function handlePost(req, res, threadType, threadId) {
         threadType,
         threadId,
       }).catch((err) => console.error('support admin push error:', err?.message || err));
+
+      // إشعار لوحة الإدارة الويب فوراً (بالإضافة لـ FCM على الهاتف).
+      try {
+        const { socketBroadcast, adminOpsRoom } = require('../lib/socket_broadcast');
+        const preview = String(
+          savedMessage.content || payload.content || payload.text || '',
+        ).trim();
+        const senderName = String(
+          payload.senderName || savedMessage.sender_name || 'مستخدم',
+        ).trim();
+        void socketBroadcast({
+          room: adminOpsRoom(),
+          event: 'live:ops',
+          payload: {
+            type: 'support_message',
+            id: savedMessage.id || null,
+            threadId,
+            senderPhone: phone,
+            senderName,
+            preview: preview.substring(0, 120),
+            title: `رسالة دعم من ${senderName}`,
+            body: preview.substring(0, 100) || 'رسالة جديدة في محادثة الدعم',
+          },
+        });
+      } catch (broadcastErr) {
+        console.warn(
+          'support admin live broadcast error:',
+          broadcastErr?.message || broadcastErr,
+        );
+      }
+
+      try {
+        const { assertSupabaseAdmin } = require('../supabase_repo/common');
+        const supabase = assertSupabaseAdmin();
+        const senderName = String(
+          payload.senderName || savedMessage.sender_name || 'مستخدم',
+        ).trim();
+        const preview = String(
+          savedMessage.content || payload.content || payload.text || '',
+        ).trim();
+        await supabase.from('admin_notifications').insert({
+          type: 'support_message',
+          title: `رسالة دعم من ${senderName}`,
+          body: preview.substring(0, 160) || 'رسالة جديدة في محادثة الدعم',
+          data: {
+            threadType: 'support',
+            threadId,
+            senderPhone: phone,
+            messageId: savedMessage.id || null,
+            href: `/admin/support-chat?phone=${encodeURIComponent(threadId)}`,
+          },
+        });
+      } catch (inboxErr) {
+        console.warn(
+          'support admin inbox insert error:',
+          inboxErr?.message || inboxErr,
+        );
+      }
     }
   }
   // best-effort: فشل البث اللحظي لا يمنع حفظ الرسالة ولا إشعار الطرف الآخر.

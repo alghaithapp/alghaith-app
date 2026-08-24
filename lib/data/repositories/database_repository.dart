@@ -660,6 +660,90 @@ class DatabaseRepository {
     );
   }
 
+  Future<Map<String, dynamic>> saveCustomerOffer(
+    Map<String, dynamic> offer,
+  ) async {
+    final result = await ApiClient.instance.post(
+      '/db/customer/offers',
+      body: offer,
+    );
+    if (result is Map) {
+      return Map<String, dynamic>.from(result);
+    }
+    return const {};
+  }
+
+  Future<Map<String, dynamic>> updateCustomerOffer(
+    Map<String, dynamic> offer,
+  ) async {
+    final result = await ApiClient.instance.put(
+      '/db/customer/offers',
+      body: offer,
+    );
+    if (result is Map) {
+      return Map<String, dynamic>.from(result);
+    }
+    return const {};
+  }
+
+  Future<List<Map<String, dynamic>>> loadMyCustomerOffers() async {
+    final result = await ApiClient.instance.get('/db/customer/my-offers');
+    if (result is! List) return const [];
+    return result
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  Future<void> deleteCustomerOffer(String offerId) async {
+    await ApiClient.instance.delete(
+      '/db/customer/offers',
+      queryParameters: {'id': offerId},
+    );
+  }
+
+  Future<Map<String, dynamic>> saveCustomerUsedListing(
+    Map<String, dynamic> listing,
+  ) async {
+    final result = await ApiClient.instance.post(
+      '/db/customer/used',
+      body: listing,
+    );
+    if (result is Map) {
+      return Map<String, dynamic>.from(result);
+    }
+    return const {};
+  }
+
+  Future<Map<String, dynamic>> updateCustomerUsedListing(
+    Map<String, dynamic> listing,
+  ) async {
+    final result = await ApiClient.instance.put(
+      '/db/customer/used',
+      body: listing,
+    );
+    if (result is Map) {
+      return Map<String, dynamic>.from(result);
+    }
+    return const {};
+  }
+
+  Future<List<Map<String, dynamic>>> loadMyCustomerUsedListings() async {
+    final result = await ApiClient.instance.get('/db/customer/my-used');
+    if (result is! List) return const [];
+    return result
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  Future<void> deleteCustomerUsedListing(String listingId) async {
+    await ApiClient.instance.delete(
+      '/db/customer/used',
+      queryParameters: {'id': listingId},
+    );
+  }
+
   Future<Map<String, dynamic>> replyMerchantReview(
     String phone,
     String reviewId,

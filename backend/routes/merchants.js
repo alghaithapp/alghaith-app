@@ -86,6 +86,20 @@ router.put('/merchant-product', async (req, res) => {
   } catch (error) {
     console.error('save merchant-product error:', error);
     const message = error?.message || 'Failed to save merchant product.';
+    if (String(message).includes('OFFERS_CUSTOMER_ONLY')) {
+      return res.status(403).json({
+        message:
+          'نشر العروض متاح من حساب الزبون في قسم العروض والخصومات فقط.',
+        code: 'OFFERS_CUSTOMER_ONLY',
+      });
+    }
+    if (String(message).includes('USED_CUSTOMER_ONLY')) {
+      return res.status(403).json({
+        message:
+          'نشر المستعمل متاح من حساب الزبون في قسم المنتجات المستعملة فقط.',
+        code: 'USED_CUSTOMER_ONLY',
+      });
+    }
     const status =
       message === 'BAZAAR_APPROVAL_REQUIRED'
         ? 409

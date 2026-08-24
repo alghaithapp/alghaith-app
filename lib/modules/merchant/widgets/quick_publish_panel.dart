@@ -9,6 +9,21 @@ import 'merchant_publish_blocked_dialog.dart';
 
 /// يفتح شاشة النشر المناسبة حسب نوع الخدمة.
 Future<void> openMerchantPublisher(BuildContext context, String serviceId) async {
+  final normalized = normalizeMerchantServiceId(serviceId);
+  if (normalized == 'offers' || normalized == 'used') {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          normalized == 'used'
+              ? 'نشر المستعمل متاح من قسم المنتجات المستعملة بحساب الزبون فقط.'
+              : 'نشر العروض متاح من قسم العروض والخصومات بحساب الزبون فقط.',
+          style: const TextStyle(fontFamily: 'Cairo'),
+        ),
+      ),
+    );
+    return;
+  }
   final merchant = context.merchantProvider;
   final canPublish = await ensureMerchantCanPublish(context, merchant, serviceId);
   if (!canPublish) return;
@@ -103,7 +118,13 @@ class MerchantQuickPublishPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (serviceIds.isEmpty) return const SizedBox.shrink();
+    final visibleServiceIds = serviceIds
+        .where((id) {
+          final n = normalizeMerchantServiceId(id);
+          return n != 'offers' && n != 'used';
+        })
+        .toList();
+    if (visibleServiceIds.isEmpty) return const SizedBox.shrink();
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -133,7 +154,7 @@ class MerchantQuickPublishPanel extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          ...serviceIds.map((serviceId) {
+          ...visibleServiceIds.map((serviceId) {
             final labels = merchantServiceLabels(serviceId);
             final selected = serviceId == activeServiceId;
             return Padding(

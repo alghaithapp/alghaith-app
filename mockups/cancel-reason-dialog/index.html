@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>موكاب — إلغاء الطلب | الغيث</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --brand: #145b66;
+      --brand-deep: #0f4a53;
+      --gold: #f5a01d;
+      --bg: #eef2f4;
+      --surface: #ffffff;
+      --text: #152024;
+      --muted: #6b7c80;
+      --line: #d7e0e3;
+      --danger: #c62828;
+      --ok-soft: rgba(20, 91, 102, 0.1);
+      --shadow: 0 18px 50px rgba(15, 40, 48, 0.18);
+      --radius: 22px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      font-family: "Cairo", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    body {
+      display: grid;
+      place-items: center;
+      padding: 24px 16px 40px;
+      background:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(20, 91, 102, 0.18), transparent 55%),
+        linear-gradient(180deg, #f7f9fa 0%, #e8eef0 100%);
+    }
+
+    .page-note {
+      width: min(420px, 100%);
+      margin-bottom: 14px;
+      text-align: center;
+    }
+    .page-note h1 {
+      margin: 0 0 6px;
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--brand);
+    }
+    .page-note p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.88rem;
+      line-height: 1.55;
+    }
+
+    /* Phone frame */
+    .phone {
+      width: min(390px, 100%);
+      background: #1a1a1a;
+      border-radius: 36px;
+      padding: 12px;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.25);
+    }
+    .phone-screen {
+      position: relative;
+      height: 720px;
+      border-radius: 28px;
+      overflow: hidden;
+      background:
+        linear-gradient(165deg, rgba(20,91,102,0.92), rgba(15,74,83,0.88)),
+        #145b66;
+      display: flex;
+      flex-direction: column;
+    }
+    .app-chrome {
+      padding: 18px 18px 12px;
+      color: #fff;
+    }
+    .app-chrome .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+      opacity: 0.85;
+      margin-bottom: 18px;
+    }
+    .app-chrome h2 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 800;
+    }
+    .app-chrome .sub {
+      margin-top: 6px;
+      opacity: 0.8;
+      font-size: 0.9rem;
+    }
+    .fake-card {
+      margin: 16px;
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 18px;
+      padding: 14px 16px;
+      color: #fff;
+      backdrop-filter: blur(8px);
+    }
+    .fake-card strong { display: block; margin-bottom: 4px; }
+    .fake-card span { opacity: 0.8; font-size: 0.85rem; }
+
+    /* Dim scrim + bottom sheet */
+    .scrim {
+      position: absolute;
+      inset: 0;
+      background: rgba(10, 22, 28, 0.48);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      animation: fadeIn 0.28s ease;
+    }
+
+    .sheet {
+      width: 100%;
+      background: var(--surface);
+      border-radius: 28px 28px 0 0;
+      padding: 10px 18px 22px;
+      box-shadow: var(--shadow);
+      animation: slideUp 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+      max-height: 88%;
+      overflow: auto;
+    }
+
+    .handle {
+      width: 42px;
+      height: 5px;
+      border-radius: 99px;
+      background: #d8dee2;
+      margin: 4px auto 14px;
+    }
+
+    .sheet-head {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      margin-bottom: 8px;
+    }
+    .sheet-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      background: rgba(198, 40, 40, 0.1);
+      color: var(--danger);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      font-size: 1.25rem;
+    }
+    .sheet-head h3 {
+      margin: 0 0 4px;
+      font-size: 1.15rem;
+      font-weight: 800;
+    }
+    .sheet-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.86rem;
+      line-height: 1.5;
+    }
+
+    .options {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin: 16px 0 14px;
+    }
+
+    .option {
+      appearance: none;
+      border: 1.5px solid var(--line);
+      background: #fbfcfd;
+      border-radius: 16px;
+      padding: 14px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      text-align: right;
+      cursor: pointer;
+      font-family: inherit;
+      color: inherit;
+      transition:
+        transform 0.12s ease,
+        border-color 0.15s ease,
+        background 0.15s ease,
+        box-shadow 0.15s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .option:active {
+      transform: scale(0.975);
+    }
+    .option:hover {
+      border-color: color-mix(in srgb, var(--brand) 35%, var(--line));
+      background: #fff;
+    }
+    .option.selected {
+      border-color: var(--brand);
+      background: var(--ok-soft);
+      box-shadow: 0 0 0 3px rgba(20, 91, 102, 0.12);
+    }
+
+    .radio {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid #b7c4c8;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .option.selected .radio {
+      border-color: var(--brand);
+      background: var(--brand);
+    }
+    .radio::after {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: transparent;
+      transition: background 0.15s ease, transform 0.15s ease;
+      transform: scale(0.4);
+    }
+    .option.selected .radio::after {
+      background: #fff;
+      transform: scale(1);
+    }
+
+    .option-text {
+      flex: 1;
+      font-size: 0.92rem;
+      font-weight: 700;
+      line-height: 1.45;
+    }
+    .option-badge {
+      font-size: 0.7rem;
+      font-weight: 800;
+      color: var(--brand);
+      background: rgba(20, 91, 102, 0.12);
+      padding: 4px 8px;
+      border-radius: 999px;
+      display: none;
+    }
+    .option.selected .option-badge { display: inline-block; }
+
+    .other-box {
+      display: none;
+      margin-bottom: 12px;
+      animation: fadeIn 0.2s ease;
+    }
+    .other-box.show { display: block; }
+    .other-box label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .other-box textarea {
+      width: 100%;
+      min-height: 88px;
+      resize: vertical;
+      border: 1.5px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+      font-family: inherit;
+      font-size: 0.92rem;
+      background: #f8fafb;
+      outline: none;
+    }
+    .other-box textarea:focus {
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px rgba(20, 91, 102, 0.12);
+      background: #fff;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1.35fr;
+      gap: 10px;
+      margin-top: 6px;
+    }
+    .btn {
+      appearance: none;
+      border: none;
+      border-radius: 14px;
+      min-height: 50px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.15s ease, background 0.15s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-ghost {
+      background: #eef2f4;
+      color: var(--text);
+    }
+    .btn-danger {
+      background: var(--danger);
+      color: #fff;
+      box-shadow: 0 10px 22px rgba(198, 40, 40, 0.28);
+    }
+    .btn-danger:disabled {
+      opacity: 0.45;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    .toast {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 28px;
+      background: #12343a;
+      color: #fff;
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      text-align: center;
+      opacity: 0;
+      transform: translateY(12px);
+      pointer-events: none;
+      transition: 0.25s ease;
+      z-index: 5;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(28px); opacity: 0.6; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-note">
+    <h1>موكاب حوار إلغاء الطلب</h1>
+    <p>جرّب الضغط على الخيارات — فيها تأثير نقر وتظليل عند الاختيار. إن أعجبك نطبّقه في التطبيق.</p>
+  </div>
+
+  <div class="phone">
+    <div class="phone-screen" id="screen">
+      <div class="app-chrome">
+        <div class="top"><span>٩:٤١</span><span>الغيث</span></div>
+        <h2>طلباتي</h2>
+        <div class="sub">طلب متجر — بانتظار التجهيز</div>
+      </div>
+      <div class="fake-card">
+        <strong>طلب #12845</strong>
+        <span>مجموع التوصيل + المنتجات · متجر تجريبي</span>
+      </div>
+
+      <div class="scrim" id="scrim">
+        <div class="sheet" role="dialog" aria-labelledby="sheetTitle">
+          <div class="handle"></div>
+          <div class="sheet-head">
+            <div class="sheet-icon" aria-hidden="true">✕</div>
+            <div>
+              <h3 id="sheetTitle">إلغاء الطلب</h3>
+              <p>اختر سبب الإلغاء للمتابعة. سيتم إلغاء الطلب مباشرة.</p>
+            </div>
+          </div>
+
+          <div class="options" id="options">
+            <button type="button" class="option selected" data-value="wait">
+              <span class="radio"></span>
+              <span class="option-text">انتظرت طويلاً ولم يُشحن / لم يُسلَّم الطلب</span>
+              <span class="option-badge">مختار</span>
+            </button>
+            <button type="button" class="option" data-value="edit">
+              <span class="radio"></span>
+              <span class="option-text">أريد تعديل المنتجات أو الكمية</span>
+              <span class="option-badge">مختار</span>
+            </button>
+            <button type="button" class="option" data-value="mistake">
+              <span class="radio"></span>
+              <span class="option-text">طلبت بالخطأ</span>
+              <span class="option-badge">مختار</span>
+            </button>
+            <button type="button" class="option" data-value="other">
+              <span class="radio"></span>
+              <span class="option-text">سبب آخر</span>
+              <span class="option-badge">مختار</span>
+            </button>
+          </div>
+
+          <div class="other-box" id="otherBox">
+            <label for="otherText">اكتب سبب الإلغاء</label>
+            <textarea id="otherText" placeholder="مثال: تغيّر ظرفي ولم أعد أحتاج الطلب" maxlength="300"></textarea>
+          </div>
+
+          <div class="actions">
+            <button type="button" class="btn btn-ghost" id="btnBack">رجوع</button>
+            <button type="button" class="btn btn-danger" id="btnConfirm">نعم، إلغاء</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+
+  <script>
+    const options = [...document.querySelectorAll('.option')];
+    const otherBox = document.getElementById('otherBox');
+    const otherText = document.getElementById('otherText');
+    const btnConfirm = document.getElementById('btnConfirm');
+    const toast = document.getElementById('toast');
+
+    function selected() {
+      return options.find((o) => o.classList.contains('selected'));
+    }
+
+    function syncOther() {
+      const isOther = selected()?.dataset.value === 'other';
+      otherBox.classList.toggle('show', isOther);
+      if (isOther) otherText.focus();
+      validate();
+    }
+
+    function validate() {
+      const sel = selected();
+      if (!sel) {
+        btnConfirm.disabled = true;
+        return;
+      }
+      if (sel.dataset.value === 'other') {
+        btnConfirm.disabled = otherText.value.trim().length < 3;
+      } else {
+        btnConfirm.disabled = false;
+      }
+    }
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    options.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        options.forEach((o) => o.classList.remove('selected'));
+        btn.classList.add('selected');
+        syncOther();
+      });
+    });
+
+    otherText.addEventListener('input', validate);
+
+    document.getElementById('btnBack').addEventListener('click', () => {
+      showToast('موكاب فقط — لم يُلغَ شيء');
+    });
+
+    btnConfirm.addEventListener('click', () => {
+      const sel = selected();
+      const label = sel?.querySelector('.option-text')?.textContent?.trim() || '';
+      const reason = sel?.dataset.value === 'other' ? otherText.value.trim() : label;
+      showToast('تم اختيار: ' + reason);
+    });
+
+    syncOther();
+  </script>
+</body>
+</html>

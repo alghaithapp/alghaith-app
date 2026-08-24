@@ -1341,6 +1341,19 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     String serviceId,
   ) async {
     if (_isPublishing) return;
+    if (serviceId == 'offers' || serviceId == 'used') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            serviceId == 'used'
+                ? 'نشر المستعمل متاح من قسم المنتجات المستعملة بحساب الزبون فقط.'
+                : 'نشر العروض متاح من قسم العروض والخصومات بحساب الزبون فقط.',
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+      return;
+    }
     if (!(_formKey.currentState?.validate() ?? false)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(

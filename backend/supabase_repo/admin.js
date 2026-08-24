@@ -4133,6 +4133,21 @@ async function toggleProductApprovalStatus(
     throw new Error('Product approval columns are missing in the database.');
   }
 
+  if (approved) {
+    try {
+      const { applyOfferApprovalWindow } = require('./customer_offers');
+      await applyOfferApprovalWindow(existing, patch);
+    } catch (error) {
+      console.error('applyOfferApprovalWindow error:', error?.message || error);
+    }
+    try {
+      const { applyUsedApprovalWindow } = require('./customer_used');
+      await applyUsedApprovalWindow(existing, patch);
+    } catch (error) {
+      console.error('applyUsedApprovalWindow error:', error?.message || error);
+    }
+  }
+
   const saved = await updateRow('merchant_products', 'id', id, patch);
   if (!saved) throw new Error('Failed to update product approval.');
   const productName = String(existing.name_ar ?? existing.nameAr ?? '').trim();

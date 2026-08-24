@@ -50,8 +50,9 @@ export function ModerationOverviewPage() {
     const pendingRealEstate = pendingProducts.filter((p) => p.category === 'real_estate').length;
     const pendingCars = pendingProducts.filter((p) => p.category === 'cars').length;
     const pendingUsed = pendingProducts.filter((p) => p.category === 'used').length;
+    const pendingOffers = pendingProducts.filter((p) => p.category === 'offers').length;
     const pendingCatalog = pendingProducts.filter(
-      (p) => !['real_estate', 'cars', 'used'].includes(p.category),
+      (p) => !['real_estate', 'cars', 'used', 'offers'].includes(p.category),
     ).length;
 
     const healthBeautyPending = merchants.filter(
@@ -75,6 +76,7 @@ export function ModerationOverviewPage() {
       realEstate: pendingRealEstate,
       cars: pendingCars,
       used: pendingUsed,
+      offers: pendingOffers,
       drivers: driversPending,
       couriers: couriersPending,
       total:
@@ -86,6 +88,7 @@ export function ModerationOverviewPage() {
         pendingRealEstate +
         pendingCars +
         pendingUsed +
+        pendingOffers +
         driversPending +
         couriersPending,
     };
@@ -99,6 +102,7 @@ export function ModerationOverviewPage() {
     { to: '/admin/moderation/real-estate', label: 'عقارات', count: stats.realEstate },
     { to: '/admin/moderation/cars', label: 'سيارات', count: stats.cars },
     { to: '/admin/moderation/used', label: 'مستعمل', count: stats.used },
+    { to: '/admin/moderation/offers', label: 'عروض زبائن', count: stats.offers },
     { to: '/admin/moderation/accounts', label: 'حسابات متاجر', count: stats.accounts },
     { to: '/admin/moderation/tourism', label: 'سياحة', count: stats.tourism },
     { to: '/admin/health-beauty', label: 'صحة وجمال', count: stats.healthBeauty },
@@ -116,7 +120,7 @@ export function ModerationOverviewPage() {
         </div>
         <div className="adm-stat-card">
           <div className="adm-stat-value">
-            {loading ? '…' : stats.products + stats.realEstate + stats.cars + stats.used}
+            {loading ? '…' : stats.products + stats.realEstate + stats.cars + stats.used + stats.offers}
           </div>
           <div className="adm-stat-label">منتجات وإعلانات</div>
         </div>

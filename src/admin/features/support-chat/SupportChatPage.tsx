@@ -24,6 +24,7 @@ import {
   type SupportCustomerContext,
 } from '../../../admin-api';
 import { useAdminToken } from '../../context/AuthContext';
+import { useSupportAlerts } from '../../context/SupportAlertsContext';
 import { formatAdminShortDateTime } from '../../utils/formatNumbers';
 import { SupportCustomerPanel } from './SupportCustomerPanel';
 import { SupportMessageBubble } from './SupportMessageBubble';
@@ -80,6 +81,27 @@ export function SupportChatPage() {
   const selectedPhoneRef = useRef<string | null>(selectedPhone);
   const initialLoadingRef = useRef(false);
   const activeLoadPhoneRef = useRef<string | null>(null);
+  const recentlyReadRef = useRef(new Map<string, number>());
+  const { notifyThreadRead, refreshUnreadNow } = useSupportAlerts();
+
+  const clearThreadUnreadLocal = useCallback(
+    (phone: string) => {
+      const key = String(phone || '').trim();
+      if (!key) return 0;
+      let cleared = 0;
+      setThreads((prev) =>
+        prev.map((item) => {
+          if (item.thread_id !== key) return item;
+          cleared = Number(item.unread_count) || 0;
+          return { ...item, unread_count: 0, has_unread: false };
+        }),
+      );
+      recentlyReadRef.current.set(key, Date.now());
+      if (cleared > 0) notifyThreadRead(key, cleared);
+      return cleared;
+    },
+    [notifyThreadRead],
+  );
 
   const selectedThread = threads.find((item) => item.thread_id === selectedPhone) ?? null;
 
@@ -126,11 +148,23 @@ export function SupportChatPage() {
 
   const refreshThreads = useCallback(async () => {
     if (!token) return;
-    setLoadingThreads(true);
     setError('');
     try {
       const rows = await loadSupportThreads(token);
-      setThreads(rows);
+      const now = Date.now();
+      setThreads(
+        rows.map((row) => {
+          const readAt = recentlyReadRef.current.get(row.thread_id);
+          // تجنّب إعادة ظهور العداد بسبب سباق مع استطلاع القائمة بعد القراءة مباشرة.
+          if (readAt && now - readAt < 20_000) {
+            return { ...row, unread_count: 0, has_unread: false };
+          }
+          if (readAt && Number(row.unread_count) === 0) {
+            recentlyReadRef.current.delete(row.thread_id);
+          }
+          return row;
+        }),
+      );
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'تعذّر تحميل المحادثات.');
     } finally {
@@ -160,14 +194,15 @@ export function SupportChatPage() {
   const markThreadReadLocal = useCallback(
     async (phone: string) => {
       if (!token) return;
-      await markSupportThreadRead(token, phone);
-      setThreads((prev) =>
-        prev.map((item) =>
-          item.thread_id === phone ? { ...item, unread_count: 0, has_unread: false } : item,
-        ),
-      );
+      clearThreadUnreadLocal(phone);
+      try {
+        await markSupportThreadRead(token, phone);
+        void refreshUnreadNow();
+      } catch (err) {
+        console.warn('mark support thread read failed:', err);
+      }
     },
-    [token],
+    [token, clearThreadUnreadLocal, refreshUnreadNow],
   );
 
   const loadInitialMessages = useCallback(
@@ -213,10 +248,12 @@ export function SupportChatPage() {
       const incoming = chronologicalFromDesc(rows);
       setMessages((prev) => mergeUniqueMessages(prev, incoming, 'append'));
       if (isNearBottomRef.current) scrollToBottom();
+      // أي رسالة جديدة أثناء فتح المحادثة تُعلَّم مقروءة فوراً.
+      void markThreadReadLocal(phone);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'تعذّر تحديث الرسائل.');
     }
-  }, [token, scrollToBottom]);
+  }, [token, scrollToBottom, markThreadReadLocal]);
 
   const loadOlderMessages = useCallback(async () => {
     if (!token || !selectedPhone || loadingOlder || !hasMoreOlder) return;
@@ -261,7 +298,7 @@ export function SupportChatPage() {
 
   useEffect(() => {
     refreshThreads();
-    const timer = window.setInterval(refreshThreads, 15000);
+    const timer = window.setInterval(refreshThreads, 8000);
     return () => window.clearInterval(timer);
   }, [refreshThreads]);
 
@@ -473,7 +510,10 @@ export function SupportChatPage() {
                   key={thread.thread_id}
                   type="button"
                   className={`adm-support-chat-thread${active ? ' is-active' : ''}${thread.has_unread ? ' has-unread' : ''}`}
-                  onClick={() => setSelectedPhone(thread.thread_id)}
+                  onClick={() => {
+                    clearThreadUnreadLocal(thread.thread_id);
+                    setSelectedPhone(thread.thread_id);
+                  }}
                 >
                   <div className="adm-support-chat-thread-row">
                     <div className="adm-support-thread-avatar">{title.slice(0, 1)}</div>

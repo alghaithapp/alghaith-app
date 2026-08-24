@@ -36,7 +36,12 @@ const AdminInboxContext = createContext<AdminInboxState | null>(null);
 
 function inboxHref(notification: AdminNotification): string {
   const data = notification.data || {};
-  const phone = String(data.phone || data.merchantPhone || data.driverPhone || data.courierPhone || '').trim();
+  const phone = String(data.phone || data.merchantPhone || data.driverPhone || data.courierPhone || data.senderPhone || data.threadId || '').trim();
+  if (notification.type === 'support_message') {
+    const threadId = String(data.threadId || data.senderPhone || phone).trim();
+    if (threadId) return `/admin/support-chat?phone=${encodeURIComponent(threadId)}`;
+    return '/admin/support-chat';
+  }
   if (notification.type === 'new_driver' && phone) return `/admin/drivers/${encodeURIComponent(phone)}`;
   if (notification.type === 'new_courier' && phone) return `/admin/couriers/${encodeURIComponent(phone)}`;
   if (notification.type === 'new_merchant' && phone) return `/admin/merchants/${encodeURIComponent(phone)}`;

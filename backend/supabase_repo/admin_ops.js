@@ -47,6 +47,15 @@ function sinceDaysIso(days) {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 }
 
+/** بداية اليوم الحالي بتوقيت بغداد (UTC+3) كـ ISO — لترتيب «اليوم». */
+function iraqStartOfTodayIso() {
+  const now = new Date();
+  const baghdadMs = now.getTime() + 3 * 60 * 60 * 1000;
+  const startOfBaghdadDay = new Date(baghdadMs);
+  startOfBaghdadDay.setUTCHours(0, 0, 0, 0, 0);
+  return new Date(startOfBaghdadDay.getTime() - 3 * 60 * 60 * 1000).toISOString();
+}
+
 function iraqDayKey(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
@@ -846,9 +855,15 @@ async function getAdminTaxiRatings(adminPhone, query = {}) {
  */
 async function getAdminTaxiCaptainLeaderboard(adminPhone, query = {}) {
   await assertAdminAccess(adminPhone);
-  const days = Math.min(Math.max(Number(query.days) || 30, 1), 90);
   const limit = Math.min(Math.max(Number(query.limit) || 30, 1), 100);
-  const sinceIso = sinceDaysIso(days);
+  const period = String(query.period || '').trim().toLowerCase();
+  let sinceIso;
+  if (period === 'today') {
+    sinceIso = iraqStartOfTodayIso();
+  } else {
+    const days = Math.min(Math.max(Number(query.days) || 30, 1), 90);
+    sinceIso = sinceDaysIso(days);
+  }
   const supabase = assertSupabaseAdmin();
 
   const { data, error } = await supabase
@@ -925,7 +940,8 @@ async function getAdminTaxiCaptainLeaderboard(adminPhone, query = {}) {
     }));
 
   return {
-    days,
+    days: period === 'today' ? 1 : Math.min(Math.max(Number(query.days) || 30, 1), 90),
+    period: period || 'days',
     generatedAt: nowIso(),
     items,
   };

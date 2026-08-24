@@ -74,6 +74,17 @@ function phoneDigits(value?: string | null) {
   return String(value || '').replace(/\D/g, '').slice(-10);
 }
 
+/** وصف نوع الرحلة: ذهاب فقط / ذهاب وعودة / مفتوحة / توصيل بازار. */
+function tripKindLabel(trip: AdminTaxiTrip): string {
+  const serviceKind = String(trip.serviceKind || '').trim();
+  const tripType = String(trip.tripType || '').trim();
+  if (serviceKind === 'taxi_delivery') return 'توصيل بازار';
+  if (tripType === 'bazaar_round_trip') return 'ذهاب وعودة';
+  if (trip.isRoundTrip === true || tripType === 'round_trip') return 'ذهاب وعودة';
+  if (serviceKind === 'open_trip' || tripType === 'open') return 'رحلة مفتوحة';
+  return 'ذهاب فقط';
+}
+
 function phonesMatch(a?: string | null, b?: string | null) {
   const left = phoneDigits(a);
   const right = phoneDigits(b);
@@ -250,7 +261,7 @@ export function TaxiOpsPage() {
   });
   const TRIPS_PAGE_SIZE = 10;
   const [captains, setCaptains] = useState<AdminTaxiCaptainStats[]>([]);
-  const [captainDays, setCaptainDays] = useState(30);
+  const [captainPeriod, setCaptainPeriod] = useState<'today' | 'week' | 'month'>('month');
   const [complaints, setComplaints] = useState<AdminTaxiComplaint[]>([]);
   const [complaintsPage, setComplaintsPage] = useState(1);
   const [complaintsTotal, setComplaintsTotal] = useState(0);
@@ -317,7 +328,7 @@ export function TaxiOpsPage() {
     setError('');
     try {
       const result = await loadAdminTaxiCaptainLeaderboard(token, {
-        days: captainDays,
+        period: captainPeriod,
         limit: 40,
       });
       setCaptains(result.items);
@@ -326,7 +337,7 @@ export function TaxiOpsPage() {
     } finally {
       setLoading(false);
     }
-  }, [token, captainDays]);
+  }, [token, captainPeriod]);
 
   const refreshComplaints = useCallback(async () => {
     if (!token) return;
@@ -517,6 +528,17 @@ export function TaxiOpsPage() {
                             <div dir="ltr">{t.requestNumber || t.id.slice(0, 8)}</div>
                             <span className="adm-badge adm-badge-muted" style={{ marginTop: 4 }}>
                               {TAXI_TYPE_LABELS[t.taxiType] || t.taxiType || '—'}
+                            </span>
+                            <span
+                              className="adm-badge adm-badge-muted"
+                              style={{
+                                marginTop: 4,
+                                marginRight: 4,
+                                background: 'rgba(20, 91, 102, 0.1)',
+                                color: 'var(--adm-brand)',
+                              }}
+                            >
+                              {tripKindLabel(t)}
                             </span>
                           </td>
                           <td>
@@ -749,13 +771,15 @@ export function TaxiOpsPage() {
             <span style={{ color: 'var(--adm-muted)', fontSize: 13 }}>الفترة:</span>
             <select
               className="adm-input"
-              value={captainDays}
-              onChange={(e) => setCaptainDays(Number(e.target.value))}
+              value={captainPeriod}
+              onChange={(e) =>
+                setCaptainPeriod(e.target.value as 'today' | 'week' | 'month')
+              }
               style={{ width: 140 }}
             >
-              <option value={7}>آخر 7 أيام</option>
-              <option value={30}>آخر 30 يوماً</option>
-              <option value={90}>آخر 90 يوماً</option>
+              <option value="today">اليوم</option>
+              <option value="week">الأسبوع</option>
+              <option value="month">الشهر</option>
             </select>
             <button type="button" className="adm-btn" onClick={() => void refreshCaptains()}>
               تحديث

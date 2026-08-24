@@ -391,4 +391,144 @@ router.put('/courier-profile', async (req, res) => {
   }
 });
 
+// ── Customer offers (قسم العروض والخصومات) ───────────────────────────────
+
+router.post('/customer/offers', async (req, res) => {
+  try {
+    const phone = requireAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { saveCustomerOffer } = require('../supabase_repo/customer_offers');
+    const row = await saveCustomerOffer(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('save customer offer error:', error);
+    const message = error?.message || 'Failed to save offer.';
+    const status = /Unauthorized|أدخل|اختر/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.put('/customer/offers', async (req, res) => {
+  try {
+    const phone = requireAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { saveCustomerOffer } = require('../supabase_repo/customer_offers');
+    const row = await saveCustomerOffer(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('update customer offer error:', error);
+    const message = error?.message || 'Failed to update offer.';
+    const status = /Unauthorized|أدخل|اختر|Not a customer/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.get('/customer/my-offers', async (req, res) => {
+  try {
+    const phone = requireAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { listMyCustomerOffers } = require('../supabase_repo/customer_offers');
+    const rows = await listMyCustomerOffers(phone);
+    return res.json(rows);
+  } catch (error) {
+    console.error('list my customer offers error:', error);
+    return res.status(500).json({ message: error?.message || 'Failed to load offers.' });
+  }
+});
+
+router.delete('/customer/offers', async (req, res) => {
+  try {
+    const phone = requireAuthorizedPhone(req, res);
+    if (!phone) return;
+    const offerId = String(
+      req.query?.id || req.body?.id || req.body?.offerId || '',
+    ).trim();
+    if (!offerId) {
+      return res.status(400).json({ message: 'Offer id is required.' });
+    }
+    const { deleteCustomerOffer } = require('../supabase_repo/customer_offers');
+    const result = await deleteCustomerOffer(phone, offerId);
+    return res.json(result);
+  } catch (error) {
+    console.error('delete customer offer error:', error);
+    const message = error?.message || 'Failed to delete offer.';
+    const status = /Unauthorized/.test(message) ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+// ── Customer used listings (قسم المستعمل) ───────────────────────────────
+
+router.post('/customer/used', async (req, res) => {
+  try {
+    const phone = requireAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { saveCustomerUsedListing } = require('../supabase_repo/customer_used');
+    const row = await saveCustomerUsedListing(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('save customer used error:', error);
+    const message = error?.message || 'Failed to save used listing.';
+    const status = /Unauthorized|أدخل|اختر/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.put('/customer/used', async (req, res) => {
+  try {
+    const phone = requireAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { saveCustomerUsedListing } = require('../supabase_repo/customer_used');
+    const row = await saveCustomerUsedListing(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('update customer used error:', error);
+    const message = error?.message || 'Failed to update used listing.';
+    const status = /Unauthorized|أدخل|اختر|Not a customer/.test(message)
+      ? 400
+      : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.get('/customer/my-used', async (req, res) => {
+  try {
+    const phone = requireAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      listMyCustomerUsedListings,
+    } = require('../supabase_repo/customer_used');
+    const rows = await listMyCustomerUsedListings(phone);
+    return res.json(rows);
+  } catch (error) {
+    console.error('list my customer used error:', error);
+    return res
+      .status(500)
+      .json({ message: error?.message || 'Failed to load used listings.' });
+  }
+});
+
+router.delete('/customer/used', async (req, res) => {
+  try {
+    const phone = requireAuthorizedPhone(req, res);
+    if (!phone) return;
+    const listingId = String(
+      req.query?.id || req.body?.id || req.body?.listingId || '',
+    ).trim();
+    if (!listingId) {
+      return res.status(400).json({ message: 'Listing id is required.' });
+    }
+    const {
+      deleteCustomerUsedListing,
+    } = require('../supabase_repo/customer_used');
+    const result = await deleteCustomerUsedListing(phone, listingId);
+    return res.json(result);
+  } catch (error) {
+    console.error('delete customer used error:', error);
+    const message = error?.message || 'Failed to delete used listing.';
+    const status = /Unauthorized/.test(message) ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
 module.exports = router;

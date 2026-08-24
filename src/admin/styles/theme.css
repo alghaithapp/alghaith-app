@@ -55,6 +55,14 @@
   font-weight: 800;
   font-size: 1.15rem;
   color: var(--adm-brand);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.adm-sidebar-close {
+  display: none;
 }
 
 .adm-nav {
@@ -780,6 +788,116 @@ a.adm-btn-whatsapp {
   color: var(--adm-muted);
 }
 
+/* بطاقات مراجعة للهواتف وسطح المكتب (بدل الجداول العريضة) */
+.adm-stack-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.adm-item-card {
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.adm-item-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.adm-item-card-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.adm-item-card-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.4;
+  margin: 0 0 4px;
+  word-break: break-word;
+}
+
+.adm-item-card-desc {
+  margin: 0;
+  color: var(--adm-muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.adm-item-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  color: var(--adm-muted);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.adm-item-card-meta strong {
+  color: var(--adm-text);
+  font-weight: 700;
+}
+
+.adm-item-card-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.adm-item-card-section-title {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--adm-muted);
+}
+
+.adm-action-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.adm-action-stack .adm-btn,
+.adm-action-row .adm-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.adm-action-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.adm-action-row > * {
+  min-width: 0;
+}
+
+.adm-action-row-full {
+  grid-template-columns: 1fr;
+}
+
+.adm-field-tight {
+  margin-bottom: 0;
+}
+
+.adm-field-tight .adm-label,
+.adm-field-tight .adm-placement-label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--adm-muted);
+}
+
 .adm-services-card {
   padding: 16px;
   border: 1px solid var(--adm-border);
@@ -1440,88 +1558,113 @@ a.adm-btn-whatsapp {
   overscroll-behavior-x: contain;
 }
 
+/* الجوال: لوحة الإدارة تبقى بعرض سطح المكتب الكامل بدلاً من التقلص —
+   يتم التمرير الأفقي/العمودي لاستعراض كل المحتوى كما على الحاسوب. */
 @media (max-width: 900px) {
+  html,
+  body {
+    overflow-x: auto;
+  }
+
   .admin-v2 {
+    min-width: 1100px;
     min-height: 100dvh;
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
   .adm-shell {
     min-height: 100dvh;
-    overflow-x: clip;
+    overflow-x: visible;
   }
 
   .adm-mobile-menu {
-    display: inline-flex;
+    display: none !important;
+  }
+
+  .adm-sidebar-close {
+    display: none !important;
   }
 
   .adm-sidebar {
-    position: fixed;
+    position: sticky;
     top: 0;
     right: 0;
-    height: 100dvh;
-    height: 100svh;
-    width: min(300px, 86vw);
-    z-index: 60;
-    transform: translateX(100%);
-    transition: transform 0.25s ease;
-    box-shadow: 0 0 40px rgba(0, 0, 0, 0.18);
-    padding-top: env(safe-area-inset-top, 0);
-    padding-bottom: env(safe-area-inset-bottom, 0);
+    height: 100vh;
+    width: var(--adm-sidebar);
+    transform: none;
+    box-shadow: none;
+    transition: none;
   }
 
   .adm-sidebar.open {
-    transform: translateX(0);
+    transform: none;
+  }
+
+  .adm-sidebar-brand {
+    padding: 20px;
+    font-size: 1.15rem;
   }
 
   .adm-drawer-backdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    background: rgba(15, 23, 42, 0.45);
-    z-index: 50;
-    border: none;
-    cursor: pointer;
+    display: none !important;
   }
 
   .adm-main {
-    width: 100%;
-    max-width: 100%;
+    width: auto;
+    max-width: none;
+    min-width: 0;
   }
 
   .adm-topbar {
     position: sticky;
     top: 0;
     z-index: 30;
-    padding: 10px 12px;
-    padding-top: max(10px, env(safe-area-inset-top, 0px));
-    gap: 8px;
+    padding: 16px 24px;
+    gap: 12px;
+    flex-wrap: wrap;
   }
 
   .adm-topbar-title {
-    font-size: 0.85rem;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--adm-text);
   }
 
   .adm-topbar-actions {
     gap: 6px;
-    max-width: 62%;
+    max-width: none;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .adm-topbar-actions::-webkit-scrollbar {
+    display: none;
   }
 
   .adm-topbar-pending,
   .adm-topbar-alerts {
     padding: 8px 10px;
-    font-size: 0.75rem;
+    font-size: 0.8rem;
+    flex-shrink: 0;
   }
 
   .adm-topbar-role {
-    max-width: 7.5rem;
+    max-width: 6.5rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .adm-content {
-    padding: 12px;
-    padding-bottom: max(20px, env(safe-area-inset-bottom, 0px));
+    padding: 14px 12px;
+    padding-bottom: max(24px, env(safe-area-inset-bottom, 0px));
   }
 
   .adm-card {
@@ -1536,7 +1679,12 @@ a.adm-btn-whatsapp {
   }
 
   .adm-page-header h1 {
-    font-size: 1.25rem;
+    font-size: 1.35rem;
+    line-height: 1.35;
+  }
+
+  .adm-page-header h2 {
+    font-size: 1.15rem;
     line-height: 1.35;
   }
 
@@ -1557,7 +1705,7 @@ a.adm-btn-whatsapp {
     flex-wrap: nowrap;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-    gap: 6px;
+    gap: 8px;
     margin-bottom: 14px;
     padding-bottom: 4px;
     scrollbar-width: none;
@@ -1570,19 +1718,21 @@ a.adm-btn-whatsapp {
   .adm-section-nav a {
     flex: 0 0 auto;
     white-space: nowrap;
-    min-height: 40px;
+    min-height: 42px;
     display: inline-flex;
     align-items: center;
+    padding: 10px 14px;
+    font-size: 0.9rem;
   }
 
   .adm-grid-2,
   .adm-grid-3 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
   }
 
   .adm-stat-value {
-    font-size: 1.35rem;
+    font-size: 1.75rem;
   }
 
   .adm-chart-row {
@@ -1591,15 +1741,47 @@ a.adm-btn-whatsapp {
     font-size: 12px;
   }
 
+  .adm-table-wrap {
+    border: 1px solid var(--adm-border);
+    background: var(--adm-surface);
+    overflow-x: auto;
+  }
+
   .adm-table {
-    font-size: 0.8rem;
-    min-width: 560px;
+    display: table;
+    width: 100%;
+    min-width: 720px;
+    font-size: 0.88rem;
+    border: none;
+  }
+
+  .adm-table thead {
+    display: table-header-group;
+  }
+
+  .adm-table tbody {
+    display: table-row-group;
+    gap: 0;
+  }
+
+  .adm-table tr {
+    display: table-row;
+    gap: 0;
+    padding: 0;
+    background: none;
+    border: none;
+    border-radius: 0;
   }
 
   .adm-table th,
   .adm-table td {
-    padding: 10px 10px;
-    white-space: nowrap;
+    display: table-cell;
+    width: auto;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--adm-border);
+    white-space: normal !important;
+    min-width: 0 !important;
+    max-width: none !important;
   }
 
   .adm-table td:last-child,
@@ -1607,23 +1789,41 @@ a.adm-btn-whatsapp {
     white-space: normal;
   }
 
+  .adm-placement-card {
+    min-width: 150px;
+    width: auto;
+  }
+
   .adm-btn {
-    min-height: 42px;
+    min-height: 44px;
+    font-size: 0.95rem;
   }
 
   .adm-btn-sm {
-    min-height: 36px;
+    min-height: 40px;
+    font-size: 0.9rem;
   }
 
   .adm-input,
   .adm-select,
   .adm-textarea {
     font-size: 16px; /* يمنع تكبير iOS عند التركيز */
-    min-height: 44px;
+    min-height: 48px;
+    padding: 12px 14px;
+    line-height: 1.4;
   }
 
   .adm-textarea {
-    min-height: 88px;
+    min-height: 96px;
+  }
+
+  .adm-label {
+    font-size: 0.9rem;
+    margin-bottom: 8px;
+  }
+
+  .adm-field {
+    margin-bottom: 14px;
   }
 
   .adm-tabs {
@@ -1662,6 +1862,7 @@ a.adm-btn-whatsapp {
   .adm-auth-card {
     padding: 22px 18px;
     border-radius: 14px;
+    width: 100%;
   }
 
   .adm-lightbox {
@@ -1680,20 +1881,82 @@ a.adm-btn-whatsapp {
   .adm-pager .adm-btn {
     flex: 1 1 120px;
   }
+
+  .adm-item-card-title {
+    font-size: 1.1rem;
+  }
+
+  .adm-badge {
+    font-size: 0.8rem;
+    padding: 5px 10px;
+  }
+}
+
+/* جوال: اللوحة تُعرض بعرض سطح المكتب الكامل وتُمرَّر أفقياً حسب الحاجة. */
+@media (max-width: 900px) {
+  html,
+  body,
+  #root {
+    width: auto;
+    max-width: none;
+    overflow-x: auto;
+  }
+
+  .admin-v2 {
+    min-width: 1100px;
+  }
+
+  .adm-content {
+    min-width: 0;
+  }
+
+  .adm-content > *,
+  .adm-card > *,
+  .adm-page-header > * {
+    max-width: none;
+    min-width: 0;
+  }
+
+  /* أي عنصر عرضه ثابت أو Nowrap يبقى كما هو ولا يدفع الصفحة خارج الشاشة
+     (لأن الصفحة كلها تتمرر أفقياً) */
+  .admin-v2 td,
+  .admin-v2 th {
+    white-space: normal !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+
+  .admin-v2 img,
+  .admin-v2 svg,
+  .admin-v2 canvas,
+  .admin-v2 video,
+  .admin-v2 pre,
+  .admin-v2 iframe {
+    max-width: none;
+  }
+
+  .admin-v2 [style*='nowrap'] {
+    white-space: normal !important;
+  }
+
+  .admin-v2 [style*='min-width'],
+  .admin-v2 [style*='minWidth'] {
+    min-width: 0 !important;
+  }
 }
 
 @media (max-width: 560px) {
   .adm-grid-2,
   .adm-grid-3 {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   }
 
   .adm-content {
-    padding: 10px;
+    padding: 14px 12px;
   }
 
   .adm-card {
-    padding: 12px;
+    padding: 14px;
   }
 
   .adm-card .adm-card {
@@ -1701,16 +1964,16 @@ a.adm-btn-whatsapp {
   }
 
   .adm-stat-value {
-    font-size: 1.5rem;
+    font-size: 1.75rem;
   }
 
   .adm-chart-row {
-    grid-template-columns: 1fr;
-    gap: 4px;
+    grid-template-columns: 72px 1fr 52px;
+    gap: 8px;
   }
 
   .adm-chart-row > :nth-child(2) {
-    order: 3;
+    order: initial;
   }
 
   .adm-topbar-pending .adm-topbar-label,
@@ -1723,12 +1986,25 @@ a.adm-btn-whatsapp {
     padding: 8px;
   }
 
+  .adm-topbar-title {
+    display: none;
+  }
+
   .adm-contact-actions {
     width: 100%;
   }
 
   .adm-contact-actions .adm-btn {
     flex: 1 1 auto;
+  }
+
+  .adm-action-row {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  }
+
+  .adm-item-card {
+    padding: 12px;
+    gap: 10px;
   }
 }
 

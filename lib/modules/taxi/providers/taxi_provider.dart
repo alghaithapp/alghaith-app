@@ -1749,15 +1749,32 @@ class TaxiProvider extends ChangeNotifier {
     final text = (error ?? '').toLowerCase();
     return text.contains('not available') ||
         text.contains('request_not_pending') ||
+        text.contains('request_cancelled') ||
+        text.contains('request_taken') ||
         text.contains('ألغى الزبون') ||
+        text.contains('قبله كابتن') ||
         text.contains('أخذه كابتن') ||
         text.contains('لم يعد الطلب');
   }
 
   static String _driverAcceptErrorMessage(Object error) {
     final raw = error.toString().replaceFirst('ApiException: ', '').trim();
+    final lower = raw.toLowerCase();
+    if (lower.contains('request_cancelled_by_customer') ||
+        (raw.contains('ألغى الزبون') && !raw.contains('أخذه كابتن'))) {
+      return 'ألغى الزبون الطلب.';
+    }
+    if (lower.contains('request_taken_by_other_driver') ||
+        raw.contains('قبله كابتن') ||
+        raw.contains('أخذه كابتن آخر')) {
+      return 'قبله كابتن آخر.';
+    }
+    if (raw.contains('ألغى الزبون الطلب أو أخذه كابتن آخر')) {
+      // توافق مؤقت مع باكند قديم لم يُحدَّث بعد.
+      return 'لم يعد الطلب متاحاً (أُلغي أو قبله كابتن آخر).';
+    }
     if (_isTaxiRequestGoneError(raw)) {
-      return 'ألغى الزبون الطلب أو أخذه كابتن آخر.';
+      return 'لم يعد الطلب متاحاً.';
     }
     return raw;
   }

@@ -51,6 +51,7 @@ import {
   PendingCarsPage,
   PendingCouriersPage,
   PendingDriversPage,
+  PendingOffersPage,
   PendingRealEstatePage,
   PendingTourismAccountsPage,
   PendingUsedPage,
@@ -128,6 +129,7 @@ function ProtectedRoutes() {
           <Route path="real-estate" element={<PendingRealEstatePage />} />
           <Route path="cars" element={<PendingCarsPage />} />
           <Route path="used" element={<PendingUsedPage />} />
+          <Route path="offers" element={<PendingOffersPage />} />
           <Route path="tourism" element={<PendingTourismAccountsPage />} />
           <Route path="professionals" element={<ModerationProfessionalsPage />} />
           <Route path="drivers" element={<PendingDriversPage />} />

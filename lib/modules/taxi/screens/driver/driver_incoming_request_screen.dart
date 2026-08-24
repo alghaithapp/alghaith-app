@@ -101,21 +101,55 @@ class _DriverIncomingRequestScreenState
           remote.isCancelled ||
           remote.statusKey != 'pending') {
         taxi.handleIncomingCancelled(widget.request.id);
-        await _closeBecauseGone();
+        await _closeBecauseGone(
+          showMessage: true,
+          message: _goneMessageForRemote(remote),
+        );
       }
     } catch (error) {
       if (!mounted || _resolved) return;
       final text = error.toString();
       if (text.contains('لا يمكنك عرض') ||
           text.contains('not available') ||
-          text.contains('ألغى')) {
+          text.contains('ألغى') ||
+          text.contains('قبله كابتن')) {
         taxi.handleIncomingCancelled(widget.request.id);
-        await _closeBecauseGone();
+        await _closeBecauseGone(
+          showMessage: true,
+          message: _goneMessageFromError(text),
+        );
       }
     }
   }
 
-  Future<void> _closeBecauseGone({bool showMessage = true}) async {
+  String _goneMessageForRemote(dynamic remote) {
+    if (remote == null) return 'لم يعد الطلب متاحاً.';
+    final key = (remote.statusKey as String? ?? '').trim().toLowerCase();
+    if (remote.isCancelled == true ||
+        key == 'cancelled' ||
+        key == 'canceled') {
+      return 'ألغى الزبون الطلب.';
+    }
+    if (key != 'pending' && key.isNotEmpty) {
+      return 'قبله كابتن آخر.';
+    }
+    return 'لم يعد الطلب متاحاً.';
+  }
+
+  String _goneMessageFromError(String text) {
+    if (text.contains('قبله كابتن') || text.contains('أخذه كابتن')) {
+      return 'قبله كابتن آخر.';
+    }
+    if (text.contains('ألغى الزبون') && !text.contains('أخذه كابتن')) {
+      return 'ألغى الزبون الطلب.';
+    }
+    return 'لم يعد الطلب متاحاً.';
+  }
+
+  Future<void> _closeBecauseGone({
+    bool showMessage = true,
+    String message = 'لم يعد الطلب متاحاً.',
+  }) async {
     if (_resolved) return;
     _resolved = true;
     _countdownTimer?.cancel();
@@ -123,12 +157,12 @@ class _DriverIncomingRequestScreenState
     if (!mounted) return;
     if (showMessage) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'ألغى الزبون الطلب أو لم يعد متاحاً.',
-            style: TextStyle(fontFamily: 'Cairo'),
+            message,
+            style: const TextStyle(fontFamily: 'Cairo'),
           ),
-          backgroundColor: Color(0xFFDC2626),
+          backgroundColor: const Color(0xFFDC2626),
         ),
       );
     }
@@ -159,6 +193,7 @@ class _DriverIncomingRequestScreenState
     if (!ok) {
       final error = context.read<TaxiProvider>().error ?? '';
       if (error.contains('ألغى') ||
+          error.contains('قبله كابتن') ||
           error.contains('أخذه كابتن') ||
           error.contains('لم يعد الطلب') ||
           error.toLowerCase().contains('not available')) {

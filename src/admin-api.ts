@@ -1257,14 +1257,16 @@ export async function loadAdminTaxiTripsFiltered(
 
 export async function loadAdminTaxiCaptainLeaderboard(
   token: string,
-  params: { days?: number; limit?: number } = {},
+  params: { days?: number; limit?: number; period?: 'today' | 'week' | 'month' | 'days' } = {},
 ) {
   const qs = new URLSearchParams();
   if (params.days) qs.set('days', String(params.days));
   if (params.limit) qs.set('limit', String(params.limit));
+  if (params.period) qs.set('period', params.period);
   const query = qs.toString() ? `?${qs}` : '';
   return request<{
     days: number;
+    period?: string;
     generatedAt: string;
     items: AdminTaxiCaptainStats[];
   }>(

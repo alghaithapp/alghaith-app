@@ -241,21 +241,49 @@ async function processExpiredOffers() {
 
     const supabase = assertSupabaseAdmin();
     const now = nowIso();
+    let deletedAny = false;
+
+    // حذف نهائي لعروض category=offers المنتهية
     const { data, error } = await supabase
       .from('merchant_products')
-      .update({
-        is_available: false,
-        updated_at: now,
-      })
+      .delete()
       .eq('category', 'offers')
-      .eq('is_available', true)
       .lt('available_until', now)
       .select('id');
 
     if (error) {
       logger.warn('expire offers products failed', { error: error.message });
     } else if (Array.isArray(data) && data.length) {
-      logger.info('expired offer products deactivated', { count: data.length });
+      deletedAny = true;
+      logger.info('expired offer products deleted', { count: data.length });
+    }
+
+    // حذف إعلانات المستعمل للزبائن المنتهية فقط (لا تمس إعلانات التجار القديمة)
+    const { data: usedExpired, error: usedError } = await supabase
+      .from('merchant_products')
+      .delete()
+      .eq('category', 'used')
+      .eq('listing_mode', 'customer_used')
+      .lt('available_until', now)
+      .select('id');
+
+    if (usedError) {
+      logger.warn('expire used products failed', { error: usedError.message });
+    } else if (Array.isArray(usedExpired) && usedExpired.length) {
+      deletedAny = true;
+      logger.info('expired customer used products deleted', {
+        count: usedExpired.length,
+      });
+    }
+
+    if (deletedAny) {
+      try {
+        const { invalidateCache, invalidateCachePrefix } = require('./lib/response_cache');
+        await invalidateCachePrefix('marketplace:catalog-products:');
+        invalidateCache('marketplace:offer-catalog-products');
+      } catch (_) {
+        // ignore
+      }
     }
 
     if (await hasColumn('merchant_offers', 'end_date')) {

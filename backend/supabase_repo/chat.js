@@ -975,13 +975,17 @@ async function markThreadAsRead(threadType, threadId, requestPhone, otherPartyPh
   }
 
   if (trimmedType === 'support' && (await isAdminChatPhone(phone))) {
-    const userVariants = getPhoneVariants(await resolvePhoneKey(trimmedId));
-    if (userVariants.length > 0) {
+    const resolvedUser = await resolvePhoneKey(trimmedId);
+    const userVariants = getPhoneVariants(resolvedUser);
+    const threadVariants = [
+      ...new Set([trimmedId, resolvedUser, ...userVariants].map((v) => String(v || '').trim()).filter(Boolean)),
+    ];
+    if (userVariants.length > 0 && threadVariants.length > 0) {
       const { data, error } = await supabase
         .from('chat_messages')
         .update({ read_at: new Date().toISOString() })
         .eq('thread_type', 'support')
-        .eq('thread_id', trimmedId)
+        .in('thread_id', threadVariants)
         .in('sender_phone', userVariants)
         .is('read_at', null)
         .select('id');

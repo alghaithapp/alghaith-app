@@ -156,7 +156,7 @@ export function LiveFleetMapPanel({ data }: { data: AdminLiveOverview }) {
     <div className="adm-card adm-live-map-card">
       <div className="adm-live-map-header">
         <div>
-          <h3 style={{ margin: 0 }}>خريطة الأسطول الحي</h3>
+          <h3 style={{ margin: 0 }}>خريطة المواقع الحية</h3>
           <p className="adm-live-map-meta">
             على الخريطة: {mappedCount} · كباتن: {taxiCount} · مندوبون: {courierCount}
           </p>

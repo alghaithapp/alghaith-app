@@ -204,6 +204,7 @@ router.get('/admin/taxi/captain-leaderboard', async (req, res) => {
     if (!phone) return;
     const adminOps = require('../supabase_repo/admin_ops');
     const leaderboard = await adminOps.getAdminTaxiCaptainLeaderboard(phone, {
+      period: String(req.query.period ?? '').trim(),
       days: Number(req.query.days ?? 30),
       limit: Number(req.query.limit ?? 30),
     });

@@ -405,9 +405,12 @@ export interface AdminTaxiTrip {
   pickupLng?: number;
   dropoffLat?: number;
   dropoffLng?: number;
-  fare: number;
-  taxiType: string;
-  driverRating?: number;
+    fare: number;
+    taxiType: string;
+    isRoundTrip?: boolean;
+    tripType?: string;
+    serviceKind?: string;
+    driverRating?: number;
   adminReviewRequired?: boolean;
   completedAt?: string | null;
   acceptedAt?: string | null;

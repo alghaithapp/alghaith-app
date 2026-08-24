@@ -28,6 +28,7 @@ import {
   History,
   Star,
   Ban,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -49,6 +50,8 @@ import {
 import {
   SupportAlertsProvider,
   SupportAlertsTopbarLinks,
+  SupportChatAlertsBanner,
+  useSupportAlerts,
 } from '../context/SupportAlertsContext';
 import {
   ModerationAlertsBanner,
@@ -61,7 +64,7 @@ type NavLeaf = {
   label: string;
   icon: LucideIcon;
   end?: boolean;
-  badge?: 'moderation';
+  badge?: 'moderation' | 'supportChat';
   access: AdminAccessKey;
 };
 
@@ -113,7 +116,13 @@ const navSections: NavSection[] = [
     icon: LifeBuoy,
     items: [
       { to: '/admin/tickets', label: 'تذاكر الدعم', icon: Ticket, access: 'tickets' },
-      { to: '/admin/support-chat', label: 'محادثات الدعم', icon: Headphones, access: 'supportChat' },
+      {
+        to: '/admin/support-chat',
+        label: 'محادثات الدعم',
+        icon: Headphones,
+        badge: 'supportChat',
+        access: 'supportChat',
+      },
     ],
   },
   {
@@ -268,7 +277,17 @@ export function AdminShell() {
           />
         )}
         <aside className={`adm-sidebar${mobileNavOpen ? ' open' : ''}`}>
-          <div className="adm-sidebar-brand">الغيث — الإدارة</div>
+          <div className="adm-sidebar-brand">
+            <span>الغيث — الإدارة</span>
+            <button
+              type="button"
+              className="adm-mobile-menu adm-sidebar-close"
+              aria-label="إغلاق القائمة"
+              onClick={() => setMobileNavOpen(false)}
+            >
+              <X size={20} />
+            </button>
+          </div>
           <nav className="adm-nav">
             <SidebarNavSections openSections={openSections} onToggle={toggleSection} pathname={location.pathname} />
           </nav>
@@ -306,6 +325,7 @@ export function AdminShell() {
           </header>
           <main className="adm-content">
             <DesktopOrderAlertsBanner />
+            <SupportChatAlertsBanner />
             {canAccessAdminPage(role, 'moderation') ? <ModerationAlertsBanner /> : null}
             {canAccessAdminPath(location.pathname, role) ? (
               <Outlet />
@@ -333,6 +353,7 @@ function SidebarNavSections({
   pathname: string;
 }) {
   const { total } = useModerationAlerts();
+  const { unreadChatCount } = useSupportAlerts();
   const { role } = useAuth();
   const sections = useMemo(
     () =>
@@ -374,6 +395,11 @@ function SidebarNavSections({
                     <span className="adm-nav-label">{label}</span>
                     {badge === 'moderation' && total > 0 ? (
                       <span className="adm-nav-badge">{total > 99 ? '99+' : total}</span>
+                    ) : null}
+                    {badge === 'supportChat' && unreadChatCount > 0 ? (
+                      <span className="adm-nav-badge">
+                        {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                      </span>
                     ) : null}
                   </NavLink>
                 ))}
