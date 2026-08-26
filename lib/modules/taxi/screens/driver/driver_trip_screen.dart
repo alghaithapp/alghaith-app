@@ -7,6 +7,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../providers/taxi_provider.dart';
 import '../../models/taxi_request.dart';
 import '../../widgets/taxi_admin_request_badge.dart';
+import '../../widgets/taxi_driver_complete_fare_sheet.dart';
 import '../../widgets/taxi_navigation_sheet.dart';
 import '../../widgets/taxi_open_trip_meter.dart';
 import '../../widgets/taxi_party_avatar.dart';
@@ -181,6 +182,42 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
     await openTaxiNavigation(context, request: req);
   }
 
+  int _suggestedCompleteFare(TaxiRequest req) {
+    if (req.statusKey == 'return_arrived' && req.isBazaarDelivery) return 0;
+    if (req.isOpenTrip && (req.isPickedUp || req.statusKey == 'in_progress')) {
+      return req.openTripFareNow;
+    }
+    if (req.isBazaarDelivery &&
+        (req.statusKey == 'picked_up' || req.statusKey == 'in_progress')) {
+      return req.outboundHalfDue;
+    }
+    if (req.returnFareDue > 0 && req.isReturnArrived) return req.returnFareDue;
+    if (req.displayedFare > 0) return req.displayedFare;
+    return req.fare;
+  }
+
+  bool _isFreeReturnComplete(TaxiRequest req) =>
+      req.statusKey == 'return_arrived' && req.isBazaarDelivery;
+
+  bool _allowZeroFareComplete(TaxiRequest req) =>
+      _isFreeReturnComplete(req) ||
+      (req.isReturnArrived && req.returnFareDue <= 0);
+
+  Future<int?> _promptCollectedFare(TaxiRequest req) async {
+    final result = await showTaxiDriverCompleteFareSheet(
+      context,
+      suggestedFare: _suggestedCompleteFare(req),
+      allowFareEdit: !_isFreeReturnComplete(req),
+      isFreeReturn: _isFreeReturnComplete(req),
+      allowZeroFare: _allowZeroFareComplete(req),
+      title: req.isBazaarDelivery &&
+              (req.statusKey == 'picked_up' || req.statusKey == 'in_progress')
+          ? 'تحصيل أجرة الذهاب'
+          : 'إنهاء الرحلة',
+    );
+    return result?.fare;
+  }
+
   Future<void> _advance(TaxiProvider taxi) async {
     if (_isBusy) return;
 
@@ -199,9 +236,14 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
         case 'picked_up':
         case 'in_progress':
           if (req.isBazaarDelivery) {
+            final collectedFare = await _promptCollectedFare(req);
+            if (!mounted || collectedFare == null) return;
             // إكمال رحلة الذهاب عند البازار — يحرّر الكابتن وينشئ طلب عودة
             // مستقلاً يُستلم حصرياً بكود الرحلة من أي كابتن بازار.
-            final ok = await taxi.completeBazaarOutbound(id);
+            final ok = await taxi.completeBazaarOutbound(
+              id,
+              collectedFare: collectedFare,
+            );
             if (ok && mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
@@ -215,7 +257,9 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
               );
             }
           } else {
-            await taxi.completeTaxiRequest(id);
+            final collectedFare = await _promptCollectedFare(req);
+            if (!mounted || collectedFare == null) return;
+            await taxi.completeTaxiRequest(id, collectedFare: collectedFare);
           }
           break;
         case 'return_waiting':
@@ -225,7 +269,9 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
           await taxi.markTaxiReturnArrived(id);
           break;
         case 'return_arrived':
-          await taxi.completeTaxiRequest(id);
+          final collectedFare = await _promptCollectedFare(req);
+          if (!mounted || collectedFare == null) return;
+          await taxi.completeTaxiRequest(id, collectedFare: collectedFare);
           break;
         case 'cancel_requested':
           await taxi.approveTaxiCancellationByDriver(id);

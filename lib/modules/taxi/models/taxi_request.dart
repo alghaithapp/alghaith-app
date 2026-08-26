@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../utils/taxi_distance_calculator.dart';
 
 /// أنواع خدمة التنقل
-enum TaxiType { tuktuk, wazz, economic }
+enum TaxiType { tuktuk, wazz, economic, starx11 }
 
 extension TaxiTypeX on TaxiType {
   String get toApiName {
@@ -14,6 +14,8 @@ extension TaxiTypeX on TaxiType {
         return 'wazz';
       case TaxiType.economic:
         return 'economic';
+      case TaxiType.starx11:
+        return 'starx11';
     }
   }
 
@@ -25,6 +27,8 @@ extension TaxiTypeX on TaxiType {
         return 'واز جيب';
       case TaxiType.economic:
         return 'تكسي اقتصادي';
+      case TaxiType.starx11:
+        return 'سيارة 11 راكب ستاركس';
     }
   }
 
@@ -36,6 +40,8 @@ extension TaxiTypeX on TaxiType {
         return 'سيارة جيب';
       case TaxiType.economic:
         return '4 مقاعد، سيارة';
+      case TaxiType.starx11:
+        return '11 راكب، ستاركس';
     }
   }
 
@@ -48,6 +54,8 @@ extension TaxiTypeX on TaxiType {
         return 'assets/images/taxi_wazz.png';
       case TaxiType.economic:
         return 'assets/images/taxi_economy.png';
+      case TaxiType.starx11:
+        return 'assets/images/taxi_starx11.png';
     }
   }
 
@@ -62,6 +70,8 @@ extension TaxiTypeX on TaxiType {
         return Icons.two_wheeler_rounded;
       case TaxiType.economic:
         return Icons.local_taxi_rounded;
+      case TaxiType.starx11:
+        return Icons.airport_shuttle_rounded;
     }
   }
 
@@ -73,6 +83,8 @@ extension TaxiTypeX on TaxiType {
         return const Color(0xFF1565C0);
       case TaxiType.economic:
         return const Color(0xFF1B5E20);
+      case TaxiType.starx11:
+        return const Color(0xFF6A1B9A);
     }
   }
 
@@ -83,6 +95,9 @@ extension TaxiTypeX on TaxiType {
         return TaxiType.tuktuk;
       case 'wazz':
         return TaxiType.wazz;
+      case 'starx11':
+      case 'starx':
+        return TaxiType.starx11;
       case 'super':
       case 'economic':
       default:

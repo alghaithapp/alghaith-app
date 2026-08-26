@@ -782,6 +782,10 @@ a.adm-btn-support-chat {
   white-space: nowrap;
 }
 
+.adm-orders-money-sub--muted {
+  font-style: italic;
+}
+
 .adm-orders-ops {
   display: flex;
   flex-direction: column;

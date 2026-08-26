@@ -80,6 +80,7 @@ class TaxiSocketService {
     required String statusKey,
     String? statusAr,
     String? statusEn,
+    int? collectedFare,
   }) async {
     final socket = _socket;
     if (socket == null || !socket.connected) {
@@ -99,6 +100,7 @@ class TaxiSocketService {
         'statusKey': statusKey,
         if (statusAr != null) 'statusAr': statusAr,
         if (statusEn != null) 'statusEn': statusEn,
+        if (collectedFare != null) 'collectedFare': collectedFare,
       },
       ack: (arg1, [arg2]) {
         timer.cancel();

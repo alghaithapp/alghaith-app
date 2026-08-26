@@ -588,6 +588,7 @@ class SupabaseService {
     required String statusKey,
     required String statusAr,
     required String statusEn,
+    int? collectedFare,
   }) =>
       _db.updateTaxiRequestStatus(
         phone,
@@ -595,5 +596,6 @@ class SupabaseService {
         statusKey: statusKey,
         statusAr: statusAr,
         statusEn: statusEn,
+        collectedFare: collectedFare,
       );
 }

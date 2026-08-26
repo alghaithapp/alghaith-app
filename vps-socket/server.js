@@ -246,6 +246,7 @@ async function main() {
             statusKey,
             statusAr: data.statusAr || undefined,
             statusEn: data.statusEn || undefined,
+            collectedFare: data.collectedFare ?? data.fare ?? undefined,
           }),
           signal: controller.signal,
         });

@@ -898,6 +898,53 @@ async function resolveSenderDisplayName(senderPhone, payload) {
   return '';
 }
 
+async function appendTaxiArrivedSystemMessage({
+  requestId,
+  driverPhone,
+  customerPhone,
+  driverName,
+}) {
+  const threadType = 'taxi';
+  const threadId = String(requestId || '').trim();
+  const driver = String(driverPhone || '').trim();
+  const customer = String(customerPhone || '').trim();
+  if (!threadId || !driver || !customer) return null;
+
+  const supabase = assertSupabaseAdmin();
+  const { data: existing, error: readError } = await supabase
+    .from('chat_messages')
+    .select('id')
+    .eq('thread_type', threadType)
+    .eq('thread_id', threadId)
+    .eq('message_type', 'system')
+    .eq('content', 'لقد وصلت')
+    .limit(1);
+  if (readError) throw new Error(mapChatDbError(readError));
+  if (Array.isArray(existing) && existing.length > 0) return null;
+
+  const driverKey = await resolvePhoneKey(driver);
+  const customerKey = await resolvePhoneKey(customer);
+  const captainName = await resolveDriverDisplayName(driverKey, { driverName });
+
+  const insertPayload = {
+    thread_type: threadType,
+    thread_id: threadId,
+    sender_phone: driverKey,
+    receiver_phone: customerKey,
+    sender_name: captainName,
+    message_type: 'system',
+    content: 'لقد وصلت',
+  };
+
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .insert(insertPayload)
+    .select()
+    .single();
+  if (error) throw new Error(mapChatDbError(error));
+  return formatMessage(data);
+}
+
 async function appendCallChatEvent(callLogRow) {
   const row = callLogRow || {};
   const threadType = String(row.thread_type || '').trim();
@@ -1393,6 +1440,7 @@ module.exports = {
   getChatInbox,
   getSupportThreadsForAdmin,
   saveChatMessage,
+  appendTaxiArrivedSystemMessage,
   appendCallChatEvent,
   markThreadAsRead,
   markAllThreadsAsRead,

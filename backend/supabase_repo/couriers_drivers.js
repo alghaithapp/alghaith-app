@@ -166,7 +166,14 @@ function mapDriverForAdmin(phone, user, profile) {
     plate,
     area,
     carImage,
-    taxiType: String(profile.taxiType ?? profile.type ?? '').trim(),
+    taxiType: String(
+      profile.taxiType ||
+        (['economic', 'starx11', 'tuktuk', 'wazz'].includes(
+          String(profile.type || '').trim().toLowerCase(),
+        )
+          ? profile.type
+          : 'economic'),
+    ).trim(),
     mukhtarName: String(profile.mukhtarName ?? '').trim(),
     available: profile.available !== false && profile.isSuspended !== true,
     isSuspended: profile.isSuspended === true,

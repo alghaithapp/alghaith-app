@@ -1296,12 +1296,14 @@ class DatabaseRepository {
     required String statusKey,
     required String statusAr,
     required String statusEn,
+    int? collectedFare,
   }) async {
     await ApiClient.instance.post(
       '/db/taxi/status',
       body: {
         'requestId': requestId,
         'statusKey': statusKey,
+        if (collectedFare != null) 'collectedFare': collectedFare,
       },
     );
   }

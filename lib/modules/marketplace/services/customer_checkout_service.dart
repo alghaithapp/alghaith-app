@@ -631,7 +631,7 @@ class CustomerCheckoutService extends ChangeNotifier {
         createdAt: now.toIso8601String(),
         isPriceLocked: false,
         itemsSubtotalIqd: subtotal,
-        deliveryFeeIqd: deliveryFeeIqd,
+        deliveryFeeIqd: merchantDeliveryFees?[merchantPhone] ?? deliveryFeeIqd,
         promoDiscountIqd: 0,
         originalPrice: subtotal,
       );

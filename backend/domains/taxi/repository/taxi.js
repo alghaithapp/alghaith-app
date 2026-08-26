@@ -34,9 +34,31 @@ const {
   calculateFare,
   normalizeTaxiType,
   isEconomicOnlyDistance,
+  isAllowedOnLongDistance,
 } = require('../../../services/taxi_pricing_service');
 const driverLocations = require('./driver_locations');
 const { acquireLock, releaseLock } = require('../../../lib/redis_client');
+
+/**
+ * نوع مركبة الكابتن من الملف — لا تخلط مع عمود driver_type='taxi' (نوع الخدمة).
+ */
+function resolveDriverVehicleTaxiType(row = {}, payloadOverride = null) {
+  const payload =
+    payloadOverride && typeof payloadOverride === 'object'
+      ? payloadOverride
+      : typeof row.profile_payload === 'object' && row.profile_payload
+        ? row.profile_payload
+        : {};
+  const fromPayload = String(payload.taxiType || payload.taxi_type || '').trim();
+  if (fromPayload) return normalizeTaxiType(fromPayload);
+
+  const rawColumn = String(row.driver_type || row.taxi_type || '').trim().toLowerCase();
+  // 'taxi' / 'delivery' = فئة خدمة وليست نوع مركبة.
+  if (rawColumn && rawColumn !== 'taxi' && rawColumn !== 'delivery' && rawColumn !== 'courier') {
+    return normalizeTaxiType(rawColumn);
+  }
+  return 'economic';
+}
 
 /** اسم عام للكابتن: الاسم الأول + الأب فقط. */
 function shortPublicCustomerName(fullName) {
@@ -625,7 +647,12 @@ async function createTaxiRequest(customerPhone, data = {}) {
   // التحقق من تفعيل نوع التكسي (تُدار من لوحة الإعدادات بدون تحديث التطبيق)
   const { isTaxiTypeEnabled } = require('../../../services/app_config_service');
   if (!(await isTaxiTypeEnabled(taxiType))) {
-    const typeName = { tuktuk: 'التكتك', wazz: 'الواز', economic: 'التكسي' }[taxiType] || taxiType;
+    const typeName = {
+      tuktuk: 'التكتك',
+      wazz: 'الواز',
+      economic: 'التكسي',
+      starx11: 'ستاركس 11 راكب',
+    }[taxiType] || taxiType;
     throw new Error(`خدمة ${typeName} غير متاحة حالياً. اختر نوعاً آخر.`);
   }
   const tripType = String(data.tripType || 'one_way').trim();
@@ -711,7 +738,9 @@ async function createTaxiRequest(customerPhone, data = {}) {
     0
   );
   const economicOnlyTrip = isEconomicOnlyDistance(distanceKm);
-  if (economicOnlyTrip || serviceKind === 'taxi_delivery') {
+  if (serviceKind === 'taxi_delivery') {
+    taxiType = 'economic';
+  } else if (economicOnlyTrip && !isAllowedOnLongDistance(taxiType)) {
     taxiType = 'economic';
   }
 
@@ -1093,25 +1122,38 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
 
   let driverPhoto = String(data.driverPhoto || '').trim();
   let carImage = String(data.carImage || '').trim();
+  let captainTaxiType = '';
   // التطبيق يرسل صورة السائق والسيارة عادة — نقرأ الملف فقط عند نقص أحدهما
-  // (كاش 30 ثانية) لتجنب استعلام إضافي في المسار الساخن للقبول.
-  if (!driverPhoto || !carImage) {
-    try {
-      const { getDriverProfile } = require('../../../supabase_repo/operator_profiles');
-      const driverProfile = await getDriverProfile(normalizedDriver);
-      if (!driverPhoto && driverProfile?.profileImage) {
-        driverPhoto = String(driverProfile.profileImage).trim();
-      }
-      if (!carImage) {
-        carImage = String(driverProfile?.carImage ?? driverProfile?.vehicleImage ?? '').trim();
-      }
-    } catch (_) {}
-  }
+  // أو للتحقق من نوع المركبة مقابل الطلب.
+  try {
+    const { getDriverProfile } = require('../../../supabase_repo/operator_profiles');
+    const driverProfile = await getDriverProfile(normalizedDriver);
+    captainTaxiType = String(driverProfile?.taxiType || '').trim();
+    if (!driverPhoto && driverProfile?.profileImage) {
+      driverPhoto = String(driverProfile.profileImage).trim();
+    }
+    if (!carImage) {
+      carImage = String(driverProfile?.carImage ?? driverProfile?.vehicleImage ?? '').trim();
+    }
+  } catch (_) {}
 
   const meta = readTaxiMeta(row);
   if (isBazaarDeliveryPayload(meta.payload)) {
     await assertDesignatedBazaarDriver(normalizedDriver);
   }
+
+  const requestType = normalizeTaxiType(
+    row.taxi_type || meta.taxiType || meta.payload?.taxiType
+  );
+  const captainType = normalizeTaxiType(captainTaxiType || 'economic');
+  if (captainType !== requestType) {
+    throw new Error(
+      requestType === 'starx11'
+        ? 'هذا الطلب لستاركس 11 — متاح فقط للكباتن المسجّلين كسائق ستاركس.'
+        : 'نوع مركبتك لا يطابق نوع هذا الطلب.',
+    );
+  }
+
   const acceptedAt = nowIso();
 
   let driverLatAtAccept = 0;
@@ -1442,7 +1484,7 @@ async function transferTaxiRequest(driverPhone, requestId, data = {}) {
 
 // ── تحديث حالة الرحلة ────────────────────────────────────────────
 
-async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
+async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options = {}) {
   const normalizedPhone = await resolvePhoneKey(actorPhone);
   const id = String(requestId || '').trim();
   if (!id) throw new Error('Request id is required.');
@@ -1559,6 +1601,12 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
 
   if (statusKey === 'completed') {
     const completedAt = nowIso();
+    const collectedFareRaw =
+      options.collectedFare ?? options.fare ?? options.fareCollectedAmount;
+    const parsedCollectedFare = Number(collectedFareRaw);
+    const hasCollectedFare =
+      Number.isFinite(parsedCollectedFare) && parsedCollectedFare >= 0;
+
     nextPayload.completedAt = completedAt;
     if (
       isBazaarDelivery &&
@@ -1589,12 +1637,17 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
       } catch (_) {
         // استخدم الافتراضي 250
       }
-      const finalFare = _finalizeOpenFare({
-        km: Number(nextPayload.tripDistanceKm) || 0,
-        minutes,
-        pricing: nextPayload,
-        roundingStep,
-      });
+      let finalFare;
+      if (isDriver && hasCollectedFare) {
+        finalFare = Math.round(parsedCollectedFare);
+      } else {
+        finalFare = _finalizeOpenFare({
+          km: Number(nextPayload.tripDistanceKm) || 0,
+          minutes,
+          pricing: nextPayload,
+          roundingStep,
+        });
+      }
       nextPayload.meterFare = finalFare;
       nextPayload.fare = finalFare;
       nextPayload.fareEconomic = finalFare;
@@ -1606,6 +1659,29 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
       dbUpdate.fare_economic = finalFare;
       dbUpdate.fare_super = finalFare;
     } else {
+      if (isDriver) {
+        if (!hasCollectedFare) {
+          throw new Error('يجب إدخال الأجرة المحصّلة من الزبون.');
+        }
+        const finalFare = Math.round(parsedCollectedFare);
+        if (finalFare < 0) {
+          throw new Error('يجب إدخال الأجرة المحصّلة من الزبون.');
+        }
+        if (finalFare === 0 && currentStatus !== 'return_arrived') {
+          throw new Error('يجب إدخال الأجرة المحصّلة من الزبون.');
+        }
+        if (finalFare > 0) {
+          nextPayload.fare = finalFare;
+          nextPayload.fareEconomic = finalFare;
+          nextPayload.fareSuper = finalFare;
+          nextPayload.fareCollectedAmount = finalFare;
+          dbUpdate.fare = finalFare;
+          dbUpdate.fare_economic = finalFare;
+          dbUpdate.fare_super = finalFare;
+        } else {
+          nextPayload.fareCollectedAmount = 0;
+        }
+      }
       nextPayload.cashCollected = true;
       nextPayload.statusAr = 'اكتملت الرحلة';
     }
@@ -1724,6 +1800,17 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
     const push = require('../../../push/taxi_push_events');
     if (statusKey === 'arrived') {
       push.notifyDriverArrived(meta.customerPhone, id).catch((e) => console.error('taxi status push error arrived:', e));
+      try {
+        const { appendTaxiArrivedSystemMessage } = require('../../../supabase_repo/chat');
+        appendTaxiArrivedSystemMessage({
+          requestId: id,
+          driverPhone: meta.driverPhone,
+          customerPhone: meta.customerPhone,
+          driverName: meta.driverName || nextPayload.driverName,
+        }).catch((e) => console.error('taxi arrived chat message error:', e?.message || e));
+      } catch (chatErr) {
+        console.error('taxi arrived chat message error:', chatErr?.message || chatErr);
+      }
     } else if (statusKey === 'completed') {
       push.notifyTripCompleted(
         meta.customerPhone,
@@ -2404,7 +2491,7 @@ async function listApprovedDriverTargetsByTaxiType(taxiType, excludeDriverIds = 
       : { taxi: true };
     if (services.taxi === false) continue;
 
-    const driverType = normalizeTaxiType(row.driver_type || payload.taxiType || 'economic');
+    const driverType = resolveDriverVehicleTaxiType(row, payload);
     if (driverType !== requestedType) continue;
     result.push({ phone });
   }
@@ -2541,7 +2628,7 @@ async function getNearbyDrivers(pickupLat, pickupLng, taxiType = 'economic', exc
       : { taxi: true };
     if (services.taxi === false) continue;
 
-    const driverType = normalizeTaxiType(row.driver_type || payload.taxiType || 'economic');
+    const driverType = resolveDriverVehicleTaxiType(row, payload);
     if (driverType !== requestedType) continue;
 
     const driverLat = Number(row.latitude ?? payload.latitude ?? payload.lat ?? 0);
@@ -2764,7 +2851,7 @@ async function isDesignatedBazaarDriver(driverPhone) {
  * 2) يُنشئ طلب عودة جديداً بحالة return_waiting (أجرة 0) يُستلم حصرياً
  *    بكود الرحلة (3 أرقام) من أي كابتن بازار — لا يظهر في بركة الطلبات.
  */
-async function completeBazaarOutbound(driverPhone, requestId) {
+async function completeBazaarOutbound(driverPhone, requestId, options = {}) {
   const normalizedDriver = await resolvePhoneKey(driverPhone);
   const id = String(requestId || '').trim();
   if (!id) throw new Error('Request id is required.');
@@ -2791,7 +2878,12 @@ async function completeBazaarOutbound(driverPhone, requestId) {
 
     const supabase = assertSupabaseAdmin();
     const completedAt = nowIso();
-    const outboundDue = Number(meta.payload.outboundFareDue || meta.payload.fare || 0);
+    const collectedFareRaw =
+      options.collectedFare ?? options.fare ?? options.fareCollectedAmount;
+    const parsedCollectedFare = Number(collectedFareRaw);
+    const outboundDue = Number.isFinite(parsedCollectedFare) && parsedCollectedFare >= 0
+      ? Math.round(parsedCollectedFare)
+      : Number(meta.payload.outboundFareDue || meta.payload.fare || 0);
     const tripCode = String(meta.payload.tripCode || '').trim();
     const customerPhone = meta.customerPhone;
 
@@ -2808,6 +2900,9 @@ async function completeBazaarOutbound(driverPhone, requestId) {
       outboundCompletedByDriverPhone: normalizedDriver,
       cashCollected: true,
       fareCollectedAmount: outboundDue,
+      fare: outboundDue,
+      fareEconomic: outboundDue,
+      fareSuper: outboundDue,
       returnRequestId: null,
       updatedAt: completedAt,
     };
@@ -2818,6 +2913,9 @@ async function completeBazaarOutbound(driverPhone, requestId) {
         request_payload: outboundPayload,
         completed_at: completedAt,
         cash_collected: true,
+        fare: outboundDue,
+        fare_economic: outboundDue,
+        fare_super: outboundDue,
         updated_at: completedAt,
       })
       .eq('id', id)
@@ -3145,7 +3243,7 @@ async function getActiveDriverPhonesByTaxiType(taxiType = 'economic') {
       : { taxi: true };
     if (services.taxi === false) continue;
 
-    const driverType = normalizeTaxiType(row.driver_type || payload.taxiType || 'economic');
+    const driverType = resolveDriverVehicleTaxiType(row, payload);
     if (driverType !== requestedType) continue;
 
     result.push(phone);

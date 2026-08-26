@@ -65,10 +65,14 @@ router.get('/estimate-fare', async (req, res) => {
     const {
       calculateFare,
       isEconomicOnlyDistance,
+      isAllowedOnLongDistance,
+      normalizeTaxiType,
     } = require('../../services/taxi_pricing_service');
-    const types = isEconomicOnlyDistance(distance)
-      ? ['economic']
-      : requestedTypes;
+    let types = requestedTypes.map((t) => normalizeTaxiType(t));
+    if (isEconomicOnlyDistance(distance)) {
+      types = types.filter((t) => isAllowedOnLongDistance(t));
+      if (types.length === 0) types = ['economic', 'starx11'];
+    }
     const results = {};
     let interGovernorate = false;
     for (const type of types) {
@@ -236,8 +240,10 @@ router.post('/status', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const { requestId, statusKey } = req.body || {};
-    const result = await repo.updateTaxiRequestStatus(phone, requestId, statusKey);
+    const { requestId, statusKey, collectedFare, fare } = req.body || {};
+    const result = await repo.updateTaxiRequestStatus(phone, requestId, statusKey, {
+      collectedFare: collectedFare ?? fare,
+    });
     const row = await require('../../supabase_repo/common').selectSingle('taxi_requests', 'id', requestId);
     if (row) {
       return res.json(await formatRequestRowEnriched(row));
@@ -701,7 +707,10 @@ router.post('/bazaar/complete-outbound', async (req, res) => {
     if (!requestId) {
       return res.status(400).json({ message: 'Request id is required.' });
     }
-    const result = await repo.completeBazaarOutbound(phone, requestId);
+    const collectedFare = req.body?.collectedFare ?? req.body?.fare;
+    const result = await repo.completeBazaarOutbound(phone, requestId, {
+      collectedFare,
+    });
     return res.json(result);
   } catch (error) {
     console.error('taxi bazaar complete-outbound error:', error);

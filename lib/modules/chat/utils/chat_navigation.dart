@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../screens/chat_screen.dart';
 import '../services/chat_thread_refresh.dart';
+import '../../taxi/widgets/taxi_trip_chat_sheet.dart';
 import '../../auth/providers/auth_provider_context.dart';
 import '../../../providers/app_provider.dart';
 import '../../../utils/guest_gate.dart';
@@ -73,6 +74,7 @@ class ChatNavigation {
     required String requestId,
     required String otherPartyName,
     String? receiverPhone,
+    bool halfSheet = false,
   }) {
     final threadId = requestId.trim();
     if (threadId.isEmpty) {
@@ -87,10 +89,39 @@ class ChatNavigation {
       );
       return Future.value();
     }
+    if (halfSheet) {
+      return openTaxiChatSheet(
+        context,
+        requestId: threadId,
+        otherPartyName: otherPartyName,
+        receiverPhone: receiverPhone,
+      );
+    }
     return open(
       context,
       threadType: 'taxi',
       threadId: threadId,
+      otherPartyName: otherPartyName,
+      receiverPhone: receiverPhone,
+    );
+  }
+
+  static Future<void> openTaxiChatSheet(
+    BuildContext context, {
+    required String requestId,
+    required String otherPartyName,
+    String? receiverPhone,
+  }) {
+    if (!GuestGate.requireAccount(
+      context,
+      message: 'سجّل دخولك لاستخدام المحادثة الداخلية.',
+    )) {
+      return Future.value();
+    }
+    if (!context.mounted) return Future.value();
+    return TaxiTripChatSheet.show(
+      context,
+      requestId: requestId,
       otherPartyName: otherPartyName,
       receiverPhone: receiverPhone,
     );

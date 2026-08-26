@@ -108,11 +108,13 @@ class TaxiApiService {
   /// تحديث حالة الطلب (arrived, picked_up, completed)
   static Future<void> updateStatus(
     String requestId,
-    String statusKey,
-  ) async {
+    String statusKey, {
+    int? collectedFare,
+  }) async {
     await ApiClient.instance.post('$_basePath/status', body: {
       'requestId': requestId,
       'statusKey': statusKey,
+      if (collectedFare != null) 'collectedFare': collectedFare,
     });
   }
 
@@ -298,7 +300,7 @@ class TaxiApiService {
       '$_basePath/estimate-fare',
       queryParameters: {
         'distance': distanceKm.toStringAsFixed(2),
-        'types': ['tuktuk', 'wazz', 'economic'].join(','),
+        'types': ['economic', 'starx11'].join(','),
         'tripType': tripType,
         if (pickupAddress.trim().isNotEmpty) 'pickupAddress': pickupAddress.trim(),
         if (dropoffAddress.trim().isNotEmpty) 'dropoffAddress': dropoffAddress.trim(),
@@ -393,11 +395,15 @@ class TaxiApiService {
   /// إكمال رحلة الذهاب عند البازار — يُكمل طلب الذهاب وينشئ طلب عودة مستقلاً
   /// يُستلم حصرياً بكود الرحلة من أي كابتن بازار.
   static Future<Map<String, dynamic>> completeBazaarOutbound(
-    String requestId,
-  ) async {
+    String requestId, {
+    int? collectedFare,
+  }) async {
     final result = await ApiClient.instance.post(
       '$_basePath/bazaar/complete-outbound',
-      body: {'requestId': requestId},
+      body: {
+        'requestId': requestId,
+        if (collectedFare != null) 'collectedFare': collectedFare,
+      },
     );
     if (result is Map) return Map<String, dynamic>.from(result);
     return {'success': true};

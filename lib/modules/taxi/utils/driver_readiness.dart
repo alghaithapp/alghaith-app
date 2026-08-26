@@ -391,7 +391,7 @@ abstract final class DriverReadiness {
       case DriverReadinessIssue.locationMissing:
         return 'لم يُحفظ موقعك بعد. اضغط لتحديث الموقع الآن.';
       case DriverReadinessIssue.taxiTypeMissing:
-        return 'اختر نوع التكسي (اقتصادي / تكتك / واز) ليتطابق مع طلبات الزبائن.';
+        return 'اختر نوع التكسي (اقتصادي / ستاركس 11) ليتطابق مع طلبات الزبائن.';
       case DriverReadinessIssue.taxiServiceDisabled:
         return 'خدمة التكسي معطّلة في حسابك. فعّلها لاستقبال الطلبات.';
     }

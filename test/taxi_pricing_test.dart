@@ -54,9 +54,22 @@ void main() {
       );
     });
 
-    test('only economic is allowed above 10km', () {
+    test('only small types restricted above 10km; economic and starx11 allowed', () {
       expect(TaxiFareCalculator.isEconomicOnlyDistance(10.0), isFalse);
       expect(TaxiFareCalculator.isEconomicOnlyDistance(10.01), isTrue);
+      expect(TaxiFareCalculator.isAllowedOnLongDistance(TaxiType.economic), isTrue);
+      expect(TaxiFareCalculator.isAllowedOnLongDistance(TaxiType.starx11), isTrue);
+      expect(TaxiFareCalculator.isAllowedOnLongDistance(TaxiType.tuktuk), isFalse);
+    });
+
+    test('starx11 is 50% above economic by default', () {
+      final economic = TaxiFareCalculator.fareForType(3.0, TaxiType.economic);
+      expect(economic, 2750);
+      expect(
+        TaxiFareCalculator.fareForType(3.0, TaxiType.starx11),
+        TaxiFareCalculator.applyStarx11Markup(economic),
+      );
+      expect(TaxiFareCalculator.fareForType(3.0, TaxiType.starx11), 4250);
     });
 
     test('has no maximum fare cap', () {
@@ -138,8 +151,10 @@ void main() {
     test('TaxiType API mapping', () {
       expect(TaxiTypeX.fromApiName('tuktuk'), TaxiType.tuktuk);
       expect(TaxiTypeX.fromApiName('wazz'), TaxiType.wazz);
+      expect(TaxiTypeX.fromApiName('starx11'), TaxiType.starx11);
       expect(TaxiTypeX.fromApiName('super'), TaxiType.economic);
       expect(TaxiType.tuktuk.toApiName, 'tuktuk');
+      expect(TaxiType.starx11.toApiName, 'starx11');
     });
   });
 }

@@ -26,6 +26,7 @@ const {
   buildMerchantReviewUpsertPayload,
   getMerchantReviewOwnerFilter,
 } = require('./merchant_offers');
+const { readDeliveryFeeIqd } = require('../lib/delivery_eligibility');
 const {
   getDriverProfile,
   getCourierProfile,
@@ -480,8 +481,8 @@ function mapOrderRow(row) {
     isPriceLocked: p.isPriceLocked === true,
     isRated: p.isRated === true,
     originalPrice: Number(p.originalPrice ?? 0),
-    itemsSubtotalIqd: Number(p.itemsSubtotalIqd ?? 0),
-    deliveryFeeIqd: Number(p.deliveryFeeIqd ?? 0),
+    itemsSubtotalIqd: Number(p.itemsSubtotalIqd ?? p.price ?? 0),
+    deliveryFeeIqd: readDeliveryFeeIqd(p),
     promoDiscountIqd: Number(p.promoDiscountIqd ?? 0),
   };
 }

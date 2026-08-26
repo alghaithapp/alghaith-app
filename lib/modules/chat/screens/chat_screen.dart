@@ -49,6 +49,10 @@ class ChatScreen extends StatefulWidget {
   final String? receiverPhone;
   final Map<String, dynamic>? merchantProfile;
   final String? contextLabel;
+  final bool embeddedInSheet;
+  final bool compactComposer;
+  final List<String>? quickReplies;
+  final VoidCallback? onClose;
 
   const ChatScreen({
     super.key,
@@ -58,6 +62,10 @@ class ChatScreen extends StatefulWidget {
     this.receiverPhone,
     this.merchantProfile,
     this.contextLabel,
+    this.embeddedInSheet = false,
+    this.compactComposer = false,
+    this.quickReplies,
+    this.onClose,
   });
 
   @override
@@ -450,6 +458,8 @@ class _ChatScreenState extends State<ChatScreen>
       );
     }
   }
+
+  Future<void> _sendQuickReply(String text) => _sendMessage(contentOverride: text);
 
   Future<void> _toggleVoicePlayback(ChatMessage msg) async {
     if (_isSending) return;
@@ -975,8 +985,8 @@ class _ChatScreenState extends State<ChatScreen>
     return false;
   }
 
-  Future<void> _sendMessage() async {
-    final content = _textController.text.trim();
+  Future<void> _sendMessage({String? contentOverride}) async {
+    final content = (contentOverride ?? _textController.text).trim();
     if (content.isEmpty || _isSending) return;
     if (!await _ensureChatProfileReady()) return;
 
@@ -1004,7 +1014,9 @@ class _ChatScreenState extends State<ChatScreen>
       _messages = [..._messages, local];
       _replyingTo = null;
     });
-    _textController.clear();
+    if (contentOverride == null) {
+      _textController.clear();
+    }
     _typingDebounce?.cancel();
     _sendTyping(false);
     _scrollToBottom();
@@ -1551,6 +1563,28 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   Widget _buildMessageContent(ChatMessage msg, bool isMe) {
+    if (ChatMessagePresenter.isSystem(msg)) {
+      return Center(
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: Colors.grey.shade200,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Text(
+            msg.content,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 13,
+              color: Colors.black87,
+            ),
+          ),
+        ),
+      );
+    }
+
     if (ChatMessagePresenter.isCall(msg)) {
       return Center(
         child: Container(
@@ -1817,80 +1851,153 @@ class _ChatScreenState extends State<ChatScreen>
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: _isSearchOpen
-              ? TextField(
-                  controller: _searchController,
-                  autofocus: true,
-                  style: const TextStyle(
-                      fontFamily: 'Cairo', fontSize: 14, color: Colors.white),
-                  cursorColor: Colors.white,
-                  decoration: InputDecoration(
-                    hintText: 'بحث في المحادثة...',
-                    hintStyle: const TextStyle(color: Colors.white60),
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                  ),
-                  onChanged: (_) => setState(() {}),
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.otherPartyName,
-                      style: const TextStyle(fontFamily: 'Cairo', fontSize: 16),
-                    ),
-                    if (!_isSearchOpen && _searchController.text.isNotEmpty)
-                      Text(
-                        '${_visibleMessages.length} نتيجة',
-                        style: const TextStyle(
-                            fontFamily: 'Cairo', fontSize: 11),
-                      ),
-                    Text(
-                      ChatThreadLabels.chatScreenSubtitle(
-                        threadType: widget.threadType,
-                        threadId: widget.threadId,
-                        contextLabel: widget.contextLabel,
-                      ),
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontSize: 11,
-                        fontWeight: FontWeight.normal,
-                      ),
-                    ),
-                  ],
+  Widget _buildEmbeddedHeader() {
+    return Container(
+      color: AppColors.primary,
+      padding: const EdgeInsets.fromLTRB(4, 4, 16, 8),
+      child: SafeArea(
+        bottom: false,
+        child: SizedBox(
+          height: 48,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton(
+                  onPressed: widget.onClose ?? () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded, color: Colors.white),
+                  tooltip: 'إغلاق',
                 ),
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          actions: [
-            IconButton(
-              onPressed: _toggleSearch,
-              icon: Icon(
-                _isSearchOpen ? Icons.close_rounded : Icons.search_rounded,
               ),
-              tooltip: _isSearchOpen ? 'إغلاق البحث' : 'بحث',
-            ),
-            if (!_isSupportThread)
-              IconButton(
-                onPressed: _showCallHistory,
-                icon: const Icon(Icons.history),
-                tooltip: 'سجل المكالمات',
+              Text(
+                widget.otherPartyName,
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
               ),
-            if (_canCall)
-              IconButton(
-                onPressed: _startCall,
-                icon: const Icon(Icons.call),
-                tooltip: 'اتصال صوتي',
-              ),
-          ],
+            ],
+          ),
         ),
-        body: Column(
+      ),
+    );
+  }
+
+  Widget _buildQuickReplies() {
+    final replies = widget.quickReplies;
+    if (replies == null || replies.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SizedBox(
+        height: 38,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: replies.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 8),
+          itemBuilder: (context, index) {
+            final label = replies[index];
+            return Material(
+              color: Colors.grey.shade100,
+              borderRadius: BorderRadius.circular(20),
+              child: InkWell(
+                onTap: _isSending ? null : () => _sendQuickReply(label),
+                borderRadius: BorderRadius.circular(20),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  PreferredSizeWidget _buildFullAppBar() {
+    return AppBar(
+      title: _isSearchOpen
+          ? TextField(
+              controller: _searchController,
+              autofocus: true,
+              style: const TextStyle(
+                  fontFamily: 'Cairo', fontSize: 14, color: Colors.white),
+              cursorColor: Colors.white,
+              decoration: InputDecoration(
+                hintText: 'بحث في المحادثة...',
+                hintStyle: const TextStyle(color: Colors.white60),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+              ),
+              onChanged: (_) => setState(() {}),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.otherPartyName,
+                  style: const TextStyle(fontFamily: 'Cairo', fontSize: 16),
+                ),
+                if (!_isSearchOpen && _searchController.text.isNotEmpty)
+                  Text(
+                    '${_visibleMessages.length} نتيجة',
+                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 11),
+                  ),
+                Text(
+                  ChatThreadLabels.chatScreenSubtitle(
+                    threadType: widget.threadType,
+                    threadId: widget.threadId,
+                    contextLabel: widget.contextLabel,
+                  ),
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11,
+                    fontWeight: FontWeight.normal,
+                  ),
+                ),
+              ],
+            ),
+      backgroundColor: AppColors.primary,
+      foregroundColor: Colors.white,
+      actions: [
+        IconButton(
+          onPressed: _toggleSearch,
+          icon: Icon(
+            _isSearchOpen ? Icons.close_rounded : Icons.search_rounded,
+          ),
+          tooltip: _isSearchOpen ? 'إغلاق البحث' : 'بحث',
+        ),
+        if (!_isSupportThread)
+          IconButton(
+            onPressed: _showCallHistory,
+            icon: const Icon(Icons.history),
+            tooltip: 'سجل المكالمات',
+          ),
+        if (_canCall)
+          IconButton(
+            onPressed: _startCall,
+            icon: const Icon(Icons.call),
+            tooltip: 'اتصال صوتي',
+          ),
+      ],
+    );
+  }
+
+  Widget _buildChatBody() {
+    return Column(
           children: [
             Expanded(
               child: _isLoading
@@ -2021,7 +2128,7 @@ class _ChatScreenState extends State<ChatScreen>
                           ],
                         ),
                       ),
-                    if (_isRecording)
+                    if (_isRecording && !widget.compactComposer)
                       Container(
                         width: double.infinity,
                         margin: const EdgeInsets.only(bottom: 6),
@@ -2048,24 +2155,27 @@ class _ChatScreenState extends State<ChatScreen>
                           ],
                         ),
                       ),
+                    _buildQuickReplies(),
                     Row(
                       children: [
-                        IconButton(
-                          onPressed: _isSending ? null : _pickAndSendImage,
-                          icon: const Icon(
-                            Icons.image_outlined,
-                            color: AppColors.primary,
+                        if (!widget.compactComposer) ...[
+                          IconButton(
+                            onPressed: _isSending ? null : _pickAndSendImage,
+                            icon: const Icon(
+                              Icons.image_outlined,
+                              color: AppColors.primary,
+                            ),
+                            tooltip: 'إرسال صورة',
                           ),
-                          tooltip: 'إرسال صورة',
-                        ),
-                        IconButton(
-                          onPressed: _isSending ? null : _openStickerPicker,
-                          icon: const Icon(
-                            Icons.sticky_note_2_outlined,
-                            color: AppColors.primary,
+                          IconButton(
+                            onPressed: _isSending ? null : _openStickerPicker,
+                            icon: const Icon(
+                              Icons.sticky_note_2_outlined,
+                              color: AppColors.primary,
+                            ),
+                            tooltip: 'ملصقات',
                           ),
-                          tooltip: 'ملصقات',
-                        ),
+                        ],
                         Expanded(
                           child: TextField(
                             controller: _textController,
@@ -2089,22 +2199,24 @@ class _ChatScreenState extends State<ChatScreen>
                           ),
                         ),
                         const SizedBox(width: 4),
-                        IconButton(
-                          onPressed: _isSending
-                              ? null
-                              : (_isRecording
-                                  ? _stopRecordingAndSend
-                                  : _startRecording),
-                          icon: Icon(
-                            _isRecording
-                                ? Icons.stop_rounded
-                                : Icons.mic_none_rounded,
-                            color: _isRecording
-                                ? const Color(0xFFC62828)
-                                : AppColors.primary,
+                        if (!widget.compactComposer)
+                          IconButton(
+                            onPressed: _isSending
+                                ? null
+                                : (_isRecording
+                                    ? _stopRecordingAndSend
+                                    : _startRecording),
+                            icon: Icon(
+                              _isRecording
+                                  ? Icons.stop_rounded
+                                  : Icons.mic_none_rounded,
+                              color: _isRecording
+                                  ? const Color(0xFFC62828)
+                                  : AppColors.primary,
+                            ),
+                            tooltip:
+                                _isRecording ? 'إيقاف وإرسال' : 'رسالة صوتية',
                           ),
-                          tooltip: _isRecording ? 'إيقاف وإرسال' : 'رسالة صوتية',
-                        ),
                         IconButton(
                           onPressed: _isSending ? null : _sendMessage,
                           icon: _isSending
@@ -2127,8 +2239,28 @@ class _ChatScreenState extends State<ChatScreen>
               ),
             ),
           ],
-        ),
-      ),
+        );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final chatBody = _buildChatBody();
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: widget.embeddedInSheet
+          ? Material(
+              color: Colors.white,
+              child: Column(
+                children: [
+                  _buildEmbeddedHeader(),
+                  Expanded(child: chatBody),
+                ],
+              ),
+            )
+          : Scaffold(
+              appBar: _buildFullAppBar(),
+              body: chatBody,
+            ),
     );
   }
 }

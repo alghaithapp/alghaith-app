@@ -206,6 +206,8 @@ export interface DriverPreRegisterPayload {
   driverPhone: string;
   fullName: string;
   note?: string;
+  /** economic | starx11 — نوع مركبة الكابتن للمطابقة مع طلبات الزبون */
+  taxiType?: string;
 }
 
 export interface DriverPreRegisterResponse {
@@ -377,6 +379,8 @@ export interface TaxiPricingConfig {
   tuktuk: TaxiTypePricing;
   wazz: TaxiTypePricing;
   economic: TaxiTypePricing;
+  /** نسبة الزيادة على أجرة الاقتصادي لستاركس 11 — قابلة للتعديل بدون تحديث المتجر */
+  starx11MarkupPercent?: number;
   includedKm: number;
   longDistanceThresholdKm: number;
   longDistanceExtraKm: number;

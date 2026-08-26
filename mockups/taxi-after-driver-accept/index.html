@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>موكاب — بعد قبول الكابتن</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --teal: #145B66;
+      --teal-dark: #0F4F5C;
+      --gold: #F5A01D;
+      --map-bg: #F4F6F8;
+      --road: #FFFFFF;
+      --road-major: #E8ECF0;
+      --park: #D8EEDF;
+      --block: #EEF1F4;
+      --ink: #1A1A1A;
+      --muted: #667085;
+      --red: #C62828;
+      --ok: #2E7D32;
+      --route: #145B66;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      font-family: Cairo, sans-serif;
+      background:
+        radial-gradient(900px 500px at 85% 0%, rgba(245,160,29,.15), transparent 55%),
+        linear-gradient(165deg, #0a2c32 0%, #145B66 50%, #0c3a42 100%);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 16px 32px;
+      gap: 18px;
+    }
+
+    .intro {
+      max-width: 920px;
+      width: 100%;
+      text-align: center;
+    }
+
+    .intro .pill {
+      display: inline-block;
+      background: rgba(46,125,50,.25);
+      color: #A5D6A7;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 6px 14px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .intro h1 {
+      font-size: clamp(22px, 4vw, 28px);
+      font-weight: 900;
+      line-height: 1.35;
+      margin-bottom: 8px;
+    }
+
+    .intro p {
+      color: rgba(255,255,255,.78);
+      font-size: 14px;
+      line-height: 1.75;
+      max-width: 660px;
+      margin: 0 auto;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    .nav-links a, .nav-links button {
+      font-family: Cairo, sans-serif;
+      font-size: 13px;
+      font-weight: 800;
+      padding: 10px 16px;
+      border-radius: 12px;
+      text-decoration: none;
+      border: none;
+      cursor: pointer;
+    }
+
+    .link-gold { background: var(--gold); color: #1a1a1a; }
+    .link-ghost {
+      background: rgba(255,255,255,.12);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,.2);
+    }
+
+    .stage-wrap {
+      display: grid;
+      grid-template-columns: minmax(280px, 1fr) auto;
+      gap: 28px;
+      align-items: start;
+      max-width: 980px;
+      width: 100%;
+    }
+
+    .notes {
+      background: rgba(255,255,255,.08);
+      border: 1px solid rgba(255,255,255,.12);
+      border-radius: 18px;
+      padding: 16px 18px;
+      font-size: 13px;
+      line-height: 1.75;
+      color: rgba(255,255,255,.88);
+    }
+
+    .notes h2 { font-size: 15px; margin-bottom: 8px; color: #FFD58A; }
+    .notes ul { padding-right: 18px; }
+    .notes li { margin-bottom: 6px; }
+
+    .phone {
+      width: 375px;
+      height: 780px;
+      background: #0a0a0a;
+      border-radius: 48px;
+      padding: 11px;
+      box-shadow: 0 50px 100px rgba(0,0,0,.5), inset 0 0 0 2px rgba(255,255,255,.1);
+      position: relative;
+      justify-self: center;
+    }
+
+    .notch {
+      position: absolute;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 126px;
+      height: 30px;
+      background: #0a0a0a;
+      border-radius: 20px;
+      z-index: 30;
+    }
+
+    .screen {
+      height: 100%;
+      border-radius: 38px;
+      overflow: hidden;
+      position: relative;
+      background: var(--map-bg);
+    }
+
+    .map-layer { position: absolute; inset: 0; overflow: hidden; }
+
+    .map-grid {
+      position: absolute;
+      inset: -20%;
+      background:
+        repeating-linear-gradient(0deg, transparent, transparent 38px, rgba(255,255,255,.55) 38px, rgba(255,255,255,.55) 40px),
+        repeating-linear-gradient(90deg, transparent, transparent 38px, rgba(255,255,255,.55) 38px, rgba(255,255,255,.55) 40px);
+    }
+
+    .block, .park, .road-major, .road-minor {
+      position: absolute;
+    }
+
+    .block { background: var(--block); border-radius: 6px; }
+    .park { background: var(--park); border-radius: 10px; opacity: .85; }
+    .road-major { background: var(--road); box-shadow: 0 0 0 1px rgba(0,0,0,.04); }
+    .road-minor { background: var(--road-major); }
+
+    /* Route line */
+    .route-svg {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+    }
+
+    .route-line {
+      fill: none;
+      stroke: var(--route);
+      stroke-width: 5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-dasharray: 12 8;
+      animation: routeDash 1.2s linear infinite;
+      opacity: .85;
+    }
+
+    @keyframes routeDash {
+      to { stroke-dashoffset: -20; }
+    }
+
+    /* Pickup pin */
+    .pickup-pin {
+      position: absolute;
+      left: 58%;
+      top: 48%;
+      transform: translate(-50%, -100%);
+      z-index: 6;
+    }
+
+    .pickup-pin .dot {
+      width: 20px;
+      height: 20px;
+      background: var(--teal);
+      border: 4px solid #fff;
+      border-radius: 50%;
+      box-shadow: 0 4px 14px rgba(20,91,102,.35);
+    }
+
+    .pickup-pin .pulse {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 40px;
+      height: 40px;
+      margin: -20px 0 0 -20px;
+      border: 2px solid rgba(20,91,102,.35);
+      border-radius: 50%;
+      animation: pinPulse 2s ease-out infinite;
+    }
+
+    @keyframes pinPulse {
+      0% { transform: scale(.5); opacity: .8; }
+      100% { transform: scale(1.8); opacity: 0; }
+    }
+
+    /* Driver car — realistic top-down PNG, no circle */
+    .driver-car {
+      position: absolute;
+      width: 58px;
+      height: 58px;
+      z-index: 7;
+      background: transparent;
+      animation: driveToPickup 6s ease-in-out infinite alternate;
+      transform-origin: 50% 50%;
+    }
+
+    .driver-car img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+      background: transparent;
+      filter: drop-shadow(0 6px 12px rgba(15, 79, 92, 0.4));
+      pointer-events: none;
+      user-select: none;
+    }
+
+    @keyframes driveToPickup {
+      0%   { left: 20%; top: 18%; transform: rotate(38deg); }
+      100% { left: 46%; top: 36%; transform: rotate(-12deg); }
+    }
+
+    .driver-car.paused { animation-play-state: paused; }
+
+    /* Floating ETA on map */
+    .eta-float {
+      position: absolute;
+      top: 108px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 12;
+      background: #fff;
+      border-radius: 16px;
+      padding: 10px 18px;
+      box-shadow: 0 8px 28px rgba(0,0,0,.14);
+      text-align: center;
+      min-width: 120px;
+    }
+
+    .eta-float .num {
+      font-size: 28px;
+      font-weight: 900;
+      color: var(--teal-dark);
+      line-height: 1;
+    }
+
+    .eta-float .lbl {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .top-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 12;
+      padding: 52px 16px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .icon-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 14px;
+      background: #fff;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 6px 18px rgba(0,0,0,.12);
+      font-size: 17px;
+      color: var(--ink);
+    }
+
+    .status-pill {
+      background: var(--ok);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 8px 14px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 6px 18px rgba(46,125,50,.35);
+    }
+
+    .status-pill .check {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: rgba(255,255,255,.25);
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+    }
+
+    /* Bottom sheet */
+    .sheet {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 15;
+      background: #fff;
+      border-radius: 28px 28px 0 0;
+      padding: 10px 18px 22px;
+      box-shadow: 0 -12px 40px rgba(0,0,0,.12);
+      max-height: 58%;
+      overflow-y: auto;
+    }
+
+    .handle {
+      width: 42px;
+      height: 5px;
+      background: #D0D5DD;
+      border-radius: 99px;
+      margin: 4px auto 12px;
+    }
+
+    .stages {
+      display: flex;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      min-width: 44px;
+    }
+
+    .stage .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #E5E7EB;
+    }
+
+    .stage.done .dot { background: var(--teal); }
+    .stage.active .dot {
+      width: 14px;
+      height: 14px;
+      background: var(--teal);
+      box-shadow: 0 0 0 3px rgba(20,91,102,.2);
+    }
+
+    .stage span {
+      font-size: 10px;
+      font-weight: 700;
+      color: #98A2B3;
+    }
+
+    .stage.done span, .stage.active span { color: var(--teal-dark); }
+
+    .stage-line {
+      flex: 1;
+      height: 3px;
+      background: #E5E7EB;
+      margin: 0 2px 14px;
+      border-radius: 99px;
+    }
+
+    .stage-line.done { background: var(--teal); }
+
+    .headline {
+      font-size: 17px;
+      font-weight: 900;
+      color: var(--teal-dark);
+      margin-bottom: 4px;
+    }
+
+    .subline {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.55;
+      margin-bottom: 14px;
+    }
+
+    .driver-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      background: #F8FAFB;
+      border: 1px solid #EEF2F4;
+      border-radius: 18px;
+      margin-bottom: 12px;
+    }
+
+    .avatar {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: linear-gradient(145deg, #1A6B78, #145B66);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+      font-weight: 900;
+      flex-shrink: 0;
+    }
+
+    .driver-info h4 {
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--ink);
+    }
+
+    .driver-info .rating {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .driver-info .rating .star { color: #F59E0B; }
+
+    .plate {
+      margin-right: auto;
+      background: #fff;
+      border: 2px solid var(--teal);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 13px;
+      font-weight: 900;
+      color: var(--teal-dark);
+      letter-spacing: 1px;
+      direction: ltr;
+    }
+
+    .contact-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .contact-btn {
+      height: 44px;
+      border-radius: 14px;
+      border: 1.5px solid #E0E8EA;
+      background: #fff;
+      font-family: Cairo, sans-serif;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--teal-dark);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .contact-btn.primary {
+      background: var(--teal);
+      color: #fff;
+      border-color: var(--teal);
+    }
+
+    .eta-banner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      background: rgba(20,91,102,.08);
+      border-radius: 14px;
+      margin-bottom: 12px;
+    }
+
+    .eta-banner .icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      background: var(--teal);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+    }
+
+    .eta-banner strong {
+      display: block;
+      font-size: 14px;
+      font-weight: 900;
+      color: var(--teal-dark);
+    }
+
+    .eta-banner span {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .timeline {
+      border: 1px solid #EEF2F4;
+      border-radius: 16px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    .timeline .stop {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .timeline .stop + .stop { margin-top: 10px; }
+
+    .timeline .pin {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-top: 4px;
+      flex-shrink: 0;
+    }
+
+    .pin-a { background: var(--gold); }
+    .pin-b { background: var(--red); }
+
+    .timeline .line {
+      width: 2px;
+      height: 14px;
+      background: #E0E8EA;
+      margin: 4px 4px 0 0;
+    }
+
+    .vehicle-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px;
+      background: #F3F3F3;
+      border-radius: 14px;
+      margin-bottom: 12px;
+    }
+
+    .vehicle-row .icon { font-size: 22px; }
+
+    .vehicle-row .model {
+      flex: 1;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .vehicle-row .fare {
+      font-size: 15px;
+      font-weight: 900;
+      color: var(--teal);
+    }
+
+    .cancel-link {
+      width: 100%;
+      background: none;
+      border: none;
+      font-family: Cairo, sans-serif;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--red);
+      cursor: pointer;
+      padding: 8px;
+    }
+
+    @media (max-width: 900px) {
+      .stage-wrap { grid-template-columns: 1fr; justify-items: center; }
+      .notes { order: 2; max-width: 375px; }
+      .phone { order: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="intro">
+    <div class="pill">معاينة — بعد موافقة الكابتن · لم يُطبَّق بعد</div>
+    <h1>الكابتن في الطريق إليك</h1>
+    <p>
+      نفس أسلوب الخريطة الحديثة: تتبع حي، وقت وصول بارز، بطاقة الكابتن،
+      اتصال ومحادثة، وتفاصيل الرحلة.
+    </p>
+    <div class="nav-links">
+      <button class="link-gold" type="button" id="toggleDrive">⏸ إيقاف / تشغيل حركة السيارة</button>
+      <a class="link-ghost" href="../taxi-search-bolt-style/index.html">← شاشة البحث</a>
+    </div>
+  </div>
+
+  <div class="stage-wrap">
+    <div class="notes">
+      <h2>محتوى الشاشة</h2>
+      <ul>
+        <li><strong>الخريطة:</strong> مسار متقطّع من موقع الكابتن إلى موقعك.</li>
+        <li><strong>السيارة:</strong> صورة واقعية من الأعلى (3D) تتحرك على الخريطة — بدون دائرة.</li>
+        <li><strong>ETA:</strong> «4 د» بارزة فوق الخريطة وفي الورقة.</li>
+        <li><strong>بطاقة الكابتن:</strong> صورة، اسم، تقييم، لوحة.</li>
+        <li><strong>تواصل:</strong> مراسلة + اتصال.</li>
+        <li><strong>تفاصيل:</strong> نوع السيارة، الأجرة، من → إلى.</li>
+      </ul>
+      <p style="margin-top:12px;font-size:12px;opacity:.85;">
+        تُطبَّق في <code style="background:rgba(0,0,0,.2);padding:2px 6px;border-radius:4px;">TaxiLiveTrackingScreen</code>
+        عند <code style="background:rgba(0,0,0,.2);padding:2px 6px;border-radius:4px;">statusKey = accepted</code>.
+      </p>
+    </div>
+
+    <div class="phone" aria-label="معاينة بعد قبول الكابتن">
+      <div class="notch"></div>
+      <div class="screen">
+        <div class="map-layer">
+          <div class="map-grid"></div>
+          <div class="block" style="left:8%;top:12%;width:28%;height:18%;"></div>
+          <div class="block" style="left:40%;top:8%;width:22%;height:22%;"></div>
+          <div class="block" style="left:68%;top:14%;width:24%;height:16%;"></div>
+          <div class="block" style="left:12%;top:38%;width:20%;height:20%;"></div>
+          <div class="block" style="left:62%;top:36%;width:26%;height:24%;"></div>
+          <div class="park" style="left:52%;top:48%;width:18%;height:14%;"></div>
+          <div class="road-major" style="left:0;top:32%;width:100%;height:10px;"></div>
+          <div class="road-major" style="left:0;top:52%;width:100%;height:8px;"></div>
+          <div class="road-major" style="left:48%;top:0;width:10px;height:100%;"></div>
+          <div class="road-minor" style="left:28%;top:0;width:6px;height:100%;"></div>
+
+          <svg class="route-svg" viewBox="0 0 375 780" preserveAspectRatio="none">
+            <path class="route-line" d="M 95 195 Q 160 240 210 310 T 218 365" />
+          </svg>
+
+          <div class="driver-car" id="driverCar">
+            <img src="assets/driver-car-map.png" width="58" height="58" alt="سيارة الكابتن على الخريطة" />
+          </div>
+
+          <div class="pickup-pin">
+            <div class="pulse"></div>
+            <div class="dot"></div>
+          </div>
+        </div>
+
+        <div class="eta-float">
+          <div class="num" id="etaNum">4</div>
+          <div class="lbl">دقيقة للوصول</div>
+        </div>
+
+        <div class="top-bar">
+          <div class="icon-btn">→</div>
+          <div class="status-pill">
+            <span class="check">✓</span>
+            تم قبول الطلب
+          </div>
+          <div class="icon-btn" style="visibility:hidden">·</div>
+        </div>
+
+        <div class="sheet">
+          <div class="handle"></div>
+
+          <div class="stages">
+            <div class="stage done"><div class="dot"></div><span>انتظار</span></div>
+            <div class="stage-line done"></div>
+            <div class="stage active"><div class="dot"></div><span>وافق</span></div>
+            <div class="stage-line"></div>
+            <div class="stage"><div class="dot"></div><span>وصل</span></div>
+            <div class="stage-line"></div>
+            <div class="stage"><div class="dot"></div><span>في الطريق</span></div>
+            <div class="stage-line"></div>
+            <div class="stage"><div class="dot"></div><span>اكتملت</span></div>
+          </div>
+
+          <div class="headline">الكابتن في الطريق إليك</div>
+          <div class="subline">انتظره في موقع الالتقاء. يمكنك مراسلته أو الاتصال به.</div>
+
+          <div class="eta-banner">
+            <div class="icon">⏱</div>
+            <div>
+              <strong>وصول الكابتن خلال 4 دقائق</strong>
+              <span>يتم التحديث تلقائياً حسب موقعه</span>
+            </div>
+          </div>
+
+          <div class="driver-card">
+            <div class="avatar">أ</div>
+            <div class="driver-info">
+              <h4>أحمد الكرخي</h4>
+              <div class="rating">
+                <span class="star">★</span>
+                <span>4.9</span>
+                <span>(128 رحلة)</span>
+              </div>
+            </div>
+            <div class="plate">12 G 4567</div>
+          </div>
+
+          <div class="contact-row">
+            <button class="contact-btn primary" type="button">💬 مراسلة</button>
+            <button class="contact-btn" type="button">📞 اتصال</button>
+          </div>
+
+          <div class="timeline">
+            <div class="stop">
+              <span class="pin pin-a"></span>
+              <span>سوق الصويرة المركزي — موقعك</span>
+            </div>
+            <div class="line"></div>
+            <div class="stop">
+              <span class="pin pin-b"></span>
+              <span>المستشفى العام — الوجهة</span>
+            </div>
+          </div>
+
+          <div class="vehicle-row">
+            <span class="icon">🚗</span>
+            <span class="model">كيا سيرato · اقتصادي · أبيض</span>
+            <span class="fare">5,750 د.ع</span>
+          </div>
+
+          <button class="cancel-link" type="button">طلب إلغاء الرحلة</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const car = document.getElementById('driverCar');
+    const etaNum = document.getElementById('etaNum');
+    let paused = false;
+    let eta = 4;
+
+    document.getElementById('toggleDrive').addEventListener('click', () => {
+      paused = !paused;
+      car.classList.toggle('paused', paused);
+      document.getElementById('toggleDrive').textContent =
+        paused ? '▶ تشغيل حركة السيارة' : '⏸ إيقاف / تشغيل حركة السيارة';
+    });
+
+    setInterval(() => {
+      if (paused) return;
+      eta = eta <= 2 ? 4 : eta - 1;
+      etaNum.textContent = String(eta);
+    }, 4000);
+  </script>
+</body>
+</html>

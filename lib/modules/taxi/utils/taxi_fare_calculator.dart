@@ -47,7 +47,12 @@ class TaxiFareCalculator {
 
   static Map<String, dynamic> _pricingForType(TaxiType type) {
     final config = AppConfigService.instance.taxiPricing;
-    final key = type == TaxiType.tuktuk ? 'tuktuk' : type == TaxiType.wazz ? 'wazz' : 'economic';
+    final key = switch (type) {
+      TaxiType.tuktuk => 'tuktuk',
+      TaxiType.wazz => 'wazz',
+      TaxiType.starx11 => 'starx11',
+      TaxiType.economic => 'economic',
+    };
     return (config[key] as Map<String, dynamic>?) ?? {};
   }
 
@@ -89,6 +94,20 @@ class TaxiFareCalculator {
   static int get economicMin => _getInt(_pricingForType(TaxiType.economic), 'min', 2000);
   static double get economicIncludedKm =>
       _getDouble(_pricingForType(TaxiType.economic), 'includedKm', 1.5);
+
+  /// نسبة الزيادة على أجرة الاقتصادي لستاركس — من app_configs بدون تحديث المتجر.
+  static double get starx11MarkupPercent =>
+      _getDouble(AppConfigService.instance.taxiPricing, 'starx11MarkupPercent', 50);
+
+  static int applyStarx11Markup(int economicFare) {
+    final markup = starx11MarkupPercent;
+    final factor = 1 + (markup.isFinite ? markup : 50) / 100;
+    return roundFareToNearestStep((economicFare * factor).round());
+  }
+
+  /// الأنواع المسموحة للمسافات الطويلة (فوق عتبة التكتك/الواز).
+  static bool isAllowedOnLongDistance(TaxiType type) =>
+      type == TaxiType.economic || type == TaxiType.starx11;
 
   static int roundFareToNearestStep(int raw) {
     final safe = raw < 0 ? 0 : raw;
@@ -182,7 +201,9 @@ class TaxiFareCalculator {
     bool isRoundTrip, {
     bool interGovernorate = false,
   }) {
-    if (interGovernorate && isRoundTrip && type == TaxiType.economic) {
+    if (interGovernorate &&
+        isRoundTrip &&
+        (type == TaxiType.economic || type == TaxiType.starx11)) {
       final oneWay = fareForType(distanceKm, type, interGovernorate: true);
       return applyInterGovernorateRoundTrip(oneWay);
     }
@@ -199,6 +220,15 @@ class TaxiFareCalculator {
     bool interGovernorate = false,
   }) {
     final safeDistance = distanceKm.isFinite && distanceKm > 0 ? distanceKm : 0.0;
+
+    if (type == TaxiType.starx11) {
+      final economic = fareForType(
+        distanceKm,
+        TaxiType.economic,
+        interGovernorate: interGovernorate,
+      );
+      return applyStarx11Markup(economic);
+    }
 
     if (interGovernorate && type == TaxiType.economic) {
       final raw = (safeDistance * interGovernorateKmRate).round();
@@ -241,6 +271,9 @@ class TaxiFareCalculator {
           typeIncludedKm,
         );
         minFare = economicMin;
+      case TaxiType.starx11:
+        // يُعالَج أعلاه عبر markup على الاقتصادي.
+        return 0;
     }
 
     final bounded = raw < minFare ? minFare : raw;

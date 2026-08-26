@@ -15,7 +15,10 @@ import {
 } from '../../utils/productPlacement';
 import { ClickableImageThumb } from '../../components/ImageLightbox';
 import { AdminPagination } from '../../components/AdminPagination';
+import { SupportChatButton } from '../../components/SupportChatButton';
+import { WhatsAppButton } from '../../components/WhatsAppButton';
 import { formatAdminMoney } from '../../utils/formatNumbers';
+import { merchantWhatsAppRole } from '../../utils/whatsapp';
 import { PRODUCT_CATEGORY_LABELS, PRODUCT_LISTING_MODE_LABELS } from './constants';
 
 type Props = {
@@ -50,6 +53,11 @@ function draftFromItem(item: PendingProductSummary): PlacementDraft {
     sectionId: String(item.sectionId ?? item.section_id ?? '').trim(),
     listingMode: String(item.listing_mode ?? item.listingMode ?? '').trim(),
   };
+}
+
+function pendingProductWhatsAppMessage(item: PendingProductSummary): string {
+  const name = String(item.name_ar ?? item.nameAr ?? 'منتجكم').trim() || 'منتجكم';
+  return `السلام عليكم، تواصل من إدارة تطبيق الغيث بخصوص إعلانكم المعلق للمراجعة: ${name}.`;
 }
 
 export function PendingProductsPage({
@@ -386,6 +394,23 @@ const PendingProductCard: React.FC<PendingProductCardProps> = ({
           السعر: <strong>{item.price > 0 ? formatAdminMoney(item.price) : '—'}</strong>
         </span>
         <Link to={`/admin/merchants/${encodeURIComponent(item.merchantPhone)}`}>عرض التاجر</Link>
+      </div>
+
+      <div className="adm-contact-actions" style={{ marginTop: 10 }}>
+        <SupportChatButton
+          phone={item.merchantPhone}
+          displayName={item.merchantStoreName}
+          orderRef={item.id}
+          label="محادثة"
+          title="محادثة في التطبيق مع التاجر"
+        />
+        <WhatsAppButton
+          phone={item.merchantPhone}
+          role={merchantWhatsAppRole(item.merchantCategory)}
+          displayName={item.merchantStoreName}
+          label="واتساب"
+          message={pendingProductWhatsAppMessage(item)}
+        />
       </div>
 
       {canApprove ? (

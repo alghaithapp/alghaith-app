@@ -10,6 +10,11 @@ import type { AdminOpsOrder } from '../../../admin-types';
 import { SupportChatButton } from '../../components/SupportChatButton';
 import { WhatsAppButton } from '../../components/WhatsAppButton';
 import { formatAdminDateTime, formatAdminMoney } from '../../utils/formatNumbers';
+import {
+  orderRequiresDelivery,
+  resolveAdminOrderDeliveryFee,
+  resolveAdminOrderItemsSubtotal,
+} from '../../utils/orderMoney';
 import { googleMapsDirUrl } from '../../utils/googleMaps';
 import { OrderCourierCell } from './OrderCourierCell';
 
@@ -52,15 +57,29 @@ export function OrderContactCell({ order }: { order: AdminOpsOrder }) {
 }
 
 export function OrderMoneyCell({ order }: { order: AdminOpsOrder }) {
-  const delivery =
-    order.deliveryFeeIqd != null && order.deliveryFeeIqd > 0
-      ? formatAdminMoney(order.deliveryFeeIqd)
-      : null;
+  const itemsSubtotal = resolveAdminOrderItemsSubtotal(order);
+  const deliveryFee = resolveAdminOrderDeliveryFee(order);
+  const requiresDelivery = orderRequiresDelivery(order);
+  const showDelivery = requiresDelivery && deliveryFee > 0;
+  const showMissingDelivery = requiresDelivery && deliveryFee <= 0;
+  const orderTotal = itemsSubtotal + (showDelivery ? deliveryFee : 0);
 
   return (
     <div className="adm-orders-money">
-      <div className="adm-orders-money-total">{formatAdminMoney(order.price)}</div>
-      {delivery ? <div className="adm-orders-money-sub">توصيل {delivery}</div> : null}
+      {showDelivery ? (
+        <>
+          <div className="adm-orders-money-sub">منتجات {formatAdminMoney(itemsSubtotal)}</div>
+          <div className="adm-orders-money-sub">توصيل {formatAdminMoney(deliveryFee)}</div>
+          <div className="adm-orders-money-total">{formatAdminMoney(orderTotal)}</div>
+        </>
+      ) : (
+        <>
+          <div className="adm-orders-money-total">{formatAdminMoney(itemsSubtotal)}</div>
+          {showMissingDelivery ? (
+            <div className="adm-orders-money-sub adm-orders-money-sub--muted">توصيل: —</div>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

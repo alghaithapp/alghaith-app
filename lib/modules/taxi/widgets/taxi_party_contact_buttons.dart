@@ -22,6 +22,9 @@ class TaxiPartyContactButtons extends StatelessWidget {
   /// عند تفعيله: زر الاتصال يتصل بالرقم الخارجي مباشرة (بدون نافذة اختيار).
   final bool externalCallDefault;
 
+  /// فتح محادثة بنصف الشاشة (أسلوب Bolt) بدل الشاشة الكاملة.
+  final bool halfSheetChat;
+
   const TaxiPartyContactButtons({
     super.key,
     required this.requestId,
@@ -31,6 +34,7 @@ class TaxiPartyContactButtons extends StatelessWidget {
     this.callLabel = 'اتصال',
     this.bothOutlined = false,
     this.externalCallDefault = false,
+    this.halfSheetChat = false,
   });
 
   String _resolveChatThreadId(BuildContext context) {
@@ -73,6 +77,7 @@ class TaxiPartyContactButtons extends StatelessWidget {
       requestId: tripId,
       otherPartyName: otherPartyName,
       receiverPhone: externalPhone,
+      halfSheet: halfSheetChat,
     );
   }
 

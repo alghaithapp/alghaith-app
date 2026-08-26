@@ -3100,6 +3100,15 @@ async function preRegisterDriverAccount(adminPhone, payload = {}) {
   }
 
   const note = String(payload.note ?? payload.notes ?? '').trim();
+  const taxiTypeRaw = String(payload.taxiType ?? payload.taxi_type ?? 'economic')
+    .trim()
+    .toLowerCase();
+  const taxiType =
+    taxiTypeRaw === 'starx11' || taxiTypeRaw === 'starx'
+      ? 'starx11'
+      : taxiTypeRaw === 'tuktuk' || taxiTypeRaw === 'wazz'
+        ? taxiTypeRaw
+        : 'economic';
   const phoneKey = await resolvePhoneKey(rawPhone);
 
   const existingUser = await getAppUser(phoneKey);
@@ -3134,6 +3143,7 @@ async function preRegisterDriverAccount(adminPhone, payload = {}) {
     name: fullName,
     phone: phoneKey,
     type: 'taxi',
+    taxiType,
     services: { taxi: true, delivery: false },
     isApproved: true,
     approvalStatus: 'approved',
@@ -3158,6 +3168,7 @@ async function preRegisterDriverAccount(adminPhone, payload = {}) {
     success: true,
     phone: phoneKey,
     fullName: String(user?.full_name ?? fullName).trim(),
+    taxiType,
     isApproved: true,
     approvalStatus: 'approved',
     driverProfileComplete: false,

@@ -2,10 +2,12 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart' as latlong2;
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gmaps;
 
 import '../../../../core/theme/app_colors.dart';
+import '../utils/taxi_map_route_utils.dart';
 
 /// مكون خريطة التكسي — Google Maps (Maps SDK) المجاني غير المحدود للموبايل.
 ///
@@ -74,6 +76,12 @@ class TaxiMapWidget extends StatefulWidget {
   /// نقاط التوقف الوسيطة — تُعرض كعلامات صغيرة برتقالية.
   final List<latlong2.LatLng> waypoints;
 
+  /// تتبع الكابتن تلقائياً على الخريطة (الكاميرا تتحرك معه).
+  final bool followDriver;
+
+  /// النقطة الثانية في إطار التتبع (موقعك أو الوجهة حسب مرحلة الرحلة).
+  final latlong2.LatLng? followFocusLocation;
+
   const TaxiMapWidget({
     super.key,
     this.onMapCreated,
@@ -97,14 +105,17 @@ class TaxiMapWidget extends StatefulWidget {
     this.dropoffMarkerHue = gmaps.BitmapDescriptor.hueOrange,
     this.pickupLabel = 'نقطة الانطلاق',
     this.dropoffLabel = 'نقطة الوصول',
+    this.followDriver = false,
+    this.followFocusLocation,
   });
 
   @override
   State<TaxiMapWidget> createState() => _TaxiMapWidgetState();
 }
 
-class _TaxiMapWidgetState extends State<TaxiMapWidget> {
-  Set<gmaps.Marker> _markers = {};
+class _TaxiMapWidgetState extends State<TaxiMapWidget>
+    with SingleTickerProviderStateMixin {
+  Set<gmaps.Marker> _staticMarkers = {};
   Set<gmaps.Polyline> _polylines = {};
   gmaps.GoogleMapController? _mapController;
   gmaps.LatLng? _lastPickupCoord;
@@ -113,13 +124,104 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
 
   gmaps.BitmapDescriptor? _driverCarIcon;
   double _driverHeading = 0;
-  latlong2.LatLng? _lastDriverLocation;
+  latlong2.LatLng? _animatedDriverLocation;
+  latlong2.LatLng? _driverAnimFrom;
+  latlong2.LatLng? _driverAnimTo;
+  late final AnimationController _driverMotionController;
+  bool _cameraFollowEnabled = true;
+  bool _programmaticCameraMove = false;
+
+  Set<gmaps.Marker> get _allMarkers {
+    final out = Set<gmaps.Marker>.from(_staticMarkers);
+    final driver = _buildDriverMarker();
+    if (driver != null) out.add(driver);
+    return out;
+  }
 
   @override
   void initState() {
     super.initState();
+    _driverMotionController = AnimationController(vsync: this)
+      ..addListener(_onDriverMotionTick);
     _loadCarIcon();
-    _rebuildMarkersAndPolylines();
+    _rebuildStaticMarkersAndPolylines();
+  }
+
+  @override
+  void dispose() {
+    _driverMotionController.dispose();
+    super.dispose();
+  }
+
+  latlong2.LatLng? get _targetDriverLocation {
+    final raw = widget.driverLocation;
+    if (raw == null) return null;
+    return TaxiMapRouteUtils.snapDriverToRoute(raw, widget.routePoints);
+  }
+
+  latlong2.LatLng? get _displayDriverLocation =>
+      _animatedDriverLocation ?? _targetDriverLocation;
+
+  void _onDriverMotionTick() {
+    final from = _driverAnimFrom;
+    final to = _driverAnimTo;
+    if (from == null || to == null) return;
+    final t = _driverMotionController.value;
+    final at = TaxiMapRouteUtils.lerp(from, to, t);
+    setState(() {
+      _animatedDriverLocation = at;
+      _driverHeading = _resolveHeading(at, fallbackFrom: from);
+    });
+    _followDriverCamera();
+  }
+
+  void _animateDriverTo(latlong2.LatLng target) {
+    final current = _displayDriverLocation;
+    if (current == null ||
+        (current.latitude == target.latitude &&
+            current.longitude == target.longitude)) {
+      setState(() {
+        _animatedDriverLocation = target;
+        _driverHeading = _resolveHeading(target);
+      });
+      _followDriverCamera();
+      return;
+    }
+
+    _driverAnimFrom = current;
+    _driverAnimTo = target;
+    const distance = latlong2.Distance();
+    final meters =
+        distance.as(latlong2.LengthUnit.Meter, current, target).abs();
+    final ms = (meters / 12.0 * 1000).round().clamp(900, 2800);
+    _driverMotionController
+      ..duration = Duration(milliseconds: ms)
+      ..forward(from: 0);
+  }
+
+  double _resolveHeading(latlong2.LatLng at, {latlong2.LatLng? fallbackFrom}) {
+    if (widget.routePoints != null && widget.routePoints!.length >= 2) {
+      return TaxiMapRouteUtils.headingOnRoute(at, widget.routePoints);
+    }
+    if (fallbackFrom != null) {
+      return TaxiMapRouteUtils.bearingDegrees(fallbackFrom, at);
+    }
+    return _driverHeading;
+  }
+
+  gmaps.Marker? _buildDriverMarker() {
+    final loc = _displayDriverLocation;
+    if (loc == null || _driverCarIcon == null) return null;
+    return gmaps.Marker(
+      markerId: const gmaps.MarkerId('driver_car'),
+      position: _toGmaps(loc),
+      icon: _driverCarIcon!,
+      anchor: const Offset(0.5, 0.5),
+      rotation: _driverHeading,
+      flat: true,
+      zIndex: 2,
+      infoWindow: const gmaps.InfoWindow(title: 'الكابتن'),
+    );
   }
 
   Future<void> _loadCarIcon() async {
@@ -127,83 +229,37 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
       final icon = await _buildCarIconMarker();
       if (!mounted) return;
       _driverCarIcon = icon;
-      _rebuildMarkersAndPolylines();
+      if (!mounted) return;
+      final target = _targetDriverLocation;
+      if (target != null) {
+        _animatedDriverLocation ??= target;
+        _driverHeading = _resolveHeading(target);
+      }
+      setState(() {});
     } catch (_) {}
   }
 
-  /// أيقونة سيارة بنفس الحجم التقريبي لدبوس الموقع الافتراضي (انطلاق/وجهة).
+  /// صورة سيارة علوية شفافة — marker على مسار الخريطة.
   Future<gmaps.BitmapDescriptor> _buildCarIconMarker() async {
-    // دبوس Google الافتراضي ≈ 48 منطقي؛ نرسم بنفس المقاس.
-    const logicalSize = 48.0;
+    const logicalSize = 56.0;
     final dpr = ui.PlatformDispatcher.instance.views.isNotEmpty
         ? ui.PlatformDispatcher.instance.views.first.devicePixelRatio
         : 3.0;
-    final size = logicalSize * dpr;
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    final center = Offset(size / 2, size / 2);
-    final stroke = 2.5 * dpr;
-
-    canvas.drawCircle(
-      center,
-      size / 2 - stroke,
-      Paint()..color = const Color(0xFF0EA5E9),
+    final targetPx = (logicalSize * dpr).round();
+    final data = await rootBundle.load('assets/images/driver_car_map.png');
+    final codec = await ui.instantiateImageCodec(
+      data.buffer.asUint8List(),
+      targetWidth: targetPx,
     );
-    canvas.drawCircle(
-      center,
-      size / 2 - stroke,
-      Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke,
-    );
-
-    const iconData = Icons.local_taxi_rounded;
-    final textPainter = TextPainter(textDirection: TextDirection.ltr)
-      ..text = TextSpan(
-        text: String.fromCharCode(iconData.codePoint),
-        style: TextStyle(
-          fontSize: 26 * dpr,
-          fontFamily: iconData.fontFamily,
-          package: iconData.fontPackage,
-          color: Colors.white,
-        ),
-      )
-      ..layout();
-    textPainter.paint(
-      canvas,
-      Offset(
-        (size - textPainter.width) / 2,
-        (size - textPainter.height) / 2,
-      ),
-    );
-
-    final image = await recorder.endRecording().toImage(
-      size.round(),
-      size.round(),
-    );
-    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    final data = bytes?.buffer.asUint8List();
-    if (data == null || data.isEmpty) {
+    final frame = await codec.getNextFrame();
+    final bytes = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+    final png = bytes?.buffer.asUint8List();
+    if (png == null || png.isEmpty) {
       return gmaps.BitmapDescriptor.defaultMarkerWithHue(
-        gmaps.BitmapDescriptor.hueAzure,
+        gmaps.BitmapDescriptor.hueGreen,
       );
     }
-    return gmaps.BitmapDescriptor.bytes(
-      data,
-      imagePixelRatio: dpr,
-    );
-  }
-
-  double _calculateHeading(latlong2.LatLng from, latlong2.LatLng to) {
-    const deg2rad = 0.0174532925;
-    const rad2deg = 57.295779513;
-    final dLng = (to.longitude - from.longitude) * deg2rad;
-    final lat1 = from.latitude * deg2rad;
-    final lat2 = to.latitude * deg2rad;
-    final y = math.sin(dLng) * math.cos(lat2);
-    final x = math.cos(lat1) * math.sin(lat2) - math.sin(lat1) * math.cos(lat2) * math.cos(dLng);
-    return math.atan2(y, x) * rad2deg;
+    return gmaps.BitmapDescriptor.bytes(png, imagePixelRatio: dpr);
   }
 
   gmaps.LatLng _toGmaps(latlong2.LatLng ll) =>
@@ -323,16 +379,35 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
         widget.dropoffDraggable != oldWidget.dropoffDraggable ||
         widget.pickupMarkerHue != oldWidget.pickupMarkerHue ||
         widget.dropoffMarkerHue != oldWidget.dropoffMarkerHue;
+    final followChanged = widget.followDriver != oldWidget.followDriver;
+    if (followChanged && widget.followDriver) {
+      _cameraFollowEnabled = true;
+    }
+    final focusChanged =
+        !_sameLatLng(widget.followFocusLocation, oldWidget.followFocusLocation);
     final driverChanged =
         !_sameLatLng(widget.driverLocation, oldWidget.driverLocation);
-    if (driverChanged && widget.driverLocation != null && _lastDriverLocation != null) {
-      _driverHeading = _calculateHeading(_lastDriverLocation!, widget.driverLocation!);
+    if (driverChanged) {
+      final target = _targetDriverLocation;
+      if (target == null) {
+        _driverMotionController.stop();
+        setState(() => _animatedDriverLocation = null);
+      } else {
+        _animateDriverTo(target);
+      }
     }
-    if (driverChanged && widget.driverLocation != null) {
-      _lastDriverLocation = widget.driverLocation;
+    if (pickupChanged || dropoffChanged || routeChanged) {
+      _rebuildStaticMarkersAndPolylines();
+      final target = _targetDriverLocation;
+      if (target != null) {
+        _animateDriverTo(target);
+      }
+    } else if ((driverChanged || focusChanged) && _driverCarIcon != null) {
+      setState(() {});
+      if (driverChanged || focusChanged) _followDriverCamera();
     }
-    if (pickupChanged || dropoffChanged || routeChanged || driverChanged) {
-      _rebuildMarkersAndPolylines();
+    if (followChanged && widget.followDriver) {
+      _followDriverCamera();
     }
   }
 
@@ -342,7 +417,7 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
     return a.latitude == b.latitude && a.longitude == b.longitude;
   }
 
-  Future<void> _rebuildMarkersAndPolylines() async {
+  Future<void> _rebuildStaticMarkersAndPolylines() async {
     final markers = <gmaps.Marker>{};
     final polylines = <gmaps.Polyline>{};
     int markerIdCounter = 0;
@@ -423,21 +498,6 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
       }
     }
 
-    // علامة موقع السائق (سيارة)
-    if (widget.driverLocation != null) {
-      markers.add(
-        gmaps.Marker(
-          markerId: gmaps.MarkerId('driver_${markerIdCounter++}'),
-          position: _toGmaps(widget.driverLocation!),
-          icon: _driverCarIcon ?? gmaps.BitmapDescriptor.defaultMarkerWithHue(gmaps.BitmapDescriptor.hueGreen),
-          anchor: const Offset(0.5, 0.5),
-          rotation: _driverHeading,
-          flat: true,
-          infoWindow: const gmaps.InfoWindow(title: 'الكابتن'),
-        ),
-      );
-    }
-
     // علامة التقاطع (crosshair) في المنتصف
     if (widget.showCrosshair) {
       markers.add(
@@ -469,11 +529,93 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
 
     if (mounted) {
       setState(() {
-        _markers = markers;
+        _staticMarkers = markers;
         _polylines = polylines;
       });
-      _fitCameraToContent();
+      if (widget.followDriver && _displayDriverLocation != null) {
+        _cameraFollowEnabled = true;
+        _followDriverCamera();
+      } else {
+        _fitCameraToContent();
+      }
     }
+  }
+
+  Future<void> _animateCameraProgrammatically(
+    gmaps.CameraUpdate update,
+  ) async {
+    final controller = _mapController;
+    if (controller == null) return;
+    _programmaticCameraMove = true;
+    try {
+      await controller.animateCamera(update);
+    } catch (_) {}
+    await Future<void>.delayed(const Duration(milliseconds: 280));
+    _programmaticCameraMove = false;
+  }
+
+  /// إطار الكاميرا: الكابتن + موقعك/وجهتك — يتحرك تلقائياً مع الكابتن.
+  Future<void> _followDriverCamera() async {
+    if (!widget.followDriver || !_cameraFollowEnabled) return;
+    final controller = _mapController;
+    if (controller == null) return;
+    final driver = _displayDriverLocation;
+    if (driver == null) return;
+
+    final focus = widget.followFocusLocation ??
+        widget.pickupLocation ??
+        widget.dropoffLocation;
+    if (focus == null) {
+      await _animateCameraProgrammatically(
+        gmaps.CameraUpdate.newLatLngZoom(_toGmaps(driver), 16.5),
+      );
+      return;
+    }
+
+    final driverG = _toGmaps(driver);
+    final focusG = _toGmaps(focus);
+    var minLat = math.min(driverG.latitude, focusG.latitude);
+    var maxLat = math.max(driverG.latitude, focusG.latitude);
+    var minLng = math.min(driverG.longitude, focusG.longitude);
+    var maxLng = math.max(driverG.longitude, focusG.longitude);
+
+    const pad = 0.0028;
+    minLat -= pad;
+    maxLat += pad;
+    minLng -= pad;
+    maxLng += pad;
+
+    if ((maxLat - minLat).abs() < 0.0012 && (maxLng - minLng).abs() < 0.0012) {
+      await _animateCameraProgrammatically(
+        gmaps.CameraUpdate.newLatLngZoom(driverG, 16.5),
+      );
+      return;
+    }
+
+    final bounds = gmaps.LatLngBounds(
+      southwest: gmaps.LatLng(minLat, minLng),
+      northeast: gmaps.LatLng(maxLat, maxLng),
+    );
+    try {
+      await _animateCameraProgrammatically(
+        gmaps.CameraUpdate.newLatLngBounds(bounds, 88),
+      );
+    } catch (_) {
+      await _animateCameraProgrammatically(
+        gmaps.CameraUpdate.newLatLngZoom(
+          gmaps.LatLng(
+            (driverG.latitude + focusG.latitude) / 2,
+            (driverG.longitude + focusG.longitude) / 2,
+          ),
+          15,
+        ),
+      );
+    }
+  }
+
+  void _resumeDriverFollow() {
+    setState(() => _cameraFollowEnabled = true);
+    _followDriverCamera();
   }
 
   Future<void> _fitCameraToContent() async {
@@ -489,6 +631,10 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
     }
     if (widget.routePoints != null && widget.routePoints!.length >= 2) {
       points.addAll(widget.routePoints!.map(_toGmaps));
+    }
+    final driver = _displayDriverLocation;
+    if (driver != null) {
+      points.add(_toGmaps(driver));
     }
 
     if (points.isEmpty) return;
@@ -549,13 +695,15 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
       height: widget.height,
       child: Directionality(
         textDirection: TextDirection.ltr,
-        child: gmaps.GoogleMap(
+        child: Stack(
+          children: [
+            gmaps.GoogleMap(
           initialCameraPosition: gmaps.CameraPosition(
             target: _center,
             zoom: widget.zoom,
           ),
           mapType: gmaps.MapType.normal,
-          markers: _markers,
+          markers: _allMarkers,
           polylines: _polylines,
           myLocationEnabled: true,
           myLocationButtonEnabled: false,
@@ -563,6 +711,12 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
           compassEnabled: true,
           buildingsEnabled: true,
           trafficEnabled: false,
+          onCameraMoveStarted: () {
+            if (_programmaticCameraMove || !widget.followDriver) return;
+            if (_cameraFollowEnabled) {
+              setState(() => _cameraFollowEnabled = false);
+            }
+          },
           onTap: (gmaps.LatLng pos) {
             widget.onMapTap?.call(
               latlong2.LatLng(pos.latitude, pos.longitude),
@@ -576,8 +730,56 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget> {
           onMapCreated: (gmaps.GoogleMapController controller) {
             _mapController = controller;
             widget.onMapCreated?.call(controller);
-            _fitCameraToContent();
+            if (widget.followDriver && _displayDriverLocation != null) {
+              _followDriverCamera();
+            } else {
+              _fitCameraToContent();
+            }
           },
+        ),
+            if (widget.followDriver &&
+                !_cameraFollowEnabled &&
+                _displayDriverLocation != null)
+              Positioned(
+                top: 12,
+                left: 12,
+                child: Material(
+                  elevation: 4,
+                  borderRadius: BorderRadius.circular(14),
+                  color: Colors.white,
+                  child: InkWell(
+                    onTap: _resumeDriverFollow,
+                    borderRadius: BorderRadius.circular(14),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.my_location_rounded,
+                            size: 18,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'تتبع الكابتن',
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primaryDark,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

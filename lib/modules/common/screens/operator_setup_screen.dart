@@ -50,7 +50,8 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
 
   bool get _isDriver => widget.role == 'driver';
 
-  bool get _isCarTaxi => _selectedTaxiType == 'economic';
+  bool get _isCarTaxi =>
+      _selectedTaxiType == 'economic' || _selectedTaxiType == 'starx11';
 
   String get _vehicleImageTitle {
     switch (_selectedTaxiType) {
@@ -58,6 +59,8 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
         return 'صورة التكتك';
       case 'wazz':
         return 'صورة الواز';
+      case 'starx11':
+        return 'صورة ستاركس 11';
       default:
         return 'صورة السيارة';
     }
@@ -69,6 +72,8 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
         return 'صورة واضحة للتكتك';
       case 'wazz':
         return 'صورة واضحة للدراجة';
+      case 'starx11':
+        return 'صورة واضحة لسيارة ستاركس 11 راكب';
       default:
         return 'صورة واضحة للمركبة';
     }
@@ -80,6 +85,8 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
         return Icons.electric_rickshaw_rounded;
       case 'wazz':
         return Icons.two_wheeler_rounded;
+      case 'starx11':
+        return Icons.airport_shuttle_rounded;
       default:
         return Icons.directions_car_rounded;
     }
@@ -301,10 +308,11 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
       return;
     }
     if (_isDriver) {
-      if (_selectedTaxiType != 'tuktuk' &&
-          _selectedTaxiType != 'wazz' &&
-          _selectedTaxiType != 'economic') {
-        _showMessage('اختر نوع الخدمة: تكتك، واز، أو تكسي اقتصادي');
+      if (_selectedTaxiType != 'economic' &&
+          _selectedTaxiType != 'starx11' &&
+          _selectedTaxiType != 'tuktuk' &&
+          _selectedTaxiType != 'wazz') {
+        _showMessage('اختر نوع الخدمة: تكسي اقتصادي أو ستاركس 11 راكب');
         return;
       }
       if (plate.isEmpty) {
@@ -529,7 +537,18 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
           ),
           if (_isDriver) ...[
             const SizedBox(height: 20),
-            const _SectionTitle(text: 'نوع الخدمة'),
+            const _SectionTitle(text: 'نوع المركبة'),
+            const SizedBox(height: 8),
+            const Text(
+              'اختر تكسي اقتصادي أو ستاركس 11 — ستصلك فقط طلبات النوع الذي تسجّل به.',
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF667085),
+                height: 1.5,
+              ),
+            ),
             const SizedBox(height: 8),
             _TaxiTypePicker(
               selected: _selectedTaxiType,
@@ -544,7 +563,9 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
                   ? 'مثال: تكتك — ركشة'
                   : _selectedTaxiType == 'wazz'
                       ? 'مثال: دراجة نارية — هوندا'
-                      : 'مثال: سيارة صالون — تاكسي',
+                      : _selectedTaxiType == 'starx11'
+                          ? 'مثال: ستاركس — 11 راكب'
+                          : 'مثال: سيارة صالون — تاكسي',
               controller: _vehicleController,
             ),
             _Field(
@@ -861,20 +882,19 @@ class _TaxiTypePicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final options = [
-      (id: 'tuktuk', type: TaxiType.tuktuk),
-      (id: 'wazz', type: TaxiType.wazz),
       (id: 'economic', type: TaxiType.economic),
+      (id: 'starx11', type: TaxiType.starx11),
     ];
 
     return Column(
       children: [
-        for (final option in options) ...[
+        for (var i = 0; i < options.length; i++) ...[
           _TaxiTypeOptionCard(
-            type: option.type,
-            isSelected: selected == option.id,
-            onTap: () => onChanged(option.id),
+            type: options[i].type,
+            isSelected: selected == options[i].id,
+            onTap: () => onChanged(options[i].id),
           ),
-          if (option.id != 'economic') const SizedBox(height: 10),
+          if (i != options.length - 1) const SizedBox(height: 10),
         ],
       ],
     );

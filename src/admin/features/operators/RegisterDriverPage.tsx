@@ -8,6 +8,7 @@ export function RegisterDriverPage() {
   const navigate = useNavigate();
   const [driverPhone, setDriverPhone] = useState('');
   const [fullName, setFullName] = useState('');
+  const [taxiType, setTaxiType] = useState<'economic' | 'starx11'>('economic');
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -20,6 +21,7 @@ export function RegisterDriverPage() {
       const result = await preRegisterDriver(token, {
         driverPhone: driverPhone.trim(),
         fullName: fullName.trim(),
+        taxiType,
         note: note.trim() || undefined,
       });
       navigate(`/admin/drivers/${encodeURIComponent(result.phone)}`);
@@ -40,7 +42,8 @@ export function RegisterDriverPage() {
       </div>
       <form className="adm-card" style={{ maxWidth: 520 }} onSubmit={submit}>
         <p style={{ marginTop: 0, color: 'var(--adm-muted)', lineHeight: 1.7 }}>
-          يُنشأ حساب السائق ويُرسل له إشعار لإكمال المستندات من التطبيق.
+          يُنشأ حساب السائق ويُرسل له إشعار لإكمال المستندات من التطبيق. اختر نوع المركبة
+          ليصلته فقط طلبات هذا النوع (اقتصادي أو ستاركس 11).
         </p>
         <div className="adm-field">
           <label className="adm-label">رقم هاتف السائق *</label>
@@ -60,6 +63,17 @@ export function RegisterDriverPage() {
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
           />
+        </div>
+        <div className="adm-field">
+          <label className="adm-label">نوع المركبة *</label>
+          <select
+            className="adm-input"
+            value={taxiType}
+            onChange={(e) => setTaxiType(e.target.value as 'economic' | 'starx11')}
+          >
+            <option value="economic">تكسي اقتصادي</option>
+            <option value="starx11">سيارة 11 راكب ستاركس</option>
+          </select>
         </div>
         <div className="adm-field">
           <label className="adm-label">ملاحظة داخلية</label>

@@ -94,7 +94,7 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
   const [pickup, setPickup] = useState<Point | null>(null);
   const [dropoff, setDropoff] = useState<Point | null>(null);
   const [pickMode, setPickMode] = useState<'pickup' | 'dropoff'>('pickup');
-  const [taxiType, setTaxiType] = useState<'economic' | 'wazz' | 'tuktuk'>('economic');
+  const [taxiType, setTaxiType] = useState<'economic' | 'starx11'>('economic');
   const [tripType, setTripType] = useState<'one_way' | 'round_trip'>('one_way');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -336,8 +336,7 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
               onChange={(e) => setTaxiType(e.target.value as typeof taxiType)}
             >
               <option value="economic">تكسي اقتصادي</option>
-              <option value="wazz">واز</option>
-              <option value="tuktuk">تكتك</option>
+              <option value="starx11">سيارة 11 راكب ستاركس</option>
             </select>
           </label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

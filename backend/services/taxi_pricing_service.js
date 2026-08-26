@@ -6,6 +6,7 @@
  *   تكتك: حتى 2 كم = 1,000 د.ع، ثم +250 لكل كم إضافي
  *   واز: حتى 2 كم = 1,500 د.ع، ثم +300 لكل كم إضافي
  *   تكسي اقتصادي (يومية حتى 13 كم): حتى 1.5 كم = 2,000 د.ع، ثم +500 لكل كم
+ *   ستاركس 11: أجرة الاقتصادي + نسبة قابلة للتعديل (افتراضي +50٪)
  *   ذهاب وعودة ≤ 13 كم: الذهاب + 70٪ عودة
  *   فوق 13 كم: 300 د.ع لكل كم من أول كيلومتر (ذهاب وعودة = الذهاب + 60٪)
  */
@@ -14,11 +15,13 @@ const { getTaxiPricing } = require('./app_config_service');
 
 const ECONOMIC_ONLY_DISTANCE_KM = 10;
 const DEFAULT_FLAT_KM_RATE_MIN_KM = 13;
+const DEFAULT_STARX11_MARKUP_PERCENT = 50;
 
 const _DEFAULTS = {
   tuktuk: { base: 1000, extraKm: 250, min: 1000 },
   wazz: { base: 1500, extraKm: 300, min: 1500 },
   economic: { base: 2000, extraKm: 500, min: 2000, includedKm: 1.5 },
+  starx11MarkupPercent: DEFAULT_STARX11_MARKUP_PERCENT,
   includedKm: 2.0,
   longDistanceThresholdKm: 15.0,
   longDistanceExtraKm: 400,
@@ -50,8 +53,9 @@ function normalizeTaxiType(value) {
   const type = String(value || 'economic').trim().toLowerCase();
   if (type === 'tuktuk' || type === 'tuk_tuk') return 'tuktuk';
   if (type === 'wazz') return 'wazz';
+  if (type === 'starx11' || type === 'starx') return 'starx11';
   if (type === 'super') return 'economic';
-  return type in { tuktuk:1, wazz:1, economic:1 } ? type : 'economic';
+  return type in { tuktuk: 1, wazz: 1, economic: 1, starx11: 1 } ? type : 'economic';
 }
 
 function isEconomicOnlyDistance(distanceKm) {
@@ -59,11 +63,34 @@ function isEconomicOnlyDistance(distanceKm) {
   return Number.isFinite(distance) && distance > ECONOMIC_ONLY_DISTANCE_KM;
 }
 
+function isAllowedOnLongDistance(taxiType) {
+  const type = normalizeTaxiType(taxiType);
+  return type === 'economic' || type === 'starx11';
+}
+
+function starx11MarkupPercent(pricing) {
+  const raw = Number(pricing?.starx11MarkupPercent);
+  if (Number.isFinite(raw) && raw >= 0) return raw;
+  return DEFAULT_STARX11_MARKUP_PERCENT;
+}
+
+function applyStarx11Markup(economicFare, pricing) {
+  const roundingStep = Number(pricing?.roundingStep) || 250;
+  const factor = 1 + starx11MarkupPercent(pricing) / 100;
+  const raw = Math.round(Math.max(0, Number(economicFare) || 0) * factor);
+  return roundFareToNearestStep(raw, roundingStep);
+}
+
 async function fareForType(distanceKm, taxiType, options = {}) {
   const pricing = await _pricing();
   const type = normalizeTaxiType(taxiType);
   const roundingStep = Number(pricing.roundingStep) || 250;
   const safeDistance = Number.isFinite(distanceKm) && distanceKm > 0 ? distanceKm : 0;
+
+  if (type === 'starx11') {
+    const economic = await fareForType(distanceKm, 'economic', options);
+    return applyStarx11Markup(economic, pricing);
+  }
 
   if (options.interGovernorate && type === 'economic') {
     const rate = Number(pricing.interGovernorateKmRate) || 300;
@@ -169,7 +196,9 @@ module.exports = {
   calculateFare,
   normalizeTaxiType,
   isEconomicOnlyDistance,
+  isAllowedOnLongDistance,
   isInterGovernorateTrip,
   fareForType,
+  applyStarx11Markup,
   roundFareToNearestStep,
 };

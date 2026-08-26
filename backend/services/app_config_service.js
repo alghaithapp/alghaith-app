@@ -44,6 +44,7 @@ async function getTaxiPricing() {
     tuktuk: { base: 1000, extraKm: 250, min: 1000 },
     wazz: { base: 1500, extraKm: 300, min: 1500 },
     economic: { base: 2000, extraKm: 500, min: 2000, includedKm: 1.5 },
+    starx11MarkupPercent: 50,
     includedKm: 2.0,
     longDistanceThresholdKm: 15.0,
     longDistanceExtraKm: 400,
@@ -73,7 +74,7 @@ async function getTaxiConfig() {
     pendingPollIntervalSeconds: 3,
     activeTripPollIntervalSeconds: 5,
     driverIncomingPollIntervalSeconds: 8,
-    enabledTaxiTypes: ['economic', 'wazz', 'tuktuk'],
+    enabledTaxiTypes: ['economic', 'starx11'],
   });
 }
 
@@ -84,17 +85,27 @@ async function getVoiceCallsEnabled() {
 }
 
 async function isTaxiTypeEnabled(taxiType) {
+  const type = String(taxiType || '').trim().toLowerCase();
   const cfg = await getTaxiConfig();
   const enabled = cfg.enabledTaxiTypes;
   if (!Array.isArray(enabled) || enabled.length === 0) return true;
-  return enabled.includes(String(taxiType || '').trim().toLowerCase());
+  if (enabled.includes(type)) return true;
+  // حتى تُحدَّث إعدادات الإنتاج القديمة: ستاركس يتبع تفعيل الاقتصادي.
+  if (type === 'starx11' && enabled.includes('economic')) return true;
+  return false;
 }
 
 async function getEnabledTaxiTypes() {
   const cfg = await getTaxiConfig();
   const enabled = cfg.enabledTaxiTypes;
-  if (!Array.isArray(enabled) || enabled.length === 0) return ['economic', 'wazz', 'tuktuk'];
-  return enabled;
+  if (!Array.isArray(enabled) || enabled.length === 0) {
+    return ['economic', 'starx11'];
+  }
+  const next = [...enabled];
+  if (next.includes('economic') && !next.includes('starx11')) {
+    next.push('starx11');
+  }
+  return next;
 }
 
 const TAXI_DELIVERY_DEFAULTS = {

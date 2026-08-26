@@ -22,6 +22,8 @@ export function taxiTypeLabel(value?: string | null) {
       return 'تكتك';
     case 'wazz':
       return 'واز';
+    case 'starx11':
+      return 'ستاركس 11 راكب';
     case 'economic':
       return 'تكسي اقتصادي';
     default:

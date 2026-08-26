@@ -260,6 +260,16 @@ class _TaxiRatingScreenState extends State<TaxiRatingScreen> {
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
+                                    'سيتم الاحتفاظ بتقييمك بشكل سري ولن يعرف السائق به.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontFamily: 'Cairo',
+                                      fontSize: 11,
+                                      color: Colors.grey[600],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
                                     'التقييم مطلوب لإكمال الرحلة وتحسين جودة الخدمة',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(

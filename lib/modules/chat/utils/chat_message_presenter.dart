@@ -10,6 +10,8 @@ class ChatMessagePresenter {
 
   static bool isCall(ChatMessage message) => message.messageType == 'call';
 
+  static bool isSystem(ChatMessage message) => message.messageType == 'system';
+
   static bool isSticker(ChatMessage message) => message.messageType == 'sticker';
 
   static bool isImage(ChatMessage message) => message.messageType == 'image';
@@ -141,6 +143,7 @@ class ChatMessagePresenter {
   }
 
   static String inboxPreview(ChatMessage message) {
+    if (isSystem(message)) return message.content;
     if (isSticker(message)) return 'ملصق';
     if (isImage(message)) return 'صورة';
     if (isVoice(message)) return '🎤 رسالة صوتية';

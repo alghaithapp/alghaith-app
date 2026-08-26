@@ -68,12 +68,15 @@ class DriverProfileFields {
         return 'تكتك';
       case 'wazz':
         return 'واز';
+      case 'starx11':
+        return 'ستاركس 11 راكب';
       default:
         return 'تكسي اقتصادي';
     }
   }
 
-  static bool needsVehicleRegistration(String type) => type == 'economic';
+  static bool needsVehicleRegistration(String type) =>
+      type == 'economic' || type == 'starx11';
 
   /// هل جميع المستندات المطلوبة مرفوعة؟
   static bool hasRequiredUploads(Map<String, dynamic>? profile) {
@@ -107,7 +110,10 @@ class DriverProfileFields {
         area(profile).isNotEmpty &&
         plate(profile).isNotEmpty &&
         mukhtarName(profile).isNotEmpty &&
-        (type == 'tuktuk' || type == 'wazz' || type == 'economic') &&
+        (type == 'tuktuk' ||
+            type == 'wazz' ||
+            type == 'economic' ||
+            type == 'starx11') &&
         profileImage(profile).isNotEmpty &&
         carImage(profile).isNotEmpty &&
         idFrontImage(profile).isNotEmpty &&

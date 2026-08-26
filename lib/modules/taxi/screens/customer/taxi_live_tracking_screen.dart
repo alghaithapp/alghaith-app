@@ -24,6 +24,7 @@ import '../../widgets/taxi_party_avatar.dart';
 import '../../widgets/taxi_party_contact_buttons.dart';
 import '../../widgets/taxi_plate_badge.dart';
 import '../../widgets/taxi_search_radar.dart';
+import '../../widgets/taxi_trip_chat_sheet.dart';
 import '../../widgets/taxi_trip_stage_strip.dart';
 import '../../../../widgets/app_image.dart';
 
@@ -52,6 +53,9 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
   bool _exitAfterTripEnded = false;
   bool _transferred = false;
   bool _sawAssignedDriver = false;
+  bool _arrivedChatShown = false;
+  bool _arrivedChatOpen = false;
+  String? _arrivedChatRequestId;
 
   Timer? _timer;
   Timer? _nearbyTimer;
@@ -251,11 +255,54 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
         setState(() {
           _sawAssignedDriver = false;
           _transferred = true;
+          _arrivedChatShown = false;
+          _arrivedChatRequestId = null;
         });
         _startNearbyCountPolling();
         _startCountdown();
       });
     }
+  }
+
+  void _maybeOpenArrivedChat(TaxiRequest? request) {
+    if (request == null) return;
+    if (request.statusKey != 'arrived') return;
+    if (_arrivedChatOpen) return;
+    if (_arrivedChatShown && _arrivedChatRequestId == request.id) return;
+
+    _arrivedChatShown = true;
+    _arrivedChatRequestId = request.id;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || _arrivedChatOpen) return;
+      _arrivedChatOpen = true;
+      await TaxiTripChatSheet.show(
+        context,
+        requestId: request.id,
+        otherPartyName: TaxiLabels.captainTitle(request.driverName),
+        receiverPhone: request.driverPhone,
+      );
+      if (mounted) _arrivedChatOpen = false;
+    });
+  }
+
+  LatLng? _mapFollowFocus(
+    TaxiRequest? request,
+    LatLng? pickup,
+    LatLng? dropoff,
+  ) {
+    if (pickup == null && dropoff == null) return null;
+    if (request == null) return pickup ?? dropoff;
+    const enRouteToDropoff = {
+      'picked_up',
+      'in_progress',
+      'return_on_way',
+      'return_arrived',
+    };
+    if (enRouteToDropoff.contains(request.statusKey)) {
+      return dropoff ?? pickup;
+    }
+    return pickup ?? dropoff;
   }
 
   void _popIfTripEnded(TaxiRequest? request) {
@@ -416,6 +463,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
             final searching = _isSearching(request);
 
             _handleAssignedOrTransfer(request);
+            _maybeOpenArrivedChat(request);
             _popIfTripEnded(request);
 
             if (pendingRating != null) {
@@ -461,6 +509,12 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                 : null;
 
             final waypoints = request?.waypoints ?? trip?.waypoints ?? const <TaxiWaypoint>[];
+            final followDriver = !searching &&
+                request != null &&
+                request.hasAssignedDriver &&
+                request.statusKey != 'completed' &&
+                request.statusKey != 'cancelled';
+            final followFocus = _mapFollowFocus(request, pickup, dropoff);
 
             return Stack(
               children: [
@@ -474,6 +528,8 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                         .toList(),
                     routePoints: _routePoints,
                     driverLocation: driverLoc,
+                    followDriver: followDriver,
+                    followFocusLocation: followFocus,
                     zoom: 14,
                     dropoffDraggable: false,
                   ),
@@ -1068,6 +1124,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
         externalPhone: request.driverPhone,
         chatLabel: 'مراسلة',
         callLabel: 'اتصال',
+        halfSheetChat: request.statusKey == 'arrived',
       ),
       if (!request.hasDriverLocation) ...[
         const SizedBox(height: 10),

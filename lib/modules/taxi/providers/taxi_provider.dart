@@ -1490,9 +1490,10 @@ class TaxiProvider extends ChangeNotifier {
 
   /// إكمال رحلة الذهاب عند البازار — يحرّر الكابتن ويُنشئ طلب عودة مستقلاً
   /// يُستلم حصرياً بكود الرحلة من أي كابتن بازار.
-  Future<bool> completeBazaarOutbound(String id) async {
+  Future<bool> completeBazaarOutbound(String id, {int? collectedFare}) async {
     try {
-      final result = await TaxiApiService.completeBazaarOutbound(id);
+      final result =
+          await TaxiApiService.completeBazaarOutbound(id, collectedFare: collectedFare);
       await refreshTaxiRequests();
       if (_currentRequest?.id == id) {
         await loadDriverActiveRequest();
@@ -1511,8 +1512,14 @@ class TaxiProvider extends ChangeNotifier {
         'Return arrived',
       );
 
-  Future<void> completeTaxiRequest(String id) =>
-      _updateSyncedTaxiStatus(id, 'completed', 'مكتمل', 'Completed');
+  Future<void> completeTaxiRequest(String id, {int? collectedFare}) =>
+      _updateSyncedTaxiStatus(
+        id,
+        'completed',
+        'مكتمل',
+        'Completed',
+        collectedFare: collectedFare,
+      );
 
   Future<List<TaxiRequest>> fetchBazaarIncomingRequests() async {
     final list = await TaxiApiService.getBazaarIncomingRequests();
@@ -1606,8 +1613,9 @@ class TaxiProvider extends ChangeNotifier {
     String requestId,
     String statusKey,
     String statusAr,
-    String statusEn,
-  ) async {
+    String statusEn, {
+    int? collectedFare,
+  }) async {
     final phone = _trimmedOrNull(_authPhone);
     if (phone == null) throw Exception('رقم الهاتف غير متوفر');
 
@@ -1631,6 +1639,7 @@ class TaxiProvider extends ChangeNotifier {
         statusKey,
         statusAr,
         statusEn,
+        collectedFare: collectedFare,
       );
       if (!socketSent) {
         await _updateStatusWithRetry(
@@ -1639,6 +1648,7 @@ class TaxiProvider extends ChangeNotifier {
           statusKey: statusKey,
           statusAr: statusAr,
           statusEn: statusEn,
+          collectedFare: collectedFare,
         );
       }
     } catch (e) {
@@ -1689,6 +1699,7 @@ class TaxiProvider extends ChangeNotifier {
     required String statusKey,
     required String statusAr,
     required String statusEn,
+    int? collectedFare,
   }) async {
     try {
       await SupabaseService.updateTaxiRequestStatus(
@@ -1697,6 +1708,7 @@ class TaxiProvider extends ChangeNotifier {
         statusKey: statusKey,
         statusAr: statusAr,
         statusEn: statusEn,
+        collectedFare: collectedFare,
       );
     } catch (firstError) {
       await Future<void>.delayed(const Duration(milliseconds: 700));
@@ -1706,6 +1718,7 @@ class TaxiProvider extends ChangeNotifier {
         statusKey: statusKey,
         statusAr: statusAr,
         statusEn: statusEn,
+        collectedFare: collectedFare,
       );
     }
   }
@@ -1717,8 +1730,9 @@ class TaxiProvider extends ChangeNotifier {
     String requestId,
     String statusKey,
     String statusAr,
-    String statusEn,
-  ) async {
+    String statusEn, {
+    int? collectedFare,
+  }) async {
     try {
       final token = _trimmedOrNull(ApiClient.instance.sessionToken);
       if (token == null || token.isEmpty) return false;
@@ -1728,6 +1742,7 @@ class TaxiProvider extends ChangeNotifier {
         statusKey: statusKey,
         statusAr: statusAr,
         statusEn: statusEn,
+        collectedFare: collectedFare,
       );
       return true;
     } catch (_) {

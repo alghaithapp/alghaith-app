@@ -45,6 +45,7 @@ const DELIVERY_LABELS: Record<string, string> = {
 
 const TAXI_TYPE_LABELS: Record<string, string> = {
   economic: 'اقتصادي',
+  starx11: 'ستاركس 11',
   wazz: 'واز',
   tuktuk: 'تكتك',
 };

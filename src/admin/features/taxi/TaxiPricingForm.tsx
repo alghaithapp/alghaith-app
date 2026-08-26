@@ -22,6 +22,7 @@ type Draft = {
   economicExtraKm: number;
   longDistanceThresholdKm: number;
   longDistanceExtraKm: number;
+  starx11MarkupPercent: number;
   tuktukBase: number;
   tuktukExtraKm: number;
   tuktukMin: number;
@@ -44,6 +45,7 @@ const DEFAULT_DRAFT: Draft = {
   economicExtraKm: 500,
   longDistanceThresholdKm: 15,
   longDistanceExtraKm: 400,
+  starx11MarkupPercent: 50,
   tuktukBase: 1000,
   tuktukExtraKm: 250,
   tuktukMin: 1000,
@@ -109,6 +111,7 @@ function draftFromConfig(raw: Record<string, unknown>): Draft {
     economicExtraKm: economic.extraKm,
     longDistanceThresholdKm: num(raw.longDistanceThresholdKm, 15),
     longDistanceExtraKm: num(raw.longDistanceExtraKm, 400),
+    starx11MarkupPercent: num(raw.starx11MarkupPercent, 50),
     tuktukBase: tuktuk.base,
     tuktukExtraKm: tuktuk.extraKm,
     tuktukMin: tuktuk.min,
@@ -127,7 +130,15 @@ function previewFares(distanceKm: number, draft: Draft) {
   const roundRaw = Math.round(oneWay * (1 + draft.returnPercent / 100));
   const roundTrip = roundStep(roundRaw, draft.roundingStep);
   const usesGovernorate = km > draft.minKm;
-  return { oneWay, roundTrip, usesGovernorate };
+  const starxOneWay = roundStep(
+    Math.round(oneWay * (1 + draft.starx11MarkupPercent / 100)),
+    draft.roundingStep,
+  );
+  const starxRoundTrip = roundStep(
+    Math.round(roundTrip * (1 + draft.starx11MarkupPercent / 100)),
+    draft.roundingStep,
+  );
+  return { oneWay, roundTrip, starxOneWay, starxRoundTrip, usesGovernorate };
 }
 
 function Field({
@@ -213,6 +224,10 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
       setError('نسبة العودة للرحلات القصيرة يجب أن تكون بين 0 و 200.');
       return;
     }
+    if (draft.starx11MarkupPercent < 0 || draft.starx11MarkupPercent > 500) {
+      setError('نسبة زيادة ستاركس يجب أن تكون بين 0 و 500.');
+      return;
+    }
     setSaving(true);
     setError('');
     setSuccess('');
@@ -241,6 +256,7 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
           min: draft.economicBase,
           includedKm: draft.economicIncludedKm,
         },
+        starx11MarkupPercent: draft.starx11MarkupPercent,
         includedKm: draft.includedKm,
         longDistanceThresholdKm: draft.longDistanceThresholdKm,
         longDistanceExtraKm: draft.longDistanceExtraKm,
@@ -370,7 +386,7 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
       <div className="adm-card">
         <h2 style={{ margin: '0 0 8px', fontSize: '1.1rem' }}>تسعيرة المدينة (حتى 13 كم)</h2>
         <p style={{ color: 'var(--adm-muted)', marginTop: 0 }}>
-          للرحلات حتى حد المسافة الطويلة. التكسي الاقتصادي هو النوع الفعّال حالياً.
+          للرحلات حتى حد المسافة الطويلة. التكسي الاقتصادي هو النوع الأساسي.
         </p>
         <div className="adm-grid adm-grid-2" style={{ gap: 16 }}>
           <Field
@@ -398,6 +414,35 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
             disabled={!canOperate}
             onChange={(longDistanceExtraKm) => patch({ longDistanceExtraKm })}
           />
+        </div>
+      </div>
+
+      <div className="adm-card">
+        <h2 style={{ margin: '0 0 8px', fontSize: '1.1rem' }}>سيارة 11 راكب ستاركس</h2>
+        <p style={{ color: 'var(--adm-muted)', marginTop: 0 }}>
+          تسعير منفصل عن التكسي الاقتصادي ومندوب التوصيل. الأجرة = أجرة الاقتصادي × (1 + النسبة٪)،
+          ويُحفظ التغيير في الإعدادات فوراً دون تحديث التطبيق.
+        </p>
+        <div className="adm-grid adm-grid-2" style={{ gap: 16 }}>
+          <Field
+            label="نسبة الزيادة عن أجرة الاقتصادي (%)"
+            hint="مثال: 50 تعني أجرة ستاركس = أجرة الاقتصادي + 50٪"
+            value={draft.starx11MarkupPercent}
+            disabled={!canOperate}
+            onChange={(starx11MarkupPercent) => patch({ starx11MarkupPercent })}
+          />
+          <div>
+            <div className="adm-stat-label">معاينة ذهاب (حسب المسافة أعلاه)</div>
+            <div className="adm-stat-value">
+              {preview ? formatAdminMoney(preview.starxOneWay) : '—'}
+            </div>
+            <div className="adm-stat-label" style={{ marginTop: 8 }}>
+              معاينة ذهاب وعودة
+            </div>
+            <div className="adm-stat-value" style={{ fontSize: '1.25rem' }}>
+              {preview ? formatAdminMoney(preview.starxRoundTrip) : '—'}
+            </div>
+          </div>
         </div>
       </div>
 
