@@ -31,6 +31,7 @@ import 'taxi_saved_places_screen.dart';
 import 'taxi_open_trip_screen.dart';
 import '../../widgets/taxi_customer_trip_actions.dart';
 import '../../utils/taxi_labels.dart';
+import '../../utils/taxi_stop_wait_options.dart';
 import '../../utils/taxi_type_availability.dart';
 
 /// هدف اختيار الموقع من الخريطة.
