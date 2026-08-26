@@ -74,7 +74,7 @@ async function getTaxiConfig() {
     pendingPollIntervalSeconds: 3,
     activeTripPollIntervalSeconds: 5,
     driverIncomingPollIntervalSeconds: 8,
-    enabledTaxiTypes: ['economic', 'starx11'],
+    enabledTaxiTypes: ['economic'],
   });
 }
 
@@ -86,12 +86,12 @@ async function getVoiceCallsEnabled() {
 
 async function isTaxiTypeEnabled(taxiType) {
   const type = String(taxiType || '').trim().toLowerCase();
+  // ستاركس 11 راكب: «قريباً» للزبائن — فعّل لاحقاً من enabledTaxiTypes.
+  if (type === 'starx11') return false;
   const cfg = await getTaxiConfig();
   const enabled = cfg.enabledTaxiTypes;
   if (!Array.isArray(enabled) || enabled.length === 0) return true;
   if (enabled.includes(type)) return true;
-  // حتى تُحدَّث إعدادات الإنتاج القديمة: ستاركس يتبع تفعيل الاقتصادي.
-  if (type === 'starx11' && enabled.includes('economic')) return true;
   return false;
 }
 
@@ -99,13 +99,9 @@ async function getEnabledTaxiTypes() {
   const cfg = await getTaxiConfig();
   const enabled = cfg.enabledTaxiTypes;
   if (!Array.isArray(enabled) || enabled.length === 0) {
-    return ['economic', 'starx11'];
+    return ['economic'];
   }
-  const next = [...enabled];
-  if (next.includes('economic') && !next.includes('starx11')) {
-    next.push('starx11');
-  }
-  return next;
+  return [...enabled];
 }
 
 const TAXI_DELIVERY_DEFAULTS = {

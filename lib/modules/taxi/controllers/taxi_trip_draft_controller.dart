@@ -11,7 +11,7 @@ import '../services/taxi_place_search_service.dart';
 import '../services/taxi_places_service.dart';
 import '../utils/taxi_distance_calculator.dart';
 import '../utils/taxi_fare_calculator.dart';
-import '../utils/taxi_stop_wait_options.dart';
+import '../utils/taxi_type_availability.dart';
 
 /// نتيجة تطبيق اقتراح — للشاشة لتنفيذ حركة الخريطة.
 class TaxiSuggestionApplyResult {
@@ -207,7 +207,9 @@ class TaxiTripDraftController extends ChangeNotifier {
   }
 
   void setSelectedTaxiType(TaxiType type) {
-    if (type == TaxiType.tuktuk || type == TaxiType.wazz) {
+    if (!TaxiTypeAvailability.isCustomerSelectable(type)) {
+      selectedTaxiType = TaxiType.economic;
+    } else if (type == TaxiType.tuktuk || type == TaxiType.wazz) {
       selectedTaxiType = TaxiType.economic;
     } else if (isEconomicOnlyTrip &&
         !TaxiFareCalculator.isAllowedOnLongDistance(type)) {
@@ -758,7 +760,8 @@ class TaxiTripDraftController extends ChangeNotifier {
       fareEconomic = openTripBaseFare;
     } else {
       if (selectedTaxiType == TaxiType.tuktuk ||
-          selectedTaxiType == TaxiType.wazz) {
+          selectedTaxiType == TaxiType.wazz ||
+          !TaxiTypeAvailability.isCustomerSelectable(selectedTaxiType)) {
         selectedTaxiType = TaxiType.economic;
       }
       await calculateFares();

@@ -31,7 +31,7 @@ import 'taxi_saved_places_screen.dart';
 import 'taxi_open_trip_screen.dart';
 import '../../widgets/taxi_customer_trip_actions.dart';
 import '../../utils/taxi_labels.dart';
-import '../../utils/taxi_stop_wait_options.dart';
+import '../../utils/taxi_type_availability.dart';
 
 /// هدف اختيار الموقع من الخريطة.
 enum _MapPickTarget { pickup, dropoff, stop }
@@ -832,6 +832,9 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                               price: '${_draft.fareStarx11} د.ع',
                               isSelected: _draft.selectedTaxiType ==
                                   TaxiType.starx11,
+                              enabled: TaxiTypeAvailability
+                                  .isCustomerSelectable(TaxiType.starx11),
+                              comingSoon: TaxiTypeAvailability.starx11ComingSoon,
                               onTap: () => _draft
                                   .setSelectedTaxiType(TaxiType.starx11),
                             ),
@@ -2858,6 +2861,7 @@ class _FareOptionCard extends StatelessWidget {
   final bool isSelected;
   final VoidCallback onTap;
   final bool enabled;
+  final bool comingSoon;
 
   const _FareOptionCard({
     required this.type,
@@ -2865,6 +2869,7 @@ class _FareOptionCard extends StatelessWidget {
     required this.isSelected,
     required this.onTap,
     this.enabled = true,
+    this.comingSoon = false,
   });
 
   @override
@@ -2937,9 +2942,9 @@ class _FareOptionCard extends StatelessWidget {
                           color: const Color(0xFFEEF2F4),
                           borderRadius: BorderRadius.circular(6),
                         ),
-                        child: const Text(
-                          'غير متاح حالياً',
-                          style: TextStyle(
+                        child: Text(
+                          comingSoon ? 'قريباً' : 'غير متاح حالياً',
+                          style: const TextStyle(
                             fontFamily: 'Cairo',
                             fontSize: 10,
                             fontWeight: FontWeight.w800,
