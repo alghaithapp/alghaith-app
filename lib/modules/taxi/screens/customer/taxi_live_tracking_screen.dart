@@ -195,7 +195,10 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
       );
       _startCountdown();
       _loadRoute();
-      setState(() {});
+      setState(() {
+        _submitError = false;
+        _errorMessage = '';
+      });
     } else {
       setState(() {
         _submitError = true;

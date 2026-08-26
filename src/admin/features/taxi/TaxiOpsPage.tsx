@@ -4,6 +4,7 @@ import {
   adminAssignTaxiCaptain,
   adminCancelTaxiTrip,
   adminCompleteTaxiTrip,
+  adminRematchTaxiTrip,
   loadAdminTaxiCaptainLeaderboard,
   loadAdminTaxiTripsFiltered,
   loadTaxiComplaints,
@@ -20,12 +21,14 @@ import { AdminPagination } from '../../components/AdminPagination';
 import { formatAdminDateTime, formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
 import { MapPin, Navigation, Route } from 'lucide-react';
 import { AssignTaxiCaptainModal } from './AssignTaxiCaptainModal';
+import { CreateTaxiRequestModal } from './CreateTaxiRequestModal';
 
 const TRIGGER_LABELS: Record<string, string> = {
   create: 'طلب جديد',
   transfer: 'تحويل الرحلة',
   admin_assign: 'تعيين من الإدارة',
   admin_reassign: 'تحويل كابتن من الإدارة',
+  admin_rematch: 'إعادة إرسال من الإدارة',
   reject_rematch: 'بحث بديل بعد الرفض',
 };
 
@@ -272,6 +275,7 @@ export function TaxiOpsPage() {
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
   const [assignTrip, setAssignTrip] = useState<AdminTaxiTrip | null>(null);
+  const [showCreateTrip, setShowCreateTrip] = useState(false);
   const [expandedTripId, setExpandedTripId] = useState('');
   const [pushHealth, setPushHealth] = useState<{
     onlineCount: number;
@@ -388,8 +392,17 @@ export function TaxiOpsPage() {
 
   return (
     <div>
-      <div className="adm-page-header">
-        <h1>تشغيل التكسي</h1>
+      <div className="adm-page-header" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <h1 style={{ margin: 0, flex: 1 }}>تشغيل التكسي</h1>
+        {canOperate && (
+          <button
+            type="button"
+            className="adm-btn adm-btn-primary"
+            onClick={() => setShowCreateTrip(true)}
+          >
+            طلب باسم زبون
+          </button>
+        )}
       </div>
 
       <div
@@ -1013,7 +1026,24 @@ export function TaxiOpsPage() {
         <AssignTaxiCaptainModal
           trip={assignTrip}
           busy={busyId === assignTrip.id}
+          rematchBusy={busyId === `rematch:${assignTrip.id}`}
           onClose={() => setAssignTrip(null)}
+          onRematch={() => {
+            const hasCaptain = Boolean(
+              assignTrip.driverName?.trim() || assignTrip.driverPhone?.trim(),
+            );
+            const ok = window.confirm(
+              hasCaptain
+                ? `إعادة إرسال الرحلة ${assignTrip.requestNumber || assignTrip.id.slice(0, 8)} لباقي الكباتن؟\nسيتم فك تعيين الكابتن الحالي وإعادة البحث.`
+                : `إعادة إرسال الرحلة ${assignTrip.requestNumber || assignTrip.id.slice(0, 8)} للكباتن المتاحين؟`,
+            );
+            if (!ok) return;
+            void run(
+              `rematch:${assignTrip.id}`,
+              () => adminRematchTaxiTrip(token, assignTrip.id),
+              refreshTrips,
+            ).then(() => setAssignTrip(null));
+          }}
           onAssign={(driver) => {
             const currentLabel =
               assignTrip.driverName?.trim() ||
@@ -1036,6 +1066,15 @@ export function TaxiOpsPage() {
                 }),
               refreshTrips,
             ).then(() => setAssignTrip(null));
+          }}
+        />
+      ) : null}
+      {showCreateTrip ? (
+        <CreateTaxiRequestModal
+          onClose={() => setShowCreateTrip(false)}
+          onCreated={() => {
+            setTab('trips');
+            void refreshTrips(1);
           }}
         />
       ) : null}

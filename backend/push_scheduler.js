@@ -30,9 +30,11 @@ function parseIso(value) {
 }
 
 function orderCreatedAt(meta) {
+  // created_at من Supabase دائماً UTC صحيح؛ payload.createdAt قد يكون بتوقيت
+  // بغداد بدون offset فيُفسَّر خطأً على سيرفر UTC فيتأخر الإلغاء التلقائي.
   return (
-    parseIso(meta.payload?.createdAt) ||
     parseIso(meta.row?.created_at) ||
+    parseIso(meta.payload?.createdAt) ||
     parseIso(meta.row?.updated_at)
   );
 }

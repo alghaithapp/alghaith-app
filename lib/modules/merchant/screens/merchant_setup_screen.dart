@@ -1055,7 +1055,12 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                   ),
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.all(16),
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        16,
+                        16,
+                        28 + MediaQuery.viewPaddingOf(context).bottom,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1755,7 +1760,12 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     ];
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        40 + MediaQuery.viewPaddingOf(context).bottom,
+      ),
       children: [
         const Text(
           'ما تخصصك ضمن الصحة والجمال؟',
@@ -1893,7 +1903,12 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            8,
+            16,
+            24 + MediaQuery.viewPaddingOf(context).bottom,
+          ),
           sliver: SliverGrid(
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
@@ -1980,7 +1995,12 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            8,
+            16,
+            24 + MediaQuery.viewPaddingOf(context).bottom,
+          ),
           sliver: SliverGrid(
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
@@ -2165,7 +2185,12 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     ];
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 40),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        24,
+        20,
+        40 + MediaQuery.viewPaddingOf(context).bottom,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

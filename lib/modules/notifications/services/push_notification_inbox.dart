@@ -105,13 +105,15 @@ class PushNotificationInbox {
 
     if (isTaxiForDriver && requestId.isNotEmpty) {
       final isAdminCustomer = _isTruthyFlag(message.data['isAdminCustomer']);
-      final displayTitle = isAdminCustomer && !title.contains('الإدارة')
+      final displayTitle = isAdminCustomer &&
+              !title.contains('الادمن') &&
+              !title.contains('الإدارة')
           ? (title.trim().isEmpty
-              ? 'طلب تكسي من الإدارة'
-              : '$title — من الإدارة')
+              ? '🚕 الادمن'
+              : '$title — الادمن')
           : title;
       final displayBody = isAdminCustomer && body.trim().isEmpty
-          ? 'طلب من إدارة الغيث — افتح التطبيق لعرض التفاصيل.'
+          ? 'طلب الادمن — افتح التطبيق لعرض التفاصيل.'
           : body;
       // حتى والتطبيق مفتوح: إشعار خارجي في شريط الإشعارات.
       await _showTaxiNotification(
@@ -388,11 +390,11 @@ class PushNotificationInbox {
     if (id.isEmpty) return;
     final safeTitle = (title ?? '').trim().isNotEmpty
         ? title!.trim()
-        : (isAdminCustomer ? '🚕 طلب تكسي من الإدارة' : '🚕 طلب تكسي');
+        : (isAdminCustomer ? '🚕 الادمن' : '🚕 طلب تكسي');
     final safeBody = (body ?? '').trim().isNotEmpty
         ? body!.trim()
         : (isAdminCustomer
-            ? 'طلب من إدارة الغيث — افتح التطبيق لعرض التفاصيل.'
+            ? 'طلب الادمن — افتح التطبيق لعرض التفاصيل.'
             : 'لديك طلب خدمة توصيل، افتح التطبيق لعرض التفاصيل.');
     await _showTaxiNotification(
       id: id.hashCode,

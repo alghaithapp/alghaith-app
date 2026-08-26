@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../services/app_location_service.dart';
+import '../../../../widgets/location_picker_screen.dart';
 import '../models/taxi_favorite_place.dart';
 import '../services/taxi_place_search_service.dart';
 import '../services/taxi_places_service.dart';
@@ -108,6 +109,35 @@ class _TaxiFavoritePlaceSheetState extends State<_TaxiFavoritePlaceSheet> {
     setState(() => _suggestions = []);
   }
 
+  /// تحديد من الخريطة بنفس أسلوب طلب التكسي: حرّك الخريطة ثم أكّد المركز.
+  Future<void> _pickFromMap() async {
+    final initial = _coord;
+    final picked = await Navigator.of(context).push<PickedLocation>(
+      MaterialPageRoute(
+        builder: (_) => LocationPickerScreen(
+          title: 'تحديد الموقع من الخريطة',
+          initialLatitude: initial?.latitude,
+          initialLongitude: initial?.longitude,
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+
+    var address = picked.address.trim();
+    final point = LatLng(picked.latitude, picked.longitude);
+    try {
+      final place = await TaxiPlacesService.resolveMapTapPlace(point);
+      if (place.displayName.trim().isNotEmpty) {
+        address = place.displayName.trim();
+      }
+    } catch (_) {}
+
+    if (!mounted) return;
+    _addressController.text = address;
+    _coord = point;
+    setState(() => _suggestions = []);
+  }
+
   /// تحديد الموقع الحالي عبر GPS — يعبّئ الإحداثيات والعنوان مباشرة.
   Future<void> _useCurrentLocation() async {
     setState(() => _isLocating = true);
@@ -169,7 +199,7 @@ class _TaxiFavoritePlaceSheetState extends State<_TaxiFavoritePlaceSheet> {
     }
     final coord = _coord;
     if (coord == null || coord.latitude == 0 || coord.longitude == 0) {
-      _showMessage('اختر عنواناً من الاقتراحات أو حدّد موقعاً صالحاً');
+      _showMessage('اختر عنواناً من الاقتراحات أو حدّده من الخريطة أو GPS');
       return;
     }
 
@@ -227,7 +257,7 @@ class _TaxiFavoritePlaceSheetState extends State<_TaxiFavoritePlaceSheet> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'اختر نوعاً سريعاً أو اكتب اسماً خاصاً، ثم حدّد العنوان من البحث أو من موقعك.',
+            'اختر نوعاً سريعاً أو اكتب اسماً خاصاً، ثم حدّد العنوان من البحث أو الخريطة أو موقعك.',
             style: TextStyle(
               fontFamily: 'Cairo',
               fontSize: 12,
@@ -310,6 +340,29 @@ class _TaxiFavoritePlaceSheetState extends State<_TaxiFavoritePlaceSheet> {
             ),
           ),
           const SizedBox(height: 10),
+          SizedBox(
+            height: 44,
+            child: OutlinedButton.icon(
+              onPressed: _pickFromMap,
+              icon: const Icon(Icons.map_rounded, size: 18),
+              label: const Text(
+                'تحديد من الخريطة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.primary, width: 1.5),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
           SizedBox(
             height: 44,
             child: OutlinedButton(

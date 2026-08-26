@@ -23,6 +23,7 @@ const {
 } = require('../supabase_repo');
 const {
   requireAuthorizedPhone,
+  requireOptionalAuthorizedPhone,
   parseQueryValue,
 } = require('./_middleware');
 const { getUserState, saveUserState } = require('../supabase_repo');
@@ -395,7 +396,8 @@ router.put('/courier-profile', async (req, res) => {
 
 router.post('/customer/offers', async (req, res) => {
   try {
-    const phone = requireAuthorizedPhone(req, res);
+    // يعتمد على رقم الجلسة — التطبيق لا يرسل phone في الجسم دائماً.
+    const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const { saveCustomerOffer } = require('../supabase_repo/customer_offers');
     const row = await saveCustomerOffer(phone, req.body || {});
@@ -410,7 +412,7 @@ router.post('/customer/offers', async (req, res) => {
 
 router.put('/customer/offers', async (req, res) => {
   try {
-    const phone = requireAuthorizedPhone(req, res);
+    const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const { saveCustomerOffer } = require('../supabase_repo/customer_offers');
     const row = await saveCustomerOffer(phone, req.body || {});
@@ -425,7 +427,7 @@ router.put('/customer/offers', async (req, res) => {
 
 router.get('/customer/my-offers', async (req, res) => {
   try {
-    const phone = requireAuthorizedPhone(req, res);
+    const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const { listMyCustomerOffers } = require('../supabase_repo/customer_offers');
     const rows = await listMyCustomerOffers(phone);
@@ -438,7 +440,7 @@ router.get('/customer/my-offers', async (req, res) => {
 
 router.delete('/customer/offers', async (req, res) => {
   try {
-    const phone = requireAuthorizedPhone(req, res);
+    const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const offerId = String(
       req.query?.id || req.body?.id || req.body?.offerId || '',
@@ -461,7 +463,8 @@ router.delete('/customer/offers', async (req, res) => {
 
 router.post('/customer/used', async (req, res) => {
   try {
-    const phone = requireAuthorizedPhone(req, res);
+    // يعتمد على رقم الجلسة — التطبيق يرسل contact_phone لا phone.
+    const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const { saveCustomerUsedListing } = require('../supabase_repo/customer_used');
     const row = await saveCustomerUsedListing(phone, req.body || {});
@@ -476,7 +479,7 @@ router.post('/customer/used', async (req, res) => {
 
 router.put('/customer/used', async (req, res) => {
   try {
-    const phone = requireAuthorizedPhone(req, res);
+    const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const { saveCustomerUsedListing } = require('../supabase_repo/customer_used');
     const row = await saveCustomerUsedListing(phone, req.body || {});
@@ -493,7 +496,7 @@ router.put('/customer/used', async (req, res) => {
 
 router.get('/customer/my-used', async (req, res) => {
   try {
-    const phone = requireAuthorizedPhone(req, res);
+    const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const {
       listMyCustomerUsedListings,
@@ -510,7 +513,7 @@ router.get('/customer/my-used', async (req, res) => {
 
 router.delete('/customer/used', async (req, res) => {
   try {
-    const phone = requireAuthorizedPhone(req, res);
+    const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const listingId = String(
       req.query?.id || req.body?.id || req.body?.listingId || '',

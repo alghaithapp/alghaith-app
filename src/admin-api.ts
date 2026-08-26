@@ -1341,6 +1341,128 @@ export async function adminCompleteTaxiTrip(token: string, tripId: string) {
   );
 }
 
+export type AdminCreateTaxiTripBody = {
+  customerPhone: string;
+  customerName?: string;
+  pickupAddress?: string;
+  dropoffAddress?: string;
+  pickupLat: number;
+  pickupLng: number;
+  dropoffLat: number;
+  dropoffLng: number;
+  distanceKm?: number;
+  confirmedFare?: number;
+  taxiType?: string;
+  tripType?: 'one_way' | 'round_trip';
+};
+
+export async function adminCreateTaxiTrip(token: string, body: AdminCreateTaxiTripBody) {
+  return request<AdminTaxiTrip>(DATABASE_API_BASE_URL, '/db/admin/taxi/trips/create', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export type DrivingRoutePoint = { latitude: number; longitude: number };
+
+export type DrivingRouteResult = {
+  points: DrivingRoutePoint[];
+  distanceKm: number;
+  distanceMeters: number;
+  durationSeconds?: number;
+};
+
+/** مسار قيادة على الطرق عبر Mapbox (نفس مسار التطبيق). */
+export async function fetchDrivingRoute(input: {
+  pickupLat: number;
+  pickupLng: number;
+  dropoffLat: number;
+  dropoffLng: number;
+  token?: string;
+}): Promise<DrivingRouteResult> {
+  const payload = await request<{
+    points?: DrivingRoutePoint[];
+    routes?: Array<{
+      points?: DrivingRoutePoint[];
+      distanceKm?: number;
+      distanceMeters?: number;
+      durationSeconds?: number;
+    }>;
+    distanceKm?: number;
+    distanceMeters?: number;
+    durationSeconds?: number;
+  }>(DATABASE_API_BASE_URL, '/maps/driving-route', {
+    method: 'POST',
+    token: input.token,
+    body: JSON.stringify({
+      pickupLatitude: input.pickupLat,
+      pickupLongitude: input.pickupLng,
+      dropoffLatitude: input.dropoffLat,
+      dropoffLongitude: input.dropoffLng,
+    }),
+  });
+
+  const primary = payload.routes?.[0];
+  const points = (primary?.points?.length ? primary.points : payload.points) || [];
+  const distanceMeters =
+    Number(primary?.distanceMeters ?? payload.distanceMeters) || 0;
+  const distanceKm =
+    Number(primary?.distanceKm ?? payload.distanceKm) ||
+    (distanceMeters > 0 ? distanceMeters / 1000 : 0);
+
+  return {
+    points: points.filter(
+      (p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude),
+    ),
+    distanceKm,
+    distanceMeters,
+    durationSeconds: Number(primary?.durationSeconds ?? payload.durationSeconds) || undefined,
+  };
+}
+
+/** تقدير أجرة التكسي من السيرفر (نفس منطق التطبيق). */
+export async function estimateTaxiFare(
+  token: string,
+  params: {
+    distanceKm: number;
+    taxiType?: string;
+    tripType?: 'one_way' | 'round_trip';
+    pickupLat?: number;
+    pickupLng?: number;
+    dropoffLat?: number;
+    dropoffLng?: number;
+    pickupAddress?: string;
+    dropoffAddress?: string;
+  },
+): Promise<{ fare: number; fareEconomic: number; interGovernorate: boolean }> {
+  const qs = new URLSearchParams();
+  qs.set('distance', String(params.distanceKm));
+  qs.set('types', params.taxiType || 'economic');
+  qs.set('tripType', params.tripType || 'one_way');
+  if (params.pickupLat != null) qs.set('pickupLat', String(params.pickupLat));
+  if (params.pickupLng != null) qs.set('pickupLng', String(params.pickupLng));
+  if (params.dropoffLat != null) qs.set('dropoffLat', String(params.dropoffLat));
+  if (params.dropoffLng != null) qs.set('dropoffLng', String(params.dropoffLng));
+  if (params.pickupAddress) qs.set('pickupAddress', params.pickupAddress);
+  if (params.dropoffAddress) qs.set('dropoffAddress', params.dropoffAddress);
+
+  const payload = await request<{
+    interGovernorate?: boolean;
+    results?: Record<string, { fare?: number; fareEconomic?: number; fareSuper?: number }>;
+  }>(DATABASE_API_BASE_URL, `/db/taxi/estimate-fare?${qs.toString()}`, { token });
+
+  const typeKey = (params.taxiType || 'economic').toLowerCase();
+  const row = payload.results?.[typeKey] || payload.results?.economic;
+  const fare = Number(row?.fare ?? row?.fareSuper ?? 0) || 0;
+  const fareEconomic = Number(row?.fareEconomic ?? fare) || fare;
+  return {
+    fare,
+    fareEconomic,
+    interGovernorate: Boolean(payload.interGovernorate),
+  };
+}
+
 export async function adminAssignTaxiCaptain(
   token: string,
   tripId: string,
@@ -1349,6 +1471,18 @@ export async function adminAssignTaxiCaptain(
   return request<AdminTaxiTrip>(
     DATABASE_API_BASE_URL,
     `/db/admin/taxi/trips/${encodeURIComponent(tripId)}/assign-captain`,
+    { method: 'PUT', token, body: JSON.stringify(body) },
+  );
+}
+
+export async function adminRematchTaxiTrip(
+  token: string,
+  tripId: string,
+  body: { reason?: string } = {},
+) {
+  return request<AdminTaxiTrip>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/taxi/trips/${encodeURIComponent(tripId)}/rematch`,
     { method: 'PUT', token, body: JSON.stringify(body) },
   );
 }

@@ -274,7 +274,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         child: Form(
           key: _formKey,
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              16,
+              16,
+              24 + MediaQuery.viewPaddingOf(context).bottom,
+            ),
             children: [
               Container(
                 padding: const EdgeInsets.all(18),

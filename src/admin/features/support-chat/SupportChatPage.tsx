@@ -294,6 +294,14 @@ export function SupportChatPage() {
   useEffect(() => {
     const phone = searchParams.get('phone')?.trim();
     if (phone) setSelectedPhone(phone);
+    const orderRef = searchParams.get('order')?.trim();
+    if (orderRef) {
+      setDraft((prev) =>
+        prev.trim()
+          ? prev
+          : `السلام عليكم، تواصل من إدارة تطبيق الغيث بخصوص طلبكم رقم ${orderRef}.`,
+      );
+    }
   }, [searchParams]);
 
   useEffect(() => {

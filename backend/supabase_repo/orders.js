@@ -1083,7 +1083,16 @@ async function updateIncomingOrderStatus(merchantPhone, orderId, updates = {}) {
     nextOrder.returnConfirmedAt = nowIso();
     nextOrder.returnConfirmedByMerchant = true;
   }
+
   const nextStatus = String(nextOrder.statusKey || '').trim().toLowerCase();
+  if (
+    ['cancelled', 'rejected'].includes(nextStatus) &&
+    String(nextOrder.deliveryStatusKey || '').trim() === 'waiting'
+  ) {
+    nextOrder.deliveryStatusKey = null;
+    nextOrder.deliveryStatusAr = null;
+    nextOrder.deliveryStatusEn = null;
+  }
   const shouldDecrementStock =
     previousStatus === 'pending' &&
     (nextStatus === 'accepted' ||

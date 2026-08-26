@@ -301,18 +301,38 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
       widget.serviceId == 'bazar_ghaith' ||
       widget.marketplaceCategory == 'bazar_ghaith';
 
-  bool _isRestaurantStore(Map profile) {
+  /// هل هذا المتجر مطعم/كوفية؟ — يعتمد على الخدمة الأساسية أو وجود
+  /// منتجات مطاعم فعلية، وليس مجرد وجود restaurant في service_ids
+  /// (مثلاً متجر كوزمتيك قد يحوي service_id restaurant خطأً).
+  bool _isRestaurantStore(Map store) {
+    final profile = (store['profile'] as Map?) ?? store;
     final primary = profile['primary_service_id']?.toString() ?? '';
+    if (primary == 'restaurant') return true;
+
     final services = profile['service_ids'];
-    if (services is List) {
-      return services.map((e) => e.toString()).contains('restaurant');
+    final hasRestaurantService = services is List
+        ? services.map((e) => e.toString()).contains('restaurant')
+        : false;
+    if (!hasRestaurantService) return false;
+
+    // يشترط وجود منتجات من فئة المطاعم ليُعرض ضمن «مطاعم وكوفيات».
+    final products = store['products'];
+    if (products is List) {
+      for (final item in products) {
+        if (item is Map) {
+          final cat =
+              (item['category'] ?? item['service_id'] ?? '').toString();
+          if (cat == 'restaurant') return true;
+        }
+      }
+      return false;
     }
-    return primary == 'restaurant';
+    return true;
   }
 
-  bool _storeMatchesBazaarKind(Map profile) {
+  bool _storeMatchesBazaarKind(Map store) {
     if (!_isBazaarChannel || _bazaarKindFilter == 'all') return true;
-    final isRestaurant = _isRestaurantStore(profile);
+    final isRestaurant = _isRestaurantStore(store);
     if (_bazaarKindFilter == 'restaurant') return isRestaurant;
     return !isRestaurant;
   }
@@ -357,16 +377,17 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     ).cuisine;
   }
 
-  bool _storeMatchesCuisineFilter(Map profile) {
+  bool _storeMatchesCuisineFilter(Map store) {
     if (!widget.showCuisineFilters) return true;
 
+    final profile = (store['profile'] as Map?) ?? store;
     final rawCategory =
         profile['restaurantCategory'] ?? profile['restaurant_category'];
     if (!FoodVenueTypes.matchesVenueFilter(rawCategory?.toString(), _selectedFilter)) {
       return false;
     }
 
-    if (_isBazaarChannel && !_isRestaurantStore(profile)) {
+    if (_isBazaarChannel && !_isRestaurantStore(store)) {
       return true;
     }
 
@@ -405,8 +426,8 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     final filteredBase = stores.where((s) {
       final p = s['profile'] as Map;
       return _storeMatchesTextSearch(p, searchQuery) &&
-          _storeMatchesCuisineFilter(p) &&
-          _storeMatchesBazaarKind(p) &&
+          _storeMatchesCuisineFilter(s) &&
+          _storeMatchesBazaarKind(s) &&
           _storeMatchesDoctorSpecialty(p);
     }).toList();
     if (!applyPracticalFilters) return filteredBase;
@@ -429,7 +450,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     final products =
         (store['products'] as List).cast<Map<String, dynamic>>();
     final openAsRestaurant = widget.storeKind == MerchantStoreKind.restaurant ||
-        (_isBazaarChannel && _isRestaurantStore(profile));
+        (_isBazaarChannel && _isRestaurantStore(store));
     Navigator.of(context).push(
       CupertinoPageRoute(
         builder: (_) => _isContactOnlyService
@@ -1913,7 +1934,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                 final isRestaurant = widget.storeKind ==
                                         MerchantStoreKind.restaurant ||
                                     (_isBazaarChannel &&
-                                        _isRestaurantStore(profile));
+                                        _isRestaurantStore(store));
                                 final favoriteId = storeFavoriteId(
                                   profile,
                                   isRestaurant: isRestaurant,

@@ -14,6 +14,7 @@ import '../../utils/driver_readiness.dart';
 import '../../utils/taxi_driver_request_actions.dart';
 import '../../utils/taxi_labels.dart';
 import '../../utils/taxi_stop_wait_options.dart';
+import '../../widgets/taxi_admin_request_badge.dart';
 import '../../widgets/taxi_map_widget.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import '../../widgets/taxi_trip_kind_badge.dart';
@@ -761,11 +762,9 @@ class _IncomingRequestCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            request.isAdminCustomer
-                                ? 'طلب من الإدارة'
-                                : 'طلب جديد',
-                            style: const TextStyle(
+                          const Text(
+                            'طلب جديد',
+                            style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w900,
                               fontFamily: 'Cairo',
@@ -773,16 +772,10 @@ class _IncomingRequestCard extends StatelessWidget {
                               height: 1.1,
                             ),
                           ),
-                          if (request.isAdminCustomer)
-                            const Text(
-                              'صاحب الطلب من إدارة الغيث',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontFamily: 'Cairo',
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF0EA5E9),
-                              ),
-                            ),
+                          if (request.isAdminCustomer) ...[
+                            const SizedBox(height: 4),
+                            const TaxiAdminRequestBadge(compact: true),
+                          ],
                         ],
                       ),
                     ),

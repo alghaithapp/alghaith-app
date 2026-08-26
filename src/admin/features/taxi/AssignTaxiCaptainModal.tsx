@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { loadDrivers } from '../../../admin-api';
+import { loadDrivers, loadTaxiDriversPushHealth } from '../../../admin-api';
 import type { AdminTaxiTrip, DriverSummary } from '../../../admin-types';
 import { useAdminToken } from '../../context/AuthContext';
 
@@ -13,20 +13,65 @@ const TAXI_TYPE_LABELS: Record<string, string> = {
 type Props = {
   trip: AdminTaxiTrip;
   busy?: boolean;
+  rematchBusy?: boolean;
   onClose: () => void;
   onAssign: (driver: DriverSummary) => void;
+  onRematch: () => void;
 };
 
-export function AssignTaxiCaptainModal({ trip, busy, onClose, onAssign }: Props) {
+function phoneTail(value?: string | null) {
+  return String(value || '').replace(/\D/g, '').slice(-10);
+}
+
+function phonesMatch(a?: string | null, b?: string | null) {
+  const left = phoneTail(a);
+  const right = phoneTail(b);
+  return Boolean(left && right && left === right);
+}
+
+export function AssignTaxiCaptainModal({
+  trip,
+  busy,
+  rematchBusy,
+  onClose,
+  onAssign,
+  onRematch,
+}: Props) {
   const token = useAdminToken();
   const [query, setQuery] = useState('');
+  const [onlineOnly, setOnlineOnly] = useState(false);
+
   const { data: drivers = [], isLoading } = useQuery({
     queryKey: ['drivers'],
     queryFn: () => loadDrivers(token),
     enabled: Boolean(token),
   });
 
+  const { data: pushHealth, isLoading: healthLoading } = useQuery({
+    queryKey: ['taxi-drivers-push-health'],
+    queryFn: () => loadTaxiDriversPushHealth(token),
+    enabled: Boolean(token),
+    refetchInterval: 20_000,
+  });
+
   const tripType = String(trip.taxiType || 'economic').trim();
+  const currentPhone = (trip.driverPhone || '').trim();
+  const hasCaptain = Boolean(trip.driverName?.trim() || currentPhone);
+
+  const onlineSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const row of pushHealth?.online || []) {
+      const tail = phoneTail(row.phone);
+      if (tail) set.add(tail);
+    }
+    return set;
+  }, [pushHealth]);
+
+  const onlineCountForType = useMemo(() => {
+    return (pushHealth?.online || []).filter(
+      (row) => String(row.taxiType || 'economic').trim() === tripType,
+    ).length;
+  }, [pushHealth, tripType]);
 
   const registered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -42,14 +87,25 @@ export function AssignTaxiCaptainModal({ trip, busy, onClose, onAssign }: Props)
           (d.plate || '').toLowerCase().includes(needle)
         );
       })
+      .filter((d) => {
+        if (!onlineOnly) return true;
+        return onlineSet.has(phoneTail(d.phone)) || onlineSet.has(phoneTail(d.contactPhone));
+      })
       .sort((a, b) => {
+        const aOnline =
+          onlineSet.has(phoneTail(a.phone)) || onlineSet.has(phoneTail(a.contactPhone));
+        const bOnline =
+          onlineSet.has(phoneTail(b.phone)) || onlineSet.has(phoneTail(b.contactPhone));
+        if (aOnline !== bOnline) return aOnline ? -1 : 1;
         if (a.available !== b.available) return a.available ? -1 : 1;
         return String(a.name || a.phone).localeCompare(String(b.name || b.phone), 'ar');
       });
-  }, [drivers, query, tripType]);
+  }, [drivers, query, tripType, onlineOnly, onlineSet]);
 
-  const currentPhone = (trip.driverPhone || '').trim();
-  const hasCaptain = Boolean(trip.driverName?.trim() || currentPhone);
+  const canRematch = ['pending', 'accepted', 'on_way', 'arrived'].includes(
+    String(trip.statusKey || '').trim(),
+  );
+  const actionBusy = Boolean(busy || rematchBusy);
 
   return (
     <div
@@ -68,9 +124,9 @@ export function AssignTaxiCaptainModal({ trip, busy, onClose, onAssign }: Props)
       <div
         className="adm-card"
         style={{
-          maxWidth: 520,
+          maxWidth: 560,
           width: '100%',
-          maxHeight: '86vh',
+          maxHeight: '90vh',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
@@ -90,41 +146,89 @@ export function AssignTaxiCaptainModal({ trip, busy, onClose, onAssign }: Props)
                 الكابتن الحالي: {trip.driverName || currentPhone}
               </div>
               <div style={{ marginTop: 4, color: 'var(--adm-brand)' }}>
-                اختر كابتاً آخر إذا لم يتوفر الحالي — سيُبلَّغ الزبون والكابتنان
-                تلقائياً.
+                اختر كابتاً متصلاً يدوياً، أو أعد إرسال الطلب لباقي الكباتن المتاحين.
               </div>
             </>
           ) : (
-            <div style={{ marginTop: 4 }}>لم يُعيَّن كابتن بعد</div>
+            <div style={{ marginTop: 4 }}>لم يُعيَّن كابتن بعد — يمكنك التعيين أو إعادة الإرسال.</div>
           )}
+          <div style={{ marginTop: 6, fontWeight: 700, color: '#145b66' }}>
+            متصلون الآن (نفس النوع):{' '}
+            {healthLoading ? '…' : onlineCountForType}
+          </div>
         </div>
 
-        <input
-          className="adm-input"
-          placeholder="بحث بالاسم أو الرقم أو اللوحة"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          style={{ marginBottom: 10 }}
-        />
+        {canRematch && (
+          <button
+            type="button"
+            className="adm-btn adm-btn-primary"
+            disabled={actionBusy}
+            onClick={onRematch}
+            style={{ marginBottom: 12, width: '100%' }}
+          >
+            {rematchBusy
+              ? 'جاري إعادة الإرسال…'
+              : 'إعادة إرسال للكباتن المتاحين'}
+          </button>
+        )}
+
+        <div
+          style={{
+            display: 'flex',
+            gap: 8,
+            flexWrap: 'wrap',
+            marginBottom: 10,
+            alignItems: 'center',
+          }}
+        >
+          <input
+            className="adm-input"
+            placeholder="بحث بالاسم أو الرقم أو اللوحة"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            style={{ flex: 1, minWidth: 160 }}
+          />
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 13,
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={onlineOnly}
+              onChange={(e) => setOnlineOnly(e.target.checked)}
+            />
+            المتصلون فقط
+          </label>
+        </div>
 
         <div style={{ overflowY: 'auto', flex: 1, minHeight: 180, maxHeight: 420 }}>
           {isLoading ? (
             <p style={{ color: 'var(--adm-muted)' }}>جاري تحميل الكباتن...</p>
           ) : registered.length === 0 ? (
             <p style={{ color: 'var(--adm-muted)' }}>
-              لا يوجد كباتن مسجّلون مطابقون لنوع هذه الرحلة.
+              {onlineOnly
+                ? 'لا يوجد كباتن متصلون مطابقون حالياً.'
+                : 'لا يوجد كباتن مسجّلون مطابقون لنوع هذه الرحلة.'}
             </p>
           ) : (
             registered.map((driver) => {
-              const selected =
-                currentPhone &&
-                (driver.phone === currentPhone || driver.contactPhone === currentPhone);
+              const selected = phonesMatch(driver.phone, currentPhone)
+                || phonesMatch(driver.contactPhone, currentPhone);
+              const isOnline =
+                onlineSet.has(phoneTail(driver.phone))
+                || onlineSet.has(phoneTail(driver.contactPhone));
               return (
                 <button
                   key={driver.phone}
                   type="button"
                   className="adm-btn"
-                  disabled={busy || Boolean(selected)}
+                  disabled={actionBusy || Boolean(selected)}
                   onClick={() => onAssign(driver)}
                   style={{
                     width: '100%',
@@ -135,6 +239,7 @@ export function AssignTaxiCaptainModal({ trip, busy, onClose, onAssign }: Props)
                     alignItems: 'center',
                     gap: 10,
                     opacity: selected ? 0.65 : 1,
+                    borderColor: isOnline ? 'rgba(20,91,102,0.35)' : undefined,
                   }}
                 >
                   <span>
@@ -144,14 +249,17 @@ export function AssignTaxiCaptainModal({ trip, busy, onClose, onAssign }: Props)
                       {driver.plate ? ` · ${driver.plate}` : ''}
                     </div>
                   </span>
-                  <span
-                    className={
-                      driver.available
-                        ? 'adm-badge adm-badge-success'
-                        : 'adm-badge adm-badge-muted'
-                    }
-                  >
-                    {selected ? 'المعيَّن حالياً' : driver.available ? 'اختيار' : 'اختيار (غير متاح)'}
+                  <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    {selected ? (
+                      <span className="adm-badge adm-badge-muted">المعيَّن حالياً</span>
+                    ) : isOnline ? (
+                      <span className="adm-badge adm-badge-success">متصل</span>
+                    ) : (
+                      <span className="adm-badge adm-badge-muted">غير متصل</span>
+                    )}
+                    {!selected && (
+                      <span className="adm-badge adm-badge-muted">تعيين</span>
+                    )}
                   </span>
                 </button>
               );
@@ -164,6 +272,7 @@ export function AssignTaxiCaptainModal({ trip, busy, onClose, onAssign }: Props)
             type="button"
             className="adm-btn adm-btn-secondary"
             onClick={onClose}
+            disabled={actionBusy}
             style={{ marginRight: 'auto' }}
           >
             إلغاء

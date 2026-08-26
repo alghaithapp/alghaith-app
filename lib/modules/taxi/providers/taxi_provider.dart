@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgresChangeEvent, RealtimeChannel;
 
 import '../../../core/network/api_client.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../services/app_config_service.dart';
 import '../../../services/supabase_service.dart';
 import '../../../modules/notifications/services/notification_hub.dart';
@@ -323,6 +324,58 @@ class TaxiProvider extends ChangeNotifier {
     }
   }
 
+  bool _isTransientTaxiApiError(Object error) {
+    if (error is ApiException) {
+      final code = error.statusCode ?? 0;
+      if (code == 429 || code == 408 || code == 502 || code == 503 || code == 504) {
+        return true;
+      }
+    }
+    final text = error.toString().toLowerCase();
+    return text.contains('too many requests') ||
+        text.contains('timeout') ||
+        text.contains('timed out') ||
+        text.contains('socket') ||
+        text.contains('connection') ||
+        text.contains('network') ||
+        text.contains('failed host lookup');
+  }
+
+  String _customerCreateErrorMessage(Object error) {
+    final raw = error.toString().replaceFirst('ApiException: ', '').trim();
+    if (_isTransientTaxiApiError(error)) {
+      return 'السيرفر مشغول لحظياً. إن كان طلبك قد أُرسل ستظهر شاشة الانتظار تلقائياً، وإلا أعد المحاولة بعد لحظات.';
+    }
+    return raw.isNotEmpty ? raw : 'تعذّر إنشاء الطلب. حاول مجدداً.';
+  }
+
+  Future<TaxiRequest?> _recoverActiveCustomerRequest() async {
+    try {
+      final active = await TaxiApiService.getActiveRequest();
+      if (_isActiveCustomerTrip(active)) return active;
+    } catch (_) {}
+    return null;
+  }
+
+  void _adoptCreatedCustomerRequest(TaxiRequest request) {
+    _currentRequest = request;
+    _error = null;
+    final existing = _requests.indexWhere((r) => r.id == request.id);
+    if (existing >= 0) {
+      _requests[existing] = request;
+    } else {
+      _requests.insert(0, request);
+    }
+    if (_activePollEnabled && !_pollIsDriver) {
+      _restartActiveRealtime(
+        isDriver: false,
+        phone: _pollPhone,
+        requestId: request.id,
+      );
+      boostCustomerTripPolling(phone: _pollPhone);
+    }
+  }
+
   // ── إنشاء طلب ──
 
   Future<TaxiRequest?> createTaxiRequest({
@@ -367,19 +420,17 @@ class TaxiProvider extends ChangeNotifier {
         serviceKind: serviceKind,
         tripMode: tripMode,
       );
-      _currentRequest = request;
-      _requests.insert(0, request);
-      if (_activePollEnabled && !_pollIsDriver) {
-        _restartActiveRealtime(
-          isDriver: false,
-          phone: _pollPhone,
-          requestId: request.id,
-        );
-        boostCustomerTripPolling(phone: _pollPhone);
-      }
+      _adoptCreatedCustomerRequest(request);
       return request;
     } catch (e) {
-      _error = e.toString();
+      // الطلب قد يُحفظ على السيرفر حتى لو فشل الرد (شبكة/ازدحام).
+      // نستعيد الطلب النشط بدل إظهار خطأ مضلل للمستخدم.
+      final recovered = await _recoverActiveCustomerRequest();
+      if (recovered != null) {
+        _adoptCreatedCustomerRequest(recovered);
+        return recovered;
+      }
+      _error = _customerCreateErrorMessage(e);
       return null;
     } finally {
       _isLoading = false;
@@ -752,7 +803,13 @@ class TaxiProvider extends ChangeNotifier {
       _reschedulePollIfNeeded();
       notifyListeners();
     } catch (e) {
-      _error = e.toString();
+      // بعد إنشاء طلب ناجح، فشل التحديث التالي (429/شبكة) لا يجب أن
+      // يظهر كفشل إنشاء الطلب أو يمسح الرحلة المحلية النشطة.
+      if (_isActiveCustomerTrip(_currentRequest)) {
+        _reschedulePollIfNeeded();
+        return;
+      }
+      _error = e.toString().replaceFirst('ApiException: ', '');
       notifyListeners();
     } finally {
       _activeRequestInFlight = false;

@@ -10,6 +10,7 @@ import '../../../providers/app_provider.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/helpers.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/internal_chat_button.dart';
 import '../../../widgets/internal_contact_buttons.dart';
 import '../../marketplace/providers/customer_checkout_context.dart';
 import '../providers/merchant_provider_context.dart';
@@ -323,12 +324,30 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                   if (order.deliveryStatusAr != null &&
                       order.deliveryStatusAr!.trim().isNotEmpty)
                     _KV('حالة التوصيل', order.deliveryStatusAr!),
-                  if (order.assignedCourierName != null &&
-                      order.assignedCourierName!.trim().isNotEmpty)
-                    _KV('المندوب', order.assignedCourierName!),
                 ],
               ),
             ),
+            if (_hasAssignedCourier(order)) ...[
+              const SizedBox(height: 12),
+              _SectionCard(
+                title: 'مندوب التوصيل',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _KV(
+                      'الاسم',
+                      (order.assignedCourierName ?? '').trim().isNotEmpty
+                          ? order.assignedCourierName!.trim()
+                          : 'مندوب التوصيل',
+                    ),
+                    if ((order.courierPhone ?? '').trim().isNotEmpty)
+                      _KV('الهاتف', order.courierPhone!.trim()),
+                    const SizedBox(height: 8),
+                    _MerchantCourierContactButtons(order: order),
+                  ],
+                ),
+              ),
+            ],
             if (order.noteAr.trim().isNotEmpty) ...[
               const SizedBox(height: 12),
               _SectionCard(
@@ -1003,6 +1022,68 @@ class _BottomBtn extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+bool _hasAssignedCourier(ActiveOrder order) {
+  final name = order.assignedCourierName?.trim() ?? '';
+  final phone = order.courierPhone?.trim() ?? '';
+  return name.isNotEmpty || phone.isNotEmpty;
+}
+
+class _MerchantCourierContactButtons extends StatelessWidget {
+  final ActiveOrder order;
+
+  const _MerchantCourierContactButtons({required this.order});
+
+  String get _courierLabel {
+    final name = order.assignedCourierName?.trim() ?? '';
+    return name.isNotEmpty ? name : 'مندوب التوصيل';
+  }
+
+  String get _courierPhone => order.courierPhone?.trim() ?? '';
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = _courierPhone;
+    return Row(
+      children: [
+        Expanded(
+          child: InternalChatButton.order(
+            orderId: order.id,
+            otherPartyName: _courierLabel,
+            receiverPhone: phone.isNotEmpty ? phone : null,
+            label: 'مراسلة المندوب',
+            expanded: true,
+          ),
+        ),
+        if (phone.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () => AppHelpers.makePhoneCall(phone),
+              icon: const Icon(Icons.call, size: 16),
+              label: const Text(
+                'اتصال',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.primary),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 8),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

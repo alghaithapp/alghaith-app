@@ -181,12 +181,12 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
     title: isDelivery
       ? '🚕 طلب تكسي البازار'
       : isAdminCustomer
-        ? `🚕 طلب ${taxiTypeAr} من الإدارة — ${tripKindAr}`
+        ? `🚕 طلب ${taxiTypeAr} · الادمن — ${tripKindAr}`
         : `🚕 طلب ${taxiTypeAr} — ${tripKindAr}`,
     body: isDelivery
       ? 'طلب توصيل إلى بازار ومطاعم الغيث — افتح التطبيق لعرض التفاصيل.'
       : isAdminCustomer
-        ? 'طلب من إدارة الغيث — افتح التطبيق لعرض التفاصيل.'
+        ? 'الادمن — افتح التطبيق لعرض التفاصيل.'
         : richBody
           ? richBody
           : 'لديك طلب خدمة توصيل، افتح التطبيق لعرض التفاصيل.',

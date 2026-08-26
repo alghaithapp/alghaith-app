@@ -105,10 +105,10 @@ class _PushNotificationLifecycleScopeState
     final primary = fresh.first;
     final isAdmin = primary.isAdminCustomer;
     final title = isAdmin
-        ? '🚕 طلب تكسي من الإدارة'
+        ? '🚕 الادمن'
         : '🚕 طلب تكسي جديد';
     final body = isAdmin
-        ? 'طلب من إدارة الغيث — افتح الطلب لعرض التفاصيل.'
+        ? 'طلب الادمن — افتح الطلب لعرض التفاصيل.'
         : (primary.pickupAddress.trim().isNotEmpty
             ? 'من: ${primary.pickupAddress}'
             : 'لديك طلب خدمة توصيل جديد');
@@ -216,7 +216,7 @@ class _PushNotificationLifecycleScopeState
           final title = (data['title'] ?? '').toString().trim().isNotEmpty
               ? data['title'].toString().trim()
               : (isAdmin
-                  ? '🚕 طلب تكسي من الإدارة'
+                  ? '🚕 الادمن'
                   : '🚕 طلب تكسي جديد');
           final body = (data['body'] ?? '').toString().trim().isNotEmpty
               ? data['body'].toString().trim()

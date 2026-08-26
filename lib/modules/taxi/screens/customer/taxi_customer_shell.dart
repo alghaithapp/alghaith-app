@@ -16,7 +16,6 @@ import '../../models/taxi_request.dart';
 import '../../utils/taxi_rating_navigation.dart';
 import 'taxi_customer_account_screen.dart';
 import 'taxi_customer_tabs.dart';
-import 'taxi_open_trip_screen.dart';
 import 'taxi_request_screen.dart';
 
 /// واجهة خدمة التكسي للزبون — شريط سفلي بدل القائمة الجانبية.
@@ -123,13 +122,6 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
     context.read<TaxiProvider>().loadActiveRequest();
   }
 
-  /// فتح صفحة "رحلة مفتوحة" — صفحة كاملة خاصة بالخدمة.
-  void _openOpenTrip() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const TaxiOpenTripScreen()),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Directionality(
@@ -176,10 +168,10 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
           color: Colors.transparent,
           child: Container(
             margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            height: 62,
+            height: 99,
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.78),
-              borderRadius: BorderRadius.circular(32),
+              borderRadius: BorderRadius.circular(36),
               border: Border.all(
                 color: Colors.white.withValues(alpha: 0.6),
               ),
@@ -197,7 +189,7 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
               ],
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(32),
+              borderRadius: BorderRadius.circular(36),
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
                 child: Row(
@@ -214,11 +206,6 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
                       Icons.history_rounded,
                       Icons.history,
                       'السجل',
-                    ),
-                    _buildNavAction(
-                      Icons.speed_rounded,
-                      'مفتوحة',
-                      onTap: _openOpenTrip,
                     ),
                     _buildNavItem(
                       2,
@@ -268,7 +255,7 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
               child: Icon(
                 isActive ? activeIcon : inactiveIcon,
                 key: ValueKey<bool>(isActive),
-                size: 24,
+                size: 30,
                 color: isActive
                     ? AppColors.primary
                     : Colors.grey.shade500,
@@ -279,7 +266,7 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
               duration: const Duration(milliseconds: 200),
               style: TextStyle(
                 fontFamily: 'Cairo',
-                fontSize: 10,
+                fontSize: 16,
                 fontWeight: isActive ? FontWeight.w800 : FontWeight.w500,
                 color: isActive ? AppColors.primary : Colors.grey.shade500,
               ),
@@ -287,34 +274,6 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// زر تنقّل يفتح صفحة (وليس تبويب) — يستخدم للخدمات مثل "رحلة مفتوحة".
-  Widget _buildNavAction(IconData icon, String label, {VoidCallback? onTap}) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 24, color: AppColors.accent),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-                color: AppColors.accent,
               ),
             ),
           ],

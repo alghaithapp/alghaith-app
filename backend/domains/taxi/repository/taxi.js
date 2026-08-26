@@ -844,6 +844,13 @@ async function createTaxiRequest(customerPhone, data = {}) {
     ...(serviceKind ? { serviceKind } : {}),
     ...bazaarExtras,
     ...openTripExtras,
+    ...(data.createdViaAdmin || data.adminCreatedBy
+      ? {
+          createdViaAdmin: true,
+          adminCreatedBy: String(data.adminCreatedBy || '').trim() || null,
+          adminCreatedAt: nowIso(),
+        }
+      : {}),
     createdAt: nowIso(),
     updatedAt: nowIso(),
   };
@@ -1488,7 +1495,7 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
     currentStatusRaw === 'in_progress' ? 'picked_up' : currentStatusRaw;
   const isRoundTrip = meta.payload?.tripType === 'round_trip';
   const isBazaarDelivery = isBazaarDeliveryPayload(meta.payload);
-  const { isOpenTrip: _isOpenTrip, computeOpenTripFare: _computeOpenFare, openTripMinutesSince: _openTripMinutesSince } =
+  const { isOpenTrip: _isOpenTrip, computeOpenTripFare: _computeOpenFare, openTripMinutesSince: _openTripMinutesSince, finalizeOpenTripFare: _finalizeOpenFare } =
     require('../../../services/taxi_open_trip_service');
   const isOpen = _isOpenTrip(meta.payload);
 
@@ -1570,13 +1577,23 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey) {
       );
       nextPayload.statusAr = 'اكتملت الرحلة (ذهاب + عودة مجانية)';
     } else if (isOpen) {
-      // الرحلة المفتوحة: تثبيت الأجرة النهائية للعداد ووضعها كسعر الرحلة.
+      // الرحلة المفتوحة: تثبيت الأجرة النهائية مع تقريب للأقرب (نفس خطوة طلب التكسي).
       const meterStart = nextPayload.meterStartedAt || nextPayload.pickedUpAt;
       const minutes = _openTripMinutesSince(meterStart);
-      const finalFare = _computeOpenFare({
+      let roundingStep = 250;
+      try {
+        const { getTaxiPricing } = require('../../../services/app_config_service');
+        const pricing = await getTaxiPricing();
+        const step = Number(pricing?.roundingStep);
+        if (Number.isFinite(step) && step > 0) roundingStep = step;
+      } catch (_) {
+        // استخدم الافتراضي 250
+      }
+      const finalFare = _finalizeOpenFare({
         km: Number(nextPayload.tripDistanceKm) || 0,
         minutes,
         pricing: nextPayload,
+        roundingStep,
       });
       nextPayload.meterFare = finalFare;
       nextPayload.fare = finalFare;
@@ -4036,6 +4053,141 @@ async function adminAssignTaxiRequest(requestId, targetDriverPhone, options = {}
   }
 }
 
+const ADMIN_REMATCHABLE_TAXI_STATUSES = new Set([
+  'pending',
+  'accepted',
+  'on_way',
+  'arrived',
+]);
+
+/**
+ * إعادة الرحلة للـ pool من لوحة الإدارة وإعادة إرسال الطلب لباقي الكباتن.
+ * يستبعد الكابتن الحالي (إن وُجد) من الموجة التالية.
+ */
+async function adminRematchTaxiRequest(requestId, options = {}) {
+  const id = String(requestId || '').trim();
+  if (!id) throw new Error('Request id is required.');
+
+  const lock = await acquireLock(`taxi:admin_rematch:${id}`, 10_000);
+  if (!lock.ok) {
+    throw new Error('جاري معالجة الرحلة... حاول مجدداً.');
+  }
+
+  try {
+    const row = await selectSingle('taxi_requests', 'id', id);
+    if (!row) throw new Error('Trip not found.');
+
+    const meta = readTaxiMeta(row);
+    const statusKey =
+      meta.statusKey === 'in_progress' ? 'picked_up' : meta.statusKey;
+    if (!ADMIN_REMATCHABLE_TAXI_STATUSES.has(statusKey)) {
+      throw new Error('لا يمكن إعادة إرسال هذه الرحلة في حالتها الحالية.');
+    }
+
+    const previousDriver = String(
+      row.driver_phone || meta.driverPhone || meta.payload.driverPhone || '',
+    ).trim();
+
+    const rejectedIds = Array.isArray(meta.payload.rejectedByDriverIds)
+      ? [...meta.payload.rejectedByDriverIds]
+      : [];
+    if (previousDriver) {
+      const variants = getPhoneVariants(previousDriver);
+      for (const v of variants) {
+        if (!rejectedIds.includes(v)) rejectedIds.push(v);
+      }
+    }
+
+    const rematchedAt = nowIso();
+    const reason = String(options.reason || '').trim();
+    const nextPayload = {
+      ...meta.payload,
+      statusKey: 'pending',
+      statusAr: 'أعادت الإدارة البحث عن كابتن',
+      rejectedByDriverIds: rejectedIds,
+      driverId: null,
+      driverName: null,
+      driverPhone: null,
+      driverPhoto: null,
+      carImage: null,
+      driverVehicleInfo: null,
+      vehicleModel: null,
+      plateNumber: null,
+      driverLat: null,
+      driverLng: null,
+      driverLocationUpdatedAt: null,
+      driverLatAtAccept: null,
+      driverLngAtAccept: null,
+      initialPickupEtaSeconds: null,
+      acceptedAt: null,
+      onWayAt: null,
+      arrivedAt: null,
+      assignedByAdmin: false,
+      adminAssignedAt: null,
+      adminAssignedCaptainPhone: null,
+      adminAssignedPreviousDriverPhone: previousDriver || null,
+      adminRematchedAt: rematchedAt,
+      adminRematchedBy: String(options.adminPhone || '').trim() || null,
+      adminRematchReason: reason || null,
+      rematchCount: Number(meta.payload.rematchCount || 0) + 1,
+      updatedAt: rematchedAt,
+    };
+
+    const supabase = assertSupabaseAdmin();
+    const { data: updated, error } = await supabase
+      .from('taxi_requests')
+      .update({
+        driver_phone: null,
+        driver_name: null,
+        vehicle_info: null,
+        status_key: 'pending',
+        request_payload: nextPayload,
+        accepted_at: null,
+        updated_at: rematchedAt,
+      })
+      .eq('id', id)
+      .in('status_key', [...ADMIN_REMATCHABLE_TAXI_STATUSES])
+      .select()
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    if (!updated) {
+      throw new Error('تعذّر إعادة إرسال الرحلة. حدّث الحالة وحاول مجدداً.');
+    }
+
+    const formatted = formatTaxiRequestForClient(updated);
+    const customerPhone = String(row.phone ?? meta.customerPhone ?? '').trim();
+
+    try {
+      const { notifyTripTransferredToPool } = require('../../../push/taxi_push_events');
+      if (customerPhone) {
+        notifyTripTransferredToPool(customerPhone, id).catch((e) => {
+          console.error('taxi admin rematch customer push error:', e?.message || e);
+        });
+      }
+    } catch (e) {
+      console.error('taxi admin rematch customer push error:', e?.message || e);
+    }
+
+    try {
+      notifyDriversForNewRequest(
+        formatted,
+        nextPayload,
+        meta.taxiType,
+        'admin_rematch',
+      ).catch((e) => {
+        console.error('taxi admin rematch broadcast error:', e?.message || e);
+      });
+    } catch (e) {
+      console.error('taxi admin rematch broadcast error:', e?.message || e);
+    }
+
+    return formatTaxiRequestForAdmin(updated);
+  } finally {
+    await releaseLock(`taxi:admin_rematch:${id}`, lock.token);
+  }
+}
+
 module.exports = {
   formatTaxiRequestForClient,
   formatTaxiRequestForDriver,
@@ -4051,6 +4203,7 @@ module.exports = {
   rejectTaxiRequest,
   transferTaxiRequest,
   adminAssignTaxiRequest,
+  adminRematchTaxiRequest,
   resolveRegisteredTaxiCaptain,
   updateTaxiRequestStatus,
   cancelTaxiRequest,

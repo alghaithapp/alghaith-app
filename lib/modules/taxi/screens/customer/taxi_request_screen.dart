@@ -28,6 +28,7 @@ import '../../services/taxi_places_service.dart';
 import '../../widgets/taxi_map_widget.dart';
 import '../../widgets/taxi_type_image.dart';
 import 'taxi_saved_places_screen.dart';
+import 'taxi_open_trip_screen.dart';
 import '../../widgets/taxi_customer_trip_actions.dart';
 import '../../utils/taxi_labels.dart';
 import '../../utils/taxi_stop_wait_options.dart';
@@ -178,6 +179,12 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
           },
         ),
       ),
+    );
+  }
+
+  void _openOpenTripFromRequest() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const TaxiOpenTripScreen()),
     );
   }
 
@@ -654,8 +661,9 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                       ? 'رحلة مفتوحة'
                       : _draft.dropoffController.text.trim(),
                   onReset: _resetTripData,
-                  favoritesRow: _SavedAddressesButton(
-                    onTap: _openSavedPlacesFromRequest,
+                  favoritesRow: _OpenTripAndSavedRow(
+                    onOpenTrip: _openOpenTripFromRequest,
+                    onSavedPlaces: _openSavedPlacesFromRequest,
                   ),
                   fieldsCard: TaxiTripRouteFieldsCard(
                     pickupController: _draft.pickupController,
@@ -1331,6 +1339,8 @@ class _TaxiRequestPanel extends StatelessWidget {
               withStop: withStop,
               onChanged: onTripModeChanged,
             ),
+            const SizedBox(height: 8),
+            favoritesRow,
             if (withStop) ...[
               const SizedBox(height: 10),
               _StopWaitDurationPicker(
@@ -1343,8 +1353,6 @@ class _TaxiRequestPanel extends StatelessWidget {
 
             // ═══ حالة A: لا انطلاق ← اختيار الانطلاق (تلقائي/يدوي) ═══
             if (!pickupSet) ...[
-              favoritesRow,
-              const SizedBox(height: 8),
               _AutoLocateToggle(
                 enabled: autoLocateEnabled,
                 onChanged: onAutoLocateChanged,
@@ -1364,15 +1372,8 @@ class _TaxiRequestPanel extends StatelessWidget {
               ],
             ]
 
-            // ═══ حالة B: انطلاق محدد + لا وصول ← وصول فقط + تصفير لتغيير الانطلاق ═══
+            // ═══ حالة B: انطلاق محدد + لا وصول ← وصول فقط + تصفير بجانب تحديد الخريطة ═══
             else if (!dropoffSet) ...[
-              favoritesRow,
-              const SizedBox(height: 8),
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: _ResetButton(onTap: onReset),
-              ),
-              const SizedBox(height: 8),
               fieldsCard,
               if (suggestionsPanel != null) ...[
                 const SizedBox(height: 8),
@@ -1381,10 +1382,12 @@ class _TaxiRequestPanel extends StatelessWidget {
                   child: suggestionsPanel!,
                 ),
               ],
-              if (mapPickLabel != null && onMapPick != null) ...[
-                const SizedBox(height: 8),
-                _MapPickInlineButton(label: mapPickLabel!, onTap: onMapPick!),
-              ],
+              const SizedBox(height: 8),
+              _MapPickAndResetRow(
+                mapPickLabel: mapPickLabel,
+                onMapPick: onMapPick,
+                onReset: onReset,
+              ),
             ]
 
             // ═══ حالة C: اكتمل ← ملخص المسار + التوقفات + زر الطلب ═══
@@ -1443,6 +1446,40 @@ class _TaxiRequestPanel extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// صف تحت حقل الانطلاق/الوصول: تحديد من الخريطة (يمين) + تصفير على يسار الشاشة.
+class _MapPickAndResetRow extends StatelessWidget {
+  const _MapPickAndResetRow({
+    required this.mapPickLabel,
+    required this.onMapPick,
+    required this.onReset,
+  });
+
+  final String? mapPickLabel;
+  final VoidCallback? onMapPick;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final showMapPick = mapPickLabel != null && onMapPick != null;
+    return Row(
+      textDirection: TextDirection.rtl,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        if (showMapPick)
+          Flexible(
+            child: _MapPickInlineButton(
+              label: mapPickLabel!,
+              onTap: onMapPick!,
+            ),
+          )
+        else
+          const SizedBox.shrink(),
+        _ResetButton(onTap: onReset),
+      ],
     );
   }
 }
@@ -2188,19 +2225,25 @@ class _ModeOption extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.activeColor,
+    this.activeForeground,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final Color? activeColor;
+  final Color? activeForeground;
 
   @override
   Widget build(BuildContext context) {
+    final bg = activeColor ?? AppColors.primary;
+    final fg = activeForeground ?? Colors.white;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOut,
       decoration: BoxDecoration(
-        color: selected ? AppColors.primary : Colors.transparent,
+        color: selected ? bg : Colors.transparent,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Material(
@@ -2219,7 +2262,7 @@ class _ModeOption extends StatelessWidget {
                 fontFamily: 'Cairo',
                 fontSize: 12,
                 fontWeight: FontWeight.w800,
-                color: selected ? Colors.white : AppColors.primary,
+                color: selected ? fg : AppColors.primary,
               ),
             ),
           ),
@@ -2452,40 +2495,47 @@ class _ResetButton extends StatelessWidget {
   }
 }
 
-/// زر عناوين محفوظة — نفس أسلوب «اطلب رحلة»: تركوازي ونص أبيض واضح.
-class _SavedAddressesButton extends StatelessWidget {
-  const _SavedAddressesButton({required this.onTap});
+/// صف: رحلة مفتوحة + عناويني المحفوظة — بنفس حجم أزرار نوع الرحلة.
+/// في الواجهة RTL: «عناويني» على يسار «رحلة مفتوحة».
+class _OpenTripAndSavedRow extends StatelessWidget {
+  const _OpenTripAndSavedRow({
+    required this.onOpenTrip,
+    required this.onSavedPlaces,
+  });
 
-  final VoidCallback onTap;
+  final VoidCallback onOpenTrip;
+  final VoidCallback onSavedPlaces;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: 48,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          color: TaxiD.primary,
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(14),
-            child: const Center(
-              child: Text(
-                'عناويني المحفوظة',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.white,
-                ),
-              ),
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: const Color(0xFF145B66).withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          // يمين الشاشة في RTL
+          Expanded(
+            child: _ModeOption(
+              label: 'رحلة مفتوحة',
+              selected: true,
+              activeColor: AppColors.accent,
+              activeForeground: const Color(0xFF1A1205),
+              onTap: onOpenTrip,
             ),
           ),
-        ),
+          const SizedBox(width: 4),
+          // يسار الشاشة في RTL
+          Expanded(
+            child: _ModeOption(
+              label: 'عناويني المحفوظة',
+              selected: false,
+              onTap: onSavedPlaces,
+            ),
+          ),
+        ],
       ),
     );
   }

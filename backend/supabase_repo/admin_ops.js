@@ -500,6 +500,62 @@ async function adminCompleteTaxiTrip(adminPhone, requestId) {
   return formatTaxiRow(data);
 }
 
+/**
+ * إنشاء طلب تكسي نيابة عن زبون — يظهر للكباتن برقم الزبون الحقيقي.
+ */
+async function adminCreateTaxiTrip(adminPhone, body = {}) {
+  await assertAdminAccess(adminPhone);
+  const customerPhone = String(body.customerPhone || body.phone || '').trim();
+  if (!customerPhone) {
+    throw new Error('رقم الزبون مطلوب.');
+  }
+
+  const pickupLat = Number(body.pickupLat);
+  const pickupLng = Number(body.pickupLng);
+  const dropoffLat = Number(body.dropoffLat);
+  const dropoffLng = Number(body.dropoffLng);
+  const coordsOk = (lat, lng) =>
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    Math.abs(lat) > 0.0001 &&
+    Math.abs(lng) > 0.0001;
+
+  if (!coordsOk(pickupLat, pickupLng)) {
+    throw new Error('حدد نقطة الانطلاق على الخريطة.');
+  }
+  if (!coordsOk(dropoffLat, dropoffLng)) {
+    throw new Error('حدد نقطة الوصول على الخريطة.');
+  }
+
+  const pickupAddress =
+    String(body.pickupAddress || '').trim() ||
+    `انطلاق (${pickupLat.toFixed(5)}, ${pickupLng.toFixed(5)})`;
+  const dropoffAddress =
+    String(body.dropoffAddress || '').trim() ||
+    `وصول (${dropoffLat.toFixed(5)}, ${dropoffLng.toFixed(5)})`;
+
+  const { createTaxiRequest } = require('../domains/taxi/repository/taxi');
+  const trip = await createTaxiRequest(customerPhone, {
+    pickupAddress,
+    dropoffAddress,
+    pickupLat,
+    pickupLng,
+    dropoffLat,
+    dropoffLng,
+    distanceKm: Number(body.distanceKm) || 0,
+    confirmedFare: body.confirmedFare,
+    taxiType: body.taxiType || 'economic',
+    tripType: body.tripType || 'one_way',
+    waitingMinutes: body.waitingMinutes,
+    waypoints: body.waypoints,
+    customerName: body.customerName || body.fullName,
+    createdViaAdmin: true,
+    adminCreatedBy: String(adminPhone || '').trim(),
+  });
+
+  return trip;
+}
+
 async function adminAssignTaxiCaptain(adminPhone, requestId, body = {}) {
   await assertAdminAccess(adminPhone);
   const id = String(requestId || '').trim();
@@ -528,6 +584,42 @@ async function adminAssignTaxiCaptain(adminPhone, requestId, body = {}) {
       details: {
         driverPhone: trip.driverPhone || driverPhone,
         previousDriverPhone: previousDriverPhone || null,
+      },
+    });
+  } catch (_) {}
+
+  return trip;
+}
+
+async function adminRematchTaxiTrip(adminPhone, requestId, body = {}) {
+  await assertAdminAccess(adminPhone);
+  const id = String(requestId || '').trim();
+  if (!id) throw new Error('Request id is required.');
+
+  const beforeRow = await selectSingle('taxi_requests', 'id', id);
+  if (!beforeRow) throw new Error('Trip not found.');
+  const beforePayload = normalizeObject(beforeRow.request_payload);
+  const previousDriverPhone = String(
+    beforeRow.driver_phone || beforePayload.driverPhone || '',
+  ).trim();
+
+  const taxiRepo = require('../domains/taxi/repository/taxi');
+  const trip = await taxiRepo.adminRematchTaxiRequest(id, {
+    adminPhone,
+    reason: body.reason,
+  });
+
+  try {
+    const { recordAdminAudit } = require('../lib/admin_audit');
+    await recordAdminAudit({
+      actorPhone: adminPhone,
+      action: 'taxi.rematch',
+      entityType: 'taxi_request',
+      entityId: id,
+      summaryAr: `إعادة إرسال الرحلة ${trip.requestNumber || id} للكباتن`,
+      details: {
+        previousDriverPhone: previousDriverPhone || null,
+        reason: String(body.reason || '').trim() || null,
       },
     });
   } catch (_) {}
@@ -1653,7 +1745,9 @@ module.exports = {
   getAdminTaxiTripById,
   adminCancelTaxiTrip,
   adminCompleteTaxiTrip,
+  adminCreateTaxiTrip,
   adminAssignTaxiCaptain,
+  adminRematchTaxiTrip,
   adminResolveTaxiComplaint,
   getAdminTaxiTripsFiltered,
   getAdminTaxiRatings,

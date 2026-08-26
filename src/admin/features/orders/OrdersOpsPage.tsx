@@ -1,21 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  adminCancelOrder,
-  adminConfirmOrderReturn,
-  adminDisputeOrder,
   adminReassignCourier,
-  adminUpdateOrderStatus,
   loadAdminOrders,
 } from '../../../admin-api';
 import type { AdminOpsOrder } from '../../../admin-types';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { AdminPagination } from '../../components/AdminPagination';
-import { formatAdminDateTime, formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
-import { WhatsAppButton } from '../../components/WhatsAppButton';
-import { googleMapsDirUrl } from '../../utils/googleMaps';
-import { OrderCourierCell } from './OrderCourierCell';
+import { formatAdminDateTime, formatAdminNumber } from '../../utils/formatNumbers';
 import { AssignCourierModal } from './AssignCourierModal';
+import { OrderOpsCard, OrderOpsTableRow } from './OrderOpsItem';
 
 const PAGE_SIZE = 15;
 
@@ -61,34 +55,6 @@ const DELIVERY_BADGE_LABELS: Record<string, string> = {
   return_arrived: 'وصل للمتجر',
   returned: 'استلم التاجر الإرجاع',
 };
-
-function OrderRouteButton({ order }: { order: AdminOpsOrder }) {
-  const href = googleMapsDirUrl({
-    originLat: order.merchantLatitude,
-    originLng: order.merchantLongitude,
-    originQuery: order.merchantStoreName || '',
-    destLat: order.customerLatitude,
-    destLng: order.customerLongitude,
-    destQuery: order.addressAr || '',
-  });
-  if (!href) {
-    return (
-      <span style={{ fontSize: 11, color: 'var(--adm-muted)' }}>لا موقع محفوظ للمسار</span>
-    );
-  }
-  return (
-    <a
-      className="adm-btn adm-btn-sm adm-btn-primary"
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      style={{ textDecoration: 'none' }}
-      title="فتح مسار الطلب: المتجر → الزبون على خرائط Google"
-    >
-      المسار على الخريطة
-    </a>
-  );
-}
 
 export function OrdersOpsPage() {
   const token = useAdminToken();
@@ -160,7 +126,9 @@ export function OrdersOpsPage() {
 
   const stats = {
     delivering: orders.filter((o) => o.statusKey === 'delivering').length,
-    waiting: orders.filter((o) => o.deliveryStatusKey === 'waiting').length,
+    waiting: orders.filter(
+      (o) => o.statusKey === 'delivering' && o.deliveryStatusKey === 'waiting',
+    ).length,
     returning: orders.filter(
       (o) =>
         o.statusKey === 'return_pending' ||
@@ -293,206 +261,34 @@ export function OrdersOpsPage() {
       {loading && !firstLoadDone.current ? (
         <p style={{ color: 'var(--adm-muted)' }}>جاري التحميل...</p>
       ) : (
-        <div className="adm-card adm-table-wrap">
-          <table className="adm-table">
+        <div className="adm-card adm-table-wrap adm-orders-table-wrap">
+          <table className="adm-table adm-orders-table">
             <thead>
               <tr>
                 <th>الطلب</th>
                 <th>الزبون</th>
+                <th>تواصل</th>
                 <th>التاجر</th>
                 <th>الحالة</th>
                 <th>التوصيل</th>
-                <th>قبل الطلب</th>
-                <th>سعر التوصيل</th>
+                <th>المندوب</th>
                 <th>المبلغ</th>
                 <th>إجراءات</th>
               </tr>
             </thead>
             <tbody>
               {pageRows.map((o) => (
-                <tr key={o.id}>
-                  <td>
-                    <div style={{ fontWeight: 700 }}>{o.orderNumber || o.id.slice(0, 8)}</div>
-                    <div style={{ fontSize: 12, color: 'var(--adm-muted)' }} dir="ltr">
-                      {formatAdminDateTime(o.createdAt)}
-                    </div>
-                    {o.disputeOpen ? (
-                      <div
-                        style={{
-                          fontSize: 12,
-                          color: 'var(--adm-warning)',
-                          marginTop: 2,
-                          fontWeight: 700,
-                        }}
-                      >
-                        نزاع مفتوح
-                      </div>
-                    ) : null}
-                  </td>
-                  <td>
-                    {o.customerNameAr || '—'}
-                    <div style={{ fontSize: 12, color: 'var(--adm-muted)' }} dir="ltr">
-                      {o.customerPhone}
-                    </div>
-                  </td>
-                  <td>{o.merchantStoreName || o.merchantPhone || '—'}</td>
-                  <td>
-                    {statusBadge(o.statusKey, o.statusAr)}
-                    {o.cancelledByAr ? (
-                      <div style={{ fontSize: 11, color: 'var(--adm-muted)', marginTop: 4 }}>
-                        {o.cancelledByAr}
-                      </div>
-                    ) : null}
-                    {o.noteAr &&
-                    (o.statusKey === 'cancelled' || o.statusKey === 'rejected') ? (
-                      <div
-                        style={{
-                          fontSize: 11,
-                          color: 'var(--adm-muted)',
-                          maxWidth: 200,
-                          marginTop: 2,
-                        }}
-                      >
-                        {o.noteAr}
-                      </div>
-                    ) : null}
-                  </td>
-                  <td>
-                    {deliveryBadge(o.deliveryStatusKey, o.deliveryStatusAr)}
-                  </td>
-                  <td>
-                    <OrderCourierCell order={o} />
-                  </td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    {o.deliveryFeeIqd != null && o.deliveryFeeIqd > 0
-                      ? formatAdminMoney(o.deliveryFeeIqd)
-                      : '—'}
-                  </td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{formatAdminMoney(o.price)}</td>
-                  <td style={{ minWidth: 200 }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 4,
-                        alignItems: 'stretch',
-                      }}
-                    >
-                      <WhatsAppButton
-                        phone={o.customerPhone}
-                        role="customer"
-                        displayName={o.customerNameAr}
-                        label="تواصل مع الزبون"
-                        message={
-                          o.orderNumber || o.id
-                            ? `السلام عليكم، تواصل من إدارة تطبيق الغيث بخصوص طلبكم رقم ${o.orderNumber || o.id}.`
-                            : undefined
-                        }
-                      />
-                      <OrderRouteButton order={o} />
-                      {canOperate ? (
-                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                        {o.statusKey === 'return_pending' ? (
-                          <button
-                            type="button"
-                            className="adm-btn"
-                            style={{ color: 'var(--adm-ok, #27ae60)' }}
-                            disabled={busyId === o.id}
-                            onClick={() => {
-                              if (
-                                !window.confirm(
-                                  'تأكيد أن التاجر استلم البضاعة المُرجعة؟ سيُغلق الطلب كملغي بعد الإرجاع.',
-                                )
-                              ) {
-                                return;
-                              }
-                              void runAction(o.id, () => adminConfirmOrderReturn(token, o.id));
-                            }}
-                          >
-                            تأكيد استلام الإرجاع
-                          </button>
-                        ) : null}
-                        {o.statusKey !== 'completed' &&
-                        o.statusKey !== 'cancelled' &&
-                        o.statusKey !== 'return_pending' ? (
-                          <button
-                            type="button"
-                            className="adm-btn"
-                            style={{ color: 'var(--adm-ok, #27ae60)' }}
-                            disabled={busyId === o.id}
-                            onClick={() => {
-                              if (
-                                !window.confirm('تأكيد إكمال الطلب؟ سيُعلَّم كمكتمل وتم التسليم.')
-                              ) {
-                                return;
-                              }
-                              void runAction(o.id, () =>
-                                adminUpdateOrderStatus(token, o.id, {
-                                  statusKey: 'completed',
-                                  deliveryStatusKey: 'delivered',
-                                }),
-                              );
-                            }}
-                          >
-                            إكمال
-                          </button>
-                        ) : null}
-                        {o.statusKey !== 'delivering' && o.statusKey !== 'return_pending' ? (
-                          <button
-                            type="button"
-                            className="adm-btn"
-                            disabled={busyId === o.id}
-                            onClick={() =>
-                              void runAction(o.id, () =>
-                                adminUpdateOrderStatus(token, o.id, { statusKey: 'delivering' }),
-                              )
-                            }
-                          >
-                            توصيل
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          className="adm-btn"
-                          disabled={busyId === o.id}
-                          onClick={() => setAssignOrder(o)}
-                        >
-                          {o.assignedCourierName || o.courierPhone ? 'تغيير المندوب' : 'تعيين مندوب'}
-                        </button>
-                        <button
-                          type="button"
-                          className="adm-btn"
-                          disabled={busyId === o.id}
-                          onClick={() => {
-                            const note = window.prompt('ملاحظة النزاع') || '';
-                            void runAction(o.id, () =>
-                              adminDisputeOrder(token, o.id, {
-                                open: !o.disputeOpen,
-                                note,
-                              }),
-                            );
-                          }}
-                        >
-                          {o.disputeOpen ? 'إغلاق نزاع' : 'نزاع'}
-                        </button>
-                        <button
-                          type="button"
-                          className="adm-btn"
-                          style={{ color: 'var(--adm-danger)' }}
-                          disabled={busyId === o.id}
-                          onClick={() => {
-                            const reason = window.prompt('سبب الإلغاء') || '';
-                            if (!reason) return;
-                            void runAction(o.id, () => adminCancelOrder(token, o.id, reason));
-                          }}
-                        >
-                          إلغاء
-                        </button>
-                      </div>
-                      ) : null}
-                    </div>
-                  </td>
-                </tr>
+                <OrderOpsTableRow
+                  key={o.id}
+                  order={o}
+                  canOperate={canOperate}
+                  busy={busyId === o.id}
+                  token={token}
+                  onAssign={setAssignOrder}
+                  runAction={runAction}
+                  statusBadge={statusBadge}
+                  deliveryBadge={deliveryBadge}
+                />
               ))}
               {orders.length === 0 && (
                 <tr>
@@ -503,6 +299,24 @@ export function OrdersOpsPage() {
               )}
             </tbody>
           </table>
+          <div className="adm-orders-cards">
+            {pageRows.map((o) => (
+              <OrderOpsCard
+                key={o.id}
+                order={o}
+                canOperate={canOperate}
+                busy={busyId === o.id}
+                token={token}
+                onAssign={setAssignOrder}
+                runAction={runAction}
+                statusBadge={statusBadge}
+                deliveryBadge={deliveryBadge}
+              />
+            ))}
+            {orders.length === 0 ? (
+              <p style={{ color: 'var(--adm-muted)', margin: 0 }}>لا توجد طلبات في النافذة الحالية</p>
+            ) : null}
+          </div>
           <AdminPagination
             page={page}
             pageSize={PAGE_SIZE}

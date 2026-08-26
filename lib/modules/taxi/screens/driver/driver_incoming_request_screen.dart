@@ -9,6 +9,7 @@ import '../../models/taxi_request.dart';
 import '../../providers/taxi_provider.dart';
 import '../../utils/taxi_driver_request_actions.dart';
 import '../../utils/taxi_stop_wait_options.dart';
+import '../../widgets/taxi_admin_request_badge.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import '../../widgets/taxi_trip_kind_badge.dart';
 import '../../../../services/taxi_request_coordinator.dart';
@@ -228,9 +229,7 @@ class _DriverIncomingRequestScreenState
         ? '${request.billedDistanceKm.toStringAsFixed(1)} كم'
         : null;
     final busy = _accepting || _rejecting;
-    final title = request.isAdminCustomer
-        ? 'طلب تكسي — الإدارة'
-        : 'طلب تكسي جديد';
+    final title = 'طلب تكسي جديد';
 
     return PopScope(
       canPop: false,
@@ -281,6 +280,13 @@ class _DriverIncomingRequestScreenState
                                     height: 1.2,
                                   ),
                                 ),
+                                if (request.isAdminCustomer) ...[
+                                  const SizedBox(height: 8),
+                                  const TaxiAdminRequestBadge(
+                                    compact: true,
+                                    onDark: true,
+                                  ),
+                                ],
                                 const SizedBox(height: 4),
                                 const Text(
                                   'اضغط قبول للاستلام فوراً',

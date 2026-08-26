@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../providers/taxi_provider.dart';
 import '../../models/taxi_request.dart';
+import '../../widgets/taxi_admin_request_badge.dart';
 import '../../widgets/taxi_navigation_sheet.dart';
 import '../../widgets/taxi_open_trip_meter.dart';
 import '../../widgets/taxi_party_avatar.dart';
@@ -384,26 +385,7 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                       ),
                       if (req.isAdminCustomer) ...[
                         const SizedBox(height: 4),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF0EA5E9)
-                                .withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Text(
-                            'طلب من الإدارة',
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF0EA5E9),
-                            ),
-                          ),
-                        ),
+                        const TaxiAdminRequestBadge(compact: true),
                       ],
                     ],
                   ),

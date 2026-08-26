@@ -654,6 +654,19 @@
   background: var(--adm-brand-dim);
 }
 
+a.adm-btn-primary,
+a.adm-btn-primary:hover,
+a.adm-btn-primary:focus-visible {
+  color: #ffffff;
+  text-decoration: none;
+}
+
+a.adm-orders-route-btn,
+a.adm-orders-route-btn:hover,
+a.adm-orders-route-btn:focus-visible {
+  color: #ffffff;
+}
+
 .adm-btn-accent {
   background: var(--adm-gold);
   color: #1a1a1a;
@@ -686,6 +699,240 @@
 
 a.adm-btn-whatsapp {
   text-decoration: none;
+}
+
+.adm-btn-support-chat {
+  background: rgba(0, 150, 136, 0.1);
+  border-color: #009688;
+  color: #00695c;
+  text-decoration: none;
+}
+
+.adm-btn-support-chat:hover:not(:disabled) {
+  background: rgba(0, 150, 136, 0.22);
+  opacity: 1;
+}
+
+a.adm-btn-support-chat {
+  text-decoration: none;
+}
+
+/* ═══ صفحة الطلبات — تخطيط منظم ═══ */
+.adm-orders-table {
+  table-layout: fixed;
+  min-width: 980px;
+}
+
+.adm-orders-table th,
+.adm-orders-table td {
+  vertical-align: top;
+}
+
+.adm-orders-cell-title {
+  font-weight: 700;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.adm-orders-cell-meta {
+  font-size: 11px;
+  color: var(--adm-muted);
+  margin-top: 3px;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.adm-orders-cell-note {
+  font-size: 11px;
+  color: var(--adm-muted);
+  margin-top: 4px;
+  line-height: 1.4;
+}
+
+.adm-orders-dispute-flag {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--adm-warning);
+}
+
+.adm-orders-contact-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.adm-orders-contact-stack .adm-btn {
+  width: 100%;
+  justify-content: center;
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+
+.adm-orders-money-total {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.adm-orders-money-sub {
+  font-size: 11px;
+  color: var(--adm-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+.adm-orders-ops {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.adm-orders-ops-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.adm-orders-ops-grid .adm-btn,
+.adm-orders-ops-danger .adm-btn {
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 4px;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.adm-orders-ops-span-2 {
+  grid-column: 1 / -1;
+}
+
+.adm-orders-ops-danger {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.adm-orders-route-btn {
+  width: 100%;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.adm-orders-route-empty {
+  display: block;
+  font-size: 11px;
+  color: var(--adm-muted);
+  text-align: center;
+}
+
+.adm-orders-cards {
+  display: none;
+  padding: 12px;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.adm-order-card {
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius);
+  background: var(--adm-surface);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.adm-order-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.adm-order-card-id {
+  font-weight: 800;
+  font-size: 1rem;
+}
+
+.adm-order-card-date {
+  font-size: 12px;
+  color: var(--adm-muted);
+  margin-top: 2px;
+}
+
+.adm-order-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.adm-order-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.adm-order-card-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.adm-order-card-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--adm-muted);
+}
+
+.adm-order-card-field strong {
+  font-size: 0.92rem;
+  line-height: 1.35;
+}
+
+.adm-order-card-sub {
+  font-size: 12px;
+  color: var(--adm-muted);
+}
+
+.adm-order-card-note {
+  font-size: 12px;
+  color: var(--adm-muted);
+  line-height: 1.45;
+}
+
+.adm-order-card-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--adm-border);
+}
+
+.adm-order-card-section .adm-orders-contact-stack {
+  flex-direction: row;
+}
+
+.adm-order-card-section .adm-orders-contact-stack .adm-btn {
+  flex: 1 1 0;
+}
+
+@media (max-width: 1100px) {
+  .adm-orders-table-wrap .adm-table.adm-orders-table {
+    display: none;
+  }
+
+  .adm-orders-cards {
+    display: flex;
+  }
+}
+
+@media (min-width: 1101px) {
+  .adm-orders-table-wrap {
+    overflow-x: auto;
+  }
 }
 
 .adm-contact-actions {

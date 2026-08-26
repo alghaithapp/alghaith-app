@@ -67,6 +67,22 @@ function computeOpenTripFare({ km = 0, minutes = 0, pricing = OPEN_TRIP_PRICING 
   );
 }
 
+/**
+ * أجرة الإكمال النهائية: نفس حساب العداد ثم تقريب للأقرب بخطوة طلب التكسي (افتراضي 250).
+ * لا يُستخدم أثناء عرض العداد الحي — فقط عند إنهاء الرحلة.
+ */
+function finalizeOpenTripFare({
+  km = 0,
+  minutes = 0,
+  pricing = OPEN_TRIP_PRICING,
+  roundingStep = 250,
+} = {}) {
+  const { roundFareToNearestStep } = require('./taxi_pricing_service');
+  const raw = computeOpenTripFare({ km, minutes, pricing });
+  const step = Number(roundingStep);
+  return roundFareToNearestStep(raw, Number.isFinite(step) && step > 0 ? step : 250);
+}
+
 /** مسافة هافرسين بين نقطتين بالكيلومتر. */
 function haversineKm(lat1, lng1, lat2, lng2) {
   const R = 6371;
@@ -118,6 +134,7 @@ module.exports = {
   openTripPricing,
   openTripMinutesSince,
   computeOpenTripFare,
+  finalizeOpenTripFare,
   haversineKm,
   accumulateOpenTripMeter,
 };

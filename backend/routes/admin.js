@@ -1516,7 +1516,7 @@ function adminOpsError(res, error, fallback) {
   const message = error?.message || fallback;
   const status = /Admin access|غير مصرح|Unauthorized/i.test(message)
     ? 403
-    : /not found|مطلوب|أدخل/i.test(message)
+    : /not found|مطلوب|أدخل|حدد|لديك طلب|غير متاحة|اختر|لا يمكن|تعذّر|غير صالح/i.test(message)
       ? 400
       : 500;
   return res.status(status).json({ message });
@@ -1639,6 +1639,17 @@ router.put('/admin/taxi/trips/:id/complete', async (req, res) => {
   }
 });
 
+router.post('/admin/taxi/trips/create', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const trip = await adminOps.adminCreateTaxiTrip(phone, req.body || {});
+    return res.status(201).json(trip);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to create taxi trip.');
+  }
+});
+
 router.put('/admin/taxi/trips/:id/assign-captain', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
@@ -1647,6 +1658,17 @@ router.put('/admin/taxi/trips/:id/assign-captain', async (req, res) => {
     return res.json(trip);
   } catch (error) {
     return adminOpsError(res, error, 'Failed to assign taxi captain.');
+  }
+});
+
+router.put('/admin/taxi/trips/:id/rematch', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const trip = await adminOps.adminRematchTaxiTrip(phone, req.params.id, req.body || {});
+    return res.json(trip);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to rematch taxi trip.');
   }
 });
 

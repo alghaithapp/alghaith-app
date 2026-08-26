@@ -1216,16 +1216,76 @@ async function toggleBazaarMemberStatus(adminPhone, merchantPhone, isBazaarMembe
 
   const { data, error } = await supabase
     .from('merchant_profiles')
-    .update({ is_bazaar_member: Boolean(isBazaarMember), updated_at: nowIso() })
+    .select()
     .in('phone', variants)
-    .select();
+    .limit(1)
+    .maybeSingle();
 
   if (error) throw new Error(error.message);
-  if (!Array.isArray(data) || data.length === 0) {
-    throw new Error('Merchant not found.');
+  if (!data) {
+    // قد يكون الملف لم يُنشأ بعد — أنشئ/حدّث عبر saveMerchantProfile أدناه.
+    await saveMerchantProfile(merchantPhone, {
+      is_bazaar_member: Boolean(isBazaarMember),
+      _adminModerationBypass: true,
+    });
   }
 
-  const result = { success: true, merchant: data[0] };
+  // ضبط service_ids بحيث يتضمن/يستبعد bazar_ghaith — شرط الظهور في بازار الغيث.
+  const existingServiceIds = Array.isArray(data?.service_ids)
+    ? data.service_ids.map((id) => String(id).trim()).filter(Boolean)
+    : (() => {
+        const primary = String(data?.primary_service_id || '').trim();
+        return primary ? [primary] : [];
+      })();
+
+  let nextServiceIds = [...existingServiceIds];
+  const hasBazaar = nextServiceIds.includes('bazar_ghaith');
+  if (Boolean(isBazaarMember) && !hasBazaar) {
+    nextServiceIds.push('bazar_ghaith');
+  }
+  if (!Boolean(isBazaarMember) && hasBazaar) {
+    nextServiceIds = nextServiceIds.filter((id) => id !== 'bazar_ghaith');
+  }
+
+  await saveMerchantProfile(merchantPhone, {
+    is_bazaar_member: Boolean(isBazaarMember),
+    service_ids: nextServiceIds,
+    serviceIds: nextServiceIds,
+    service_enabled: {
+      ...(data?.service_enabled || {}),
+      bazar_ghaith: Boolean(isBazaarMember),
+    },
+    _adminModerationBypass: true,
+  });
+
+  // مزامنة ملف خدمة البازار حتى تظهر قائمة المتاجر في /db/restaurant-stores و bazar_ghaith.
+  try {
+    const { saveMerchantServiceProfile } = require('./merchant_service_profiles');
+    if (Boolean(isBazaarMember)) {
+      const storeName = String(data?.store_name || '').trim() || merchantPhone;
+      await saveMerchantServiceProfile(
+        merchantPhone,
+        'bazar_ghaith',
+        {
+          store_name: storeName,
+          is_approved: true,
+          approval_status: 'approved',
+          is_open: data?.is_open ?? true,
+        },
+        ''
+      );
+    } else {
+      await supabase
+        .from('merchant_service_profiles')
+        .delete()
+        .in('phone', variants)
+        .eq('service_id', 'bazar_ghaith');
+    }
+  } catch (serviceProfileError) {
+    console.error('bazaar service profile sync error:', serviceProfileError?.message || serviceProfileError);
+  }
+
+  const result = { success: true, merchant: { ...data, service_ids: nextServiceIds } };
   if (Boolean(isBazaarMember)) {
     result.bazaarProductSync = await syncMerchantProductsForBazaar(merchantPhone);
     try {
