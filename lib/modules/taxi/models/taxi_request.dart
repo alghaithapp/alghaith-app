@@ -28,7 +28,7 @@ extension TaxiTypeX on TaxiType {
       case TaxiType.economic:
         return 'تكسي اقتصادي';
       case TaxiType.starx11:
-        return 'سيارة 11 راكب ستاركس';
+        return 'ستاركس 11 راكب';
     }
   }
 
@@ -41,7 +41,7 @@ extension TaxiTypeX on TaxiType {
       case TaxiType.economic:
         return '4 مقاعد، سيارة';
       case TaxiType.starx11:
-        return '11 راكب، ستاركس';
+        return '11 مقعد';
     }
   }
 

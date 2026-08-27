@@ -11,6 +11,8 @@ import '../../widgets/taxi_admin_request_badge.dart';
 import '../../widgets/taxi_type_image.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import '../../widgets/taxi_trip_kind_badge.dart';
+import '../../utils/taxi_distance_calculator.dart';
+import '../../utils/taxi_driver_location.dart';
 import '../../utils/taxi_driver_request_actions.dart';
 import '../../utils/taxi_labels.dart';
 import '../../utils/taxi_stop_wait_options.dart';
@@ -178,6 +180,13 @@ class _RequestCardState extends State<_RequestCard> {
   @override
   Widget build(BuildContext context) {
     final req = widget.request;
+    final (driverLat, driverLng) = resolveDriverMapLatLng(context);
+    final awayLabel = TaxiDistanceCalculator.formatDriverToPickupAwayAr(
+      driverLat: driverLat,
+      driverLng: driverLng,
+      pickupLat: req.pickupLat,
+      pickupLng: req.pickupLng,
+    );
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -321,6 +330,18 @@ class _RequestCardState extends State<_RequestCard> {
                         req.pickupAddressAr,
                         style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
                       ),
+                      if (awayLabel != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          awayLabel,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

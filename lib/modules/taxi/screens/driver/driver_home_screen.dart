@@ -13,6 +13,8 @@ import '../../models/taxi_request.dart';
 import '../../providers/taxi_provider.dart';
 import '../../services/driver_presence_service.dart';
 import '../../utils/driver_readiness.dart';
+import '../../utils/taxi_distance_calculator.dart';
+import '../../utils/taxi_driver_location.dart';
 import '../../utils/taxi_driver_request_actions.dart';
 import '../../utils/taxi_labels.dart';
 import '../../utils/taxi_stop_wait_options.dart';
@@ -723,8 +725,15 @@ class _IncomingRequestCard extends StatelessWidget {
     final customerName = request.customerNameAr.trim().isNotEmpty
         ? request.customerNameAr.trim()
         : 'زبون';
-    final distanceLabel = request.billedDistanceKm > 0
-        ? '${request.billedDistanceKm.toStringAsFixed(1)} كم'
+    final (driverLat, driverLng) = resolveDriverMapLatLng(context);
+    final awayLabel = TaxiDistanceCalculator.formatDriverToPickupAwayAr(
+      driverLat: driverLat,
+      driverLng: driverLng,
+      pickupLat: request.pickupLat,
+      pickupLng: request.pickupLng,
+    );
+    final tripDistanceLabel = request.billedDistanceKm > 0
+        ? 'الرحلة ${TaxiDistanceCalculator.formatDistanceKm(request.billedDistanceKm)}'
         : null;
     final busy = isAccepting || isRejecting;
 
@@ -783,25 +792,53 @@ class _IncomingRequestCard extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (distanceLabel != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.accent.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          distanceLabel,
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.accentDark,
-                          ),
-                        ),
+                    if (awayLabel != null || tripDistanceLabel != null)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          if (awayLabel != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                awayLabel,
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          if (tripDistanceLabel != null) ...[
+                            if (awayLabel != null) const SizedBox(height: 4),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.accent.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                tripDistanceLabel,
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.accentDark,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                   ],
                 ),

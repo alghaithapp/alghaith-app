@@ -51,4 +51,43 @@ class TaxiDistanceCalculator {
     if (km < 10) return '${km.toStringAsFixed(1)} كم';
     return '${km.round()} كم';
   }
+
+  /// مسافة الكابتن عن نقطة انطلاق الزبون (كم). null إن نقصت الإحداثيات.
+  static double? driverToPickupKm({
+    required double? driverLat,
+    required double? driverLng,
+    required double pickupLat,
+    required double pickupLng,
+  }) {
+    if (driverLat == null || driverLng == null) return null;
+    if (!driverLat.isFinite || !driverLng.isFinite) return null;
+    if (driverLat == 0 && driverLng == 0) return null;
+    if (!pickupLat.isFinite || !pickupLng.isFinite) return null;
+    if (pickupLat == 0 && pickupLng == 0) return null;
+    final km = calculateDistance(driverLat, driverLng, pickupLat, pickupLng);
+    if (!km.isFinite || km < 0) return null;
+    return km;
+  }
+
+  /// نص واضح للكابتن: كم يبعد الزبون (نقطة الانطلاق) عنه.
+  static String? formatDriverToPickupAwayAr({
+    required double? driverLat,
+    required double? driverLng,
+    required double pickupLat,
+    required double pickupLng,
+  }) {
+    final km = driverToPickupKm(
+      driverLat: driverLat,
+      driverLng: driverLng,
+      pickupLat: pickupLat,
+      pickupLng: pickupLng,
+    );
+    if (km == null) return null;
+    if (km < 0.05) return 'الزبون بجانبك تقريباً';
+    if (km < 1) {
+      final meters = (km * 1000).round().clamp(50, 999);
+      return 'يبعد عنك $meters م';
+    }
+    return 'يبعد عنك ${formatDistanceKm(km)}';
+  }
 }

@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../models/taxi_request.dart';
 import '../../providers/taxi_provider.dart';
+import '../../utils/taxi_distance_calculator.dart';
+import '../../utils/taxi_driver_location.dart';
 import '../../utils/taxi_driver_request_actions.dart';
 import '../../utils/taxi_stop_wait_options.dart';
 import '../../widgets/taxi_admin_request_badge.dart';
@@ -251,8 +253,15 @@ class _DriverIncomingRequestScreenState
     final customerName = request.customerNameAr.trim().isNotEmpty
         ? request.customerNameAr.trim()
         : 'زبون';
-    final distanceLabel = request.billedDistanceKm > 0
-        ? '${request.billedDistanceKm.toStringAsFixed(1)} كم'
+    final (driverLat, driverLng) = resolveDriverMapLatLng(context);
+    final awayLabel = TaxiDistanceCalculator.formatDriverToPickupAwayAr(
+      driverLat: driverLat,
+      driverLng: driverLng,
+      pickupLat: request.pickupLat,
+      pickupLng: request.pickupLng,
+    );
+    final tripDistanceLabel = request.billedDistanceKm > 0
+        ? 'الرحلة ${TaxiDistanceCalculator.formatDistanceKm(request.billedDistanceKm)}'
         : null;
     final busy = _accepting || _rejecting;
     final title = 'طلب تكسي جديد';
@@ -382,11 +391,13 @@ class _DriverIncomingRequestScreenState
                                   runSpacing: 6,
                                   children: [
                                     _InfoChip(label: request.taxiType.labelAr),
-                                    if (distanceLabel != null)
+                                    if (awayLabel != null)
                                       _InfoChip(
-                                        label: distanceLabel,
+                                        label: awayLabel,
                                         highlighted: true,
                                       ),
+                                    if (tripDistanceLabel != null)
+                                      _InfoChip(label: tripDistanceLabel),
                                     TaxiTripKindBadge(
                                       request: request,
                                       compact: true,
@@ -421,6 +432,18 @@ class _DriverIncomingRequestScreenState
                               label: 'من — نقطة الانطلاق',
                               address: request.pickupAddressAr,
                             ),
+                            if (awayLabel != null) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                awayLabel,
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF7DD3FC),
+                                ),
+                              ),
+                            ],
                             if (request.waypoints.isNotEmpty) ...[
                               const SizedBox(height: 14),
                               _RouteRow(
