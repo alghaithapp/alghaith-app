@@ -525,6 +525,13 @@ export function MerchantDetailPage() {
             m.primaryServiceId === 'beauty' &&
             (m.serviceSubCategory === 'أطباء وعيادات' || (m as { subCategoryId?: string }).subCategoryId === 'أطباء وعيادات')
           }
+          isPharmacy={
+            m.primaryServiceId === 'beauty' &&
+            (m.serviceSubCategory === 'صيدلية' ||
+              m.serviceSubCategory === 'مختبرات طبية' ||
+              (m as { subCategoryId?: string }).subCategoryId === 'صيدلية' ||
+              (m as { subCategoryId?: string }).subCategoryId === 'مختبرات طبية')
+          }
           onClose={() => setEditingMerchant(false)}
         />
       )}

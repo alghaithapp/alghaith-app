@@ -68,7 +68,9 @@ class _TaxiHistoryScreenState extends State<TaxiHistoryScreen> {
         ),
         body: Consumer<TaxiProvider>(
           builder: (context, provider, _) {
-            final history = provider.completedRequests;
+            final history = provider.customerHistoryRequests
+                .where((r) => r.isCompleted)
+                .toList();
 
             if (history.isEmpty) {
               return Center(

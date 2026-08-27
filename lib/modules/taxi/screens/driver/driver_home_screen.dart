@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:latlong2/latlong.dart' as latlong2;
@@ -36,9 +38,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<TaxiProvider>().loadDriverHistory();
-    });
+    // التاريخ يُحمَّل مسبقاً من DriverShell — لا نعيد الطلب عند كل بناء للرئيسية.
   }
 
   Future<void> _goOfflineManually(
@@ -205,21 +205,25 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   request: pendingRequests.first,
                   isAccepting: _isAccepting,
                   isRejecting: _isRejecting,
-                  onReject: () async {
+                  onReject: () {
                     setState(() => _isRejecting = true);
-                    await handleDriverRejectRequest(
-                      context,
-                      pendingRequests.first,
-                    );
-                    if (mounted) setState(() => _isRejecting = false);
+                    unawaited(() async {
+                      await handleDriverRejectRequest(
+                        context,
+                        pendingRequests.first,
+                      );
+                      if (mounted) setState(() => _isRejecting = false);
+                    }());
                   },
-                  onAccept: () async {
+                  onAccept: () {
                     setState(() => _isAccepting = true);
-                    await handleDriverAcceptRequest(
-                      context,
-                      pendingRequests.first,
-                    );
-                    if (mounted) setState(() => _isAccepting = false);
+                    unawaited(() async {
+                      await handleDriverAcceptRequest(
+                        context,
+                        pendingRequests.first,
+                      );
+                      if (mounted) setState(() => _isAccepting = false);
+                    }());
                   },
                 ),
               ),

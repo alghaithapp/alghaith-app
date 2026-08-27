@@ -183,16 +183,39 @@ class _DriverIncomingRequestScreenState
     if (_resolved || _accepting || _rejecting) return;
     setState(() => _accepting = true);
     await TaxiRequestCoordinator.stopAlertSound();
+    final taxi = context.read<TaxiProvider>();
     // لا نفتح شاشة الرحلة هنا — وإلا تُدفع فوق هذه النافذة وpop يغلق الرحلة لا التنبيه.
-    final ok = await handleDriverAcceptRequest(
+    final future = handleDriverAcceptRequest(
       context,
       widget.request,
       navigateToTrip: false,
     );
+    // بعد الجزء التزامني من acceptRequest تظهر الرحلة فوراً — أغلق التنبيه دون انتظار الشبكة.
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted) return;
+    if (taxi.currentRequest?.id == widget.request.id) {
+      _resolved = true;
+      _countdownTimer?.cancel();
+      Navigator.of(context).pop(true);
+      final ok = await future;
+      if (!ok) {
+        final error = taxi.error ?? '';
+        if (error.contains('ألغى') ||
+            error.contains('قبله كابتن') ||
+            error.contains('أخذه كابتن') ||
+            error.contains('لم يعد الطلب') ||
+            error.toLowerCase().contains('not available')) {
+          // الرحلة تراجعت محلياً؛ لا حاجة لإجراء إضافي هنا.
+        }
+      }
+      return;
+    }
+
+    final ok = await future;
     if (!mounted) return;
     setState(() => _accepting = false);
     if (!ok) {
-      final error = context.read<TaxiProvider>().error ?? '';
+      final error = taxi.error ?? '';
       if (error.contains('ألغى') ||
           error.contains('قبله كابتن') ||
           error.contains('أخذه كابتن') ||
@@ -205,7 +228,6 @@ class _DriverIncomingRequestScreenState
     _resolved = true;
     _countdownTimer?.cancel();
     if (!mounted) return;
-    // يستقبل المنسّق true ويفتح شاشة الرحلة بعد إغلاق نافذة التنبيه.
     Navigator.of(context).pop(true);
   }
 
@@ -213,10 +235,14 @@ class _DriverIncomingRequestScreenState
     if (_resolved || _accepting || _rejecting) return;
     setState(() => _rejecting = true);
     await TaxiRequestCoordinator.stopAlertSound();
-    await handleDriverRejectRequest(context, widget.request);
+    final future = handleDriverRejectRequest(context, widget.request);
+    // الاختفاء الفوري من القائمة يحدث قبل انتظار الشبكة.
+    await Future<void>.delayed(Duration.zero);
     if (!mounted) return;
-    setState(() => _rejecting = false);
-    await _onDismiss();
+    _resolved = true;
+    _countdownTimer?.cancel();
+    Navigator.of(context).pop(false);
+    unawaited(future);
   }
 
   @override

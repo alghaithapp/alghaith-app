@@ -562,16 +562,18 @@ class _TaxiHistoryTabState extends State<TaxiHistoryTab> {
   Widget build(BuildContext context) {
     return Consumer<TaxiProvider>(
       builder: (context, provider, _) {
-        final all = provider.requests
-            .where((r) => r.isCompleted || r.isCancelled)
-            .toList();
-        final requests = switch (_filter) {
+        final all = provider.customerHistoryRequests;
+        final filtered = switch (_filter) {
           _HistoryFilter.all => all,
           _HistoryFilter.completed =>
             all.where((r) => r.isCompleted).toList(),
           _HistoryFilter.cancelled =>
             all.where((r) => r.isCancelled).toList(),
         };
+        // الباكند يجلب 10 أولاً، وloadMore يضيف الباقي عند الطلب.
+        final requests = filtered;
+        final showLoadMore = _filter == _HistoryFilter.all &&
+            provider.customerHistoryHasMore;
 
         if (provider.isLoading && all.isEmpty) {
           return const Center(child: CircularProgressIndicator());
@@ -580,6 +582,14 @@ class _TaxiHistoryTabState extends State<TaxiHistoryTab> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+              child: _CustomerHistoryStatsBar(
+                hours: provider.customerTotalTripHours,
+                trips: provider.customerCompletedTripCount,
+                distanceKm: provider.customerTotalDistanceKm,
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
               child: Row(
@@ -645,17 +655,180 @@ class _TaxiHistoryTabState extends State<TaxiHistoryTab> {
                       onRefresh: () => provider.loadHistory(),
                       child: ListView.builder(
                         padding: const EdgeInsets.fromLTRB(14, 10, 14, 16),
-                        itemCount: requests.length,
-                        itemBuilder: (context, index) => _HistoryTripCard(
-                          request: requests[index],
-                          onReplayTrip: widget.onReplayTrip,
-                        ),
+                        itemCount:
+                            requests.length + (showLoadMore ? 1 : 0),
+                        itemBuilder: (context, index) {
+                          if (index >= requests.length) {
+                            return Padding(
+                              padding: const EdgeInsets.fromLTRB(0, 6, 0, 8),
+                              child: OutlinedButton(
+                                onPressed: provider.isLoadingMoreHistory
+                                    ? null
+                                    : () => provider.loadMoreCustomerHistory(),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.primary,
+                                  side: const BorderSide(
+                                    color: AppColors.primary,
+                                  ),
+                                  minimumSize: const Size.fromHeight(44),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                child: provider.isLoadingMoreHistory
+                                    ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Text(
+                                        'عرض المزيد من الرحلات',
+                                        style: TextStyle(
+                                          fontFamily: 'Cairo',
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                              ),
+                            );
+                          }
+                          return _HistoryTripCard(
+                            request: requests[index],
+                            onReplayTrip: widget.onReplayTrip,
+                          );
+                        },
                       ),
                     ),
             ),
           ],
         );
       },
+    );
+  }
+}
+
+/// شريط إحصائيات الزبون أعلى سجل الرحلات (ساعات · رحلات · كيلومترات).
+class _CustomerHistoryStatsBar extends StatelessWidget {
+  const _CustomerHistoryStatsBar({
+    required this.hours,
+    required this.trips,
+    required this.distanceKm,
+  });
+
+  final int hours;
+  final int trips;
+  final double distanceKm;
+
+  @override
+  Widget build(BuildContext context) {
+    final kmLabel = distanceKm >= 100
+        ? distanceKm.round().toString()
+        : (distanceKm <= 0
+            ? '0'
+            : distanceKm.toStringAsFixed(distanceKm >= 10 ? 0 : 1));
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFD7E0E3)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _HistoryStatCell(
+              asset: 'assets/images/taxi_stat_hours.png',
+              value: '$hours',
+              label: 'ساعة مع الغيث',
+            ),
+          ),
+          Container(width: 1, height: 48, color: const Color(0xFFE8EEF0)),
+          Expanded(
+            child: _HistoryStatCell(
+              asset: 'assets/images/taxi_stat_trips.png',
+              value: '$trips',
+              label: 'رحلة مع الغيث',
+            ),
+          ),
+          Container(width: 1, height: 48, color: const Color(0xFFE8EEF0)),
+          Expanded(
+            child: _HistoryStatCell(
+              asset: 'assets/images/taxi_stat_km.png',
+              value: kmLabel,
+              label: 'كيلومتراً مع الغيث',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HistoryStatCell extends StatelessWidget {
+  const _HistoryStatCell({
+    required this.asset,
+    required this.value,
+    required this.label,
+  });
+
+  final String asset;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset(
+            asset,
+            width: 34,
+            height: 34,
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => Icon(
+              Icons.insights_rounded,
+              size: 28,
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 18,
+              fontWeight: FontWeight.w900,
+              color: Color(0xFF152024),
+              height: 1.1,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF6B7C80),
+              height: 1.25,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

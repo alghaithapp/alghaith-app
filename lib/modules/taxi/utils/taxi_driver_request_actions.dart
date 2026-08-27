@@ -16,9 +16,10 @@ Future<bool> handleDriverAcceptRequest(
   bool navigateToTrip = true,
 }) async {
   final taxi = context.read<TaxiProvider>();
+  final messenger = ScaffoldMessenger.of(context);
   final profile = context.driverProvider.driverProfile ?? const {};
   if (DriverProfileFields.profileImage(profile).isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    messenger.showSnackBar(
       const SnackBar(
         content: Text(
           'يجب رفع صورتك الشخصية في ملف الكابتن قبل قبول الرحلات.',
@@ -34,8 +35,10 @@ Future<bool> handleDriverAcceptRequest(
       ? DriverProfileFields.plate(profile)
       : (profile['plateNumber'] as String?)?.trim() ?? '';
 
+  // التحديث التفاؤلي يحدث قبل أول await داخل acceptRequest.
   final ok = await taxi.acceptRequest(
     request.id,
+    requestSnapshot: request,
     driverName: DriverProfileFields.name(profile),
     vehicleModel: DriverProfileFields.vehicle(profile),
     plateNumber: plate,
@@ -43,31 +46,26 @@ Future<bool> handleDriverAcceptRequest(
     carImage: DriverProfileFields.carImage(profile),
   );
 
-  if (!context.mounted) return ok;
-
   if (ok) {
-    await taxi.refreshDriverTaxiRequests();
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'تم قبول الطلب بنجاح',
-            style: TextStyle(fontFamily: 'Cairo'),
-          ),
-          backgroundColor: Colors.green,
+    unawaited(taxi.refreshDriverTaxiRequests());
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text(
+          'تم قبول الطلب بنجاح',
+          style: TextStyle(fontFamily: 'Cairo'),
+        ),
+        backgroundColor: Colors.green,
+      ),
+    );
+    if (navigateToTrip && context.mounted) {
+      unawaited(
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const DriverTripScreen()),
         ),
       );
-      // لا ندفع شاشة الرحلة فوق نافذة التنبيه — وإلا pop يغلق الرحلة ويُبقي التنبيه.
-      if (navigateToTrip) {
-        unawaited(
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const DriverTripScreen()),
-          ),
-        );
-      }
     }
   } else {
-    ScaffoldMessenger.of(context).showSnackBar(
+    messenger.showSnackBar(
       SnackBar(
         content: Text(
           taxi.error ?? 'تعذر قبول الطلب',
@@ -86,12 +84,11 @@ Future<bool> handleDriverRejectRequest(
   TaxiRequest request,
 ) async {
   final taxi = context.read<TaxiProvider>();
+  final messenger = ScaffoldMessenger.of(context);
   final ok = await taxi.rejectRequest(request.id);
 
-  if (!context.mounted) return ok;
-
   if (!ok) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    messenger.showSnackBar(
       SnackBar(
         content: Text(
           taxi.error ?? 'تعذر رفض الطلب',

@@ -132,6 +132,9 @@ String merchantChatLabelFromProfile(Map<String, dynamic> profile) {
   if (merchantIsPharmacySubCategory(sub)) {
     return merchantChatLabelAr('pharmacy');
   }
+  if (merchantIsLabSubCategory(sub)) {
+    return 'تواصل مع المختبر';
+  }
   if (merchantIsDoctorSubCategory(sub)) {
     return 'مراسلة العيادة';
   }
@@ -193,6 +196,15 @@ bool merchantIsPharmacySubCategory(String? subCategory) {
   return (subCategory ?? '').trim() == 'صيدلية';
 }
 
+bool merchantIsLabSubCategory(String? subCategory) {
+  return (subCategory ?? '').trim() == 'مختبرات طبية';
+}
+
+bool merchantIsPharmacyLikeSubCategory(String? subCategory) {
+  return merchantIsPharmacySubCategory(subCategory) ||
+      merchantIsLabSubCategory(subCategory);
+}
+
 bool merchantIsDoctorSubCategory(String? subCategory) {
   return (subCategory ?? '').trim() == 'أطباء وعيادات';
 }
@@ -210,6 +222,9 @@ MerchantServiceLabels merchantServiceLabelsForStore(
   if (normalized == 'beauty') {
     if (merchantIsPharmacySubCategory(subCategory)) {
       return merchantServiceLabels('pharmacy');
+    }
+    if (merchantIsLabSubCategory(subCategory)) {
+      return merchantServiceLabels('lab');
     }
     if (merchantIsDoctorSubCategory(subCategory)) {
       return const MerchantServiceLabels(
@@ -705,6 +720,51 @@ MerchantServiceLabels merchantServiceLabels(String categoryId) {
         deliveryFeeLabelEn: 'Delivery fee',
         businessDescriptionAr: 'صيدلية',
         businessDescriptionEn: 'Pharmacy',
+      );
+    case 'lab':
+      return const MerchantServiceLabels(
+        storeLabelAr: 'مختبر طبي',
+        storeLabelEn: 'Medical Lab',
+        accountTitleAr: 'حساب المختبر',
+        accountTitleEn: 'Lab Account',
+        dashboardGreetingAr: 'هذه لوحة المختبر الطبي على الغيث',
+        dashboardGreetingEn: 'Your medical lab dashboard on Al-Ghaith',
+        dashboardIntroAr:
+            'حساب تواصل فقط — الزبائن يتواصلون مع المختبر عبر المحادثة أو واتساب، بدون سلة أو طلبات داخل التطبيق.',
+        dashboardIntroEn:
+            'Contact-only account — customers reach the lab by chat or WhatsApp, with no in-app cart or orders.',
+        productsTitleAr: 'التواصل',
+        productsTitleEn: 'Contact',
+        addItemAr: 'تواصل',
+        addItemEn: 'Contact',
+        editItemAr: 'تعديل بيانات التواصل',
+        editItemEn: 'Edit contact details',
+        itemSingularAr: 'استفسار',
+        itemSingularEn: 'Inquiry',
+        itemPluralAr: 'استفسارات',
+        itemPluralEn: 'Inquiries',
+        actionLabelAr: 'تواصل',
+        actionLabelEn: 'Contact',
+        searchPlaceholderAr: 'ابحث في المختبر',
+        searchPlaceholderEn: 'Search lab',
+        storeSettingsTitleAr: 'إعدادات المختبر',
+        storeSettingsTitleEn: 'Lab Settings',
+        storeNameLabelAr: 'اسم المختبر',
+        storeNameLabelEn: 'Lab name',
+        descriptionLabelAr: 'وصف المختبر',
+        descriptionLabelEn: 'Lab description',
+        coverLabelAr: 'صورة المختبر',
+        coverLabelEn: 'Lab cover',
+        logoLabelAr: 'شعار المختبر',
+        logoLabelEn: 'Lab logo',
+        workingHoursLabelAr: 'أوقات الدوام',
+        workingHoursLabelEn: 'Working hours',
+        deliveryAreasLabelAr: 'مناطق الخدمة',
+        deliveryAreasLabelEn: 'Service areas',
+        deliveryFeeLabelAr: 'رسوم الخدمة',
+        deliveryFeeLabelEn: 'Service fee',
+        businessDescriptionAr: 'مختبر طبي',
+        businessDescriptionEn: 'Medical Lab',
       );
     case 'used':
       return const MerchantServiceLabels(

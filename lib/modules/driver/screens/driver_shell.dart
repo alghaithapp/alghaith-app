@@ -45,9 +45,10 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
   int _currentIndex = 0;
   Timer? _locationTimer;
   bool _isDesignatedBazaar = false;
+  late List<Widget> _screens = _buildScreens(false);
 
-  List<Widget> get _screens {
-    if (_isDesignatedBazaar) {
+  List<Widget> _buildScreens(bool bazaar) {
+    if (bazaar) {
       return const [
         DriverHomeScreen(),
         DriverRequestScreen(),
@@ -66,6 +67,52 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
     ];
   }
 
+  Future<void> _openPendingIncomingRequest(String requestId) async {
+    if (!mounted) return;
+    final taxi = context.read<TaxiProvider>();
+    final id = requestId.trim();
+    if (id.isEmpty) return;
+
+    TaxiRequest? existing;
+    for (final r in taxi.incomingRequests) {
+      if (r.id == id) {
+        existing = r;
+        break;
+      }
+    }
+    if (existing != null) {
+      TaxiRequestCoordinator.presentRequest(existing, force: true);
+    }
+
+    try {
+      final full = await taxi.getTaxiRequestById(id);
+      if (!mounted) return;
+      if (full != null &&
+          full.id.isNotEmpty &&
+          !full.isCancelled &&
+          full.statusKey == 'pending') {
+        taxi.injectIncomingRequest(full);
+        TaxiRequestCoordinator.presentRequest(full, force: true);
+      }
+    } catch (_) {}
+    unawaited(taxi.fetchIncomingRequests());
+  }
+
+  /// يجهّز الطلبات/الرحلات/الأرباح/التوصيل في الخلفية فور دخول الشِل.
+  Future<void> _prefetchDriverWorkspace(String phone) async {
+    if (!mounted) return;
+    final taxi = context.read<TaxiProvider>();
+    final courier = context.courierProvider;
+    await Future.wait([
+      taxi.fetchIncomingRequests().then((_) {}, onError: (_) {}),
+      taxi.loadDriverActiveRequest().then((_) {}, onError: (_) {}),
+      taxi.loadDriverHistory().then((_) {}, onError: (_) {}),
+      taxi.refreshDriverTaxiRequests().then((_) {}, onError: (_) {}),
+      taxi.refreshDriverPenaltyStatus().then((_) {}, onError: (_) {}),
+      courier.refreshCourierOrders().then((_) {}, onError: (_) {}),
+    ]);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -74,6 +121,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
       RoleSwitchNotificationPresenter.showIfNeeded(context);
       final shell = context.shellProvider;
       final phone = context.authProvider.authPhone;
+      final taxi = context.read<TaxiProvider>();
 
       // التوجيه الفوري عند فتح التطبيق من إشعار
       final pendingTab = shell.takePendingDriverTab();
@@ -82,20 +130,22 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
       }
       final pendingOrderId = shell.takePendingOrderId('driver');
       if (pendingOrderId != null && pendingOrderId.isNotEmpty) {
-        unawaited(context.read<TaxiProvider>().fetchIncomingRequests());
+        unawaited(_openPendingIncomingRequest(pendingOrderId));
         unawaited(context.courierProvider.refreshCourierOrders());
       }
+
+      // أي طلب معلّق من الإشعار بانتظار جاهزية الـ Navigator.
+      TaxiRequestCoordinator.flushPendingPresent(force: true);
 
       if (phone != null && phone.isNotEmpty) {
         unawaited(_ensurePushBinding(phone));
         _initDriverLocation(phone);
         _startDriverLocationUpdates();
         // استطلاع دوري للرحلة النشطة (احتياطي قوي إذا انقطع Realtime)
-        context.read<TaxiProvider>().startPolling(isDriver: true, phone: phone);
-        context.read<TaxiProvider>().loadDriverHistory();
-        unawaited(context.courierProvider.refreshCourierOrders());
+        taxi.startPolling(isDriver: true, phone: phone);
+        // تحميل مسبق لكل بيانات مساحة الكابتن — حتى لا تنتظر كل صفحة عند التنقّل.
+        unawaited(_prefetchDriverWorkspace(phone));
         unawaited(_checkBazaarDesignation());
-        unawaited(context.read<TaxiProvider>().refreshDriverPenaltyStatus());
         AppRealtimeService.instance.connectCourier(
           phone: phone,
           onPoolEvent: (_) {
@@ -130,7 +180,8 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
       if (!mounted) return;
       setState(() {
         _isDesignatedBazaar = ok;
-        if (!_isDesignatedBazaar && _currentIndex >= _screens.length) {
+        _screens = _buildScreens(ok);
+        if (_currentIndex >= _screens.length) {
           _currentIndex = 0;
         }
       });
@@ -199,7 +250,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         if (request.isBazaarDelivery && !_isDesignatedBazaar) return;
         if (request.id.isNotEmpty) {
           taxiProvider.injectIncomingRequest(request);
-          TaxiRequestCoordinator.presentRequest(request);
+          TaxiRequestCoordinator.presentRequest(request, force: true);
         }
         unawaited(taxiProvider.fetchIncomingRequests());
       },
@@ -355,7 +406,13 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
                   ),
                 ),
               const DriverReadinessBanner(),
-              Expanded(child: _screens[_currentIndex]),
+              Expanded(
+                // IndexedStack يُبقي كل التبويبات حيّة — لا إعادة تحميل عند التنقّل.
+                child: IndexedStack(
+                  index: _currentIndex.clamp(0, _screens.length - 1),
+                  children: _screens,
+                ),
+              ),
             ],
           ),
         ),
@@ -417,9 +474,10 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         setState(() => _currentIndex = pendingTab);
         final pendingOrderId = shell.takePendingOrderId('driver');
         if (pendingOrderId != null && pendingOrderId.isNotEmpty) {
-          unawaited(context.read<TaxiProvider>().fetchIncomingRequests());
+          unawaited(_openPendingIncomingRequest(pendingOrderId));
           unawaited(context.courierProvider.refreshCourierOrders());
         }
+        TaxiRequestCoordinator.flushPendingPresent(force: true);
       });
     }
   }

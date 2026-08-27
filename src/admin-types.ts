@@ -237,7 +237,7 @@ export interface CourierPreRegisterResponse {
 export interface DoctorPharmacyPreRegisterPayload {
   subscriberPhone: string;
   fullName: string;
-  subCategoryId?: 'أطباء وعيادات' | 'صيدلية';
+  subCategoryId?: 'أطباء وعيادات' | 'صيدلية' | 'مختبرات طبية';
   description?: string;
   address?: string;
   latitude?: number;

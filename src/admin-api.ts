@@ -568,6 +568,21 @@ export async function preRegisterPharmacy(
   );
 }
 
+export async function preRegisterLab(
+  token: string,
+  payload: DoctorPharmacyPreRegisterPayload,
+) {
+  return request<DoctorPharmacyPreRegisterResponse>(
+    DATABASE_API_BASE_URL,
+    '/db/admin/lab-pre-register',
+    {
+      method: 'POST',
+      token,
+      body: JSON.stringify({ ...payload, subscriberPhone: payload.subscriberPhone }),
+    },
+  );
+}
+
 export async function preRegisterDoctorPharmacy(
   token: string,
   payload: DoctorPharmacyPreRegisterPayload,

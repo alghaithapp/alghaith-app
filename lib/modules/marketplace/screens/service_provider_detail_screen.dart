@@ -22,6 +22,10 @@ class ServiceProviderDetailScreen extends StatelessWidget {
 
   bool get _isPharmacy => titleAr == 'صيدلية';
 
+  bool get _isLab => titleAr == 'مختبرات طبية' || titleAr.contains('مختبر');
+
+  bool get _isPharmacyLike => _isPharmacy || _isLab;
+
   bool get _isDoctors =>
       titleAr == 'أطباء وعيادات' || titleAr.contains('أطباء');
 
@@ -112,26 +116,32 @@ class ServiceProviderDetailScreen extends StatelessWidget {
     );
     final typeLine = _isPharmacy
         ? 'صيدلية · صحة وجمال'
-        : _isSalon
-            ? '$titleAr · صحة وجمال'
-            : [
-                if (_specialty.isNotEmpty) _specialty,
-                titleAr,
-              ].join(' · ');
+        : _isLab
+            ? 'مختبر طبي · صحة وجمال'
+            : _isSalon
+                ? '$titleAr · صحة وجمال'
+                : [
+                    if (_specialty.isNotEmpty) _specialty,
+                    titleAr,
+                  ].join(' · ');
     final contactPhone = _phone.isNotEmpty
         ? _phone
         : MerchantProfileFields.merchantInternalContactPhone(profile);
     final canWhatsApp = _whatsapp.isNotEmpty || contactPhone.isNotEmpty;
     final coverFallbackIcon = _isPharmacy
         ? Icons.local_pharmacy_outlined
-        : _isSalon
-            ? Icons.content_cut_rounded
-            : Icons.local_hospital_outlined;
+        : _isLab
+            ? Icons.science_outlined
+            : _isSalon
+                ? Icons.content_cut_rounded
+                : Icons.local_hospital_outlined;
     final logoFallbackIcon = _isPharmacy
         ? Icons.local_pharmacy
-        : _isSalon
-            ? Icons.spa_outlined
-            : Icons.person_outline;
+        : _isLab
+            ? Icons.biotech_outlined
+            : _isSalon
+                ? Icons.spa_outlined
+                : Icons.person_outline;
 
     return Scaffold(
       backgroundColor: AppColors.scaffold,
@@ -329,8 +339,8 @@ class ServiceProviderDetailScreen extends StatelessWidget {
                               ),
                             ],
                             const SizedBox(height: 14),
-                            if (_isPharmacy) ...[
-                              if (_doctorName.isNotEmpty)
+                            if (_isPharmacyLike) ...[
+                              if (_isPharmacy && _doctorName.isNotEmpty)
                                 _infoTile(
                                   Icons.person_outline,
                                   'الصيدلاني',
@@ -350,7 +360,7 @@ class ServiceProviderDetailScreen extends StatelessWidget {
                               if (_pharmacyPhone.isNotEmpty)
                                 _infoTile(
                                   Icons.phone_outlined,
-                                  'هاتف الصيدلية',
+                                  _isLab ? 'هاتف المختبر' : 'هاتف الصيدلية',
                                   _pharmacyPhone,
                                 ),
                             ] else if (_isSalon) ...[
@@ -490,9 +500,11 @@ class ServiceProviderDetailScreen extends StatelessWidget {
                         child: Text(
                           _isPharmacy
                               ? 'التطبيق وسيط للتواصل فقط — الاستفسار عن الأدوية والتوصيل مباشرة مع الصيدلية عبر المراسلة أو واتساب.'
-                              : _isSalon
-                                  ? 'التطبيق وسيط للتواصل فقط — الحجز والتفاصيل مباشرة مع الصالون عبر المراسلة أو واتساب.'
-                                  : 'التطبيق وسيط للتواصل فقط — الاتفاق يتم مباشرة مع $titleAr عبر المراسلة أو واتساب.',
+                              : _isLab
+                                  ? 'التطبيق وسيط للتواصل فقط — الاستفسار عن التحاليل والمواعيد مباشرة مع المختبر عبر المراسلة أو واتساب.'
+                                  : _isSalon
+                                      ? 'التطبيق وسيط للتواصل فقط — الحجز والتفاصيل مباشرة مع الصالون عبر المراسلة أو واتساب.'
+                                      : 'التطبيق وسيط للتواصل فقط — الاتفاق يتم مباشرة مع $titleAr عبر المراسلة أو واتساب.',
                           style: const TextStyle(
                             fontFamily: 'Cairo',
                             fontSize: 11.5,

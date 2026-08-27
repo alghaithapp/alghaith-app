@@ -3403,7 +3403,7 @@ async function preRegisterProfessionalAccount(adminPhone, payload = {}) {
   };
 }
 
-const BEAUTY_SUB_CATEGORIES = new Set(['أطباء وعيادات', 'صيدلية']);
+const BEAUTY_SUB_CATEGORIES = new Set(['أطباء وعيادات', 'صيدلية', 'مختبرات طبية']);
 
 const {
   isValidDoctorSpecialty,
@@ -3412,6 +3412,7 @@ const {
 const BEAUTY_SUB_CATEGORY_NAMES = {
   'أطباء وعيادات': { ar: 'أطباء وعيادات', en: 'Doctors & Clinics' },
   'صيدلية': { ar: 'صيدلية', en: 'Pharmacy' },
+  'مختبرات طبية': { ar: 'مختبرات طبية', en: 'Medical Labs' },
 };
 
 async function preRegisterBeautyAccount(adminPhone, payload = {}) {
@@ -3426,7 +3427,7 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
 
   const subCategoryId = String(payload.subCategoryId ?? payload.sub_category_id ?? '').trim();
   if (!subCategoryId || !BEAUTY_SUB_CATEGORIES.has(subCategoryId)) {
-    throw new Error('يرجى اختيار تصنيف صحيح (طبيب/صيدلية).');
+    throw new Error('يرجى اختيار تصنيف صحيح (طبيب/صيدلية/مختبر طبي).');
   }
 
   const catNames = BEAUTY_SUB_CATEGORY_NAMES[subCategoryId] || { ar: '', en: '' };
@@ -3464,7 +3465,7 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
       }
     }
   }
-  if (subCategoryId === 'صيدلية') {
+  if (subCategoryId === 'صيدلية' || subCategoryId === 'مختبرات طبية') {
     if (!phone) throw new Error('رقم التواصل مطلوب.');
     if (!address) throw new Error('العنوان مطلوب.');
   }
@@ -3583,7 +3584,7 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
             ...doctorShiftFields,
           },
         }
-      : subCategoryId === 'صيدلية'
+      : subCategoryId === 'صيدلية' || subCategoryId === 'مختبرات طبية'
         ? {
             professional_info: {
               phone: phone || undefined,
@@ -3596,6 +3597,7 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
               description: description || fullName,
               openTime: openTime || undefined,
               closeTime: closeTime || undefined,
+              ...doctorShiftFields,
             },
           }
         : {}),
@@ -3669,6 +3671,7 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
         clinicImageUrl: clinicImageUrl || undefined,
         openTime: openTime || undefined,
         closeTime: closeTime || undefined,
+        ...doctorShiftFields,
         address: address || undefined,
         latitude: Number.isFinite(latitude) ? latitude : undefined,
         longitude: Number.isFinite(longitude) ? longitude : undefined,
@@ -3682,6 +3685,7 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
           clinicImageUrl: clinicImageUrl || undefined,
           openTime: openTime || undefined,
           closeTime: closeTime || undefined,
+          ...doctorShiftFields,
         },
       }),
     },
@@ -4284,7 +4288,7 @@ function isHealthBeautyMerchantSummary(merchant) {
   const sub = String(
     merchant?.serviceSubCategory || merchant?.service_sub_category || ''
   ).trim();
-  return ['صيدلية', 'أطباء وعيادات', 'صالون رجالي', 'صالون نسائي'].includes(sub);
+  return ['صيدلية', 'أطباء وعيادات', 'مختبرات طبية', 'صالون رجالي', 'صالون نسائي'].includes(sub);
 }
 
 function isOperatorPendingSummary(row) {

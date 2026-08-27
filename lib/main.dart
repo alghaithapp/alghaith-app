@@ -281,9 +281,11 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
       if (request.id.isNotEmpty) {
         if (hasCoreData) {
           taxi.injectIncomingRequest(request);
+          TaxiRequestCoordinator.presentRequest(request, force: true);
         } else {
-          // بيانات الإشعار غير مكتملة (نسخة قديمة/مشهد ضغط مباشر):
-          // نجلب الطلب من الخادم فوراً ونحقنه — بدل شاشة انتظار صامتة.
+          // بيانات الإشعار غير مكتملة: اعرض هيكلاً فوراً ثم أكمل من الخادم.
+          taxi.injectIncomingRequest(request);
+          TaxiRequestCoordinator.presentRequest(request, force: true);
           unawaited(() async {
             try {
               final remote = await taxi.getTaxiRequestById(request.id);
@@ -295,7 +297,6 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
         }
       }
       unawaited(taxi.fetchIncomingRequests());
-      TaxiRequestCoordinator.presentFromMap(Map<String, dynamic>.from(data));
     };
     PushNotificationInbox.onTaxiRequestAction = (requestId, accepted, success) {
       final nav = _navigatorKey.currentState;
@@ -394,19 +395,44 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
         );
         return;
       }
-      // عرض فوري لطلب التكسي عند فتح التطبيق من الإشعار (إغلاق سابق).
-      if (eventKey == 'taxi:pool_new' &&
-          data['audience']?.toString() == 'driver') {
+      // عرض فوري لطلب التكسي عند فتح التطبيق من الإشعار.
+      final isTaxiPoolOpen = data['audience']?.toString() == 'driver' &&
+          (eventKey.contains(':pool_new') ||
+              eventKey.contains(':pool_returned') ||
+              eventKey == 'taxi:pool_new');
+      if (isTaxiPoolOpen) {
         final requestId = (data['requestId'] ?? data['orderId'] ?? '')
             .toString()
             .trim();
         final requestData =
             PushNotificationInbox.taxiRequestDataFromMessageData(data, requestId);
-        if (requestData != null && (requestData['id'] as String? ?? '').isNotEmpty) {
+        if (requestData != null) {
           final taxi = context.read<TaxiProvider>();
           final request = TaxiRequest.fromMap(requestData);
-          if (request.id.isNotEmpty) taxi.injectIncomingRequest(request);
-          TaxiRequestCoordinator.presentFromMap(requestData);
+          if (request.id.isNotEmpty) {
+            taxi.injectIncomingRequest(request);
+            // force: يظهر حتى على iOS وعند الإقلاع البارد قبل جاهزية الشِل.
+            TaxiRequestCoordinator.presentFromMap(requestData, force: true);
+            // إن كانت بيانات الإشعار ناقصة: أكمل من الخادم دون تأخير العرض الأولي.
+            if ((request.pickupAddress.trim().isEmpty &&
+                    request.dropoffAddress.trim().isEmpty) ||
+                request.fare <= 0) {
+              unawaited(() async {
+                try {
+                  final full = await taxi.getTaxiRequestById(request.id);
+                  if (full != null && full.id.isNotEmpty) {
+                    taxi.injectIncomingRequest(full);
+                    if (!TaxiRequestCoordinator.isPresenting) {
+                      TaxiRequestCoordinator.presentRequest(full, force: true);
+                    }
+                  }
+                } catch (_) {}
+                unawaited(taxi.fetchIncomingRequests());
+              }());
+            } else {
+              unawaited(taxi.fetchIncomingRequests());
+            }
+          }
         }
       }
       try {

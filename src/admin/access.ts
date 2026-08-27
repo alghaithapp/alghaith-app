@@ -27,6 +27,7 @@ export const ADMIN_ACCESS_KEYS = [
   'professionalCategories',
   'healthBeauty',
   'pharmacyRegister',
+  'labRegister',
   'doctorRegister',
   'notifications',
   'maintenance',
@@ -61,6 +62,7 @@ const MODERATOR_KEYS = new Set<AdminAccessKey>([
   'professionalCategories',
   'healthBeauty',
   'pharmacyRegister',
+  'labRegister',
   'doctorRegister',
   'audit',
 ]);
@@ -152,6 +154,7 @@ export function accessKeyForPath(pathname: string): AdminAccessKey | null {
   if (p.startsWith('/admin/professionals/new')) return 'professionalRegister';
   if (p.startsWith('/admin/professionals')) return 'professionals';
   if (p.startsWith('/admin/health-beauty/pharmacies/new')) return 'pharmacyRegister';
+  if (p.startsWith('/admin/health-beauty/labs/new')) return 'labRegister';
   if (p.startsWith('/admin/health-beauty/doctors/new')) return 'doctorRegister';
   if (p.startsWith('/admin/health-beauty')) return 'healthBeauty';
   if (p.startsWith('/admin/notifications')) return 'notifications';

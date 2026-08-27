@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -221,65 +223,80 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
   Future<void> _advance(TaxiProvider taxi) async {
     if (_isBusy) return;
 
-    setState(() => _isBusy = true);
-    try {
-      final id = widget.request.id;
-      final req = widget.request;
-      switch (req.statusKey) {
-        case 'accepted':
-        case 'on_way':
-          await taxi.markTaxiArrived(id);
-          break;
-        case 'arrived':
-          await taxi.markTaxiPickedUp(id);
-          break;
-        case 'picked_up':
-        case 'in_progress':
-          if (req.isBazaarDelivery) {
-            final collectedFare = await _promptCollectedFare(req);
-            if (!mounted || collectedFare == null) return;
-            // إكمال رحلة الذهاب عند البازار — يحرّر الكابتن وينشئ طلب عودة
-            // مستقلاً يُستلم حصرياً بكود الرحلة من أي كابتن بازار.
-            final ok = await taxi.completeBazaarOutbound(
-              id,
-              collectedFare: collectedFare,
-            );
-            if (ok && mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: const Text(
-                    'اكتملت رحلة الذهاب — سيعيدك كابتن آخر بكود الرحلة.',
-                    style: TextStyle(fontFamily: 'Cairo'),
-                  ),
-                  backgroundColor: AppColors.success,
-                  duration: const Duration(seconds: 3),
-                ),
-              );
-            }
-          } else {
-            final collectedFare = await _promptCollectedFare(req);
-            if (!mounted || collectedFare == null) return;
-            await taxi.completeTaxiRequest(id, collectedFare: collectedFare);
-          }
-          break;
-        case 'return_waiting':
-          await taxi.markTaxiReturnOnWay(id);
-          break;
-        case 'return_on_way':
-          await taxi.markTaxiReturnArrived(id);
-          break;
-        case 'return_arrived':
-          final collectedFare = await _promptCollectedFare(req);
-          if (!mounted || collectedFare == null) return;
-          await taxi.completeTaxiRequest(id, collectedFare: collectedFare);
-          break;
-        case 'cancel_requested':
-          await taxi.approveTaxiCancellationByDriver(id);
-          break;
+    final id = widget.request.id;
+    final req = widget.request;
+    final statusAtTap = req.statusKey;
+
+    // حوار الأجرة فقط يحتاج انتظار المستخدم — بعده الواجهة تتقدّم فوراً.
+    int? collectedFare;
+    final needsFare = statusAtTap == 'picked_up' ||
+        statusAtTap == 'in_progress' ||
+        statusAtTap == 'return_arrived';
+    if (needsFare) {
+      setState(() => _isBusy = true);
+      try {
+        collectedFare = await _promptCollectedFare(req);
+        if (!mounted || collectedFare == null) return;
+      } finally {
+        if (mounted) setState(() => _isBusy = false);
       }
-    } catch (error) {
-      debugPrint('_advance error: $error');
-      if (mounted) {
+    }
+
+    // منع الضغط المزدوج اللحظي دون إبقاء الزر في وضع تحميل أثناء الشبكة.
+    setState(() => _isBusy = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _isBusy = false);
+    });
+
+    unawaited(() async {
+      try {
+        switch (statusAtTap) {
+          case 'accepted':
+          case 'on_way':
+            await taxi.markTaxiArrived(id);
+            break;
+          case 'arrived':
+            await taxi.markTaxiPickedUp(id);
+            break;
+          case 'picked_up':
+          case 'in_progress':
+            if (req.isBazaarDelivery) {
+              final ok = await taxi.completeBazaarOutbound(
+                id,
+                collectedFare: collectedFare,
+              );
+              if (ok && mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: const Text(
+                      'اكتملت رحلة الذهاب — سيعيدك كابتن آخر بكود الرحلة.',
+                      style: TextStyle(fontFamily: 'Cairo'),
+                    ),
+                    backgroundColor: AppColors.success,
+                    duration: const Duration(seconds: 3),
+                  ),
+                );
+              }
+            } else {
+              await taxi.completeTaxiRequest(id, collectedFare: collectedFare);
+            }
+            break;
+          case 'return_waiting':
+            await taxi.markTaxiReturnOnWay(id);
+            break;
+          case 'return_on_way':
+            await taxi.markTaxiReturnArrived(id);
+            break;
+          case 'return_arrived':
+            await taxi.completeTaxiRequest(id, collectedFare: collectedFare);
+            break;
+          case 'cancel_requested':
+            await taxi.approveTaxiCancellationByDriver(id);
+            break;
+        }
+      } catch (error) {
+        debugPrint('_advance error: $error');
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -293,9 +310,7 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
           ),
         );
       }
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
-    }
+    }());
   }
 
   @override
@@ -521,8 +536,8 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                       icon: Icons.check_rounded,
                       color: Colors.red.shade600,
                       filled: true,
-                      isLoading: _isBusy,
-                      onTap: () => _advance(taxi),
+                      isLoading: false,
+                      onTap: _isBusy ? null : () => _advance(taxi),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -533,7 +548,30 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                       color: AppColors.success,
                       filled: true,
                       isLoading: false,
-                      onTap: () => taxi.rejectTaxiCancellationByDriver(req.id),
+                      onTap: _isBusy
+                          ? null
+                          : () {
+                              final messenger = ScaffoldMessenger.of(context);
+                              unawaited(() async {
+                                try {
+                                  await taxi.rejectTaxiCancellationByDriver(req.id);
+                                } catch (error) {
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        taxiFriendlyError(
+                                          error,
+                                          fallback:
+                                              'تعذر رفض الإلغاء. حاول مرة أخرى.',
+                                        ),
+                                        style: const TextStyle(fontFamily: 'Cairo'),
+                                      ),
+                                      backgroundColor: Colors.red,
+                                    ),
+                                  );
+                                }
+                              }());
+                            },
                     ),
                   ),
                 ],
@@ -564,8 +602,9 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                           icon: _nextActionIcon,
                           color: AppColors.primary,
                           filled: true,
-                          isLoading: _isBusy,
-                          onTap: () => _advance(taxi),
+                          // لا نُظهر تحميل الشبكة — الحالة تتغيّر فوراً والتزامن في الخلفية.
+                          isLoading: false,
+                          onTap: _isBusy ? null : () => _advance(taxi),
                         ),
                       ),
                     ],
@@ -649,11 +688,15 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
     );
     if (confirmed != true || !mounted) return;
 
-    setState(() => _isBusy = true);
-    try {
-      final ok = await taxi.transferRequest(req.id);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+    final messenger = ScaffoldMessenger.of(context);
+    // الإزالة الفورية من واجهة الكابتن قبل انتظار الشبكة.
+    final future = taxi.transferRequest(req.id);
+    await Future<void>.delayed(Duration.zero);
+    if (mounted) setState(() => _isBusy = false);
+
+    unawaited(() async {
+      final ok = await future;
+      messenger.showSnackBar(
         SnackBar(
           content: Text(
             ok
@@ -664,9 +707,7 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
           backgroundColor: ok ? Colors.green : Colors.red,
         ),
       );
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
-    }
+    }());
   }
 
   Future<void> _confirmDriverCancel(TaxiProvider taxi, TaxiRequest req) async {
@@ -740,10 +781,14 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
     }
 
     setState(() => _isBusy = true);
-    try {
-      final ok = await taxi.driverCancelRequest(req.id, reason: reason);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+    final messenger = ScaffoldMessenger.of(context);
+    final future = taxi.driverCancelRequest(req.id, reason: reason);
+    await Future<void>.delayed(Duration.zero);
+    if (mounted) setState(() => _isBusy = false);
+
+    unawaited(() async {
+      final ok = await future;
+      messenger.showSnackBar(
         SnackBar(
           content: Text(
             ok
@@ -754,9 +799,7 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
           backgroundColor: ok ? Colors.orange : Colors.red,
         ),
       );
-    } finally {
-      if (mounted) setState(() => _isBusy = false);
-    }
+    }());
   }
 }
 

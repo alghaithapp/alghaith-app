@@ -821,6 +821,26 @@ router.post('/admin/pharmacy-pre-register', async (req, res) => {
   }
 });
 
+router.post('/admin/lab-pre-register', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const body = {
+      ...(req.body || {}),
+      subCategoryId: 'مختبرات طبية',
+      subscriberPhone: req.body?.subscriberPhone ?? req.body?.phone,
+    };
+    const result = await preRegisterBeautyAccount(phone, body);
+    return res.json(result);
+  } catch (error) {
+    console.error('lab pre-register error:', error);
+    const message = error?.message || 'Failed to pre-register medical lab.';
+    const status = message.includes('Admin access') ? 403 : 400;
+    return res.status(status).json({ message });
+  }
+});
+
 router.post('/admin/courier-pre-register', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);

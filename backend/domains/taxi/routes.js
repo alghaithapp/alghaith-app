@@ -385,13 +385,22 @@ router.put('/complaints/:id/resolve', async (req, res) => {
   }
 });
 
-// GET /db/taxi/history - تاريخ رحلات الزبون
+// GET /db/taxi/history - تاريخ رحلات الزبون (افتراضي آخر 10، والباقي عبر offset)
 router.get('/history', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const requests = await repo.getCustomerHistory(phone);
-    return res.json((requests || []).map(formatRequestRow));
+    const limit = req.query?.limit;
+    const offset = req.query?.offset;
+    const page = await repo.getCustomerHistory(phone, { limit, offset });
+    const items = (page.items || []).map(formatRequestRow);
+    return res.json({
+      items,
+      hasMore: page.hasMore === true,
+      limit: page.limit,
+      offset: page.offset,
+      stats: page.stats || null,
+    });
   } catch (error) {
     console.error('taxi history error:', error);
     return res.status(500).json({ message: error?.message || 'Failed to get history.' });

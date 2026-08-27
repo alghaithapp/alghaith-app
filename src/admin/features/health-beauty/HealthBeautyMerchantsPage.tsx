@@ -12,6 +12,7 @@ import { AdminPagination } from '../../components/AdminPagination';
 import { AdminAvatar, pickMerchantAvatarUrl } from '../../components/AdminAvatar';
 import {
   type HealthBeautySubCategoryId,
+  isLabMerchant,
   isPharmacyMerchant,
   matchesHealthBeautySubCategory,
 } from './constants';
@@ -39,6 +40,7 @@ type EditMerchantData = {
   coverImageUrl?: string | null;
   clinicImageUrl?: string | null;
   avatarImageUrl?: string | null;
+  serviceSubCategory?: string | null;
 };
 
 type Props = {
@@ -93,6 +95,10 @@ export function HealthBeautyMerchantsPage({
           coverImageUrl: dm.coverImageUrl ?? null,
           clinicImageUrl: dm.clinicImageUrl ?? null,
           avatarImageUrl: dm.avatarImageUrl ?? null,
+          serviceSubCategory:
+            dm.serviceSubCategory ??
+            m.serviceSubCategory ??
+            subCategoryId,
         });
         return;
       }
@@ -109,6 +115,7 @@ export function HealthBeautyMerchantsPage({
       coverImageUrl: m.coverImageUrl ?? null,
       clinicImageUrl: m.clinicImageUrl ?? null,
       avatarImageUrl: m.avatarImageUrl ?? null,
+      serviceSubCategory: m.serviceSubCategory ?? subCategoryId,
     });
   };
   const { data = [], isLoading } = useQuery({
@@ -121,6 +128,9 @@ export function HealthBeautyMerchantsPage({
     const base = data.filter((m) => {
       if (subCategoryId === 'صيدلية') {
         return isPharmacyMerchant(m);
+      }
+      if (subCategoryId === 'مختبرات طبية') {
+        return isLabMerchant(m);
       }
       if (m.primaryServiceId !== 'beauty') return false;
       return matchesHealthBeautySubCategory(m, subCategoryId);
@@ -191,7 +201,11 @@ export function HealthBeautyMerchantsPage({
         <MerchantsTable
           rows={pageRows}
           showSpecialty={isDoctorsPage}
-          whatsappRole={subCategoryId === 'صيدلية' ? 'pharmacy' : 'doctor'}
+          whatsappRole={
+            subCategoryId === 'صيدلية' || subCategoryId === 'مختبرات طبية'
+              ? 'pharmacy'
+              : 'doctor'
+          }
           canEdit={hasPermission('canApprove')}
           onEdit={(m) => void handleEditMerchant(m)}
         />
@@ -203,6 +217,9 @@ export function HealthBeautyMerchantsPage({
         <EditMerchantModal
           merchant={editingMerchant}
           isDoctor={isDoctorsPage}
+          isPharmacy={
+            subCategoryId === 'صيدلية' || subCategoryId === 'مختبرات طبية'
+          }
           onClose={() => setEditingMerchant(null)}
         />
       )}

@@ -528,6 +528,7 @@ class MarketplaceCatalog {
   static const List<MarketplaceSubCategory> _healthSubCategories = [
     MarketplaceSubCategory(id: 'أطباء وعيادات', titleAr: 'أطباء وعيادات', titleEn: 'Doctors & Clinics', image: 'assets/images/health_doctors.png', browseMode: SubCategoryBrowseMode.stores),
     MarketplaceSubCategory(id: 'صيدلية', titleAr: 'صيدلية', titleEn: 'Pharmacy', image: 'assets/images/health_pharmacies.png', browseMode: SubCategoryBrowseMode.stores),
+    MarketplaceSubCategory(id: 'مختبرات طبية', titleAr: 'مختبرات طبية', titleEn: 'Medical Labs', image: 'assets/images/health_hospitals.png', browseMode: SubCategoryBrowseMode.stores),
     MarketplaceSubCategory(id: 'صالون نسائي', titleAr: 'صالون نسائي', titleEn: 'Female Salon', image: 'assets/images/health_salon.png', browseMode: SubCategoryBrowseMode.stores),
     MarketplaceSubCategory(id: 'صالون رجالي', titleAr: 'صالون رجالي', titleEn: 'Male Salon', image: 'assets/images/cat_pharmacy.png', browseMode: SubCategoryBrowseMode.stores),
   ];
@@ -786,6 +787,8 @@ class MarketplaceCatalog {
     switch (subId) {
       case 'صيدلية':
         return 'لا توجد صيدليات متاحة حالياً';
+      case 'مختبرات طبية':
+        return 'لا توجد مختبرات طبية متاحة حالياً';
       case 'أطباء وعيادات':
         return 'لا يوجد أطباء أو عيادات متاحة حالياً';
       case 'صالون رجالي':

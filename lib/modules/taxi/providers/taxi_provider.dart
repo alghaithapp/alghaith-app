@@ -28,6 +28,9 @@ class TaxiProvider extends ChangeNotifier {
   List<DriverModel> _nearbyDrivers = [];
   List<TaxiRequest> _incomingRequests = [];
   bool _isLoading = false;
+  bool _isLoadingMoreHistory = false;
+  bool _customerHistoryHasMore = false;
+  TaxiCustomerHistoryStats? _customerHistoryStats;
   bool _isOnline = false;
   DriverReadinessStatus? _readinessStatus;
   String? _error;
@@ -145,6 +148,49 @@ class TaxiProvider extends ChangeNotifier {
 
   List<TaxiRequest> get completedTrips => completedRequests;
 
+  /// آخر رحلات السجل للزبون (مكتمل + ملغي) — الأحدث أولاً.
+  List<TaxiRequest> get customerHistoryRequests {
+    final list = _requests
+        .where((r) => r.isCompleted || r.isCancelled)
+        .toList();
+    list.sort((a, b) {
+      final aAt = a.completedAt ?? a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final bAt = b.completedAt ?? b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return bAt.compareTo(aAt);
+    });
+    return list;
+  }
+
+  static const int customerHistoryDisplayLimit = 10;
+
+  List<TaxiRequest> get customerHistoryRecent =>
+      customerHistoryRequests.take(customerHistoryDisplayLimit).toList();
+
+  /// عدد الرحلات المكتملة (مع الغيث).
+  int get customerCompletedTripCount =>
+      _customerHistoryStats?.tripCount ?? completedRequests.length;
+
+  /// مجموع كيلومترات الرحلات المكتملة.
+  double get customerTotalDistanceKm =>
+      _customerHistoryStats?.totalDistanceKm ??
+      completedRequests.fold<double>(
+        0,
+        (sum, r) => sum + (r.billedDistanceKm > 0 ? r.billedDistanceKm : 0),
+      );
+
+  /// مجموع ساعات الرحلات المكتملة (مقرب لأقرب ساعة).
+  int get customerTotalTripHours {
+    if (_customerHistoryStats != null) {
+      return _customerHistoryStats!.totalHours;
+    }
+    final seconds = completedRequests.fold<int>(
+      0,
+      (sum, r) => sum + r.completedTripDurationSeconds,
+    );
+    if (seconds <= 0) return 0;
+    return (seconds / 3600).round().clamp(0, 999999);
+  }
+
   int get todayEarnings =>
       _requests.where((r) => r.isCompleted && r.completedAt != null && _isSameDay(r.completedAt!)).fold(0, (sum, r) => sum + r.fare);
 
@@ -167,6 +213,12 @@ class TaxiProvider extends ChangeNotifier {
   List<DriverModel> get nearbyDrivers => List.unmodifiable(_nearbyDrivers);
 
   bool get isLoading => _isLoading;
+
+  bool get isLoadingMoreHistory => _isLoadingMoreHistory;
+
+  bool get customerHistoryHasMore => _customerHistoryHasMore;
+
+  TaxiCustomerHistoryStats? get customerHistoryStats => _customerHistoryStats;
 
   bool get isOnline => _isOnline;
 
@@ -442,6 +494,7 @@ class TaxiProvider extends ChangeNotifier {
 
   Future<bool> acceptRequest(
     String requestId, {
+    TaxiRequest? requestSnapshot,
     String? driverName,
     String? vehicleModel,
     String? plateNumber,
@@ -455,8 +508,48 @@ class TaxiProvider extends ChangeNotifier {
       return false;
     }
 
-    _isLoading = true;
+    TaxiRequest? pending = _findTaxiRequest(trimmedId);
+    if (pending == null) {
+      for (final r in _incomingRequests) {
+        if (r.id == trimmedId) {
+          pending = r;
+          break;
+        }
+      }
+    }
+    pending ??= requestSnapshot;
+    if (pending == null || pending.id.trim() != trimmedId) {
+      _error = 'الطلب غير موجود في قائمتك';
+      notifyListeners();
+      return false;
+    }
+
+    final previousIncoming = List<TaxiRequest>.from(_incomingRequests);
+    final previousInjected = Map<String, DateTime>.from(_injectedIncomingRequests);
+    final previousCurrent = _currentRequest;
+    final previousAssigned =
+        List<TaxiRequest>.from(_syncedDriverAssignedRequests);
+
+    final optimistic = pending.copyWith(
+      statusKey: 'accepted',
+      statusAr: 'مقبول',
+      acceptedAt: DateTime.now(),
+      driverName: driverName ?? pending.driverName,
+      vehicleModel: vehicleModel ?? pending.vehicleModel,
+      plateNumber: plateNumber ?? pending.plateNumber,
+      driverPhoto: driverPhoto ?? pending.driverPhoto,
+      carImage: carImage ?? pending.carImage,
+    );
+
     _error = null;
+    _currentRequest = optimistic;
+    unawaited(TaxiActiveTripStore.instance.save(optimistic));
+    _incomingRequests.removeWhere((r) => r.id == trimmedId);
+    _injectedIncomingRequests.remove(trimmedId);
+    _syncedDriverAssignedRequests = _dedupeTaxiByStatusSource([
+      ..._syncedDriverAssignedRequests.where((r) => r.id != optimistic.id),
+      optimistic,
+    ]);
     notifyListeners();
 
     try {
@@ -472,22 +565,31 @@ class TaxiProvider extends ChangeNotifier {
       unawaited(TaxiActiveTripStore.instance.save(accepted));
       _incomingRequests.removeWhere((r) => r.id == trimmedId);
       _injectedIncomingRequests.remove(trimmedId);
-      // أضف الرحلة فوراً لقائمة الكابتن حتى تظهر في تبويب الرحلات
-      // دون الاعتماد فقط على مزامنة لاحقة قد تفشل إن لم تُحدَّث الجلسة.
       _syncedDriverAssignedRequests = _dedupeTaxiByStatusSource([
         ..._syncedDriverAssignedRequests.where((r) => r.id != accepted.id),
         accepted,
       ]);
+      unawaited(refreshTaxiRequests());
+      notifyListeners();
       return true;
     } catch (e) {
       _error = _driverAcceptErrorMessage(e);
+      _incomingRequests = previousIncoming;
+      _injectedIncomingRequests
+        ..clear()
+        ..addAll(previousInjected);
+      _currentRequest = previousCurrent;
+      _syncedDriverAssignedRequests = previousAssigned;
+      if (previousCurrent != null) {
+        unawaited(TaxiActiveTripStore.instance.save(previousCurrent));
+      } else {
+        unawaited(TaxiActiveTripStore.instance.clear());
+      }
       if (_isTaxiRequestGoneError(_error)) {
         removeIncomingRequest(trimmedId, cancelled: true);
       }
-      return false;
-    } finally {
-      _isLoading = false;
       notifyListeners();
+      return false;
     }
   }
 
@@ -501,21 +603,26 @@ class TaxiProvider extends ChangeNotifier {
       return false;
     }
 
-    _isLoading = true;
+    final previousIncoming = List<TaxiRequest>.from(_incomingRequests);
+    final hadInjected = _injectedIncomingRequests.containsKey(trimmedId);
+    final injectedAt = _injectedIncomingRequests[trimmedId];
+
     _error = null;
+    _incomingRequests.removeWhere((r) => r.id == trimmedId);
+    _injectedIncomingRequests.remove(trimmedId);
     notifyListeners();
 
     try {
       await TaxiApiService.rejectRequest(trimmedId);
-      _incomingRequests.removeWhere((r) => r.id == trimmedId);
-      _injectedIncomingRequests.remove(trimmedId);
       return true;
     } catch (e) {
       _error = e.toString().replaceFirst('ApiException: ', '');
-      return false;
-    } finally {
-      _isLoading = false;
+      _incomingRequests = previousIncoming;
+      if (hadInjected && injectedAt != null) {
+        _injectedIncomingRequests[trimmedId] = injectedAt;
+      }
       notifyListeners();
+      return false;
     }
   }
 
@@ -528,28 +635,40 @@ class TaxiProvider extends ChangeNotifier {
       return false;
     }
 
-    _isLoading = true;
+    final previousCurrent = _currentRequest;
+    final previousAssigned =
+        List<TaxiRequest>.from(_syncedDriverAssignedRequests);
+    final removedAssigned = previousAssigned
+        .where((r) => r.id == trimmedId)
+        .toList(growable: false);
+
     _error = null;
+    if (_currentRequest?.id == trimmedId) {
+      _currentRequest = null;
+      unawaited(TaxiActiveTripStore.instance.clear());
+    }
+    _syncedDriverAssignedRequests = _syncedDriverAssignedRequests
+        .where((r) => r.id != trimmedId)
+        .toList(growable: false);
+    _incomingRequests.removeWhere((r) => r.id == trimmedId);
     notifyListeners();
 
     try {
       await TaxiApiService.transferRequest(trimmedId, reason: reason);
-      if (_currentRequest?.id == trimmedId) {
-        _currentRequest = null;
-        unawaited(TaxiActiveTripStore.instance.clear());
-      }
-      _syncedDriverAssignedRequests = _syncedDriverAssignedRequests
-          .where((r) => r.id != trimmedId)
-          .toList(growable: false);
-      _incomingRequests.removeWhere((r) => r.id == trimmedId);
       unawaited(fetchIncomingRequests());
+      unawaited(refreshTaxiRequests());
       return true;
     } catch (e) {
       _error = e.toString().replaceFirst('ApiException: ', '');
-      return false;
-    } finally {
-      _isLoading = false;
+      _currentRequest = previousCurrent;
+      _syncedDriverAssignedRequests = previousAssigned;
+      if (previousCurrent != null && previousCurrent.id == trimmedId) {
+        unawaited(TaxiActiveTripStore.instance.save(previousCurrent));
+      } else if (removedAssigned.isNotEmpty && _currentRequest == null) {
+        // أعد الرحلة للقائمة المعيّنة حتى لو لم تكن current
+      }
       notifyListeners();
+      return false;
     }
   }
 
@@ -568,27 +687,37 @@ class TaxiProvider extends ChangeNotifier {
       return false;
     }
 
-    _isLoading = true;
+    final previousCurrent = _currentRequest;
+    final previousAssigned =
+        List<TaxiRequest>.from(_syncedDriverAssignedRequests);
+    final before = _findTaxiRequest(trimmedId);
+
     _error = null;
+    _applyLocalStatusChange(trimmedId, 'cancelled', 'ملغي');
+    if (_currentRequest?.id == trimmedId) {
+      _currentRequest = null;
+      unawaited(TaxiActiveTripStore.instance.clear());
+    }
+    _syncedDriverAssignedRequests = _syncedDriverAssignedRequests
+        .where((r) => r.id != trimmedId)
+        .toList(growable: false);
+    _incomingRequests.removeWhere((r) => r.id == trimmedId);
     notifyListeners();
 
     try {
       await TaxiApiService.driverCancelRequest(trimmedId, reason: trimmedReason);
-      if (_currentRequest?.id == trimmedId) {
-        _currentRequest = null;
-        unawaited(TaxiActiveTripStore.instance.clear());
-      }
-      _syncedDriverAssignedRequests = _syncedDriverAssignedRequests
-          .where((r) => r.id != trimmedId)
-          .toList(growable: false);
-      _incomingRequests.removeWhere((r) => r.id == trimmedId);
+      unawaited(refreshTaxiRequests());
+      unawaited(loadDriverHistory());
       return true;
     } catch (e) {
       _error = e.toString().replaceFirst('ApiException: ', '');
-      return false;
-    } finally {
-      _isLoading = false;
+      _currentRequest = previousCurrent;
+      _syncedDriverAssignedRequests = previousAssigned;
+      if (before != null && previousCurrent?.id == trimmedId) {
+        unawaited(TaxiActiveTripStore.instance.save(previousCurrent!));
+      }
       notifyListeners();
+      return false;
     }
   }
 
@@ -944,12 +1073,45 @@ class TaxiProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final history = await TaxiApiService.getHistory();
-      _requests = history;
+      final page = await TaxiApiService.getHistory(
+        limit: customerHistoryDisplayLimit,
+        offset: 0,
+      );
+      _requests = page.items;
+      _customerHistoryHasMore = page.hasMore;
+      if (page.stats != null) {
+        _customerHistoryStats = page.stats;
+      }
     } catch (e) {
       _error = e.toString();
     } finally {
       _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// جلب صفحة إضافية من سجل الزبون (بعد أول 10).
+  Future<void> loadMoreCustomerHistory() async {
+    if (_isLoadingMoreHistory || !_customerHistoryHasMore) return;
+    _isLoadingMoreHistory = true;
+    notifyListeners();
+    try {
+      final page = await TaxiApiService.getHistory(
+        limit: customerHistoryDisplayLimit,
+        offset: customerHistoryRequests.length,
+      );
+      if (page.items.isEmpty) {
+        _customerHistoryHasMore = false;
+      } else {
+        final existingIds = _requests.map((r) => r.id).toSet();
+        final fresh = page.items.where((r) => !existingIds.contains(r.id));
+        _requests = [..._requests, ...fresh];
+        _customerHistoryHasMore = page.hasMore;
+      }
+    } catch (e) {
+      _error = e.toString();
+    } finally {
+      _isLoadingMoreHistory = false;
       notifyListeners();
     }
   }
@@ -1491,16 +1653,35 @@ class TaxiProvider extends ChangeNotifier {
   /// إكمال رحلة الذهاب عند البازار — يحرّر الكابتن ويُنشئ طلب عودة مستقلاً
   /// يُستلم حصرياً بكود الرحلة من أي كابتن بازار.
   Future<bool> completeBazaarOutbound(String id, {int? collectedFare}) async {
+    final before = _findTaxiRequest(id);
+    final prevKey = before?.statusKey;
+    final prevAr = before?.statusAr;
+    _applyLocalStatusChange(id, 'completed', 'مكتمل');
+    if (_currentRequest?.id == id) {
+      _currentRequest = null;
+      unawaited(TaxiActiveTripStore.instance.clear());
+    }
+    notifyListeners();
+
     try {
       final result =
           await TaxiApiService.completeBazaarOutbound(id, collectedFare: collectedFare);
-      await refreshTaxiRequests();
-      if (_currentRequest?.id == id) {
-        await loadDriverActiveRequest();
-      }
+      unawaited(_refreshAfterOptimisticStatus(id, isFinal: true));
       return result['success'] != false;
     } catch (error) {
       debugPrint('completeBazaarOutbound error: $error');
+      if (prevKey != null && prevKey.isNotEmpty) {
+        _applyLocalStatusChange(id, prevKey, prevAr ?? '');
+        if (_currentRequest == null &&
+            before != null &&
+            _activeTaxiStatusKeys.contains(prevKey)) {
+          _currentRequest = before.copyWith(
+            statusKey: prevKey,
+            statusAr: prevAr ?? before.statusAr,
+          );
+        }
+        notifyListeners();
+      }
       rethrow;
     }
   }
@@ -1619,20 +1800,21 @@ class TaxiProvider extends ChangeNotifier {
     final phone = _trimmedOrNull(_authPhone);
     if (phone == null) throw Exception('رقم الهاتف غير متوفر');
 
-    // التحديث التفاؤلي الفوري: الواجهة تُظهر الحالة الجديدة فور الضغط
-    // دون انتظار رحلة HTTP كاملة (كانت تستغرق ثوانٍ على الشبكة البطيئة
-    // لأنها كانت تنفّذ 3 طلبات متتالية قبل تحديث الشاشة).
+    // التحديث التفاؤلي الفوري: الواجهة تتغيّر قبل انتظار الشبكة.
     final before = _findTaxiRequest(requestId);
     final prevKey = before?.statusKey;
     final prevAr = before?.statusAr;
-    _applyLocalStatusChange(requestId, statusKey, statusAr);
-    notifyListeners();
-
     final isFinal = _finalTaxiStatusKeys.contains(statusKey);
 
+    _applyLocalStatusChange(requestId, statusKey, statusAr);
+    if (isFinal && _currentRequest?.id == requestId) {
+      _currentRequest = null;
+      unawaited(TaxiActiveTripStore.instance.clear());
+    }
+    notifyListeners();
+
     try {
-      // الإرسال عبر الـ Socket أولاً (أسرع وأبسط من طلب HTTP منفصل) —
-      // خادم الـ Socket يمرّر الطلب للباكند الموثّق ويعيد النتيجة.
+      // الإرسال عبر الـ Socket أولاً، مع بديل HTTP عند الحاجة.
       final socketSent = await _sendStatusViaSocket(
         phone,
         requestId,
@@ -1652,12 +1834,19 @@ class TaxiProvider extends ChangeNotifier {
         );
       }
     } catch (e) {
-      // للحالة النهائية (مكتمل/ملغى) لا نُعيد الواجهة للحالة النشطة —
-      // نُبقي التحديث التفاؤلي حتى يُحلّ مع الخادم في الاستطلاع التالي،
-      // حتى لا تبقى الرحلة «نشطة» بعد أن ضغط الكابتن على «إنهاء».
+      // غير النهائية: أعد الحالة السابقة فوراً حتى يصحّح الكابتن ويعيد المحاولة.
+      // النهائية: أبقِ التحديث التفاؤلي حتى لا تعود الرحلة «نشطة» بعد إنهاء ظاهر.
       if (!isFinal) {
         if (prevKey != null && prevKey.isNotEmpty) {
           _applyLocalStatusChange(requestId, prevKey, prevAr ?? '');
+          if (_currentRequest == null &&
+              before != null &&
+              _activeTaxiStatusKeys.contains(prevKey)) {
+            _currentRequest = before.copyWith(
+              statusKey: prevKey,
+              statusAr: prevAr ?? before.statusAr,
+            );
+          }
           notifyListeners();
         }
       } else {
@@ -1666,15 +1855,15 @@ class TaxiProvider extends ChangeNotifier {
       rethrow;
     }
 
-    // مزامنة الخلفية — لا تمنع ظهور التحديث التفاؤلي على الشاشة.
+    // مزامنة القوائم من الخادم في الخلفية — لا تؤخّر زر الكابتن.
+    unawaited(_refreshAfterOptimisticStatus(requestId, isFinal: isFinal));
+  }
+
+  Future<void> _refreshAfterOptimisticStatus(
+    String requestId, {
+    required bool isFinal,
+  }) async {
     try {
-      // الحالة النهائية: أخلِ الرحلة النشطة فوراً وحدّث السجل من الخادم
-      // حتى تنتقل للمكتملة/الملغاة مباشرة دون إعادة فتح التطبيق.
-      if (isFinal && _currentRequest?.id == requestId) {
-        _currentRequest = null;
-        await TaxiActiveTripStore.instance.clear();
-        notifyListeners();
-      }
       await refreshTaxiRequests();
       if (_currentRequest?.id == requestId) {
         if (_isDriverRole) {
@@ -1687,7 +1876,7 @@ class TaxiProvider extends ChangeNotifier {
         unawaited(loadDriverHistory());
       }
     } catch (_) {
-      // الحالة محدّثة على الخادم — فشل إعادة التحميل لا يُفشل العملية.
+      // الحالة محفوظة على الخادم — فشل إعادة التحميل لا يُفشل العملية.
     }
   }
 

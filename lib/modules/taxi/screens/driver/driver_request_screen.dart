@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -470,12 +472,14 @@ class _RequestCardState extends State<_RequestCard> {
                   child: GestureDetector(
                     onTap: _isRejecting || _isAccepting
                         ? null
-                        : () async {
+                        : () {
                             setState(() => _isRejecting = true);
-                            await handleDriverRejectRequest(context, req);
-                            if (mounted) {
-                              setState(() => _isRejecting = false);
-                            }
+                            unawaited(() async {
+                              await handleDriverRejectRequest(context, req);
+                              if (mounted) {
+                                setState(() => _isRejecting = false);
+                              }
+                            }());
                           },
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 13),
@@ -519,12 +523,14 @@ class _RequestCardState extends State<_RequestCard> {
                   child: GestureDetector(
                     onTap: _isAccepting || _isRejecting
                         ? null
-                        : () async {
+                        : () {
                             setState(() => _isAccepting = true);
-                            await handleDriverAcceptRequest(context, req);
-                            if (mounted) {
-                              setState(() => _isAccepting = false);
-                            }
+                            unawaited(() async {
+                              await handleDriverAcceptRequest(context, req);
+                              if (mounted) {
+                                setState(() => _isAccepting = false);
+                              }
+                            }());
                           },
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 13),

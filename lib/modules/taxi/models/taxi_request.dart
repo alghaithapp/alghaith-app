@@ -338,6 +338,16 @@ class TaxiRequest {
     return seconds < 0 ? 0 : seconds;
   }
 
+  /// مدة الرحلة المكتملة بالثواني (من القبول أو بدء العداد حتى الإكمال).
+  int get completedTripDurationSeconds {
+    final end = completedAt;
+    if (end == null) return 0;
+    final start = meterStartedAt ?? acceptedAt ?? createdAt;
+    if (start == null) return 0;
+    final seconds = end.difference(start).inSeconds;
+    return seconds < 0 ? 0 : seconds;
+  }
+
   /// الدقائق المنقضية منذ بدء العداد.
   int get openTripMinutes => openTripElapsedSeconds ~/ 60;
 

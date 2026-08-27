@@ -135,7 +135,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
   /// فلاتر القائمة المعتمدة للصيدليات/الصالونات/المطابع: الكل · مفتوح الآن · قريب منك
   bool get _usesNearbyOpenChips =>
-      _isPharmacyBrowse || _isSalonBrowse || _isEdenPrintingChannel;
+      _isPharmacyLikeBrowse || _isSalonBrowse || _isEdenPrintingChannel;
 
   bool get _showPracticalFilters =>
       !_isContactOnlyService &&
@@ -188,6 +188,8 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   bool get _isDoctorsBrowse => widget.subCategory?.id == 'أطباء وعيادات';
 
   bool get _isPharmacyBrowse => widget.subCategory?.id == 'صيدلية';
+  bool get _isLabBrowse => widget.subCategory?.id == 'مختبرات طبية';
+  bool get _isPharmacyLikeBrowse => _isPharmacyBrowse || _isLabBrowse;
 
   bool get _isSalonBrowse {
     final id = widget.subCategory?.id ?? '';
@@ -1947,7 +1949,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                       ? 'مطابع وإعلانات'
                                       : (widget.subCategory?.titleAr ??
                                           widget.titleAr),
-                                  showHours: _isPharmacyBrowse ||
+                                  showHours: _isPharmacyLikeBrowse ||
                                       _isDoctorsBrowse ||
                                       _isSalonBrowse ||
                                       _isEdenPrintingChannel ||
@@ -1956,14 +1958,14 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                       _isBeautyProvidersSection,
                                   printingAdsSubtitle: _isEdenPrintingChannel,
                                   showDoctorSpecialty: _isDoctorsBrowse,
-                                  directoryMockupStyle: _isPharmacyBrowse ||
+                                  directoryMockupStyle: _isPharmacyLikeBrowse ||
                                       _isDoctorsBrowse ||
                                       _isSalonBrowse ||
                                       _isEdenPrintingChannel ||
                                       _isContactOnlyService,
                                   trailingStyle: _isEdenPrintingChannel
                                       ? ShopCardTrailingStyle.chevron
-                                      : (_isPharmacyBrowse ||
+                                      : (_isPharmacyLikeBrowse ||
                                               _isSalonBrowse ||
                                               _isDoctorsBrowse)
                                           ? ShopCardTrailingStyle.favorite
@@ -1972,7 +1974,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                               : ShopCardTrailingStyle.favorite),
                                   hoursRowStyle: _isEdenPrintingChannel
                                       ? ShopHoursRowStyle.openToday
-                                      : (_isPharmacyBrowse ||
+                                      : (_isPharmacyLikeBrowse ||
                                               _isDoctorsBrowse ||
                                               _isSalonBrowse ||
                                               _isContactOnlyService)
@@ -1982,7 +1984,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                   isFavorite:
                                       customer.isFavoriteId(favoriteId),
                                   onFavorite: (_isContactOnlyService &&
-                                              !_isPharmacyBrowse &&
+                                              !_isPharmacyLikeBrowse &&
                                               !_isSalonBrowse &&
                                               !_isDoctorsBrowse) ||
                                           _isEdenPrintingChannel

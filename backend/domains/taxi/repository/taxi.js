@@ -1943,7 +1943,6 @@ async function cancelTaxiRequest(customerPhone, requestId, reason) {
   if (!updated) throw new Error('لا يمكن إلغاء هذا الطلب حالياً.');
 
   const cancelReason = trimmedReason;
-  const wasPending = currentStatus === 'pending';
 
   try {
     const { socketBroadcast, customerRoom, tripRoom, driverTypeRoom } =
@@ -1959,6 +1958,7 @@ async function cancelTaxiRequest(customerPhone, requestId, reason) {
       event: 'taxi:status',
       payload: cancelledOut,
     });
+    // بث صامت لكباتن النوع لإزالة الطلب من قوائم الوارد (بدون Push).
     void socketBroadcast({
       room: driverTypeRoom(meta.taxiType),
       event: 'taxi:cancelled',
@@ -1977,10 +1977,10 @@ async function cancelTaxiRequest(customerPhone, requestId, reason) {
   }
 
   try {
-    const {
-      notifyTripCancelled,
-      notifyDriversRequestCancelled,
-    } = require('../../../push/taxi_push_events');
+    // إشعار الإلغاء يصل فقط للكابتن الذي وافق على الرحلة (إن وُجد)،
+    // وليس لكل سائقي النوع. إزالة الطلب من قوائم الـ pending تتم عبر
+    // بث السوكيت taxi:cancelled أعلاه بدون إشعار Push جماعي.
+    const { notifyTripCancelled } = require('../../../push/taxi_push_events');
     notifyTripCancelled(
       meta.customerPhone,
       meta.driverPhone,
@@ -1989,15 +1989,6 @@ async function cancelTaxiRequest(customerPhone, requestId, reason) {
     ).catch((e) => {
       console.error('taxi cancel push error:', e?.message || e);
     });
-    if (wasPending) {
-      getActiveDriverPhonesByTaxiType(meta.taxiType)
-        .then((phones) =>
-          notifyDriversRequestCancelled(phones, id, cancelReason),
-        )
-        .catch((e) => {
-          console.error('taxi cancel pool push error:', e?.message || e);
-        });
-    }
   } catch (_) {}
 
   return formatTaxiRequestForClient(updated);
@@ -3692,23 +3683,117 @@ async function getCustomerPendingRatingRequest(customerPhone) {
   return null;
 }
 
-async function getCustomerHistory(customerPhone) {
+async function getCustomerHistory(customerPhone, options = {}) {
   const normalizedPhone = await resolvePhoneKey(customerPhone);
   const variants = getPhoneVariants(normalizedPhone);
-  if (variants.length === 0) return [];
+  if (variants.length === 0) {
+    return { items: [], hasMore: false, limit: 10, offset: 0, stats: emptyCustomerHistoryStats() };
+  }
+
+  const limitRaw = Number(options.limit);
+  const offsetRaw = Number(options.offset);
+  const limit = Number.isFinite(limitRaw)
+    ? Math.min(Math.max(Math.floor(limitRaw), 1), 50)
+    : 10;
+  const offset = Number.isFinite(offsetRaw)
+    ? Math.max(Math.floor(offsetRaw), 0)
+    : 0;
 
   // 180 يوماً — كان 7 أيام فيختفي السجل بسرعة لدى الزبون.
   const sinceIso = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString();
-  return selectMany(
-    'taxi_requests',
-    [
-      { method: 'in', column: 'phone', value: variants },
-      { method: 'in', column: 'status_key', value: ['completed', 'cancelled'] },
-      { method: 'gte', column: 'created_at', value: sinceIso },
-    ],
-    { column: 'created_at', ascending: false },
-    100
-  );
+  const supabase = assertSupabaseAdmin();
+  // نجلب limit+1 لمعرفة إن كان هناك المزيد دون count منفصل.
+  const fetchCount = limit + 1;
+  const { data, error } = await supabase
+    .from('taxi_requests')
+    .select('*')
+    .in('phone', variants)
+    .in('status_key', ['completed', 'cancelled'])
+    .gte('created_at', sinceIso)
+    .order('created_at', { ascending: false })
+    .range(offset, offset + fetchCount - 1);
+  if (error) throw new Error(error.message);
+
+  const rows = Array.isArray(data) ? data : [];
+  const hasMore = rows.length > limit;
+  const pageRows = hasMore ? rows.slice(0, limit) : rows;
+
+  let stats = null;
+  if (offset === 0) {
+    stats = await computeCustomerHistoryStats(variants, sinceIso);
+  }
+
+  return {
+    items: pageRows,
+    hasMore,
+    limit,
+    offset,
+    stats,
+  };
+}
+
+function emptyCustomerHistoryStats() {
+  return {
+    tripCount: 0,
+    totalDistanceKm: 0,
+    totalHours: 0,
+  };
+}
+
+function billedDistanceFromHistoryRow(row) {
+  const payload = normalizeObject(row?.request_payload ?? row?.payload);
+  const isOpen = String(payload.tripMode || '').trim() === 'open';
+  if (isOpen) {
+    const km = Number(payload.tripDistanceKm) || 0;
+    return km > 0 ? km : 0;
+  }
+  const oneWay = Number(payload.distanceKm ?? row?.distance_km) || 0;
+  const isRoundTrip = String(payload.tripType || '').trim() === 'round_trip';
+  if (oneWay <= 0) return 0;
+  return isRoundTrip ? oneWay * 2 : oneWay;
+}
+
+function completedTripDurationSecondsFromHistoryRow(row) {
+  const payload = normalizeObject(row?.request_payload ?? row?.payload);
+  const endRaw = row?.completed_at || payload.completedAt;
+  const endMs = Date.parse(String(endRaw || ''));
+  if (!Number.isFinite(endMs)) return 0;
+  const startRaw =
+    payload.meterStartedAt ||
+    row?.accepted_at ||
+    payload.acceptedAt ||
+    row?.created_at ||
+    payload.createdAt;
+  const startMs = Date.parse(String(startRaw || ''));
+  if (!Number.isFinite(startMs) || endMs < startMs) return 0;
+  return Math.floor((endMs - startMs) / 1000);
+}
+
+async function computeCustomerHistoryStats(phoneVariants, sinceIso) {
+  const supabase = assertSupabaseAdmin();
+  const { data, error } = await supabase
+    .from('taxi_requests')
+    .select('request_payload, distance_km, accepted_at, completed_at, created_at, status_key')
+    .in('phone', phoneVariants)
+    .eq('status_key', 'completed')
+    .gte('created_at', sinceIso)
+    .order('created_at', { ascending: false })
+    .limit(500);
+  if (error) throw new Error(error.message);
+
+  const rows = Array.isArray(data) ? data : [];
+  let totalDistanceKm = 0;
+  let totalSeconds = 0;
+  for (const row of rows) {
+    totalDistanceKm += billedDistanceFromHistoryRow(row);
+    totalSeconds += completedTripDurationSecondsFromHistoryRow(row);
+  }
+
+  return {
+    tripCount: rows.length,
+    totalDistanceKm: Math.round(totalDistanceKm * 10) / 10,
+    totalHours: totalSeconds > 0 ? Math.round(totalSeconds / 3600) : 0,
+  };
 }
 
 async function getDriverHistory(driverPhone) {

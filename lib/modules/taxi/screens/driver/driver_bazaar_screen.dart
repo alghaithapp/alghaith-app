@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -411,14 +413,17 @@ class _BazaarRequestCardState extends State<_BazaarRequestCard> {
                 child: OutlinedButton(
                   onPressed: _accepting || _rejecting
                       ? null
-                      : () async {
+                      : () {
                           setState(() => _rejecting = true);
-                          await handleDriverRejectRequest(context, req);
-                          if (mounted) setState(() => _rejecting = false);
-                          if (context.mounted) {
-                            context.findAncestorStateOfType<_DriverBazaarScreenState>()
-                                ?._refresh();
-                          }
+                          unawaited(() async {
+                            await handleDriverRejectRequest(context, req);
+                            if (mounted) setState(() => _rejecting = false);
+                            if (context.mounted) {
+                              context
+                                  .findAncestorStateOfType<_DriverBazaarScreenState>()
+                                  ?._refresh();
+                            }
+                          }());
                         },
                   child: _rejecting
                       ? const SizedBox(
@@ -434,14 +439,17 @@ class _BazaarRequestCardState extends State<_BazaarRequestCard> {
                 child: FilledButton(
                   onPressed: _accepting || _rejecting
                       ? null
-                      : () async {
+                      : () {
                           setState(() => _accepting = true);
-                          await handleDriverAcceptRequest(context, req);
-                          if (mounted) setState(() => _accepting = false);
-                          if (context.mounted) {
-                            context.findAncestorStateOfType<_DriverBazaarScreenState>()
-                                ?._refresh();
-                          }
+                          unawaited(() async {
+                            await handleDriverAcceptRequest(context, req);
+                            if (mounted) setState(() => _accepting = false);
+                            if (context.mounted) {
+                              context
+                                  .findAncestorStateOfType<_DriverBazaarScreenState>()
+                                  ?._refresh();
+                            }
+                          }());
                         },
                   style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
                   child: _accepting

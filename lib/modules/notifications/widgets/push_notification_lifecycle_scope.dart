@@ -244,20 +244,24 @@ class _PushNotificationLifecycleScopeState
             if (request.id.isNotEmpty) {
               taxi.injectIncomingRequest(request);
             }
-            TaxiRequestCoordinator.presentFromMap(requestData);
+            TaxiRequestCoordinator.presentFromMap(requestData, force: true);
           }
         }
       } else if (eventKey == 'taxi:cancelled') {
-        // أزل إشعار الطلب وأظهر تنبيهاً أحمر واضحاً بالإلغاء.
+        // أزل الطلب من القائمة. تنبيه الإلغاء الأحمر فقط للكابتن
+        // الذي كان معيّناً على الرحلة — وليس لكل من يستقبل بث الـ pool.
         final requestId = (data['requestId'] ?? data['orderId'] ?? '')
             .toString()
             .trim();
+        final assignedId = taxi.currentRequest?.id.trim() ?? '';
+        final wasAssignedDriver =
+            requestId.isNotEmpty && assignedId == requestId;
         if (requestId.isNotEmpty) {
           PushNotificationInbox.cancelTaxiRequestNotification(requestId);
           taxi.handleIncomingCancelled(requestId);
           TaxiRequestCoordinator.dismissIfShowing(requestId);
         }
-        if (context.shellProvider.inAppAlertsEnabled) {
+        if (wasAssignedDriver && context.shellProvider.inAppAlertsEnabled) {
           unawaited(showInAppNotificationBanner(
             context: context,
             title: 'تم إلغاء الرحلة',

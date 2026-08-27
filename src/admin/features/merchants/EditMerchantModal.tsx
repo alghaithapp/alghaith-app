@@ -41,14 +41,26 @@ interface Props {
     coverImageUrl?: string | null;
     clinicImageUrl?: string | null;
     avatarImageUrl?: string | null;
+    serviceSubCategory?: string | null;
   };
   isDoctor: boolean;
+  /** صيدلية أو مختبر — تفعيل دوام صباحاً/مساءً بدون حقول الطبيب. */
+  isPharmacy?: boolean;
   onClose: () => void;
 }
 
-export function EditMerchantModal({ merchant, isDoctor, onClose }: Props) {
+export function EditMerchantModal({ merchant, isDoctor, isPharmacy = false, onClose }: Props) {
   const token = useAdminToken();
   const qc = useQueryClient();
+  const isLabEntity =
+    String(merchant.serviceSubCategory ?? '').trim() === 'مختبرات طبية';
+  const entityTitle = isDoctor
+    ? 'الطبيب'
+    : isLabEntity
+      ? 'المختبر'
+      : isPharmacy
+        ? 'الصيدلية'
+        : 'المتجر';
   const [storeName, setStoreName] = useState(merchant.storeName || '');
   const [description, setDescription] = useState(merchant.description || '');
   const [address, setAddress] = useState(merchant.address || '');
@@ -122,7 +134,7 @@ export function EditMerchantModal({ merchant, isDoctor, onClose }: Props) {
         style={{ maxWidth: 640, width: '100%', maxHeight: '90vh', overflowY: 'auto' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 style={{ marginTop: 0 }}>تعديل معلومات {isDoctor ? 'الطبيب' : 'المتجر'}</h2>
+        <h2 style={{ marginTop: 0 }}>تعديل معلومات {entityTitle}</h2>
 
         <div className="adm-field">
           <label className="adm-label">الاسم *</label>
@@ -131,12 +143,28 @@ export function EditMerchantModal({ merchant, isDoctor, onClose }: Props) {
 
         <div className="adm-grid adm-grid-2">
           <ImageUploadField
-            label={isDoctor ? 'صورة البروفايل' : 'صورة البروفايل / الشعار'}
+            label={
+              isDoctor
+                ? 'صورة البروفايل'
+                : isLabEntity
+                  ? 'شعار المختبر'
+                  : isPharmacy
+                    ? 'شعار الصيدلية'
+                    : 'صورة البروفايل / الشعار'
+            }
             value={profileImageUrl}
             onChange={setProfileImageUrl}
           />
           <ImageUploadField
-            label={isDoctor ? 'صورة العيادة' : 'صورة الغلاف / الواجهة'}
+            label={
+              isDoctor
+                ? 'صورة العيادة'
+                : isLabEntity
+                  ? 'صورة واجهة المختبر'
+                  : isPharmacy
+                    ? 'صورة واجهة الصيدلية'
+                    : 'صورة الغلاف / الواجهة'
+            }
             value={clinicImageUrl}
             onChange={setClinicImageUrl}
           />
@@ -240,6 +268,14 @@ export function EditMerchantModal({ merchant, isDoctor, onClose }: Props) {
             </div>
             <DoctorWorkingHoursField value={shifts} onChange={setShifts} />
           </>
+        )}
+
+        {isPharmacy && !isDoctor && (
+          <DoctorWorkingHoursField
+            value={shifts}
+            onChange={setShifts}
+            label={isLabEntity ? 'أوقات دوام المختبر' : 'أوقات دوام الصيدلية'}
+          />
         )}
 
         <div className="adm-field">

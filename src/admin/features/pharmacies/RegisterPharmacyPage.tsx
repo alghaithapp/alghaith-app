@@ -2,8 +2,13 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { preRegisterPharmacy } from '../../../admin-api';
+import {
+  DoctorWorkingHoursField,
+  defaultDoctorShiftHours,
+} from '../../components/DoctorWorkingHoursField';
 import { ImageUploadField } from '../../components/ImageUploadField';
 import { useAdminToken } from '../../context/AuthContext';
+import { deriveOpenCloseFromShifts, type DoctorShiftHours } from '../../utils/workingHours';
 
 export function RegisterPharmacyPage() {
   const token = useAdminToken();
@@ -17,11 +22,16 @@ export function RegisterPharmacyPage() {
     address: '',
     latitude: '',
     longitude: '',
-    openTime: '08:00',
-    closeTime: '22:00',
     profileImageUrl: '',
     clinicImageUrl: '',
   });
+  const [shifts, setShifts] = useState<DoctorShiftHours>(() => ({
+    ...defaultDoctorShiftHours(),
+    morningOpenTime: '08:00',
+    morningCloseTime: '13:00',
+    eveningOpenTime: '16:00',
+    eveningCloseTime: '22:00',
+  }));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -29,6 +39,20 @@ export function RegisterPharmacyPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!shifts.morningEnabled && !shifts.eveningEnabled) {
+      setError('فعّل دوام صباحاً أو مساءً على الأقل.');
+      return;
+    }
+    if (shifts.morningEnabled && (!shifts.morningOpenTime || !shifts.morningCloseTime)) {
+      setError('أكمل أوقات الدوام الصباحي.');
+      return;
+    }
+    if (shifts.eveningEnabled && (!shifts.eveningOpenTime || !shifts.eveningCloseTime)) {
+      setError('أكمل أوقات الدوام المسائي.');
+      return;
+    }
+
+    const { openTime, closeTime } = deriveOpenCloseFromShifts(shifts);
     setLoading(true);
     setError('');
     try {
@@ -40,8 +64,12 @@ export function RegisterPharmacyPage() {
         address: form.address.trim(),
         latitude: form.latitude ? Number(form.latitude) : undefined,
         longitude: form.longitude ? Number(form.longitude) : undefined,
-        openTime: form.openTime,
-        closeTime: form.closeTime,
+        openTime,
+        closeTime,
+        morningOpenTime: shifts.morningEnabled ? shifts.morningOpenTime : '',
+        morningCloseTime: shifts.morningEnabled ? shifts.morningCloseTime : '',
+        eveningOpenTime: shifts.eveningEnabled ? shifts.eveningOpenTime : '',
+        eveningCloseTime: shifts.eveningEnabled ? shifts.eveningCloseTime : '',
         profileImageUrl: form.profileImageUrl || undefined,
         clinicImageUrl: form.clinicImageUrl || undefined,
       });
@@ -78,15 +106,14 @@ export function RegisterPharmacyPage() {
             <label className="adm-label">واتساب</label>
             <input className="adm-input" dir="ltr" value={form.whatsapp} onChange={(e) => set('whatsapp', e.target.value)} />
           </div>
-          <div className="adm-field">
-            <label className="adm-label">من</label>
-            <input className="adm-input" type="time" value={form.openTime} onChange={(e) => set('openTime', e.target.value)} />
-          </div>
-          <div className="adm-field">
-            <label className="adm-label">إلى</label>
-            <input className="adm-input" type="time" value={form.closeTime} onChange={(e) => set('closeTime', e.target.value)} />
-          </div>
         </div>
+
+        <DoctorWorkingHoursField
+          value={shifts}
+          onChange={setShifts}
+          label="أوقات دوام الصيدلية"
+        />
+
         <div className="adm-field">
           <label className="adm-label">العنوان *</label>
           <textarea className="adm-textarea" rows={2} required value={form.address} onChange={(e) => set('address', e.target.value)} />

@@ -104,6 +104,7 @@ function storeServiceContextLabelAr(serviceId, serviceSub) {
   const id = String(serviceId || '').trim();
   const sub = String(serviceSub || '').trim();
   if (sub === 'صيدلية' || id === 'pharmacy') return 'من قسم الصيدليات';
+  if (sub === 'مختبرات طبية' || id === 'lab') return 'من قسم المختبرات الطبية';
   if (sub === 'أطباء وعيادات') return 'من قسم الأطباء والعيادات';
   if (sub === 'صالون رجالي' || sub === 'صالون نسائي') return 'من قسم الصالونات';
   switch (id) {

@@ -12,6 +12,18 @@ export function PharmaciesListPage() {
   );
 }
 
+export function LabsListPage() {
+  return (
+    <HealthBeautyMerchantsPage
+      title="مختبرات طبية"
+      subCategoryId="مختبرات طبية"
+      registerPath="/admin/health-beauty/labs/new"
+      registerLabel="تسجيل مختبر"
+      emptyHint="لا توجد مختبرات طبية مسجّلة بعد في قسم الصحة والجمال."
+    />
+  );
+}
+
 export function DoctorsListPage() {
   return (
     <HealthBeautyMerchantsPage

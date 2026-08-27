@@ -12,6 +12,7 @@ import { MerchantDetailPage } from './features/merchants/MerchantDetailPage';
 import { RegisterMerchantPage } from './features/merchants/RegisterMerchantPage';
 import { RegisterDoctorPage } from './features/doctors/RegisterDoctorPage';
 import { RegisterPharmacyPage } from './features/pharmacies/RegisterPharmacyPage';
+import { RegisterLabPage } from './features/labs/RegisterLabPage';
 import { RegisterProfessionalPage } from './features/professionals/RegisterProfessionalPage';
 import { ProfessionalCategoriesPage } from './features/professionals/ProfessionalCategoriesPage';
 import { ProfessionalsLayout } from './features/professionals/ProfessionalsLayout';
@@ -42,7 +43,7 @@ import {
 import { AdminsPage } from './features/admins/AdminsPage';
 import { HealthBeautyLayout } from './features/health-beauty/HealthBeautyLayout';
 import { HealthBeautyOverviewPage } from './features/health-beauty/HealthBeautyOverviewPage';
-import { DoctorsListPage, PharmaciesListPage } from './features/health-beauty/pages';
+import { DoctorsListPage, LabsListPage, PharmaciesListPage } from './features/health-beauty/pages';
 import { ModerationLayout } from './features/moderation/ModerationLayout';
 import { ModerationOverviewPage } from './features/moderation/ModerationOverviewPage';
 import { PendingAccountsPage } from './features/moderation/PendingAccountsPage';
@@ -118,6 +119,8 @@ function ProtectedRoutes() {
           <Route index element={<HealthBeautyOverviewPage />} />
           <Route path="pharmacies" element={<PharmaciesListPage />} />
           <Route path="pharmacies/new" element={<RegisterPharmacyPage />} />
+          <Route path="labs" element={<LabsListPage />} />
+          <Route path="labs/new" element={<RegisterLabPage />} />
           <Route path="doctors" element={<DoctorsListPage />} />
           <Route path="doctors/new" element={<RegisterDoctorPage />} />
         </Route>

@@ -38,6 +38,9 @@ export function merchantModerationReviewPath(m: MerchantSummary): string {
     if (m.serviceSubCategory === 'صيدلية' || service === 'pharmacy') {
       return `/admin/health-beauty/pharmacies`;
     }
+    if (m.serviceSubCategory === 'مختبرات طبية') {
+      return `/admin/health-beauty/labs`;
+    }
     return `/admin/health-beauty/doctors`;
   }
   return `/admin/merchants/${encodeURIComponent(m.phone)}`;

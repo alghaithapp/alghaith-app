@@ -224,14 +224,56 @@ class TaxiApiService {
     throw ApiException('تعذر تحميل الطلب بعد تقديم الشكوى.');
   }
 
-  /// جلب تاريخ الطلبات للزبون
-  static Future<List<TaxiRequest>> getHistory() async {
-    final result = await ApiClient.instance.get('$_basePath/history');
-    if (result == null) return [];
-    final list = (result as List)
-        .map((e) => TaxiRequest.fromMap(Map<String, dynamic>.from(e)))
-        .toList();
-    return list;
+  /// جلب تاريخ الطلبات للزبون (افتراضي آخر 10، والباقي عبر offset)
+  static Future<TaxiCustomerHistoryPage> getHistory({
+    int limit = 10,
+    int offset = 0,
+  }) async {
+    final result = await ApiClient.instance.get(
+      '$_basePath/history',
+      queryParameters: {
+        'limit': limit.toString(),
+        'offset': offset.toString(),
+      },
+    );
+    if (result == null) {
+      return const TaxiCustomerHistoryPage(items: []);
+    }
+    // توافق مع الاستجابة القديمة (مصفوفة فقط).
+    if (result is List) {
+      return TaxiCustomerHistoryPage(
+        items: result
+            .whereType<Map>()
+            .map((e) => TaxiRequest.fromMap(Map<String, dynamic>.from(e)))
+            .toList(),
+        hasMore: false,
+        limit: limit,
+        offset: offset,
+      );
+    }
+    if (result is! Map) return const TaxiCustomerHistoryPage(items: []);
+    final map = Map<String, dynamic>.from(result);
+    final rawItems = map['items'] ?? map['requests'] ?? map['data'];
+    final items = rawItems is List
+        ? rawItems
+            .whereType<Map>()
+            .map((e) => TaxiRequest.fromMap(Map<String, dynamic>.from(e)))
+            .toList()
+        : <TaxiRequest>[];
+    final statsRaw = map['stats'];
+    TaxiCustomerHistoryStats? stats;
+    if (statsRaw is Map) {
+      stats = TaxiCustomerHistoryStats.fromMap(
+        Map<String, dynamic>.from(statsRaw),
+      );
+    }
+    return TaxiCustomerHistoryPage(
+      items: items,
+      hasMore: map['hasMore'] == true,
+      limit: (map['limit'] as num?)?.toInt() ?? limit,
+      offset: (map['offset'] as num?)?.toInt() ?? offset,
+      stats: stats,
+    );
   }
 
   /// جلب تاريخ الطلبات للسائق
@@ -430,4 +472,40 @@ class TaxiApiService {
     );
     return TaxiRequest.fromMap(Map<String, dynamic>.from(result as Map));
   }
+}
+
+class TaxiCustomerHistoryStats {
+  final int tripCount;
+  final double totalDistanceKm;
+  final int totalHours;
+
+  const TaxiCustomerHistoryStats({
+    this.tripCount = 0,
+    this.totalDistanceKm = 0,
+    this.totalHours = 0,
+  });
+
+  factory TaxiCustomerHistoryStats.fromMap(Map<String, dynamic> map) {
+    return TaxiCustomerHistoryStats(
+      tripCount: (map['tripCount'] as num?)?.toInt() ?? 0,
+      totalDistanceKm: (map['totalDistanceKm'] as num?)?.toDouble() ?? 0,
+      totalHours: (map['totalHours'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class TaxiCustomerHistoryPage {
+  final List<TaxiRequest> items;
+  final bool hasMore;
+  final int limit;
+  final int offset;
+  final TaxiCustomerHistoryStats? stats;
+
+  const TaxiCustomerHistoryPage({
+    required this.items,
+    this.hasMore = false,
+    this.limit = 10,
+    this.offset = 0,
+    this.stats,
+  });
 }

@@ -55,7 +55,7 @@ export function HealthBeautyOverviewPage() {
             </p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Link
-                to={cat.id === 'صيدلية' ? '/admin/health-beauty/pharmacies' : '/admin/health-beauty/doctors'}
+                to={cat.listPath}
                 className="adm-btn adm-btn-secondary"
               >
                 عرض القائمة
