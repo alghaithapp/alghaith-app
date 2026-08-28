@@ -249,6 +249,16 @@ class MerchantService extends ChangeNotifier {
     if (merchantAddress.trim().isEmpty) {
       blockers.add('أدخل العنوان النصي.');
     }
+    final governorate = (store['governorate'] ?? '').toString().trim();
+    final district = (store['district'] ?? '').toString().trim();
+    final locality = (store['locality'] ?? '').toString().trim();
+    // تجّار قدامى بدون منطقة لا يُحجبون — تُعبأ الصويرة من السيرفر
+    final hasAnyAreaField =
+        governorate.isNotEmpty || district.isNotEmpty || locality.isNotEmpty;
+    if (hasAnyAreaField &&
+        (governorate.isEmpty || district.isEmpty || locality.isEmpty)) {
+      blockers.add('اختر منطقة التواجد (الصويرة / المزرعة / التنمية).');
+    }
     if (merchantLatitude == null || merchantLongitude == null) {
       blockers.add('حدد الموقع على الخريطة.');
     }

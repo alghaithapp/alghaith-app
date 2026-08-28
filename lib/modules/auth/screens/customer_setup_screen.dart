@@ -11,6 +11,7 @@ import '../../marketplace/providers/customer_provider_context.dart';
 import '../../../services/image_storage_service.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/app_logo.dart';
+import '../../../widgets/iraq_admin_area_picker.dart';
 
 class CustomerSetupScreen extends StatefulWidget {
   const CustomerSetupScreen({super.key});
@@ -24,7 +25,11 @@ class _CustomerSetupScreenState extends State<CustomerSetupScreen> {
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _addressController = TextEditingController();
   String? _avatarBase64;
+  String? _selectedGovernorateId;
+  String? _selectedDistrictId;
+  String? _selectedLocalityId;
   bool _saving = false;
+  bool _hydrated = false;
 
   @override
   void dispose() {
@@ -37,6 +42,8 @@ class _CustomerSetupScreenState extends State<CustomerSetupScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_hydrated) return;
+    _hydrated = true;
     final customer = context.customerProvider;
     if (_nameController.text.isEmpty && customer.customerName.isNotEmpty) {
       _nameController.text = customer.customerName;
@@ -48,6 +55,14 @@ class _CustomerSetupScreenState extends State<CustomerSetupScreen> {
         customer.customerAddress.isNotEmpty) {
       _addressController.text = customer.customerAddress;
     }
+    final ids = IraqAdminAreaPicker.idsFromNames(
+      governorate: customer.customerGovernorate,
+      district: customer.customerDistrict,
+      locality: customer.customerLocality,
+    );
+    _selectedGovernorateId = ids.governorateId;
+    _selectedDistrictId = ids.districtId;
+    _selectedLocalityId = ids.localityId;
     _avatarBase64 ??= customer.customerAvatarBase64;
   }
 
@@ -107,6 +122,27 @@ class _CustomerSetupScreenState extends State<CustomerSetupScreen> {
       );
       return;
     }
+    final selectedArea = IraqAdminAreaPicker.resolve(
+      governorateId: _selectedGovernorateId,
+      districtId: _selectedDistrictId,
+      localityId: _selectedLocalityId,
+    );
+    if (selectedArea == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'اختر منطقة متاحة: الصويرة أو المزرعة أو التنمية',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final detail = _addressController.text.trim();
+    final address = detail.isEmpty
+        ? selectedArea.areaLabel
+        : '${selectedArea.areaLabel} — $detail';
 
     setState(() => _saving = true);
     try {
@@ -117,7 +153,10 @@ class _CustomerSetupScreenState extends State<CustomerSetupScreen> {
       await customer.updateCustomerProfile(
         name: name,
         phone: phone,
-        address: _addressController.text.trim(),
+        address: address,
+        governorate: selectedArea.governorateNameAr,
+        district: selectedArea.districtNameAr,
+        locality: selectedArea.localityNameAr,
         avatarBase64: _avatarBase64,
       );
 
@@ -246,8 +285,30 @@ class _CustomerSetupScreenState extends State<CustomerSetupScreen> {
                     icon: CupertinoIcons.phone_fill,
                   ),
                   const SizedBox(height: 16),
+                  IraqAdminAreaPicker(
+                    governorateId: _selectedGovernorateId,
+                    districtId: _selectedDistrictId,
+                    localityId: _selectedLocalityId,
+                    onGovernorateChanged: (value) {
+                      setState(() {
+                        _selectedGovernorateId = value;
+                        _selectedDistrictId = null;
+                        _selectedLocalityId = null;
+                      });
+                    },
+                    onDistrictChanged: (value) {
+                      setState(() {
+                        _selectedDistrictId = value;
+                        _selectedLocalityId = null;
+                      });
+                    },
+                    onLocalityChanged: (value) {
+                      setState(() => _selectedLocalityId = value);
+                    },
+                  ),
+                  const SizedBox(height: 4),
                   _Field(
-                    label: 'العنوان السكني',
+                    label: 'تفاصيل العنوان (اختياري)',
                     controller: _addressController,
                     maxLines: 2,
                     icon: CupertinoIcons.location_solid,

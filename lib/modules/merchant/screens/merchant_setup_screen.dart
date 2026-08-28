@@ -18,6 +18,7 @@ import '../../../utils/merchant_profile_fields.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/app_logo.dart';
+import '../../../widgets/iraq_admin_area_picker.dart';
 import '../../../widgets/location_picker_screen.dart';
 import '../widgets/merchant_image_upload_slot.dart';
 import '../widgets/merchant_working_hours_picker.dart';
@@ -67,6 +68,9 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   DoctorShiftHours _doctorShifts = DoctorShiftHours.defaults;
   double? _storeLatitude;
   double? _storeLongitude;
+  String? _selectedGovernorateId;
+  String? _selectedDistrictId;
+  String? _selectedLocalityId;
 
   String get _primaryServiceId =>
       _selectedServiceIds.isEmpty ? 'product' : _selectedServiceIds.first;
@@ -455,6 +459,11 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     required bool hideFee,
     String? professionalProfileImage,
   }) {
+    final selectedArea = IraqAdminAreaPicker.resolve(
+      governorateId: _selectedGovernorateId,
+      districtId: _selectedDistrictId,
+      localityId: _selectedLocalityId,
+    );
     return {
       'name': name,
       'description': _descController.text.trim(),
@@ -489,6 +498,10 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       'phone': _phoneController.text.trim(),
       'whatsapp': _resolveWhatsAppNumber(),
       'address': _addressController.text.trim(),
+      'governorate': selectedArea?.governorateNameAr ?? '',
+      'district': selectedArea?.districtNameAr ?? '',
+      'locality': selectedArea?.localityNameAr ?? '',
+      'area': selectedArea?.areaLabel ?? '',
       'latitude': _storeLatitude,
       'longitude': _storeLongitude,
       'openTime':
@@ -733,6 +746,14 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     final address = _addressController.text.trim();
     if (address.isEmpty) {
       return failWith('يرجى إدخال العنوان النصي');
+    }
+    final selectedArea = IraqAdminAreaPicker.resolve(
+      governorateId: _selectedGovernorateId,
+      districtId: _selectedDistrictId,
+      localityId: _selectedLocalityId,
+    );
+    if (selectedArea == null) {
+      return failWith('اختر منطقة متاحة: الصويرة أو المزرعة أو التنمية');
     }
     if (_storeLatitude == null || _storeLongitude == null) {
       return failWith('يرجى تحديد الموقع على الخريطة');
@@ -1314,7 +1335,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                           _sectionTitle('العنوان والموقع'),
                           const SizedBox(height: 6),
                           const Text(
-                            'أدخل العنوان كتابةً وحدّد الموقع على الخريطة — الاثنان مطلوبان.',
+                            'اختر المنطقة ثم أدخل العنوان وحدّد الموقع على الخريطة.',
                             style: TextStyle(
                               color: Colors.grey,
                               fontSize: 12,
@@ -1323,11 +1344,32 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                             ),
                           ),
                           const SizedBox(height: 12),
+                          IraqAdminAreaPicker(
+                            governorateId: _selectedGovernorateId,
+                            districtId: _selectedDistrictId,
+                            localityId: _selectedLocalityId,
+                            onGovernorateChanged: (value) {
+                              setState(() {
+                                _selectedGovernorateId = value;
+                                _selectedDistrictId = null;
+                                _selectedLocalityId = null;
+                              });
+                            },
+                            onDistrictChanged: (value) {
+                              setState(() {
+                                _selectedDistrictId = value;
+                                _selectedLocalityId = null;
+                              });
+                            },
+                            onLocalityChanged: (value) {
+                              setState(() => _selectedLocalityId = value);
+                            },
+                          ),
                           _buildField(
                             'العنوان النصي (مطلوب)',
                             _addressController,
                             maxLines: 2,
-                            hintText: 'مثال: الصويرة - حي السراي',
+                            hintText: 'مثال: حي السراي — قرب الجامع',
                           ),
                           const SizedBox(height: 12),
                           _buildLocationCard(required: true),
@@ -2078,6 +2120,14 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     _whatsappController.text =
         PhoneUtils.toLocalDisplay((profile['whatsapp'] ?? '').toString());
     _addressController.text = (profile['address'] ?? '').toString();
+    final areaIds = IraqAdminAreaPicker.idsFromNames(
+      governorate: profile['governorate']?.toString(),
+      district: profile['district']?.toString(),
+      locality: profile['locality']?.toString(),
+    );
+    _selectedGovernorateId = areaIds.governorateId;
+    _selectedDistrictId = areaIds.districtId;
+    _selectedLocalityId = areaIds.localityId;
     _openTime = (profile['openTime'] ?? profile['open_time'] ?? '').toString();
     _closeTime = (profile['closeTime'] ?? profile['close_time'] ?? '').toString();
     if (profile['latitude'] is num) {

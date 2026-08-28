@@ -39,6 +39,9 @@ class AuthService extends ChangeNotifier {
   // ── Cross-domain state (set by AppProvider) ────────────────────
   String _customerName = '';
   String _customerAddress = '';
+  String _customerGovernorate = '';
+  String _customerDistrict = '';
+  String _customerLocality = '';
   double? _customerLatitude;
   double? _customerLongitude;
   String? _customerAvatarBase64;
@@ -447,6 +450,12 @@ class AuthService extends ChangeNotifier {
     if (address != null) {
       payload['address'] = address;
     }
+    final governorate = _trimmedOrNull(_customerGovernorate);
+    final district = _trimmedOrNull(_customerDistrict);
+    final locality = _trimmedOrNull(_customerLocality);
+    if (governorate != null) payload['governorate'] = governorate;
+    if (district != null) payload['district'] = district;
+    if (locality != null) payload['locality'] = locality;
     return payload;
   }
 
@@ -804,6 +813,9 @@ class AuthService extends ChangeNotifier {
           name: _trimmedOrNull(_customerName),
           phone: _trimmedOrNull(_customerPhone ?? _authPhone),
           address: _trimmedOrNull(_customerAddress),
+          governorate: _trimmedOrNull(_customerGovernorate),
+          district: _trimmedOrNull(_customerDistrict),
+          locality: _trimmedOrNull(_customerLocality),
           latitude: _customerLatitude,
           longitude: _customerLongitude,
           avatarBase64: _trimmedOrNull(_customerAvatarBase64),
@@ -922,6 +934,15 @@ class AuthService extends ChangeNotifier {
         _customerAddress =
             _trimmedOrNull(customerProfile['address']?.toString()) ??
                 _customerAddress;
+        _customerGovernorate =
+            _trimmedOrNull(customerProfile['governorate']?.toString()) ??
+                _customerGovernorate;
+        _customerDistrict =
+            _trimmedOrNull(customerProfile['district']?.toString()) ??
+                _customerDistrict;
+        _customerLocality =
+            _trimmedOrNull(customerProfile['locality']?.toString()) ??
+                _customerLocality;
         _customerLatitude =
             (customerProfile['latitude'] as num?)?.toDouble() ??
                 (customerProfile['lat'] as num?)?.toDouble() ??
@@ -943,6 +964,9 @@ class AuthService extends ChangeNotifier {
           name: _trimmedOrNull(_customerName),
           phone: _trimmedOrNull(_customerPhone ?? _authPhone),
           address: _trimmedOrNull(_customerAddress),
+          governorate: _trimmedOrNull(_customerGovernorate),
+          district: _trimmedOrNull(_customerDistrict),
+          locality: _trimmedOrNull(_customerLocality),
           latitude: _customerLatitude,
           longitude: _customerLongitude,
           avatarBase64: _trimmedOrNull(_customerAvatarBase64),
@@ -1013,7 +1037,17 @@ class AuthService extends ChangeNotifier {
   // ── Callbacks for persistence cross-domain operations ──────────
   void Function(Map<String, dynamic> snapshot)? _onApplyMerchantSnapshot;
   void Function(Map<String, dynamic> state)? _onApplyRemoteState;
-  void Function({String? name, String? phone, String? address, double? latitude, double? longitude, String? avatarBase64})? _onApplyRestoredCustomerProfile;
+  void Function({
+    String? name,
+    String? phone,
+    String? address,
+    String? governorate,
+    String? district,
+    String? locality,
+    double? latitude,
+    double? longitude,
+    String? avatarBase64,
+  })? _onApplyRestoredCustomerProfile;
   Future<void> Function()? _onPersistMerchantStoreAndState;
   Future<void> Function()? _onSyncMerchantDataBeforeLeavingMerchantMode;
 
@@ -1024,7 +1058,17 @@ class AuthService extends ChangeNotifier {
           void Function(Map<String, dynamic> state) cb) =>
       _onApplyRemoteState = cb;
   void setOnApplyRestoredCustomerProfile(
-          void Function({String? name, String? phone, String? address, double? latitude, double? longitude, String? avatarBase64}) cb) =>
+          void Function({
+            String? name,
+            String? phone,
+            String? address,
+            String? governorate,
+            String? district,
+            String? locality,
+            double? latitude,
+            double? longitude,
+            String? avatarBase64,
+          }) cb) =>
       _onApplyRestoredCustomerProfile = cb;
   void setOnPersistMerchantStoreAndState(
           Future<void> Function() cb) =>

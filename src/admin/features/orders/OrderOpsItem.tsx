@@ -21,7 +21,7 @@ import { OrderCourierCell } from './OrderCourierCell';
 export function orderCustomerWhatsAppMessage(order: AdminOpsOrder): string | undefined {
   const ref = order.orderNumber || order.id;
   if (!ref) return undefined;
-  return `السلام عليكم، تواصل من إدارة تطبيق الغيث بخصوص طلبكم رقم ${ref}.`;
+  return `السلام عليكم، بخصوص طلبكم رقم ${ref}.`;
 }
 
 type OrderOpsSharedProps = {

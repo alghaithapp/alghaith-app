@@ -715,44 +715,12 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
 
   const enteredPool = isDeliveryPool(nextMeta) && !isDeliveryPool(previousMeta);
   if (enteredPool) {
-    const rejectedPhones = nextMeta.payload?.rejectedByCouriers || [];
-    // تمييز واضح بين طلبات التوصيل (مطاعم/متاجر) وطلبات التكسي في الإشعار:
-    // اسم المتجر + عنوان الاستلام حتى يعرف الكابتن/المندوب فوراً أنه توصيل.
-    const storeName = String(
-      nextMeta.payload?.merchantStoreName ||
-        nextMeta.payload?.merchantName ||
-        nextMeta.payload?.storeName ||
-        ''
-    ).trim();
-    const pickup = String(nextMeta.payload?.pickupAddress || '').trim();
-    const merchantLabel = storeName ? `من ${storeName}` : 'من المتجر';
-    const pickupSuffix = pickup ? ` · ${pickup}` : '';
-    const storeSuffix = storeName ? ` (${storeName})` : '';
-
-    await Promise.all([
-      notifyActiveCouriers(
-        buildPushPayload({
-          title: `طلب توصيل جديد${storeSuffix}`,
-          body: `طلب ${orderNumber} متاح للتوصيل — ${merchantLabel}${pickupSuffix}`,
-          audience: 'courier',
-          orderId,
-          eventKey: `courier:${orderId}:pool_new`,
-          category: 'delivery',
-        }),
-        rejectedPhones
-      ),
-      notifyActiveDrivers(
-        buildPushPayload({
-          title: `توصيل متجر جديد${storeSuffix}`,
-          body: `طلب ${orderNumber} متاح للتوصيل — ${merchantLabel}${pickupSuffix}`,
-          audience: 'driver',
-          orderId,
-          eventKey: `driver:${orderId}:pool_new`,
-          category: 'delivery',
-        }),
-        rejectedPhones
-      ),
-    ]);
+    try {
+      const { notifyDeliveryPoolExpandingWave } = require('./supabase_repo/orders');
+      await notifyDeliveryPoolExpandingWave(nextMeta, { force: true });
+    } catch (error) {
+      console.error('delivery pool expanding notify error:', error?.message || error);
+    }
     if (previousCourier && nextMeta.customerPhone) {
       await sendPushToPhone(
         nextMeta.customerPhone,

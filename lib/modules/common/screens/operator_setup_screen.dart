@@ -19,6 +19,7 @@ import '../../../utils/courier_profile_fields.dart';
 import '../../../utils/driver_profile_fields.dart';
 import '../../../utils/helpers.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/iraq_admin_area_picker.dart';
 import '../../merchant/widgets/merchant_image_upload_slot.dart';
 
 class OperatorSetupScreen extends StatefulWidget {
@@ -45,6 +46,9 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
   String? _vehicleRegFrontImageRef;
   String? _vehicleRegBackImageRef;
   String _selectedTaxiType = '';
+  String? _selectedGovernorateId;
+  String? _selectedDistrictId;
+  String? _selectedLocalityId;
   bool _isUploadingImage = false;
   bool _isSaving = false;
 
@@ -123,6 +127,14 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
       _areaController = TextEditingController(
         text: DriverProfileFields.area(profile),
       );
+      final savedIds = IraqAdminAreaPicker.idsFromNames(
+        governorate: DriverProfileFields.governorate(profile),
+        district: DriverProfileFields.district(profile),
+        locality: DriverProfileFields.locality(profile),
+      );
+      _selectedGovernorateId = savedIds.governorateId;
+      _selectedDistrictId = savedIds.districtId;
+      _selectedLocalityId = savedIds.localityId;
       _profileImageRef = DriverProfileFields.profileImage(profile).isNotEmpty
           ? DriverProfileFields.profileImage(profile)
           : null;
@@ -166,7 +178,17 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
       );
       _plateController = TextEditingController();
       _vehicleController = TextEditingController();
-      _areaController = TextEditingController();
+      _areaController = TextEditingController(
+        text: CourierProfileFields.area(profile),
+      );
+      final savedIds = IraqAdminAreaPicker.idsFromNames(
+        governorate: CourierProfileFields.governorate(profile),
+        district: CourierProfileFields.district(profile),
+        locality: CourierProfileFields.locality(profile),
+      );
+      _selectedGovernorateId = savedIds.governorateId;
+      _selectedDistrictId = savedIds.districtId;
+      _selectedLocalityId = savedIds.localityId;
       _profileImageRef = CourierProfileFields.profileImage(profile).isNotEmpty
           ? CourierProfileFields.profileImage(profile)
           : null;
@@ -273,7 +295,12 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
     final mukhtarName = _mukhtarNameController.text.trim();
     final plate = _plateController.text.trim();
     final vehicle = _vehicleController.text.trim();
-    final area = _areaController.text.trim();
+    final selectedArea = IraqAdminAreaPicker.resolve(
+      governorateId: _selectedGovernorateId,
+      districtId: _selectedDistrictId,
+      localityId: _selectedLocalityId,
+    );
+    final area = selectedArea?.areaLabel ?? _areaController.text.trim();
     final profileImage = _profileImageRef?.trim() ?? '';
     final vehicleImage = _vehicleImageRef?.trim() ?? '';
     final idFrontImage = _idFrontImageRef?.trim() ?? '';
@@ -307,6 +334,10 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
       _showMessage('أدخل اسم المختار');
       return;
     }
+    if (selectedArea == null) {
+      _showMessage('اختر منطقة متاحة: الصويرة أو المزرعة أو التنمية');
+      return;
+    }
     if (_isDriver) {
       if (_selectedTaxiType != 'economic' &&
           _selectedTaxiType != 'starx11' &&
@@ -325,10 +356,6 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
         _showMessage(_isCarTaxi
             ? 'أدخل نوع السيارة'
             : 'أدخل نوع المركبة');
-        return;
-      }
-      if (area.isEmpty) {
-        _showMessage('أدخل منطقة العمل');
         return;
       }
     }
@@ -382,6 +409,10 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
           'vehicle': vehicle,
           'vehicleModel': vehicle,
           'taxiType': _selectedTaxiType,
+          'governorate': selectedArea!.governorateNameAr,
+          'district': selectedArea.districtNameAr,
+          'locality': selectedArea.localityNameAr,
+          'city': selectedArea.districtNameAr,
           'area': area,
           'profileImage': profileImage,
           'carImage': vehicleImage,
@@ -397,6 +428,11 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
           'phone': phone,
           'homeAddress': homeAddress,
           'mukhtarName': mukhtarName,
+          'governorate': selectedArea!.governorateNameAr,
+          'district': selectedArea.districtNameAr,
+          'locality': selectedArea.localityNameAr,
+          'city': selectedArea.districtNameAr,
+          'area': area,
           'profileImage': profileImage,
           'vehicleImage': vehicleImage,
           'residenceCardImage': residenceCardImage,
@@ -573,14 +609,31 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
               hintText: 'مثال: 12345 بغداد',
               controller: _plateController,
             ),
-            _Field(
-              label: 'منطقة العمل',
-              hintText: 'المدينة أو المنطقة التي ستعمل بها',
-              controller: _areaController,
-            ),
           ],
+          const SizedBox(height: 8),
+          IraqAdminAreaPicker(
+            governorateId: _selectedGovernorateId,
+            districtId: _selectedDistrictId,
+            localityId: _selectedLocalityId,
+            onGovernorateChanged: (value) {
+              setState(() {
+                _selectedGovernorateId = value;
+                _selectedDistrictId = null;
+                _selectedLocalityId = null;
+              });
+            },
+            onDistrictChanged: (value) {
+              setState(() {
+                _selectedDistrictId = value;
+                _selectedLocalityId = null;
+              });
+            },
+            onLocalityChanged: (value) {
+              setState(() => _selectedLocalityId = value);
+            },
+          ),
           if (_isDriver) ...[
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
             const _SectionTitle(text: 'الصور الثبوتية'),
             const SizedBox(height: 8),
           ] else ...[

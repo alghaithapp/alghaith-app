@@ -54,6 +54,15 @@ async function saveCustomerProfile(phone, data = {}) {
     }
   }
   assignIfDefined(basePayload, 'address', data.address);
+  if (await hasColumn('customer_profiles', 'governorate')) {
+    assignIfDefined(basePayload, 'governorate', data.governorate);
+  }
+  if (await hasColumn('customer_profiles', 'district')) {
+    assignIfDefined(basePayload, 'district', data.district);
+  }
+  if (await hasColumn('customer_profiles', 'locality')) {
+    assignIfDefined(basePayload, 'locality', data.locality);
+  }
 
   const conflictColumn = (await hasColumn('customer_profiles', 'phone'))
     ? 'phone'

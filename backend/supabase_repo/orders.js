@@ -10,6 +10,7 @@ const {
   selectMany,
   hasColumn,
   saveRow,
+  updateRow,
 } = require('./common');
 const {
   ensureAppUser,
@@ -31,7 +32,15 @@ const {
   getDriverProfile,
   getCourierProfile,
   saveCourierProfile,
+  readCourierLiveLocations,
+  getActiveCourierPhones,
+  getActiveDriverPhones,
 } = require('./operator_profiles');
+const {
+  matchingWaveIndex,
+  matchingRadiusKm,
+} = require('../lib/expanding_search_radius');
+const { haversineDistance } = require('../services/taxi_trip_service');
 const {
   isDriverDeliveryEligible,
 } = require('../lib/delivery_eligibility');
@@ -518,6 +527,40 @@ function isDeliveryPoolOrder(meta) {
   );
 }
 
+function deliveryPickupCoords(payload = {}) {
+  const lat = Number(
+    payload.merchantLatitude ??
+      payload.merchant_latitude ??
+      payload.pickupLat ??
+      payload.pickup_lat ??
+      0,
+  );
+  const lng = Number(
+    payload.merchantLongitude ??
+      payload.merchant_longitude ??
+      payload.pickupLng ??
+      payload.pickup_lng ??
+      0,
+  );
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (Math.abs(lat) < 0.0001 || Math.abs(lng) < 0.0001) return null;
+  return { lat, lng };
+}
+
+function deliveryMatchingStartedAt(meta) {
+  return (
+    meta?.payload?.matchingSearchStartedAt ||
+    meta?.payload?.deliveryWaitingAt ||
+    meta?.row?.updated_at ||
+    meta?.row?.created_at ||
+    null
+  );
+}
+
+function phoneLocKey(phone) {
+  return String(phone || '').replace(/\D/g, '').slice(-10);
+}
+
 async function getDeliveryPoolOrders(courierPhone = '') {
   const actor = await resolveDeliveryActor(courierPhone);
   if (!actor.active) return [];
@@ -528,20 +571,226 @@ async function getDeliveryPoolOrders(courierPhone = '') {
     { column: 'updated_at', ascending: false }
   );
   let courierVariants = [];
+  let courierLoc = null;
   if (courierPhone) {
     const normalized = await resolvePhoneKey(courierPhone);
     courierVariants = getPhoneVariants(normalized);
+    try {
+      const locs = await readCourierLiveLocations([normalized, courierPhone]);
+      courierLoc =
+        locs.get(phoneLocKey(normalized)) ||
+        locs.get(phoneLocKey(courierPhone)) ||
+        null;
+    } catch (_) {}
   }
   return rows.filter((row) => {
     const meta = readOrderMeta(row);
     if (!isDeliveryPoolOrder(meta)) return false;
     if (!canActorTakeDeliveryOrder(actor, meta)) return false;
-    if (!courierVariants.length) return true;
-    const rejected = Array.isArray(meta.payload.rejectedByCouriers)
-      ? meta.payload.rejectedByCouriers.map((item) => String(item).trim())
-      : [];
-    return !courierVariants.some((variant) => rejected.includes(variant));
+    if (courierVariants.length) {
+      const rejected = Array.isArray(meta.payload.rejectedByCouriers)
+        ? meta.payload.rejectedByCouriers.map((item) => String(item).trim())
+        : [];
+      if (courierVariants.some((variant) => rejected.includes(variant))) {
+        return false;
+      }
+    }
+    const pickup = deliveryPickupCoords(meta.payload);
+    if (pickup && courierPhone) {
+      if (!courierLoc) return false;
+      const startedAt = deliveryMatchingStartedAt(meta) || row.updated_at;
+      const radiusKm = matchingRadiusKm(startedAt);
+      const distance = haversineDistance(
+        courierLoc.lat,
+        courierLoc.lng,
+        pickup.lat,
+        pickup.lng,
+      );
+      if (distance > radiusKm + 0.05) return false;
+    }
+    return true;
   });
+}
+
+/**
+ * إشعار مندوبي/كابتن التوصيل ضمن نطاق البحث المتوسّع.
+ * @returns {Promise<boolean>} true إذا أُرسلت موجة جديدة
+ */
+async function notifyDeliveryPoolExpandingWave(meta, { force = false } = {}) {
+  if (!meta || !isDeliveryPoolOrder(meta)) return false;
+
+  let startedAt = deliveryMatchingStartedAt(meta);
+  if (!startedAt) {
+    startedAt = nowIso();
+    try {
+      await updateRow('customer_orders', 'id', meta.id, {
+        order_payload: {
+          ...meta.payload,
+          matchingSearchStartedAt: startedAt,
+          updatedAt: startedAt,
+        },
+        updated_at: startedAt,
+      });
+    } catch (error) {
+      console.error('delivery matching start persist error:', error?.message || error);
+    }
+  }
+
+  const wave = matchingWaveIndex(startedAt);
+  if (!force && Number(meta.payload?.matchingWaveIndex) === wave) {
+    return false;
+  }
+
+  const radiusKm = matchingRadiusKm(startedAt);
+  const pickup = deliveryPickupCoords(meta.payload);
+  const rejected = Array.isArray(meta.payload?.rejectedByCouriers)
+    ? meta.payload.rejectedByCouriers.map((item) => String(item).trim()).filter(Boolean)
+    : [];
+  const rejectedKeys = new Set(
+    rejected.flatMap((phone) => getPhoneVariants(phone).map(phoneLocKey)).filter(Boolean),
+  );
+
+  let courierPhones = [];
+  let driverPhones = [];
+  try {
+    courierPhones = await getActiveCourierPhones();
+  } catch (_) {}
+  try {
+    driverPhones = await getActiveDriverPhones();
+  } catch (_) {}
+
+  const allPhones = [...new Set([...courierPhones, ...driverPhones])].filter(
+    (phone) => !rejectedKeys.has(phoneLocKey(phone)),
+  );
+
+  let targetCouriers = courierPhones.filter(
+    (phone) => !rejectedKeys.has(phoneLocKey(phone)),
+  );
+  let targetDrivers = driverPhones.filter(
+    (phone) => !rejectedKeys.has(phoneLocKey(phone)),
+  );
+
+  if (pickup && allPhones.length) {
+    try {
+      const locs = await readCourierLiveLocations(allPhones);
+      const within = (phone) => {
+        const loc = locs.get(phoneLocKey(phone));
+        if (!loc) return false;
+        const distance = haversineDistance(loc.lat, loc.lng, pickup.lat, pickup.lng);
+        return distance <= radiusKm + 0.05;
+      };
+      targetCouriers = targetCouriers.filter(within);
+      targetDrivers = targetDrivers.filter(within);
+    } catch (error) {
+      console.error('delivery expanding location filter error:', error?.message || error);
+    }
+  }
+
+  const orderNumber = String(
+    meta.payload?.orderNumber || meta.orderNumber || meta.id || '',
+  ).trim();
+  const storeName = String(
+    meta.payload?.merchantStoreName ||
+      meta.payload?.merchantName ||
+      meta.payload?.storeName ||
+      '',
+  ).trim();
+  const pickupAddress = String(meta.payload?.pickupAddress || '').trim();
+  const merchantLabel = storeName ? `من ${storeName}` : 'من المتجر';
+  const pickupSuffix = pickupAddress ? ` · ${pickupAddress}` : '';
+  const storeSuffix = storeName ? ` (${storeName})` : '';
+  const body = `طلب ${orderNumber} متاح للتوصيل — ${merchantLabel}${pickupSuffix}`;
+
+  try {
+    const { sendPushToPhone } = require('../push_events');
+    await Promise.all([
+      ...targetCouriers.map((phone) =>
+        sendPushToPhone(
+          phone,
+          {
+            title: `طلب توصيل جديد${storeSuffix}`,
+            body,
+            data: {
+              audience: 'courier',
+              orderId: meta.id,
+              eventKey: `courier:${meta.id}:pool_new`,
+              category: 'delivery',
+              matchingRadiusKm: String(radiusKm),
+            },
+          },
+          { showSystemBanner: true, immediate: true },
+        ),
+      ),
+      ...targetDrivers.map((phone) =>
+        sendPushToPhone(
+          phone,
+          {
+            title: `توصيل متجر جديد${storeSuffix}`,
+            body,
+            data: {
+              audience: 'driver',
+              orderId: meta.id,
+              eventKey: `driver:${meta.id}:pool_new`,
+              category: 'delivery',
+              matchingRadiusKm: String(radiusKm),
+            },
+          },
+          { showSystemBanner: true, immediate: true },
+        ),
+      ),
+    ]);
+  } catch (error) {
+    console.error('delivery expanding notify error:', error?.message || error);
+  }
+
+  try {
+    const row = await selectSingle('customer_orders', 'id', meta.id);
+    if (row && isDeliveryPoolOrder(readOrderMeta(row))) {
+      const payload = normalizeObject(row.order_payload);
+      await updateRow('customer_orders', 'id', meta.id, {
+        order_payload: {
+          ...payload,
+          matchingSearchStartedAt: startedAt,
+          matchingWaveIndex: wave,
+          matchingRadiusKm: radiusKm,
+          matchingWaveAt: nowIso(),
+          updatedAt: nowIso(),
+        },
+        updated_at: nowIso(),
+      });
+    }
+  } catch (error) {
+    console.error('delivery matching wave persist error:', error?.message || error);
+  }
+
+  return true;
+}
+
+async function runDeliveryExpandingSearchWaves() {
+  const rows = await selectMany(
+    'customer_orders',
+    [
+      { method: 'eq', column: 'status_key', value: 'delivering' },
+    ],
+    { column: 'updated_at', ascending: true },
+    80,
+  );
+  let count = 0;
+  for (const row of rows || []) {
+    const meta = readOrderMeta(row);
+    if (!isDeliveryPoolOrder(meta)) continue;
+    try {
+      const sent = await notifyDeliveryPoolExpandingWave(meta);
+      if (sent) count += 1;
+    } catch (error) {
+      console.error(
+        'delivery expand wave error:',
+        meta.id,
+        error?.message || error,
+      );
+    }
+  }
+  return count;
 }
 
 async function getCourierAssignedOrders(courierPhone) {
@@ -907,6 +1156,13 @@ async function rejectDeliveryOrder(courierPhone, orderId) {
   if (!rejectedRow) {
     throw new Error('Order is not available for delivery.');
   }
+  try {
+    void notifyDeliveryPoolExpandingWave(readOrderMeta(rejectedRow), {
+      force: true,
+    }).catch((e) =>
+      console.error('delivery reject rematch error:', e?.message || e),
+    );
+  } catch (_) {}
   return rejectedRow;
 }
 
@@ -1274,6 +1530,8 @@ module.exports = {
   mapOrderRow,
   isDeliveryPoolOrder,
   getDeliveryPoolOrders,
+  notifyDeliveryPoolExpandingWave,
+  runDeliveryExpandingSearchWaves,
   getCourierAssignedOrders,
   acceptDeliveryOrder,
   updateCourierDeliveryStatus,

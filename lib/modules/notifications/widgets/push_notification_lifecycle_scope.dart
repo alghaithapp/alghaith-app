@@ -242,9 +242,10 @@ class _PushNotificationLifecycleScopeState
           if (requestData != null) {
             final request = TaxiRequest.fromMap(requestData);
             if (request.id.isNotEmpty) {
-              taxi.injectIncomingRequest(request);
+              if (taxi.injectIncomingRequest(request)) {
+                TaxiRequestCoordinator.presentFromMap(requestData, force: true);
+              }
             }
-            TaxiRequestCoordinator.presentFromMap(requestData, force: true);
           }
         }
       } else if (eventKey == 'taxi:cancelled') {

@@ -56,10 +56,12 @@ export function WhatsAppButton({
   hideWhenUnavailable = true,
 }: Props) {
   const resolvedPhone = pickWhatsAppPhone(...(phones ?? []), phone);
-  const text = skipMessage
-    ? null
-    : message ?? defaultWhatsAppMessage(role, displayName);
-  const href = buildWhatsAppUrl(resolvedPhone, text);
+  const href = skipMessage
+    ? buildWhatsAppUrl(resolvedPhone, null)
+    : buildWhatsAppUrl(
+        resolvedPhone,
+        message ?? defaultWhatsAppMessage(role, displayName),
+      );
 
   const sizeClass = size === 'sm' ? 'adm-btn-sm' : '';
   const classes = ['adm-btn', 'adm-btn-whatsapp', sizeClass, className].filter(Boolean).join(' ');

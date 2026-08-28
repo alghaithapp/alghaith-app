@@ -19,6 +19,7 @@ import type {
 import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { AdminPagination } from '../../components/AdminPagination';
 import { formatAdminDateTime, formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
+import { buildWhatsAppUrl } from '../../utils/whatsapp';
 import { MapPin, Navigation, Route } from 'lucide-react';
 import { AssignTaxiCaptainModal } from './AssignTaxiCaptainModal';
 import { CreateTaxiRequestModal } from './CreateTaxiRequestModal';
@@ -176,13 +177,10 @@ function TripMapsLinks({ trip }: { trip: AdminTaxiTrip }) {
 }
 
 function whatsappHref(phone?: string | null, requestNumber?: string) {
-  const digits = String(phone || '').replace(/\D/g, '');
-  if (!digits) return null;
-  const number = digits.startsWith('964') ? digits : `964${digits.slice(-10)}`;
   const message = requestNumber
-    ? encodeURIComponent(`السلام عليكم، بخصوص طلب التكسي ${requestNumber}`)
-    : '';
-  return `https://wa.me/${number}${message ? `?text=${message}` : ''}`;
+    ? `السلام عليكم، بخصوص طلب التكسي ${requestNumber}.`
+    : 'السلام عليكم.';
+  return buildWhatsAppUrl(phone, message);
 }
 
 function WhatsAppButton({

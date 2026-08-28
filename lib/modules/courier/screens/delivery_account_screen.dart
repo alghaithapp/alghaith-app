@@ -225,6 +225,26 @@ class DeliveryAccountScreen extends StatelessWidget {
                         : '—',
                   ),
                   DeliveryInfoTile(
+                    label: 'المحافظة',
+                    value: CourierProfileFields.governorate(profile).isNotEmpty
+                        ? CourierProfileFields.governorate(profile)
+                        : '—',
+                  ),
+                  DeliveryInfoTile(
+                    label: 'القضاء',
+                    value: CourierProfileFields.district(profile).isNotEmpty
+                        ? CourierProfileFields.district(profile)
+                        : '—',
+                  ),
+                  DeliveryInfoTile(
+                    label: 'المنطقة',
+                    value: CourierProfileFields.locality(profile).isNotEmpty
+                        ? CourierProfileFields.locality(profile)
+                        : (CourierProfileFields.area(profile).isNotEmpty
+                            ? CourierProfileFields.area(profile)
+                            : '—'),
+                  ),
+                  DeliveryInfoTile(
                     label: 'اسم المختار',
                     value: CourierProfileFields.mukhtarName(profile).isNotEmpty
                         ? CourierProfileFields.mukhtarName(profile)

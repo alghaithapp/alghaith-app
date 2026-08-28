@@ -19,7 +19,7 @@ class MaintenancePolicy {
 
   static MaintenanceTargetPlatform targetPlatformFromMap(Map<String, dynamic> map) {
     final raw = map['targetPlatform'] ?? map['target_platform'];
-    switch (String(raw ?? 'all').trim().toLowerCase()) {
+    switch ((raw ?? 'all').toString().trim().toLowerCase()) {
       case 'android':
         return MaintenanceTargetPlatform.android;
       case 'ios':

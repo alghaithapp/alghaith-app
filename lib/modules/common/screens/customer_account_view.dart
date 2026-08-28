@@ -18,6 +18,7 @@ import '../../chat/utils/chat_navigation.dart';
 import '../widgets/account/account_page_header.dart';
 import '../widgets/account/account_server_loading_view.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/iraq_admin_area_picker.dart';
 import 'account_deletion_screen.dart';
 import 'account_full_screen.dart';
 import 'app_settings_screen.dart';
@@ -633,6 +634,14 @@ Future<void> _showEditProfileDialog(
   final nameController = TextEditingController(text: customer.customerName);
   final phoneController = TextEditingController(text: customer.customerPhone);
   String? selectedAvatarBase64 = customer.customerAvatarBase64;
+  final savedIds = IraqAdminAreaPicker.idsFromNames(
+    governorate: customer.customerGovernorate,
+    district: customer.customerDistrict,
+    locality: customer.customerLocality,
+  );
+  String? selectedGovernorateId = savedIds.governorateId;
+  String? selectedDistrictId = savedIds.districtId;
+  String? selectedLocalityId = savedIds.localityId;
 
   await showDialog(
     context: context,
@@ -731,6 +740,28 @@ Future<void> _showEditProfileDialog(
                     controller: phoneController,
                     keyboardType: TextInputType.phone,
                   ),
+                  const SizedBox(height: 12),
+                  IraqAdminAreaPicker(
+                    governorateId: selectedGovernorateId,
+                    districtId: selectedDistrictId,
+                    localityId: selectedLocalityId,
+                    onGovernorateChanged: (value) {
+                      setStateDialog(() {
+                        selectedGovernorateId = value;
+                        selectedDistrictId = null;
+                        selectedLocalityId = null;
+                      });
+                    },
+                    onDistrictChanged: (value) {
+                      setStateDialog(() {
+                        selectedDistrictId = value;
+                        selectedLocalityId = null;
+                      });
+                    },
+                    onLocalityChanged: (value) {
+                      setStateDialog(() => selectedLocalityId = value);
+                    },
+                  ),
                 ],
               ),
             ),
@@ -745,10 +776,30 @@ Future<void> _showEditProfileDialog(
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () async {
+                  final selectedArea = IraqAdminAreaPicker.resolve(
+                    governorateId: selectedGovernorateId,
+                    districtId: selectedDistrictId,
+                    localityId: selectedLocalityId,
+                  );
+                  if (selectedArea == null) {
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'اختر منطقة متاحة: الصويرة أو المزرعة أو التنمية',
+                          style: TextStyle(fontFamily: 'Cairo'),
+                        ),
+                      ),
+                    );
+                    return;
+                  }
                   try {
                     await customer.updateCustomerProfile(
                       name: nameController.text,
                       phone: phoneController.text,
+                      address: selectedArea.areaLabel,
+                      governorate: selectedArea.governorateNameAr,
+                      district: selectedArea.districtNameAr,
+                      locality: selectedArea.localityNameAr,
                       avatarBase64: selectedAvatarBase64,
                     );
                     if (!dialogContext.mounted) return;

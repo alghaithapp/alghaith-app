@@ -1,7 +1,12 @@
 const logger = require('../lib/logger');
 const { expireStalePendingTaxiRequests } = require('../supabase_repo/taxi');
-const { maybeExpireDueBazaarReturnTrips, remindDriversToCompleteTrips } = require('../domains/taxi/repository/taxi');
+const {
+  maybeExpireDueBazaarReturnTrips,
+  remindDriversToCompleteTrips,
+  runExpandingSearchWaves,
+} = require('../domains/taxi/repository/taxi');
 const { expireStaleOnlineDrivers } = require('../domains/taxi/repository/driver_locations');
+const { runDeliveryExpandingSearchWaves } = require('../supabase_repo/orders');
 
 const TAXI_SCHEDULER_INTERVAL_MS = 30 * 1000;
 const COMPLETION_REMINDER_INTERVAL_MS = 5 * 60 * 1000; // فحص التذكير كل 5 دقائق
@@ -18,6 +23,26 @@ async function runTaxiSchedulerTick() {
     }
   } catch (error) {
     logger.error('Taxi scheduler tick failed:', error?.message || error);
+  }
+
+  try {
+    const waves = await runExpandingSearchWaves();
+    if (waves > 0) {
+      logger.info(`Taxi scheduler: expanding-search waves notified for ${waves} request(s)`);
+    }
+  } catch (error) {
+    logger.error('Taxi expanding-search waves failed:', error?.message || error);
+  }
+
+  try {
+    const deliveryWaves = await runDeliveryExpandingSearchWaves();
+    if (deliveryWaves > 0) {
+      logger.info(
+        `Taxi scheduler: delivery expanding-search waves notified for ${deliveryWaves} order(s)`,
+      );
+    }
+  } catch (error) {
+    logger.error('Delivery expanding-search waves failed:', error?.message || error);
   }
 
   try {

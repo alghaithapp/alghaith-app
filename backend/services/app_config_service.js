@@ -67,8 +67,9 @@ async function getTaxiConfig() {
   return _mergeWithDefaults('taxi_config', configs['taxi_config'], {
     searchTimeoutSeconds: 300,
     maxStops: 3,
-    matchingRadiusKm: 10,
-    matchingRadiusExpandKm: 25,
+    matchingRadiusKm: 1,
+    matchingRadiusExpandKm: 1,
+    matchingExpandIntervalSeconds: 30,
     maxDriversPerNotify: 40,
     pollingIntervalSeconds: 8,
     pendingPollIntervalSeconds: 3,

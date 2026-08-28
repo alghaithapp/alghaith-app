@@ -1,27 +1,41 @@
 /**
  * Taxi Matching Service
- * 
+ *
  * يبحث عن سائق بديل بعد رفض السائق الحالي.
- * يوسّع نطاق البحث تدريجياً: 5km → 10km → all
+ * للتكسي الاقتصادي وستاركس 11: يستخدم نطاق البحث المتوسّع (1 كم ثم +1 كل 30 ث).
+ * لباقي الأنواع: 5km → 10km → all
  */
 
 const { getNearbyDrivers } = require('../supabase_repo/taxi');
+const {
+  usesExpandingTaxiSearch,
+  matchingRadiusKm,
+} = require('../lib/expanding_search_radius');
 
 /**
  * البحث عن أول سائق متاح بعد الرفض
- * 
+ *
  * @param {string} requestId - معرف الطلب
  * @param {number} pickupLat - خط عرض موقع الالتقاط
  * @param {number} pickupLng - خط طول موقع الالتقاط
  * @param {string} taxiType - نوع التكسي
  * @param {string[]} rejectedByDrivers - قائمة السائقين الذين رفضوا
+ * @param {string|Date} [createdAt] - وقت إنشاء الطلب لحساب النطاق المتوسّع
  * @returns {Promise<{ driverPhone: string|null, distanceKm: number|null }>}
  */
-async function findNextAvailableDriver(requestId, pickupLat, pickupLng, taxiType, rejectedByDrivers = []) {
+async function findNextAvailableDriver(
+  requestId,
+  pickupLat,
+  pickupLng,
+  taxiType,
+  rejectedByDrivers = [],
+  createdAt = null,
+) {
   const excludeDrivers = rejectedByDrivers.filter(Boolean);
 
-  // توسيع نطاق البحث تدريجياً
-  const radiusSteps = [5, 10, 99999]; // 5km → 10km → all
+  const radiusSteps = usesExpandingTaxiSearch(taxiType)
+    ? [matchingRadiusKm(createdAt || Date.now())]
+    : [5, 10, 99999];
 
   for (const radiusKm of radiusSteps) {
     const drivers = await getNearbyDrivers(
@@ -29,7 +43,7 @@ async function findNextAvailableDriver(requestId, pickupLat, pickupLng, taxiType
       pickupLng,
       taxiType,
       excludeDrivers,
-      radiusKm
+      radiusKm,
     );
 
     if (Array.isArray(drivers) && drivers.length > 0) {
@@ -41,7 +55,6 @@ async function findNextAvailableDriver(requestId, pickupLat, pickupLng, taxiType
     }
   }
 
-  // لا يوجد سائق متاح
   return { driverPhone: null, distanceKm: null };
 }
 

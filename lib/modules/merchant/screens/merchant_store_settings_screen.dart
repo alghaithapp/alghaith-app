@@ -19,6 +19,7 @@ import '../../../utils/merchant_profile_fields.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../services/image_storage_service.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/iraq_admin_area_picker.dart';
 import '../../../widgets/location_picker_screen.dart';
 import '../widgets/merchant_image_upload_slot.dart';
 import '../widgets/merchant_working_hours_picker.dart';
@@ -68,6 +69,9 @@ class _MerchantStoreSettingsScreenState
   String? _selectedServiceSubCategory;
   double? _storeLatitude;
   double? _storeLongitude;
+  String? _selectedGovernorateId;
+  String? _selectedDistrictId;
+  String? _selectedLocalityId;
   bool _isSaving = false;
   final List<String> _selectedDoctorSpecialties = [];
   final List<String> _selectedWorkingDays = [];
@@ -101,6 +105,15 @@ class _MerchantStoreSettingsScreenState
       (merchant.merchantStore?['whatsapp'] as String?)?.trim() ?? '',
     );
     _addressController.text = merchant.merchantAddress;
+    final store = merchant.merchantStore;
+    final areaIds = IraqAdminAreaPicker.idsFromNames(
+      governorate: store?['governorate']?.toString(),
+      district: store?['district']?.toString(),
+      locality: store?['locality']?.toString(),
+    );
+    _selectedGovernorateId = areaIds.governorateId;
+    _selectedDistrictId = areaIds.districtId;
+    _selectedLocalityId = areaIds.localityId;
     _openTime = merchant.merchantOpenTime;
     _closeTime = merchant.merchantCloseTime;
     _deliveryAreasController.text = merchant.merchantDeliveryAreas;
@@ -142,7 +155,6 @@ class _MerchantStoreSettingsScreenState
       ..clear()
       ..addAll(MerchantProfileFields.workingDayIds(merchant.merchantStore));
     _doctorShifts = DoctorShiftHours.fromMap(merchant.merchantStore);
-    final store = merchant.merchantStore;
     final info = store?['professionalInfo'] ?? store?['professional_info'];
     final infoMap = info is Map ? Map<String, dynamic>.from(info) : null;
     _clinicPhoneController.text = PhoneUtils.toLocalDisplay(
@@ -183,6 +195,9 @@ class _MerchantStoreSettingsScreenState
       'phone': _phoneController.text.trim(),
       'whatsapp': _whatsappController.text.trim(),
       'address': _addressController.text.trim(),
+      'governorate': _selectedGovernorateId ?? '',
+      'district': _selectedDistrictId ?? '',
+      'locality': _selectedLocalityId ?? '',
       'openTime': _openTime.trim(),
       'closeTime': _closeTime.trim(),
       'deliveryAreas': _deliveryAreasController.text.trim(),
@@ -285,6 +300,22 @@ class _MerchantStoreSettingsScreenState
     if (_addressController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('يرجى إدخال العنوان النصي')),
+      );
+      return false;
+    }
+    final selectedArea = IraqAdminAreaPicker.resolve(
+      governorateId: _selectedGovernorateId,
+      districtId: _selectedDistrictId,
+      localityId: _selectedLocalityId,
+    );
+    if (selectedArea == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'اختر منطقة متاحة: الصويرة أو المزرعة أو التنمية',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
       );
       return false;
     }
@@ -418,6 +449,30 @@ class _MerchantStoreSettingsScreenState
         'show_phone_to_customers': isProfessional,
         'show_whatsapp_to_customers': isProfessional,
         'address': _addressController.text.trim(),
+        'governorate': IraqAdminAreaPicker.resolve(
+              governorateId: _selectedGovernorateId,
+              districtId: _selectedDistrictId,
+              localityId: _selectedLocalityId,
+            )?.governorateNameAr ??
+            '',
+        'district': IraqAdminAreaPicker.resolve(
+              governorateId: _selectedGovernorateId,
+              districtId: _selectedDistrictId,
+              localityId: _selectedLocalityId,
+            )?.districtNameAr ??
+            '',
+        'locality': IraqAdminAreaPicker.resolve(
+              governorateId: _selectedGovernorateId,
+              districtId: _selectedDistrictId,
+              localityId: _selectedLocalityId,
+            )?.localityNameAr ??
+            '',
+        'area': IraqAdminAreaPicker.resolve(
+              governorateId: _selectedGovernorateId,
+              districtId: _selectedDistrictId,
+              localityId: _selectedLocalityId,
+            )?.areaLabel ??
+            '',
         'latitude': _storeLatitude,
         'longitude': _storeLongitude,
         'openTime': isDoctor ? _doctorShifts.openTime : _openTime,
@@ -1083,7 +1138,7 @@ class _MerchantStoreSettingsScreenState
           const _SectionTitle(title: 'العنوان والموقع'),
           const SizedBox(height: 6),
           const Text(
-            'اكتب العنوان نصاً وحدّد الموقع على الخريطة — الاثنان مطلوبان ويظهران للزبائن.',
+            'اختر المنطقة ثم اكتب العنوان وحدّد الموقع على الخريطة.',
             style: TextStyle(
               color: Colors.grey,
               fontSize: 12,
@@ -1092,11 +1147,32 @@ class _MerchantStoreSettingsScreenState
             ),
           ),
           const SizedBox(height: 10),
+          IraqAdminAreaPicker(
+            governorateId: _selectedGovernorateId,
+            districtId: _selectedDistrictId,
+            localityId: _selectedLocalityId,
+            onGovernorateChanged: (value) {
+              setState(() {
+                _selectedGovernorateId = value;
+                _selectedDistrictId = null;
+                _selectedLocalityId = null;
+              });
+            },
+            onDistrictChanged: (value) {
+              setState(() {
+                _selectedDistrictId = value;
+                _selectedLocalityId = null;
+              });
+            },
+            onLocalityChanged: (value) {
+              setState(() => _selectedLocalityId = value);
+            },
+          ),
           _Field(
             label: 'العنوان النصي (مطلوب)',
             controller: _addressController,
             maxLines: 2,
-            hintText: 'مثال: الصويرة - حي السراي',
+            hintText: 'مثال: حي السراي — قرب الجامع',
           ),
           _buildStoreLocationCard(),
           const SizedBox(height: 6),

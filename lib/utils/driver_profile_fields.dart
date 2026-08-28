@@ -29,6 +29,17 @@ class DriverProfileFields {
     return raw?.toString().trim() ?? '';
   }
 
+  static String governorate(Map<String, dynamic>? profile) =>
+      profile?['governorate']?.toString().trim() ?? '';
+
+  static String district(Map<String, dynamic>? profile) =>
+      profile?['district']?.toString().trim() ?? '';
+
+  static String locality(Map<String, dynamic>? profile) {
+    final raw = profile?['locality'] ?? profile?['subArea'];
+    return raw?.toString().trim() ?? '';
+  }
+
   static String mukhtarName(Map<String, dynamic>? profile) =>
       profile?['mukhtarName']?.toString().trim() ?? '';
 
@@ -98,6 +109,16 @@ class DriverProfileFields {
     return parts.length >= 3;
   }
 
+  static bool hasRequiredLocation(Map<String, dynamic>? profile) {
+    if (governorate(profile).isNotEmpty &&
+        district(profile).isNotEmpty &&
+        locality(profile).isNotEmpty) {
+      return true;
+    }
+    // حساب قديم قبل إلزام المنطقة — يُعتبر ضمن الصويرة افتراضياً
+    return area(profile).isNotEmpty || name(profile).isNotEmpty;
+  }
+
   static bool isComplete(Map<String, dynamic>? profile) {
     final type = taxiType(profile);
     final hasVehicleReg = !needsVehicleRegistration(type) ||
@@ -107,7 +128,7 @@ class DriverProfileFields {
         phone(profile).isNotEmpty &&
         homeAddress(profile).isNotEmpty &&
         vehicleType(profile).isNotEmpty &&
-        area(profile).isNotEmpty &&
+        hasRequiredLocation(profile) &&
         plate(profile).isNotEmpty &&
         mukhtarName(profile).isNotEmpty &&
         (type == 'tuktuk' ||

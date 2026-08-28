@@ -2,6 +2,7 @@
 import 'package:flutter/foundation.dart';
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../core/catalog/marketplace_stats.dart';
+import '../../../core/data/iraq_admin_areas.dart';
 import '../../../core/storage/catalog_cache.dart';
 import '../../../services/supabase_service.dart';
 import '../../../services/image_storage_service.dart';
@@ -15,6 +16,9 @@ class CustomerService extends ChangeNotifier {
   String _customerName = '';
   String _customerPhone = '';
   String _customerAddress = '';
+  String _customerGovernorate = '';
+  String _customerDistrict = '';
+  String _customerLocality = '';
   double? _customerLatitude;
   double? _customerLongitude;
   String? _customerAvatarBase64;
@@ -41,6 +45,9 @@ class CustomerService extends ChangeNotifier {
   String get customerName => _customerName;
   String get customerPhone => _customerPhone;
   String get customerAddress => _customerAddress;
+  String get customerGovernorate => _customerGovernorate;
+  String get customerDistrict => _customerDistrict;
+  String get customerLocality => _customerLocality;
   double? get customerLatitude => _customerLatitude;
   double? get customerLongitude => _customerLongitude;
   String? get customerAvatarBase64 =>
@@ -91,10 +98,20 @@ class CustomerService extends ChangeNotifier {
 
   bool get hasCompletedCustomerProfile {
     final cp = _customerPhone.trim();
-    if (cp.isEmpty && (_authPhone == null || _authPhone!.trim().isEmpty)) return false;
-    if (_customerName.trim().isNotEmpty) return true;
+    if (cp.isEmpty && (_authPhone == null || _authPhone!.trim().isEmpty)) {
+      return false;
+    }
     if (hasCompletedMerchantProfile) return true;
-    return false;
+    if (_customerName.trim().isEmpty) return false;
+    // حساب قديم بدون منطقة — يُعتبر مكتملاً (يُعبَّأ لاحقاً كالصويرة من السيرفر)
+    if (_customerGovernorate.trim().isEmpty &&
+        _customerDistrict.trim().isEmpty &&
+        _customerLocality.trim().isEmpty) {
+      return true;
+    }
+    return _customerGovernorate.trim().isNotEmpty &&
+        _customerDistrict.trim().isNotEmpty &&
+        _customerLocality.trim().isNotEmpty;
   }
 
   // ── Cross-domain setters ──────────────────────────────────────
@@ -111,13 +128,37 @@ class CustomerService extends ChangeNotifier {
     String? name,
     String? phone,
     String? address,
+    String? governorate,
+    String? district,
+    String? locality,
     double? latitude,
     double? longitude,
     String? avatarBase64,
   }) {
     if (name != null && name.trim().isNotEmpty) _customerName = name.trim();
     if (phone != null && phone.trim().isNotEmpty) _customerPhone = phone.trim();
-    if (address != null && address.trim().isNotEmpty) _customerAddress = address.trim();
+    if (address != null && address.trim().isNotEmpty) {
+      _customerAddress = address.trim();
+    }
+    if (governorate != null && governorate.trim().isNotEmpty) {
+      _customerGovernorate = governorate.trim();
+    }
+    if (district != null && district.trim().isNotEmpty) {
+      _customerDistrict = district.trim();
+    }
+    if (locality != null && locality.trim().isNotEmpty) {
+      _customerLocality = locality.trim();
+    }
+    if (_customerGovernorate.isEmpty ||
+        _customerDistrict.isEmpty ||
+        _customerLocality.isEmpty) {
+      final inferred = IraqAdminAreas.inferSelectableFromText(_customerAddress);
+      if (inferred != null) {
+        _customerGovernorate = inferred.governorate ?? _customerGovernorate;
+        _customerDistrict = inferred.district ?? _customerDistrict;
+        _customerLocality = inferred.locality ?? _customerLocality;
+      }
+    }
     if (latitude != null) _customerLatitude = latitude;
     if (longitude != null) _customerLongitude = longitude;
     if (avatarBase64 != null && avatarBase64.trim().isNotEmpty) {
@@ -131,6 +172,9 @@ class CustomerService extends ChangeNotifier {
     String? name,
     String? phone,
     String? address,
+    String? governorate,
+    String? district,
+    String? locality,
     double? latitude,
     double? longitude,
     String? avatarBase64,
@@ -141,8 +185,12 @@ class CustomerService extends ChangeNotifier {
     if (phone != null && phone.trim().isNotEmpty) {
       _customerPhone = _normalizeStoredPhone(phone);
     }
-    if (address != null && address.trim().isNotEmpty)
+    if (address != null && address.trim().isNotEmpty) {
       _customerAddress = address.trim();
+    }
+    if (governorate != null) _customerGovernorate = governorate.trim();
+    if (district != null) _customerDistrict = district.trim();
+    if (locality != null) _customerLocality = locality.trim();
     if (latitude != null && latitude.isFinite) _customerLatitude = latitude;
     if (longitude != null && longitude.isFinite) _customerLongitude = longitude;
     if (avatarBase64 != null) {
@@ -168,6 +216,9 @@ class CustomerService extends ChangeNotifier {
         await SupabaseService.saveCustomerProfile(phoneId, {
           'display_name': _customerName,
           'address': _customerAddress,
+          'governorate': _customerGovernorate,
+          'district': _customerDistrict,
+          'locality': _customerLocality,
           'latitude': _customerLatitude,
           'longitude': _customerLongitude,
           ...ImageStorageService.customerAvatarFields(_customerAvatarBase64),

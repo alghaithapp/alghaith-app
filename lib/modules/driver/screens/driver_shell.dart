@@ -91,8 +91,9 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
           full.id.isNotEmpty &&
           !full.isCancelled &&
           full.statusKey == 'pending') {
-        taxi.injectIncomingRequest(full);
-        TaxiRequestCoordinator.presentRequest(full, force: true);
+        if (taxi.injectIncomingRequest(full)) {
+          TaxiRequestCoordinator.presentRequest(full, force: true);
+        }
       }
     } catch (_) {}
     unawaited(taxi.fetchIncomingRequests());
@@ -249,8 +250,10 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         final request = TaxiRequest.fromMap(data);
         if (request.isBazaarDelivery && !_isDesignatedBazaar) return;
         if (request.id.isNotEmpty) {
-          taxiProvider.injectIncomingRequest(request);
-          TaxiRequestCoordinator.presentRequest(request, force: true);
+          final accepted = taxiProvider.injectIncomingRequest(request);
+          if (accepted) {
+            TaxiRequestCoordinator.presentRequest(request, force: true);
+          }
         }
         unawaited(taxiProvider.fetchIncomingRequests());
       },

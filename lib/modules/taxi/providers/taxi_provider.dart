@@ -18,6 +18,7 @@ import '../models/driver_model.dart';
 import '../services/taxi_api_service.dart';
 import '../services/taxi_favorites_service.dart';
 import '../utils/driver_readiness.dart';
+import '../utils/expanding_search_radius.dart';
 
 /// مزود حالة التكسي (Provider) — يدير الطلبات، السائقين القريبين، والـ Polling
 class TaxiProvider extends ChangeNotifier {
@@ -83,13 +84,15 @@ class TaxiProvider extends ChangeNotifier {
   }
 
   /// عرض فوري للطلب من بيانات الإشعار دون انتظار "متصل" أو جلب الخادم.
-  void injectIncomingRequest(TaxiRequest request) {
+  /// يعيد false إذا كان الطلب خارج نطاق البحث المتوسّع للكابتن.
+  bool injectIncomingRequest(TaxiRequest request) {
     final id = request.id.trim();
-    if (id.isEmpty) return;
+    if (id.isEmpty) return false;
     if (_isRememberedCancelled(id) || request.isCancelled) {
       removeIncomingRequest(id, cancelled: true);
-      return;
+      return false;
     }
+    if (!_canDriverSeeExpandingRequest(request)) return false;
     final index = _incomingRequests.indexWhere((r) => r.id == id);
     if (index >= 0) {
       _incomingRequests[index] = request;
@@ -99,6 +102,25 @@ class TaxiProvider extends ChangeNotifier {
     _injectedIncomingRequests[id] = DateTime.now();
     _sortIncomingRequests();
     notifyListeners();
+    return true;
+  }
+
+  /// طلبات البحث المتوسّع تظهر فقط إن كان الكابتن ضمن النطاق الحالي.
+  bool _canDriverSeeExpandingRequest(TaxiRequest request) {
+    if (!request.isPending) return true;
+    if (!ExpandingSearchRadius.appliesToTaxiType(request.taxiType)) {
+      return true;
+    }
+    final lat = _incomingPollLat;
+    final lng = _incomingPollLng;
+    if (lat == null || lng == null) return false;
+    return ExpandingSearchRadius.isDriverWithinRadius(
+      driverLat: lat,
+      driverLng: lng,
+      pickupLat: request.pickupLat,
+      pickupLng: request.pickupLng,
+      createdAt: request.createdAt,
+    );
   }
 
   void removeIncomingRequest(String requestId, {bool cancelled = false}) {

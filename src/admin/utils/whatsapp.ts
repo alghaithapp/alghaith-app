@@ -10,6 +10,9 @@ export type WhatsAppContactRole =
   | 'pharmacy'
   | 'generic';
 
+/** سطر التعريف الإلزامي في كل رسالة واتساب من لوحة الإدارة */
+export const ADMIN_WHATSAPP_ATTRIBUTION = 'إدارة تطبيق الغيث';
+
 /**
  * يحوّل رقم الهاتف العراقي (أو الدولي) إلى أرقام فقط بصيغة دولية لـ wa.me.
  * أمثلة: 0774… → 964774… ، +964774… → 964774…
@@ -50,16 +53,26 @@ export function pickWhatsAppPhone(
 }
 
 const ROLE_GREETINGS: Record<WhatsAppContactRole, string> = {
-  customer: 'السلام عليكم، تواصل من إدارة تطبيق الغيث بخصوص حسابكم.',
-  merchant: 'السلام عليكم، تواصل من إدارة تطبيق الغيث بخصوص متجركم.',
-  restaurant: 'السلام عليكم، تواصل من إدارة تطبيق الغيث بخصوص مطعمكم.',
-  professional: 'السلام عليكم، تواصل من إدارة تطبيق الغيث بخصوص حسابكم المهني.',
-  courier: 'السلام عليكم، تواصل من إدارة تطبيق الغيث بخصوص حساب المندوب.',
-  driver: 'السلام عليكم، تواصل من إدارة تطبيق الغيث بخصوص حساب السائق.',
-  doctor: 'السلام عليكم، تواصل من إدارة تطبيق الغيث بخصوص عيادة/حساب الطبيب.',
-  pharmacy: 'السلام عليكم، تواصل من إدارة تطبيق الغيث بخصوص الصيدلية.',
-  generic: 'السلام عليكم، تواصل من إدارة تطبيق الغيث.',
+  customer: 'السلام عليكم، بخصوص حسابكم.',
+  merchant: 'السلام عليكم، بخصوص متجركم.',
+  restaurant: 'السلام عليكم، بخصوص مطعمكم.',
+  professional: 'السلام عليكم، بخصوص حسابكم المهني.',
+  courier: 'السلام عليكم، بخصوص حساب المندوب.',
+  driver: 'السلام عليكم، بخصوص حساب السائق.',
+  doctor: 'السلام عليكم، بخصوص عيادة/حساب الطبيب.',
+  pharmacy: 'السلام عليكم، بخصوص الصيدلية.',
+  generic: 'السلام عليكم.',
 };
+
+/** يضمن ظهور تعريف الإدارة في أي رسالة واتساب قبل إرسالها. */
+export function ensureAdminWhatsAppAttribution(message?: string | null): string {
+  const text = String(message || '').trim();
+  if (!text) return ADMIN_WHATSAPP_ATTRIBUTION;
+  if (text.includes('إدارة تطبيق الغيث')) {
+    return text;
+  }
+  return `${ADMIN_WHATSAPP_ATTRIBUTION}\n\n${text}`;
+}
 
 export function defaultWhatsAppMessage(
   role: WhatsAppContactRole = 'generic',
@@ -67,8 +80,8 @@ export function defaultWhatsAppMessage(
 ): string {
   const base = ROLE_GREETINGS[role] || ROLE_GREETINGS.generic;
   const name = (displayName || '').trim();
-  if (!name) return base;
-  return `${base}\nالاسم: ${name}`;
+  const body = name ? `${base}\nالاسم: ${name}` : base;
+  return ensureAdminWhatsAppAttribution(body);
 }
 
 export function buildWhatsAppUrl(
@@ -78,8 +91,8 @@ export function buildWhatsAppUrl(
   const digits = normalizeWhatsAppPhone(phone);
   if (!digits) return null;
   const url = `https://wa.me/${digits}`;
-  const text = (message || '').trim();
-  if (!text) return url;
+  if (message === null) return url;
+  const text = ensureAdminWhatsAppAttribution(message);
   return `${url}?text=${encodeURIComponent(text)}`;
 }
 

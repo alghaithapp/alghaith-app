@@ -281,12 +281,14 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
           (request.pickupLat != 0 || request.dropoffLat != 0);
       if (request.id.isNotEmpty) {
         if (hasCoreData) {
-          taxi.injectIncomingRequest(request);
-          TaxiRequestCoordinator.presentRequest(request, force: true);
+          if (taxi.injectIncomingRequest(request)) {
+            TaxiRequestCoordinator.presentRequest(request, force: true);
+          }
         } else {
           // بيانات الإشعار غير مكتملة: اعرض هيكلاً فوراً ثم أكمل من الخادم.
-          taxi.injectIncomingRequest(request);
-          TaxiRequestCoordinator.presentRequest(request, force: true);
+          if (taxi.injectIncomingRequest(request)) {
+            TaxiRequestCoordinator.presentRequest(request, force: true);
+          }
           unawaited(() async {
             try {
               final remote = await taxi.getTaxiRequestById(request.id);
@@ -411,9 +413,10 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
           final taxi = context.read<TaxiProvider>();
           final request = TaxiRequest.fromMap(requestData);
           if (request.id.isNotEmpty) {
-            taxi.injectIncomingRequest(request);
-            // force: يظهر حتى على iOS وعند الإقلاع البارد قبل جاهزية الشِل.
-            TaxiRequestCoordinator.presentFromMap(requestData, force: true);
+            if (taxi.injectIncomingRequest(request)) {
+              // force: يظهر حتى على iOS وعند الإقلاع البارد قبل جاهزية الشِل.
+              TaxiRequestCoordinator.presentFromMap(requestData, force: true);
+            }
             // إن كانت بيانات الإشعار ناقصة: أكمل من الخادم دون تأخير العرض الأولي.
             if ((request.pickupAddress.trim().isEmpty &&
                     request.dropoffAddress.trim().isEmpty) ||
@@ -422,8 +425,8 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
                 try {
                   final full = await taxi.getTaxiRequestById(request.id);
                   if (full != null && full.id.isNotEmpty) {
-                    taxi.injectIncomingRequest(full);
-                    if (!TaxiRequestCoordinator.isPresenting) {
+                    if (taxi.injectIncomingRequest(full) &&
+                        !TaxiRequestCoordinator.isPresenting) {
                       TaxiRequestCoordinator.presentRequest(full, force: true);
                     }
                   }

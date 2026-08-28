@@ -15,7 +15,18 @@ function isCourierProfileComplete(profile) {
   const vehicleImage = String(
     profile.vehicleImage ?? profile.bikeImage ?? ''
   ).trim();
-  return Boolean(name && contactPhone && homeAddress && vehicleImage);
+  const governorate = String(profile.governorate ?? '').trim();
+  const district = String(profile.district ?? '').trim();
+  const locality = String(profile.locality ?? profile.subArea ?? '').trim();
+  return Boolean(
+    name &&
+      contactPhone &&
+      homeAddress &&
+      vehicleImage &&
+      governorate &&
+      district &&
+      locality
+  );
 }
 
 function isCourierApproved(profile) {
@@ -132,7 +143,19 @@ function isDriverProfileComplete(profile) {
   const vehicle = String(profile.vehicle ?? profile.carImage ?? '').trim();
   const plate = String(profile.plate ?? '').trim();
   const area = String(profile.area ?? profile.homeAddress ?? '').trim();
-  return Boolean(name && phone && vehicle && plate && area);
+  const governorate = String(profile.governorate ?? '').trim();
+  const district = String(profile.district ?? '').trim();
+  const locality = String(profile.locality ?? profile.subArea ?? '').trim();
+  return Boolean(
+    name &&
+      phone &&
+      vehicle &&
+      plate &&
+      area &&
+      governorate &&
+      district &&
+      locality
+  );
 }
 
 function isDriverApproved(profile) {
