@@ -39,6 +39,11 @@ const {
   applyCustomerCancelReturnPolicy,
 } = require('../lib/order_return_policy');
 const {
+  END_REASONS,
+  recordDeliveryAcceptance,
+  recordDeliveryAssignmentEnd,
+} = require('../lib/delivery_assignment_history');
+const {
   isPosEnabledProfile,
   buildPosTickets,
   allPosTicketsReady,
@@ -653,6 +658,11 @@ async function acceptDeliveryOrder(courierPhone, orderId, data = {}) {
     incomingGroupId,
   });
 
+  const {
+    assertAssigneeNotPenaltyFrozen,
+  } = require('./delivery_assignee_cancellations');
+  await assertAssigneeNotPenaltyFrozen(normalizedCourier, actor.role);
+
   const requestedName =
     String(data.courierName ?? data.courier_name ?? '').trim();
   const courierName =
@@ -660,22 +670,32 @@ async function acceptDeliveryOrder(courierPhone, orderId, data = {}) {
     requestedName ||
     (actor.role === 'driver' ? 'كابتن الغيث' : 'مندوب الغيث');
 
-  const nextOrder = {
-    ...meta.payload,
-    deliveryStatusKey: 'accepted',
-    deliveryStatusAr:
-      actor.role === 'driver'
-        ? 'الكابتن في الطريق للمتجر'
-        : 'المندوب في الطريق للمتجر',
-    deliveryStatusEn:
-      actor.role === 'driver'
-        ? 'Captain heading to store'
-        : 'Courier heading to store',
-    assignedCourierName: courierName,
-    courierPhone: normalizedCourier,
-    courierAcceptedAt: nowIso(),
-    deliveryAssigneeRole: actor.role,
-  };
+  const acceptedAt = nowIso();
+  const nextOrder = recordDeliveryAcceptance(
+    {
+      ...meta.payload,
+      deliveryStatusKey: 'accepted',
+      deliveryStatusAr:
+        actor.role === 'driver'
+          ? 'الكابتن في الطريق للمتجر'
+          : 'المندوب في الطريق للمتجر',
+      deliveryStatusEn:
+        actor.role === 'driver'
+          ? 'Captain heading to store'
+          : 'Courier heading to store',
+      assignedCourierName: courierName,
+      courierPhone: normalizedCourier,
+      courierAcceptedAt: acceptedAt,
+      deliveryAssigneeRole: actor.role,
+    },
+    {
+      phone: normalizedCourier,
+      name: courierName,
+      role: actor.role,
+      source: 'self',
+      at: acceptedAt,
+    },
+  );
 
   // The conditional update is the acceptance lock: only one courier/driver can
   // move a waiting, unassigned order to accepted.
@@ -774,8 +794,17 @@ async function updateCourierDeliveryStatus(courierPhone, orderId, updates = {}) 
 
   if (deliveryStatusKey === 'delivered' || deliveryStatusKey === 'completed') {
     const posOrder = meta.payload?.posEnabled === true;
+    const deliveredAt = nowIso();
     nextOrder.deliveryStatusKey = 'delivered';
-    nextOrder.deliveredAt = nowIso();
+    nextOrder.deliveredAt = deliveredAt;
+    Object.assign(
+      nextOrder,
+      recordDeliveryAssignmentEnd(nextOrder, {
+        phone: normalizedCourier,
+        reason: END_REASONS.DELIVERED,
+        at: deliveredAt,
+      }),
+    );
     if (posOrder) {
       nextOrder.deliveryStatusAr = 'تم التسليم — بانتظار تسليم الصندوق';
       nextOrder.deliveryStatusEn = 'Delivered — awaiting cashier settlement';
@@ -881,7 +910,7 @@ async function rejectDeliveryOrder(courierPhone, orderId) {
   return rejectedRow;
 }
 
-async function cancelAssignedDeliveryOrder(courierPhone, orderId) {
+async function cancelAssignedDeliveryOrderCore(courierPhone, orderId, extra = {}) {
   const actor = await resolveDeliveryActor(courierPhone);
   const normalizedCourier = actor.phone;
   const id = String(orderId || '').trim();
@@ -919,13 +948,26 @@ async function cancelAssignedDeliveryOrder(courierPhone, orderId) {
     rejected.push(normalizedCourier);
   }
 
+  const cancelledAt = String(extra.assigneeCancelledAt || nowIso()).trim();
+  const cancelReason = String(extra.assigneeCancelReason || '').trim();
+  const endedPayload = recordDeliveryAssignmentEnd(meta.payload, {
+    phone: normalizedCourier,
+    reason: END_REASONS.CANCELLED_BY_ASSIGNEE,
+    at: cancelledAt,
+  });
   const nextOrder = {
-    ...clearDeliveryAssignment(meta.payload),
+    ...clearDeliveryAssignment(endedPayload),
     rejectedByCouriers: rejected,
     statusKey: meta.statusKey,
     statusAr: String(meta.payload.statusAr || '').trim(),
     statusEn: String(meta.payload.statusEn || '').trim(),
   };
+  if (cancelReason) {
+    nextOrder.assigneeCancelReason = cancelReason;
+    nextOrder.assigneeCancelledAt = cancelledAt;
+    nextOrder.assigneeCancelledBy = normalizedCourier;
+    nextOrder.assigneeCancelledByRole = actor.role;
+  }
 
   return saveCustomerOrder(meta.customerPhone, {
     order: nextOrder,
@@ -1236,7 +1278,7 @@ module.exports = {
   acceptDeliveryOrder,
   updateCourierDeliveryStatus,
   rejectDeliveryOrder,
-  cancelAssignedDeliveryOrder,
+  cancelAssignedDeliveryOrderCore,
   getMerchantIncomingOrders,
   updateIncomingOrderStatus,
   saveMerchantReview,

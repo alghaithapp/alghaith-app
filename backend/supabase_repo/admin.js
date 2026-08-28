@@ -2295,7 +2295,7 @@ async function notifyAccountSuspended(phoneKey) {
       phoneKey,
       {
         title: 'تم إيقاف حسابك',
-        body: 'تم إيقاف حسابك. تواصل مع الدعم للمزيد من المعلومات.',
+        body: 'تم إيقاف حسابك من الإدارة. لن تصلك طلبات أو إشعارات حتى يُرفع الإيقاف.',
         data: {
           orderId: '',
           eventKey: `account:${phoneKey}:suspended`,
@@ -2306,6 +2306,51 @@ async function notifyAccountSuspended(phoneKey) {
     );
   } catch (pushError) {
     console.error('suspend account push error:', pushError?.message || pushError);
+  }
+}
+
+/** مزامنة جداول السائق/المندوب + قطع الاتصال من pool التكسي. */
+async function syncOperatorSuspendAndForceOffline(phoneKey, isSuspended) {
+  const driverProfile = await getDriverProfile(phoneKey);
+  const courierProfile = await getCourierProfile(phoneKey);
+
+  if (driverProfile) {
+    await saveDriverProfile(phoneKey, {
+      ...driverProfile,
+      isSuspended: Boolean(isSuspended),
+      // عند التعليق: غير متاح. عند الرفع: يُسمح له بالاتصال يدوياً مجدداً.
+      available: isSuspended ? false : true,
+    });
+  }
+  if (courierProfile) {
+    await saveCourierProfile(phoneKey, {
+      ...courierProfile,
+      isSuspended: Boolean(isSuspended),
+      available: isSuspended ? false : true,
+    });
+  }
+
+  if (!isSuspended) return;
+
+  try {
+    const driverLocations = require('../domains/taxi/repository/driver_locations');
+    await driverLocations.setDriverOnline(phoneKey, false);
+  } catch (locationError) {
+    console.error(
+      'suspend force driver_locations offline error:',
+      locationError?.message || locationError,
+    );
+  }
+
+  try {
+    const taxiRepo = require('../domains/taxi/repository/taxi');
+    await taxiRepo.setDriverOnlineStatus(phoneKey, false);
+  } catch (onlineError) {
+    // قد يفشل إن لم يكن الملف جاهزاً — الموقع أُطفئ أعلاه.
+    console.error(
+      'suspend force setDriverOnlineStatus error:',
+      onlineError?.message || onlineError,
+    );
   }
 }
 
@@ -2327,15 +2372,18 @@ async function adminSuspendAccount(adminPhone, targetPhone, isSuspended) {
   }
 
   const supabase = assertSupabaseAdmin();
+  const wantSuspended = Boolean(isSuspended);
 
   // Try atomic RPC first
   try {
     const { data, error } = await supabase.rpc('atomic_suspend_account', {
       p_phone: phoneKey,
-      p_is_suspended: Boolean(isSuspended),
+      p_is_suspended: wantSuspended,
     });
     if (!error) {
-      if (Boolean(isSuspended)) {
+      // حتى لو نجحت الـ RPC القديمة: نزامن الجداول ونقطع الاتصال من الـ pool.
+      await syncOperatorSuspendAndForceOffline(phoneKey, wantSuspended);
+      if (wantSuspended) {
         await bumpSessionEpoch(phoneKey);
         await notifyAccountSuspended(phoneKey);
       } else {
@@ -2366,35 +2414,20 @@ async function adminSuspendAccount(adminPhone, targetPhone, isSuspended) {
 
   const state = (await getUserState(phoneKey)) || {};
   const merchantProfile = await getMerchantProfile(phoneKey);
-  const courierProfile = await getCourierProfile(phoneKey);
-  const driverProfile = await getDriverProfile(phoneKey);
 
   const nextState = {
     ...state,
-    accountSuspended: Boolean(isSuspended),
-    suspendedAt: isSuspended ? nowIso() : null,
-    sessionEpoch: isSuspended ? Number(state.sessionEpoch || 0) + 1 : Number(state.sessionEpoch || 0),
+    accountSuspended: wantSuspended,
+    suspendedAt: wantSuspended ? nowIso() : null,
+    sessionEpoch: wantSuspended
+      ? Number(state.sessionEpoch || 0) + 1
+      : Number(state.sessionEpoch || 0),
   };
 
-  if (courierProfile) {
-    await saveCourierProfile(phoneKey, {
-      ...courierProfile,
-      isSuspended: Boolean(isSuspended),
-      available: !isSuspended,
-    });
-  }
-
-  if (driverProfile) {
-    await saveDriverProfile(phoneKey, {
-      ...driverProfile,
-      isSuspended: Boolean(isSuspended),
-      available: !isSuspended,
-    });
-  }
-
+  await syncOperatorSuspendAndForceOffline(phoneKey, wantSuspended);
   await saveUserState(phoneKey, nextState);
   invalidateSessionGate(phoneKey);
-  if (Boolean(isSuspended)) {
+  if (wantSuspended) {
     await notifyAccountSuspended(phoneKey);
   }
 
@@ -2402,7 +2435,7 @@ async function adminSuspendAccount(adminPhone, targetPhone, isSuspended) {
     const variants = getPhoneVariants(phoneKey);
     const { error } = await supabase
       .from('merchant_profiles')
-      .update({ is_frozen: Boolean(isSuspended), updated_at: nowIso() })
+      .update({ is_frozen: wantSuspended, updated_at: nowIso() })
       .in('phone', variants);
     if (error) throw new Error(error.message);
   }
@@ -3710,10 +3743,15 @@ async function preRegisterBeautyAccount(adminPhone, payload = {}) {
 const DEFAULT_APP_UPDATE_POLICY = Object.freeze({
   minBuildNumber: 1,
   minVersionName: '1.0.0',
+  forceUpdateEnabled: false,
   latestBuildNumber: 0,
   latestVersionName: '',
+  publishedLatestBuildNumber: 0,
+  publishedLatestVersionName: '',
   messageAr:
-    'يجب تحديث التطبيق للمتابعة. الرجاء التحديث من المتجر للاستمرار في استخدام الغيث.',
+    'يتوفر إصدار أحدث من التطبيق في المتجر. يرجى التحديث للاستمرار.',
+  optionalUpdateMessageAr:
+    'يتوفر تحديث جديد للتطبيق في المتجر. ننصح بالتحديث للحصول على آخر التحسينات.',
   androidStoreUrl:
     'https://play.google.com/store/apps/details?id=com.alghaith.app',
   iosStoreUrl: 'https://apps.apple.com/app/id6776741811',
@@ -3788,6 +3826,8 @@ function normalizeAppUpdatePolicy(raw = {}) {
           source.min_version_name ??
           DEFAULT_APP_UPDATE_POLICY.minVersionName,
       ).trim() || DEFAULT_APP_UPDATE_POLICY.minVersionName,
+    forceUpdateEnabled:
+      source.forceUpdateEnabled === true || source.force_update_enabled === true,
     latestBuildNumber:
       Number.isFinite(latestBuildNumber) && latestBuildNumber >= 0
         ? Math.trunc(latestBuildNumber)
@@ -3797,10 +3837,33 @@ function normalizeAppUpdatePolicy(raw = {}) {
         source.latest_version_name ??
         DEFAULT_APP_UPDATE_POLICY.latestVersionName,
     ).trim(),
+    publishedLatestBuildNumber: (() => {
+      const raw = Number(
+        source.publishedLatestBuildNumber ??
+          source.published_latest_build_number ??
+          source.latestBuildNumber ??
+          source.latest_build_number ??
+          0,
+      );
+      return Number.isFinite(raw) && raw >= 0 ? Math.trunc(raw) : 0;
+    })(),
+    publishedLatestVersionName: String(
+      source.publishedLatestVersionName ??
+        source.published_latest_version_name ??
+        source.latestVersionName ??
+        source.latest_version_name ??
+        '',
+    ).trim(),
     messageAr:
       String(
         source.messageAr ?? source.message_ar ?? DEFAULT_APP_UPDATE_POLICY.messageAr,
       ).trim() || DEFAULT_APP_UPDATE_POLICY.messageAr,
+    optionalUpdateMessageAr:
+      String(
+        source.optionalUpdateMessageAr ??
+          source.optional_update_message_ar ??
+          DEFAULT_APP_UPDATE_POLICY.optionalUpdateMessageAr,
+      ).trim() || DEFAULT_APP_UPDATE_POLICY.optionalUpdateMessageAr,
     androidStoreUrl:
       String(
         source.androidStoreUrl ??
@@ -3884,18 +3947,65 @@ async function saveAdminAppUpdatePolicy(phone, patch = {}) {
   return { ...policy, updatedAt };
 }
 
+async function getLiveStoreVersionsForAdmin() {
+  const { fetchStoreVersions } = require('../lib/store_version_lookup');
+  return fetchStoreVersions();
+}
+
+async function publishAppUpdateFromStore(phone, body = {}) {
+  await assertAdminAccess(phone);
+  const platform = String(body.platform || 'android').trim().toLowerCase();
+  const { fetchStoreVersions } = require('../lib/store_version_lookup');
+  const live = await fetchStoreVersions();
+  const picked =
+    platform === 'ios'
+      ? live.ios
+      : platform === 'android'
+        ? live.android
+        : live.android || live.ios;
+  if (!picked?.version) {
+    throw new Error('تعذّر قراءة الإصدار من المتجر. تأكد أن التحديث مُتاح للمستخدمين بعد موافقة المتجر.');
+  }
+
+  const buildNumber = Number(body.buildNumber ?? body.build_number ?? 0);
+  const patch = {
+    publishedLatestVersionName: picked.version,
+    latestVersionName: picked.version,
+  };
+  if (Number.isFinite(buildNumber) && buildNumber > 0) {
+    patch.publishedLatestBuildNumber = Math.trunc(buildNumber);
+    patch.latestBuildNumber = Math.trunc(buildNumber);
+  }
+
+  const policy = await saveAdminAppUpdatePolicy(phone, patch);
+  return {
+    policy,
+    store: picked,
+  };
+}
+
 const DEFAULT_MAINTENANCE_POLICY = Object.freeze({
   enabled: false,
+  targetPlatform: 'all',
   messageAr:
     'المنصة قيد الصيانة حالياً. نعمل على تحسين الخدمة ونعود قريباً. شكراً لصبركم.',
   messageEn: 'The platform is under maintenance. We will be back soon.',
   allowAdminBypass: true,
 });
 
+function normalizeMaintenanceTargetPlatform(raw) {
+  const value = String(raw ?? 'all').trim().toLowerCase();
+  if (value === 'android' || value === 'ios') return value;
+  return 'all';
+}
+
 function normalizeMaintenancePolicy(raw = {}) {
   const source = normalizeObject(raw);
   return {
     enabled: source.enabled === true || source.enabled === 'true' || source.enabled === 1,
+    targetPlatform: normalizeMaintenanceTargetPlatform(
+      source.targetPlatform ?? source.target_platform
+    ),
     messageAr: String(
       source.messageAr ?? source.message_ar ?? DEFAULT_MAINTENANCE_POLICY.messageAr,
     ).trim() || DEFAULT_MAINTENANCE_POLICY.messageAr,
@@ -3960,13 +4070,17 @@ async function saveAdminMaintenancePolicy(phone, patch = {}) {
     try {
       const { broadcastAdminUserMessage } = require('./user_notifications');
       if (policy.enabled) {
+        const notifyPlatform =
+          policy.targetPlatform === 'android' || policy.targetPlatform === 'ios'
+            ? policy.targetPlatform
+            : 'all';
         notification = await broadcastAdminUserMessage(phone, {
           title: 'الغيث — صيانة مؤقتة',
           body:
             String(policy.messageAr || '').trim() ||
             'التطبيق قيد الصيانة حالياً. نعمل على حل المشكلة ونعود قريباً.',
           audience: 'all',
-          platform: 'all',
+          platform: notifyPlatform,
         });
       } else {
         notification = await broadcastAdminUserMessage(phone, {
@@ -4478,6 +4592,8 @@ module.exports = {
   saveAdminHomeCategoriesConfig,
   getAppUpdatePolicy,
   saveAdminAppUpdatePolicy,
+  getLiveStoreVersionsForAdmin,
+  publishAppUpdateFromStore,
   getMaintenancePolicy,
   saveAdminMaintenancePolicy,
   getPendingProductsForAdmin,

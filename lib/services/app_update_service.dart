@@ -18,20 +18,24 @@ enum AppUpdateCheckStatus {
 class AppUpdateCheckResult {
   final AppUpdateCheckStatus status;
   final bool requiresUpdate;
+  final bool isForceUpdate;
   final AppUpdatePolicy? policy;
   final int currentBuildNumber;
   final String currentVersionName;
   final String? storeUrl;
   final String? availableVersionLabel;
+  final String? updateSource;
 
   const AppUpdateCheckResult({
     required this.status,
     required this.requiresUpdate,
+    this.isForceUpdate = false,
     required this.currentBuildNumber,
     required this.currentVersionName,
     this.policy,
     this.storeUrl,
     this.availableVersionLabel,
+    this.updateSource,
   });
 }
 
@@ -40,7 +44,7 @@ class AppUpdateService {
 
   static const Duration policyTimeout = Duration(seconds: 8);
 
-  /// فحص التحديث الإجباري عند فتح التطبيق (أقل رقم بناء مسموح).
+  /// تحديث إجباري فقط عندما تفعّله الإدارة بعد نشر الإصدار في المتجر.
   static Future<AppUpdateCheckResult> evaluate() async {
     final packageInfo = await PackageInfo.fromPlatform();
     final currentBuildNumber =
@@ -48,12 +52,13 @@ class AppUpdateService {
     final currentVersionName = packageInfo.version.trim();
 
     final policy = await _loadPolicy();
-    if (policy == null) {
+    if (policy == null || !policy.forceUpdateEnabled) {
       return AppUpdateCheckResult(
         status: AppUpdateCheckStatus.upToDate,
         requiresUpdate: false,
         currentBuildNumber: currentBuildNumber,
         currentVersionName: currentVersionName,
+        policy: policy,
       );
     }
 
@@ -63,6 +68,7 @@ class AppUpdateService {
           ? AppUpdateCheckStatus.updateAvailable
           : AppUpdateCheckStatus.upToDate,
       requiresUpdate: requiresUpdate,
+      isForceUpdate: requiresUpdate,
       policy: policy,
       currentBuildNumber: currentBuildNumber,
       currentVersionName: currentVersionName,
@@ -70,37 +76,22 @@ class AppUpdateService {
       availableVersionLabel: requiresUpdate
           ? '${policy.minVersionName} (${policy.minBuildNumber})'
           : null,
+      updateSource: 'force_policy',
     );
   }
 
-  /// فحص يدوي من الإعدادات: يقارن بأحدث إصدار في المتجر وليس فقط الحد الأدنى الإجباري.
-  static Future<AppUpdateCheckResult> evaluateForManualCheck() async {
+  /// تحديث اختياري: يعتمد على إصدار المتجر الفعلي (بعد موافقة المتجر).
+  static Future<AppUpdateCheckResult> evaluateOptionalUpdate() async {
     final packageInfo = await PackageInfo.fromPlatform();
     final currentBuildNumber =
         int.tryParse(packageInfo.buildNumber.trim()) ?? 0;
     final currentVersionName = packageInfo.version.trim();
-
     final policy = await _loadPolicy();
     final storeVersion = await StoreVersionLookup.fetch();
 
     var requiresUpdate = false;
     String? availableVersionLabel;
-
-    if (policy != null) {
-      if (policy.latestBuildNumber > currentBuildNumber) {
-        requiresUpdate = true;
-        availableVersionLabel =
-            '${policy.latestVersionName} (${policy.latestBuildNumber})';
-      } else if (policy.latestVersionName.trim().isNotEmpty &&
-          compareVersionStrings(
-                currentVersionName,
-                policy.latestVersionName.trim(),
-              ) <
-              0) {
-        requiresUpdate = true;
-        availableVersionLabel = policy.latestVersionName.trim();
-      }
-    }
+    String? updateSource;
 
     if (storeVersion != null) {
       final storeIsNewer = compareVersionStrings(
@@ -111,33 +102,77 @@ class AppUpdateService {
       if (storeIsNewer) {
         requiresUpdate = true;
         availableVersionLabel = storeVersion.label;
+        updateSource = storeVersion.source;
       } else if (storeVersion.buildNumber != null &&
           storeVersion.buildNumber! > currentBuildNumber) {
         requiresUpdate = true;
         availableVersionLabel = storeVersion.label;
+        updateSource = storeVersion.source;
       }
     }
 
-    if (policy == null && storeVersion == null) {
+    if (!requiresUpdate && policy != null) {
+      if (policy.publishedLatestBuildNumber > currentBuildNumber) {
+        requiresUpdate = true;
+        availableVersionLabel =
+            '${policy.publishedLatestVersionName} (${policy.publishedLatestBuildNumber})';
+        updateSource = 'published_policy';
+      } else if (policy.publishedLatestVersionName.trim().isNotEmpty &&
+          compareVersionStrings(
+                currentVersionName,
+                policy.publishedLatestVersionName.trim(),
+              ) <
+              0) {
+        requiresUpdate = true;
+        availableVersionLabel = policy.publishedLatestVersionName.trim();
+        updateSource = 'published_policy';
+      }
+    }
+
+    if (!requiresUpdate) {
       return AppUpdateCheckResult(
-        status: AppUpdateCheckStatus.checkFailed,
+        status: AppUpdateCheckStatus.upToDate,
         requiresUpdate: false,
         currentBuildNumber: currentBuildNumber,
         currentVersionName: currentVersionName,
+        policy: policy,
+        storeUrl: policy != null ? _resolveStoreUrl(policy) : null,
       );
     }
 
     return AppUpdateCheckResult(
-      status: requiresUpdate
-          ? AppUpdateCheckStatus.updateAvailable
-          : AppUpdateCheckStatus.upToDate,
-      requiresUpdate: requiresUpdate,
+      status: AppUpdateCheckStatus.updateAvailable,
+      requiresUpdate: true,
+      isForceUpdate: false,
       policy: policy,
       currentBuildNumber: currentBuildNumber,
       currentVersionName: currentVersionName,
       storeUrl: policy != null ? _resolveStoreUrl(policy) : null,
       availableVersionLabel: availableVersionLabel,
+      updateSource: updateSource,
     );
+  }
+
+  /// فحص يدوي من الإعدادات.
+  static Future<AppUpdateCheckResult> evaluateForManualCheck() async {
+    final force = await evaluate();
+    if (force.requiresUpdate) return force;
+
+    final optional = await evaluateOptionalUpdate();
+    if (optional.requiresUpdate) return optional;
+
+    final policy = optional.policy;
+    final storeVersion = await StoreVersionLookup.fetch();
+    if (policy == null && storeVersion == null) {
+      return AppUpdateCheckResult(
+        status: AppUpdateCheckStatus.checkFailed,
+        requiresUpdate: false,
+        currentBuildNumber: optional.currentBuildNumber,
+        currentVersionName: optional.currentVersionName,
+      );
+    }
+
+    return optional;
   }
 
   static Future<AppUpdatePolicy?> _loadPolicy() async {

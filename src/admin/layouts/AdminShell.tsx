@@ -28,6 +28,7 @@ import {
   History,
   Star,
   Ban,
+  Smartphone,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -87,6 +88,7 @@ const navSections: NavSection[] = [
       { to: '/admin/live', label: 'المراقبة اللحظية', icon: Radio, access: 'live' },
       { to: '/admin/search', label: 'بحث موحّد', icon: Search, access: 'search' },
       { to: '/admin/orders', label: 'الطلبات', icon: ShoppingBag, access: 'orders' },
+      { to: '/admin/delivery-cancellations', label: 'إلغاءات التوصيل', icon: Ban, access: 'orders' },
       { to: '/admin/ops-settings', label: 'إعدادات التشغيل', icon: Settings, access: 'opsSettings' },
     ],
   },
@@ -186,6 +188,7 @@ const navSections: NavSection[] = [
     items: [
       { to: '/admin/notifications', label: 'رسائل المستخدمين', icon: Bell, access: 'notifications' },
       { to: '/admin/maintenance', label: 'وضع الصيانة', icon: Construction, access: 'maintenance' },
+      { to: '/admin/app-update', label: 'تحديث التطبيق', icon: Smartphone, access: 'maintenance' },
       { to: '/admin/audit', label: 'سجل التدقيق', icon: History, access: 'audit' },
     ],
   },

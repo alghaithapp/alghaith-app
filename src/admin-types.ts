@@ -6,16 +6,30 @@ export interface AdminSession {
 export interface AppUpdatePolicy {
   minBuildNumber: number;
   minVersionName: string;
+  forceUpdateEnabled?: boolean;
   latestBuildNumber: number;
   latestVersionName: string;
+  publishedLatestBuildNumber?: number;
+  publishedLatestVersionName?: string;
   messageAr: string;
+  optionalUpdateMessageAr?: string;
   androidStoreUrl: string;
   iosStoreUrl: string;
   updatedAt: string | null;
 }
 
+export interface LiveStoreVersionInfo {
+  platform: string;
+  version: string;
+  buildNumber?: number | null;
+  source: string;
+}
+
+export type MaintenanceTargetPlatform = 'all' | 'android' | 'ios';
+
 export interface MaintenancePolicy {
   enabled: boolean;
+  targetPlatform: MaintenanceTargetPlatform;
   messageAr: string;
   messageEn: string;
   allowAdminBypass: boolean;
@@ -468,6 +482,27 @@ export interface AdminTaxiComplaint {
   resolvedBy?: string;
 }
 
+export interface AdminDeliveryAssigneeCancellation {
+  id: string;
+  orderId: string;
+  orderNumber?: string;
+  assigneePhone?: string;
+  assigneeName?: string;
+  assigneeRole?: string;
+  customerPhone?: string;
+  merchantPhone?: string;
+  merchantStoreName?: string;
+  reason: string;
+  statusAtCancel?: string;
+  reviewStatus: 'pending' | 'approved' | 'rejected' | string;
+  reviewedAt?: string | null;
+  reviewedBy?: string | null;
+  reviewNote?: string | null;
+  penaltyApplied?: boolean;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
 export interface AdminTaxiDriverCancellation {
   id: string;
   requestId: string;
@@ -485,6 +520,16 @@ export interface AdminTaxiDriverCancellation {
   penaltyApplied?: boolean;
   createdAt?: string | null;
   updatedAt?: string | null;
+}
+
+export interface DeliveryAssignmentHistoryEntry {
+  phone: string;
+  name?: string;
+  role?: string;
+  acceptedAt?: string | null;
+  acceptedBy?: string;
+  endedAt?: string | null;
+  endReason?: string | null;
 }
 
 export interface AdminOpsOrder {
@@ -510,6 +555,7 @@ export interface AdminOpsOrder {
   assignedCourierName?: string;
   deliveryAssigneeRole?: string;
   courierAcceptedAt?: string | null;
+  deliveryAssignmentHistory?: DeliveryAssignmentHistoryEntry[];
   price: number;
   deliveryFeeIqd?: number;
   itemsSubtotalIqd?: number;

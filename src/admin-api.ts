@@ -13,8 +13,10 @@ import type {
   AdminTaxiCaptainStats,
   AdminTaxiTrip,
   AdminTaxiDriverCancellation,
+  AdminDeliveryAssigneeCancellation,
   AdminMerchantReview,
   AppUpdatePolicy,
+  LiveStoreVersionInfo,
   MaintenancePolicy,
   CourierSummary,
   DriverSummary,
@@ -621,6 +623,25 @@ export async function saveAppUpdatePolicy(token: string, policy: Record<string, 
   return request<{ success: boolean; policy: AppUpdatePolicy }>(DATABASE_API_BASE_URL, '/db/admin/app-update-policy', {
     method: 'PUT', token, body: JSON.stringify(policy),
   });
+}
+
+export async function loadLiveStoreVersions(token: string) {
+  return request<{ ios: LiveStoreVersionInfo | null; android: LiveStoreVersionInfo | null }>(
+    DATABASE_API_BASE_URL,
+    '/db/admin/app-update-policy/store-live',
+    { token },
+  );
+}
+
+export async function publishAppUpdateFromStore(
+  token: string,
+  body: { platform?: 'android' | 'ios'; buildNumber?: number } = {},
+) {
+  return request<{ success: boolean; policy: AppUpdatePolicy; store: LiveStoreVersionInfo }>(
+    DATABASE_API_BASE_URL,
+    '/db/admin/app-update-policy/publish-from-store',
+    { method: 'POST', token, body: JSON.stringify(body) },
+  );
 }
 
 export async function loadMaintenancePolicy(token: string): Promise<MaintenancePolicy> {
@@ -1530,6 +1551,38 @@ export async function reviewAdminTaxiDriverCancellation(
   }>(
     DATABASE_API_BASE_URL,
     `/db/admin/taxi/driver-cancellations/${encodeURIComponent(cancellationId)}/review`,
+    { method: 'PUT', token, body: JSON.stringify(body) },
+  );
+}
+
+export async function loadAdminDeliveryAssigneeCancellations(
+  token: string,
+  params: { status?: string; page?: number; limit?: number } = {},
+) {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set('status', params.status);
+  if (params.page) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+  const query = qs.toString() ? `?${qs.toString()}` : '';
+  return request<{
+    items: AdminDeliveryAssigneeCancellation[];
+    page: number;
+    limit: number;
+    total: number;
+  }>(DATABASE_API_BASE_URL, `/db/admin/delivery/assignee-cancellations${query}`, { token });
+}
+
+export async function reviewAdminDeliveryAssigneeCancellation(
+  token: string,
+  cancellationId: string,
+  body: { decision: 'approved' | 'rejected'; note?: string },
+) {
+  return request<{
+    cancellation: AdminDeliveryAssigneeCancellation;
+    freeze?: { frozen?: boolean; freezeUntil?: string; rejectedToday?: number } | null;
+  }>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/delivery/assignee-cancellations/${encodeURIComponent(cancellationId)}/review`,
     { method: 'PUT', token, body: JSON.stringify(body) },
   );
 }

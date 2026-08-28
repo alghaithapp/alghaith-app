@@ -3883,6 +3883,28 @@ async function setDriverOnlineStatus(driverPhone, isOnline) {
   const phoneKey = await resolvePhoneKey(driverPhone);
 
   if (Boolean(isOnline)) {
+    // إيقاف الإدارة: لا اتصال ولا طلبات ولا إشعارات pool.
+    try {
+      const { getDriverProfile } = require('../../../supabase_repo/operator_profiles');
+      const { getUserState } = require('../../../supabase_repo/users');
+      const profile = await getDriverProfile(phoneKey);
+      const state = (await getUserState(phoneKey)) || {};
+      if (profile?.isSuspended === true || state.accountSuspended === true) {
+        const err = new Error(
+          'حسابك موقوف من الإدارة. لن تستقبل طلبات حتى يُرفع الإيقاف.',
+        );
+        err.statusCode = 403;
+        err.code = 'DRIVER_ADMIN_SUSPENDED';
+        throw err;
+      }
+    } catch (suspendError) {
+      if (suspendError?.code === 'DRIVER_ADMIN_SUSPENDED') throw suspendError;
+      console.error(
+        'driver admin suspend check error:',
+        suspendError?.message || suspendError,
+      );
+    }
+
     try {
       const {
         clearExpiredPenaltyFreeze,

@@ -8,7 +8,9 @@ import '../../../models/merchant_models.dart';
 import '../../../models/merchant_product_section.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../utils/merchant_product_sections.dart';
+import '../../../core/catalog/food_venue_types.dart';
 import '../../../utils/merchant_service_labels.dart';
+import '../widgets/doctor_working_hours_picker.dart';
 import '../../notifications/services/notification_hub.dart';
 import '../../../core/orders/order_adjustment.dart';
 import '../../../core/network/api_exception.dart';
@@ -197,6 +199,168 @@ class MerchantService extends ChangeNotifier {
   bool get canUseMerchantAccount =>
       hasCompletedMerchantProfile &&
       (isMerchantApproved || isAdminPreRegistered);
+
+  bool get needsMerchantProfileCompletion =>
+      canUseMerchantAccount &&
+      isMerchantApproved &&
+      merchantProfileCompletionBlockers.isNotEmpty;
+
+  List<String> get merchantProfileCompletionBlockers =>
+      profileCompletionBlockersForService(merchantActiveServiceId);
+
+  String _merchantServiceSubCategory([Map<String, dynamic>? store]) {
+    final map = store ?? _merchantStore;
+    return (map?['serviceSubCategory'] ?? map?['service_sub_category'] ?? '')
+        .toString()
+        .trim();
+  }
+
+  bool _merchantImageUploaded(String? ref) =>
+      ImageStorageService.isMerchantUploadedImage(ref);
+
+  /// نواقص بيانات الحساب (لا تشمل أقسام المنتجات أو موافقة البازار).
+  List<String> profileCompletionBlockersForService(String serviceId) {
+    final id = serviceId.trim();
+    final blockers = <String>[];
+    if (id.isEmpty) {
+      blockers.add('اختر نوع الخدمة من إعدادات المتجر.');
+      return blockers;
+    }
+    final store = _merchantStore;
+    if (store == null) {
+      blockers.add('أكمل بيانات حسابك من إعدادات المتجر.');
+      return blockers;
+    }
+
+    final subCategory = _merchantServiceSubCategory(store);
+    const subCategoryServices = {
+      'beauty',
+      'cars_request',
+      'real_estate',
+      'tourism',
+    };
+
+    if (merchantStoreName.trim().isEmpty) {
+      blockers.add('أدخل اسم النشاط.');
+    }
+    if (subCategoryServices.contains(id) && subCategory.isEmpty) {
+      blockers.add('اختر تخصص النشاط.');
+    }
+    if (merchantAddress.trim().isEmpty) {
+      blockers.add('أدخل العنوان النصي.');
+    }
+    if (merchantLatitude == null || merchantLongitude == null) {
+      blockers.add('حدد الموقع على الخريطة.');
+    }
+
+    final isDoctor = id == 'beauty' && subCategory == 'أطباء وعيادات';
+    final isPharmacy = id == 'beauty' && subCategory == 'صيدلية';
+    final isProfessional = id == 'professionals';
+
+    if (isDoctor) {
+      if (MerchantProfileFields.specialties(store).isEmpty) {
+        blockers.add('اختر تخصصاً طبياً واحداً على الأقل.');
+      }
+      if (MerchantProfileFields.workingDayIds(store).isEmpty) {
+        blockers.add('اختر أيام دوام العيادة.');
+      }
+      final shifts = DoctorShiftHours.fromMap(store);
+      if (!shifts.morningEnabled && !shifts.eveningEnabled) {
+        blockers.add('فعّل فترة دوام صباحية أو مسائية.');
+      }
+      if (merchantPhone.trim().isEmpty) {
+        blockers.add('أدخل رقم هاتف الطبيب.');
+      }
+      final clinicPhone = (store['clinicPhone'] ?? store['clinic_phone'] ?? '')
+          .toString()
+          .trim();
+      if (clinicPhone.isEmpty) {
+        blockers.add('أدخل رقم هاتف العيادة.');
+      }
+    } else if (merchantOpenTime.trim().isEmpty ||
+        merchantCloseTime.trim().isEmpty) {
+      blockers.add('حدد وقت الافتتاح ووقت الإغلاق.');
+    }
+
+    if (id == 'restaurant') {
+      final category = (store['restaurantCategory'] ??
+              store['restaurant_category'] ??
+              '')
+          .toString()
+          .trim();
+      if (category.isEmpty ||
+          !FoodVenueTypes.merchantVenueOptions.contains(category)) {
+        blockers.add(
+          'اختر نوع المنشأة (${FoodVenueTypes.merchantVenueOptions.join('، ')}).',
+        );
+      }
+      if (category == FoodVenueTypes.restaurants) {
+        final cuisine = (store['restaurantCuisine'] ??
+                store['restaurant_cuisine'] ??
+                '')
+            .toString()
+            .trim();
+        if (cuisine.isEmpty ||
+            !FoodVenueTypes.restaurantCuisineOptions.contains(cuisine)) {
+          blockers.add('اختر تخصص المطبخ (مشويات أو وجبات سريعة).');
+        }
+      }
+    }
+
+    if (id == 'restaurant' || id == 'product') {
+      if (!_merchantImageUploaded(merchantCoverImage)) {
+        blockers.add('ارفع صورة الغلاف.');
+      }
+      if (!_merchantImageUploaded(merchantLogoImage)) {
+        blockers.add('ارفع الشعار.');
+      }
+    }
+
+    if (isPharmacy) {
+      if (merchantPhone.trim().isEmpty) {
+        blockers.add('أدخل رقم التواصل.');
+      }
+      if (!_merchantImageUploaded(merchantCoverImage)) {
+        blockers.add('ارفع صورة واجهة الصيدلية.');
+      }
+      if (!_merchantImageUploaded(merchantLogoImage)) {
+        blockers.add('ارفع شعار الصيدلية.');
+      }
+    }
+
+    if (isProfessional) {
+      final professionId = merchantProfessionalCategoryId?.trim() ?? '';
+      if (professionId.isEmpty) {
+        blockers.add('اختر تخصص المهنة.');
+      }
+      if (professionId == 'car_services') {
+        final info = store['professionalInfo'] ?? store['professional_info'];
+        final carSpecialty = info is Map
+            ? (info['carServiceSpecialtyId'] ??
+                    info['car_service_specialty_id'] ??
+                    store['carServiceSpecialty'])
+                ?.toString()
+                .trim()
+            : store['carServiceSpecialty']?.toString().trim();
+        if (carSpecialty == null || carSpecialty.isEmpty) {
+          blockers.add('اختر نوع خدمة السيارة.');
+        }
+      }
+      if (merchantPhone.trim().isEmpty) {
+        blockers.add('أدخل رقم الهاتف.');
+      }
+      final profileImage = merchantProfileImageBase64 ??
+          merchantProfileImageUrl ??
+          store['profileImageBase64']?.toString() ??
+          store['profile_image_url']?.toString();
+      if (!_merchantImageUploaded(profileImage)) {
+        blockers.add('ارفع صورتك الشخصية.');
+      }
+    }
+
+    return blockers;
+  }
+
   bool get isBazaarApproved =>
       MerchantProfileFields.boolValue(
           _merchantStore?['isBazaarMember'] ?? _merchantStore?['is_bazaar_member'],

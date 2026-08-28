@@ -25,9 +25,17 @@ import '../widgets/merchant_working_hours_picker.dart';
 import '../widgets/doctor_clinic_fields.dart';
 import '../widgets/doctor_working_hours_picker.dart';
 import 'merchant_setup_screen.dart';
+import 'merchant_shell.dart';
+import '../../../widgets/exit_confirm_scope.dart';
 
 class MerchantStoreSettingsScreen extends StatefulWidget {
-  const MerchantStoreSettingsScreen({super.key});
+  const MerchantStoreSettingsScreen({
+    super.key,
+    this.requireCompletion = false,
+  });
+
+  /// عند true: لا يُسمح بمغادرة الصفحة حتى اكتمال البيانات الإلزامية.
+  final bool requireCompletion;
 
   @override
   State<MerchantStoreSettingsScreen> createState() =>
@@ -458,6 +466,31 @@ class _MerchantStoreSettingsScreenState
       _syncSavedSnapshot(merchant);
       setState(() => _isSaving = false);
       if (popOnSuccess) {
+        if (widget.requireCompletion) {
+          final remaining = merchant.merchantProfileCompletionBlockers;
+          if (remaining.isEmpty) {
+            if (!mounted) return true;
+            Navigator.of(context).pushAndRemoveUntil(
+              MaterialPageRoute<void>(
+                builder: (_) => const ExitConfirmScope(
+                  child: MerchantShell(),
+                ),
+              ),
+              (_) => false,
+            );
+            return true;
+          }
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'بقي ${remaining.length} عنصراً — أكمل البيانات أدناه.',
+                style: const TextStyle(fontFamily: 'Cairo'),
+              ),
+            ),
+          );
+          setState(() {});
+          return true;
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('تم حفظ التغييرات بنجاح')),
         );
@@ -523,11 +556,26 @@ class _MerchantStoreSettingsScreenState
       'صيدلية',
     ];
 
+    final completionBlockers = widget.requireCompletion
+        ? merchant.merchantProfileCompletionBlockers
+        : const <String>[];
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
         if (!context.mounted) return;
+        if (widget.requireCompletion) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'أكمل البيانات الناقصة في حسابك للمتابعة.',
+                style: TextStyle(fontFamily: 'Cairo'),
+              ),
+            ),
+          );
+          return;
+        }
         if (await _handleLeaveRequest(merchant)) {
           if (context.mounted) Navigator.of(context).pop();
         }
@@ -535,21 +583,26 @@ class _MerchantStoreSettingsScreenState
       child: Scaffold(
       backgroundColor: const Color(0xFFF4F4F6),
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.requireCompletion,
         title: Text(
-          labels.storeSettingsTitleAr,
+          widget.requireCompletion
+              ? 'إكمال بيانات الحساب'
+              : labels.storeSettingsTitleAr,
           style:
               const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
         ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: _isSaving
-              ? null
-              : () async {
-                  if (await _handleLeaveRequest(merchant)) {
-                    if (context.mounted) Navigator.of(context).pop();
-                  }
-                },
-        ),
+        leading: widget.requireCompletion
+            ? null
+            : IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: _isSaving
+                    ? null
+                    : () async {
+                        if (await _handleLeaveRequest(merchant)) {
+                          if (context.mounted) Navigator.of(context).pop();
+                        }
+                      },
+              ),
       ),
       body: ListView(
         padding: EdgeInsets.fromLTRB(
@@ -559,6 +612,63 @@ class _MerchantStoreSettingsScreenState
           24 + MediaQuery.viewPaddingOf(context).bottom,
         ),
         children: [
+          if (completionBlockers.isNotEmpty) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF8E1),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFFFE082)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'بيانات ناقصة — يرجى إكمالها:',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.w900,
+                      fontSize: 15,
+                      color: Color(0xFFE65100),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ...completionBlockers.map(
+                    (item) => Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            '• ',
+                            style: TextStyle(
+                              fontFamily: 'Cairo',
+                              color: Color(0xFFE65100),
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              item,
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 13.5,
+                                height: 1.45,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF5D4037),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(

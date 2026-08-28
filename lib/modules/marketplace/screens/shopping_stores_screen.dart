@@ -1949,20 +1949,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                       ? 'مطابع وإعلانات'
                                       : (widget.subCategory?.titleAr ??
                                           widget.titleAr),
-                                  showHours: _isPharmacyLikeBrowse ||
-                                      _isDoctorsBrowse ||
-                                      _isSalonBrowse ||
-                                      _isEdenPrintingChannel ||
-                                      _isContactOnlyService,
-                                  healthBeautySubtitle:
-                                      _isBeautyProvidersSection,
                                   printingAdsSubtitle: _isEdenPrintingChannel,
-                                  showDoctorSpecialty: _isDoctorsBrowse,
-                                  directoryMockupStyle: _isPharmacyLikeBrowse ||
-                                      _isDoctorsBrowse ||
-                                      _isSalonBrowse ||
-                                      _isEdenPrintingChannel ||
-                                      _isContactOnlyService,
                                   trailingStyle: _isEdenPrintingChannel
                                       ? ShopCardTrailingStyle.chevron
                                       : (_isPharmacyLikeBrowse ||
@@ -1972,14 +1959,6 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                           : (_isContactOnlyService
                                               ? ShopCardTrailingStyle.chevron
                                               : ShopCardTrailingStyle.favorite),
-                                  hoursRowStyle: _isEdenPrintingChannel
-                                      ? ShopHoursRowStyle.openToday
-                                      : (_isPharmacyLikeBrowse ||
-                                              _isDoctorsBrowse ||
-                                              _isSalonBrowse ||
-                                              _isContactOnlyService)
-                                          ? ShopHoursRowStyle.plain
-                                          : ShopHoursRowStyle.none,
                                   onTap: () => _openStore(store),
                                   isFavorite:
                                       customer.isFavoriteId(favoriteId),

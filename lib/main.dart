@@ -37,6 +37,7 @@ import 'modules/auth/screens/customer_setup_screen.dart';
 import 'modules/merchant/screens/merchant_setup_screen.dart';
 import 'modules/merchant/screens/merchant_pending_approval_screen.dart';
 import 'modules/merchant/screens/merchant_profile_sync_screen.dart';
+import 'modules/merchant/screens/merchant_store_settings_screen.dart';
 import 'modules/merchant/screens/merchant_shell.dart';
 import 'modules/courier/screens/delivery_pending_approval_screen.dart';
 import 'modules/courier/screens/delivery_shell.dart';
@@ -519,6 +520,13 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
           }
           return wrapLocation(
             const ExitConfirmScope(child: MerchantProfileSyncScreen()),
+          );
+        }
+        if (merchant.needsMerchantProfileCompletion) {
+          return wrapLocation(
+            const ExitConfirmScope(
+              child: MerchantStoreSettingsScreen(requireCompletion: true),
+            ),
           );
         }
         return wrapLocation(

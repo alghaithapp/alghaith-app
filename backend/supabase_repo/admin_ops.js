@@ -7,6 +7,7 @@ const {
   nowIso,
   normalizeObject,
   getPhoneVariants,
+  phonesOverlap,
   resolvePhoneKey,
   selectSingle,
   selectSingleByPhone,
@@ -17,6 +18,11 @@ const {
 const { assertAdminAccess } = require('./users');
 const { mapOrderRow, readOrderMeta, resolveRegisteredDeliveryAssignee } = require('./orders');
 const { resolveOrderCancelActor } = require('../lib/order_cancel_actor');
+const {
+  END_REASONS,
+  recordDeliveryAcceptance,
+  recordDeliveryAssignmentEnd,
+} = require('../lib/delivery_assignment_history');
 
 const ACTIVE_ORDER_STATUSES = [
   'pending',
@@ -93,6 +99,9 @@ function enrichAdminOrder(mapped, meta) {
     disputeAt: p.disputeAt || null,
     adminNote: String(p.adminNote || '').trim(),
     adminUpdatedAt: p.adminUpdatedAt || null,
+    deliveryAssignmentHistory: Array.isArray(p.deliveryAssignmentHistory)
+      ? p.deliveryAssignmentHistory
+      : [],
   };
 }
 
@@ -315,8 +324,24 @@ async function adminReassignCourier(adminPhone, orderId, body = {}) {
     );
   }
 
-  const order = await patchAdminOrder(orderId, async ({ nextPayload }) => {
+  const order = await patchAdminOrder(orderId, async ({ meta, nextPayload }) => {
+    const previousPhone = String(
+      nextPayload.courierPhone ||
+        meta.courierPhone ||
+        nextPayload.assignedCourierPhone ||
+        '',
+    ).trim();
     if (clear) {
+      if (previousPhone) {
+        Object.assign(
+          nextPayload,
+          recordDeliveryAssignmentEnd(nextPayload, {
+            phone: previousPhone,
+            reason: END_REASONS.ADMIN_CLEARED,
+            at: nowIso(),
+          }),
+        );
+      }
       nextPayload.courierPhone = null;
       nextPayload.assignedCourierPhone = null;
       nextPayload.assignedCourierName = '';
@@ -331,12 +356,33 @@ async function adminReassignCourier(adminPhone, orderId, body = {}) {
       return;
     }
     const courierPhone = assignee.phone;
+    if (previousPhone && !phonesOverlap(previousPhone, courierPhone)) {
+      Object.assign(
+        nextPayload,
+        recordDeliveryAssignmentEnd(nextPayload, {
+          phone: previousPhone,
+          reason: END_REASONS.ADMIN_REASSIGNED,
+          at: nowIso(),
+        }),
+      );
+    }
+    const assignedAt = nowIso();
     nextPayload.courierPhone = courierPhone;
     nextPayload.assignedCourierPhone = courierPhone;
     nextPayload.assignedCourierName =
       String(body.courierName || '').trim() || assignee.name || courierPhone;
     nextPayload.deliveryAssigneeRole = assignee.role === 'driver' ? 'driver' : 'delivery';
-    nextPayload.courierAcceptedAt = nowIso();
+    nextPayload.courierAcceptedAt = assignedAt;
+    Object.assign(
+      nextPayload,
+      recordDeliveryAcceptance(nextPayload, {
+        phone: courierPhone,
+        name: nextPayload.assignedCourierName,
+        role: nextPayload.deliveryAssigneeRole,
+        source: 'admin',
+        at: assignedAt,
+      }),
+    );
     nextPayload.deliveryStatusKey = 'accepted';
     nextPayload.deliveryStatusAr =
       assignee.role === 'driver' ? 'الكابتن في الطريق للمتجر' : 'المندوب في الطريق للمتجر';

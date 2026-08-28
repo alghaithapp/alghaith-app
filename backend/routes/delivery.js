@@ -5,9 +5,11 @@ const {
   getCourierAssignedOrders,
   acceptDeliveryOrder,
   rejectDeliveryOrder,
-  cancelAssignedDeliveryOrder,
   updateCourierDeliveryStatus,
 } = require('../supabase_repo');
+const {
+  assigneeCancelDeliveryOrder,
+} = require('../supabase_repo/delivery_assignee_cancellations');
 const {
   requireOptionalAuthorizedPhone,
 } = require('./_middleware');
@@ -89,17 +91,20 @@ router.put('/delivery-order/cancel', async (req, res) => {
     if (!orderId) {
       return res.status(400).json({ message: 'Order id is required.' });
     }
-    const row = await cancelAssignedDeliveryOrder(phone, orderId);
-    return res.json(row);
+    const reason = String(req.body?.reason || req.body?.cancelReason || '').trim();
+    const result = await assigneeCancelDeliveryOrder(phone, orderId, reason);
+    return res.json(result.order ?? result);
   } catch (error) {
     console.error('cancel delivery-order error:', error);
     const message = error?.message || 'Failed to cancel assigned delivery.';
-    const status = message.includes('not assigned')
-      ? 403
-      : message.includes('Cannot cancel')
-        ? 409
-        : 500;
-    return res.status(status).json({ message });
+    const status =
+      error?.statusCode ||
+      (message.includes('not assigned')
+        ? 403
+        : message.includes('Cannot cancel') || message.includes('سبب')
+          ? 409
+          : 500);
+    return res.status(status).json({ message, code: error?.code || null });
   }
 });
 

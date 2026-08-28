@@ -11,6 +11,7 @@ import '../modules/common/screens/force_update_screen.dart';
 import '../modules/common/screens/maintenance_screen.dart';
 import '../services/app_update_service.dart';
 import '../services/maintenance_service.dart';
+import '../utils/app_update_checker.dart';
 import 'startup_splash_screen.dart';
 
 /// يبقي شاشة التحميل حتى اكتمال فحص التحديث وجاهزية الحساب معاً.
@@ -26,9 +27,10 @@ class AppUpdateGate extends StatefulWidget {
 class _AppUpdateGateState extends State<AppUpdateGate>
     with WidgetsBindingObserver {
   bool _checkingUpdate = true;
-  bool _requiresUpdate = false;
+  bool _requiresForceUpdate = false;
   bool _inMaintenance = false;
   bool _forceShowContent = false;
+  bool _optionalPromptScheduled = false;
   AppUpdatePolicy? _policy;
   MaintenancePolicy? _maintenancePolicy;
   String? _storeUrl;
@@ -86,7 +88,8 @@ class _AppUpdateGateState extends State<AppUpdateGate>
     if (!mounted) return;
     setState(() {
       _checkingUpdate = false;
-      _requiresUpdate = updateResult.requiresUpdate;
+      _requiresForceUpdate =
+          updateResult.requiresUpdate && updateResult.isForceUpdate;
       _policy = updateResult.policy;
       _storeUrl = updateResult.storeUrl;
       _currentBuildNumber = updateResult.currentBuildNumber;
@@ -94,12 +97,31 @@ class _AppUpdateGateState extends State<AppUpdateGate>
       _inMaintenance = maintenanceResult.isActive;
       _maintenancePolicy = maintenanceResult.policy;
     });
+
+    if (!_requiresForceUpdate && !_inMaintenance) {
+      _scheduleOptionalUpdatePrompt();
+    }
+  }
+
+  void _scheduleOptionalUpdatePrompt() {
+    if (_optionalPromptScheduled) return;
+    _optionalPromptScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_maybeShowOptionalUpdatePrompt());
+    });
+  }
+
+  Future<void> _maybeShowOptionalUpdatePrompt() async {
+    if (!mounted || _requiresForceUpdate || _inMaintenance) return;
+    final optional = await AppUpdateService.evaluateOptionalUpdate();
+    if (!mounted || !optional.requiresUpdate || optional.isForceUpdate) return;
+    final shouldShow = await AppUpdateChecker.shouldShowOptionalPrompt(optional);
+    if (!mounted || !shouldShow) return;
+    await AppUpdateChecker.promptOptionalUpdate(context, optional);
   }
 
   bool _isBootstrapping(AppProvider provider) {
     if (_forceShowContent) return false;
-    // لا نحجب الواجهة أثناء تسجيل الدخول أو المزامنة الخلفية —
-    // هذا كان يسبب شاشة فارغة/رمادية على بعض الهواتف.
     return !provider.isReady || provider.isHydrating;
   }
 
@@ -122,7 +144,7 @@ class _AppUpdateGateState extends State<AppUpdateGate>
       return const StartupSplashScreen();
     }
 
-    if (_requiresUpdate && _policy != null) {
+    if (_requiresForceUpdate && _policy != null) {
       return ForceUpdateScreen(
         policy: _policy!,
         storeUrl: _storeUrl,

@@ -277,26 +277,40 @@ async function getActiveDriversByTaxiType({
     .order('location_updated_at', { ascending: false })
     .limit(Math.min(Math.max(Number(limit) || 200, 1), 500));
   if (error) throw new Error(error.message);
-  return (data || [])
+  const drivers = (data || [])
     .map(normalizeDriverLocation)
     .filter(Boolean)
     .filter((driver) => !excludeSet.has(driver.phone));
+  if (drivers.length === 0) return [];
+
+  // استبعاد الموقوفين من الإدارة حتى لو بقي صفّهم online في driver_locations.
+  const phones = drivers.map((d) => d.phone).filter(Boolean);
+  const variants = [...new Set(phones.flatMap((p) => getPhoneVariants(p)))];
+  const { data: suspendedRows, error: suspendedError } = await supabase
+    .from('driver_profiles')
+    .select('phone')
+    .in('phone', variants)
+    .eq('is_suspended', true);
+  if (suspendedError) {
+    console.error(
+      'getActiveDriversByTaxiType suspend filter error:',
+      suspendedError.message,
+    );
+    return drivers;
+  }
+  const suspended = new Set(
+    (suspendedRows || [])
+      .flatMap((row) => getPhoneVariants(row.phone))
+      .filter(Boolean),
+  );
+  if (suspended.size === 0) return drivers;
+  return drivers.filter((driver) => !suspended.has(driver.phone));
 }
 
 async function getActiveDriverPhonesByTaxiType(taxiType = 'economic') {
   if (!(await hasDriverLocationsTable())) return null;
-  const supabase = assertSupabaseAdmin();
-  const { data, error } = await supabase
-    .from('driver_locations')
-    .select('phone')
-    .eq('is_online', true)
-    .eq('available', true)
-    .eq('is_approved', true)
-    .eq('taxi_type', normalizeTaxiType(taxiType))
-    .order('updated_at', { ascending: false })
-    .limit(500);
-  if (error) throw new Error(error.message);
-  return (data || []).map((row) => String(row.phone || '').trim()).filter(Boolean);
+  const drivers = await getActiveDriversByTaxiType({ taxiType, limit: 500 });
+  return drivers.map((d) => d.phone).filter(Boolean);
 }
 
 module.exports = {

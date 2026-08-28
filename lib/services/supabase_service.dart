@@ -198,9 +198,10 @@ class SupabaseService {
 
   static Future<void> cancelAssignedDeliveryOrder(
     String courierPhone,
-    String orderId,
-  ) =>
-      _db.cancelAssignedDeliveryOrder(courierPhone, orderId);
+    String orderId, {
+    required String reason,
+  }) =>
+      _db.cancelAssignedDeliveryOrder(courierPhone, orderId, reason: reason);
 
   static Future<Map<String, dynamic>> loadAdminReports(String phone) =>
       _db.loadAdminReports(phone);

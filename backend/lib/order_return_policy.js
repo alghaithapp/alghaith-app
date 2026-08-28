@@ -1,5 +1,10 @@
 'use strict';
 
+const {
+  END_REASONS,
+  recordDeliveryAssignmentEnd,
+} = require('./delivery_assignment_history');
+
 function deliveryStatusOf(value) {
   return String(value || '').trim().toLowerCase();
 }
@@ -72,6 +77,31 @@ function applyCustomerCancelReturnPolicy({
   }
 
   if (nextStatus === 'cancelled' && prevStatus === 'delivering') {
+    const activeCourierPhone = String(
+      previousMeta?.courierPhone ||
+        next.courierPhone ||
+        next.assignedCourierPhone ||
+        nextData.courier_phone ||
+        nextData.courierPhone ||
+        '',
+    ).trim();
+    if (activeCourierPhone && !goodsInCourierHand(previousDelivery)) {
+      const historyBase = {
+        ...next,
+        deliveryAssignmentHistory:
+          next.deliveryAssignmentHistory ??
+          previousMeta?.payload?.deliveryAssignmentHistory ??
+          [],
+      };
+      Object.assign(
+        next,
+        recordDeliveryAssignmentEnd(historyBase, {
+          phone: activeCourierPhone,
+          reason: END_REASONS.CUSTOMER_CANCELLED,
+          at: stamp,
+        }),
+      );
+    }
     next.courierPhone = null;
     delete next.assignedCourierPhone;
     delete next.assignedCourierName;

@@ -268,38 +268,66 @@ export function OperatorDetailPage({ kind }: Props) {
         <AdminMediaGallery items={operatorDocumentItems(kind, row)} />
       </div>
 
-      {hasPermission('canApprove') && (
+      {(hasPermission('canApprove') || hasPermission('canSuspend')) && (
         <div className="adm-card">
           <h3 style={{ marginTop: 0 }}>الإجراءات</h3>
+          {isDriver && row.isSuspended ? (
+            <div className="adm-alert adm-alert-error" style={{ marginBottom: 12 }}>
+              هذا الكابتن موقوف: لن تصله طلبات تكسي ولا إشعارات طلبات حتى يُرفع الإيقاف.
+            </div>
+          ) : null}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-            {!isApproved ? (
+            {hasPermission('canApprove') &&
+              (!isApproved ? (
+                <button
+                  type="button"
+                  className="adm-btn adm-btn-primary"
+                  disabled={approveMut.isPending}
+                  onClick={() => approveMut.mutate(true)}
+                >
+                  موافقة
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="adm-btn adm-btn-secondary"
+                  disabled={approveMut.isPending}
+                  onClick={() => approveMut.mutate(false)}
+                >
+                  إلغاء الموافقة
+                </button>
+              ))}
+            {hasPermission('canSuspend') && (
               <button
                 type="button"
-                className="adm-btn adm-btn-primary"
-                disabled={approveMut.isPending}
-                onClick={() => approveMut.mutate(true)}
+                className={row.isSuspended ? 'adm-btn adm-btn-primary' : 'adm-btn adm-btn-danger'}
+                disabled={suspendMut.isPending}
+                onClick={() => {
+                  const next = !row.isSuspended;
+                  const ok = window.confirm(
+                    next
+                      ? isDriver
+                        ? 'تعليق حساب الكابتن؟ لن تصله طلبات ولا إشعارات رحلات حتى ترفع التعليق.'
+                        : 'إيقاف هذا الحساب؟'
+                      : isDriver
+                        ? 'رفع تعليق الكابتن وإعادة إمكانية استقبال الطلبات؟'
+                        : 'إلغاء إيقاف الحساب؟',
+                  );
+                  if (!ok) return;
+                  suspendMut.mutate(next);
+                }}
               >
-                موافقة
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="adm-btn adm-btn-secondary"
-                disabled={approveMut.isPending}
-                onClick={() => approveMut.mutate(false)}
-              >
-                إلغاء الموافقة
+                {row.isSuspended
+                  ? isDriver
+                    ? 'رفع تعليق الكابتن'
+                    : 'إلغاء الإيقاف'
+                  : isDriver
+                    ? 'تعليق الكابتن'
+                    : 'إيقاف الحساب'}
               </button>
             )}
-            <button
-              type="button"
-              className="adm-btn adm-btn-secondary"
-              disabled={suspendMut.isPending}
-              onClick={() => suspendMut.mutate(!row.isSuspended)}
-            >
-              {row.isSuspended ? 'إلغاء الإيقاف' : 'إيقاف الحساب'}
-            </button>
           </div>
+          {hasPermission('canApprove') && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 420 }}>
             <input
               className="adm-input"
@@ -323,6 +351,7 @@ export function OperatorDetailPage({ kind }: Props) {
               رفض الطلب
             </button>
           </div>
+          )}
         </div>
       )}
 

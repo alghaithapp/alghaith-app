@@ -13,10 +13,14 @@ router.get('/update-policy', async (_req, res) => {
   try {
     const cached = await remember('app:update-policy', DEFAULT_TTLS.appPolicy, async () => {
       const policy = await getAppUpdatePolicy();
+      const minBuildNumber = policy.forceUpdateEnabled
+        ? policy.minBuildNumber
+        : 1;
       return {
         ...policy,
-        minBuildNumber: 1,
-        forceUpdate: false,
+        minBuildNumber,
+        forceUpdate: policy.forceUpdateEnabled === true,
+        optionalUpdateUsesStore: true,
       };
     });
     setCacheHeader(res, cached.cacheHit, cached.cacheSource);

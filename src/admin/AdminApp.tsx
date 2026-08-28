@@ -21,6 +21,7 @@ import { AllProfessionalsPage, PendingProfessionalsPage } from './features/profe
 import { ProfessionalDetailPage } from './features/professionals/ProfessionalDetailPage';
 import { PushNotificationsPage } from './features/notifications/PushNotificationsPage';
 import { MaintenancePage } from './features/settings/MaintenancePage';
+import { AppUpdatePage } from './features/settings/AppUpdatePage';
 import { OpsSettingsPage } from './features/settings/OpsSettingsPage';
 import { AuditLogsPage } from './features/audit/AuditLogsPage';
 import { TaxiPlacesPage } from './features/taxi/TaxiPlacesPage';
@@ -29,6 +30,7 @@ import { TaxiDeliveryPage } from './features/taxi/TaxiDeliveryPage';
 import { TaxiRatingsPage } from './features/taxi/TaxiRatingsPage';
 import { TaxiDriverCancellationsPage } from './features/taxi/TaxiDriverCancellationsPage';
 import { SupportChatPage } from './features/support-chat/SupportChatPage';
+import { DeliveryAssigneeCancellationsPage } from './features/orders/DeliveryAssigneeCancellationsPage';
 import { OrdersOpsPage } from './features/orders/OrdersOpsPage';
 import { KashierOpsPage } from './features/kashier/KashierOpsPage';
 import { LiveOpsPage } from './features/live/LiveOpsPage';
@@ -86,10 +88,12 @@ function ProtectedRoutes() {
         <Route path="admins" element={<AdminsPage />} />
         <Route path="notifications" element={<PushNotificationsPage />} />
         <Route path="maintenance" element={<MaintenancePage />} />
+        <Route path="app-update" element={<AppUpdatePage />} />
         <Route path="audit" element={<AuditLogsPage />} />
         <Route path="support-chat" element={<SupportChatPage />} />
         <Route path="tickets" element={<SupportTicketsPage />} />
         <Route path="orders" element={<OrdersOpsPage />} />
+        <Route path="delivery-cancellations" element={<DeliveryAssigneeCancellationsPage />} />
         <Route path="ops-settings" element={<OpsSettingsPage />} />
         <Route path="kashier" element={<KashierOpsPage />} />
         <Route path="taxi" element={<TaxiOpsPage />} />

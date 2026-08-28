@@ -25,8 +25,8 @@ class MaintenanceService {
     bool isAdmin = false,
   }) async {
     final policy = await _loadPolicy();
-    if (policy == null || !policy.enabled) {
-      return const MaintenanceCheckResult(isActive: false);
+    if (policy == null || !policy.appliesToCurrentDevice()) {
+      return MaintenanceCheckResult(isActive: false, policy: policy);
     }
 
     if (policy.allowAdminBypass && isAdmin) {

@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Construction, LoaderCircle } from 'lucide-react';
-import type { MaintenancePolicy } from '../../../admin-types';
+import type { MaintenancePolicy, MaintenanceTargetPlatform } from '../../../admin-types';
 import { loadMaintenancePolicy, saveMaintenancePolicy } from '../../../admin-api';
 import { useAdminToken } from '../../context/AuthContext';
 
 type Draft = {
   enabled: boolean;
+  targetPlatform: MaintenanceTargetPlatform;
   messageAr: string;
   messageEn: string;
   allowAdminBypass: boolean;
@@ -13,11 +14,40 @@ type Draft = {
 
 const DEFAULT_DRAFT: Draft = {
   enabled: false,
+  targetPlatform: 'all',
   messageAr:
     'التطبيق قيد الصيانة حالياً. نعمل على حل المشكلة ونعود قريباً. شكراً لصبركم.',
   messageEn: 'The app is under maintenance. We will be back soon.',
   allowAdminBypass: true,
 };
+
+const PLATFORM_OPTIONS: Array<{
+  value: MaintenanceTargetPlatform;
+  label: string;
+  hint: string;
+}> = [
+  {
+    value: 'all',
+    label: 'آيفون وأندرويد معاً',
+    hint: 'تظهر شاشة الصيانة على جميع أجهزة التطبيق.',
+  },
+  {
+    value: 'android',
+    label: 'أندرويد فقط',
+    hint: 'مستخدمو آيفون يتابعون استخدام التطبيق بشكل طبيعي.',
+  },
+  {
+    value: 'ios',
+    label: 'آيفون فقط',
+    hint: 'مستخدمو أندرويد يتابعون استخدام التطبيق بشكل طبيعي.',
+  },
+];
+
+function normalizeTargetPlatform(value: unknown): MaintenanceTargetPlatform {
+  const raw = String(value ?? 'all').trim().toLowerCase();
+  if (raw === 'android' || raw === 'ios') return raw;
+  return 'all';
+}
 
 export function MaintenancePage() {
   const token = useAdminToken();
@@ -36,6 +66,7 @@ export function MaintenancePage() {
       setPolicy(data);
       setDraft({
         enabled: Boolean(data.enabled),
+        targetPlatform: normalizeTargetPlatform(data.targetPlatform),
         messageAr: data.messageAr || DEFAULT_DRAFT.messageAr,
         messageEn: data.messageEn || DEFAULT_DRAFT.messageEn,
         allowAdminBypass: data.allowAdminBypass !== false,
@@ -60,6 +91,7 @@ export function MaintenancePage() {
     try {
       const res = await saveMaintenancePolicy(token, {
         enabled: draft.enabled,
+        targetPlatform: draft.targetPlatform,
         messageAr: draft.messageAr.trim(),
         messageEn: draft.messageEn.trim(),
         allowAdminBypass: draft.allowAdminBypass,
@@ -68,6 +100,7 @@ export function MaintenancePage() {
       setPolicy(saved);
       setDraft({
         enabled: Boolean(saved.enabled),
+        targetPlatform: normalizeTargetPlatform(saved.targetPlatform),
         messageAr: saved.messageAr || draft.messageAr,
         messageEn: saved.messageEn || draft.messageEn,
         allowAdminBypass: saved.allowAdminBypass !== false,
@@ -142,7 +175,9 @@ export function MaintenancePage() {
               className="adm-badge adm-badge-warning"
               style={{ display: 'inline-block', marginBottom: 16 }}
             >
-              الصيانة مفعّلة حالياً — المستخدمون محجوبون عن التطبيق
+              الصيانة مفعّلة —{' '}
+              {PLATFORM_OPTIONS.find((item) => item.value === draft.targetPlatform)?.label ??
+                'جميع الأجهزة'}
             </p>
           )}
 
@@ -157,9 +192,57 @@ export function MaintenancePage() {
               <span>{draft.enabled ? 'مفعّل' : 'متوقف'}</span>
             </div>
             <p style={{ margin: '6px 0 0', color: 'var(--adm-muted)', fontSize: '0.85rem' }}>
-              عند الحفظ مع التفعيل يُحجب التطبيق فوراً ويصل إشعار لجميع المستخدمين.
+              عند الحفظ مع التفعيل تُحجب الأجهزة المختارة فوراً ويصل إشعار push للمنصة المحددة.
             </p>
           </label>
+
+          {draft.enabled && (
+            <fieldset
+              className="adm-field"
+              style={{
+                display: 'block',
+                marginBottom: 16,
+                border: '1px solid var(--adm-border, #e5e7eb)',
+                borderRadius: 12,
+                padding: '12px 14px',
+              }}
+            >
+              <legend className="adm-stat-label" style={{ padding: '0 6px' }}>
+                المنصة المستهدفة
+              </legend>
+              <div style={{ display: 'grid', gap: 10, marginTop: 8 }}>
+                {PLATFORM_OPTIONS.map((option) => (
+                  <label
+                    key={option.value}
+                    style={{
+                      display: 'flex',
+                      gap: 10,
+                      alignItems: 'flex-start',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <input
+                      type="radio"
+                      name="maintenance-target-platform"
+                      checked={draft.targetPlatform === option.value}
+                      onChange={() =>
+                        setDraft({ ...draft, targetPlatform: option.value })
+                      }
+                      style={{ marginTop: 4 }}
+                    />
+                    <span>
+                      <strong style={{ display: 'block', fontSize: '0.95rem' }}>
+                        {option.label}
+                      </strong>
+                      <span style={{ color: 'var(--adm-muted)', fontSize: '0.85rem' }}>
+                        {option.hint}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
 
           <label className="adm-field" style={{ display: 'block', marginBottom: 16 }}>
             <span className="adm-stat-label">رسالة شاشة الصيانة (عربي)</span>

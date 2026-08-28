@@ -2037,8 +2037,20 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
   }
   try {
     const { invalidateCache, invalidateCachePrefix } = require('../lib/response_cache');
-    await invalidateCachePrefix('marketplace:catalog-products:');
+    await Promise.all([
+      invalidateCachePrefix('marketplace:shopping-stores:'),
+      invalidateCachePrefix('marketplace:restaurant-stores:'),
+      invalidateCachePrefix('marketplace:service-stores:'),
+      invalidateCachePrefix('marketplace:catalog-products:'),
+    ]);
     invalidateCache('marketplace:offer-catalog-products');
+    invalidateCache('marketplace:stats');
+    try {
+      const { scheduleEdgeSnapshotPublish } = require('../lib/edge_snapshots');
+      scheduleEdgeSnapshotPublish();
+    } catch (_) {
+      // ignore missing R2 / snapshot config
+    }
   } catch (_) {
     // ignore cache errors
   }

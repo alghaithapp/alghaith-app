@@ -1134,7 +1134,15 @@ router.put('/admin/app-update-policy', async (req, res) => {
     const policy = await saveAdminAppUpdatePolicy(phone, {
       minBuildNumber: req.body?.minBuildNumber ?? req.body?.min_build_number,
       minVersionName: req.body?.minVersionName ?? req.body?.min_version_name,
+      forceUpdateEnabled:
+        req.body?.forceUpdateEnabled ?? req.body?.force_update_enabled,
+      publishedLatestBuildNumber:
+        req.body?.publishedLatestBuildNumber ?? req.body?.published_latest_build_number,
+      publishedLatestVersionName:
+        req.body?.publishedLatestVersionName ?? req.body?.published_latest_version_name,
       messageAr: req.body?.messageAr ?? req.body?.message_ar,
+      optionalUpdateMessageAr:
+        req.body?.optionalUpdateMessageAr ?? req.body?.optional_update_message_ar,
       androidStoreUrl: req.body?.androidStoreUrl ?? req.body?.android_store_url,
       iosStoreUrl: req.body?.iosStoreUrl ?? req.body?.ios_store_url,
     });
@@ -1144,6 +1152,32 @@ router.put('/admin/app-update-policy', async (req, res) => {
     const message = error?.message || 'Failed to save app update policy.';
     const status = message.includes('Admin access') ? 403 : 500;
     return res.status(status).json({ message });
+  }
+});
+
+router.get('/admin/app-update-policy/store-live', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { assertAdminAccess } = require('../supabase_repo/users');
+    await assertAdminAccess(phone);
+    const { getLiveStoreVersionsForAdmin } = require('../supabase_repo/admin');
+    const store = await getLiveStoreVersionsForAdmin();
+    return res.json(store);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to load live store versions.');
+  }
+});
+
+router.post('/admin/app-update-policy/publish-from-store', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { publishAppUpdateFromStore } = require('../supabase_repo/admin');
+    const result = await publishAppUpdateFromStore(phone, req.body || {});
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to publish store version.');
   }
 });
 
@@ -1169,6 +1203,7 @@ router.put('/admin/maintenance', async (req, res) => {
     if (!phone) return;
     const result = await saveAdminMaintenancePolicy(phone, {
       enabled: req.body?.enabled,
+      targetPlatform: req.body?.targetPlatform ?? req.body?.target_platform,
       messageAr: req.body?.messageAr ?? req.body?.message_ar,
       messageEn: req.body?.messageEn ?? req.body?.message_en,
       allowAdminBypass:
@@ -1730,6 +1765,47 @@ router.put('/admin/taxi/driver-cancellations/:id/review', async (req, res) => {
     return res.json(result);
   } catch (error) {
     return adminOpsError(res, error, 'Failed to review driver cancellation.');
+  }
+});
+
+router.get('/admin/delivery/assignee-cancellations', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { assertAdminAccess } = require('../supabase_repo/users');
+    await assertAdminAccess(phone);
+    const cancellations = require('../supabase_repo/delivery_assignee_cancellations');
+    const result = await cancellations.listAssigneeCancellationsForAdmin({
+      status: parseQueryValue(req.query.status),
+      page: Number(req.query.page ?? 1),
+      limit: Number(req.query.limit ?? 25),
+    });
+    return res.json(result);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to load delivery assignee cancellations.');
+  }
+});
+
+router.put('/admin/delivery/assignee-cancellations/:id/review', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { assertAdminAccess } = require('../supabase_repo/users');
+    await assertAdminAccess(phone);
+    const cancellations = require('../supabase_repo/delivery_assignee_cancellations');
+    const decision = String(req.body?.decision || req.body?.status || '').trim();
+    if (decision !== 'approved' && decision !== 'rejected') {
+      return res.status(400).json({ message: 'decision must be approved or rejected.' });
+    }
+    const result = await cancellations.reviewAssigneeCancellation(
+      phone,
+      req.params.id,
+      decision,
+      req.body?.note,
+    );
+    return res.json(result);
+  } catch (error) {
+    return adminOpsError(res, error, 'Failed to review delivery assignee cancellation.');
   }
 });
 

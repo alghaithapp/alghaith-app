@@ -565,7 +565,7 @@ class DeliveryActiveGroupCard extends StatelessWidget {
             : 'طلب #${group.orderNumber} · توصيل نشط')
         : 'طلبات: ${group.orders.map((o) => '#${o.orderNumber}').join(' · ')}';
 
-    final confirmed = await showCancelDeliverySheet(
+    final reason = await showCancelDeliverySheet(
       context,
       storeName: storeName,
       orderLabel: orderLabel,
@@ -578,20 +578,20 @@ class DeliveryActiveGroupCard extends StatelessWidget {
           ? 'عنوان الزبون'
           : group.customerAddress.trim(),
     );
-    if (!confirmed || !context.mounted) return;
+    if (reason == null || !context.mounted) return;
 
     final courier = context.courierProvider;
     try {
       if (group.groupId != null) {
-        await courier.cancelAssignedDeliveryGroup(group.groupId!);
+        await courier.cancelAssignedDeliveryGroup(group.groupId!, reason: reason);
       } else {
-        await courier.cancelAssignedDelivery(group.orders.first.id);
+        await courier.cancelAssignedDelivery(group.orders.first.id, reason: reason);
       }
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'تم إلغاء التوصيل. سيُعرض الطلب على مندوبين آخرين.',
+              'تم إلغاء التوصيل. سيُراجع الإدارة السبب، ويُعرض الطلب على مندوبين آخرين.',
               style: TextStyle(fontFamily: 'Cairo'),
             ),
           ),

@@ -333,11 +333,13 @@ class DatabaseRepository {
 
   Future<void> cancelAssignedDeliveryOrder(
     String courierPhone,
-    String orderId,
-  ) async {
+    String orderId, {
+    required String reason,
+  }) async {
     await ApiClient.instance.put('/db/delivery-order/cancel', body: {
       'phone': _phone(courierPhone),
       'orderId': orderId,
+      'reason': reason,
     });
   }
 

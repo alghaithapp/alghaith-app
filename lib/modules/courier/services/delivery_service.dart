@@ -322,7 +322,7 @@ class DeliveryService extends ChangeNotifier {
     }
   }
 
-  Future<void> cancelAssignedDelivery(String orderId) async {
+  Future<void> cancelAssignedDelivery(String orderId, {required String reason}) async {
     final phone = _trimmedOrNull(_authPhone);
     if (phone == null) return;
 
@@ -334,24 +334,24 @@ class DeliveryService extends ChangeNotifier {
       }
     }
     if (target != null && target.groupId != null) {
-      await cancelAssignedDeliveryGroup(target.groupId!);
+      await cancelAssignedDeliveryGroup(target.groupId!, reason: reason);
       return;
     }
 
-    await SupabaseService.cancelAssignedDeliveryOrder(phone, orderId);
+    await SupabaseService.cancelAssignedDeliveryOrder(phone, orderId, reason: reason);
     _courierAssignedOrders.removeWhere((order) => order.id == orderId);
     notifyListeners();
     await refreshCourierOrders();
   }
 
-  Future<void> cancelAssignedDeliveryGroup(String groupId) async {
+  Future<void> cancelAssignedDeliveryGroup(String groupId, {required String reason}) async {
     final phone = _trimmedOrNull(_authPhone);
     if (phone == null) return;
     final related =
         _courierAssignedOrders.where((o) => o.groupId == groupId).toList();
     if (related.isEmpty) return;
     for (final order in related) {
-      await SupabaseService.cancelAssignedDeliveryOrder(phone, order.id);
+      await SupabaseService.cancelAssignedDeliveryOrder(phone, order.id, reason: reason);
     }
     _courierAssignedOrders.removeWhere((o) => o.groupId == groupId);
     notifyListeners();

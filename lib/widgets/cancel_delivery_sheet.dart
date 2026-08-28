@@ -6,15 +6,15 @@ const _muted = Color(0xFF6B7C80);
 const _line = Color(0xFFD7E0E3);
 const _danger = Color(0xFFC62828);
 
-/// ورقة تأكيد إلغاء التوصيل للمندوب. تعيد `true` عند التأكيد.
-Future<bool> showCancelDeliverySheet(
+/// ورقة تأكيد إلغاء التوصيل للمندوب. تعيد سبب الإلغاء عند التأكيد.
+Future<String?> showCancelDeliverySheet(
   BuildContext context, {
   required String storeName,
   String? orderLabel,
   String? pickupAddress,
   String? dropoffAddress,
 }) async {
-  final result = await showModalBottomSheet<bool>(
+  final result = await showModalBottomSheet<String?>(
     context: context,
     isScrollControlled: true,
     isDismissible: true,
@@ -28,10 +28,10 @@ Future<bool> showCancelDeliverySheet(
       dropoffAddress: dropoffAddress,
     ),
   );
-  return result == true;
+  return result?.trim().isNotEmpty == true ? result!.trim() : null;
 }
 
-class _CancelDeliverySheet extends StatelessWidget {
+class _CancelDeliverySheet extends StatefulWidget {
   const _CancelDeliverySheet({
     required this.storeName,
     this.orderLabel,
@@ -43,6 +43,24 @@ class _CancelDeliverySheet extends StatelessWidget {
   final String? orderLabel;
   final String? pickupAddress;
   final String? dropoffAddress;
+
+  @override
+  State<_CancelDeliverySheet> createState() => _CancelDeliverySheetState();
+}
+
+class _CancelDeliverySheetState extends State<_CancelDeliverySheet> {
+  final _reasonController = TextEditingController();
+
+  @override
+  void dispose() {
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  String get storeName => widget.storeName;
+  String? get orderLabel => widget.orderLabel;
+  String? get pickupAddress => widget.pickupAddress;
+  String? get dropoffAddress => widget.dropoffAddress;
 
   String get _initial {
     final name = storeName.trim();
@@ -116,7 +134,8 @@ class _CancelDeliverySheet extends StatelessWidget {
                             ),
                             SizedBox(height: 4),
                             Text(
-                              'لن يُلغى طلب الزبون — فقط تتنازل عن هذا التوصيل.',
+                              'لن يُلغى طلب الزبون — فقط تتنازل عن هذا التوصيل. '
+                              'يُرسل السبب للإدارة للمراجعة (موافقة بلا عقوبة أو رفض مع عقوبة).',
                               style: TextStyle(
                                 fontFamily: 'Cairo',
                                 fontSize: 13.5,
@@ -128,6 +147,19 @@ class _CancelDeliverySheet extends StatelessWidget {
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _reasonController,
+                    maxLines: 3,
+                    maxLength: 300,
+                    decoration: const InputDecoration(
+                      labelText: 'سبب الإلغاء',
+                      hintText: 'اكتب سبب الإلغاء...',
+                      hintStyle: TextStyle(fontFamily: 'Cairo'),
+                      border: OutlineInputBorder(),
+                    ),
+                    style: const TextStyle(fontFamily: 'Cairo'),
                   ),
                   const SizedBox(height: 16),
                   Container(
@@ -265,7 +297,11 @@ class _CancelDeliverySheet extends StatelessWidget {
                         child: SizedBox(
                           height: 50,
                           child: FilledButton(
-                            onPressed: () => Navigator.of(context).pop(true),
+                            onPressed: () {
+                              final reason = _reasonController.text.trim();
+                              if (reason.length < 3) return;
+                              Navigator.of(context).pop(reason);
+                            },
                             style: FilledButton.styleFrom(
                               backgroundColor: _danger,
                               foregroundColor: Colors.white,

@@ -168,6 +168,9 @@ enum ShopHoursRowStyle {
 }
 
 class ShopRestaurantCard extends StatelessWidget {
+  static const double _imageSize = 92;
+  static const int _descriptionWordLimit = 12;
+
   final Map<String, dynamic> data;
   final bool isRestaurant;
   final bool contactOnly;
@@ -180,6 +183,9 @@ class ShopRestaurantCard extends StatelessWidget {
   final bool directoryMockupStyle;
   final ShopCardTrailingStyle trailingStyle;
   final ShopHoursRowStyle hoursRowStyle;
+  final bool showCategory;
+  final bool showAddress;
+  final bool centerNameAndDescription;
   final VoidCallback onTap;
   final bool isFavorite;
   final VoidCallback? onFavorite;
@@ -197,6 +203,9 @@ class ShopRestaurantCard extends StatelessWidget {
     this.directoryMockupStyle = false,
     this.trailingStyle = ShopCardTrailingStyle.favorite,
     this.hoursRowStyle = ShopHoursRowStyle.none,
+    this.showCategory = false,
+    this.showAddress = false,
+    this.centerNameAndDescription = true,
     required this.onTap,
     this.isFavorite = false,
     this.onFavorite,
@@ -214,6 +223,17 @@ class ShopRestaurantCard extends StatelessWidget {
       return 'دعاية وإعلان';
     }
     return 'مطبعة';
+  }
+
+  static String truncateDescriptionWords(
+    String text, {
+    int maxWords = _descriptionWordLimit,
+  }) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return '';
+    final words = trimmed.split(RegExp(r'\s+'));
+    if (words.length <= maxWords) return trimmed;
+    return '${words.take(maxWords).join(' ')}…';
   }
 
   static List<String> _typeParts({
@@ -260,6 +280,7 @@ class ShopRestaurantCard extends StatelessWidget {
     final isOpenNow = MerchantProfileFields.isAcceptingCustomerCalls(profile);
     final storeName = MerchantProfileFields.name(profile);
     final description = profile['description']?.toString().trim() ?? '';
+    final cardDescription = truncateDescriptionWords(description);
     final address = MerchantProfileFields.addressFromMap(profile);
     final hours = MerchantProfileFields.workingHoursLabel(profile);
     final specialty = MerchantProfileFields.specialtiesLabel(profile);
@@ -295,6 +316,398 @@ class ShopRestaurantCard extends StatelessWidget {
         directoryMockupStyle ? AppColors.primary : AppColors.textSecondary;
     final effectiveTrailing = trailingStyle;
 
+    Widget? trailingAction;
+    if (effectiveTrailing == ShopCardTrailingStyle.favorite &&
+        onFavorite != null) {
+      trailingAction = Material(
+        color: Colors.transparent,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onFavorite,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(start: 4),
+            child: Icon(
+              isFavorite
+                  ? Icons.favorite_rounded
+                  : Icons.favorite_border_rounded,
+              color: isFavorite
+                  ? const Color(0xFFE53935)
+                  : AppColors.accent,
+              size: 22,
+            ),
+          ),
+        ),
+      );
+    } else if (effectiveTrailing == ShopCardTrailingStyle.chevron) {
+      trailingAction = const Padding(
+        padding: EdgeInsetsDirectional.only(start: 2),
+        child: Icon(
+          Icons.chevron_left_rounded,
+          color: AppColors.primary,
+          size: 22,
+        ),
+      );
+    }
+
+    final titleFontSize = centerNameAndDescription ? 18.0 : 16.0;
+    final titleStyle = TextStyle(
+      fontFamily: 'Cairo',
+      fontWeight: FontWeight.w900,
+      fontSize: titleFontSize,
+      color: titleColor,
+      height: 1.3,
+      letterSpacing: 0.15,
+    );
+    final descriptionStyle = TextStyle(
+      fontFamily: 'Cairo',
+      fontSize: centerNameAndDescription ? 14.0 : 12.5,
+      height: 1.4,
+      fontWeight: FontWeight.w600,
+      color: AppColors.textSecondary,
+    );
+    final showDescription = cardDescription.isNotEmpty &&
+        !((contactOnly || printingAdsSubtitle) && showHoursRow);
+
+    Widget buildDescriptionText({required TextAlign align}) {
+      return SizedBox(
+        width: centerNameAndDescription ? double.infinity : null,
+        child: Text(
+          cardDescription,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: align,
+          textScaler: TextScaler.noScaling,
+          style: descriptionStyle,
+        ),
+      );
+    }
+
+    Widget buildTitleText() {
+      return SizedBox(
+        width: double.infinity,
+        child: Text(
+          storeName.isNotEmpty ? storeName : typeLabel,
+          textAlign:
+              centerNameAndDescription ? TextAlign.center : TextAlign.start,
+          textScaler: TextScaler.noScaling,
+          style: titleStyle,
+        ),
+      );
+    }
+
+    Widget buildTitleRow() {
+      if (centerNameAndDescription) {
+        return buildTitleText();
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: buildTitleText()),
+          if (trailingAction != null) trailingAction!,
+        ],
+      );
+    }
+
+    Widget buildTextColumn() {
+      if (centerNameAndDescription) {
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            buildTitleRow(),
+            if (showDescription) ...[
+              const SizedBox(height: 8),
+              buildDescriptionText(align: TextAlign.center),
+            ],
+          ],
+        );
+      }
+
+      final children = <Widget>[
+        buildTitleRow(),
+        if (showCategory) ...[
+          const SizedBox(height: 4),
+          _GoldDotTypeLine(parts: typeParts),
+        ],
+        if (showDescription) ...[
+          const SizedBox(height: 8),
+          buildDescriptionText(
+            align: centerNameAndDescription
+                ? TextAlign.center
+                : TextAlign.start,
+          ),
+        ],
+        if (showAddress && address.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(
+                Icons.location_on_rounded,
+                size: 15,
+                color: iconColor,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  address,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (showDoctorSpecialty && workingDays.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Icon(
+                Icons.calendar_month_outlined,
+                size: 15,
+                color: iconColor,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  workingDays,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (showHoursRow) ...[
+          if (resolvedHoursStyle == ShopHoursRowStyle.openToday) ...[
+            const SizedBox(height: 8),
+            CustomPaint(
+              painter: _DottedLinePainter(
+                color: const Color(0xFFD5DEE2),
+              ),
+              child: const SizedBox(
+                width: double.infinity,
+                height: 1,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(
+                  Icons.access_time_rounded,
+                  size: 15,
+                  color: const Color(0xFF2E7D32),
+                ),
+                const SizedBox(width: 4),
+                const Text(
+                  'تفتح اليوم',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF2E7D32),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    hours,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ] else ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Icon(
+                  Icons.access_time_rounded,
+                  size: 15,
+                  color: iconColor,
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    resolvedHoursStyle == ShopHoursRowStyle.dutyPrefix
+                        ? 'الدوام $hours'
+                        : hours,
+                    maxLines: showDoctorSpecialty ? 2 : 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ];
+
+      return Column(
+        mainAxisAlignment: centerNameAndDescription
+            ? MainAxisAlignment.center
+            : MainAxisAlignment.start,
+        crossAxisAlignment: centerNameAndDescription
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
+        children: children,
+      );
+    }
+
+    Widget buildLogoTile() {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: SizedBox(
+          width: _imageSize,
+          height: _imageSize,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              logo != null && logo.toString().trim().isNotEmpty
+                  ? AppImage(
+                      imageData: logo,
+                      width: _imageSize,
+                      height: _imageSize,
+                      fit: BoxFit.cover,
+                    )
+                  : ColoredBox(
+                      color: AppColors.primary.withValues(alpha: 0.08),
+                      child: Icon(
+                        isRestaurant
+                            ? Icons.restaurant_rounded
+                            : printingAdsSubtitle ||
+                                    providerTitle.contains('مطابع')
+                                ? Icons.print_rounded
+                                : providerTitle.contains('صالون')
+                                    ? Icons.content_cut_rounded
+                                    : providerTitle.contains('أطب')
+                                        ? Icons.medical_services_outlined
+                                        : providerTitle.contains('صيدل')
+                                            ? Icons.local_pharmacy_outlined
+                                            : Icons.storefront_rounded,
+                        color: AppColors.primary,
+                        size: 34,
+                      ),
+                    ),
+              Positioned(
+                left: 6,
+                right: 6,
+                bottom: 6,
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isOpenNow
+                          ? AppColors.primary.withValues(alpha: 0.92)
+                          : Colors.black.withValues(alpha: 0.62),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (directoryMockupStyle && isOpenNow) ...[
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFF4CAF50),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        Text(
+                          isOpenNow
+                              ? (printingAdsSubtitle ? 'مفتوح الآن' : 'مفتوح')
+                              : 'مغلق',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                            height: 1.1,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    Widget buildContentRow() {
+      return IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ConstrainedBox(
+                constraints:
+                    const BoxConstraints(minHeight: _imageSize),
+                child: Align(
+                  alignment: Alignment.center,
+                  child: buildTextColumn(),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            SizedBox(
+              width: _imageSize,
+              child: Center(
+                child: buildLogoTile(),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final cardBody = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (centerNameAndDescription && trailingAction != null) ...[
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: trailingAction,
+          ),
+          const SizedBox(height: 6),
+        ],
+        buildContentRow(),
+      ],
+    );
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
@@ -318,312 +731,9 @@ class ShopRestaurantCard extends StatelessWidget {
           highlightColor: AppColors.primary.withValues(alpha: 0.03),
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              storeName.isNotEmpty ? storeName : typeLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: 'Cairo',
-                                fontWeight: FontWeight.w900,
-                                fontSize: 15,
-                                color: titleColor,
-                                height: 1.25,
-                              ),
-                            ),
-                          ),
-                          if (effectiveTrailing ==
-                                  ShopCardTrailingStyle.favorite &&
-                              onFavorite != null)
-                            Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                customBorder: const CircleBorder(),
-                                onTap: onFavorite,
-                                child: Padding(
-                                  padding: const EdgeInsetsDirectional.only(
-                                    start: 4,
-                                  ),
-                                  child: Icon(
-                                    isFavorite
-                                        ? Icons.favorite_rounded
-                                        : Icons.favorite_border_rounded,
-                                    color: isFavorite
-                                        ? const Color(0xFFE53935)
-                                        : AppColors.accent,
-                                    size: 22,
-                                  ),
-                                ),
-                              ),
-                            )
-                          else if (effectiveTrailing ==
-                              ShopCardTrailingStyle.chevron)
-                            const Padding(
-                              padding: EdgeInsetsDirectional.only(start: 2),
-                              child: Icon(
-                                Icons.chevron_left_rounded,
-                                color: AppColors.primary,
-                                size: 22,
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      _GoldDotTypeLine(parts: typeParts),
-                      if (description.isNotEmpty &&
-                          !((contactOnly || printingAdsSubtitle) &&
-                              showHoursRow)) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          description,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 12.5,
-                            height: 1.35,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                      if (address.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.location_on_rounded,
-                              size: 15,
-                              color: iconColor,
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                address,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      if (showDoctorSpecialty && workingDays.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.calendar_month_outlined,
-                              size: 15,
-                              color: iconColor,
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                workingDays,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      if (showHoursRow) ...[
-                        if (resolvedHoursStyle ==
-                            ShopHoursRowStyle.openToday) ...[
-                          const SizedBox(height: 8),
-                          CustomPaint(
-                            painter: _DottedLinePainter(
-                              color: const Color(0xFFD5DEE2),
-                            ),
-                            child: const SizedBox(
-                              width: double.infinity,
-                              height: 1,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.access_time_rounded,
-                                size: 15,
-                                color: const Color(0xFF2E7D32),
-                              ),
-                              const SizedBox(width: 4),
-                              const Text(
-                                'تفتح اليوم',
-                                style: TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF2E7D32),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  hours,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ] else ...[
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.access_time_rounded,
-                                size: 15,
-                                color: iconColor,
-                              ),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: Text(
-                                  resolvedHoursStyle ==
-                                          ShopHoursRowStyle.dutyPrefix
-                                      ? 'الدوام $hours'
-                                      : hours,
-                                  maxLines: showDoctorSpecialty ? 2 : 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: SizedBox(
-                    width: 92,
-                    height: 92,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        logo != null && logo.toString().trim().isNotEmpty
-                            ? AppImage(
-                                imageData: logo,
-                                width: 92,
-                                height: 92,
-                                fit: BoxFit.cover,
-                              )
-                            : ColoredBox(
-                                color: AppColors.primary.withValues(alpha: 0.08),
-                                child: Icon(
-                                  isRestaurant
-                                      ? Icons.restaurant_rounded
-                                      : printingAdsSubtitle ||
-                                              providerTitle.contains('مطابع')
-                                          ? Icons.print_rounded
-                                          : providerTitle.contains('صالون')
-                                              ? Icons.content_cut_rounded
-                                              : providerTitle.contains('أطب')
-                                                  ? Icons
-                                                      .medical_services_outlined
-                                                  : providerTitle
-                                                          .contains('صيدل')
-                                                      ? Icons
-                                                          .local_pharmacy_outlined
-                                                      : Icons
-                                                          .storefront_rounded,
-                                  color: AppColors.primary,
-                                  size: 34,
-                                ),
-                              ),
-                        Positioned(
-                          left: 6,
-                          right: 6,
-                          bottom: 6,
-                          child: Center(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isOpenNow
-                                    ? AppColors.primary.withValues(alpha: 0.92)
-                                    : Colors.black.withValues(alpha: 0.62),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (directoryMockupStyle && isOpenNow) ...[
-                                    Container(
-                                      width: 6,
-                                      height: 6,
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFF4CAF50),
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                  ],
-                                  Text(
-                                    isOpenNow
-                                        ? (printingAdsSubtitle
-                                            ? 'مفتوح الآن'
-                                            : 'مفتوح')
-                                        : 'مغلق',
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      fontFamily: 'Cairo',
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w800,
-                                      color: Colors.white,
-                                      height: 1.1,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            child: centerNameAndDescription
+                ? cardBody
+                : buildContentRow(),
           ),
         ),
       ),
