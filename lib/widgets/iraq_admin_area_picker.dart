@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/data/iraq_admin_areas.dart';
+import '../core/data/iraq_admin_areas_catalog.dart';
 
 class IraqAdminAreaSelection {
   final String governorateId;
@@ -94,6 +95,13 @@ class IraqAdminAreaPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: IraqAdminAreasCatalog.revision,
+      builder: (context, _, __) => _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     final gov = IraqAdminAreas.governorateById(governorateId);
     final district =
         gov == null ? null : IraqAdminAreas.districtById(gov, districtId);

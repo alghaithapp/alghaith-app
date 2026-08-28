@@ -219,6 +219,94 @@ async function getNeighborhoods() {
   return configs['neighborhoods'] || {};
 }
 
+const IRAQ_ADMIN_AREAS_DEFAULTS = {
+  schemaVersion: 1,
+  governorates: [
+    {
+      id: 'wasit',
+      nameAr: 'واسط',
+      districts: [
+        {
+          id: 'kut',
+          nameAr: 'الكوت',
+          selectable: false,
+          localities: [
+            { id: 'kut_center', nameAr: 'مركز القضاء', selectable: false },
+            { id: 'kut_sheikh_saad', nameAr: 'ناحية الشيخ سعد', selectable: false },
+            { id: 'kut_wasit', nameAr: 'ناحية واسط', selectable: false },
+            { id: 'kut_rural', nameAr: 'أرياف الكوت', selectable: false },
+          ],
+        },
+        {
+          id: 'suwayra',
+          nameAr: 'الصويرة',
+          selectable: true,
+          localities: [
+            { id: 'suwayra_center', nameAr: 'الصويرة', selectable: true },
+            { id: 'suwayra_mazraa', nameAr: 'المزرعة', selectable: true },
+            { id: 'suwayra_tanmiya', nameAr: 'التنمية', selectable: true },
+            { id: 'suwayra_zubaydiya', nameAr: 'ناحية الزبيدية', selectable: false },
+            { id: 'suwayra_shahimiya', nameAr: 'ناحية الشحيمية', selectable: false },
+            { id: 'suwayra_rural', nameAr: 'أرياف الصويرة', selectable: false },
+          ],
+        },
+        {
+          id: 'aziziya',
+          nameAr: 'العزيزية',
+          selectable: false,
+          localities: [
+            { id: 'aziziya_center', nameAr: 'مركز القضاء', selectable: false },
+            { id: 'aziziya_hafriya', nameAr: 'ناحية الحفرية', selectable: false },
+            { id: 'aziziya_dabuni', nameAr: 'ناحية الدبوني', selectable: false },
+            { id: 'aziziya_rural', nameAr: 'أرياف العزيزية', selectable: false },
+          ],
+        },
+        {
+          id: 'numaniya',
+          nameAr: 'النعمانية',
+          selectable: false,
+          localities: [
+            { id: 'numaniya_center', nameAr: 'مركز القضاء', selectable: false },
+            { id: 'numaniya_ahrar', nameAr: 'ناحية الأحرار', selectable: false },
+            { id: 'numaniya_rural', nameAr: 'أرياف النعمانية', selectable: false },
+          ],
+        },
+        {
+          id: 'hai',
+          nameAr: 'الحي',
+          selectable: false,
+          localities: [
+            { id: 'hai_center', nameAr: 'مركز القضاء', selectable: false },
+            { id: 'hai_muwaffaqiya', nameAr: 'ناحية الموفقية', selectable: false },
+            { id: 'hai_bashair', nameAr: 'ناحية البشائر', selectable: false },
+            { id: 'hai_rural', nameAr: 'أرياف الحي', selectable: false },
+          ],
+        },
+        {
+          id: 'badra',
+          nameAr: 'بدرة',
+          selectable: false,
+          localities: [
+            { id: 'badra_center', nameAr: 'مركز القضاء', selectable: false },
+            { id: 'badra_jassan', nameAr: 'ناحية جصان', selectable: false },
+            { id: 'badra_zurbatiya', nameAr: 'ناحية زرباطية', selectable: false },
+            { id: 'badra_rural', nameAr: 'أرياف بدرة', selectable: false },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+async function getIraqAdminAreas() {
+  const configs = await _getConfigs();
+  const raw = configs['iraq_admin_areas'];
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.governorates)) {
+    return { ...IRAQ_ADMIN_AREAS_DEFAULTS };
+  }
+  return raw;
+}
+
 // ── Notification Texts ────────────────────────────────────────────
 async function getNotificationTexts() {
   const configs = await _getConfigs();
@@ -302,6 +390,8 @@ module.exports = {
   getHomeCategories,
   getSubCategories,
   getNeighborhoods,
+  getIraqAdminAreas,
+  IRAQ_ADMIN_AREAS_DEFAULTS,
   getNotificationTexts,
   getAppTheme,
   getCartConfig,

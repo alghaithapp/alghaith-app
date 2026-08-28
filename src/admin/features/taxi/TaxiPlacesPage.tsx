@@ -7,6 +7,7 @@ import {
   deleteTaxiPlace,
   extractTaxiPlaces,
   loadTaxiPlaces,
+  updateTaxiPlace,
   type ExtractedTaxiPlace,
 } from '../../../admin-api';
 import { useAdminToken } from '../../context/AuthContext';
@@ -42,11 +43,18 @@ export function TaxiPlacesPage() {
   const [extracted, setExtracted] = useState<ExtractedTaxiPlace[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [addingBatch, setAddingBatch] = useState(false);
+  const [filterText, setFilterText] = useState('');
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const pageSize = 25;
-  const totalPages = Math.max(1, Math.ceil(places.length / pageSize));
+  const filteredPlaces = places.filter((place) => {
+    const q = filterText.trim().toLowerCase();
+    if (!q) return true;
+    return place.name.toLowerCase().includes(q);
+  });
+  const totalPages = Math.max(1, Math.ceil(filteredPlaces.length / pageSize));
   const safePage = Math.min(page, totalPages - 1);
-  const pageItems = places.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const pageItems = filteredPlaces.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -90,6 +98,24 @@ export function TaxiPlacesPage() {
       setError(err instanceof Error ? err.message : 'فشلت إضافة المكان.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handlePatch = async (
+    place: TaxiSavedPlace,
+    patch: Partial<Pick<TaxiSavedPlace, 'kind' | 'quickPick' | 'enabled'>>,
+  ) => {
+    setUpdatingId(place.id);
+    setError('');
+    try {
+      const result = await updateTaxiPlace(token, place.id, patch);
+      setPlaces((prev) =>
+        prev.map((item) => (item.id === place.id ? { ...item, ...result.place } : item)),
+      );
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'فشل تحديث المكان.');
+    } finally {
+      setUpdatingId(null);
     }
   };
 
@@ -203,6 +229,9 @@ export function TaxiPlacesPage() {
 
       <form className="adm-card" onSubmit={handleAdd} style={{ marginBottom: 20 }}>
         <h2 style={{ margin: '0 0 12px', fontSize: '1.05rem' }}>إضافة مكان من رابط</h2>
+        <p style={{ margin: '0 0 12px', color: 'var(--adm-muted)', fontSize: '0.85rem' }}>
+          تُحفظ الأماكن ضمن منطقة خدمة <strong>الصويرة</strong> حالياً. لاحقاً يمكن إضافة مناطق أخرى وأماكن تابعة لها.
+        </p>
         <label className="adm-field">
           <span>رابط Google Maps</span>
           <input
@@ -345,11 +374,24 @@ export function TaxiPlacesPage() {
       </div>
 
       <div className="adm-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 12, flexWrap: 'wrap' }}>
           <h2 style={{ margin: 0, fontSize: '1.05rem' }}>الأماكن المحفوظة ({places.length})</h2>
-          <button type="button" className="adm-btn adm-btn-secondary" onClick={() => void refresh()} disabled={loading}>
-            تحديث
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <input
+              type="search"
+              className="adm-input"
+              placeholder="بحث بالاسم..."
+              value={filterText}
+              onChange={(e) => {
+                setFilterText(e.target.value);
+                setPage(0);
+              }}
+              style={{ minWidth: 200 }}
+            />
+            <button type="button" className="adm-btn adm-btn-secondary" onClick={() => void refresh()} disabled={loading}>
+              تحديث
+            </button>
+          </div>
         </div>
 
         {loading ? (
@@ -362,6 +404,10 @@ export function TaxiPlacesPage() {
               <thead>
                 <tr>
                   <th>الاسم</th>
+                  <th>النوع</th>
+                  <th>معروف</th>
+                  <th>مفعّل</th>
+                  <th>المنطقة</th>
                   <th>الإحداثيات</th>
                   <th>الرابط</th>
                   <th />
@@ -378,6 +424,39 @@ export function TaxiPlacesPage() {
                         </div>
                       ) : null}
                     </td>
+                    <td>
+                      <select
+                        className="adm-input"
+                        value={place.kind || 'poi'}
+                        disabled={updatingId === place.id}
+                        onChange={(e) =>
+                          void handlePatch(place, {
+                            kind: e.target.value as TaxiSavedPlace['kind'],
+                          })
+                        }
+                      >
+                        <option value="neighborhood">حي</option>
+                        <option value="landmark">معلم</option>
+                        <option value="poi">مكان</option>
+                      </select>
+                    </td>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={place.quickPick === true}
+                        disabled={updatingId === place.id}
+                        onChange={(e) => void handlePatch(place, { quickPick: e.target.checked })}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={place.enabled !== false}
+                        disabled={updatingId === place.id}
+                        onChange={(e) => void handlePatch(place, { enabled: e.target.checked })}
+                      />
+                    </td>
+                    <td>{place.serviceAreaNameAr || 'الصويرة'}</td>
                     <td dir="ltr" style={{ fontSize: '0.85rem' }}>
                       {place.latitude.toFixed(5)}, {place.longitude.toFixed(5)}
                     </td>
@@ -446,7 +525,7 @@ export function TaxiPlacesPage() {
               التالي
             </button>
             <span style={{ color: 'var(--adm-muted)', fontSize: '0.85rem', marginInlineStart: 6 }}>
-              {safePage * pageSize + 1}–{Math.min((safePage + 1) * pageSize, places.length)} من {places.length}
+              {safePage * pageSize + 1}–{Math.min((safePage + 1) * pageSize, filteredPlaces.length)} من {filteredPlaces.length}
             </span>
           </div>
         ) : null}

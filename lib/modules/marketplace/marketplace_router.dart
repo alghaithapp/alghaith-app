@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../core/eden_printing.dart';
+import '../../../services/feature_config.dart';
 import 'screens/eden_printing_screen.dart';
 import 'screens/professionals_directory_screen.dart';
 import '../real_estate/screens/real_estate_deal_hub_screen.dart';
@@ -107,6 +108,7 @@ class MarketplaceRouter {
 
     if (category.id == 'cars') {
       if (sub.id == 'taxi_request') {
+        if (!FeatureConfig().taxiCustomerEnabled) return;
         Navigator.of(context, rootNavigator: true).push(
           CupertinoPageRoute(
             builder: (_) => const TaxiCustomerShell(),
@@ -115,6 +117,7 @@ class MarketplaceRouter {
         return;
       }
       if (sub.id == 'taxi_delivery') {
+        if (!FeatureConfig().taxiDeliveryEnabled) return;
         Navigator.of(context, rootNavigator: true).push(
           CupertinoPageRoute(
             builder: (_) => const TaxiBazaarDeliveryScreen(),

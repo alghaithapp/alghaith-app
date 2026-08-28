@@ -13,6 +13,7 @@ const {
   getHomeCategories,
   getSubCategories,
   getNeighborhoods,
+  getIraqAdminAreas,
   getNotificationTexts,
   getAppTheme,
   getCartConfig,
@@ -79,7 +80,17 @@ router.get('/sub-categories', async (_req, res) => {
 
 router.get('/neighborhoods', async (_req, res) => {
   try {
+    const { normalizeNeighborhoodsConfig } = require('../services/taxi_places_config');
     const data = await getNeighborhoods();
+    return res.json(normalizeNeighborhoodsConfig(data));
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+router.get('/iraq-admin-areas', async (_req, res) => {
+  try {
+    const data = await getIraqAdminAreas();
     return res.json(data);
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -160,6 +171,9 @@ const {
   listTaxiPlaces,
   addTaxiPlaceFromMapsUrl,
   deleteTaxiPlace,
+  updateTaxiPlace,
+  listServiceAreas,
+  saveServiceAreas,
   extractPlacesAround,
   addTaxiPlacesBatch,
 } = require('../services/taxi_places_config');
@@ -211,6 +225,123 @@ router.delete('/admin/taxi-places/:id', async (req, res) => {
     const message = error?.message || 'Failed to delete taxi place.';
     const status = message.includes('غير موجود') ? 404 : 500;
     return res.status(status).json({ message });
+  }
+});
+
+router.patch('/admin/taxi-places/:id', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('./_middleware');
+    const { assertAdminPermission } = require('../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const result = await updateTaxiPlace(req.params.id, req.body || {});
+    return res.json(result);
+  } catch (error) {
+    const message = error?.message || 'Failed to update taxi place.';
+    const status = message.includes('غير موجود') ? 404 : 400;
+    return res.status(status).json({ message });
+  }
+});
+
+router.get('/admin/service-areas', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('./_middleware');
+    const { assertAdminPermission } = require('../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const data = await listServiceAreas();
+    return res.json(data);
+  } catch (error) {
+    return res.status(403).json({ message: error.message });
+  }
+});
+
+router.put('/admin/service-areas', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('./_middleware');
+    const { assertAdminPermission } = require('../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const { serviceAreas } = req.body || {};
+    const data = await saveServiceAreas(serviceAreas);
+    return res.json(data);
+  } catch (error) {
+    return res.status(400).json({ message: error.message });
+  }
+});
+
+router.get('/admin/iraq-admin-areas', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('./_middleware');
+    const { assertAdminPermission } = require('../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const data = await getIraqAdminAreas();
+    return res.json(data);
+  } catch (error) {
+    return res.status(403).json({ message: error.message });
+  }
+});
+
+router.put('/admin/iraq-admin-areas', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('./_middleware');
+    const { assertAdminPermission } = require('../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const body = req.body || {};
+    const governorates = body.governorates;
+    if (!Array.isArray(governorates) || governorates.length === 0) {
+      return res.status(400).json({ message: 'يجب توفير محافظة واحدة على الأقل.' });
+    }
+    const { updateConfig } = require('../services/app_config_service');
+    const payload = {
+      schemaVersion: 1,
+      governorates,
+      updatedAt: new Date().toISOString(),
+    };
+    await updateConfig('iraq_admin_areas', payload);
+    return res.json(payload);
+  } catch (error) {
+    return res.status(400).json({ message: error.message });
+  }
+});
+
+const {
+  getAdminFeatureFlags,
+  saveFeatureFlags,
+} = require('../services/feature_flags_service');
+
+router.get('/admin/feature-flags', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('./_middleware');
+    const { assertAdminPermission } = require('../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const data = await getAdminFeatureFlags();
+    return res.json(data);
+  } catch (error) {
+    return res.status(403).json({ message: error.message });
+  }
+});
+
+router.put('/admin/feature-flags', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('./_middleware');
+    const { assertAdminPermission } = require('../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const data = await saveFeatureFlags(req.body || {});
+    return res.json(data);
+  } catch (error) {
+    return res.status(400).json({ message: error.message });
   }
 });
 

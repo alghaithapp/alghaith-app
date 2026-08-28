@@ -1,7 +1,8 @@
 import 'package:latlong2/latlong.dart';
 
-import '../../../core/data/iraq_neighborhoods.dart';
-import '../../../services/app_config_service.dart';
+import '../../../core/data/place_models.dart';
+import '../../../core/data/taxi_catalog.dart';
+import '../data/taxi_service_areas.dart';
 import '../utils/taxi_distance_calculator.dart';
 import 'taxi_places_service.dart';
 
@@ -28,20 +29,21 @@ class TaxiPlaceSearchService {
     Map<String, dynamic>? remoteNeighborhoods,
     int localMaxResults = defaultLocalMaxResults,
     int maxResults = defaultMaxResults,
+    String? serviceAreaId,
   }) async {
     final trimmed = query.trim();
     if (trimmed.isEmpty) return [];
 
-    final searchBias = bias ??
-        LatLng(IraqNeighborhoods.centerLat, IraqNeighborhoods.centerLng);
-    final neighborhoods =
-        remoteNeighborhoods ?? AppConfigService.instance.neighborhoods;
+    final area = TaxiServiceAreas.byId(
+      serviceAreaId ?? TaxiServiceAreas.defaultAreaId,
+    );
+    final searchBias = bias ?? LatLng(area.centerLat, area.centerLng);
 
-    final localHits = IraqNeighborhoods.searchWithSources(
+    final localHits = TaxiCatalog.search(
       trimmed,
       from: searchBias,
       maxResults: localMaxResults,
-      remoteNeighborhoods: neighborhoods,
+      serviceAreaId: area.id,
     );
 
     final googleResults = trimmed.length >= googleMinQueryLength
@@ -54,6 +56,7 @@ class TaxiPlaceSearchService {
         googleResults: googleResults,
         distanceFrom: searchBias,
         maxResults: maxResults,
+        serviceAreaId: area.id,
       ),
       from: searchBias,
     );
@@ -64,7 +67,9 @@ class TaxiPlaceSearchService {
     required List<TaxiPlaceSuggestion> googleResults,
     LatLng? distanceFrom,
     int maxResults = defaultMaxResults,
+    String? serviceAreaId,
   }) {
+    final areaId = TaxiServiceAreas.normalizeAreaId(serviceAreaId);
     final merged = <TaxiPlaceSuggestion>[];
     final seen = <String>{};
 
@@ -75,9 +80,11 @@ class TaxiPlaceSearchService {
       merged.add(
         TaxiPlaceSuggestion(
           displayName: hit.place.name,
+          subtitle: TaxiServiceAreas.byId(hit.place.serviceAreaId).nameAr,
           latLng: hit.place.latlng,
           source: hit.source,
           distanceKm: km != null && km.isFinite && km >= 0 ? km : null,
+          serviceAreaId: hit.place.serviceAreaId,
         ),
       );
     }
@@ -85,7 +92,9 @@ class TaxiPlaceSearchService {
     for (final item in googleResults) {
       final key = item.displayName.trim().toLowerCase();
       if (key.isEmpty || !seen.add(key)) continue;
-      merged.add(item);
+      merged.add(
+        item.copyWith(serviceAreaId: item.serviceAreaId ?? areaId),
+      );
     }
 
     return merged.take(maxResults).toList();

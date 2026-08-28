@@ -8,6 +8,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'core/config/app_config.dart';
+import '../core/data/app_catalogs.dart';
 import 'core/storage/catalog_cache.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
@@ -142,6 +143,7 @@ Future<void> _bootstrapAsync() async {
   try {
     AppConfig.validate(throwOnError: false);
     await CatalogCache.init();
+    await AppCatalogs.bootstrap();
     await AppConfigService.instance.init();
     await SupabaseService.initialize();
     await PushNotificationService.instance.initialize();

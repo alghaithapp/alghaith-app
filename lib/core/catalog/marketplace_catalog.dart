@@ -1,4 +1,5 @@
 import '../../services/app_config_service.dart';
+import '../../services/feature_config.dart';
 import '../../models/app_models.dart';
 import '../../models/home_category_platform_override.dart';
 import 'food_venue_types.dart';
@@ -741,7 +742,10 @@ class MarketplaceCatalog {
 
   /// أقسام السيارات للزبون (بدون بيع — النشر من حساب التاجر).
   static List<MarketplaceSubCategory> get carsCustomerSubCategories =>
-      _carsSubCategories.where((sub) => sub.id != 'car_sell').toList(growable: false);
+      _carsSubCategories
+          .where((sub) => sub.id != 'car_sell')
+          .where((sub) => FeatureConfig().isSubCategoryEnabled(sub.id))
+          .toList(growable: false);
 
   /// نشر معرض السيارات: بيع فقط.
   static List<MarketplaceSubCategory> get carsSellPublishSubCategories => const [

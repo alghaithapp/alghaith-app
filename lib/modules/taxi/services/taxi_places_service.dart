@@ -21,6 +21,8 @@ class TaxiPlaceSuggestion {
   final String? source;
   /// مسافة تقريبية (خط مستقيم) من نقطة المرجع بالكيلومتر.
   final double? distanceKm;
+  /// منطقة الخدمة التابعة لها (مثلاً suwayra = الصويرة).
+  final String? serviceAreaId;
 
   const TaxiPlaceSuggestion({
     required this.displayName,
@@ -29,6 +31,7 @@ class TaxiPlaceSuggestion {
     this.googlePlaceId,
     this.source,
     this.distanceKm,
+    this.serviceAreaId,
   });
 
   bool get isGoogle => source == 'google' || googlePlaceId != null;
@@ -40,6 +43,7 @@ class TaxiPlaceSuggestion {
     String? googlePlaceId,
     String? source,
     double? distanceKm,
+    String? serviceAreaId,
   }) {
     return TaxiPlaceSuggestion(
       displayName: displayName ?? this.displayName,
@@ -48,6 +52,7 @@ class TaxiPlaceSuggestion {
       googlePlaceId: googlePlaceId ?? this.googlePlaceId,
       source: source ?? this.source,
       distanceKm: distanceKm ?? this.distanceKm,
+      serviceAreaId: serviceAreaId ?? this.serviceAreaId,
     );
   }
 

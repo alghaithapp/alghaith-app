@@ -1,4 +1,5 @@
 import '../core/config/app_config.dart';
+import '../core/data/app_catalogs.dart';
 import '../core/network/api_client.dart';
 
 /// خدمة الإعدادات الديناميكية — تُقرأ من Backend وتُخزّن مؤقتاً.
@@ -20,6 +21,7 @@ class AppConfigService {
         _fetch('home-categories'),
         _fetch('sub-categories'),
         _fetch('neighborhoods'),
+        _fetch('iraq-admin-areas'),
         _fetch('notification-texts'),
         _fetch('app-theme'),
         _fetch('cart-config'),
@@ -36,6 +38,7 @@ class AppConfigService {
         'homeCategories',
         'subCategories',
         'neighborhoods',
+        'iraqAdminAreas',
         'notificationTexts',
         'appTheme',
         'cartConfig',
@@ -48,6 +51,10 @@ class AppConfigService {
         if (results[i] != null) _configs[keys[i]] = results[i];
       }
       _loaded = true;
+      AppCatalogs.applyRemoteConfigs(
+        neighborhoods: _configs['neighborhoods'] as Map<String, dynamic>?,
+        iraqAdminAreas: _configs['iraqAdminAreas'] as Map<String, dynamic>?,
+      );
     } catch (_) {
       _loaded = true;
     }
@@ -178,6 +185,7 @@ class AppConfigService {
 
   // ═══════════════ Neighborhoods ═══════════════
   Map<String, dynamic> get neighborhoods => _configs['neighborhoods'] as Map<String, dynamic>? ?? {};
+  Map<String, dynamic> get iraqAdminAreas => _configs['iraqAdminAreas'] as Map<String, dynamic>? ?? {};
 
   // ═══════════════ Notification Texts ═══════════════
   Map<String, dynamic> get notificationTexts => _configs['notificationTexts'] as Map<String, dynamic>? ?? {};
@@ -241,8 +249,16 @@ class AppConfigService {
 
   // ── Force refresh ──
   Future<void> refreshNeighborhoods() async {
-    final result = await _fetch('neighborhoods');
-    if (result != null) _configs['neighborhoods'] = result;
+    final results = await Future.wait([
+      _fetch('neighborhoods'),
+      _fetch('iraq-admin-areas'),
+    ]);
+    if (results[0] != null) _configs['neighborhoods'] = results[0];
+    if (results[1] != null) _configs['iraqAdminAreas'] = results[1];
+    AppCatalogs.applyRemoteConfigs(
+      neighborhoods: results[0],
+      iraqAdminAreas: results[1],
+    );
   }
 
   Future<void> refresh() async {

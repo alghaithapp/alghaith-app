@@ -47,6 +47,7 @@ import type {
   ToggleBazaarResponse,
   TaxiPlacesListResponse,
   TaxiSavedPlace,
+  FeatureFlagsConfig,
   TaxiDeliveryConfig,
 } from './admin-types';
 
@@ -900,6 +901,22 @@ export async function deleteTaxiPlace(token: string, id: string) {
   );
 }
 
+export async function updateTaxiPlace(
+  token: string,
+  id: string,
+  patch: Partial<Pick<TaxiSavedPlace, 'name' | 'kind' | 'quickPick' | 'enabled' | 'subtitle' | 'serviceAreaId' | 'latitude' | 'longitude'>>,
+) {
+  return request<{ place: TaxiSavedPlace; places: TaxiSavedPlace[]; count: number }>(
+    DATABASE_API_BASE_URL,
+    `/app/config/admin/taxi-places/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify(patch),
+    },
+  );
+}
+
 export interface ExtractedTaxiPlace {
   name: string;
   latitude: number;
@@ -935,6 +952,21 @@ export async function addTaxiPlacesBatch(
       body: JSON.stringify({ places }),
     },
   );
+}
+
+export async function loadFeatureFlags(token: string) {
+  return request<FeatureFlagsConfig>(DATABASE_API_BASE_URL, '/app/config/admin/feature-flags', {
+    method: 'GET',
+    token,
+  });
+}
+
+export async function saveFeatureFlags(token: string, flags: Record<string, boolean>) {
+  return request<FeatureFlagsConfig>(DATABASE_API_BASE_URL, '/app/config/admin/feature-flags', {
+    method: 'PUT',
+    token,
+    body: JSON.stringify({ flags }),
+  });
 }
 
 export async function loadTaxiDeliveryConfig(token: string) {

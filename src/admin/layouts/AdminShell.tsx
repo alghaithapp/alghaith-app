@@ -18,6 +18,7 @@ import {
   Truck,
   MapPin,
   Construction,
+  Flag,
   Search,
   Radio,
   Ticket,
@@ -187,6 +188,7 @@ const navSections: NavSection[] = [
     icon: Settings,
     items: [
       { to: '/admin/notifications', label: 'رسائل المستخدمين', icon: Bell, access: 'notifications' },
+      { to: '/admin/feature-flags', label: 'أعلام الميزات', icon: Flag, access: 'featureFlags' },
       { to: '/admin/maintenance', label: 'وضع الصيانة', icon: Construction, access: 'maintenance' },
       { to: '/admin/app-update', label: 'تحديث التطبيق', icon: Smartphone, access: 'maintenance' },
       { to: '/admin/audit', label: 'سجل التدقيق', icon: History, access: 'audit' },

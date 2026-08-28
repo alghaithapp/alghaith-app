@@ -1118,13 +1118,51 @@ export interface TaxiSavedPlace {
   longitude: number;
   mapsUrl?: string;
   resolvedUrl?: string;
+  /** منطقة الخدمة — حالياً suwayra (الصويرة) */
+  serviceAreaId?: string;
+  serviceAreaNameAr?: string;
+  kind?: 'neighborhood' | 'landmark' | 'poi';
+  quickPick?: boolean;
+  enabled?: boolean;
+  subtitle?: string | null;
+  origin?: string;
   addedAt?: string;
   updatedAt?: string;
 }
 
+export interface TaxiServiceAreaConfig {
+  id: string;
+  nameAr: string;
+  governorateNameAr: string;
+  centerLat: number;
+  centerLng: number;
+  enabled?: boolean;
+  isDefault?: boolean;
+}
+
 export interface TaxiPlacesListResponse {
   places: TaxiSavedPlace[];
+  serviceAreas?: TaxiServiceAreaConfig[];
+  schemaVersion?: number;
+  updatedAt?: string;
   count: number;
+}
+
+export interface FeatureFlagDefinition {
+  key: string;
+  group: string;
+  labelAr: string;
+  descriptionAr: string;
+  defaultValue: boolean;
+  value: boolean;
+}
+
+export interface FeatureFlagsConfig {
+  schemaVersion: number;
+  updatedAt: string | null;
+  flags: Record<string, boolean>;
+  definitions: FeatureFlagDefinition[];
+  groups: Record<string, string>;
 }
 
 export interface TaxiDeliveryConfig {

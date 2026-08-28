@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../controllers/taxi_trip_draft_controller.dart';
 import '../data/taxi_known_places.dart';
+import '../data/taxi_service_areas.dart';
 import '../providers/taxi_provider.dart';
 import '../services/taxi_places_service.dart';
 import '../utils/taxi_distance_calculator.dart';
@@ -277,10 +278,11 @@ class _TaxiSearchBottomSheetState extends State<TaxiSearchBottomSheet> {
       ),
     );
   }
-  /// قسم الأماكن المعروفة (كتالوج الصويرة) — يظهر مع الأماكن المحفوظة.
+  /// قسم الأماكن المعروفة ضمن منطقة الخدمة النشطة (الصويرة حالياً).
   Widget _buildKnownPlacesSection(bool isDark) {
     final query = _searchController.text.trim().toLowerCase();
-    final matched = taxiKnownPlaces.where((place) {
+    final area = TaxiServiceAreas.active;
+    final matched = taxiKnownPlacesForArea(area.id).where((place) {
       if (query.isEmpty) return true;
       return place.displayName.toLowerCase().contains(query) ||
           (place.subtitle ?? '').toLowerCase().contains(query);
@@ -300,7 +302,7 @@ class _TaxiSearchBottomSheetState extends State<TaxiSearchBottomSheet> {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'أماكن معروفة',
+                  'أماكن معروفة — ${area.nameAr}',
                   style: TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 12,

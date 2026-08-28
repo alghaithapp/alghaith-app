@@ -31,6 +31,7 @@ export const ADMIN_ACCESS_KEYS = [
   'doctorRegister',
   'notifications',
   'maintenance',
+  'featureFlags',
   'audit',
 ] as const;
 
@@ -159,6 +160,8 @@ export function accessKeyForPath(pathname: string): AdminAccessKey | null {
   if (p.startsWith('/admin/health-beauty')) return 'healthBeauty';
   if (p.startsWith('/admin/notifications')) return 'notifications';
   if (p.startsWith('/admin/maintenance')) return 'maintenance';
+  if (p.startsWith('/admin/app-update')) return 'maintenance';
+  if (p.startsWith('/admin/feature-flags')) return 'featureFlags';
   if (p.startsWith('/admin/audit')) return 'audit';
   return null;
 }

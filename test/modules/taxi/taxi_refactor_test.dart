@@ -1,4 +1,4 @@
-import 'package:alghaith_app/core/data/iraq_neighborhoods.dart';
+import 'package:alghaith_app/core/data/place_models.dart';
 import 'package:alghaith_app/modules/taxi/models/taxi_request.dart';
 import 'package:alghaith_app/modules/taxi/services/taxi_place_search_service.dart';
 import 'package:alghaith_app/modules/taxi/services/taxi_places_service.dart';
