@@ -56,6 +56,10 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
   bool _arrivedChatShown = false;
   bool _arrivedChatOpen = false;
   String? _arrivedChatRequestId;
+  /// آخر نقطة انطلاق لمسار التتبع (لتحديث مسار قدوم الكابتن عند تحرّكه).
+  LatLng? _routeFromAnchor;
+  String? _routePhaseKey;
+  bool _routeFetchInFlight = false;
 
   Timer? _timer;
   Timer? _nearbyTimer;
@@ -103,32 +107,125 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
     super.dispose();
   }
 
-  Future<void> _loadRoute() async {
-    final request = context.read<TaxiProvider>().currentRequest;
+  Future<void> _loadRoute({TaxiRequest? requestOverride}) async {
+    final request =
+        requestOverride ?? context.read<TaxiProvider>().currentRequest;
     final snap = _tripSnapshot;
+
+    final pickup = request != null &&
+            request.pickupLat != 0 &&
+            request.pickupLng != 0
+        ? LatLng(request.pickupLat, request.pickupLng)
+        : (snap != null && snap.pickupLat != 0 && snap.pickupLng != 0
+            ? LatLng(snap.pickupLat, snap.pickupLng)
+            : null);
+    final dropoff = request != null &&
+            !request.isOpenTrip &&
+            request.dropoffLat != 0 &&
+            request.dropoffLng != 0
+        ? LatLng(request.dropoffLat, request.dropoffLng)
+        : (snap != null &&
+                snap.tripMode != 'open' &&
+                snap.dropoffLat != 0 &&
+                snap.dropoffLng != 0
+            ? LatLng(snap.dropoffLat, snap.dropoffLng)
+            : null);
+
+    final status = request?.statusKey ?? '';
+    final approachingCustomer = request != null &&
+        request.hasAssignedDriver &&
+        const {'accepted', 'on_way', 'arrived'}.contains(status);
+    final inTripToDropoff = request != null &&
+        const {'picked_up', 'in_progress', 'return_on_way', 'return_arrived'}
+            .contains(status);
+
     LatLng? from;
     LatLng? to;
-    if (request != null &&
-        request.pickupLat != 0 &&
-        request.dropoffLat != 0) {
-      from = LatLng(request.pickupLat, request.pickupLng);
-      to = LatLng(request.dropoffLat, request.dropoffLng);
-    } else if (snap != null && snap.pickupLat != 0 && snap.dropoffLat != 0) {
-      from = LatLng(snap.pickupLat, snap.pickupLng);
-      to = LatLng(snap.dropoffLat, snap.dropoffLng);
+    String phase;
+
+    if (approachingCustomer && pickup != null) {
+      // قدوم الكابتن إلى الزبون: مسار من موقع الكابتن الحي → نقطة الانطلاق.
+      if (request!.hasDriverLocation) {
+        from = LatLng(request.driverLat!, request.driverLng!);
+      } else {
+        from = null;
+      }
+      to = pickup;
+      phase = 'approach';
+    } else if (inTripToDropoff && dropoff != null) {
+      // بعد الصعود: مسار نحو الوجهة (إن وُجدت).
+      if (request!.hasDriverLocation) {
+        from = LatLng(request.driverLat!, request.driverLng!);
+      } else if (pickup != null) {
+        from = pickup;
+      }
+      to = dropoff;
+      phase = 'to_dropoff';
+    } else if (pickup != null && dropoff != null) {
+      from = pickup;
+      to = dropoff;
+      phase = 'trip';
+    } else {
+      // رحلة مفتوحة أثناء العداد أو بلا وجهة: لا مسار وجهة.
+      if (mounted) {
+        setState(() {
+          _routePoints = null;
+          _routeIsApproximate = false;
+          _routeLoading = false;
+          _routeFromAnchor = null;
+          _routePhaseKey = approachingCustomer ? 'approach' : 'none';
+        });
+      }
+      return;
     }
+
     if (from == null || to == null) {
       if (mounted) setState(() => _routeLoading = false);
       return;
     }
 
+    // لا نعيد جلب المسار إن لم يتغيّر الطور ولم يتحرك الكابتن كثيراً.
+    final samePhase = _routePhaseKey == phase;
+    final movedFar = _routeFromAnchor == null ||
+        TaxiDistanceCalculator.calculateDistance(
+              _routeFromAnchor!.latitude,
+              _routeFromAnchor!.longitude,
+              from.latitude,
+              from.longitude,
+            ) >=
+            0.35;
+    if (samePhase &&
+        _routePoints != null &&
+        _routePoints!.isNotEmpty &&
+        !movedFar) {
+      return;
+    }
+    if (_routeFetchInFlight) return;
+    _routeFetchInFlight = true;
+
     final route = await TaxiPlacesService.fetchDrivingRoute(from, to);
+    _routeFetchInFlight = false;
     if (!mounted) return;
     setState(() {
       _routePoints = route.points.isNotEmpty ? route.points : null;
       _routeIsApproximate = route.isApproximate;
       _routeLoading = false;
+      _routeFromAnchor = from;
+      _routePhaseKey = phase;
     });
+  }
+
+  /// يحدّث مسار قدوم الكابتن كلما وصل موقع حي جديد أثناء التوجّه للزبون.
+  void _maybeRefreshApproachRoute(TaxiRequest? request) {
+    if (request == null || !request.hasAssignedDriver) return;
+    if (!request.hasDriverLocation) return;
+    final status = request.statusKey;
+    final needsApproach =
+        const {'accepted', 'on_way', 'arrived'}.contains(status);
+    final needsDropoff = !request.isOpenTrip &&
+        const {'picked_up', 'in_progress'}.contains(status);
+    if (!needsApproach && !needsDropoff) return;
+    unawaited(_loadRoute(requestOverride: request));
   }
 
   void _startNearbyCountPolling() {
@@ -293,6 +390,11 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
   ) {
     if (pickup == null && dropoff == null) return null;
     if (request == null) return pickup ?? dropoff;
+    // أثناء قدوم الكابتن: التركيز على موقع الزبون ليرى المسار نحوه.
+    const approaching = {'accepted', 'on_way', 'arrived'};
+    if (approaching.contains(request.statusKey)) {
+      return pickup ?? dropoff;
+    }
     const enRouteToDropoff = {
       'picked_up',
       'in_progress',
@@ -300,6 +402,8 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
       'return_arrived',
     };
     if (enRouteToDropoff.contains(request.statusKey)) {
+      // رحلة مفتوحة بلا وجهة: أبقِ التركيز على الكابتن/الانطلاق.
+      if (request.isOpenTrip) return pickup;
       return dropoff ?? pickup;
     }
     return pickup ?? dropoff;
@@ -465,6 +569,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
             _handleAssignedOrTransfer(request);
             _maybeOpenArrivedChat(request);
             _popIfTripEnded(request);
+            _maybeRefreshApproachRoute(request);
 
             if (pendingRating != null) {
               WidgetsBinding.instance.addPostFrameCallback((_) {

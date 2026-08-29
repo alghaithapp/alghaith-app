@@ -21,6 +21,13 @@ const FLAG_DEFINITIONS = [
     defaultValue: true,
   },
   {
+    key: 'phone_taxi_enabled',
+    group: 'product',
+    labelAr: 'طلب سيارة هاتفياً',
+    descriptionAr: 'دليل اتصال لطلب سيارة عبر الهاتف (بدون طلب من التطبيق)',
+    defaultValue: true,
+  },
+  {
     key: 'driver_registration_enabled',
     group: 'product',
     labelAr: 'تسجيل كابتن جديد',

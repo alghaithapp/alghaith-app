@@ -547,7 +547,8 @@ async function adminCompleteTaxiTrip(adminPhone, requestId) {
 }
 
 /**
- * إنشاء طلب تكسي نيابة عن زبون — يظهر للكباتن برقم الزبون الحقيقي.
+ * إنشاء طلب تكسي تلفوني نيابة عن زبون — رحلة مفتوحة فقط (عداد).
+ * العداد يبدأ عند حالة «صعد زبون» (picked_up) وليس عند الإنشاء أو القبول.
  */
 async function adminCreateTaxiTrip(adminPhone, body = {}) {
   await assertAdminAccess(adminPhone);
@@ -558,8 +559,6 @@ async function adminCreateTaxiTrip(adminPhone, body = {}) {
 
   const pickupLat = Number(body.pickupLat);
   const pickupLng = Number(body.pickupLng);
-  const dropoffLat = Number(body.dropoffLat);
-  const dropoffLng = Number(body.dropoffLng);
   const coordsOk = (lat, lng) =>
     Number.isFinite(lat) &&
     Number.isFinite(lng) &&
@@ -569,31 +568,23 @@ async function adminCreateTaxiTrip(adminPhone, body = {}) {
   if (!coordsOk(pickupLat, pickupLng)) {
     throw new Error('حدد نقطة الانطلاق على الخريطة.');
   }
-  if (!coordsOk(dropoffLat, dropoffLng)) {
-    throw new Error('حدد نقطة الوصول على الخريطة.');
-  }
 
   const pickupAddress =
     String(body.pickupAddress || '').trim() ||
     `انطلاق (${pickupLat.toFixed(5)}, ${pickupLng.toFixed(5)})`;
-  const dropoffAddress =
-    String(body.dropoffAddress || '').trim() ||
-    `وصول (${dropoffLat.toFixed(5)}, ${dropoffLng.toFixed(5)})`;
 
   const { createTaxiRequest } = require('../domains/taxi/repository/taxi');
   const trip = await createTaxiRequest(customerPhone, {
     pickupAddress,
-    dropoffAddress,
+    dropoffAddress: 'رحلة مفتوحة',
     pickupLat,
     pickupLng,
-    dropoffLat,
-    dropoffLng,
-    distanceKm: Number(body.distanceKm) || 0,
-    confirmedFare: body.confirmedFare,
-    taxiType: body.taxiType || 'economic',
-    tripType: body.tripType || 'one_way',
-    waitingMinutes: body.waitingMinutes,
-    waypoints: body.waypoints,
+    dropoffLat: 0,
+    dropoffLng: 0,
+    distanceKm: 0,
+    taxiType: 'economic',
+    tripMode: 'open',
+    serviceKind: 'open_trip',
     customerName: body.customerName || body.fullName,
     createdViaAdmin: true,
     adminCreatedBy: String(adminPhone || '').trim(),
@@ -807,27 +798,56 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
   const page = Math.max(Number(query.page) || 1, 1);
   const sinceIso = sinceDaysIso(7);
 
-  const filters = [{ method: 'gte', column: 'created_at', value: sinceIso }];
-  if (status) filters.push({ method: 'eq', column: 'status_key', value: status });
-  if (phone) filters.push({ method: 'in', column: 'phone', value: getPhoneVariants(phone) });
-  if (requestId) filters.push({ method: 'eq', column: 'id', value: requestId });
+  const baseFilters = [{ method: 'gte', column: 'created_at', value: sinceIso }];
+  if (phone) baseFilters.push({ method: 'in', column: 'phone', value: getPhoneVariants(phone) });
+  if (requestId) baseFilters.push({ method: 'eq', column: 'id', value: requestId });
+
+  // قائمة العرض — مع فلتر الحالة إن وُجد
+  const listFilters = [...baseFilters];
+  if (status === 'active') {
+    listFilters.push({ method: 'in', column: 'status_key', value: ACTIVE_TAXI_STATUSES });
+  } else if (status) {
+    listFilters.push({ method: 'eq', column: 'status_key', value: status });
+  }
 
   const rows = await selectMany(
     'taxi_requests',
-    filters,
+    listFilters,
     { column: 'created_at', ascending: false },
     2000
   );
 
-  const activeOlder = await selectMany(
-    'taxi_requests',
-    [
-      { method: 'in', column: 'status_key', value: ACTIVE_TAXI_STATUSES },
+  // دمج الرحلات النشطة الأقدم من 7 أيام فقط لعرض التشغيل المباشر،
+  // وليس عند تصفية المكتملة/الملغاة حتى لا تختلط القوائم.
+  const shouldMergeOlderActive =
+    !status ||
+    status === 'active' ||
+    ACTIVE_TAXI_STATUSES.includes(status);
+
+  let activeOlder = [];
+  if (shouldMergeOlderActive) {
+    const olderFilters = [
+      {
+        method: 'in',
+        column: 'status_key',
+        value:
+          status && status !== 'active' ? [status] : ACTIVE_TAXI_STATUSES,
+      },
       { method: 'lt', column: 'created_at', value: sinceIso },
-    ],
-    { column: 'created_at', ascending: false },
-    40
-  );
+    ];
+    if (phone) {
+      olderFilters.push({ method: 'in', column: 'phone', value: getPhoneVariants(phone) });
+    }
+    if (requestId) {
+      olderFilters.push({ method: 'eq', column: 'id', value: requestId });
+    }
+    activeOlder = await selectMany(
+      'taxi_requests',
+      olderFilters,
+      { column: 'created_at', ascending: false },
+      40
+    );
+  }
 
   const byId = new Map();
   for (const row of [...rows, ...activeOlder]) {
@@ -843,14 +863,48 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
   const taxiRepo = require('../domains/taxi/repository/taxi');
   await taxiRepo.attachTaxiPushAudits(items);
 
-  const completedTrips = all.filter((t) => t.statusKey === 'completed');
+  // إحصاءات البطاقات من نافذة 7 أيام (+ النشطة الأقدم) بغض النظر عن فلتر الحالة،
+  // حتى تبقى الأرقام صحيحة عند عرض المكتملة/الملغاة فقط.
+  let statsRows = all;
+  if (status) {
+    const statsRecent = await selectMany(
+      'taxi_requests',
+      baseFilters,
+      { column: 'created_at', ascending: false },
+      2000
+    );
+    const statsOlder = await selectMany(
+      'taxi_requests',
+      [
+        { method: 'in', column: 'status_key', value: ACTIVE_TAXI_STATUSES },
+        { method: 'lt', column: 'created_at', value: sinceIso },
+        ...(phone
+          ? [{ method: 'in', column: 'phone', value: getPhoneVariants(phone) }]
+          : []),
+        ...(requestId
+          ? [{ method: 'eq', column: 'id', value: requestId }]
+          : []),
+      ],
+      { column: 'created_at', ascending: false },
+      40
+    );
+    const statsMap = new Map();
+    for (const row of [...statsRecent, ...statsOlder]) {
+      statsMap.set(String(row.id), row);
+    }
+    statsRows = Array.from(statsMap.values()).map(formatTaxiRow);
+  }
+
+  const completedTrips = statsRows.filter((t) => t.statusKey === 'completed');
   const completedFareTotal = completedTrips.reduce(
     (sum, t) => sum + (Number(t.fare) || 0),
     0,
   );
 
   // رحلات اليوم — عدد مستقل عن فلاتر البحث (بتوقيت بغداد).
-  let tripsToday = all.filter((t) => iraqDayKey(t.createdAt) === iraqDayKey(new Date().toISOString())).length;
+  let tripsToday = statsRows.filter(
+    (t) => iraqDayKey(t.createdAt) === iraqDayKey(new Date().toISOString()),
+  ).length;
   try {
     const supabase = assertSupabaseAdmin();
     const { count, error } = await supabase
@@ -860,20 +914,17 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
     if (!error) tripsToday = Number(count || 0);
   } catch (_) {}
 
-  // إحصاءات سريعة لبطاقات الصفحة (محسوبة من نفس النافذة + رحلات اليوم).
   const stats = {
-    total,
+    total: statsRows.length,
     tripsToday,
-    pending: all.filter((t) => t.statusKey === 'pending').length,
-    active: all.filter(
+    pending: statsRows.filter((t) => t.statusKey === 'pending').length,
+    active: statsRows.filter(
       (t) =>
         ACTIVE_TAXI_STATUSES.includes(t.statusKey) &&
-        t.statusKey !== 'pending' &&
-        t.statusKey !== 'completed' &&
-        t.statusKey !== 'cancelled',
+        t.statusKey !== 'pending',
     ).length,
     completed: completedTrips.length,
-    cancelled: all.filter((t) => t.statusKey === 'cancelled').length,
+    cancelled: statsRows.filter((t) => t.statusKey === 'cancelled').length,
     completedFareTotal,
   };
 

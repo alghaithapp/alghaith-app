@@ -1173,3 +1173,19 @@ export interface TaxiDeliveryConfig {
   mapsUrl: string;
   designatedDriverPhones: string[];
 }
+
+export interface PhoneTaxiNumber {
+  id: string;
+  nameAr: string;
+  phone: string;
+  noteAr: string;
+  sortOrder: number;
+  enabled: boolean;
+}
+
+export interface PhoneTaxiConfig {
+  enabled: boolean;
+  titleAr: string;
+  subtitleAr: string;
+  numbers: PhoneTaxiNumber[];
+}

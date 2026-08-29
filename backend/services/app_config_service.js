@@ -186,6 +186,92 @@ async function getTaxiDeliveryPublicConfig() {
   };
 }
 
+// ── Phone Taxi (تكسي تلفوني) ──────────────────────────────────────
+const PHONE_TAXI_DEFAULTS = {
+  enabled: true,
+  titleAr: 'طلب سيارة هاتفياً',
+  subtitleAr: 'اتصل بأحد الأرقام لطلب سيارة عبر الهاتف',
+  numbers: [],
+};
+
+function normalizePhoneTaxiEntry(raw, index = 0) {
+  if (!raw || typeof raw !== 'object') return null;
+  const phone = normalizePhoneLast10(raw.phone || raw.number || '');
+  if (!phone) return null;
+  const digits = String(raw.phone || raw.number || '').replace(/\D/g, '');
+  const storedPhone =
+    digits.length >= 11 && digits.endsWith(phone)
+      ? `0${phone}`
+      : digits.startsWith('0')
+        ? digits
+        : `0${phone}`;
+  const id =
+    String(raw.id || '').trim() ||
+    `pt_${phone}_${index}`;
+  return {
+    id,
+    nameAr: String(raw.nameAr || raw.name || '').trim() || 'تكسي تلفوني',
+    phone: storedPhone,
+    noteAr: String(raw.noteAr || raw.note || '').trim(),
+    sortOrder: Number.isFinite(Number(raw.sortOrder)) ? Number(raw.sortOrder) : index,
+    enabled: raw.enabled !== false,
+  };
+}
+
+function normalizePhoneTaxiNumbers(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  list.forEach((raw, index) => {
+    const entry = normalizePhoneTaxiEntry(raw, index);
+    if (!entry) return;
+    const key = normalizePhoneLast10(entry.phone);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push(entry);
+  });
+  out.sort((a, b) => a.sortOrder - b.sortOrder || a.nameAr.localeCompare(b.nameAr, 'ar'));
+  return out;
+}
+
+async function getPhoneTaxiConfig() {
+  const configs = await _getConfigs();
+  const merged = _mergeWithDefaults(
+    'phone_taxi',
+    configs['phone_taxi'],
+    PHONE_TAXI_DEFAULTS
+  );
+  return {
+    enabled: merged.enabled !== false,
+    titleAr:
+      String(merged.titleAr || PHONE_TAXI_DEFAULTS.titleAr).trim() ||
+      PHONE_TAXI_DEFAULTS.titleAr,
+    subtitleAr:
+      String(merged.subtitleAr || PHONE_TAXI_DEFAULTS.subtitleAr).trim() ||
+      PHONE_TAXI_DEFAULTS.subtitleAr,
+    numbers: normalizePhoneTaxiNumbers(merged.numbers),
+  };
+}
+
+/** دليل الاتصال للزبون — أرقام مفعّلة فقط. */
+async function getPhoneTaxiPublicConfig() {
+  const full = await getPhoneTaxiConfig();
+  return {
+    enabled: full.enabled,
+    titleAr: full.titleAr,
+    subtitleAr: full.subtitleAr,
+    numbers: full.numbers
+      .filter((n) => n.enabled !== false)
+      .map(({ id, nameAr, phone, noteAr, sortOrder }) => ({
+        id,
+        nameAr,
+        phone,
+        noteAr,
+        sortOrder,
+      })),
+  };
+}
+
 // ── Map Defaults ──────────────────────────────────────────────────
 async function getMapDefaults() {
   const configs = await _getConfigs();
@@ -386,6 +472,10 @@ module.exports = {
   normalizePhoneLast10,
   isPhoneInDesignatedList,
   TAXI_DELIVERY_DEFAULTS,
+  getPhoneTaxiConfig,
+  getPhoneTaxiPublicConfig,
+  normalizePhoneTaxiNumbers,
+  PHONE_TAXI_DEFAULTS,
   getMapDefaults,
   getHomeCategories,
   getSubCategories,

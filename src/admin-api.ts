@@ -49,6 +49,7 @@ import type {
   TaxiSavedPlace,
   FeatureFlagsConfig,
   TaxiDeliveryConfig,
+  PhoneTaxiConfig,
 } from './admin-types';
 
 const DEFAULT_DATABASE_API_BASE = 'https://alghaith-app-production.up.railway.app';
@@ -984,6 +985,21 @@ export async function saveTaxiDeliveryConfig(token: string, value: TaxiDeliveryC
   });
 }
 
+export async function loadPhoneTaxiConfig(token: string) {
+  return request<PhoneTaxiConfig>(DATABASE_API_BASE_URL, '/app/config/admin/phone-taxi', {
+    method: 'GET',
+    token,
+  });
+}
+
+export async function savePhoneTaxiConfig(token: string, value: PhoneTaxiConfig) {
+  return request<PhoneTaxiConfig>(DATABASE_API_BASE_URL, '/app/config/admin/phone-taxi', {
+    method: 'PUT',
+    token,
+    body: JSON.stringify(value),
+  });
+}
+
 export async function updateTaxiDeliveryFromMapsUrl(
   token: string,
   payload: { mapsUrl: string; name?: string },
@@ -1413,15 +1429,11 @@ export type AdminCreateTaxiTripBody = {
   customerPhone: string;
   customerName?: string;
   pickupAddress?: string;
-  dropoffAddress?: string;
   pickupLat: number;
   pickupLng: number;
-  dropoffLat: number;
-  dropoffLng: number;
-  distanceKm?: number;
-  confirmedFare?: number;
+  /** دائماً رحلة مفتوحة من الأدمن (تكسي تلفوني). */
+  tripMode?: 'open';
   taxiType?: string;
-  tripType?: 'one_way' | 'round_trip';
 };
 
 export async function adminCreateTaxiTrip(token: string, body: AdminCreateTaxiTripBody) {

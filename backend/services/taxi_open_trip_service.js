@@ -103,6 +103,9 @@ function haversineKm(lat1, lng1, lat2, lng2) {
  * @returns {Object} الحمولة بعد التحديث { tripDistanceKm, tripLastLat, tripLastLng, meterFare }
  */
 function accumulateOpenTripMeter(payload = {}, lat, lng) {
+  // لا تُجمَّع المسافة قبل بدء العداد (صعد زبون).
+  if (!payload.meterStartedAt) return { ...payload };
+
   const next = { ...payload };
   const currentKm = Number(payload.tripDistanceKm) || 0;
   const prevLat = Number(payload.tripLastLat);

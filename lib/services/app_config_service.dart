@@ -17,6 +17,7 @@ class AppConfigService {
         _fetch('taxi-pricing'),
         _fetch('taxi-config'),
         _fetch('taxi-delivery'),
+        _fetch('phone-taxi'),
         _fetch('map-defaults'),
         _fetch('home-categories'),
         _fetch('sub-categories'),
@@ -34,6 +35,7 @@ class AppConfigService {
         'taxiPricing',
         'taxiConfig',
         'taxiDelivery',
+        'phoneTaxi',
         'mapDefaults',
         'homeCategories',
         'subCategories',
@@ -167,6 +169,37 @@ class AppConfigService {
     final data = await _fetch('taxi-delivery');
     if (data != null) {
       _configs['taxiDelivery'] = data;
+    }
+  }
+
+  // ═══════════════ Phone Taxi (تكسي تلفوني) ═══════════════
+  Map<String, dynamic> get phoneTaxiConfig =>
+      _configs['phoneTaxi'] as Map<String, dynamic>? ?? {};
+
+  bool get phoneTaxiServiceEnabled => phoneTaxiConfig['enabled'] != false;
+
+  String get phoneTaxiTitleAr =>
+      _s(phoneTaxiConfig, 'titleAr', 'طلب سيارة هاتفياً');
+
+  String get phoneTaxiSubtitleAr => _s(
+        phoneTaxiConfig,
+        'subtitleAr',
+        'اتصل بأحد الأرقام لطلب سيارة عبر الهاتف',
+      );
+
+  List<Map<String, dynamic>> get phoneTaxiNumbers {
+    final raw = phoneTaxiConfig['numbers'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList(growable: false);
+  }
+
+  Future<void> refreshPhoneTaxi() async {
+    final data = await _fetch('phone-taxi');
+    if (data != null) {
+      _configs['phoneTaxi'] = data;
     }
   }
 

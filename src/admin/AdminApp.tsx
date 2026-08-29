@@ -28,6 +28,7 @@ import { AuditLogsPage } from './features/audit/AuditLogsPage';
 import { TaxiPlacesPage } from './features/taxi/TaxiPlacesPage';
 import { TaxiOpsPage } from './features/taxi/TaxiOpsPage';
 import { TaxiDeliveryPage } from './features/taxi/TaxiDeliveryPage';
+import { PhoneTaxiPage } from './features/taxi/PhoneTaxiPage';
 import { TaxiRatingsPage } from './features/taxi/TaxiRatingsPage';
 import { TaxiDriverCancellationsPage } from './features/taxi/TaxiDriverCancellationsPage';
 import { SupportChatPage } from './features/support-chat/SupportChatPage';
@@ -108,6 +109,7 @@ function ProtectedRoutes() {
         <Route path="drivers/:phone" element={<OperatorDetailPage kind="driver" />} />
         <Route path="taxi-places" element={<TaxiPlacesPage />} />
         <Route path="taxi-delivery" element={<TaxiDeliveryPage />} />
+        <Route path="phone-taxi" element={<PhoneTaxiPage />} />
         <Route path="couriers" element={<OperatorsListPage kind="courier" />} />
         <Route path="couriers/new" element={<RegisterCourierPage />} />
         <Route path="couriers/:phone" element={<OperatorDetailPage kind="courier" />} />

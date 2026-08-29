@@ -9,6 +9,7 @@ import 'screens/professionals_directory_screen.dart';
 import '../real_estate/screens/real_estate_deal_hub_screen.dart';
 import '../taxi/screens/customer/taxi_customer_shell.dart';
 import '../taxi/screens/customer/taxi_bazaar_delivery_screen.dart';
+import '../taxi/screens/customer/phone_taxi_directory_screen.dart';
 import 'screens/catalog_products_screen.dart';
 import 'screens/category_hub_screen.dart';
 import 'screens/offers_catalog_screen.dart';
@@ -121,6 +122,15 @@ class MarketplaceRouter {
         Navigator.of(context, rootNavigator: true).push(
           CupertinoPageRoute(
             builder: (_) => const TaxiBazaarDeliveryScreen(),
+          ),
+        );
+        return;
+      }
+      if (sub.id == 'phone_taxi') {
+        if (!FeatureConfig().phoneTaxiEnabled) return;
+        Navigator.of(context, rootNavigator: true).push(
+          CupertinoPageRoute(
+            builder: (_) => const PhoneTaxiDirectoryScreen(),
           ),
         );
         return;

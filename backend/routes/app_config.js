@@ -9,6 +9,9 @@ const {
   getTaxiDeliveryConfig,
   getTaxiDeliveryPublicConfig,
   normalizeDesignatedDriverPhones,
+  getPhoneTaxiConfig,
+  getPhoneTaxiPublicConfig,
+  normalizePhoneTaxiNumbers,
   getMapDefaults,
   getHomeCategories,
   getSubCategories,
@@ -45,6 +48,15 @@ router.get('/taxi-config', async (_req, res) => {
 router.get('/taxi-delivery', async (_req, res) => {
   try {
     const data = await getTaxiDeliveryPublicConfig();
+    return res.json(data);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+router.get('/phone-taxi', async (_req, res) => {
+  try {
+    const data = await getPhoneTaxiPublicConfig();
     return res.json(data);
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -424,6 +436,46 @@ router.put('/admin/taxi-delivery', async (req, res) => {
       ),
     };
     await updateConfig('taxi_delivery', next);
+    return res.json(next);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+router.get('/admin/phone-taxi', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('./_middleware');
+    const { assertAdminPermission } = require('../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const data = await getPhoneTaxiConfig();
+    return res.json(data);
+  } catch (error) {
+    return res.status(403).json({ message: error.message });
+  }
+});
+
+router.put('/admin/phone-taxi', async (req, res) => {
+  try {
+    const { authenticateBearerSession } = require('./_middleware');
+    const { assertAdminPermission } = require('../supabase_repo');
+    const phone = authenticateBearerSession(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+
+    const body = req.body || {};
+    const current = await getPhoneTaxiConfig();
+    const next = {
+      enabled: body.enabled !== false,
+      titleAr:
+        String(body.titleAr || current.titleAr || '').trim() || current.titleAr,
+      subtitleAr:
+        String(body.subtitleAr || current.subtitleAr || '').trim() ||
+        current.subtitleAr,
+      numbers: normalizePhoneTaxiNumbers(body.numbers ?? current.numbers),
+    };
+    await updateConfig('phone_taxi', next);
     return res.json(next);
   } catch (error) {
     return res.status(500).json({ message: error.message });

@@ -640,7 +640,7 @@ class TaxiTripDraftController extends ChangeNotifier {
     notifyListeners();
     ensureDistanceReady();
     final distance = distanceKm;
-    if (distance <= 0) {
+    if (!TaxiDistanceCalculator.isValidTripDistance(distance)) {
       _isCalculatingFares = false;
       notifyListeners();
       return;
@@ -752,8 +752,10 @@ class TaxiTripDraftController extends ChangeNotifier {
         await fetchRoute(pickup, dropoff);
       }
       ensureDistanceReady();
-      if (distanceKm <= 0) {
-        return 'تعذّر حساب مسافة الرحلة. أعد تحديد المواقع.';
+      if (!TaxiDistanceCalculator.isValidTripDistance(distanceKm)) {
+        return TaxiDistanceCalculator.tooShortDistanceMessage(
+          distanceKm: distanceKm,
+        );
       }
     }
     if (isOpenTrip) {
@@ -795,7 +797,13 @@ class TaxiTripDraftController extends ChangeNotifier {
         !TaxiFareCalculator.isAllowedOnLongDistance(selectedTaxiType)) {
       selectedTaxiType = TaxiType.economic;
     }
-    if (distanceKm <= 0 || selectedFare <= 0) {
+    if (!TaxiDistanceCalculator.isValidTripDistance(distanceKm) ||
+        selectedFare <= 0) {
+      if (!TaxiDistanceCalculator.isValidTripDistance(distanceKm)) {
+        return TaxiDistanceCalculator.tooShortDistanceMessage(
+          distanceKm: distanceKm,
+        );
+      }
       return 'تعذّر تأكيد الأجرة. أعد حساب الرحلة.';
     }
     if (TaxiStopWaitOptions.optionForMinutes(stopWaitMinutes) != null &&

@@ -192,8 +192,10 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
       _showSnack('حدّد نقطة الانطلاق أولاً.');
       return;
     }
-    if (_fare <= 0 || _distanceKm <= 0) {
-      _showSnack('تعذر حساب الأجرة. حاول مجدداً.');
+    if (_fare <= 0 || !TaxiDistanceCalculator.isValidTripDistance(_distanceKm)) {
+      _showSnack(
+        TaxiDistanceCalculator.tooShortDistanceMessage(distanceKm: _distanceKm),
+      );
       return;
     }
 

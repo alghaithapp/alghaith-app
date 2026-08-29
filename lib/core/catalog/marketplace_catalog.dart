@@ -376,6 +376,7 @@ class MarketplaceCatalog {
       Set<String>.from(AppConfigService.instance.professionalExcludedCategoryIds)
         ..add('bazar_ghaith')
         ..add('taxi_delivery')
+        ..add('phone_taxi')
         ..add('salary_cashout');
 
   /// الأقسام المتاحة للتجار للتسجيل فيها (باستثناء الأقسام الإدارية أو الخاصة).
@@ -501,6 +502,13 @@ class MarketplaceCatalog {
 
   static const List<MarketplaceSubCategory> _carsSubCategories = [
     MarketplaceSubCategory(id: 'taxi_request', titleAr: 'طلب تكسي', titleEn: 'Taxi Request', image: 'assets/images/car_taxi_request.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(
+      id: 'phone_taxi',
+      titleAr: 'طلب سيارة هاتفياً',
+      titleEn: 'Phone Car Request',
+      image: 'assets/images/car_phone_taxi.png',
+      browseMode: SubCategoryBrowseMode.catalog,
+    ),
     MarketplaceSubCategory(
       id: 'taxi_delivery',
       titleAr: 'تكسي البازار',
@@ -745,6 +753,12 @@ class MarketplaceCatalog {
       _carsSubCategories
           .where((sub) => sub.id != 'car_sell')
           .where((sub) => FeatureConfig().isSubCategoryEnabled(sub.id))
+          .where((sub) {
+            if (sub.id == 'phone_taxi') {
+              return AppConfigService.instance.phoneTaxiServiceEnabled;
+            }
+            return true;
+          })
           .toList(growable: false);
 
   /// نشر معرض السيارات: بيع فقط.

@@ -99,8 +99,20 @@ class TaxiOrderTrackingMap extends StatelessWidget {
                 children: [
                   TaxiMapWidget(
                     pickupLocation: pickup,
-                    dropoffLocation: dropoff,
+                    dropoffLocation: request.isOpenTrip ? null : dropoff,
                     driverLocation: driverLoc,
+                    followDriver: request.hasAssignedDriver &&
+                        !request.isCompleted &&
+                        !request.isCancelled,
+                    followFocusLocation: const {
+                              'picked_up',
+                              'in_progress',
+                              'return_on_way',
+                              'return_arrived',
+                            }.contains(request.statusKey) &&
+                            !request.isOpenTrip
+                        ? dropoff
+                        : pickup,
                     zoom: 14,
                     height: height,
                   ),
@@ -136,12 +148,14 @@ class TaxiOrderTrackingMap extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
             child: Row(
-              children: const [
-                _MapLegendDot(color: Colors.green, label: 'الكابتن'),
-                SizedBox(width: 14),
-                _MapLegendDot(color: Colors.blue, label: 'الانطلاق'),
-                SizedBox(width: 14),
-                _MapLegendDot(color: Colors.orange, label: 'الوجهة'),
+              children: [
+                const _MapLegendDot(color: Colors.green, label: 'الكابتن'),
+                const SizedBox(width: 14),
+                const _MapLegendDot(color: Colors.blue, label: 'الانطلاق'),
+                if (!request.isOpenTrip) ...[
+                  const SizedBox(width: 14),
+                  const _MapLegendDot(color: Colors.orange, label: 'الوجهة'),
+                ],
               ],
             ),
           ),

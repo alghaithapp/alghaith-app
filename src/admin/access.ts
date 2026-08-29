@@ -9,6 +9,7 @@ export const ADMIN_ACCESS_KEYS = [
   'taxi',
   'taxiPlaces',
   'taxiDelivery',
+  'phoneTaxi',
   'kashier',
   'tickets',
   'supportChat',
@@ -136,6 +137,7 @@ export function accessKeyForPath(pathname: string): AdminAccessKey | null {
   if (p.startsWith('/admin/kashier')) return 'kashier';
   if (p.startsWith('/admin/taxi-places')) return 'taxiPlaces';
   if (p.startsWith('/admin/taxi-delivery')) return 'taxiDelivery';
+  if (p.startsWith('/admin/phone-taxi')) return 'phoneTaxi';
   if (p.startsWith('/admin/taxi-ratings')) return 'taxi';
   if (p.startsWith('/admin/taxi-cancellations')) return 'taxi';
   if (p.startsWith('/admin/taxi')) return 'taxi';

@@ -25,7 +25,7 @@ import { AssignTaxiCaptainModal } from './AssignTaxiCaptainModal';
 import { CreateTaxiRequestModal } from './CreateTaxiRequestModal';
 
 const TRIGGER_LABELS: Record<string, string> = {
-  create: 'طلب جديد',
+  create: 'تكسي تلفوني',
   transfer: 'تحويل الرحلة',
   admin_assign: 'تعيين من الإدارة',
   admin_reassign: 'تحويل كابتن من الإدارة',
@@ -51,6 +51,13 @@ const TAXI_TYPE_LABELS: Record<string, string> = {
   tuktuk: 'تكتك',
 };
 
+const TRIP_VIEW_CHIPS: Array<{ value: string; label: string }> = [
+  { value: 'active', label: 'مباشرة' },
+  { value: 'completed', label: 'مكتملة' },
+  { value: 'cancelled', label: 'ملغاة' },
+  { value: '', label: 'الكل' },
+];
+
 const TRIP_STATUS_ACTIVE = new Set([
   'pending',
   'accepted',
@@ -58,6 +65,10 @@ const TRIP_STATUS_ACTIVE = new Set([
   'arrived',
   'picked_up',
   'in_progress',
+  'cancel_requested',
+  'return_waiting',
+  'return_on_way',
+  'return_arrived',
 ]);
 
 function taxiStatusBadge(statusKey?: string, statusAr?: string) {
@@ -267,7 +278,7 @@ export function TaxiOpsPage() {
   const [complaints, setComplaints] = useState<AdminTaxiComplaint[]>([]);
   const [complaintsPage, setComplaintsPage] = useState(1);
   const [complaintsTotal, setComplaintsTotal] = useState(0);
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState(() => params.get('status') || 'active');
   const [phone, setPhone] = useState(params.get('phone') || '');
   const [requestId, setRequestId] = useState(params.get('id') || '');
   const [loading, setLoading] = useState(true);
@@ -276,6 +287,11 @@ export function TaxiOpsPage() {
   const [assignTrip, setAssignTrip] = useState<AdminTaxiTrip | null>(null);
   const [showCreateTrip, setShowCreateTrip] = useState(false);
   const [expandedTripId, setExpandedTripId] = useState('');
+
+  const applyTripStatus = useCallback((nextStatus: string) => {
+    setStatus(nextStatus);
+    setTripsPage(1);
+  }, []);
   const [pushHealth, setPushHealth] = useState<{
     onlineCount: number;
     missingPushCount: number;
@@ -431,30 +447,98 @@ export function TaxiOpsPage() {
       {tab === 'trips' && (
         <>
           <div className="adm-grid adm-grid-3" style={{ marginBottom: 16 }}>
-            <div className="adm-card">
+            <button
+              type="button"
+              className="adm-card"
+              style={{
+                textAlign: 'right',
+                cursor: 'pointer',
+                border: status === '' ? '2px solid var(--adm-brand)' : undefined,
+              }}
+              onClick={() => applyTripStatus('')}
+            >
               <div className="adm-stat-value">{formatAdminNumber(tripStats.tripsToday)}</div>
               <div className="adm-stat-label">رحلات اليوم</div>
-            </div>
-            <div className="adm-card">
+            </button>
+            <button
+              type="button"
+              className="adm-card"
+              style={{
+                textAlign: 'right',
+                cursor: 'pointer',
+                border: status === 'pending' ? '2px solid var(--adm-brand)' : undefined,
+              }}
+              onClick={() => applyTripStatus('pending')}
+            >
               <div className="adm-stat-value">{formatAdminNumber(tripStats.pending)}</div>
               <div className="adm-stat-label">بانتظار موافقة</div>
-            </div>
-            <div className="adm-card">
+            </button>
+            <button
+              type="button"
+              className="adm-card"
+              style={{
+                textAlign: 'right',
+                cursor: 'pointer',
+                border: status === 'active' ? '2px solid var(--adm-brand)' : undefined,
+              }}
+              onClick={() => applyTripStatus('active')}
+            >
               <div className="adm-stat-value">{formatAdminNumber(tripStats.active)}</div>
               <div className="adm-stat-label">قيد التنفيذ</div>
-            </div>
-            <div className="adm-card">
+            </button>
+            <button
+              type="button"
+              className="adm-card"
+              style={{
+                textAlign: 'right',
+                cursor: 'pointer',
+                border: status === 'completed' ? '2px solid var(--adm-brand)' : undefined,
+              }}
+              onClick={() => applyTripStatus('completed')}
+            >
               <div className="adm-stat-value">{formatAdminNumber(tripStats.completed)}</div>
               <div className="adm-stat-label">مكتملة (7 أيام)</div>
-            </div>
-            <div className="adm-card">
+            </button>
+            <button
+              type="button"
+              className="adm-card"
+              style={{
+                textAlign: 'right',
+                cursor: 'pointer',
+                border: status === 'cancelled' ? '2px solid var(--adm-brand)' : undefined,
+              }}
+              onClick={() => applyTripStatus('cancelled')}
+            >
               <div className="adm-stat-value">{formatAdminNumber(tripStats.cancelled)}</div>
               <div className="adm-stat-label">ملغاة (7 أيام)</div>
-            </div>
+            </button>
             <div className="adm-card">
               <div className="adm-stat-value">{formatAdminMoney(tripStats.completedFareTotal)}</div>
               <div className="adm-stat-label">أجور المكتملة (7 أيام)</div>
             </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              gap: 6,
+              marginBottom: 12,
+              flexWrap: 'wrap',
+            }}
+          >
+            {TRIP_VIEW_CHIPS.map((chip) => (
+              <button
+                key={chip.value || 'all'}
+                type="button"
+                className={`adm-btn adm-btn-sm${status === chip.value ? ' adm-btn-primary' : ' adm-btn-secondary'}`}
+                onClick={() => applyTripStatus(chip.value)}
+              >
+                {chip.label}
+                {chip.value === 'active' ? ` (${formatAdminNumber(tripStats.pending + tripStats.active)})` : ''}
+                {chip.value === 'completed' ? ` (${formatAdminNumber(tripStats.completed)})` : ''}
+                {chip.value === 'cancelled' ? ` (${formatAdminNumber(tripStats.cancelled)})` : ''}
+              </button>
+            ))}
           </div>
 
           <div
@@ -483,7 +567,12 @@ export function TaxiOpsPage() {
               dir="ltr"
               style={{ flex: 1, minWidth: 140 }}
             />
-            <select className="adm-input" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <select
+              className="adm-input"
+              value={status}
+              onChange={(e) => applyTripStatus(e.target.value)}
+            >
+              <option value="active">مباشرة (كل النشطة)</option>
               <option value="">كل الحالات</option>
               <option value="pending">بانتظار</option>
               <option value="accepted">مقبولة</option>
@@ -504,6 +593,17 @@ export function TaxiOpsPage() {
               بحث
             </button>
           </div>
+
+          <p style={{ margin: '0 0 12px', color: 'var(--adm-muted)', fontSize: 13 }}>
+            {status === 'active' && 'عرض الرحلات النشطة فقط (بانتظار + قيد التنفيذ).'}
+            {status === 'completed' && 'عرض الرحلات المكتملة خلال آخر 7 أيام.'}
+            {status === 'cancelled' && 'عرض الرحلات الملغاة خلال آخر 7 أيام.'}
+            {status === '' && 'عرض كل الحالات خلال آخر 7 أيام (+ النشطة الأقدم).'}
+            {status === 'pending' && 'عرض الرحلات بانتظار موافقة كابتن.'}
+            {status &&
+              !['active', 'completed', 'cancelled', 'pending', ''].includes(status) &&
+              'تصفية حسب الحالة المحددة.'}
+          </p>
 
           {loading ? (
             <p style={{ color: 'var(--adm-muted)' }}>جاري التحميل...</p>

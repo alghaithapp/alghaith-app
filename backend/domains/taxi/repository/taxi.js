@@ -664,11 +664,18 @@ async function createTaxiRequest(customerPhone, data = {}) {
     throw new Error(`خدمة ${typeName} غير متاحة حالياً. اختر نوعاً آخر.`);
   }
   const tripType = String(data.tripType || 'one_way').trim();
-  const serviceKind = String(data.serviceKind || '').trim() === 'taxi_delivery'
-    ? 'taxi_delivery'
-    : '';
+  const serviceKindRaw = String(data.serviceKind || '').trim();
+  const serviceKind =
+    serviceKindRaw === 'taxi_delivery'
+      ? 'taxi_delivery'
+      : serviceKindRaw === 'open_trip'
+        ? 'open_trip'
+        : '';
   // رحلة مفتوحة (عداد): بدون وجهة — الأجرة بالمسافة + الوقت.
-  const tripMode = String(data.tripMode || '').trim() === 'open' ? 'open' : '';
+  const tripMode =
+    String(data.tripMode || '').trim() === 'open' || serviceKind === 'open_trip'
+      ? 'open'
+      : '';
   const {
     normalizeStopWaitMinutes,
     stopWaitFee,
@@ -725,26 +732,56 @@ async function createTaxiRequest(customerPhone, data = {}) {
           .slice(0, 3)
       : [];
 
-  const { sumWaypointDistanceKm } = require('../../../services/taxi_trip_service');
+  const { sumWaypointDistanceKm, haversineDistance, MIN_TRIP_DISTANCE_KM } = require('../../../services/taxi_trip_service');
 
   // نُفضّل distanceKm المُرسلة من Flutter (محسوبة عبر Mapbox على الطرق الفعلية)
   // ونستخدم Haversine كبديل فقط عند عدم وجودها
   const clientDistanceKm = tripMode === 'open' ? 0 : Number(data.distanceKm) || 0;
-  const haversineDistanceKm = sumWaypointDistanceKm([
-    {
-      lat: pickupLat,
-      lng: pickupLng,
-    },
-    ...waypoints.map((wp) => ({ lat: wp.lat, lng: wp.lng })),
-    {
-      lat: dropoffLat,
-      lng: dropoffLng,
-    },
-  ]);
+  const haversineDistanceKm = tripMode === 'open'
+    ? 0
+    : sumWaypointDistanceKm([
+        {
+          lat: pickupLat,
+          lng: pickupLng,
+        },
+        ...waypoints.map((wp) => ({ lat: wp.lat, lng: wp.lng })),
+        {
+          lat: dropoffLat,
+          lng: dropoffLng,
+        },
+      ]);
+  const straightPickupDropoffKm = tripMode === 'open'
+    ? 0
+    : haversineDistance(pickupLat, pickupLng, dropoffLat, dropoffLng);
   const distanceKm = Math.max(
     clientDistanceKm > 0 ? clientDistanceKm : haversineDistanceKm,
     0
   );
+
+  // منع المسافة الصفرية والرحلات الأقصر من 100 متر (ما عدا الرحلة المفتوحة).
+  // نعتمد المسافة الجغرافية بين النقاط حتى لا يُتجاوز الحد بمسافة مُرسلة من العميل.
+  if (tripMode !== 'open') {
+    const geoKm = Math.max(
+      Number.isFinite(haversineDistanceKm) ? haversineDistanceKm : 0,
+      Number.isFinite(straightPickupDropoffKm) ? straightPickupDropoffKm : 0
+    );
+    if (!Number.isFinite(geoKm) || geoKm <= 0) {
+      const err = new Error(
+        'نقطة الوصول مطابقة لنقطة الانطلاق أو المسافة صفر. حدّد وجهة مختلفة.'
+      );
+      err.statusCode = 400;
+      err.code = 'ZERO_DISTANCE';
+      throw err;
+    }
+    if (geoKm < MIN_TRIP_DISTANCE_KM) {
+      const err = new Error(
+        'المسافة قصيرة جداً (أقل من 100 متر). حدّد نقطة وصول أبعد.'
+      );
+      err.statusCode = 400;
+      err.code = 'DISTANCE_TOO_SHORT';
+      throw err;
+    }
+  }
   const economicOnlyTrip = isEconomicOnlyDistance(distanceKm);
   if (serviceKind === 'taxi_delivery') {
     taxiType = 'economic';
@@ -1715,8 +1752,8 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
   if (statusKey === 'picked_up') {
     nextPayload.pickedUpAt = nowIso();
     if (isOpen) {
-      // بدء عداد الرحلة المفتوحة لحظة صعود الزبون مع الكابتن.
-      const { OPEN_TRIP_PRICING, computeOpenTripFare } =
+      // بدء عداد الرحلة المفتوحة فقط لحظة «صعد زبون» — ليس عند القبول أو الوصول.
+      const { computeOpenTripFare } =
         require('../../../services/taxi_open_trip_service');
       nextPayload.meterStartedAt = nowIso();
       nextPayload.tripDistanceKm = 0;
@@ -1730,7 +1767,9 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
     }
     nextPayload.statusAr = isBazaarDelivery
       ? 'في الطريق إلى البازار'
-      : 'أنت في الرحلة';
+      : isOpen
+        ? 'في الرحلة — العداد يعمل'
+        : 'أنت في الرحلة';
   }
 
   if (statusKey === 'cancelled') {

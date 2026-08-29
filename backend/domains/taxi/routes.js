@@ -38,7 +38,8 @@ router.post('/create', async (req, res) => {
     return res.json(result);
   } catch (error) {
     console.error('taxi create error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to create taxi request.' });
+    const status = Number(error?.statusCode) || 500;
+    return res.status(status).json({ message: error?.message || 'Failed to create taxi request.' });
   }
 });
 
@@ -48,7 +49,17 @@ router.get('/estimate-fare', async (req, res) => {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const distance = Number(req.query.distance) || 0;
-    if (distance <= 0) return res.status(400).json({ message: 'Invalid distance.' });
+    const { MIN_TRIP_DISTANCE_KM } = require('../../services/taxi_trip_service');
+    if (distance <= 0) {
+      return res.status(400).json({
+        message: 'نقطة الوصول مطابقة لنقطة الانطلاق أو المسافة صفر. حدّد وجهة مختلفة.',
+      });
+    }
+    if (distance < MIN_TRIP_DISTANCE_KM) {
+      return res.status(400).json({
+        message: 'المسافة قصيرة جداً (أقل من 100 متر). حدّد نقطة وصول أبعد.',
+      });
+    }
     const requestedTypes = String(req.query.types || 'economic')
       .split(',')
       .filter(Boolean)

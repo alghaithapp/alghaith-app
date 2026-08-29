@@ -30,6 +30,7 @@ import {
   Star,
   Ban,
   Smartphone,
+  Phone,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -103,6 +104,7 @@ const navSections: NavSection[] = [
       { to: '/admin/taxi-ratings', label: 'تقييمات التكسي', icon: Star, access: 'taxi' },
       { to: '/admin/taxi-places', label: 'أماكن التكسي', icon: MapPin, access: 'taxiPlaces' },
       { to: '/admin/taxi-delivery', label: 'تكسي البازار', icon: Car, access: 'taxiDelivery' },
+      { to: '/admin/phone-taxi', label: 'طلب سيارة هاتفياً', icon: Phone, access: 'phoneTaxi' },
     ],
   },
   {

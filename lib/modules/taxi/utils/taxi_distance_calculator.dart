@@ -4,6 +4,24 @@ import 'dart:math' as math;
 class TaxiDistanceCalculator {
   static const double earthRadiusKm = 6371.0;
 
+  /// أقل مسافة مسموحة لرحلة بوجهة (100 متر).
+  static const double minTripDistanceKm = 0.1;
+
+  /// هل المسافة صالحة لطلب تكسي بوجهة؟
+  static bool isValidTripDistance(double? distanceKm) {
+    final km = distanceKm ?? 0;
+    return km.isFinite && km >= minTripDistanceKm;
+  }
+
+  /// رسالة عند المسافة الصفرية أو القصيرة جداً.
+  static String tooShortDistanceMessage({double? distanceKm}) {
+    final km = distanceKm ?? 0;
+    if (!km.isFinite || km <= 0) {
+      return 'نقطة الوصول مطابقة لنقطة الانطلاق أو المسافة صفر. حدّد وجهة مختلفة.';
+    }
+    return 'المسافة قصيرة جداً (أقل من 100 متر). حدّد نقطة وصول أبعد.';
+  }
+
   /// حساب المسافة بالكيلومتر بين إحداثيتين باستخدام Haversine formula
   static double calculateDistance(
     double lat1,

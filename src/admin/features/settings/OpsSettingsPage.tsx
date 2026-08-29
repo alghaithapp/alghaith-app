@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Banknote, Car, MapPin, ShoppingBag } from 'lucide-react';
+import { Banknote, Car, MapPin, Phone, ShoppingBag } from 'lucide-react';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
 import { canAccessAdminPage } from '../../access';
 import { DeliveryPricingForm } from '../orders/DeliveryPricingForm';
@@ -15,6 +15,7 @@ export function OpsSettingsPage() {
   const canOrders = canAccessAdminPage(role, 'orders');
   const canPlaces = canAccessAdminPage(role, 'taxiPlaces');
   const canTaxiDelivery = canAccessAdminPage(role, 'taxiDelivery');
+  const canPhoneTaxi = canAccessAdminPage(role, 'phoneTaxi');
   const canOperate =
     role === 'super_admin' || role === 'admin' || role === 'moderator' || role === 'support';
 
@@ -61,6 +62,13 @@ export function OpsSettingsPage() {
             <Banknote size={18} style={{ marginBottom: 8, color: 'var(--adm-brand)' }} />
             <div style={{ fontWeight: 700 }}>تكسي البازار</div>
             <div style={{ fontSize: 12, color: 'var(--adm-muted)' }}>وجهة البازار</div>
+          </Link>
+        ) : null}
+        {canPhoneTaxi ? (
+          <Link to="/admin/phone-taxi" className="adm-card" style={{ display: 'block' }}>
+            <Phone size={18} style={{ marginBottom: 8, color: 'var(--adm-brand)' }} />
+            <div style={{ fontWeight: 700 }}>طلب سيارة هاتفياً</div>
+            <div style={{ fontSize: 12, color: 'var(--adm-muted)' }}>دليل أرقام الاتصال</div>
           </Link>
         ) : null}
       </div>

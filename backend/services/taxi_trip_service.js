@@ -6,6 +6,8 @@ const { nowIso } = require('../supabase_repo/common');
 
 const PENDING_AUTO_CANCEL_MS = 300 * 1000;
 const APPROACHING_KM = 0.1; // 100 متر
+/** أقل مسافة مسموحة بين الانطلاق والوصول (100 متر). */
+const MIN_TRIP_DISTANCE_KM = 0.1;
 const LATE_ETA_FACTOR = 1.6;
 const AVG_SPEED_KMH = 28;
 
@@ -218,6 +220,7 @@ async function maybeNotifyProximityAndDelay(row, meta, nextPayload) {
 
 module.exports = {
   PENDING_AUTO_CANCEL_MS,
+  MIN_TRIP_DISTANCE_KM,
   haversineDistance,
   estimateDrivingSeconds,
   computeLiveEta,

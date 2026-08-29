@@ -159,7 +159,9 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
       case 'on_way':
         return 'وصلت لموقع الزبون';
       case 'arrived':
-        return 'الزبون ركب — بدء الرحلة';
+        return req.isOpenTrip
+            ? 'صعد زبون — بدء العداد'
+            : 'الزبون ركب — بدء الرحلة';
       case 'picked_up':
       case 'in_progress':
         return req.isBazaarDelivery

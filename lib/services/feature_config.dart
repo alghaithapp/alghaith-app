@@ -23,6 +23,7 @@ class FeatureConfig {
   // ── Product ───────────────────────────────────────────────────────
   bool get taxiCustomerEnabled => _flag('taxi_customer_enabled', true);
   bool get taxiDeliveryEnabled => _flag('taxi_delivery_enabled', true);
+  bool get phoneTaxiEnabled => _flag('phone_taxi_enabled', true);
   bool get driverRegistrationEnabled => _flag('driver_registration_enabled', true);
   bool get merchantRegistrationEnabled => _flag('merchant_registration_enabled', true);
   bool get courierRegistrationEnabled => _flag('courier_registration_enabled', true);
@@ -50,6 +51,8 @@ class FeatureConfig {
         return taxiCustomerEnabled;
       case 'taxi_delivery':
         return taxiDeliveryEnabled;
+      case 'phone_taxi':
+        return phoneTaxiEnabled;
       default:
         return true;
     }
