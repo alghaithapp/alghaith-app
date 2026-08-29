@@ -22,6 +22,7 @@ import { ProfessionalDetailPage } from './features/professionals/ProfessionalDet
 import { PushNotificationsPage } from './features/notifications/PushNotificationsPage';
 import { MaintenancePage } from './features/settings/MaintenancePage';
 import { FeatureFlagsPage } from './features/settings/FeatureFlagsPage';
+import { HomeCategoriesPage } from './features/settings/HomeCategoriesPage';
 import { AppUpdatePage } from './features/settings/AppUpdatePage';
 import { OpsSettingsPage } from './features/settings/OpsSettingsPage';
 import { AuditLogsPage } from './features/audit/AuditLogsPage';
@@ -91,6 +92,7 @@ function ProtectedRoutes() {
         <Route path="notifications" element={<PushNotificationsPage />} />
         <Route path="maintenance" element={<MaintenancePage />} />
         <Route path="feature-flags" element={<FeatureFlagsPage />} />
+        <Route path="home-categories" element={<HomeCategoriesPage />} />
         <Route path="app-update" element={<AppUpdatePage />} />
         <Route path="audit" element={<AuditLogsPage />} />
         <Route path="support-chat" element={<SupportChatPage />} />

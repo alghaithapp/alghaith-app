@@ -547,8 +547,9 @@ async function adminCompleteTaxiTrip(adminPhone, requestId) {
 }
 
 /**
- * إنشاء طلب تكسي تلفوني نيابة عن زبون — رحلة مفتوحة فقط (عداد).
- * العداد يبدأ عند حالة «صعد زبون» (picked_up) وليس عند الإنشاء أو القبول.
+ * إنشاء طلب تكسي نيابة عن زبون.
+ * - tripMode=open → رحلة مفتوحة (عداد) تبدأ عند «صعد زبون»
+ * - غير ذلك → رحلة عادية بانطلاق ووصول
  */
 async function adminCreateTaxiTrip(adminPhone, body = {}) {
   await assertAdminAccess(adminPhone);
@@ -559,6 +560,9 @@ async function adminCreateTaxiTrip(adminPhone, body = {}) {
 
   const pickupLat = Number(body.pickupLat);
   const pickupLng = Number(body.pickupLng);
+  const dropoffLat = Number(body.dropoffLat);
+  const dropoffLng = Number(body.dropoffLng);
+  const tripMode = String(body.tripMode || '').trim() === 'open' ? 'open' : '';
   const coordsOk = (lat, lng) =>
     Number.isFinite(lat) &&
     Number.isFinite(lng) &&
@@ -574,17 +578,47 @@ async function adminCreateTaxiTrip(adminPhone, body = {}) {
     `انطلاق (${pickupLat.toFixed(5)}, ${pickupLng.toFixed(5)})`;
 
   const { createTaxiRequest } = require('../domains/taxi/repository/taxi');
+
+  if (tripMode === 'open') {
+    const trip = await createTaxiRequest(customerPhone, {
+      pickupAddress,
+      dropoffAddress: 'رحلة مفتوحة',
+      pickupLat,
+      pickupLng,
+      dropoffLat: 0,
+      dropoffLng: 0,
+      distanceKm: 0,
+      taxiType: 'economic',
+      tripMode: 'open',
+      serviceKind: 'open_trip',
+      customerName: body.customerName || body.fullName,
+      createdViaAdmin: true,
+      adminCreatedBy: String(adminPhone || '').trim(),
+    });
+    return trip;
+  }
+
+  if (!coordsOk(dropoffLat, dropoffLng)) {
+    throw new Error('حدد نقطة الوصول على الخريطة.');
+  }
+
+  const dropoffAddress =
+    String(body.dropoffAddress || '').trim() ||
+    `وصول (${dropoffLat.toFixed(5)}, ${dropoffLng.toFixed(5)})`;
+
   const trip = await createTaxiRequest(customerPhone, {
     pickupAddress,
-    dropoffAddress: 'رحلة مفتوحة',
+    dropoffAddress,
     pickupLat,
     pickupLng,
-    dropoffLat: 0,
-    dropoffLng: 0,
-    distanceKm: 0,
-    taxiType: 'economic',
-    tripMode: 'open',
-    serviceKind: 'open_trip',
+    dropoffLat,
+    dropoffLng,
+    distanceKm: Number(body.distanceKm) || 0,
+    confirmedFare: body.confirmedFare,
+    taxiType: body.taxiType || 'economic',
+    tripType: body.tripType || 'one_way',
+    waitingMinutes: body.waitingMinutes,
+    waypoints: body.waypoints,
     customerName: body.customerName || body.fullName,
     createdViaAdmin: true,
     adminCreatedBy: String(adminPhone || '').trim(),

@@ -3908,6 +3908,10 @@ async function saveAdminHomeCategoriesConfig(phone, overrides) {
     const { invalidateCache } = require('../lib/response_cache');
     if (typeof invalidateCache === 'function') invalidateCache('app:home-categories');
   } catch (_) {}
+  try {
+    const { scheduleEdgeSnapshotPublish } = require('../lib/edge_snapshots');
+    scheduleEdgeSnapshotPublish();
+  } catch (_) {}
   return { overrides: normalized, updatedAt };
 }
 

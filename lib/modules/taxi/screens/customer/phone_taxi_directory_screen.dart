@@ -32,22 +32,35 @@ class _PhoneTaxiDirectoryScreenState extends State<PhoneTaxiDirectoryScreen> {
   }
 
   Future<void> _refresh() async {
+    final hadCached = phoneTaxiNumbers.isNotEmpty;
     setState(() {
-      _loading = true;
+      _loading = !hadCached;
       _error = null;
     });
     try {
       await AppConfigService.instance.refreshPhoneTaxi();
       if (!mounted) return;
-      setState(() => _loading = false);
+      setState(() {
+        _loading = false;
+        if (phoneTaxiNumbers.isEmpty) {
+          _error = 'تعذر تحميل أرقام الاتصال.';
+        } else {
+          _error = null;
+        }
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'تعذر تحميل أرقام الاتصال.';
+        if (phoneTaxiNumbers.isEmpty) {
+          _error = 'تعذر تحميل أرقام الاتصال.';
+        }
       });
     }
   }
+
+  List<Map<String, dynamic>> get phoneTaxiNumbers =>
+      AppConfigService.instance.phoneTaxiNumbers;
 
   Future<void> _call(String phone) async {
     try {
@@ -217,20 +230,6 @@ class _PhoneTaxiDirectoryScreenState extends State<PhoneTaxiDirectoryScreen> {
                             ],
                           ),
                         ),
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(18, 18, 18, 8),
-                        child: Text(
-                          'الأرقام تُدار من لوحة الإدارة وتتحدّث فوراً بدون تحديث التطبيق.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: _muted,
-                            height: 1.5,
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -358,17 +357,24 @@ class _HeroBanner extends StatelessWidget {
           children: [
             AspectRatio(
               aspectRatio: 16 / 9,
-              child: Image.asset(
-                'assets/images/car_phone_taxi.png',
-                fit: BoxFit.cover,
-                alignment: Alignment.center,
-                errorBuilder: (_, __, ___) => Container(
-                  color: const Color(0xFF0F3A42),
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.local_taxi_rounded,
-                    color: Colors.white54,
-                    size: 48,
+              child: ClipRect(
+                child: Transform.scale(
+                  scale: 1.15,
+                  child: Image.asset(
+                    'assets/images/car_phone_taxi.png',
+                    fit: BoxFit.cover,
+                    alignment: Alignment.center,
+                    width: double.infinity,
+                    height: double.infinity,
+                    errorBuilder: (_, __, ___) => Container(
+                      color: const Color(0xFF0F3A42),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.local_taxi_rounded,
+                        color: Colors.white54,
+                        size: 48,
+                      ),
+                    ),
                   ),
                 ),
               ),

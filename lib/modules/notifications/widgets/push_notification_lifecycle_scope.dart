@@ -537,12 +537,19 @@ class _PushNotificationLifecycleScopeState
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      try {
+        context.read<TaxiProvider>().setAppInBackground(false);
+      } catch (_) {}
       unawaited(_onLifecycleRefresh());
       return;
     }
     // لا نوقف المراقبة عند inactive — يحدث كثيراً أثناء المحادثة والمكالمة.
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
+      try {
+        // في الخلفية/التطبيق مطفي: إشعار FCM الخارجي يكفي لطلبات التكسي.
+        context.read<TaxiProvider>().setAppInBackground(true);
+      } catch (_) {}
       IncomingCallWatcher.instance.unbind();
       _watchedPhone = null;
     }

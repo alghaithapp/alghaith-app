@@ -111,7 +111,8 @@ const TAXI_DELIVERY_DEFAULTS = {
   destinationLat: 32.9488919,
   destinationLng: 44.7766857,
   mapsUrl: 'https://maps.app.goo.gl/fKHmcxYr5gbx3omT6',
-  designatedDriverPhones: [],
+  // كابتن تكسي البازار الحصري (يُستخدم إن كانت القائمة فارغة في الإعدادات).
+  designatedDriverPhones: ['07714520553'],
 };
 
 function normalizePhoneLast10(phone) {
@@ -168,9 +169,13 @@ async function getTaxiDeliveryConfig() {
     mapsUrl:
       String(merged.mapsUrl || TAXI_DELIVERY_DEFAULTS.mapsUrl).trim() ||
       TAXI_DELIVERY_DEFAULTS.mapsUrl,
-    designatedDriverPhones: normalizeDesignatedDriverPhones(
-      merged.designatedDriverPhones
-    ),
+    designatedDriverPhones: (() => {
+      const list = normalizeDesignatedDriverPhones(merged.designatedDriverPhones);
+      if (list.length > 0) return list;
+      return normalizeDesignatedDriverPhones(
+        TAXI_DELIVERY_DEFAULTS.designatedDriverPhones,
+      );
+    })(),
   };
 }
 

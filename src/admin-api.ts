@@ -668,7 +668,10 @@ export async function saveMaintenancePolicy(token: string, policy: Record<string
 }
 
 export async function loadHomeCategoriesConfig(token: string): Promise<HomeCategoriesConfig> {
-  return request<HomeCategoriesConfig>(DATABASE_API_BASE_URL, '/app/home-categories', { token });
+  return request<HomeCategoriesConfig>(DATABASE_API_BASE_URL, '/db/admin/home-categories', {
+    method: 'GET',
+    token,
+  });
 }
 
 export async function saveHomeCategoriesConfig(token: string, overrides: Record<string, HomeCategoryPlatformOverride>): Promise<HomeCategoriesConfig> {
@@ -1429,11 +1432,17 @@ export type AdminCreateTaxiTripBody = {
   customerPhone: string;
   customerName?: string;
   pickupAddress?: string;
+  dropoffAddress?: string;
   pickupLat: number;
   pickupLng: number;
-  /** دائماً رحلة مفتوحة من الأدمن (تكسي تلفوني). */
-  tripMode?: 'open';
+  dropoffLat?: number;
+  dropoffLng?: number;
+  distanceKm?: number;
+  confirmedFare?: number;
   taxiType?: string;
+  tripType?: 'one_way' | 'round_trip';
+  /** open = رحلة مفتوحة؛ غير ذلك = رحلة عادية */
+  tripMode?: 'open' | 'normal';
 };
 
 export async function adminCreateTaxiTrip(token: string, body: AdminCreateTaxiTripBody) {

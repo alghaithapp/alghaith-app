@@ -33,6 +33,7 @@ export const ADMIN_ACCESS_KEYS = [
   'notifications',
   'maintenance',
   'featureFlags',
+  'homeCategories',
   'audit',
 ] as const;
 
@@ -164,6 +165,7 @@ export function accessKeyForPath(pathname: string): AdminAccessKey | null {
   if (p.startsWith('/admin/maintenance')) return 'maintenance';
   if (p.startsWith('/admin/app-update')) return 'maintenance';
   if (p.startsWith('/admin/feature-flags')) return 'featureFlags';
+  if (p.startsWith('/admin/home-categories')) return 'homeCategories';
   if (p.startsWith('/admin/audit')) return 'audit';
   return null;
 }

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/realtime/realtime_subscription_mixin.dart';
@@ -14,10 +13,8 @@ import '../../taxi/screens/driver/driver_home_screen.dart';
 import '../../taxi/screens/driver/driver_request_screen.dart';
 import '../../taxi/screens/driver/driver_bazaar_screen.dart';
 import '../../taxi/screens/driver/driver_earnings_screen.dart';
-import '../../taxi/services/driver_presence_service.dart';
 import '../../taxi/services/taxi_socket_service.dart';
 import '../../../services/taxi_request_coordinator.dart';
-import '../../taxi/services/taxi_api_service.dart';
 import '../../taxi/utils/driver_readiness.dart';
 import '../../taxi/widgets/driver_readiness_banner.dart';
 import '../../auth/providers/auth_provider_context.dart';
@@ -43,7 +40,6 @@ class DriverShell extends StatefulWidget {
 
 class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixin {
   int _currentIndex = 0;
-  Timer? _locationTimer;
   bool _isDesignatedBazaar = false;
   late List<Widget> _screens = _buildScreens(false);
 
@@ -141,7 +137,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
       if (phone != null && phone.isNotEmpty) {
         unawaited(_ensurePushBinding(phone));
         _initDriverLocation(phone);
-        _startDriverLocationUpdates();
+        // موقع الكابتن عبر DriverPresenceService فقط (عند «متصل») — بدون مؤقت 5 ثوانٍ احتياطي.
         // استطلاع دوري للرحلة النشطة (احتياطي قوي إذا انقطع Realtime)
         taxi.startPolling(isDriver: true, phone: phone);
         // تحميل مسبق لكل بيانات مساحة الكابتن — حتى لا تنتظر كل صفحة عند التنقّل.
@@ -249,6 +245,8 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         final taxiProvider = context.read<TaxiProvider>();
         final request = TaxiRequest.fromMap(data);
         if (request.isBazaarDelivery && !_isDesignatedBazaar) return;
+        final myPhone = context.authProvider.authPhone;
+        if (request.isHiddenByEconomicPriorityFor(myPhone)) return;
         if (request.id.isNotEmpty) {
           final accepted = taxiProvider.injectIncomingRequest(request);
           if (accepted) {
@@ -273,80 +271,9 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
     );
   }
 
-  void _startDriverLocationUpdates() {
-    _locationTimer?.cancel();
-    if (DriverPresenceService.instance.isRunning) return;
-
-    _locationTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
-      if (!mounted) return;
-      try {
-        LocationPermission permission = await Geolocator.checkPermission();
-        if (permission == LocationPermission.denied ||
-            permission == LocationPermission.deniedForever) {
-          return;
-        }
-
-        final pos = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.high,
-            distanceFilter: 10,
-          ),
-        ).timeout(const Duration(seconds: 8));
-
-        if (!mounted) return;
-        final taxi = context.read<TaxiProvider>();
-        final activeTrip = taxi.currentRequest;
-        final hasActiveTrip = activeTrip != null &&
-            activeTrip.id.isNotEmpty &&
-            !activeTrip.isCompleted &&
-            !activeTrip.isCancelled;
-
-        if (hasActiveTrip) {
-          await taxi.updateDriverTripLocation(
-            requestId: activeTrip.id,
-            lat: pos.latitude,
-            lng: pos.longitude,
-          );
-        }
-
-        if (!mounted) return;
-        final driver = context.read<DriverService>();
-        final profile =
-            Map<String, dynamic>.from(driver.driverProfile ?? {});
-        final taxiType = DriverProfileFields.taxiTypeOrDefault(profile);
-        await TaxiApiService.updateDriverPresenceLocation(
-          lat: pos.latitude,
-          lng: pos.longitude,
-          taxiType: taxiType,
-        );
-        profile['latitude'] = pos.latitude;
-        profile['longitude'] = pos.longitude;
-        profile['lat'] = pos.latitude;
-        profile['lng'] = pos.longitude;
-
-        if (!mounted) return;
-        taxi.updateIncomingPollLocation(
-          lat: pos.latitude,
-          lng: pos.longitude,
-        );
-
-        final phone = context.authProvider.authPhone;
-        if (phone != null && phone.isNotEmpty && !taxi.isOnline) {
-          await DriverReadiness.syncDriverOnlineFromReadiness(
-            driver: driver,
-            taxiProvider: taxi,
-            phone: phone,
-            captureLocationIfMissing: false,
-          );
-        }
-      } catch (_) {}
-    });
-  }
-
   @override
   void dispose() {
-    _locationTimer?.cancel();
-    // لا نوقف DriverPresenceService — يبقى السائق متصلاً بالخلفية.
+    // موقع الكابتن يبقى عبر DriverPresenceService عند الاتصال — لا مؤقت موقع هنا.
     context.read<TaxiProvider>().stopPolling();
     disposeRealtime();
     super.dispose();

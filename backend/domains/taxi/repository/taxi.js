@@ -43,6 +43,15 @@ const {
   matchingWaveIndex,
   matchingRadiusKm,
 } = require('../../../lib/expanding_search_radius');
+const {
+  PRIORITY_EXCLUSIVE_MS,
+  getPriorityCaptainPhone,
+  getPriorityCaptainPhones,
+  isPriorityCaptainPhone,
+  usesEconomicPriorityWindow,
+  priorityExclusiveUntilIso,
+  isInEconomicPriorityWindow,
+} = require('../../../lib/taxi_priority_captain');
 
 /**
  * نوع مركبة الكابتن من الملف — لا تخلط مع عمود driver_type='taxi' (نوع الخدمة).
@@ -192,6 +201,15 @@ function formatTaxiRequestForClient(row) {
     serviceKind: String(payload.serviceKind || '').trim(),
     waitingMinutes: payload.waitingMinutes ? Number(payload.waitingMinutes) : null,
     isAdminCustomer: Boolean(payload.isAdminCustomer ?? false),
+    createdViaAdmin: Boolean(payload.createdViaAdmin ?? false),
+    priorityCaptainPhone: String(payload.priorityCaptainPhone || '').trim() || null,
+    priorityExclusiveUntil: payload.priorityExclusiveUntil || null,
+    priorityRadarOpened: Boolean(payload.priorityRadarOpened ?? false),
+    priorityExclusiveActive: isInEconomicPriorityWindow(
+      payload,
+      meta.taxiType || payload.taxiType,
+      meta.createdAt || payload.createdAt,
+    ),
     createdAt: meta.createdAt ?? null,
     matchingRadiusKm: usesExpandingTaxiSearch(meta.taxiType || payload.taxiType)
       ? matchingRadiusKm(meta.createdAt || payload.createdAt)
@@ -891,6 +909,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
     };
   }
 
+  const createdAtIso = nowIso();
   const requestPayload = {
     id: requestId,
     requestNumber,
@@ -922,11 +941,25 @@ async function createTaxiRequest(customerPhone, data = {}) {
       ? {
           createdViaAdmin: true,
           adminCreatedBy: String(data.adminCreatedBy || '').trim() || null,
-          adminCreatedAt: nowIso(),
+          adminCreatedAt: createdAtIso,
         }
       : {}),
-    createdAt: nowIso(),
-    updatedAt: nowIso(),
+    ...(usesEconomicPriorityWindow(
+      {
+        serviceKind,
+        createdViaAdmin: Boolean(data.createdViaAdmin || data.adminCreatedBy),
+        taxiType,
+      },
+      taxiType,
+    )
+      ? {
+          priorityCaptainPhone: getPriorityCaptainPhone(),
+          priorityExclusiveUntil: priorityExclusiveUntilIso(createdAtIso),
+          priorityRadarOpened: false,
+        }
+      : {}),
+    createdAt: createdAtIso,
+    updatedAt: createdAtIso,
   };
 
   const payload = {
@@ -944,8 +977,8 @@ async function createTaxiRequest(customerPhone, data = {}) {
     fare_economic: fareEconomic,
     fare_super: fareSuper,
     fare,
-    created_at: nowIso(),
-    updated_at: nowIso(),
+    created_at: createdAtIso,
+    updated_at: createdAtIso,
   };
 
   const savedRow = await saveRow('taxi_requests', payload, 'id');
@@ -1188,6 +1221,20 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
   const meta = readTaxiMeta(row);
   if (isBazaarDeliveryPayload(meta.payload)) {
     await assertDesignatedBazaarDriver(normalizedDriver);
+  }
+
+  // أثناء نافذة الأولوية: لا يقبل الطلب إلا الكابتن المخصص.
+  if (
+    isInEconomicPriorityWindow(
+      meta.payload,
+      meta.taxiType || row.taxi_type,
+      meta.createdAt || meta.payload?.createdAt,
+    ) &&
+    !isPriorityCaptainPhone(normalizedDriver)
+  ) {
+    throw new Error(
+      'هذا الطلب محجوز حالياً لكابتن معيّن — انتظر قليلاً أو اختر طلباً آخر.',
+    );
   }
 
   const requestType = normalizeTaxiType(
@@ -2545,68 +2592,157 @@ function scheduleNewTaxiRequestNotifications(saved, requestPayload, taxiType) {
   void notifyDriversForNewRequest(saved, requestPayload, taxiType).catch((error) => {
     console.error('taxi create push error:', error?.message || error);
   });
+
+  // بعد 25 ثانية: فتح الرادار لباقي الكباتن (إن بقي الطلب معلّقاً).
+  if (usesEconomicPriorityWindow(requestPayload, taxiType)) {
+    const requestId = String(saved.id || requestPayload.id || '').trim();
+    setTimeout(() => {
+      void releaseEconomicPriorityWindow(requestId).catch((error) => {
+        console.error('taxi priority release error:', error?.message || error);
+      });
+    }, PRIORITY_EXCLUSIVE_MS + 200);
+  }
 }
 
-async function notifyDriversForNewRequest(saved, requestPayload, taxiType, trigger = 'create') {
+async function markPriorityRadarOpened(requestId) {
+  const id = String(requestId || '').trim();
+  if (!id) return null;
+  const row = await selectSingle('taxi_requests', 'id', id);
+  if (!row || row.status_key !== 'pending') return null;
+  const payload = {
+    ...(row.request_payload && typeof row.request_payload === 'object'
+      ? row.request_payload
+      : {}),
+    priorityRadarOpened: true,
+    priorityRadarOpenedAt: nowIso(),
+    updatedAt: nowIso(),
+  };
+  const updated = await updateRow('taxi_requests', 'id', id, {
+    request_payload: payload,
+    updated_at: nowIso(),
+  });
+  return updated;
+}
+
+async function releaseEconomicPriorityWindow(requestId) {
+  const id = String(requestId || '').trim();
+  if (!id) return false;
+  const row = await selectSingle('taxi_requests', 'id', id);
+  if (!row || row.status_key !== 'pending') return false;
+  const meta = readTaxiMeta(row);
+  if (!usesEconomicPriorityWindow(meta.payload, meta.taxiType)) return false;
+  if (meta.payload?.priorityRadarOpened === true) return false;
+  if (
+    isInEconomicPriorityWindow(
+      meta.payload,
+      meta.taxiType,
+      meta.createdAt || meta.payload?.createdAt,
+    )
+  ) {
+    return false;
+  }
+
+  const updated = await markPriorityRadarOpened(id);
+  if (!updated) return false;
+  const nextMeta = readTaxiMeta(updated);
+  await notifyDriversForNewRequest(
+    nextMeta,
+    { ...nextMeta.payload, id: nextMeta.id },
+    nextMeta.taxiType,
+    'priority_release',
+  );
+
+  // بث للغرفة حتى يظهر الطلب لباقي الكباتن المتصلين بعد انتهاء الحصرية.
+  try {
+    const { socketBroadcast, driverTypeRoom } = require('../../../lib/socket_broadcast');
+    const formatted = formatTaxiRequestForClient(updated);
+    void socketBroadcast({
+      room: driverTypeRoom(nextMeta.taxiType),
+      event: 'taxi:pool_new',
+      payload: formatted,
+    });
+  } catch (socketError) {
+    console.error(
+      'taxi socket broadcast priority_release error:',
+      socketError?.message || socketError,
+    );
+  }
+  return true;
+}
+
+async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, trigger = 'create') {
   const { notifyNewTaxiRequest } = require('../../../push/taxi_push_events');
+  let requestPayload =
+    requestPayloadInput && typeof requestPayloadInput === 'object'
+      ? { ...requestPayloadInput }
+      : {};
   const rejectedIds = Array.isArray(requestPayload.rejectedByDriverIds)
     ? requestPayload.rejectedByDriverIds
     : [];
   const serviceKind = String(requestPayload.serviceKind || '').trim();
   const excludePhones = rejectedIds;
   const isBazaarDelivery = serviceKind === 'taxi_delivery';
+  const createdAt = requestPayload.createdAt || saved.createdAt || saved.created_at;
+  let inPriorityWindow = isInEconomicPriorityWindow(
+    requestPayload,
+    taxiType,
+    createdAt,
+  );
 
   let notifyOptions = {};
   let nearbyDrivers = [];
 
   if (isBazaarDelivery) {
+    // بازار: إشعار حصري للسائقين المعتمدين — بدون فلتر مسافة (يصل للإشعار دائماً).
     const { getTaxiDeliveryConfig, normalizePhoneLast10 } = require('../../../services/app_config_service');
     const deliveryCfg = await getTaxiDeliveryConfig();
     const rejectedSet = new Set(
       (rejectedIds || []).map((phone) => normalizePhoneLast10(phone)).filter(Boolean),
     );
-    notifyOptions = {
-      restrictToPhones: (deliveryCfg.designatedDriverPhones || []).filter((phone) => {
+    let designated = (deliveryCfg.designatedDriverPhones || []).filter((phone) => {
+      const key = normalizePhoneLast10(phone);
+      return key && !rejectedSet.has(key);
+    });
+    if (designated.length === 0) {
+      designated = getPriorityCaptainPhones().filter((phone) => {
         const key = normalizePhoneLast10(phone);
         return key && !rejectedSet.has(key);
-      }),
-    };
-    if (
-      Number(requestPayload.pickupLat) &&
-      Number(requestPayload.pickupLng)
-    ) {
-      const radiusKm = matchingRadiusKm(
-        requestPayload.createdAt || saved.createdAt || saved.created_at,
-      );
-      try {
-        const nearby = await getNearbyDrivers(
-          requestPayload.pickupLat,
-          requestPayload.pickupLng,
-          taxiType,
-          rejectedIds,
-          radiusKm,
-        );
-        const nearbyKeys = new Set(
-          (nearby || [])
-            .map((d) => String(d.phone || d.driverPhone || '').replace(/\D/g, '').slice(-10))
-            .filter(Boolean),
-        );
-        notifyOptions.restrictToPhones = notifyOptions.restrictToPhones.filter((phone) =>
-          nearbyKeys.has(normalizePhoneLast10(phone)),
-        );
-      } catch (error) {
-        console.error('taxi delivery expanding filter error:', error?.message || error);
-      }
-      notifyOptions.matchingRadiusKm = radiusKm;
+      });
     }
-  } else if (
+    notifyOptions = { restrictToPhones: designated };
+  } else if (inPriorityWindow) {
+    // تكسي اقتصادي: أول 25 ثانية للكابتن ذي الأولوية فقط.
+    const { normalizePhoneLast10 } = require('../../../services/app_config_service');
+    const rejectedSet = new Set(
+      (rejectedIds || []).map((phone) => normalizePhoneLast10(phone)).filter(Boolean),
+    );
+    const priorityTargets = getPriorityCaptainPhones().filter((phone) => {
+      const key = normalizePhoneLast10(phone);
+      return key && !rejectedSet.has(key);
+    });
+    if (priorityTargets.length > 0) {
+      notifyOptions = { restrictToPhones: priorityTargets };
+    } else {
+      // رفض كابتن الأولوية أثناء النافذة → فتح الرادار فوراً.
+      inPriorityWindow = false;
+      if (requestPayload.priorityRadarOpened !== true) {
+        try {
+          await markPriorityRadarOpened(saved.id || requestPayload.id);
+          requestPayload = { ...requestPayload, priorityRadarOpened: true };
+        } catch (_) {}
+      }
+    }
+  }
+
+  if (
+    !isBazaarDelivery &&
+    !inPriorityWindow &&
+    !notifyOptions.restrictToPhones &&
     usesExpandingTaxiSearch(taxiType) &&
     Number(requestPayload.pickupLat) &&
     Number(requestPayload.pickupLng)
   ) {
-    const radiusKm = matchingRadiusKm(
-      requestPayload.createdAt || saved.createdAt || saved.created_at,
-    );
+    const radiusKm = matchingRadiusKm(createdAt);
     try {
       nearbyDrivers = await getNearbyDrivers(
         requestPayload.pickupLat,
@@ -2622,7 +2758,12 @@ async function notifyDriversForNewRequest(saved, requestPayload, taxiType, trigg
       ...notifyOptions,
       matchingRadiusKm: radiusKm,
     };
-  } else {
+  } else if (
+    !isBazaarDelivery &&
+    !inPriorityWindow &&
+    !notifyOptions.restrictToPhones &&
+    !usesExpandingTaxiSearch(taxiType)
+  ) {
     // أنواع أخرى (تكتك/واز): كل الكباتن المتصلين من نفس النوع + المعتمدون المتاحون.
     try {
       nearbyDrivers = await driverLocations.getActiveDriversByTaxiType({
@@ -2677,11 +2818,20 @@ async function notifyDriversForNewRequest(saved, requestPayload, taxiType, trigg
     ...waveResult,
   });
 
-  if (usesExpandingTaxiSearch(taxiType)) {
+  if (usesExpandingTaxiSearch(taxiType) && !inPriorityWindow) {
     await markMatchingWave(
       saved.id || requestPayload.id,
       requestPayload,
-      requestPayload.createdAt || saved.createdAt || saved.created_at,
+      createdAt,
+    );
+  } else if (inPriorityWindow) {
+    await markMatchingWave(
+      saved.id || requestPayload.id,
+      {
+        ...requestPayload,
+        priorityExclusiveActive: true,
+      },
+      createdAt,
     );
   }
 }
@@ -2728,6 +2878,31 @@ async function runExpandingSearchWaves() {
     const meta = readTaxiMeta(row);
     if (!usesExpandingTaxiSearch(meta.taxiType)) continue;
     if (!(Number(meta.pickupLat) && Number(meta.pickupLng))) continue;
+
+    // إنهاء حصرية الكابتن ذي الأولوية إن انتهت الـ 25 ثانية.
+    if (
+      usesEconomicPriorityWindow(meta.payload, meta.taxiType) &&
+      meta.payload?.priorityRadarOpened !== true
+    ) {
+      const stillExclusive = isInEconomicPriorityWindow(
+        meta.payload,
+        meta.taxiType,
+        meta.createdAt || meta.payload?.createdAt,
+      );
+      if (stillExclusive) continue;
+      try {
+        const released = await releaseEconomicPriorityWindow(meta.id);
+        if (released) count += 1;
+      } catch (error) {
+        console.error(
+          'taxi priority release wave error:',
+          meta.id,
+          error?.message || error,
+        );
+      }
+      continue;
+    }
+
     const createdAt = meta.createdAt || meta.payload?.createdAt;
     const wave = matchingWaveIndex(createdAt);
     if (Number(meta.payload?.matchingWaveIndex) === wave) continue;
@@ -2906,6 +3081,18 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
     }
 
     if (isBazaarDeliveryPayload(meta.payload) && !canReceiveBazaarRequests) {
+      continue;
+    }
+
+    // تكسي اقتصادي: أول 25 ثانية تظهر فقط لكابتن الأولوية (ليس طلبات الأدمن).
+    if (
+      isInEconomicPriorityWindow(
+        meta.payload,
+        meta.taxiType || row.taxi_type,
+        meta.createdAt || meta.payload?.createdAt,
+      ) &&
+      !isPriorityCaptainPhone(normalizedDriver)
+    ) {
       continue;
     }
 

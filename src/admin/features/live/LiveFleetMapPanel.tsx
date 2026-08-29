@@ -63,7 +63,6 @@ function FitBounds({
     }
     const bounds = L.latLngBounds(points.map((p) => [p.lat, p.lng] as [number, number]));
     map.fitBounds(bounds.pad(0.18), { animate: true, maxZoom: 15 });
-    // fitKey يغيّر الإطار عند تبديل الفلتر فقط، لا عند كل تحديث دوري.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, fitKey]);
   return null;

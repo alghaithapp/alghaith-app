@@ -41,6 +41,9 @@ class TaxiProvider extends ChangeNotifier {
   bool _activePollEnabled = false;
   bool _pollIsDriver = false;
   String? _pollPhone;
+  /// هل نريد استطلاع الطلبات الواردة؟ يُوقف مؤقتاً في الخلفية لأن FCM يكفي.
+  bool _incomingPollingWanted = false;
+  bool _appInBackground = false;
   List<TaxiFavoritePlace> _favoritePlaces = [];
   TaxiPendingSavedPlace? _pendingSavedPlace;
   TaxiRequest? _pendingTripReplay;
@@ -1398,16 +1401,42 @@ class TaxiProvider extends ChangeNotifier {
     _incomingPollLat = lat;
     _incomingPollLng = lng;
     _incomingPollTaxiType = taxiType ?? 'economic';
+    _incomingPollingWanted = true;
     _incomingSnapshotReady = false;
     _seenIncomingRequestIds.clear();
     _incomingPoolTimer?.cancel();
     fetchIncomingRequests();
+    _startIncomingRealtime(phone: phone);
+    if (!_appInBackground) {
+      _restartIncomingPoolTimer();
+    }
+  }
+
+  void _restartIncomingPoolTimer() {
+    _incomingPoolTimer?.cancel();
+    if (!_incomingPollingWanted || _appInBackground) return;
+    // استطلاع احتياطي فقط والتطبيق في المقدمة — في الخلفية نعتمد على FCM الخارجي.
     final incomingSeconds =
         AppConfigService.instance.driverIncomingPollIntervalSeconds.clamp(5, 30);
     _incomingPoolTimer = Timer.periodic(Duration(seconds: incomingSeconds), (_) async {
       await fetchIncomingRequests();
     });
-    _startIncomingRealtime(phone: phone);
+  }
+
+  /// عند إطفاء الشاشة/الخلفية: أوقف استطلاع الطلبات الواردة واعتمد إشعار النظام.
+  /// عند العودة: استئناف الاستطلاع + جلب فوري.
+  void setAppInBackground(bool inBackground) {
+    if (_appInBackground == inBackground) return;
+    _appInBackground = inBackground;
+    if (inBackground) {
+      _incomingPoolTimer?.cancel();
+      _incomingPoolTimer = null;
+      return;
+    }
+    if (_incomingPollingWanted) {
+      unawaited(fetchIncomingRequests());
+      _restartIncomingPoolTimer();
+    }
   }
 
   void stopActivePolling() {
@@ -1420,6 +1449,7 @@ class TaxiProvider extends ChangeNotifier {
   }
 
   void stopIncomingPolling() {
+    _incomingPollingWanted = false;
     _incomingPoolTimer?.cancel();
     _incomingPoolTimer = null;
     _incomingRequests = [];

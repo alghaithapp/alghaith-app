@@ -208,6 +208,14 @@ class TaxiRequest {
   /// طلب صادر من رقم إدارة المنصة — يظهر للكابتن كشارة فقط.
   final bool isAdminCustomer;
 
+  /// طلب أُنشئ من لوحة الأدمن باسم زبون (يتجاوز حصرية الأولوية).
+  final bool createdViaAdmin;
+
+  /// كابتن أولوية لطلبات الاقتصادي (أول 25 ثانية).
+  final String? priorityCaptainPhone;
+  final DateTime? priorityExclusiveUntil;
+  final bool priorityRadarOpened;
+
   /// تكسي البازار
   final String? serviceKind;
   final String? tripCode;
@@ -280,6 +288,10 @@ class TaxiRequest {
     this.isRoundTrip = false,
     this.waitingMinutes,
     this.isAdminCustomer = false,
+    this.createdViaAdmin = false,
+    this.priorityCaptainPhone,
+    this.priorityExclusiveUntil,
+    this.priorityRadarOpened = false,
     this.serviceKind,
     this.tripCode,
     this.outboundFareDue = 0,
@@ -301,6 +313,26 @@ class TaxiRequest {
   });
 
   bool get isBazaarDelivery => serviceKind == 'taxi_delivery';
+
+  /// هل الطلب ما زال محصوراً بكابتن الأولوية (ويُخفى عن هذا الكابتن)؟
+  bool isHiddenByEconomicPriorityFor(String? driverPhone) {
+    if (isBazaarDelivery) return false;
+    if (taxiType != TaxiType.economic) return false;
+    if (priorityRadarOpened) return false;
+    final until = priorityExclusiveUntil;
+    if (until == null) return false;
+    if (DateTime.now().toUtc().isAfter(until.toUtc())) return false;
+    final myKey = _phoneLast10(driverPhone);
+    final priorityKey = _phoneLast10(priorityCaptainPhone);
+    if (myKey.isEmpty || priorityKey.isEmpty) return true;
+    return myKey != priorityKey;
+  }
+
+  static String _phoneLast10(String? phone) {
+    final digits = (phone ?? '').replaceAll(RegExp(r'\D'), '');
+    if (digits.length < 10) return '';
+    return digits.substring(digits.length - 10);
+  }
 
   bool get isInReturnPhase =>
       isReturnWaiting || isReturnOnWay || isReturnArrived;
@@ -684,6 +716,13 @@ class TaxiRequest {
               map['tripType']?.toString() == 'bazaar_round_trip'),
       waitingMinutes: (map['waitingMinutes'] as num?)?.toInt(),
       isAdminCustomer: _parseAdminCustomerFlag(map['isAdminCustomer']),
+      createdViaAdmin: map['createdViaAdmin'] == true ||
+          (map['adminCreatedBy']?.toString().trim().isNotEmpty ?? false),
+      priorityCaptainPhone: map['priorityCaptainPhone']?.toString().trim(),
+      priorityExclusiveUntil: map['priorityExclusiveUntil'] != null
+          ? DateTime.tryParse(map['priorityExclusiveUntil'].toString())
+          : null,
+      priorityRadarOpened: map['priorityRadarOpened'] == true,
       serviceKind: map['serviceKind']?.toString(),
       tripCode: map['tripCode']?.toString(),
       outboundFareDue: (map['outboundFareDue'] as num?)?.toInt() ?? 0,
@@ -760,6 +799,10 @@ class TaxiRequest {
     bool? isRoundTrip,
     int? waitingMinutes,
     bool? isAdminCustomer,
+    bool? createdViaAdmin,
+    String? priorityCaptainPhone,
+    DateTime? priorityExclusiveUntil,
+    bool? priorityRadarOpened,
     String? serviceKind,
     String? tripCode,
     int? outboundFareDue,
@@ -830,6 +873,11 @@ class TaxiRequest {
       isRoundTrip: isRoundTrip ?? this.isRoundTrip,
       waitingMinutes: waitingMinutes ?? this.waitingMinutes,
       isAdminCustomer: isAdminCustomer ?? this.isAdminCustomer,
+      createdViaAdmin: createdViaAdmin ?? this.createdViaAdmin,
+      priorityCaptainPhone: priorityCaptainPhone ?? this.priorityCaptainPhone,
+      priorityExclusiveUntil:
+          priorityExclusiveUntil ?? this.priorityExclusiveUntil,
+      priorityRadarOpened: priorityRadarOpened ?? this.priorityRadarOpened,
       serviceKind: serviceKind ?? this.serviceKind,
       tripCode: tripCode ?? this.tripCode,
       outboundFareDue: outboundFareDue ?? this.outboundFareDue,

@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../core/config/app_config.dart';
 import '../core/data/app_catalogs.dart';
 import '../core/network/api_client.dart';
@@ -7,12 +11,16 @@ class AppConfigService {
   AppConfigService._();
   static final AppConfigService instance = AppConfigService._();
 
+  static const _phoneTaxiCacheKey = 'phone_taxi_config_cache_v1';
+
   Map<String, dynamic> _configs = {};
   bool _loaded = false;
 
   Future<void> init() async {
     try {
       _configs = {};
+      // كاش محلي لأرقام الاتصال — يظهر حتى بدون إنترنت بعد أول تحميل ناجح.
+      await _hydratePhoneTaxiFromCache();
       final results = await Future.wait([
         _fetch('taxi-pricing'),
         _fetch('taxi-config'),
@@ -52,12 +60,20 @@ class AppConfigService {
       for (var i = 0; i < results.length; i++) {
         if (results[i] != null) _configs[keys[i]] = results[i];
       }
+      if (_configs['phoneTaxi'] is Map) {
+        await _persistPhoneTaxiCache(
+          Map<String, dynamic>.from(_configs['phoneTaxi'] as Map),
+        );
+      } else {
+        await _hydratePhoneTaxiFromCache();
+      }
       _loaded = true;
       AppCatalogs.applyRemoteConfigs(
         neighborhoods: _configs['neighborhoods'] as Map<String, dynamic>?,
         iraqAdminAreas: _configs['iraqAdminAreas'] as Map<String, dynamic>?,
       );
     } catch (_) {
+      await _hydratePhoneTaxiFromCache();
       _loaded = true;
     }
   }
@@ -145,7 +161,7 @@ class AppConfigService {
   int get activeTripPollIntervalSeconds =>
       _i(taxiConfig, 'activeTripPollIntervalSeconds', 5);
   int get driverIncomingPollIntervalSeconds =>
-      _i(taxiConfig, 'driverIncomingPollIntervalSeconds', 8);
+      _i(taxiConfig, 'driverIncomingPollIntervalSeconds', 15);
 
   // ═══════════════ Taxi Delivery (Bazaar) ═══════════════
   Map<String, dynamic> get taxiDeliveryConfig =>
@@ -197,10 +213,33 @@ class AppConfigService {
   }
 
   Future<void> refreshPhoneTaxi() async {
+    if (phoneTaxiNumbers.isEmpty) {
+      await _hydratePhoneTaxiFromCache();
+    }
     final data = await _fetch('phone-taxi');
     if (data != null) {
       _configs['phoneTaxi'] = data;
+      await _persistPhoneTaxiCache(data);
     }
+  }
+
+  Future<void> _persistPhoneTaxiCache(Map<String, dynamic> data) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_phoneTaxiCacheKey, jsonEncode(data));
+    } catch (_) {}
+  }
+
+  Future<void> _hydratePhoneTaxiFromCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_phoneTaxiCacheKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        _configs['phoneTaxi'] = Map<String, dynamic>.from(decoded);
+      }
+    } catch (_) {}
   }
 
   // ═══════════════ Map Defaults ═══════════════

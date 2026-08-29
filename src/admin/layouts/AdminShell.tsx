@@ -19,6 +19,7 @@ import {
   MapPin,
   Construction,
   Flag,
+  LayoutGrid,
   Search,
   Radio,
   Ticket,
@@ -191,6 +192,7 @@ const navSections: NavSection[] = [
     items: [
       { to: '/admin/notifications', label: 'رسائل المستخدمين', icon: Bell, access: 'notifications' },
       { to: '/admin/feature-flags', label: 'أعلام الميزات', icon: Flag, access: 'featureFlags' },
+      { to: '/admin/home-categories', label: 'أقسام الرئيسية', icon: LayoutGrid, access: 'homeCategories' },
       { to: '/admin/maintenance', label: 'وضع الصيانة', icon: Construction, access: 'maintenance' },
       { to: '/admin/app-update', label: 'تحديث التطبيق', icon: Smartphone, access: 'maintenance' },
       { to: '/admin/audit', label: 'سجل التدقيق', icon: History, access: 'audit' },

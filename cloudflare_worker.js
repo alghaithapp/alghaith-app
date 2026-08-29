@@ -343,7 +343,8 @@ const EDGE_CACHE_IGNORE_AUTH_PATHS = new Set([
 ]);
 
 const SNAPSHOT_BY_PATH = {
-  '/app/home-categories': 'snapshots/v1/home-categories.json',
+  // أقسام الرئيسية لا تُخدم من اللقطة: إعداد الأدمن (إخفاء/إظهار) يجب أن يظهر
+  // فوراً — اللقطة القديمة كانت تُبقي أقساماً معطّلة ظاهرة في التطبيق.
   // قوائم المتاجر/المطاعم لا تُخدم من اللقطة: حالة is_open يجب أن تظهر فوراً
   // بعد إغلاق التاجر لمتجره، واللقطات كانت تبقى تعرض المتجر كأنه مفتوح.
   '/db/catalog-products': 'snapshots/v1/catalog-products.json',
@@ -359,6 +360,8 @@ function getEdgeCacheTtlSeconds(env, upstreamPath) {
   const configured = Number.parseInt(String(env.EDGE_CACHE_TTL_SECONDS || ''), 10);
   if (Number.isFinite(configured) && configured > 0) return configured;
   if (upstreamPath.startsWith('/app/maintenance')) return 60;
+  // إعدادات الظهور من الأدمن — كاش قصير حتى لا يبقى قسم معطّل ظاهراً دقائق.
+  if (upstreamPath === '/app/home-categories') return 30;
   if (upstreamPath.startsWith('/app/')) return 300;
   if (upstreamPath === '/health') return 30;
   return 120;
@@ -366,7 +369,7 @@ function getEdgeCacheTtlSeconds(env, upstreamPath) {
 
 function matchesDefaultSnapshotQuery(upstreamPath, searchParams) {
   if (!SNAPSHOT_BY_PATH[upstreamPath]) return false;
-  if (upstreamPath === '/app/home-categories' || upstreamPath === '/db/offer-catalog-products') {
+  if (upstreamPath === '/db/offer-catalog-products') {
     return !searchParams.toString();
   }
   if (upstreamPath === '/db/catalog-products') {

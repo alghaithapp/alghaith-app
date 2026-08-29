@@ -63,11 +63,12 @@ export const TOGGLEABLE_HOME_CATEGORIES = [
   { id: 'offers', titleAr: 'العروض والخصومات' },
   { id: 'used', titleAr: 'المنتجات المستعملة' },
   { id: 'eden_printing', titleAr: 'مطابع وإعلانات' },
+  { id: 'salary_cashout', titleAr: 'صرف مستحقات الرواتب وشحن بطاقة' },
 ] as const;
 
 /** أقسام يمكن اختيارها عند تسجيل التاجر (باستثناء الأقسام المُدارة من المنصة). */
 export const MERCHANT_SIGNUP_CATEGORIES = TOGGLEABLE_HOME_CATEGORIES.filter(
-  (category) => category.id !== 'eden_printing',
+  (category) => category.id !== 'eden_printing' && category.id !== 'salary_cashout',
 );
 
 export interface MerchantPreRegisterPayload {
