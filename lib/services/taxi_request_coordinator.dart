@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../modules/notifications/services/push_notification_inbox.dart';
 import '../modules/notifications/services/push_notification_service.dart';
@@ -17,12 +18,16 @@ class TaxiRequestCoordinator {
 
   static String? _visibleRequestId;
   static TaxiRequest? _pendingPresent;
+  static bool _retryScheduled = false;
 
   /// تنبيه تلقائي بملء الشاشة على أندرويد؛ على iOS يُعرض عند الفتح من الإشعار عبر [force].
   static bool get shouldAutoPresent => !kIsWeb && Platform.isAndroid;
 
   static bool get isPresenting =>
       _visibleRequestId != null && _visibleRequestId!.isNotEmpty;
+
+  static bool get hasPendingPresent =>
+      _pendingPresent != null && (_pendingPresent!.id.trim().isNotEmpty);
 
   static Future<void> stopAlertSound() => TaxiRequestAlertSound.instance.stop();
 
@@ -48,15 +53,12 @@ class TaxiRequestCoordinator {
     final nav = PushNotificationService.rootNavigatorKey?.currentState;
     if (nav == null || !nav.mounted) {
       _pendingPresent = request;
-      if (attempt >= 30) return;
-      await Future<void>.delayed(const Duration(milliseconds: 120));
-      // إن وصل طلب أحدث، نعرضه بدل القديم
-      final pending = _pendingPresent;
-      if (pending == null) return;
-      return presentRequest(pending, force: true, attempt: attempt + 1);
+      _scheduleRetry(force: true, attempt: attempt);
+      return;
     }
 
     _pendingPresent = null;
+    _retryScheduled = false;
     _visibleRequestId = id;
     var accepted = false;
     try {
@@ -88,6 +90,39 @@ class TaxiRequestCoordinator {
         ),
       );
     }
+  }
+
+  /// إعادة محاولة سريعة عند جاهزية الإطار التالي بدل انتظار 120ms ثابتاً.
+  static void _scheduleRetry({required bool force, required int attempt}) {
+    if (attempt >= 60) {
+      // يبقى الطلب معلّقاً لـ [flushPendingPresent] من DriverShell.
+      _retryScheduled = false;
+      return;
+    }
+    if (_retryScheduled) return;
+    _retryScheduled = true;
+    void run() {
+      _retryScheduled = false;
+      final pending = _pendingPresent;
+      if (pending == null) return;
+      unawaited(presentRequest(pending, force: force, attempt: attempt + 1));
+    }
+
+    // إطار UI التالي أولاً (أسرع من delay ثابت عند الإقلاع).
+    SchedulerBinding.instance.scheduleFrameCallback((_) {
+      if (_pendingPresent == null) {
+        _retryScheduled = false;
+        return;
+      }
+      final nav = PushNotificationService.rootNavigatorKey?.currentState;
+      if (nav != null && nav.mounted) {
+        run();
+        return;
+      }
+      // إن لم يجهز بعد: إعادة قصيرة جداً.
+      Future<void>.delayed(const Duration(milliseconds: 40), run);
+    });
+    SchedulerBinding.instance.scheduleFrame();
   }
 
   /// يُستدعى من DriverShell بعد جاهزية الواجهة لعرض أي طلب معلّق من الإشعار.

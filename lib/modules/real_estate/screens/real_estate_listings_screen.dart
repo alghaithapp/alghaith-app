@@ -13,6 +13,7 @@ import '../../../utils/guest_gate.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/internal_contact_buttons.dart';
+import 'real_estate_detail_screen.dart';
 import 'real_estate_form_screen.dart';
 
 class RealEstateListingsScreen extends StatefulWidget {
@@ -689,7 +690,6 @@ class _PropertyCard extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -701,144 +701,165 @@ class _PropertyCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            Navigator.of(context).push(
+              CupertinoPageRoute(
+                builder: (_) => RealEstateDetailScreen(
+                  product: product,
+                  merchant: merchant,
+                ),
+              ),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      product['name_ar']?.toString() ?? '',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontWeight: FontWeight.w900,
-                        fontSize: 15,
-                        color: AppColors.textPrimary,
-                        height: 1.25,
-                      ),
-                    ),
-                    if (typeLine.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        typeLine,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF7A8A8D),
-                        ),
-                      ),
-                    ],
-                    if (neighborhood != null && neighborhood.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        'الحي: $neighborhood',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF5A6B6E),
-                        ),
-                      ),
-                    ],
-                    if (detailParts.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        detailParts.join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF5A6B6E),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 10),
-                    Text(
-                      '${price.toLocaleString()} د.ع',
-                      style: const TextStyle(
-                        fontFamily: 'Cairo',
-                        fontWeight: FontWeight.w900,
-                        fontSize: 16,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 96,
-                height: 96,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: ColoredBox(
-                        color: AppColors.primary.withValues(alpha: 0.08),
-                        child: AppImage(
-                          imageData: imageData,
-                          width: 96,
-                          height: 96,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 6,
-                      bottom: 6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          dealLabel,
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                            height: 1.1,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            product['name_ar']?.toString() ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontWeight: FontWeight.w900,
+                              fontSize: 15,
+                              color: AppColors.textPrimary,
+                              height: 1.25,
+                            ),
                           ),
-                        ),
+                          if (typeLine.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              typeLine,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF7A8A8D),
+                              ),
+                            ),
+                          ],
+                          if (neighborhood != null &&
+                              neighborhood.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              'الحي: $neighborhood',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF5A6B6E),
+                              ),
+                            ),
+                          ],
+                          if (detailParts.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              detailParts.join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF5A6B6E),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          Text(
+                            '${price.toLocaleString()} د.ع',
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontWeight: FontWeight.w900,
+                              fontSize: 16,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 96,
+                      height: 96,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: ColoredBox(
+                              color: AppColors.primary.withValues(alpha: 0.08),
+                              child: AppImage(
+                                imageData: imageData,
+                                width: 96,
+                                height: 96,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: 6,
+                            bottom: 6,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                dealLabel,
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                  height: 1.1,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ),
-            ],
-          ),
-          if (_contactPhone().isNotEmpty) ...[
-            const SizedBox(height: 10),
-            InternalContactButtons.store(
-              merchantPhone: _contactPhone(),
-              storeName: merchantName ??
-                  product['name_ar']?.toString() ??
-                  'المعلن',
-              chatLabel: isRent ? 'استفسار إيجار' : 'مراسلة',
-              callLabel: 'اتصال',
-              merchantProfile: merchant,
+                if (_contactPhone().isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  InternalContactButtons.store(
+                    merchantPhone: _contactPhone(),
+                    storeName: merchantName ??
+                        product['name_ar']?.toString() ??
+                        'المعلن',
+                    chatLabel: isRent ? 'استفسار إيجار' : 'مراسلة',
+                    callLabel: 'اتصال',
+                    merchantProfile: merchant,
+                  ),
+                ],
+              ],
             ),
-          ],
-        ],
+          ),
+        ),
       ),
     );
   }

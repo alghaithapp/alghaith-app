@@ -113,6 +113,11 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
   @override
   void initState() {
     super.initState();
+    // أسرع مسار: إن وُجد طلب معلّق من الإشعار، حاول عرضه في أول إطار.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted) return;
+      TaxiRequestCoordinator.flushPendingPresent(force: true);
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
       RoleSwitchNotificationPresenter.showIfNeeded(context);
@@ -126,13 +131,23 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         _currentIndex = pendingTab;
       }
       final pendingOrderId = shell.takePendingOrderId('driver');
+      final openedFromTaxiNotification = (pendingOrderId != null &&
+              pendingOrderId.isNotEmpty) ||
+          TaxiRequestCoordinator.hasPendingPresent ||
+          TaxiRequestCoordinator.isPresenting;
+
       if (pendingOrderId != null && pendingOrderId.isNotEmpty) {
+        // اعرض فوراً من القائمة المحلية إن وُجد، ثم أكمل من الشبكة.
         unawaited(_openPendingIncomingRequest(pendingOrderId));
-        unawaited(context.courierProvider.refreshCourierOrders());
       }
 
       // أي طلب معلّق من الإشعار بانتظار جاهزية الـ Navigator.
       TaxiRequestCoordinator.flushPendingPresent(force: true);
+      // شبكة أمان ثانية بعد إطار إضافي إن تأخر Navigator.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        TaxiRequestCoordinator.flushPendingPresent(force: true);
+      });
 
       if (phone != null && phone.isNotEmpty) {
         unawaited(_ensurePushBinding(phone));
@@ -140,9 +155,21 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         // موقع الكابتن عبر DriverPresenceService فقط (عند «متصل») — بدون مؤقت 5 ثوانٍ احتياطي.
         // استطلاع دوري للرحلة النشطة (احتياطي قوي إذا انقطع Realtime)
         taxi.startPolling(isDriver: true, phone: phone);
-        // تحميل مسبق لكل بيانات مساحة الكابتن — حتى لا تنتظر كل صفحة عند التنقّل.
-        unawaited(_prefetchDriverWorkspace(phone));
-        unawaited(_checkBazaarDesignation());
+
+        void startHeavyPrefetch() {
+          if (!mounted) return;
+          unawaited(_prefetchDriverWorkspace(phone));
+          unawaited(_checkBazaarDesignation());
+          unawaited(context.courierProvider.refreshCourierOrders());
+        }
+
+        // عند الفتح من إشعار تكسي: أخّر التحميل الثقيل حتى لا يؤخر ظهور الطلب.
+        if (openedFromTaxiNotification) {
+          Future<void>.delayed(const Duration(seconds: 2), startHeavyPrefetch);
+        } else {
+          startHeavyPrefetch();
+        }
+
         AppRealtimeService.instance.connectCourier(
           phone: phone,
           onPoolEvent: (_) {

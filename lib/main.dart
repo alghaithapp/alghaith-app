@@ -265,7 +265,7 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
     PushNotificationInbox.onTaxiNotificationTapped = (data) {
       final nav = _navigatorKey.currentState;
       if (nav == null || !nav.mounted) return;
-      final requestId = (data['id'] ?? data['requestId'] ?? '')
+      final requestId = (data['id'] ?? data['requestId'] ?? data['orderId'] ?? '')
           .toString()
           .trim();
       nav.context.read<AppShellProvider>().handleNotificationOpen({
@@ -276,21 +276,20 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
       });
       // عرض فوري من بيانات الإشعار — دون انتظار "متصل" أو جلب من الخادم.
       final taxi = nav.context.read<TaxiProvider>();
-      final request = TaxiRequest.fromMap(Map<String, dynamic>.from(data));
-      final hasCoreData =
-          (request.pickupAddress.isNotEmpty ||
-              request.dropoffAddress.isNotEmpty) &&
-          (request.pickupLat != 0 || request.dropoffLat != 0);
+      final requestData =
+          PushNotificationInbox.taxiRequestDataFromMessageData(data, requestId) ??
+              Map<String, dynamic>.from(data);
+      final request = TaxiRequest.fromMap(requestData);
       if (request.id.isNotEmpty) {
-        if (hasCoreData) {
-          if (taxi.injectIncomingRequest(request)) {
-            TaxiRequestCoordinator.presentRequest(request, force: true);
-          }
-        } else {
-          // بيانات الإشعار غير مكتملة: اعرض هيكلاً فوراً ثم أكمل من الخادم.
-          if (taxi.injectIncomingRequest(request)) {
-            TaxiRequestCoordinator.presentRequest(request, force: true);
-          }
+        taxi.injectIncomingRequest(request);
+        unawaited(TaxiRequestCoordinator.presentRequest(request, force: true));
+        // إن نقصت العناوين/الأجرة: أكمل من الخادم دون تأخير العرض الأولي.
+        final needsEnrichment = (request.pickupAddress.isEmpty &&
+                request.dropoffAddress.isEmpty &&
+                request.pickupLat == 0 &&
+                request.dropoffLat == 0) ||
+            request.fare <= 0;
+        if (needsEnrichment) {
           unawaited(() async {
             try {
               final remote = await taxi.getTaxiRequestById(request.id);
@@ -406,7 +405,7 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
               eventKey.contains(':pool_returned') ||
               eventKey == 'taxi:pool_new');
       if (isTaxiPoolOpen) {
-        final requestId = (data['requestId'] ?? data['orderId'] ?? '')
+        final requestId = (data['requestId'] ?? data['orderId'] ?? data['id'] ?? '')
             .toString()
             .trim();
         final requestData =
@@ -415,22 +414,20 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
           final taxi = context.read<TaxiProvider>();
           final request = TaxiRequest.fromMap(requestData);
           if (request.id.isNotEmpty) {
-            if (taxi.injectIncomingRequest(request)) {
-              // force: يظهر حتى على iOS وعند الإقلاع البارد قبل جاهزية الشِل.
-              TaxiRequestCoordinator.presentFromMap(requestData, force: true);
-            }
+            taxi.injectIncomingRequest(request);
+            // force: يظهر حتى على iOS وعند الإقلاع البارد قبل جاهزية الشِل.
+            TaxiRequestCoordinator.presentFromMap(requestData, force: true);
             // إن كانت بيانات الإشعار ناقصة: أكمل من الخادم دون تأخير العرض الأولي.
             if ((request.pickupAddress.trim().isEmpty &&
-                    request.dropoffAddress.trim().isEmpty) ||
+                    request.dropoffAddress.trim().isEmpty &&
+                    request.pickupLat == 0 &&
+                    request.dropoffLat == 0) ||
                 request.fare <= 0) {
               unawaited(() async {
                 try {
                   final full = await taxi.getTaxiRequestById(request.id);
                   if (full != null && full.id.isNotEmpty) {
-                    if (taxi.injectIncomingRequest(full) &&
-                        !TaxiRequestCoordinator.isPresenting) {
-                      TaxiRequestCoordinator.presentRequest(full, force: true);
-                    }
+                    taxi.injectIncomingRequest(full);
                   }
                 } catch (_) {}
                 unawaited(taxi.fetchIncomingRequests());

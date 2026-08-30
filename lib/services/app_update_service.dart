@@ -87,13 +87,16 @@ class AppUpdateService {
         int.tryParse(packageInfo.buildNumber.trim()) ?? 0;
     final currentVersionName = packageInfo.version.trim();
     final policy = await _loadPolicy();
-    final storeVersion = await StoreVersionLookup.fetch();
+    final storeVersion = await StoreVersionLookup.fetch(
+      currentVersion: currentVersionName,
+    );
 
     var requiresUpdate = false;
     String? availableVersionLabel;
     String? updateSource;
 
-    if (storeVersion != null) {
+    if (storeVersion != null &&
+        areVersionSchemesCompatible(currentVersionName, storeVersion.version)) {
       final storeIsNewer = compareVersionStrings(
             currentVersionName,
             storeVersion.version,
@@ -109,22 +112,29 @@ class AppUpdateService {
         availableVersionLabel = storeVersion.label;
         updateSource = storeVersion.source;
       }
+    } else if (storeVersion != null) {
+      debugPrint(
+        'APP_UPDATE_OPTIONAL_SKIP_STORE: installed=$currentVersionName '
+        'store=${storeVersion.version} (incompatible scheme)',
+      );
     }
 
     if (!requiresUpdate && policy != null) {
-      if (policy.publishedLatestBuildNumber > currentBuildNumber) {
+      final publishedName = policy.publishedLatestVersionName.trim();
+      final publishedBuild = policy.publishedLatestBuildNumber;
+      final publishedCompatible = publishedName.isEmpty ||
+          areVersionSchemesCompatible(currentVersionName, publishedName);
+
+      if (publishedCompatible && publishedBuild > currentBuildNumber) {
         requiresUpdate = true;
         availableVersionLabel =
             '${policy.publishedLatestVersionName} (${policy.publishedLatestBuildNumber})';
         updateSource = 'published_policy';
-      } else if (policy.publishedLatestVersionName.trim().isNotEmpty &&
-          compareVersionStrings(
-                currentVersionName,
-                policy.publishedLatestVersionName.trim(),
-              ) <
-              0) {
+      } else if (publishedCompatible &&
+          publishedName.isNotEmpty &&
+          compareVersionStrings(currentVersionName, publishedName) < 0) {
         requiresUpdate = true;
-        availableVersionLabel = policy.publishedLatestVersionName.trim();
+        availableVersionLabel = publishedName;
         updateSource = 'published_policy';
       }
     }
@@ -162,7 +172,9 @@ class AppUpdateService {
     if (optional.requiresUpdate) return optional;
 
     final policy = optional.policy;
-    final storeVersion = await StoreVersionLookup.fetch();
+    final storeVersion = await StoreVersionLookup.fetch(
+      currentVersion: optional.currentVersionName,
+    );
     if (policy == null && storeVersion == null) {
       return AppUpdateCheckResult(
         status: AppUpdateCheckStatus.checkFailed,

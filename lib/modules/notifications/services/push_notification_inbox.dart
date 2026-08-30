@@ -246,22 +246,41 @@ class PushNotificationInbox {
     Map<String, dynamic> data,
     String requestId,
   ) {
+    final id = requestId.trim().isNotEmpty
+        ? requestId.trim()
+        : (data['id'] ?? data['requestId'] ?? data['orderId'] ?? '')
+            .toString()
+            .trim();
+    if (id.isEmpty) return null;
+
     final pickupAddress = (data['pickupAddress']?.toString() ?? '').trim();
     final dropoffAddress = (data['dropoffAddress']?.toString() ?? '').trim();
-    // إن لم تتوفر البيانات الأساسية نكتفي بالمعرّف.
-    if (pickupAddress.isEmpty && dropoffAddress.isEmpty) {
-      return {'id': requestId, 'requestId': requestId};
-    }
+    final pickupLat = _toDoubleOrZero(data['pickupLat']);
+    final pickupLng = _toDoubleOrZero(data['pickupLng']);
+    final dropoffLat = _toDoubleOrZero(data['dropoffLat']);
+    final dropoffLng = _toDoubleOrZero(data['dropoffLng']);
+    final hasCoords = pickupLat != 0 ||
+        pickupLng != 0 ||
+        dropoffLat != 0 ||
+        dropoffLng != 0;
+    final hasAddress = pickupAddress.isNotEmpty || dropoffAddress.isNotEmpty;
+
+    // حتى مع بيانات جزئية نُرجع خريطة كافية للعرض الفوري عند فتح الإشعار.
     return {
-      'id': requestId,
+      'id': id,
+      'requestId': id,
       'requestNumber': (data['requestNumber']?.toString() ?? '').trim(),
       'customerName': (data['customerName']?.toString() ?? '').trim(),
-      'pickupAddress': pickupAddress,
+      'pickupAddress': hasAddress
+          ? pickupAddress
+          : (hasCoords
+              ? '${pickupLat.toStringAsFixed(5)}, ${pickupLng.toStringAsFixed(5)}'
+              : ''),
       'dropoffAddress': dropoffAddress,
-      'pickupLat': _toDoubleOrZero(data['pickupLat']),
-      'pickupLng': _toDoubleOrZero(data['pickupLng']),
-      'dropoffLat': _toDoubleOrZero(data['dropoffLat']),
-      'dropoffLng': _toDoubleOrZero(data['dropoffLng']),
+      'pickupLat': pickupLat,
+      'pickupLng': pickupLng,
+      'dropoffLat': dropoffLat,
+      'dropoffLng': dropoffLng,
       'distanceKm': _toDoubleOrZero(data['distanceKm']),
       'taxiType': (data['taxiType']?.toString() ?? 'economic').trim(),
       'fare': _toIntOrZero(data['fare']),
@@ -269,9 +288,17 @@ class PushNotificationInbox {
       'fareSuper': _toIntOrZero(data['fareSuper']),
       'noteAr': (data['noteAr']?.toString() ?? '').trim(),
       'isAdminCustomer': _isTruthyFlag(data['isAdminCustomer']),
+      'createdViaAdmin': _isTruthyFlag(data['createdViaAdmin']),
       'serviceKind': (data['serviceKind']?.toString() ?? '').trim(),
+      'tripType': (data['tripType']?.toString() ?? 'one_way').trim(),
       'statusKey': (data['statusKey']?.toString() ?? 'pending').trim(),
       'statusAr': (data['statusAr']?.toString() ?? 'بانتظار سائق').trim(),
+      'createdAt': (data['createdAt']?.toString() ?? '').trim(),
+      'priorityCaptainPhone':
+          (data['priorityCaptainPhone']?.toString() ?? '').trim(),
+      'priorityExclusiveUntil':
+          (data['priorityExclusiveUntil']?.toString() ?? '').trim(),
+      'priorityRadarOpened': _isTruthyFlag(data['priorityRadarOpened']),
     };
   }
 

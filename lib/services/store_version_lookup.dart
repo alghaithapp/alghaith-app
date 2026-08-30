@@ -31,14 +31,14 @@ class StoreVersionLookup {
   static const String iosAppId = '6776741811';
   static const String androidPackageId = 'com.alghaith.app';
 
-  static Future<StoreVersionInfo?> fetch() async {
+  static Future<StoreVersionInfo?> fetch({String? currentVersion}) async {
     if (kIsWeb) return null;
     try {
       if (Platform.isIOS) {
-        return await _fetchIos();
+        return await _fetchIos(currentVersion: currentVersion);
       }
       if (Platform.isAndroid) {
-        return await _fetchAndroid();
+        return await _fetchAndroid(currentVersion: currentVersion);
       }
     } catch (error) {
       debugPrint('STORE_VERSION_LOOKUP_ERROR: $error');
@@ -46,7 +46,7 @@ class StoreVersionLookup {
     return null;
   }
 
-  static Future<StoreVersionInfo?> _fetchIos() async {
+  static Future<StoreVersionInfo?> _fetchIos({String? currentVersion}) async {
     final uris = [
       Uri.parse(
         'https://itunes.apple.com/lookup?bundleId=$iosBundleId&country=iq',
@@ -57,7 +57,17 @@ class StoreVersionLookup {
 
     for (final uri in uris) {
       final info = await _fetchItunes(uri);
-      if (info != null) return info;
+      if (info == null) continue;
+      if (currentVersion != null &&
+          currentVersion.trim().isNotEmpty &&
+          !areVersionSchemesCompatible(currentVersion, info.version)) {
+        debugPrint(
+          'STORE_VERSION_LOOKUP_SKIP_IOS: store=${info.version} '
+          'incompatible with installed=$currentVersion',
+        );
+        return null;
+      }
+      return info;
     }
     return null;
   }
@@ -84,7 +94,9 @@ class StoreVersionLookup {
     );
   }
 
-  static Future<StoreVersionInfo?> _fetchAndroid() async {
+  static Future<StoreVersionInfo?> _fetchAndroid({
+    String? currentVersion,
+  }) async {
     final uris = [
       Uri.parse(
         'https://play.google.com/store/apps/details?id=$androidPackageId&hl=ar',
@@ -109,7 +121,10 @@ class StoreVersionLookup {
         continue;
       }
 
-      final version = _parsePlayStoreVersion(response.body);
+      final version = _parsePlayStoreVersion(
+        response.body,
+        preferSimilarTo: currentVersion,
+      );
       if (version == null || version.isEmpty) continue;
 
       return StoreVersionInfo(
@@ -120,7 +135,10 @@ class StoreVersionLookup {
     return null;
   }
 
-  static String? _parsePlayStoreVersion(String html) {
+  static String? _parsePlayStoreVersion(
+    String html, {
+    String? preferSimilarTo,
+  }) {
     final patterns = <RegExp>[
       RegExp(r'itemprop="softwareVersion"[^>]*content="([^"]+)"'),
       RegExp(r'itemprop="softwareVersion"[^>]*>([^<]+)<'),
@@ -128,16 +146,61 @@ class StoreVersionLookup {
       RegExp(r'Current Version</div><span[^>]*><div[^>]*><span[^>]*>([^<]+)<'),
     ];
 
+    final found = <String>{};
     for (final pattern in patterns) {
-      final match = pattern.firstMatch(html);
-      if (match == null) continue;
-      final value = match.group(1)?.trim();
-      if (value != null && value.isNotEmpty) {
-        return value;
+      for (final match in pattern.allMatches(html)) {
+        final value = match.group(1)?.trim() ?? '';
+        if (value.isNotEmpty && _looksLikeAppVersion(value)) {
+          found.add(value);
+        }
       }
     }
-    return null;
+    if (found.isEmpty) return null;
+
+    final prefer = preferSimilarTo?.trim() ?? '';
+    final compatible = prefer.isEmpty
+        ? found.toList()
+        : found
+            .where((version) => areVersionSchemesCompatible(prefer, version))
+            .toList();
+    final pool = compatible.isNotEmpty ? compatible : found.toList();
+    pool.sort(compareVersionStrings);
+    return pool.last;
   }
+}
+
+/// هل يمكن مقارنة إصداري المتجر والجهاز بأمان؟
+/// يمنع المقارنة الخاطئة مثل `1.2.378` (أندرويد) مع `2.84` (آيفون).
+bool areVersionSchemesCompatible(String left, String right) {
+  final leftParts = _versionParts(left);
+  final rightParts = _versionParts(right);
+  if (leftParts.isEmpty || rightParts.isEmpty) return false;
+
+  // أرقام كبرى غير منطقية لتطبيقنا (مثل إصدار متصفح في HTML).
+  if (leftParts.first > 50 || rightParts.first > 50) return false;
+
+  final leftDepth = leftParts.length;
+  final rightDepth = rightParts.length;
+  final depthDelta = (leftDepth - rightDepth).abs();
+
+  // مخططات مختلفة بوضوح: 1.2.378 مقابل 2.84
+  if (depthDelta >= 1 && leftParts.first != rightParts.first) {
+    return false;
+  }
+
+  // فرق كبير في الـ major مع أعماق مختلفة = مخططان منفصلان.
+  if (depthDelta >= 1 && (leftParts.first - rightParts.first).abs() >= 1) {
+    return false;
+  }
+
+  return true;
+}
+
+bool _looksLikeAppVersion(String raw) {
+  final parts = _versionParts(raw);
+  if (parts.isEmpty) return false;
+  if (parts.first <= 0 || parts.first > 50) return false;
+  return true;
 }
 
 int compareVersionStrings(String left, String right) {

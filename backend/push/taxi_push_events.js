@@ -277,6 +277,32 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
       ).trim(),
       isAdminCustomer: isAdminCustomer ? '1' : '0',
       serviceKind: isDelivery ? 'taxi_delivery' : '',
+      tripType: String(
+        requestMeta.tripType ||
+          requestMeta.payload?.tripType ||
+          'one_way',
+      ).trim(),
+      createdAt: String(
+        requestMeta.createdAt ||
+          requestMeta.payload?.createdAt ||
+          requestMeta.created_at ||
+          '',
+      ).trim(),
+      priorityCaptainPhone: String(
+        requestMeta.payload?.priorityCaptainPhone ||
+          requestMeta.priorityCaptainPhone ||
+          '',
+      ).trim(),
+      priorityExclusiveUntil: String(
+        requestMeta.payload?.priorityExclusiveUntil ||
+          requestMeta.priorityExclusiveUntil ||
+          '',
+      ).trim(),
+      priorityRadarOpened:
+        requestMeta.payload?.priorityRadarOpened === true ||
+        requestMeta.priorityRadarOpened === true
+          ? '1'
+          : '0',
       statusKey: 'pending',
       statusAr: String(
         requestMeta.payload?.statusAr ||
