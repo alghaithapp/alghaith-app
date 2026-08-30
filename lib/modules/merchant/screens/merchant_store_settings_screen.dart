@@ -18,6 +18,7 @@ import '../../../utils/helpers.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../services/image_storage_service.dart';
+import '../../../services/app_config_service.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/iraq_admin_area_picker.dart';
 import '../../../widgets/location_picker_screen.dart';
@@ -55,6 +56,7 @@ class _MerchantStoreSettingsScreenState
   String _closeTime = '';
   late final TextEditingController _deliveryAreasController;
   late final TextEditingController _deliveryFeeController;
+  late final TextEditingController _ratePerKmController;
   bool _isOpen = true;
   bool _showPhoneToCustomers = true;
   bool _showWhatsAppToCustomers = true;
@@ -73,6 +75,7 @@ class _MerchantStoreSettingsScreenState
   String? _selectedDistrictId;
   String? _selectedLocalityId;
   bool _isSaving = false;
+  bool _isSwitchingService = false;
   final List<String> _selectedDoctorSpecialties = [];
   final List<String> _selectedWorkingDays = [];
   DoctorShiftHours _doctorShifts = DoctorShiftHours.defaults;
@@ -88,6 +91,7 @@ class _MerchantStoreSettingsScreenState
     _clinicPhoneController = TextEditingController();
     _deliveryAreasController = TextEditingController();
     _deliveryFeeController = TextEditingController();
+    _ratePerKmController = TextEditingController();
     WidgetsBinding.instance.addPostFrameCallback((_) => _populateFromProvider());
   }
 
@@ -118,6 +122,10 @@ class _MerchantStoreSettingsScreenState
     _closeTime = merchant.merchantCloseTime;
     _deliveryAreasController.text = merchant.merchantDeliveryAreas;
     _deliveryFeeController.text = merchant.merchantDeliveryFee.toString();
+    _ratePerKmController.text =
+        (merchant.merchantRatePerKm ??
+                AppConfigService.instance.deliveryFeeDefaultRatePerKmIqd)
+            .toString();
     _isOpen = merchant.isMerchantStoreOpen;
     if (!_contactVisibilityInitialized) {
       _showPhoneToCustomers = merchant.merchantShowPhoneToCustomers;
@@ -262,6 +270,11 @@ class _MerchantStoreSettingsScreenState
     return false;
   }
 
+  bool _showsCourierRatePerKm(MerchantService merchant) {
+    final id = normalizeMerchantServiceId(merchant.merchantActiveServiceId);
+    return id == 'restaurant' || id == 'product';
+  }
+
   Future<bool> _saveStoreSettings(
     MerchantService merchant, {
     bool popOnSuccess = true,
@@ -284,6 +297,23 @@ class _MerchantStoreSettingsScreenState
       merchant.merchantActiveServiceId,
       subCategory,
     );
+
+    if (_showsCourierRatePerKm(merchant)) {
+      final minRate = AppConfigService.instance.deliveryFeeMinPerKmIqd;
+      final maxRate = AppConfigService.instance.deliveryFeeMaxPerKmIqd;
+      final rate = int.tryParse(_ratePerKmController.text.trim());
+      if (rate == null || rate < minRate || rate > maxRate) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'أجرة الكيلومتر يجب أن تكون بين $minRate و $maxRate د.ع',
+              style: const TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+        return false;
+      }
+    }
 
     if (isBeauty &&
         (_selectedServiceSubCategory == null ||
@@ -493,6 +523,16 @@ class _MerchantStoreSettingsScreenState
             ? 0
             : int.tryParse(_deliveryFeeController.text.trim()) ??
                 merchant.merchantDeliveryFee,
+        'ratePerKm': _showsCourierRatePerKm(merchant)
+            ? (int.tryParse(_ratePerKmController.text.trim()) ??
+                merchant.merchantRatePerKm ??
+                AppConfigService.instance.deliveryFeeDefaultRatePerKmIqd)
+            : merchant.merchantRatePerKm,
+        'rate_per_km': _showsCourierRatePerKm(merchant)
+            ? (int.tryParse(_ratePerKmController.text.trim()) ??
+                merchant.merchantRatePerKm ??
+                AppConfigService.instance.deliveryFeeDefaultRatePerKmIqd)
+            : merchant.merchantRatePerKm,
         'isOpen': _isOpen,
         'coverImageBase64': _coverImageBase64,
         'logoImageBase64': _logoImageBase64,
@@ -578,6 +618,7 @@ class _MerchantStoreSettingsScreenState
     _clinicPhoneController.dispose();
     _deliveryAreasController.dispose();
     _deliveryFeeController.dispose();
+    _ratePerKmController.dispose();
     super.dispose();
   }
 
@@ -784,17 +825,30 @@ class _MerchantStoreSettingsScreenState
                           Expanded(
                             child: InkWell(
                               borderRadius: BorderRadius.circular(12),
-                              onTap: () async {
-                                if (!await _handleLeaveRequest(merchant)) {
-                                  return;
-                                }
-                                await merchant.setMerchantActiveService(serviceId);
-                                if (!context.mounted) return;
-                                setState(() {
-                                  _reloadFormFromActiveService(merchant);
-                                  _syncSavedSnapshot(merchant);
-                                });
-                              },
+                              onTap: _isSwitchingService || _isSaving
+                                  ? null
+                                  : () async {
+                                      if (!await _handleLeaveRequest(
+                                          merchant)) {
+                                        return;
+                                      }
+                                      setState(() => _isSwitchingService = true);
+                                      try {
+                                        await merchant
+                                            .setMerchantActiveService(serviceId);
+                                        if (!mounted) return;
+                                        setState(() {
+                                          _reloadFormFromActiveService(
+                                              merchant);
+                                          _syncSavedSnapshot(merchant);
+                                        });
+                                      } finally {
+                                        if (mounted) {
+                                          setState(
+                                              () => _isSwitchingService = false);
+                                        }
+                                      }
+                                    },
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 4,
@@ -802,18 +856,33 @@ class _MerchantStoreSettingsScreenState
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      service.titleAr,
-                                      style: TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontWeight: FontWeight.w800,
-                                        color: selected
-                                            ? AppColors.accent
-                                            : Theme.of(context).brightness ==
-                                                    Brightness.dark
-                                                ? Colors.white
-                                                : Colors.black87,
-                                      ),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            service.titleAr,
+                                            style: TextStyle(
+                                              fontFamily: 'Cairo',
+                                              fontWeight: FontWeight.w800,
+                                              color: selected
+                                                  ? AppColors.accent
+                                                  : Theme.of(context)
+                                                              .brightness ==
+                                                          Brightness.dark
+                                                      ? Colors.white
+                                                      : Colors.black87,
+                                            ),
+                                          ),
+                                        ),
+                                        if (_isSwitchingService)
+                                          const SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
@@ -1293,6 +1362,25 @@ class _MerchantStoreSettingsScreenState
               label: labels.deliveryAreasLabelAr,
               controller: _deliveryAreasController,
               maxLines: 2),
+          if (_showsCourierRatePerKm(merchant)) ...[
+            const SizedBox(height: 12),
+            _Field(
+              label:
+                  'أجرة الكيلومتر (د.ع) — من ${AppConfigService.instance.deliveryFeeMinPerKmIqd} إلى ${AppConfigService.instance.deliveryFeeMaxPerKmIqd}',
+              controller: _ratePerKmController,
+              keyboardType: TextInputType.number,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'الحد الأدنى للتوصيل: ${AppConfigService.instance.deliveryFeeMinIqd} د.ع. لا ينطبق على طلبات بازار ومطاعم الغيث.',
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 12,
+                color: Color(0xFF667085),
+                height: 1.4,
+              ),
+            ),
+          ],
           SwitchListTile(
             value: _isOpen,
             onChanged: (value) => setState(() => _isOpen = value),

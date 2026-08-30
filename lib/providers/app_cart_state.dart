@@ -138,6 +138,7 @@ class AppCartState {
         merchantCloseTime: item.merchantCloseTime,
         merchantIsOpen: item.merchantIsOpen,
         merchantIsFrozen: item.merchantIsFrozen,
+        merchantRatePerKm: item.merchantRatePerKm,
         optionAr: pizzaLabel == null ? null : 'الحجم: $pizzaLabel',
         optionEn: pizzaLabel == null ? null : 'Size: $pizzaLabel',
         subCategory: item.subCategory,

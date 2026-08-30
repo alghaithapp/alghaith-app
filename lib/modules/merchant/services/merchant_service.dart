@@ -484,6 +484,14 @@ class MerchantService extends ChangeNotifier {
           : MerchantProfileFields.intValue(
               _merchantStore?['deliveryFee'] ?? _merchantStore?['delivery_fee']);
 
+  /// أجرة الكيلومتر لتوصيل المندوب (مطعم/متجر — غير بازار الغيث في السلة).
+  int? get merchantRatePerKm {
+    final raw = _merchantStore?['ratePerKm'] ?? _merchantStore?['rate_per_km'];
+    if (raw is num && raw > 0) return raw.toInt();
+    final parsed = int.tryParse(raw?.toString() ?? '');
+    return (parsed != null && parsed > 0) ? parsed : null;
+  }
+
   String get merchantDeliveryAreas =>
       (_merchantStore?['deliveryAreas'] as String?)?.trim() ?? '';
 
@@ -730,6 +738,16 @@ class MerchantService extends ChangeNotifier {
       'deliveryFee': storeData['deliveryFee'] is num
           ? (storeData['deliveryFee'] as num).toInt()
           : 0,
+      'ratePerKm': () {
+        final raw = storeData['ratePerKm'] ?? storeData['rate_per_km'];
+        if (raw is num && raw > 0) return raw.toInt();
+        return int.tryParse('$raw');
+      }(),
+      'rate_per_km': () {
+        final raw = storeData['ratePerKm'] ?? storeData['rate_per_km'];
+        if (raw is num && raw > 0) return raw.toInt();
+        return int.tryParse('$raw');
+      }(),
       'deliveryAreas': (storeData['deliveryAreas'] as String?)?.trim() ?? '',
       'rating': storeData['rating'] is num
           ? (storeData['rating'] as num).toDouble()
@@ -1885,6 +1903,8 @@ class MerchantService extends ChangeNotifier {
             _merchantStore?['delivery_areas'],
         'delivery_fee': _merchantStore?['deliveryFee'] ??
             _merchantStore?['delivery_fee'],
+        'rate_per_km': _merchantStore?['ratePerKm'] ??
+            _merchantStore?['rate_per_km'],
         'is_open': _merchantStore?['isOpen'] ??
             _merchantStore?['is_open'] ?? true,
         'service_ids': serviceIds,
@@ -2298,6 +2318,12 @@ class MerchantService extends ChangeNotifier {
       'deliveryFee': row['delivery_fee'] is num
           ? (row['delivery_fee'] as num).toInt()
           : 0,
+      'ratePerKm': row['rate_per_km'] is num
+          ? (row['rate_per_km'] as num).toInt()
+          : (row['ratePerKm'] is num ? (row['ratePerKm'] as num).toInt() : null),
+      'rate_per_km': row['rate_per_km'] is num
+          ? (row['rate_per_km'] as num).toInt()
+          : (row['ratePerKm'] is num ? (row['ratePerKm'] as num).toInt() : null),
       'deliveryAreas': row['delivery_areas']?.toString() ?? '',
       'isOpen': MerchantProfileFields.boolValue(
           row['is_open'], fallback: true),

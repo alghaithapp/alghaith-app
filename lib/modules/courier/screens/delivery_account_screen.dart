@@ -23,8 +23,15 @@ const _shadowSoft = [
   ),
 ];
 
-class DeliveryAccountScreen extends StatelessWidget {
+class DeliveryAccountScreen extends StatefulWidget {
   const DeliveryAccountScreen({super.key});
+
+  @override
+  State<DeliveryAccountScreen> createState() => _DeliveryAccountScreenState();
+}
+
+class _DeliveryAccountScreenState extends State<DeliveryAccountScreen> {
+  bool _togglingAvailability = false;
 
   @override
   Widget build(BuildContext context) {
@@ -79,6 +86,7 @@ class DeliveryAccountScreen extends StatelessWidget {
             _HeroCard(
               name: courier.deliveryCourierName,
               isAvailable: isAvailable,
+              isBusy: _togglingAvailability,
               profileImage: profileImage.isNotEmpty ? profileImage : null,
               onEdit: () {
                 Navigator.of(context).push(
@@ -89,10 +97,12 @@ class DeliveryAccountScreen extends StatelessWidget {
                 );
               },
               onToggleAvailability: () async {
+                if (_togglingAvailability) return;
+                setState(() => _togglingAvailability = true);
                 try {
                   await courier.setCourierAvailability(!isAvailable);
                 } catch (e) {
-                  if (!context.mounted) return;
+                  if (!mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
@@ -101,6 +111,10 @@ class DeliveryAccountScreen extends StatelessWidget {
                       ),
                     ),
                   );
+                } finally {
+                  if (mounted) {
+                    setState(() => _togglingAvailability = false);
+                  }
                 }
               },
             ),
@@ -416,6 +430,7 @@ class _AccountHeader extends StatelessWidget {
 class _HeroCard extends StatelessWidget {
   final String name;
   final bool isAvailable;
+  final bool isBusy;
   final String? profileImage;
   final VoidCallback onEdit;
   final VoidCallback onToggleAvailability;
@@ -423,6 +438,7 @@ class _HeroCard extends StatelessWidget {
   const _HeroCard({
     required this.name,
     required this.isAvailable,
+    required this.isBusy,
     required this.profileImage,
     required this.onEdit,
     required this.onToggleAvailability,
@@ -507,7 +523,7 @@ class _HeroCard extends StatelessWidget {
                       child: Material(
                         color: Colors.transparent,
                         child: InkWell(
-                          onTap: onToggleAvailability,
+                          onTap: isBusy ? null : onToggleAvailability,
                           borderRadius: BorderRadius.circular(20),
                           child: Ink(
                             padding: const EdgeInsets.symmetric(
@@ -526,17 +542,26 @@ class _HeroCard extends StatelessWidget {
                                           Colors.white.withValues(alpha: 0.35),
                                     ),
                             ),
-                            child: Text(
-                              isAvailable ? 'متاح الآن' : 'غير متاح',
-                              style: TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: isAvailable
-                                    ? Colors.white
-                                    : Colors.white.withValues(alpha: 0.9),
-                              ),
-                            ),
+                            child: isBusy
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    isAvailable ? 'متاح الآن' : 'غير متاح',
+                                    style: TextStyle(
+                                      fontFamily: 'Cairo',
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: isAvailable
+                                          ? Colors.white
+                                          : Colors.white.withValues(alpha: 0.9),
+                                    ),
+                                  ),
                           ),
                         ),
                       ),

@@ -50,6 +50,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   String _openTime = '';
   String _closeTime = '';
   final TextEditingController _deliveryFeeController = TextEditingController();
+  final TextEditingController _ratePerKmController = TextEditingController();
 
   bool _isSaving = false;
   int _uploadingImageCount = 0;
@@ -134,6 +135,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     _doctorNameController.dispose();
     _clinicPhoneController.dispose();
     _deliveryFeeController.dispose();
+    _ratePerKmController.dispose();
     super.dispose();
   }
 
@@ -306,6 +308,10 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       if (_deliveryFeeController.text.isEmpty &&
           merchant.merchantDeliveryFee > 0) {
         _deliveryFeeController.text = merchant.merchantDeliveryFee.toString();
+      }
+      if (_ratePerKmController.text.isEmpty) {
+        _ratePerKmController.text =
+            (merchant.merchantRatePerKm ?? 700).toString();
       }
       _coverImageBase64 ??=
           ImageStorageService.merchantUploadedImageRef(merchant.merchantCoverImage);
@@ -511,6 +517,8 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       'deliveryFee': hideFee
           ? 0
           : int.tryParse(_deliveryFeeController.text.trim()) ?? 0,
+      'ratePerKm': int.tryParse(_ratePerKmController.text.trim()),
+      'rate_per_km': int.tryParse(_ratePerKmController.text.trim()),
       'isOpen': true,
       'rating': 0,
       if (!_isRestaurantSetup)
@@ -1605,7 +1613,34 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                             ),
                             const SizedBox(height: 14),
                           ],
-                          if (!hideFee) ...[
+                          if (_isRestaurantSetup ||
+                              _selectedServiceIds.any((id) =>
+                                  normalizeMerchantServiceId(id) ==
+                                  'product')) ...[
+                            _buildField(
+                              'أجرة الكيلومتر (د.ع)',
+                              _ratePerKmController,
+                              keyboardType: TextInputType.number,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'الأجرة = المسافة × هذا السعر (مع حد أدنى من المنصة). بازار ومطاعم الغيث لها أجرة منفصلة.',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 12,
+                                color: Colors.grey.shade700,
+                                height: 1.4,
+                              ),
+                            ),
+                            if (!hideFee) ...[
+                              const SizedBox(height: 14),
+                              _buildField(
+                                'رسوم ${labels.storeLabelAr} (اختياري/قديم)',
+                                _deliveryFeeController,
+                                keyboardType: TextInputType.number,
+                              ),
+                            ],
+                          ] else if (!hideFee) ...[
                             _buildField(
                               'رسوم ${labels.storeLabelAr}',
                               _deliveryFeeController,

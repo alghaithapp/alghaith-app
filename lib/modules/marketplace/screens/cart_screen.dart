@@ -289,7 +289,10 @@ class _CartScreenState extends State<CartScreen> {
           );
 
           if (dist != null && dist > 0) {
-            final fee = AppConfigService.instance.calculateCourierDeliveryFee(dist);
+            final fee = AppConfigService.instance.calculateCourierDeliveryFee(
+              dist,
+              ratePerKm: first.merchantRatePerKm,
+            );
             newMerchantFees[phone] = fee;
             totalFee += fee;
             if (dist > maxDistance) maxDistance = dist;
@@ -552,8 +555,10 @@ class _CartScreenState extends State<CartScreen> {
     setState(() => _isCheckingOut = true);
     try {
       final count = await checkout.checkout(
-        deliveryFeeIqd:
-            _deliveryOption == 2 ? (_deliveryFeeIqd + 2000) : _deliveryFeeIqd,
+        deliveryFeeIqd: _deliveryOption == 2
+            ? (_deliveryFeeIqd +
+                AppConfigService.instance.fastDeliverySurchargeIqd)
+            : _deliveryFeeIqd,
         merchantDeliveryFees: _merchantDeliveryFees,
         orderNotes: _notesController.text.trim(),
       );
@@ -596,7 +601,10 @@ class _CartScreenState extends State<CartScreen> {
         cart.isNotEmpty ? (cart.first.merchantStoreName ?? 'المطعم') : '';
 
     final finalDeliveryFee =
-        _deliveryOption == 2 ? (_deliveryFeeIqd + 2000) : _deliveryFeeIqd;
+        _deliveryOption == 2
+            ? (_deliveryFeeIqd +
+                AppConfigService.instance.fastDeliverySurchargeIqd)
+            : _deliveryFeeIqd;
     final subtotal = checkout.cartTotal;
     final promoDiscount = checkout.cartPromoDiscountIqd;
     final totalAmount = subtotal - promoDiscount + finalDeliveryFee;

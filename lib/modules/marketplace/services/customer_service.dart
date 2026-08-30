@@ -330,7 +330,9 @@ class CustomerService extends ChangeNotifier {
       ..['merchant_open_time'] = profile['open_time']?.toString()
       ..['merchant_close_time'] = profile['close_time']?.toString()
       ..['merchant_is_open'] = profile['is_open']
-      ..['merchant_is_frozen'] = profile['is_frozen'];
+      ..['merchant_is_frozen'] = profile['is_frozen']
+      ..['merchant_rate_per_km'] =
+          profile['rate_per_km'] ?? profile['ratePerKm'];
     final item = _listItemFromCatalogRow(row);
     final primaryService = profile['primary_service_id']?.toString() ?? '';
     final serviceIds = profile['service_ids'];
@@ -505,6 +507,13 @@ class CustomerService extends ChangeNotifier {
           : (row['merchant_is_frozen']?.toString().toLowerCase() == 'true'
               ? true
               : null),
+      merchantRatePerKm: () {
+        final raw = row['merchant_rate_per_km'] ??
+            row['rate_per_km'] ??
+            row['ratePerKm'];
+        if (raw is num && raw > 0) return raw.toInt();
+        return int.tryParse('$raw');
+      }(),
     );
   }
 

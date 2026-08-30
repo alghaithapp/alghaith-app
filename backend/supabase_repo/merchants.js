@@ -1178,6 +1178,10 @@ async function saveMerchantProfile(phone, data = {}) {
   if (data.delivery_fee !== undefined) {
     basePayload.delivery_fee = Number.parseInt(data.delivery_fee, 10) || 0;
   }
+  if (data.rate_per_km !== undefined || data.ratePerKm !== undefined) {
+    const raw = Number.parseInt(data.rate_per_km ?? data.ratePerKm, 10);
+    basePayload.rate_per_km = Number.isFinite(raw) && raw > 0 ? raw : null;
+  }
   if (data.is_open !== undefined || data.isOpen !== undefined) {
     basePayload.is_open = Boolean(
       data.is_open !== undefined ? data.is_open : data.isOpen
@@ -2941,6 +2945,7 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
         merchant_is_open:
           profile?.is_open === undefined ? true : Boolean(profile?.is_open),
         merchant_is_frozen: profile?.is_frozen === true,
+        merchant_rate_per_km: profile?.rate_per_km ?? null,
       });
     });
 }
@@ -3080,6 +3085,7 @@ function merchantProfilePayloadFromAppState(state, appUser) {
     open_time: merchantStore.openTime ?? merchantStore.open_time,
     close_time: merchantStore.closeTime ?? merchantStore.close_time,
     delivery_fee: merchantStore.deliveryFee ?? merchantStore.delivery_fee,
+    rate_per_km: merchantStore.ratePerKm ?? merchantStore.rate_per_km,
     delivery_areas: merchantStore.deliveryAreas ?? merchantStore.delivery_areas,
     is_open: merchantStore.isOpen ?? merchantStore.is_open ?? true,
     service_enabled: normalizeObject(

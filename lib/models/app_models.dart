@@ -72,6 +72,8 @@ class ListItem {
   final String? merchantWhatsApp;
   final bool? merchantShowPhoneToCustomers;
   final bool? merchantShowWhatsAppToCustomers;
+  /// أجرة التوصيل لكل كم (د.ع) — للمتاجر/المطاعم خارج سلة البازار.
+  final int? merchantRatePerKm;
   /// نهاية صلاحية العرض (لعروض category=offers).
   final DateTime? availableUntil;
 
@@ -127,6 +129,7 @@ class ListItem {
     this.merchantWhatsApp,
     this.merchantShowPhoneToCustomers,
     this.merchantShowWhatsAppToCustomers,
+    this.merchantRatePerKm,
     this.availableUntil,
   });
 
@@ -193,6 +196,7 @@ class ListItem {
     String? merchantWhatsApp,
     bool? merchantShowPhoneToCustomers,
     bool? merchantShowWhatsAppToCustomers,
+    int? merchantRatePerKm,
     DateTime? availableUntil,
   }) {
     return ListItem(
@@ -249,6 +253,7 @@ class ListItem {
           merchantShowPhoneToCustomers ?? this.merchantShowPhoneToCustomers,
       merchantShowWhatsAppToCustomers: merchantShowWhatsAppToCustomers ??
           this.merchantShowWhatsAppToCustomers,
+      merchantRatePerKm: merchantRatePerKm ?? this.merchantRatePerKm,
       availableUntil: availableUntil ?? this.availableUntil,
     );
   }
@@ -304,6 +309,7 @@ class ListItem {
       'merchantWhatsApp': merchantWhatsApp,
       'merchantShowPhoneToCustomers': merchantShowPhoneToCustomers,
       'merchantShowWhatsAppToCustomers': merchantShowWhatsAppToCustomers,
+      'merchantRatePerKm': merchantRatePerKm,
       'availableUntil': availableUntil?.toIso8601String(),
     };
   }
@@ -432,6 +438,10 @@ class ListItem {
         map['merchantShowWhatsAppToCustomers'] ??
             map['merchant_show_whatsapp_to_customers'],
       ),
+      merchantRatePerKm: (map['merchantRatePerKm'] as num?)?.toInt() ??
+          (map['merchant_rate_per_km'] as num?)?.toInt() ??
+          (map['rate_per_km'] as num?)?.toInt() ??
+          (map['ratePerKm'] as num?)?.toInt(),
       availableUntil: () {
         final raw = map['availableUntil'] ?? map['available_until'];
         if (raw == null) return null;
@@ -547,6 +557,7 @@ class CartItem {
   final String? optionEn;
   final String? originalCategory;
   final String? subCategory;
+  final int? merchantRatePerKm;
 
   CartItem({
     required this.id,
@@ -574,6 +585,7 @@ class CartItem {
     this.optionEn,
     this.originalCategory,
     this.subCategory,
+    this.merchantRatePerKm,
   });
 }
 

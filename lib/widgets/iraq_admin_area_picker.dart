@@ -48,8 +48,7 @@ class IraqAdminAreaPicker extends StatelessWidget {
     required this.onLocalityChanged,
     this.showHeading = true,
     this.heading = 'منطقة التواجد',
-    this.helperText =
-        'المتاح حالياً: الصويرة، المزرعة، والتنمية. باقي المناطق تظهر كـ «قريباً».',
+    this.helperText = '',
   });
 
   static IraqAdminAreaSelection? resolve({
@@ -121,17 +120,19 @@ class IraqAdminAreaPicker extends StatelessWidget {
               color: Color(0xFF007A7A),
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            helperText,
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF667085),
-              height: 1.5,
+          if (helperText.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              helperText,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF667085),
+                height: 1.5,
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 10),
         ],
         _IraqAdminDropdown(

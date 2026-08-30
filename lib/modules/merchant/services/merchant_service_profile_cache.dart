@@ -72,6 +72,8 @@ class MerchantServiceProfileCache {
       'doctorPhone': store['doctorPhone'] ?? store['doctor_phone'],
       'clinicPhone': store['clinicPhone'] ?? store['clinic_phone'],
       'deliveryFee': store['deliveryFee'] ?? store['delivery_fee'],
+      'ratePerKm': store['ratePerKm'] ?? store['rate_per_km'],
+      'rate_per_km': store['rate_per_km'] ?? store['ratePerKm'],
       'deliveryAreas': store['deliveryAreas'] ?? store['delivery_areas'],
       'productSections': store['productSections'] ?? store['product_sections'],
       'specialty': store['specialty'],
@@ -134,6 +136,8 @@ class MerchantServiceProfileCache {
     put('clinicPhone', profile['clinicPhone']);
     put('clinic_phone', profile['clinicPhone']);
     if (profile['deliveryFee'] != null) next['deliveryFee'] = profile['deliveryFee'];
+    if (profile['ratePerKm'] != null) next['ratePerKm'] = profile['ratePerKm'];
+    if (profile['rate_per_km'] != null) next['rate_per_km'] = profile['rate_per_km'];
     put('deliveryAreas', profile['deliveryAreas']);
     if (profile['productSections'] != null) {
       next['productSections'] = profile['productSections'];

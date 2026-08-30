@@ -9,23 +9,23 @@ type Props = {
 };
 
 type Draft = {
-  firstFee: number;
-  includedKm: number;
-  extraKm: number;
-  roundingStep: number;
+  minPerKm: number;
+  maxPerKm: number;
+  defaultRatePerKm: number;
   minFee: number;
-  defaultFee: number;
+  fastDeliverySurcharge: number;
   processingTimeoutMinutes: number;
+  defaultFee: number;
 };
 
 const DEFAULT_DRAFT: Draft = {
-  firstFee: 1000,
-  includedKm: 1.5,
-  extraKm: 250,
-  roundingStep: 250,
+  minPerKm: 500,
+  maxPerKm: 1500,
+  defaultRatePerKm: 700,
   minFee: 1000,
-  defaultFee: 3000,
+  fastDeliverySurcharge: 2000,
   processingTimeoutMinutes: 30,
+  defaultFee: 3000,
 };
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -40,15 +40,9 @@ function num(value: unknown, fallback: number): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-function previewFee(distanceKm: number, draft: Draft): number {
-  const first = draft.firstFee;
-  const included = draft.includedKm;
-  const extra = draft.extraKm;
-  const step = draft.roundingStep > 0 ? draft.roundingStep : 250;
-  const min = draft.minFee;
-  let raw = distanceKm <= included ? first : first + (distanceKm - included) * extra;
-  const rounded = Math.ceil(raw / step) * step;
-  return rounded < min ? min : rounded;
+function previewFee(distanceKm: number, ratePerKm: number, minFee: number): number {
+  const raw = Math.ceil(distanceKm * ratePerKm);
+  return raw < minFee ? minFee : raw;
 }
 
 export function DeliveryPricingForm({ token, canOperate }: Props) {
@@ -64,16 +58,19 @@ export function DeliveryPricingForm({ token, canOperate }: Props) {
     try {
       const data = asRecord(await loadDeliveryConfig(token));
       setDraft({
-        firstFee: num(data.firstFee, DEFAULT_DRAFT.firstFee),
-        includedKm: num(data.includedKm, DEFAULT_DRAFT.includedKm),
-        extraKm: num(data.extraKm, DEFAULT_DRAFT.extraKm),
-        roundingStep: num(data.roundingStep, DEFAULT_DRAFT.roundingStep),
+        minPerKm: num(data.minPerKm, DEFAULT_DRAFT.minPerKm),
+        maxPerKm: num(data.maxPerKm, DEFAULT_DRAFT.maxPerKm),
+        defaultRatePerKm: num(data.defaultRatePerKm, DEFAULT_DRAFT.defaultRatePerKm),
         minFee: num(data.minFee, DEFAULT_DRAFT.minFee),
-        defaultFee: num(data.defaultFee, DEFAULT_DRAFT.defaultFee),
+        fastDeliverySurcharge: num(
+          data.fastDeliverySurcharge,
+          DEFAULT_DRAFT.fastDeliverySurcharge,
+        ),
         processingTimeoutMinutes: num(
           data.processingTimeoutMinutes,
           DEFAULT_DRAFT.processingTimeoutMinutes,
         ),
+        defaultFee: num(data.defaultFee, DEFAULT_DRAFT.defaultFee),
       });
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'تعذّر تحميل تسعيرة التوصيل');
@@ -86,26 +83,45 @@ export function DeliveryPricingForm({ token, canOperate }: Props) {
     void refresh();
   }, [refresh]);
 
-  const preview4km = useMemo(() => previewFee(4, draft), [draft]);
-  const preview2km = useMemo(() => previewFee(2, draft), [draft]);
+  const preview2km = useMemo(
+    () => previewFee(2, draft.defaultRatePerKm, draft.minFee),
+    [draft],
+  );
+  const preview4km = useMemo(
+    () => previewFee(4, draft.defaultRatePerKm, draft.minFee),
+    [draft],
+  );
 
   async function onSave(e: React.FormEvent) {
     e.preventDefault();
     if (!canOperate) return;
+    if (draft.minPerKm > draft.maxPerKm) {
+      setError('الحد الأدنى لكل كم يجب أن يكون أقل من أو يساوي الحد الأعلى');
+      return;
+    }
+    if (
+      draft.defaultRatePerKm < draft.minPerKm ||
+      draft.defaultRatePerKm > draft.maxPerKm
+    ) {
+      setError('السعر الافتراضي لكل كم يجب أن يكون ضمن النطاق');
+      return;
+    }
     setSaving(true);
     setError('');
     setSuccess('');
     try {
       await saveDeliveryConfig(token, {
-        firstFee: draft.firstFee,
-        includedKm: draft.includedKm,
-        extraKm: draft.extraKm,
-        roundingStep: draft.roundingStep,
+        minPerKm: draft.minPerKm,
+        maxPerKm: draft.maxPerKm,
+        defaultRatePerKm: draft.defaultRatePerKm,
         minFee: draft.minFee,
-        defaultFee: draft.defaultFee,
+        fastDeliverySurcharge: draft.fastDeliverySurcharge,
         processingTimeoutMinutes: draft.processingTimeoutMinutes,
+        defaultFee: draft.defaultFee,
       });
-      setSuccess('تم حفظ تسعيرة التوصيل. التطبيق يقرأها عند فتحه/تحديث الإعدادات.');
+      setSuccess(
+        'تم حفظ تسعيرة التوصيل. المتاجر/المطاعم تستخدم سعر الكيلومتر ضمن النطاق. بازار الغيث يبقى على النظام الحالي.',
+      );
       await refresh();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'تعذّر الحفظ');
@@ -142,7 +158,8 @@ export function DeliveryPricingForm({ token, canOperate }: Props) {
     <form className="adm-card" onSubmit={onSave} style={{ marginBottom: 16 }}>
       <h2 style={{ marginTop: 0, marginBottom: 8 }}>تسعيرة توصيل المندوب</h2>
       <p style={{ marginTop: 0, color: 'var(--adm-muted)', fontSize: 13 }}>
-        مثل تسعير التكسي: تُحفظ في السيرفر وتصل للتطبيق بدون تحديث المتجر.
+        الأجرة = الأعلى بين (الحد الأدنى، المسافة × سعر التاجر لكل كم). بازار
+        ومطاعم الغيث لا تستخدم هذه المعادلة (أجرة واحدة للمجموعة كما هي).
       </p>
 
       {error ? <p className="adm-error">{error}</p> : null}
@@ -155,20 +172,24 @@ export function DeliveryPricingForm({ token, canOperate }: Props) {
       ) : (
         <>
           <div className="adm-grid adm-grid-3" style={{ gap: 12, marginBottom: 12 }}>
-            {field('أجرة أول مسافة (د.ع)', 'firstFee', { step: 50 })}
-            {field('المسافة المشمولة (كم)', 'includedKm', { step: 0.1 })}
-            {field('سعر كل كم إضافي (د.ع)', 'extraKm', { step: 50 })}
-            {field('خطوة التقريب (د.ع)', 'roundingStep', { step: 50 })}
-            {field('الحد الأدنى (د.ع)', 'minFee', { step: 50 })}
+            {field('أدنى سعر لكل كم (د.ع)', 'minPerKm', { step: 50 })}
+            {field('أعلى سعر لكل كم (د.ع)', 'maxPerKm', { step: 50 })}
+            {field('السعر الافتراضي لكل كم (د.ع)', 'defaultRatePerKm', {
+              step: 50,
+            })}
+            {field('الحد الأدنى للطلب (د.ع)', 'minFee', { step: 50 })}
+            {field('رسوم التوصيل السريع (د.ع)', 'fastDeliverySurcharge', {
+              step: 50,
+            })}
           </div>
 
           <div className="adm-grid adm-grid-3" style={{ gap: 12, marginBottom: 12 }}>
             <div className="adm-card">
-              <div className="adm-stat-label">معاينة 2 كم</div>
+              <div className="adm-stat-label">معاينة 2 كم (بالافتراضي)</div>
               <div className="adm-stat-value">{formatAdminMoney(preview2km)}</div>
             </div>
             <div className="adm-card">
-              <div className="adm-stat-label">معاينة 4 كم</div>
+              <div className="adm-stat-label">معاينة 4 كم (بالافتراضي)</div>
               <div className="adm-stat-value">{formatAdminMoney(preview4km)}</div>
             </div>
           </div>

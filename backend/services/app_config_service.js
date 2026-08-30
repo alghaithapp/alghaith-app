@@ -425,12 +425,18 @@ async function getDeliveryConfig() {
   return _mergeWithDefaults('delivery_config', configs['delivery_config'], {
     defaultFee: 3000,
     processingTimeoutMinutes: 30,
-    // تسعيرة مندوب التوصيل (قابلة للتعديل من الأدمن بدون تحديث التطبيق)
+    // تسعيرة مندوب التوصيل للمتاجر/المطاعم (غير بازار الغيث)
+    // الأجرة = max(minFee, distanceKm * ratePerKm)
+    minPerKm: 500,
+    maxPerKm: 1500,
+    defaultRatePerKm: 700,
+    minFee: 1000,
+    fastDeliverySurcharge: 2000,
+    // حقول قديمة (للتوافق / بازار إن لزم) — الحساب الجديد لا يعتمد عليها
     firstFee: 1000,
     includedKm: 1.5,
     extraKm: 250,
     roundingStep: 250,
-    minFee: 1000,
   });
 }
 

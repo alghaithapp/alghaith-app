@@ -642,9 +642,11 @@ Future<void> _showEditProfileDialog(
   String? selectedGovernorateId = savedIds.governorateId;
   String? selectedDistrictId = savedIds.districtId;
   String? selectedLocalityId = savedIds.localityId;
+  var isSaving = false;
 
   await showDialog(
     context: context,
+    barrierDismissible: false,
     builder: (dialogContext) {
       return StatefulBuilder(
         builder: (context, setStateDialog) {
@@ -668,7 +670,9 @@ Future<void> _showEditProfileDialog(
             );
           }
 
-          return AlertDialog(
+          return PopScope(
+            canPop: !isSaving,
+            child: AlertDialog(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(24),
             ),
@@ -695,7 +699,9 @@ Future<void> _showEditProfileDialog(
                         child: avatarPreview,
                       ),
                       GestureDetector(
-                        onTap: () async {
+                        onTap: isSaving
+                            ? null
+                            : () async {
                           final picked = await AppHelpers.pickImage(context);
                           if (picked == null) return;
 
@@ -733,92 +739,124 @@ Future<void> _showEditProfileDialog(
                     ],
                   ),
                   const SizedBox(height: 16),
-                  _profileField(label: 'الاسم', controller: nameController),
-                  const SizedBox(height: 12),
-                  _profileField(
-                    label: 'رقم الهاتف',
-                    controller: phoneController,
-                    keyboardType: TextInputType.phone,
+                  IgnorePointer(
+                    ignoring: isSaving,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _profileField(
+                          label: 'الاسم',
+                          controller: nameController,
+                        ),
+                        const SizedBox(height: 12),
+                        _profileField(
+                          label: 'رقم الهاتف',
+                          controller: phoneController,
+                          keyboardType: TextInputType.phone,
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 12),
-                  IraqAdminAreaPicker(
-                    governorateId: selectedGovernorateId,
-                    districtId: selectedDistrictId,
-                    localityId: selectedLocalityId,
-                    onGovernorateChanged: (value) {
-                      setStateDialog(() {
-                        selectedGovernorateId = value;
-                        selectedDistrictId = null;
-                        selectedLocalityId = null;
-                      });
-                    },
-                    onDistrictChanged: (value) {
-                      setStateDialog(() {
-                        selectedDistrictId = value;
-                        selectedLocalityId = null;
-                      });
-                    },
-                    onLocalityChanged: (value) {
-                      setStateDialog(() => selectedLocalityId = value);
-                    },
+                  IgnorePointer(
+                    ignoring: isSaving,
+                    child: IraqAdminAreaPicker(
+                      governorateId: selectedGovernorateId,
+                      districtId: selectedDistrictId,
+                      localityId: selectedLocalityId,
+                      onGovernorateChanged: (value) {
+                        setStateDialog(() {
+                          selectedGovernorateId = value;
+                          selectedDistrictId = null;
+                          selectedLocalityId = null;
+                        });
+                      },
+                      onDistrictChanged: (value) {
+                        setStateDialog(() {
+                          selectedDistrictId = value;
+                          selectedLocalityId = null;
+                        });
+                      },
+                      onLocalityChanged: (value) {
+                        setStateDialog(() => selectedLocalityId = value);
+                      },
+                    ),
                   ),
                 ],
               ),
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
+                onPressed: isSaving ? null : () => Navigator.pop(dialogContext),
                 child: const Text('إلغاء'),
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.accent,
                   foregroundColor: Colors.white,
+                  disabledBackgroundColor:
+                      AppColors.accent.withValues(alpha: 0.65),
+                  disabledForegroundColor: Colors.white,
                 ),
-                onPressed: () async {
-                  final selectedArea = IraqAdminAreaPicker.resolve(
-                    governorateId: selectedGovernorateId,
-                    districtId: selectedDistrictId,
-                    localityId: selectedLocalityId,
-                  );
-                  if (selectedArea == null) {
-                    ScaffoldMessenger.of(dialogContext).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'اختر منطقة متاحة: الصويرة أو المزرعة أو التنمية',
-                          style: TextStyle(fontFamily: 'Cairo'),
+                onPressed: isSaving
+                    ? null
+                    : () async {
+                        final selectedArea = IraqAdminAreaPicker.resolve(
+                          governorateId: selectedGovernorateId,
+                          districtId: selectedDistrictId,
+                          localityId: selectedLocalityId,
+                        );
+                        if (selectedArea == null) {
+                          ScaffoldMessenger.of(dialogContext).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'اختر منطقة متاحة: الصويرة أو المزرعة أو التنمية',
+                                style: TextStyle(fontFamily: 'Cairo'),
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+                        setStateDialog(() => isSaving = true);
+                        try {
+                          await customer.updateCustomerProfile(
+                            name: nameController.text,
+                            phone: phoneController.text,
+                            address: selectedArea.areaLabel,
+                            governorate: selectedArea.governorateNameAr,
+                            district: selectedArea.districtNameAr,
+                            locality: selectedArea.localityNameAr,
+                            avatarBase64: selectedAvatarBase64,
+                          );
+                          if (!dialogContext.mounted) return;
+                          Navigator.pop(dialogContext);
+                        } catch (error) {
+                          if (!dialogContext.mounted) return;
+                          setStateDialog(() => isSaving = false);
+                          ScaffoldMessenger.of(dialogContext).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'تعذر حفظ التعديل. حاول مرة أخرى.',
+                                style: TextStyle(fontFamily: 'Cairo'),
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                child: isSaving
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.4,
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(Colors.white),
                         ),
-                      ),
-                    );
-                    return;
-                  }
-                  try {
-                    await customer.updateCustomerProfile(
-                      name: nameController.text,
-                      phone: phoneController.text,
-                      address: selectedArea.areaLabel,
-                      governorate: selectedArea.governorateNameAr,
-                      district: selectedArea.districtNameAr,
-                      locality: selectedArea.localityNameAr,
-                      avatarBase64: selectedAvatarBase64,
-                    );
-                    if (!dialogContext.mounted) return;
-                    Navigator.pop(dialogContext);
-                  } catch (error) {
-                    if (!dialogContext.mounted) return;
-                    ScaffoldMessenger.of(dialogContext).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'تعذر حفظ الصورة. حاول مرة أخرى.',
-                          style: const TextStyle(fontFamily: 'Cairo'),
-                        ),
-                      ),
-                    );
-                  }
-                },
-                child: const Text('حفظ'),
+                      )
+                    : const Text('حفظ'),
               ),
             ],
+          ),
           );
         },
       );

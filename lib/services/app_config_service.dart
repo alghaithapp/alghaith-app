@@ -301,16 +301,40 @@ class AppConfigService {
       _i(deliveryConfig, 'roundingStep', AppConfig.deliveryFeeRoundingStepIqd);
   int get deliveryFeeMinIqd =>
       _i(deliveryConfig, 'minFee', AppConfig.deliveryFeeMinIqd);
+  int get deliveryFeeMinPerKmIqd =>
+      _i(deliveryConfig, 'minPerKm', AppConfig.deliveryFeeMinPerKmIqd);
+  int get deliveryFeeMaxPerKmIqd =>
+      _i(deliveryConfig, 'maxPerKm', AppConfig.deliveryFeeMaxPerKmIqd);
+  int get deliveryFeeDefaultRatePerKmIqd => _i(
+        deliveryConfig,
+        'defaultRatePerKm',
+        AppConfig.deliveryFeeDefaultRatePerKmIqd,
+      );
+  int get fastDeliverySurchargeIqd =>
+      _i(deliveryConfig, 'fastDeliverySurcharge', 2000);
 
-  /// أجرة توصيل المندوب حسب المسافة — تُقرأ من الأدمن عند توفرها.
-  int calculateCourierDeliveryFee(double distanceKm) {
-    return AppConfig.calculateDeliveryFee(
+  int resolveMerchantRatePerKm(int? merchantRatePerKm) {
+    final minRate = deliveryFeeMinPerKmIqd;
+    final maxRate = deliveryFeeMaxPerKmIqd;
+    final fallback = deliveryFeeDefaultRatePerKmIqd;
+    final raw = (merchantRatePerKm != null && merchantRatePerKm > 0)
+        ? merchantRatePerKm
+        : fallback;
+    if (maxRate >= minRate) return raw.clamp(minRate, maxRate);
+    return raw;
+  }
+
+  /// أجرة مندوب التوصيل للمتاجر/المطاعم (غير بازار الغيث).
+  int calculateCourierDeliveryFee(
+    double distanceKm, {
+    int? ratePerKm,
+  }) {
+    return AppConfig.calculateMerchantRateDeliveryFee(
       distanceKm,
-      firstFee: deliveryFeeFirstIqd,
-      includedKm: deliveryFeeIncludedKm,
-      extraKmPrice: deliveryFeeExtraKmIqd,
-      roundingStep: deliveryFeeRoundingStepIqd,
+      ratePerKm: resolveMerchantRatePerKm(ratePerKm),
       minFee: deliveryFeeMinIqd,
+      minPerKm: deliveryFeeMinPerKmIqd,
+      maxPerKm: deliveryFeeMaxPerKmIqd,
     );
   }
 

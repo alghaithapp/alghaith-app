@@ -376,6 +376,7 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
             DriverProfileFields.locality(profile),
           );
     String? selectedLocalityId = savedLocality?.id;
+    var isSaving = false;
 
     Future<String?> pickAndUploadImage() async {
       final picker = ImagePicker();
@@ -390,6 +391,8 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      isDismissible: true,
+      enableDrag: true,
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (context, setSheetState) {
@@ -398,7 +401,9 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
                 ? null
                 : IraqAdminAreas.districtById(gov, selectedDistrictId);
             final localities = district?.localities ?? const <IraqLocality>[];
-            return DraggableScrollableSheet(
+            return PopScope(
+              canPop: !isSaving,
+              child: DraggableScrollableSheet(
               initialChildSize: 0.92,
               minChildSize: 0.7,
               maxChildSize: 0.98,
@@ -614,89 +619,109 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
                           color: AppColors.accent,
                           borderRadius: BorderRadius.circular(18),
                           padding: const EdgeInsets.symmetric(vertical: 15),
-                          onPressed: () async {
-                            final selectedGovernorate =
-                                IraqAdminAreas.governorateById(
-                              selectedGovernorateId,
-                            );
-                            final selectedDistrict =
-                                selectedGovernorate == null
-                                    ? null
-                                    : IraqAdminAreas.districtById(
-                                        selectedGovernorate,
-                                        selectedDistrictId,
-                                      );
-                            final selectedLocality = selectedDistrict == null
-                                ? null
-                                : IraqAdminAreas.localityById(
-                                    selectedDistrict,
-                                    selectedLocalityId,
+                          onPressed: isSaving
+                              ? null
+                              : () async {
+                                  final selectedGovernorate =
+                                      IraqAdminAreas.governorateById(
+                                    selectedGovernorateId,
                                   );
-                            if (selectedGovernorate == null ||
-                                selectedDistrict == null ||
-                                !selectedDistrict.selectable ||
-                                selectedLocality == null ||
-                                !selectedLocality.selectable) {
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'اختر منطقة متاحة: الصويرة أو المزرعة أو التنمية',
-                                    style: TextStyle(fontFamily: 'Cairo'),
+                                  final selectedDistrict =
+                                      selectedGovernorate == null
+                                          ? null
+                                          : IraqAdminAreas.districtById(
+                                              selectedGovernorate,
+                                              selectedDistrictId,
+                                            );
+                                  final selectedLocality =
+                                      selectedDistrict == null
+                                          ? null
+                                          : IraqAdminAreas.localityById(
+                                              selectedDistrict,
+                                              selectedLocalityId,
+                                            );
+                                  if (selectedGovernorate == null ||
+                                      selectedDistrict == null ||
+                                      !selectedDistrict.selectable ||
+                                      selectedLocality == null ||
+                                      !selectedLocality.selectable) {
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'اختر منطقة متاحة: الصويرة أو المزرعة أو التنمية',
+                                          style: TextStyle(fontFamily: 'Cairo'),
+                                        ),
+                                      ),
+                                    );
+                                    return;
+                                  }
+                                  setSheetState(() => isSaving = true);
+                                  try {
+                                    await driver.setDriverProfile({
+                                      'type': 'taxi',
+                                      'services': {
+                                        'taxi': true,
+                                        'delivery': false,
+                                      },
+                                      'name': nameController.text.trim(),
+                                      'phone': phoneController.text.trim(),
+                                      'vehicle': vehicleController.text.trim(),
+                                      'plate': plateController.text.trim(),
+                                      'governorate':
+                                          selectedGovernorate.nameAr,
+                                      'district': selectedDistrict.nameAr,
+                                      'locality': selectedLocality.nameAr,
+                                      'city': selectedDistrict.nameAr,
+                                      'area': IraqAdminAreas.formatWorkArea(
+                                        districtNameAr:
+                                            selectedDistrict.nameAr,
+                                        localityNameAr:
+                                            selectedLocality.nameAr,
+                                      ),
+                                      'notes': notesController.text.trim(),
+                                      'available': isAvailable,
+                                      'profileImage': profileImage,
+                                      'carImage': carImage,
+                                    });
+                                  } catch (error) {
+                                    if (!context.mounted) return;
+                                    setSheetState(() => isSaving = false);
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'تعذر حفظ التعديلات. تحقق من اتصالك ثم أعد المحاولة.',
+                                          style: const TextStyle(
+                                            fontFamily: 'Cairo',
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                    return;
+                                  }
+                                  if (context.mounted) {
+                                    Navigator.pop(sheetContext);
+                                  }
+                                },
+                          child: isSaving
+                              ? const CupertinoActivityIndicator(
+                                  color: Colors.white,
+                                )
+                              : const Text(
+                                  'حفظ التعديلات',
+                                  style: TextStyle(
+                                    fontFamily: 'Cairo',
+                                    fontWeight: FontWeight.w900,
+                                    color: Colors.white,
                                   ),
                                 ),
-                              );
-                              return;
-                            }
-                            try {
-                              await driver.setDriverProfile({
-                                'type': 'taxi',
-                                'services': {'taxi': true, 'delivery': false},
-                                'name': nameController.text.trim(),
-                                'phone': phoneController.text.trim(),
-                                'vehicle': vehicleController.text.trim(),
-                                'plate': plateController.text.trim(),
-                                'governorate': selectedGovernorate.nameAr,
-                                'district': selectedDistrict.nameAr,
-                                'locality': selectedLocality.nameAr,
-                                'city': selectedDistrict.nameAr,
-                                'area': IraqAdminAreas.formatWorkArea(
-                                  districtNameAr: selectedDistrict.nameAr,
-                                  localityNameAr: selectedLocality.nameAr,
-                                ),
-                                'notes': notesController.text.trim(),
-                                'available': isAvailable,
-                                'profileImage': profileImage,
-                                'carImage': carImage,
-                              });
-                            } catch (error) {
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'تعذر حفظ التعديلات. تحقق من اتصالك ثم أعد المحاولة.',
-                                    style: const TextStyle(fontFamily: 'Cairo'),
-                                  ),
-                                ),
-                              );
-                              return;
-                            }
-                            if (context.mounted) Navigator.pop(sheetContext);
-                          },
-                          child: Text(
-                            'حفظ التعديلات',
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontWeight: FontWeight.w900,
-                              color: Colors.white,
-                            ),
-                          ),
                         ),
                       ),
                     ],
                   ),
                 );
               },
+            ),
             );
           },
         );

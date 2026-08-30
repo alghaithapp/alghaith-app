@@ -24,6 +24,7 @@ class DriverPendingApprovalScreen extends StatefulWidget {
 class _DriverPendingApprovalScreenState
     extends State<DriverPendingApprovalScreen> with WidgetsBindingObserver {
   bool _isRefreshing = false;
+  bool _isEnablingNotifications = false;
   Timer? _pollTimer;
 
   @override
@@ -232,32 +233,53 @@ class _DriverPendingApprovalScreenState
                     ),
                     const SizedBox(height: 12),
                     FilledButton(
-                      onPressed: () async {
-                        final phone = context.authProvider.authPhone;
-                        if (phone == null || phone.isEmpty) return;
-                        await DriverReadiness.requestNotifications();
-                        await PushNotificationService.instance
-                            .ensureUserBinding(phone);
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'تم تجهيز الإشعارات',
-                              style: TextStyle(fontFamily: 'Cairo'),
-                            ),
-                          ),
-                        );
-                      },
+                      onPressed: _isEnablingNotifications
+                          ? null
+                          : () async {
+                              final phone = context.authProvider.authPhone;
+                              if (phone == null || phone.isEmpty) return;
+                              setState(() => _isEnablingNotifications = true);
+                              try {
+                                await DriverReadiness.requestNotifications();
+                                await PushNotificationService.instance
+                                    .ensureUserBinding(phone);
+                                if (!mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'تم تجهيز الإشعارات',
+                                      style: TextStyle(fontFamily: 'Cairo'),
+                                    ),
+                                  ),
+                                );
+                              } finally {
+                                if (mounted) {
+                                  setState(
+                                      () => _isEnablingNotifications = false);
+                                }
+                              }
+                            },
                       style: FilledButton.styleFrom(
                         backgroundColor: Colors.deepOrange,
+                        disabledBackgroundColor:
+                            Colors.deepOrange.withValues(alpha: 0.65),
                       ),
-                      child: const Text(
-                        'تفعيل الإشعارات',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                      child: _isEnablingNotifications
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.4,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text(
+                              'تفعيل الإشعارات',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                     ),
                   ],
                 ),

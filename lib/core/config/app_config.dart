@@ -167,6 +167,33 @@ class AppConfig {
   /// المسافة المستقيمة بهذا المعامل لتقريبها من المسافة الحقيقية.
   static const double straightLineRoadFactor = 1.3;
 
+  /// نطاق افتراضي لسعر الكيلومتر (المنصة).
+  static const int deliveryFeeMinPerKmIqd = 500;
+  static const int deliveryFeeMaxPerKmIqd = 1500;
+  static const int deliveryFeeDefaultRatePerKmIqd = 700;
+
+  /// أجرة مندوب التوصيل للمتاجر/المطاعم (غير بازار الغيث):
+  /// max(minFee, distanceKm × ratePerKm).
+  static int calculateMerchantRateDeliveryFee(
+    double distanceKm, {
+    required int ratePerKm,
+    int? minFee,
+    int? minPerKm,
+    int? maxPerKm,
+  }) {
+    if (!distanceKm.isFinite || distanceKm <= 0) return 0;
+    final minRate = minPerKm ?? deliveryFeeMinPerKmIqd;
+    final maxRate = maxPerKm ?? deliveryFeeMaxPerKmIqd;
+    final safeMinRate = minRate > 0 ? minRate : deliveryFeeMinPerKmIqd;
+    final safeMaxRate =
+        maxRate >= safeMinRate ? maxRate : deliveryFeeMaxPerKmIqd;
+    final clampedRate = ratePerKm.clamp(safeMinRate, safeMaxRate);
+    final min = minFee ?? deliveryFeeMinIqd;
+    final raw = (distanceKm * clampedRate).ceil();
+    return raw < min ? min : raw;
+  }
+
+  /// المعادلة القديمة (شريحة أولى + إضافي) — تُ留ى للتوافق إن لزم.
   static int calculateDeliveryFee(
     double distanceKm, {
     int? firstFee,
@@ -195,6 +222,7 @@ class AppConfig {
     return roundedFee < min ? min : roundedFee;
   }
 
+  /// بازار ومطاعم الغيث — أجرة واحدة للمجموعة (النظام الحالي دون تغيير).
   static int calculateBazarDeliveryFee(double distanceKm) {
     if (!distanceKm.isFinite || distanceKm <= 0) return 0;
 

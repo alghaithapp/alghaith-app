@@ -835,13 +835,13 @@ class _ServiceStatusPills extends StatelessWidget {
   }
 }
 
-class _ServiceManagementCard extends StatelessWidget {
+class _ServiceManagementCard extends StatefulWidget {
   final String title;
   final String subtitle;
   final bool active;
   final String actionLabel;
-  final VoidCallback? onActivate;
-  final VoidCallback onPublish;
+  final Future<void> Function()? onActivate;
+  final Future<void> Function() onPublish;
 
   const _ServiceManagementCard({
     required this.title,
@@ -853,18 +853,37 @@ class _ServiceManagementCard extends StatelessWidget {
   });
 
   @override
+  State<_ServiceManagementCard> createState() => _ServiceManagementCardState();
+}
+
+class _ServiceManagementCardState extends State<_ServiceManagementCard> {
+  bool _busy = false;
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onActivate,
+      onTap: widget.onActivate == null || _busy
+          ? null
+          : () => _run(widget.onActivate!),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: active
+          color: widget.active
               ? AppColors.accent.withValues(alpha: 0.06)
               : const Color(0xFFF8F9FC),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: active
+            color: widget.active
                 ? AppColors.accent.withValues(alpha: 0.25)
                 : const Color(0xFFE6E8F0),
           ),
@@ -880,7 +899,7 @@ class _ServiceManagementCard extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          title,
+                          widget.title,
                           style: const TextStyle(
                             fontFamily: 'Cairo',
                             fontWeight: FontWeight.w900,
@@ -894,17 +913,19 @@ class _ServiceManagementCard extends StatelessWidget {
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: active
+                          color: widget.active
                               ? AppColors.accent.withValues(alpha: 0.12)
                               : Colors.green.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
-                          active ? 'الحالية' : 'مفعلة',
+                          widget.active ? 'الحالية' : 'مفعلة',
                           style: TextStyle(
                             fontFamily: 'Cairo',
                             fontWeight: FontWeight.w700,
-                            color: active ? AppColors.accent : Colors.green,
+                            color: widget.active
+                                ? AppColors.accent
+                                : Colors.green,
                             fontSize: 11,
                           ),
                         ),
@@ -913,7 +934,7 @@ class _ServiceManagementCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    subtitle,
+                    widget.subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -927,19 +948,31 @@ class _ServiceManagementCard extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             ElevatedButton.icon(
-              onPressed: onPublish,
+              onPressed: _busy ? null : () => _run(widget.onPublish),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.accent,
                 foregroundColor: Colors.white,
+                disabledBackgroundColor:
+                    AppColors.accent.withValues(alpha: 0.65),
+                disabledForegroundColor: Colors.white,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              icon: const Icon(Icons.add_rounded, size: 16),
+              icon: _busy
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.add_rounded, size: 16),
               label: Text(
-                actionLabel,
+                widget.actionLabel,
                 style: const TextStyle(
                   fontFamily: 'Cairo',
                   fontWeight: FontWeight.w800,

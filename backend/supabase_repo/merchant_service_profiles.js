@@ -167,6 +167,10 @@ function buildServiceProfilePayload(phoneKey, serviceId, serviceSubCategory, dat
   if (data.delivery_fee !== undefined || data.deliveryFee !== undefined) {
     payload.delivery_fee = Number.parseInt(data.delivery_fee ?? data.deliveryFee, 10) || 0;
   }
+  if (data.rate_per_km !== undefined || data.ratePerKm !== undefined) {
+    const raw = Number.parseInt(data.rate_per_km ?? data.ratePerKm, 10);
+    payload.rate_per_km = Number.isFinite(raw) && raw > 0 ? raw : null;
+  }
   assignIfDefined(
     payload,
     'delivery_areas',
@@ -254,6 +258,7 @@ function mergeServiceProfileIntoMerchantShell(baseProfile = {}, serviceProfile =
   assign('doctor_phone', serviceProfile.doctor_phone);
   assign('clinic_phone', serviceProfile.clinic_phone);
   if (serviceProfile.delivery_fee !== undefined) merged.delivery_fee = serviceProfile.delivery_fee;
+  if (serviceProfile.rate_per_km !== undefined) merged.rate_per_km = serviceProfile.rate_per_km;
   assign('delivery_areas', serviceProfile.delivery_areas);
   if (serviceProfile.product_sections !== undefined) {
     merged.product_sections = serviceProfile.product_sections;
@@ -295,6 +300,7 @@ function serializeServiceProfilesForClient(rows = []) {
       doctorPhone: row.doctor_phone || '',
       clinicPhone: row.clinic_phone || '',
       deliveryFee: row.delivery_fee || 0,
+      ratePerKm: row.rate_per_km ?? null,
       deliveryAreas: row.delivery_areas || '',
       productSections: normalizeArray(row.product_sections),
       showPhoneToCustomers: row.show_phone_to_customers,
