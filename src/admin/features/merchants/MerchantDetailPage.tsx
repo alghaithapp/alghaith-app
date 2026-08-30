@@ -137,6 +137,58 @@ export function MerchantDetailPage() {
     m.primaryServiceId === 'product' ||
     m.primaryServiceId === 'restaurant';
 
+  const isDoctor =
+    m.primaryServiceId === 'beauty' &&
+    (m.serviceSubCategory === 'أطباء وعيادات' ||
+      (m as { subCategoryId?: string }).subCategoryId === 'أطباء وعيادات');
+
+  const isPharmacyOrLab =
+    m.primaryServiceId === 'beauty' &&
+    (m.serviceSubCategory === 'صيدلية' ||
+      m.serviceSubCategory === 'مختبرات طبية' ||
+      (m as { subCategoryId?: string }).subCategoryId === 'صيدلية' ||
+      (m as { subCategoryId?: string }).subCategoryId === 'مختبرات طبية');
+
+  // حقول الصور موحّدة مع صفحة التعديل: حقلان فقط حسب نوع الكيان،
+  // مع إزالة التكرار عند تساوي الروابط.
+  const galleryItems: Array<{ label: string; url?: string | null }> = [];
+  if (isDoctor) {
+    galleryItems.push({ label: 'صورة البروفايل', url: m.profileImageUrl });
+    galleryItems.push({ label: 'صورة العيادة', url: m.clinicImageUrl });
+  } else if (isPharmacyOrLab) {
+    const isLab = m.serviceSubCategory === 'مختبرات طبية';
+    const logoUrl = m.logoImageUrl || m.profileImageUrl;
+    const facadeUrl = m.clinicImageUrl || m.coverImageUrl;
+    galleryItems.push({
+      label: isLab ? 'شعار المختبر' : 'شعار الصيدلية',
+      url: logoUrl,
+    });
+    galleryItems.push({
+      label: isLab ? 'صورة واجهة المختبر' : 'صورة واجهة الصيدلية',
+      url: facadeUrl,
+    });
+  } else {
+    const profileUrl = m.profileImageUrl || m.logoImageUrl;
+    const facadeUrl = m.coverImageUrl || m.clinicImageUrl;
+    galleryItems.push({ label: 'صورة البروفايل / الشعار', url: profileUrl });
+    galleryItems.push({ label: 'صورة الغلاف / الواجهة', url: facadeUrl });
+  }
+  // إزالة العناصر الفارغة أو المكررة رابطاً.
+  const seenUrls = new Set<string>();
+  const uniqueGalleryItems = galleryItems.filter((item) => {
+    const url = String(item.url || '').trim();
+    if (!url) return false;
+    if (seenUrls.has(url)) return false;
+    seenUrls.add(url);
+    return true;
+  });
+  uniqueGalleryItems.push(
+    ...(m.workSampleUrls || []).map((url, index) => ({
+      label: `عمل سابق ${index + 1}`,
+      url,
+    })),
+  );
+
   const productLabel = (p: { name?: string; nameAr?: string; title?: string; id: string }) =>
     p.name || p.nameAr || p.title || p.id;
 
@@ -187,17 +239,26 @@ export function MerchantDetailPage() {
               </button>
             )}
           </div>
+          {String(m.description || '').trim() ? (
+            <div
+              style={{
+                marginBottom: 18,
+                padding: '12px 14px',
+                borderRadius: 10,
+                background: 'rgba(20, 91, 102, 0.05)',
+                border: '1px solid rgba(20, 91, 102, 0.12)',
+              }}
+            >
+              <span className="adm-stat-label" style={{ display: 'block', marginBottom: 6 }}>
+                الوصف
+              </span>
+              <p style={{ margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                {m.description}
+              </p>
+            </div>
+          ) : null}
           <AdminMediaGallery
-            items={[
-              { label: 'صورة البروفايل', url: m.profileImageUrl },
-              { label: 'الشعار', url: m.logoImageUrl },
-              { label: 'صورة الغلاف', url: m.coverImageUrl },
-              { label: 'صورة العيادة / الواجهة', url: m.clinicImageUrl },
-              ...(m.workSampleUrls || []).map((url, index) => ({
-                label: `عمل سابق ${index + 1}`,
-                url,
-              })),
-            ]}
+            items={uniqueGalleryItems}
           />
           <div className="adm-grid adm-grid-2" style={{ marginBottom: 20, marginTop: 24 }}>
             <div>

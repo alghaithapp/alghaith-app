@@ -9,6 +9,7 @@ import '../../../utils/merchant_profile_fields.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/internal_contact_buttons.dart';
 import '../../../widgets/product_image_preview.dart';
+import '../../../widgets/product_video_player.dart';
 
 class RealEstateDetailScreen extends StatefulWidget {
   final Map<String, dynamic> product;
@@ -85,6 +86,19 @@ class _RealEstateDetailScreenState extends State<RealEstateDetailScreen> {
     return product['name_ar']?.toString().trim().isNotEmpty == true
         ? product['name_ar'].toString().trim()
         : 'المعلن';
+  }
+
+  String get _videoUrl {
+    final raw =
+        product['videoUrl']?.toString().trim() ??
+        product['video_url']?.toString().trim() ??
+        '';
+    if (raw.isEmpty) return '';
+    final uri = Uri.tryParse(raw);
+    if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) {
+      return '';
+    }
+    return raw;
   }
 
   @override
@@ -202,6 +216,12 @@ class _RealEstateDetailScreenState extends State<RealEstateDetailScreen> {
                     setState(() => _currentImage = index);
                   },
                 ),
+                if (_videoUrl.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                    child: ProductVideoPlayer(url: _videoUrl),
+                  ),
+                ],
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                   child: Column(

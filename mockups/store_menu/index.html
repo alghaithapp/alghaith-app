@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>سوق الهاشم — الغيث</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --teal: #145B66;
+      --teal-deep: #0F4650;
+      --teal-soft: rgba(20, 91, 102, 0.08);
+      --amber: #F5A01D;
+      --amber-soft: rgba(245, 160, 29, 0.14);
+      --amber-dark: #B26A00;
+      --scaffold: #F2F2F7;
+      --surface: #FFFFFF;
+      --text: #1A1A1A;
+      --text-secondary: #666666;
+      --success: #2E7D32;
+      --border: #E5E7EB;
+      --phone-w: 390px;
+      --phone-h: 844px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: "Cairo", sans-serif;
+      background:
+        radial-gradient(ellipse 70% 45% at 15% 0%, rgba(245, 160, 29, 0.14), transparent 55%),
+        radial-gradient(ellipse 60% 40% at 95% 8%, rgba(20, 91, 102, 0.12), transparent 50%),
+        linear-gradient(165deg, #E4ECED 0%, #D2DCE0 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 16px;
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .phone {
+      width: var(--phone-w);
+      max-width: 100%;
+      height: var(--phone-h);
+      max-height: calc(100vh - 40px);
+      background: var(--scaffold);
+      border-radius: 36px;
+      box-shadow:
+        0 0 0 10px #1a1f22,
+        0 0 0 12px #3a4246,
+        0 28px 60px rgba(0, 0, 0, 0.28);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .phone::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.03;
+      z-index: 20;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    /* —— Status + App bar —— */
+    .status-bar {
+      height: 44px;
+      background: var(--teal);
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding: 0 22px 8px;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .status-bar .icons {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      opacity: 0.95;
+    }
+
+    .status-bar svg {
+      display: block;
+    }
+
+    .app-bar {
+      background: var(--teal);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 12px 12px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+      border: none;
+      background: transparent;
+      color: #fff;
+      cursor: pointer;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      position: relative;
+      flex-shrink: 0;
+      transition: background 0.2s ease, transform 0.15s ease;
+    }
+
+    .icon-btn.back-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: #fff;
+      border: none;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+      color: var(--teal);
+    }
+
+    .icon-btn.back-btn svg {
+      width: 20px;
+      height: 20px;
+      stroke-width: 2.8;
+    }
+
+    .icon-btn:hover,
+    .icon-btn:focus-visible {
+      background: rgba(255, 255, 255, 0.12);
+      outline: none;
+    }
+
+    .icon-btn.back-btn:hover,
+    .icon-btn.back-btn:focus-visible {
+      background: #fff;
+      outline: 2px solid var(--amber);
+      outline-offset: 2px;
+    }
+
+    .icon-btn:active {
+      background: rgba(255, 255, 255, 0.2);
+      transform: scale(0.96);
+    }
+
+    .icon-btn.back-btn:active {
+      background: #F3F4F6;
+    }
+
+    .app-bar-title {
+      flex: 1;
+      text-align: center;
+      font-size: 17px;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      letter-spacing: -0.01em;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      pointer-events: none;
+    }
+
+    .app-bar-title.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
+    .cart-badge {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      background: var(--amber);
+      color: #1A1A1A;
+      font-size: 11px;
+      font-weight: 800;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      line-height: 1;
+      box-shadow: 0 2px 6px rgba(245, 160, 29, 0.45);
+      animation: badge-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    }
+
+    @keyframes badge-pop {
+      from { transform: scale(0); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    /* —— Scrollable content —— */
+    .scroll {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+
+    .scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* —— Hero: cover overlay + overlapping body —— */
+    .hero {
+      position: relative;
+      background: transparent;
+      animation: fade-up 0.5s ease both;
+      margin-bottom: 4px;
+    }
+
+    .hero-cover {
+      height: 118px;
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, #145B66 0%, #1A7A88 45%, #F5A01D 160%);
+    }
+
+    .hero-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transform: scale(1.02);
+    }
+
+    .hero-cover::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        180deg,
+        rgba(8, 28, 32, 0.1) 0%,
+        rgba(8, 28, 32, 0.22) 28%,
+        rgba(8, 28, 32, 0.7) 68%,
+        rgba(8, 28, 32, 0.9) 100%
+      );
+      pointer-events: none;
+    }
+
+    .hero-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 12px 14px 12px;
+      pointer-events: none;
+    }
+
+    .hero-name {
+      font-size: 18px;
+      font-weight: 900;
+      color: #fff;
+      line-height: 1.2;
+      margin-bottom: 3px;
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
+      letter-spacing: -0.01em;
+    }
+
+    .hero-desc {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.92);
+      line-height: 1.4;
+      margin-bottom: 6px;
+      max-width: 94%;
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+    }
+
+    .hero-location {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      align-self: flex-start;
+      max-width: 100%;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .hero-location svg {
+      flex-shrink: 0;
+      opacity: 0.95;
+    }
+
+    /* Overlapping white body with logo medallion */
+    .hero-body {
+      position: relative;
+      z-index: 2;
+      margin-top: 0;
+      background: var(--surface);
+      border-radius: 0;
+      padding: 14px 16px 14px;
+      box-shadow: none;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: 1fr auto;
+      grid-template-areas:
+        "meta logo"
+        "actions actions";
+      column-gap: 12px;
+      row-gap: 12px;
+      align-items: start;
+    }
+
+    .store-logo {
+      grid-area: logo;
+      position: static;
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      border: 2px solid #EEF1F3;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+      object-fit: cover;
+      background: #EEF1F3;
+      flex-shrink: 0;
+    }
+
+    .meta-row {
+      grid-area: meta;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 0;
+      padding-inline-end: 0;
+      min-height: 28px;
+      align-self: center;
+    }
+
+    .actions {
+      grid-area: actions;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .chip svg {
+      flex-shrink: 0;
+    }
+
+    .chip-hours {
+      background: var(--teal-soft);
+      color: var(--teal);
+    }
+
+    .chip-open {
+      background: rgba(46, 125, 50, 0.12);
+      color: var(--success);
+    }
+
+    .chip-open::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.2);
+    }
+
+    .chip-stat {
+      background: var(--teal-soft);
+      color: var(--teal);
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btn {
+      height: 46px;
+      border-radius: 12px;
+      border: none;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn:focus-visible {
+      outline: 2px solid var(--teal);
+      outline-offset: 2px;
+    }
+
+    .btn-message {
+      background: var(--amber);
+      color: #1A1A1A;
+      box-shadow: 0 4px 12px rgba(245, 160, 29, 0.35);
+    }
+
+    .btn-message:hover {
+      background: #e89410;
+    }
+
+    .btn-call {
+      background: transparent;
+      color: var(--success);
+      border: 1.5px solid var(--success);
+    }
+
+    .btn-call:hover {
+      background: rgba(46, 125, 50, 0.06);
+    }
+
+    /* —— Sticky search + chips —— */
+    .sticky-tools {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: var(--scaffold);
+      padding: 10px 16px 8px;
+      border-bottom: 1px solid transparent;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+      animation: fade-up 0.55s ease 0.08s both;
+    }
+
+    .sticky-tools.is-stuck {
+      border-bottom-color: var(--border);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+    }
+
+    .search {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 44px;
+      padding: 0 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 10px;
+    }
+
+    .search svg {
+      flex-shrink: 0;
+      color: var(--text-secondary);
+    }
+
+    .search input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      outline: none;
+      min-width: 0;
+    }
+
+    .search input::placeholder {
+      color: #999;
+      font-weight: 500;
+    }
+
+    .sections-wrap {
+      position: relative;
+      margin: 0 -16px;
+      padding: 0 16px;
+    }
+
+    .sections-wrap::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 4px;
+      inset-inline-end: 0;
+      width: 36px;
+      pointer-events: none;
+      background: linear-gradient(to left, var(--scaffold) 15%, transparent);
+      z-index: 1;
+    }
+
+    [dir="rtl"] .sections-wrap::after {
+      background: linear-gradient(to right, var(--scaffold) 15%, transparent);
+    }
+
+    .sections {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      padding-inline-end: 28px;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .sections::-webkit-scrollbar {
+      display: none;
+    }
+
+    .section-chip {
+      flex-shrink: 0;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+    }
+
+    .section-chip:hover {
+      border-color: rgba(20, 91, 102, 0.35);
+      color: var(--teal);
+    }
+
+    .section-chip:focus-visible {
+      outline: 2px solid var(--teal);
+      outline-offset: 2px;
+    }
+
+    .section-chip.active {
+      background: var(--teal);
+      border-color: var(--teal);
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(20, 91, 102, 0.28);
+    }
+
+    .section-chip:active {
+      transform: scale(0.96);
+    }
+
+    /* —— Products —— */
+    .catalog {
+      padding: 4px 16px 28px;
+      animation: fade-up 0.6s ease 0.14s both;
+    }
+
+    .product-section {
+      margin-bottom: 8px;
+    }
+
+    .product-section-title {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--teal);
+      margin-top: 16px;
+      margin-bottom: 10px;
+      padding-inline-start: 2px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      letter-spacing: 0.01em;
+    }
+
+    .product-section:first-child .product-section-title {
+      margin-top: 4px;
+    }
+
+    .product-section-title::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: linear-gradient(to left, transparent, rgba(20, 91, 102, 0.18));
+    }
+
+    .product-section.is-solo .product-section-title {
+      display: none;
+    }
+
+    .product {
+      display: flex;
+      gap: 12px;
+      align-items: stretch;
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 12px;
+      margin-bottom: 10px;
+      position: relative;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      border: 1px solid rgba(0, 0, 0, 0.04);
+      transition: box-shadow 0.2s ease;
+    }
+
+    .product:hover {
+      box-shadow: 0 4px 14px rgba(20, 91, 102, 0.08);
+    }
+
+    .product.is-hidden {
+      display: none;
+    }
+
+    /* RTL: image on the right (start); stretch to card height */
+    .product-img {
+      width: 78px;
+      min-height: 78px;
+      height: auto;
+      align-self: stretch;
+      border-radius: 12px;
+      object-fit: cover;
+      flex-shrink: 0;
+      background: #EEF1F3;
+    }
+
+    .product-body {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding-inline-end: 4px;
+    }
+
+    .product-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .product-name {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.35;
+    }
+
+    .fav-btn {
+      width: 28px;
+      height: 28px;
+      border: none;
+      background: transparent;
+      color: #C4C4C8;
+      cursor: pointer;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      margin: -4px -4px 0 0;
+      transition: color 0.2s ease, transform 0.15s ease;
+    }
+
+    .fav-btn:hover,
+    .fav-btn.is-fav {
+      color: #E53935;
+    }
+
+    .fav-btn:active {
+      transform: scale(0.9);
+    }
+
+    .fav-btn:focus-visible {
+      outline: 2px solid var(--teal);
+      outline-offset: 1px;
+    }
+
+    .product-desc {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      line-height: 1.45;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .product-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 6px;
+    }
+
+    .product-price {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--amber-dark);
+      letter-spacing: -0.01em;
+    }
+
+    .product-price span {
+      font-size: 11px;
+      font-weight: 700;
+      margin-inline-start: 2px;
+    }
+
+    .add-btn {
+      height: 34px;
+      padding: 0 14px;
+      border: none;
+      border-radius: 10px;
+      background: var(--teal);
+      color: #fff;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+      box-shadow: 0 2px 8px rgba(20, 91, 102, 0.22);
+    }
+
+    .add-btn:hover {
+      background: var(--teal-deep);
+    }
+
+    .add-btn:active {
+      transform: scale(0.95);
+    }
+
+    .add-btn:focus-visible {
+      outline: 2px solid var(--amber);
+      outline-offset: 2px;
+    }
+
+    .add-btn.just-added {
+      animation: press-flash 0.35s ease;
+      background: var(--success);
+    }
+
+    @keyframes press-flash {
+      0% { transform: scale(1); }
+      40% { transform: scale(0.94); }
+      100% { transform: scale(1); }
+    }
+
+    .empty-state {
+      display: none;
+      text-align: center;
+      padding: 40px 20px 28px;
+      color: var(--text-secondary);
+    }
+
+    .empty-state.is-visible {
+      display: block;
+    }
+
+    .empty-state svg {
+      margin-bottom: 12px;
+      color: #A0A4AE;
+    }
+
+    .empty-state p {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .empty-state span {
+      font-size: 13px;
+      font-weight: 600;
+      display: block;
+      margin-bottom: 16px;
+    }
+
+    .empty-clear {
+      height: 40px;
+      padding: 0 18px;
+      border-radius: 10px;
+      border: 1.5px solid var(--teal);
+      background: transparent;
+      color: var(--teal);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .empty-clear:hover {
+      background: var(--teal-soft);
+    }
+
+    .empty-clear:focus-visible {
+      outline: 2px solid var(--teal);
+      outline-offset: 2px;
+    }
+
+    .footer-hint {
+      text-align: center;
+      font-size: 12px;
+      font-weight: 600;
+      color: #9A9AA2;
+      padding: 8px 0 12px;
+    }
+
+    @keyframes fade-up {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @media (max-width: 420px) {
+      body {
+        padding: 0;
+        background: var(--scaffold);
+      }
+
+      .phone {
+        width: 100%;
+        height: 100vh;
+        max-height: none;
+        border-radius: 0;
+        box-shadow: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="phone" aria-label="صفحة المتجر">
+    <div class="status-bar">
+      <span>9:41</span>
+      <div class="icons" aria-hidden="true">
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="0.5"/><rect x="4.5" y="5" width="3" height="7" rx="0.5"/><rect x="9" y="2.5" width="3" height="9.5" rx="0.5"/><rect x="13.5" y="0" width="2.5" height="12" rx="0.5" opacity="0.4"/></svg>
+        <svg width="15" height="12" viewBox="0 0 15 12" fill="currentColor"><path d="M7.5 3.2c2.1 0 4 1 5.3 2.5l-1.3 1.3A5.4 5.4 0 007.5 5.2c-1.5 0-2.9.6-3.9 1.6L2.3 5.5A7.3 7.3 0 017.5 3.2zm0 3.2c1.2 0 2.3.5 3.1 1.3L9.3 9A2.7 2.7 0 007.5 8.2c-.7 0-1.4.3-1.9.8L4.4 7.7A4.5 4.5 0 017.5 6.4zM7.5 11a1 1 0 100-2 1 1 0 000 2z"/></svg>
+        <svg width="24" height="12" viewBox="0 0 24 12" fill="currentColor"><rect x="0" y="1" width="20" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="21.2" y="3.5" width="1.8" height="5" rx="0.6" opacity="0.5"/><rect x="2" y="3" width="14" height="6" rx="1"/></svg>
+      </div>
+    </div>
+
+    <header class="app-bar">
+      <button class="icon-btn back-btn" type="button" aria-label="رجوع">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
+      <h1 class="app-bar-title" id="appBarTitle">سوق الهاشم</h1>
+      <button class="icon-btn" type="button" aria-label="السلة، عنصران" id="cartBtn">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6h15l-1.5 9h-12z"/><circle cx="9" cy="20" r="1.4" fill="currentColor" stroke="none"/><circle cx="17" cy="20" r="1.4" fill="currentColor" stroke="none"/><path d="M6 6L5 3H2"/></svg>
+        <span class="cart-badge">2</span>
+      </button>
+    </header>
+
+    <main class="scroll" id="scroll">
+      <section class="hero" aria-label="معلومات المتجر" id="hero">
+        <div class="hero-cover">
+          <img src="assets/store-hero.png" alt="" />
+          <div class="hero-overlay">
+            <h2 class="hero-name">سوق الهاشم</h2>
+            <p class="hero-desc">مواد غذائية طازجة وتوصيل داخل الصويرة</p>
+            <span class="hero-location">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 21s7-5.5 7-11a7 7 0 10-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+              الصويرة · التنمية
+            </span>
+          </div>
+        </div>
+
+        <div class="hero-body">
+          <img class="store-logo" src="assets/store-logo.png" alt="شعار سوق الهاشم" width="68" height="68" />
+
+          <div class="meta-row">
+            <span class="chip chip-hours">9:00 ص – 10:00 م</span>
+            <span class="chip chip-open">مفتوح الآن</span>
+            <span class="chip chip-stat" title="التقييم">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.3 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9L12 2.5z"/></svg>
+              4.8
+            </span>
+          </div>
+
+          <div class="actions">
+            <button class="btn btn-message" type="button">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8.5 8.5 0 01-12.4 7.5L3 21l1.6-4.4A8.5 8.5 0 1121 12z"/></svg>
+              مراسلة
+            </button>
+            <button class="btn btn-call" type="button">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6 19.8 19.8 0 01-3.1-8.7A2 2 0 014.1 2h3a2 2 0 012 1.7c.1.9.3 1.8.7 2.6a2 2 0 01-.4 2.1L8.1 9.9a16 16 0 006 6l1.5-1.3a2 2 0 012.1-.4c.8.3 1.7.5 2.6.7a2 2 0 011.7 2z"/></svg>
+              اتصال
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div class="sticky-tools" id="stickyTools">
+        <div class="search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input type="search" id="searchInput" placeholder="ابحث داخل المتجر…" aria-label="بحث داخل المتجر" />
+        </div>
+        <div class="sections-wrap">
+          <nav class="sections" aria-label="أقسام المنتجات">
+            <button class="section-chip active" type="button" data-section="all">الكل</button>
+            <button class="section-chip" type="button" data-section="dairy">ألبان</button>
+            <button class="section-chip" type="button" data-section="bakery">مخبوزات</button>
+            <button class="section-chip" type="button" data-section="drinks">مشروبات</button>
+            <button class="section-chip" type="button" data-section="staples">أساسيات</button>
+          </nav>
+        </div>
+      </div>
+
+      <div class="catalog" id="catalog">
+        <section class="product-section" data-section="dairy" id="sec-dairy">
+          <h3 class="product-section-title">ألبان ومنتجات طازجة</h3>
+
+          <article class="product" data-name="حليب طازج">
+            <img class="product-img" src="assets/product-milk.png" alt="حليب طازج" />
+            <div class="product-body">
+              <div class="product-top">
+                <h4 class="product-name">حليب طازج</h4>
+                <button class="fav-btn" type="button" aria-label="إضافة للمفضلة" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.4-9.5-9A5.4 5.4 0 0112 5.2 5.4 5.4 0 0121.5 12C19 16.6 12 21 12 21z"/></svg>
+                </button>
+              </div>
+              <p class="product-desc">حليب يومي كامل الدسم، معبأ طازج صباح كل يوم</p>
+              <div class="product-footer">
+                <div class="product-price">1,250<span>د.ع</span></div>
+                <button class="add-btn" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  أضف للسلة
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <article class="product" data-name="جبن أبيض">
+            <img class="product-img" src="assets/product-cheese.png" alt="جبن أبيض" />
+            <div class="product-body">
+              <div class="product-top">
+                <h4 class="product-name">جبن أبيض</h4>
+                <button class="fav-btn is-fav" type="button" aria-label="إزالة من المفضلة" aria-pressed="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.4-9.5-9A5.4 5.4 0 0112 5.2 5.4 5.4 0 0121.5 12C19 16.6 12 21 12 21z"/></svg>
+                </button>
+              </div>
+              <p class="product-desc">جبن أبيض بلدي طري، عبوة نصف كيلو</p>
+              <div class="product-footer">
+                <div class="product-price">2,750<span>د.ع</span></div>
+                <button class="add-btn" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  أضف للسلة
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <article class="product" data-name="بيض بلدي">
+            <img class="product-img" src="assets/product-eggs.png" alt="بيض بلدي" />
+            <div class="product-body">
+              <div class="product-top">
+                <h4 class="product-name">بيض بلدي</h4>
+                <button class="fav-btn" type="button" aria-label="إضافة للمفضلة" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.4-9.5-9A5.4 5.4 0 0112 5.2 5.4 5.4 0 0121.5 12C19 16.6 12 21 12 21z"/></svg>
+                </button>
+              </div>
+              <p class="product-desc">بيض بلدي طازج، كرتونة 30 بيضة</p>
+              <div class="product-footer">
+                <div class="product-price">7,500<span>د.ع</span></div>
+                <button class="add-btn" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  أضف للسلة
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <article class="product" data-name="لبن زبادي">
+            <img class="product-img" src="assets/product-yogurt.png" alt="لبن زبادي" />
+            <div class="product-body">
+              <div class="product-top">
+                <h4 class="product-name">لبن زبادي</h4>
+                <button class="fav-btn" type="button" aria-label="إضافة للمفضلة" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.4-9.5-9A5.4 5.4 0 0112 5.2 5.4 5.4 0 0121.5 12C19 16.6 12 21 12 21z"/></svg>
+                </button>
+              </div>
+              <p class="product-desc">زبادي كامل الدسم، عبوة عائلة 1 كغ</p>
+              <div class="product-footer">
+                <div class="product-price">1,750<span>د.ع</span></div>
+                <button class="add-btn" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  أضف للسلة
+                </button>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <section class="product-section" data-section="bakery" id="sec-bakery">
+          <h3 class="product-section-title">مخبوزات</h3>
+
+          <article class="product" data-name="خبز صمون">
+            <img class="product-img" src="assets/product-bread.png" alt="خبز صمون" />
+            <div class="product-body">
+              <div class="product-top">
+                <h4 class="product-name">خبز صمون</h4>
+                <button class="fav-btn" type="button" aria-label="إضافة للمفضلة" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.4-9.5-9A5.4 5.4 0 0112 5.2 5.4 5.4 0 0121.5 12C19 16.6 12 21 12 21z"/></svg>
+                </button>
+              </div>
+              <p class="product-desc">صمون طازج يومي، كيس ٥ أرغفة</p>
+              <div class="product-footer">
+                <div class="product-price">1,000<span>د.ع</span></div>
+                <button class="add-btn" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  أضف للسلة
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <article class="product" data-name="خبز تنور">
+            <img class="product-img" src="assets/product-khubz.png" alt="خبز تنور" />
+            <div class="product-body">
+              <div class="product-top">
+                <h4 class="product-name">خبز تنور</h4>
+                <button class="fav-btn" type="button" aria-label="إضافة للمفضلة" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.4-9.5-9A5.4 5.4 0 0112 5.2 5.4 5.4 0 0121.5 12C19 16.6 12 21 12 21z"/></svg>
+                </button>
+              </div>
+              <p class="product-desc">خبز تنور ساخن، رغيف كبير</p>
+              <div class="product-footer">
+                <div class="product-price">500<span>د.ع</span></div>
+                <button class="add-btn" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  أضف للسلة
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <article class="product" data-name="صمون محمص">
+            <img class="product-img" src="assets/product-bread.png" alt="صمون محمص" />
+            <div class="product-body">
+              <div class="product-top">
+                <h4 class="product-name">صمون محمص</h4>
+                <button class="fav-btn" type="button" aria-label="إضافة للمفضلة" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.4-9.5-9A5.4 5.4 0 0112 5.2 5.4 5.4 0 0121.5 12C19 16.6 12 21 12 21z"/></svg>
+                </button>
+              </div>
+              <p class="product-desc">صمون محمص جاهز للفطور، كيس ٤ أرغفة</p>
+              <div class="product-footer">
+                <div class="product-price">1,500<span>د.ع</span></div>
+                <button class="add-btn" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  أضف للسلة
+                </button>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <section class="product-section" data-section="drinks" id="sec-drinks">
+          <h3 class="product-section-title">مشروبات</h3>
+
+          <article class="product" data-name="ماء معدني">
+            <img class="product-img" src="assets/product-water.png" alt="ماء معدني" />
+            <div class="product-body">
+              <div class="product-top">
+                <h4 class="product-name">ماء معدني</h4>
+                <button class="fav-btn" type="button" aria-label="إضافة للمفضلة" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.4-9.5-9A5.4 5.4 0 0112 5.2 5.4 5.4 0 0121.5 12C19 16.6 12 21 12 21z"/></svg>
+                </button>
+              </div>
+              <p class="product-desc">مياه معدنية نقية، عبوة ١.٥ لتر</p>
+              <div class="product-footer">
+                <div class="product-price">500<span>د.ع</span></div>
+                <button class="add-btn" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  أضف للسلة
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <article class="product" data-name="عصير برتقال">
+            <img class="product-img" src="assets/product-juice.png" alt="عصير برتقال" />
+            <div class="product-body">
+              <div class="product-top">
+                <h4 class="product-name">عصير برتقال</h4>
+                <button class="fav-btn" type="button" aria-label="إضافة للمفضلة" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.4-9.5-9A5.4 5.4 0 0112 5.2 5.4 5.4 0 0121.5 12C19 16.6 12 21 12 21z"/></svg>
+                </button>
+              </div>
+              <p class="product-desc">عصير برتقال طبيعي، عبوة ١ لتر</p>
+              <div class="product-footer">
+                <div class="product-price">2,000<span>د.ع</span></div>
+                <button class="add-btn" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  أضف للسلة
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <article class="product" data-name="ماء صغير">
+            <img class="product-img" src="assets/product-water.png" alt="ماء صغير" />
+            <div class="product-body">
+              <div class="product-top">
+                <h4 class="product-name">ماء صغير</h4>
+                <button class="fav-btn" type="button" aria-label="إضافة للمفضلة" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.4-9.5-9A5.4 5.4 0 0112 5.2 5.4 5.4 0 0121.5 12C19 16.6 12 21 12 21z"/></svg>
+                </button>
+              </div>
+              <p class="product-desc">مياه معدنية، عبوة 330 مل · كرتون 12</p>
+              <div class="product-footer">
+                <div class="product-price">3,000<span>د.ع</span></div>
+                <button class="add-btn" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  أضف للسلة
+                </button>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <section class="product-section" data-section="staples" id="sec-staples">
+          <h3 class="product-section-title">أساسيات</h3>
+
+          <article class="product" data-name="زيت نباتي">
+            <img class="product-img" src="assets/product-oil.png" alt="زيت نباتي" />
+            <div class="product-body">
+              <div class="product-top">
+                <h4 class="product-name">زيت نباتي</h4>
+                <button class="fav-btn" type="button" aria-label="إضافة للمفضلة" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.4-9.5-9A5.4 5.4 0 0112 5.2 5.4 5.4 0 0121.5 12C19 16.6 12 21 12 21z"/></svg>
+                </button>
+              </div>
+              <p class="product-desc">زيت نباتي للطبخ، عبوة ١ لتر</p>
+              <div class="product-footer">
+                <div class="product-price">3,250<span>د.ع</span></div>
+                <button class="add-btn" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  أضف للسلة
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <article class="product" data-name="رز عنبر">
+            <img class="product-img" src="assets/product-rice.png" alt="رز عنبر" />
+            <div class="product-body">
+              <div class="product-top">
+                <h4 class="product-name">رز عنبر</h4>
+                <button class="fav-btn" type="button" aria-label="إضافة للمفضلة" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.4-9.5-9A5.4 5.4 0 0112 5.2 5.4 5.4 0 0121.5 12C19 16.6 12 21 12 21z"/></svg>
+                </button>
+              </div>
+              <p class="product-desc">رز عنبر عراقي فاخر، كيس 5 كغ</p>
+              <div class="product-footer">
+                <div class="product-price">12,500<span>د.ع</span></div>
+                <button class="add-btn" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  أضف للسلة
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <article class="product" data-name="سكر ناعم">
+            <img class="product-img" src="assets/product-rice.png" alt="سكر ناعم" />
+            <div class="product-body">
+              <div class="product-top">
+                <h4 class="product-name">سكر ناعم</h4>
+                <button class="fav-btn" type="button" aria-label="إضافة للمفضلة" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.4-9.5-9A5.4 5.4 0 0112 5.2 5.4 5.4 0 0121.5 12C19 16.6 12 21 12 21z"/></svg>
+                </button>
+              </div>
+              <p class="product-desc">سكر أبيض ناعم، كيس 1 كغ</p>
+              <div class="product-footer">
+                <div class="product-price">1,500<span>د.ع</span></div>
+                <button class="add-btn" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  أضف للسلة
+                </button>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <div class="empty-state" id="emptyState" aria-live="polite">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/><path d="M8 11h6"/></svg>
+          <p>لا توجد نتائج</p>
+          <span>جرّب كلمة أخرى أو امسح التصفية</span>
+          <button class="empty-clear" type="button" id="clearFilters">مسح البحث والتصفية</button>
+        </div>
+
+        <p class="footer-hint" id="footerHint">نهاية قائمة المتجر · توصيل داخل الصويرة</p>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var scroll = document.getElementById("scroll");
+      var sticky = document.getElementById("stickyTools");
+      var hero = document.getElementById("hero");
+      var appBarTitle = document.getElementById("appBarTitle");
+      var chips = document.querySelectorAll(".section-chip");
+      var sections = document.querySelectorAll(".product-section");
+      var products = document.querySelectorAll(".product");
+      var searchInput = document.getElementById("searchInput");
+      var emptyState = document.getElementById("emptyState");
+      var footerHint = document.getElementById("footerHint");
+      var cartBadge = document.querySelector(".cart-badge");
+      var cartBtn = document.getElementById("cartBtn");
+      var cartCount = 2;
+      var activeSection = "all";
+
+      function updateChrome() {
+        var heroBottom = hero.offsetTop + hero.offsetHeight;
+        var pastHero = scroll.scrollTop > heroBottom - 56;
+        appBarTitle.classList.toggle("is-visible", pastHero);
+        sticky.classList.toggle("is-stuck", scroll.scrollTop > 160);
+      }
+
+      scroll.addEventListener("scroll", updateChrome, { passive: true });
+      updateChrome();
+
+      function applyFilters() {
+        var q = (searchInput.value || "").trim().toLowerCase();
+        var visibleCount = 0;
+
+        sections.forEach(function (sec) {
+          var key = sec.getAttribute("data-section");
+          var sectionMatch = activeSection === "all" || activeSection === key;
+          var secVisible = 0;
+
+          sec.querySelectorAll(".product").forEach(function (prod) {
+            var name = (prod.getAttribute("data-name") || "").toLowerCase();
+            var desc = (prod.querySelector(".product-desc") || {}).textContent || "";
+            desc = desc.toLowerCase();
+            var textMatch = !q || name.indexOf(q) !== -1 || desc.indexOf(q) !== -1;
+            var show = sectionMatch && textMatch;
+            prod.classList.toggle("is-hidden", !show);
+            if (show) {
+              secVisible += 1;
+              visibleCount += 1;
+            }
+          });
+
+          sec.style.display = secVisible > 0 ? "" : "none";
+          sec.classList.toggle("is-solo", activeSection !== "all" && sectionMatch && !q);
+        });
+
+        emptyState.classList.toggle("is-visible", visibleCount === 0);
+        footerHint.style.display = visibleCount === 0 ? "none" : "";
+      }
+
+      chips.forEach(function (chip) {
+        chip.addEventListener("click", function () {
+          chips.forEach(function (c) { c.classList.remove("active"); });
+          chip.classList.add("active");
+          activeSection = chip.getAttribute("data-section");
+          applyFilters();
+        });
+      });
+
+      searchInput.addEventListener("input", applyFilters);
+
+      document.getElementById("clearFilters").addEventListener("click", function () {
+        searchInput.value = "";
+        activeSection = "all";
+        chips.forEach(function (c) {
+          c.classList.toggle("active", c.getAttribute("data-section") === "all");
+        });
+        applyFilters();
+        searchInput.focus();
+      });
+
+      document.querySelectorAll(".fav-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var on = btn.classList.toggle("is-fav");
+          btn.setAttribute("aria-pressed", on ? "true" : "false");
+          btn.setAttribute("aria-label", on ? "إزالة من المفضلة" : "إضافة للمفضلة");
+          var svg = btn.querySelector("svg");
+          if (svg) svg.setAttribute("fill", on ? "currentColor" : "none");
+        });
+      });
+
+      document.querySelectorAll(".add-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          btn.classList.remove("just-added");
+          void btn.offsetWidth;
+          btn.classList.add("just-added");
+          cartCount += 1;
+          cartBadge.textContent = String(cartCount);
+          cartBtn.setAttribute("aria-label", "السلة، " + cartCount + " عناصر");
+          cartBadge.style.animation = "none";
+          void cartBadge.offsetWidth;
+          cartBadge.style.animation = "";
+          setTimeout(function () { btn.classList.remove("just-added"); }, 400);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

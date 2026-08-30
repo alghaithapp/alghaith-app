@@ -1674,7 +1674,8 @@ async function toggleDriverApprovalStatus(adminPhone, driverPhone, isApproved) {
   const { invalidateDriverProfileCache } = require('./operator_profiles');
   invalidateDriverProfileCache(phoneKey);
 
-  // Try atomic RPC first
+  // Try atomic RPC first — بعض الإصدارات القديمة من الدالة تعطي
+  // null user_id؛ عند الفشل ننتقل للتحديث المباشر.
   try {
     const supabase = assertSupabaseAdmin();
     const { data, error } = await supabase.rpc('atomic_approve_driver', {
@@ -1723,6 +1724,31 @@ async function toggleDriverApprovalStatus(adminPhone, driverPhone, isApproved) {
     delete nextProfile.rejectedAt;
   }
   await saveDriverProfile(phoneKey, nextProfile);
+
+  // تحديث مباشر لجدول driver_profiles (يغطي فشل الـ RPC القديم).
+  try {
+    const supabase = assertSupabaseAdmin();
+    const row = await supabase
+      .from('driver_profiles')
+      .select('id, phone, user_id')
+      .eq('phone', phoneKey)
+      .limit(1)
+      .maybeSingle();
+    if (!row.error && row.data) {
+      const appUserId = await getAppUserId(phoneKey);
+      await supabase
+        .from('driver_profiles')
+        .update({
+          approval_status: Boolean(isApproved) ? 'approved' : 'pending',
+          is_approved: Boolean(isApproved),
+          user_id: row.data.user_id || appUserId || null,
+          updated_at: nowIso(),
+        })
+        .eq('phone', phoneKey);
+    }
+  } catch (directError) {
+    console.error('direct driver_profiles update error:', directError?.message || directError);
+  }
 
   const user = await getAppUser(phoneKey);
   const refreshedState = (await getUserState(phoneKey)) || {};

@@ -8,9 +8,16 @@ import {
   useMapEvents,
 } from 'react-leaflet';
 import L from 'leaflet';
-import { adminCreateTaxiTrip, estimateTaxiFare, fetchDrivingRoute } from '../../../admin-api';
+import {
+  adminAssignTaxiCaptain,
+  adminCreateTaxiTrip,
+  estimateTaxiFare,
+  fetchDrivingRoute,
+  loadDrivers,
+} from '../../../admin-api';
 import { useAdminToken } from '../../context/AuthContext';
 import { formatAdminMoney } from '../../utils/formatNumbers';
+import type { DriverSummary } from '../../../admin-types';
 import 'leaflet/dist/leaflet.css';
 
 const DEFAULT_CENTER: [number, number] = [32.925, 44.78];
@@ -111,6 +118,10 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
   const [estimatedFare, setEstimatedFare] = useState(0);
   const [fareLoading, setFareLoading] = useState(false);
   const [interGovernorate, setInterGovernorate] = useState(false);
+  const [targetMode, setTargetMode] = useState<'general' | 'specific'>('general');
+  const [drivers, setDrivers] = useState<DriverSummary[]>([]);
+  const [selectedDriver, setSelectedDriver] = useState('');
+  const [driversLoading, setDriversLoading] = useState(false);
 
   const isOpen = tripMode === 'open';
   const pickupIcon = useMemo(() => makePointIcon('ن', '#145b66'), []);
@@ -233,6 +244,32 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
     routeLoading,
   ]);
 
+  useEffect(() => {
+    if (!token || targetMode !== 'specific') return;
+    let cancelled = false;
+    setDriversLoading(true);
+    void (async () => {
+      try {
+        const all = await loadDrivers(token);
+        if (cancelled) return;
+        const approved = (all as DriverSummary[]).filter(
+          (d) =>
+            d.isApproved ||
+            d.approvalStatus === 'approved' ||
+            (d as DriverSummary).accountType === 'driver',
+        );
+        setDrivers(approved);
+      } catch {
+        if (!cancelled) setDrivers([]);
+      } finally {
+        if (!cancelled) setDriversLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, targetMode]);
+
   function handlePick(point: Point) {
     if (isOpen || pickMode === 'pickup') {
       setPickup(point);
@@ -253,60 +290,53 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
       setError('حدد نقطة الانطلاق على الخريطة.');
       return;
     }
+    if (targetMode === 'specific' && !selectedDriver.trim()) {
+      setError('اختر سائقاً من القائمة، أو بدّل إلى طلب عام.');
+      return;
+    }
+
+    const createBody: AdminCreateTaxiTripBody = {
+      customerPhone: customerPhone.trim(),
+      customerName: customerName.trim() || undefined,
+      pickupAddress: pickupAddress.trim() || undefined,
+      pickupLat: pickup.lat,
+      pickupLng: pickup.lng,
+      taxiType: isOpen ? 'economic' : taxiType,
+    };
 
     if (isOpen) {
-      setBusy(true);
-      try {
-        await adminCreateTaxiTrip(token, {
-          customerPhone: customerPhone.trim(),
-          customerName: customerName.trim() || undefined,
-          pickupAddress: pickupAddress.trim() || undefined,
-          pickupLat: pickup.lat,
-          pickupLng: pickup.lng,
-          tripMode: 'open',
-          taxiType: 'economic',
-        });
-        onCreated();
-        onClose();
-      } catch (e: unknown) {
-        setError(e instanceof Error ? e.message : 'تعذّر إنشاء الطلب');
-      } finally {
-        setBusy(false);
+      createBody.tripMode = 'open';
+    } else {
+      if (!dropoff) {
+        setError('حدد نقطة الوصول على الخريطة.');
+        return;
       }
-      return;
-    }
-
-    if (!dropoff) {
-      setError('حدد نقطة الوصول على الخريطة.');
-      return;
-    }
-    const straight = haversineKm(pickup, dropoff);
-    if (!Number.isFinite(straight) || straight <= 0) {
-      setError('نقطة الوصول مطابقة لنقطة الانطلاق أو المسافة صفر. حدّد وجهة مختلفة.');
-      return;
-    }
-    if (straight < MIN_TRIP_DISTANCE_KM || distanceKm < MIN_TRIP_DISTANCE_KM) {
-      setError('المسافة قصيرة جداً (أقل من 100 متر). حدّد نقطة وصول أبعد.');
-      return;
+      const straight = haversineKm(pickup, dropoff);
+      if (!Number.isFinite(straight) || straight <= 0) {
+        setError('نقطة الوصول مطابقة لنقطة الانطلاق أو المسافة صفر. حدّد وجهة مختلفة.');
+        return;
+      }
+      if (straight < MIN_TRIP_DISTANCE_KM || distanceKm < MIN_TRIP_DISTANCE_KM) {
+        setError('المسافة قصيرة جداً (أقل من 100 متر). حدّد نقطة وصول أبعد.');
+        return;
+      }
+      createBody.dropoffAddress = dropoffAddress.trim() || undefined;
+      createBody.dropoffLat = dropoff.lat;
+      createBody.dropoffLng = dropoff.lng;
+      createBody.distanceKm = distanceKm;
+      createBody.confirmedFare = estimatedFare > 0 ? estimatedFare : undefined;
+      createBody.tripType = tripType;
+      createBody.tripMode = 'normal';
     }
 
     setBusy(true);
     try {
-      await adminCreateTaxiTrip(token, {
-        customerPhone: customerPhone.trim(),
-        customerName: customerName.trim() || undefined,
-        pickupAddress: pickupAddress.trim() || undefined,
-        dropoffAddress: dropoffAddress.trim() || undefined,
-        pickupLat: pickup.lat,
-        pickupLng: pickup.lng,
-        dropoffLat: dropoff.lat,
-        dropoffLng: dropoff.lng,
-        distanceKm,
-        confirmedFare: estimatedFare > 0 ? estimatedFare : undefined,
-        taxiType,
-        tripType,
-        tripMode: 'normal',
-      });
+      const trip = await adminCreateTaxiTrip(token, createBody);
+      if (targetMode === 'specific' && selectedDriver.trim() && trip?.id) {
+        await adminAssignTaxiCaptain(token, trip.id, {
+          driverPhone: selectedDriver.trim(),
+        });
+      }
       onCreated();
       onClose();
     } catch (e: unknown) {
@@ -337,23 +367,42 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
         alignItems: 'center',
         justifyContent: 'center',
         padding: 16,
+        overflow: 'auto',
       }}
-      onClick={onClose}
     >
       <div
         className="adm-card"
         style={{
-          maxWidth: 720,
+          maxWidth: 1060,
           width: '100%',
-          maxHeight: '92vh',
+          maxHeight: '96vh',
           overflow: 'auto',
         }}
-        onClick={(e) => e.stopPropagation()}
       >
-        <h2 style={{ marginTop: 0, marginBottom: 6 }}>طلب تكسي باسم زبون</h2>
-        <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--adm-muted)' }}>
-          يُنشأ الطلب برقم الزبون ويظهر للكباتن كطلب عادي من حسابه.
-        </p>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
+          <div>
+            <h2 style={{ marginTop: 0, marginBottom: 6 }}>طلب تكسي باسم زبون</h2>
+            <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--adm-muted)' }}>
+              يُنشأ الطلب برقم الزبون ويظهر للكباتن كطلب عادي من حسابه.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="إغلاق"
+            style={{
+              background: 'transparent',
+              border: 'none',
+              fontSize: 24,
+              lineHeight: 1,
+              cursor: 'pointer',
+              color: 'var(--adm-muted)',
+              padding: '4px 8px',
+            }}
+          >
+            ×
+          </button>
+        </div>
 
         <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
           <button
@@ -370,6 +419,63 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
           >
             رحلة عادية (انطلاق + وصول)
           </button>
+        </div>
+
+        <div
+          className="adm-card"
+          style={{
+            marginBottom: 12,
+            padding: '12px 14px',
+            background: 'rgba(20, 91, 102, 0.06)',
+            border: '1px solid rgba(20, 91, 102, 0.18)',
+          }}
+        >
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>توجيه الطلب</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+            <button
+              type="button"
+              className={`adm-btn${targetMode === 'general' ? ' adm-btn-primary' : ' adm-btn-secondary'}`}
+              onClick={() => setTargetMode('general')}
+            >
+              طلب عام (للكل)
+            </button>
+            <button
+              type="button"
+              className={`adm-btn${targetMode === 'specific' ? ' adm-btn-primary' : ' adm-btn-secondary'}`}
+              onClick={() => setTargetMode('specific')}
+            >
+              اختيار سائق محدد
+            </button>
+          </div>
+          {targetMode === 'specific' ? (
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ fontSize: 12, fontWeight: 700 }}>السائق *</span>
+              {driversLoading ? (
+                <span style={{ fontSize: 12, color: 'var(--adm-muted)' }}>جاري تحميل السائقين...</span>
+              ) : drivers.length === 0 ? (
+                <span style={{ fontSize: 12, color: 'var(--adm-muted)' }}>
+                  لا يوجد سائقون معتمدون متاحون حالياً.
+                </span>
+              ) : (
+                <select
+                  className="adm-input"
+                  value={selectedDriver}
+                  onChange={(e) => setSelectedDriver(e.target.value)}
+                >
+                  <option value="">— اختر السائق —</option>
+                  {drivers.map((d) => (
+                    <option key={d.phone} value={d.phone}>
+                      {d.name || d.contactPhone || d.phone} · {d.plate || d.vehicle || 'بدون لوحة'}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </label>
+          ) : (
+            <p style={{ margin: 0, fontSize: 12, color: 'var(--adm-muted)' }}>
+              سيبث الطلب لجميع الكباتن المتاحين، وأول من يقبل يتولى الرحلة.
+            </p>
+          )}
         </div>
 
         <div
@@ -526,7 +632,7 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
 
         <div
           style={{
-            height: 320,
+            height: 460,
             borderRadius: 12,
             overflow: 'hidden',
             marginBottom: 14,

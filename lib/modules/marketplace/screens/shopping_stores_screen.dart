@@ -25,7 +25,6 @@ import '../../../widgets/app_image.dart';
 import '../../../widgets/product_image_preview.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 import 'cart_screen.dart';
-import 'restaurant_menu_screen.dart';
 import 'shopping_shared_widgets.dart';
 import 'service_provider_detail_screen.dart';
 import 'shopping_store_menu_screen.dart';
@@ -453,6 +452,8 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
         (store['products'] as List).cast<Map<String, dynamic>>();
     final openAsRestaurant = widget.storeKind == MerchantStoreKind.restaurant ||
         (_isBazaarChannel && _isRestaurantStore(store));
+    // Always use the redesigned store menu (mockup). RestaurantMenuScreen kept
+    // for legacy references but is no longer opened from store listings.
     Navigator.of(context).push(
       CupertinoPageRoute(
         builder: (_) => _isContactOnlyService
@@ -462,17 +463,14 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                     widget.titleAr ??
                     'مزود الخدمة',
               )
-            : openAsRestaurant
-                ? RestaurantMenuScreen(
-                    storeProfile: profile,
-                    storeProducts: products,
-                  )
-                : ShoppingStoreMenuScreen(
-                    profile: profile,
-                    products: products,
-                    subCategory: widget.subCategory,
-                    storeKind: widget.storeKind,
-                  ),
+            : ShoppingStoreMenuScreen(
+                profile: profile,
+                products: products,
+                subCategory: widget.subCategory,
+                storeKind: openAsRestaurant
+                    ? MerchantStoreKind.restaurant
+                    : widget.storeKind,
+              ),
       ),
     );
   }

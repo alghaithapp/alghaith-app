@@ -21,8 +21,11 @@ class ListItem {
   final String descriptionAr;
   final String descriptionEn;
   final int price;
-  final double? rating;
-  final String category;
+    final double? rating;
+
+    /// عدد مرات طلب المنتج — يُحدَّث من طلبات العملاء الحقيقية (قسم «الأكثر طلباً»).
+    final int timesOrdered;
+    final String category;
   final String? originalCategory;
   final String? subCategory;
 
@@ -78,9 +81,10 @@ class ListItem {
     required this.nameEn,
     required this.descriptionAr,
     required this.descriptionEn,
-    required this.price,
+      required this.price,
     this.rating,
-    required this.category,
+    this.timesOrdered = 0,
+      required this.category,
     this.originalCategory,
     this.subCategory,
     this.sectionId,
@@ -143,9 +147,10 @@ class ListItem {
     String? nameEn,
     String? descriptionAr,
     String? descriptionEn,
-    int? price,
+      int? price,
     double? rating,
-    String? category,
+    int? timesOrdered,
+      String? category,
     String? originalCategory,
     String? subCategory,
     String? sectionId,
@@ -196,9 +201,10 @@ class ListItem {
       nameEn: nameEn ?? this.nameEn,
       descriptionAr: descriptionAr ?? this.descriptionAr,
       descriptionEn: descriptionEn ?? this.descriptionEn,
-      price: price ?? this.price,
+        price: price ?? this.price,
       rating: rating ?? this.rating,
-      category: category ?? this.category,
+      timesOrdered: timesOrdered ?? this.timesOrdered,
+        category: category ?? this.category,
       originalCategory: originalCategory ?? this.originalCategory,
       subCategory: subCategory ?? this.subCategory,
       sectionId: sectionId ?? this.sectionId,
@@ -320,9 +326,12 @@ class ListItem {
           (map['descriptionAr'] ?? map['description_ar'])?.toString() ?? '',
       descriptionEn:
           (map['descriptionEn'] ?? map['description_en'])?.toString() ?? '',
-      price: parseProductPrice(map),
+        price: parseProductPrice(map),
       rating: (map['rating'] as num?)?.toDouble(),
-      category: (map['category'] ?? map['service_id'])?.toString() ?? '',
+      timesOrdered: (map['timesOrdered'] as num?)?.toInt() ??
+          (map['times_ordered'] as num?)?.toInt() ??
+          0,
+        category: (map['category'] ?? map['service_id'])?.toString() ?? '',
       subCategory: (map['subCategory'] ?? map['sub_category'])?.toString(),
       sectionId: (map['sectionId'] as String?)?.trim().isNotEmpty == true
           ? (map['sectionId'] as String?)?.trim()

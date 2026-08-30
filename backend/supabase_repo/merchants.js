@@ -2350,6 +2350,7 @@ async function listMerchantStoresByService({
   const allProducts = await loadMerchantProductsForPhones(phoneVariants);
   const productsByVariant = indexProductsByPhoneVariants(allProducts);
   const listingChannel = channel || normalizedServiceId;
+  const orderCounts = await buildProductOrderCounts();
   const result = [];
 
   for (const profile of qualifiedProfiles) {
@@ -2367,6 +2368,18 @@ async function listMerchantStoresByService({
     // المتجر بلا منتجات مطابقة للقسم، أو بلا منتجات إطلاقاً،
     // لا يظهر في القوائم — الحساب الفارغ يبقى مخفياً عن المستخدمين.
     if (filteredProducts.length === 0) continue;
+
+    // حقن عدّاد الطلبات الحقيقي (لـ«الأكثر طلباً»).
+    for (const row of filteredProducts) {
+      const productId = String(row.id || row.product_id || '').trim();
+      if (productId && orderCounts.has(productId)) {
+        row.timesOrdered = orderCounts.get(productId);
+        row.times_ordered = orderCounts.get(productId);
+      } else {
+        row.timesOrdered = 0;
+        row.times_ordered = 0;
+      }
+    }
 
     result.push({
       profile: serializeMerchantProfileForClient(
@@ -3352,6 +3365,63 @@ async function decrementStockForPosSale(items = []) {
   return { skipped: false, updates };
 }
 
+/**
+ * يحسب عدد مرات طلب كل منتج من طلبات العملاء المكتملة (customer_orders).
+ * يُستخدم لقسم «الأكثر طلباً» — الترتيب يعتمد على طلبات حقيقية.
+ * يعيد خريطة { productId: count }.
+ */
+async function buildProductOrderCounts() {
+  const supabase = assertSupabaseAdmin();
+  const orderColumn = await hasColumn('customer_orders', 'order_payload');
+  const statusColumn = await hasColumn('customer_orders', 'status_key');
+  if (!orderColumn) return new Map();
+
+  let rows = [];
+  const pageSize = 1000;
+  const pageColumns = ['id'];
+  if (statusColumn) pageColumns.push('status_key');
+  pageColumns.push('order_payload');
+
+  let from = 0;
+  // نجلب كل الطلبات غير الملغاة/غير المعاد منها، بشرائح متتالية.
+  for (;;) {
+    const { data, error } = await supabase
+      .from('customer_orders')
+      .select(pageColumns.join(','))
+      .range(from, from + pageSize - 1)
+      .limit(pageSize);
+    if (error) throw new Error(error.message);
+    rows = rows.concat(data || []);
+    if (!data || data.length < pageSize) break;
+    from += pageSize;
+  }
+
+  const counts = new Map();
+  const ignoreStatuses = new Set(['cancelled', 'canceled', 'refunded']);
+  for (const row of rows) {
+    if (statusColumn) {
+      const status = String(row.status_key || row.status || '').trim().toLowerCase();
+      if (ignoreStatuses.has(status)) continue;
+    }
+    const payload = normalizeObject(row.order_payload);
+    const items = Array.isArray(payload.lineItems)
+      ? payload.lineItems
+      : Array.isArray(payload.items)
+        ? payload.items
+        : [];
+    for (const item of items) {
+      if (!item || typeof item !== 'object') continue;
+      const productId = String(
+        item.productId || item.product_id || item.id || ''
+      ).trim();
+      if (!productId) continue;
+      const qty = Math.max(1, Number.parseInt(String(item.quantity ?? item.qty ?? 1), 10) || 1);
+      counts.set(productId, (counts.get(productId) || 0) + qty);
+    }
+  }
+  return counts;
+}
+
 module.exports = {
   resolveMerchantContactVisibility,
   withMerchantCustomerContacts,
@@ -3396,6 +3466,7 @@ module.exports = {
   deleteMerchantProduct,
   decrementStockForAcceptedOrder,
   decrementStockForPosSale,
+  buildProductOrderCounts,
   listProfessionalProfiles,
   listMerchantStoresByService,
   listShoppingStores,

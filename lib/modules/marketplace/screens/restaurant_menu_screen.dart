@@ -319,9 +319,16 @@ class _RestaurantMenuScreenState extends State<RestaurantMenuScreen>
     final isRestaurantFavorite = customer.isFavoriteId(restaurant.id);
     final menuGroups = _menuGroups(allItems, query);
 
-    final mostOrdered = [...allItems]
-      ..sort((a, b) => (b.rating ?? 0).compareTo(a.rating ?? 0));
-    final topOrdered = mostOrdered.take(8).toList();
+    // «الأكثر طلباً» — ترتيب حسب عدد الطلبات الحقيقي، وعند التساوي بالتقييم.
+    final mostOrdered = [...allItems]..sort((a, b) {
+        final byOrders = b.timesOrdered.compareTo(a.timesOrdered);
+        if (byOrders != 0) return byOrders;
+        return (b.rating ?? 0).compareTo(a.rating ?? 0);
+      });
+    final topOrdered = mostOrdered
+        .where((item) => item.timesOrdered > 0)
+        .take(8)
+        .toList();
 
     final restaurantImage = _restaurantImageData;
 

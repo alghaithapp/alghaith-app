@@ -1,16 +1,17 @@
 ﻿import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:provider/provider.dart';
 
 import '../../../models/app_models.dart';
-import '../../../providers/app_provider.dart';
+import '../../../services/cloudflare_service.dart';
+import '../../../utils/helpers.dart';
+import '../../../widgets/product_video_player.dart';
 import '../../merchant/providers/merchant_provider_context.dart';
 import '../../merchant/services/merchant_service.dart';
 import '../../../utils/dummy_data.dart';
-import '../../../widgets/app_image.dart';
 import '../../merchant/widgets/merchant_image_upload_slot.dart';
 
 class RealEstateFormScreen extends StatefulWidget {
@@ -30,7 +31,7 @@ class RealEstateFormScreen extends StatefulWidget {
 }
 
 class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
-  static const int _maxGalleryImages = 4;
+  static const int _maxGalleryImages = 1;
 
   final _formKey = GlobalKey<FormState>();
   final _neighborhoodController = TextEditingController();
@@ -42,6 +43,8 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
   final List<String?> _galleryImages = List<String?>.filled(_maxGalleryImages, null);
   String? _selectedSubCategoryId;
   String? _imageValidationError;
+  String? _videoUrl;
+  bool _videoUploading = false;
   bool _isPublishing = false;
 
   @override
@@ -59,6 +62,9 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
     _selectedSubCategoryId = item?.subCategory ??
         widget.initialSubCategoryId ??
         'house';
+    _videoUrl = item?.videoUrl?.trim().isNotEmpty == true
+        ? item!.videoUrl!.trim()
+        : null;
 
     final existingGallery = <String>[
       if (item?.galleryImagesBase64.isNotEmpty == true)
@@ -312,12 +318,12 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
             ),
             const SizedBox(height: 12),
             _SectionCard(
-              title: 'صور العقار',
+              title: 'صورة العقار',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'يمكنك رفع حتى 4 صور. يجب رفع صورة واحدة على الأقل.',
+                    'الصورة إجبارية — يجب رفع صورة واحدة للعقار.',
                     style: TextStyle(
                       fontFamily: 'Cairo',
                       color: Colors.grey,
@@ -342,20 +348,94 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: _maxGalleryImages,
                     gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
+                      crossAxisCount: 1,
                       crossAxisSpacing: 10,
                       mainAxisSpacing: 10,
-                      childAspectRatio: 1.1,
+                      childAspectRatio: 1.6,
                     ),
                     itemBuilder: (context, index) {
                       final imageRef = _galleryImages[index];
                       return MerchantImageUploadSlot(
-                        title: 'صورة ${index + 1}',
+                        title: 'صورة العقار',
                         imageRef: imageRef,
                         style: MerchantImageUploadStyle.card,
                         onTap: () => _pickImage(index),
                       );
                     },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            _SectionCard(
+              title: 'فيديو العقار (اختياري)',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'اختياري — يمكنك إرفاق فيديو قصير للعقار حتى 40 ميغابايت.',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      color: Colors.grey,
+                      fontSize: 12,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (_videoUrl != null && _videoUrl!.trim().isNotEmpty) ...[
+                    ProductVideoPlayer(url: _videoUrl!),
+                    const SizedBox(height: 10),
+                  ],
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: _videoUploading ? null : _pickVideo,
+                          icon: _videoUploading
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : Icon(
+                                  _videoUrl != null
+                                      ? Icons.swap_horiz
+                                      : Icons.videocam,
+                                ),
+                          label: Text(
+                            _videoUploading
+                                ? 'جاري الرفع…'
+                                : (_videoUrl != null
+                                    ? 'تغيير الفيديو'
+                                    : 'رفع فيديو'),
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFF5A01D),
+                            foregroundColor: Colors.black87,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_videoUrl != null) ...[
+                        const SizedBox(width: 10),
+                        OutlinedButton(
+                          onPressed: _videoUploading
+                              ? null
+                              : () => setState(() => _videoUrl = null),
+                          child: const Text(
+                            'حذف',
+                            style: TextStyle(fontFamily: 'Cairo'),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               ),
@@ -415,6 +495,45 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
     });
   }
 
+  Future<void> _pickVideo() async {
+    final picked = await AppHelpers.pickVideo(context);
+    if (picked == null) return;
+
+    setState(() => _videoUploading = true);
+    try {
+      final file = File(picked.path);
+      final size = await file.length();
+      if (size > 40 * 1024 * 1024) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'حجم الفيديو كبير جداً. اختر مقطعاً أصغر من 40 ميغابايت.',
+              style: TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+        return;
+      }
+      final url = await CloudflareService.uploadFile(file, bucket: 'uploads');
+      if (!mounted) return;
+      if (url == null || url.trim().isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'تعذر رفع الفيديو. حاول مرة أخرى.',
+              style: TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+        return;
+      }
+      setState(() => _videoUrl = url.trim());
+    } finally {
+      if (mounted) setState(() => _videoUploading = false);
+    }
+  }
+
   Future<void> _saveItem(
     BuildContext context,
     MerchantService merchant,
@@ -460,6 +579,7 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
       image: _imageForSubCategory(selectedSubCategory.id),
       imageBase64: gallery.first,
       galleryImagesBase64: gallery,
+      videoUrl: _videoUrl?.trim().isNotEmpty == true ? _videoUrl!.trim() : null,
       avgPriceLabelAr: 'السعر',
       avgPriceLabelEn: 'Price',
       actionLabelAr: 'تواصل',

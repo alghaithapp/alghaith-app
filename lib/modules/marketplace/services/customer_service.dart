@@ -516,7 +516,10 @@ class CustomerService extends ChangeNotifier {
       descriptionAr: row['description_ar']?.toString() ?? '',
       descriptionEn: row['description_en']?.toString() ?? '',
       price: _resolveProductPrice(row),
-      rating: (row['rating'] as num?)?.toDouble(),
+        rating: (row['rating'] as num?)?.toDouble(),
+        timesOrdered: (row['timesOrdered'] as num?)?.toInt() ??
+            (row['times_ordered'] as num?)?.toInt() ??
+            0,
       category: row['category']?.toString() ?? 'restaurant',
       originalCategory: row['category']?.toString() ?? 'restaurant',
       subCategory: row['sub_category']?.toString(),
