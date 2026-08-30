@@ -233,10 +233,11 @@ class MerchantService extends ChangeNotifier {
     }
 
     final subCategory = _merchantServiceSubCategory(store);
+    // العقارات: نوع البيع/الإيجار على مستوى الإعلان، وليس شرطاً لإكمال الملف.
+    // (تجّار قدامى كانوا ينشرون بدون serviceSubCategory ويُحجبون بعد التحديث.)
     const subCategoryServices = {
       'beauty',
       'cars_request',
-      'real_estate',
       'tourism',
     };
 
