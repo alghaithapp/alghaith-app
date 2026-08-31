@@ -167,4 +167,38 @@ router.post('/courier-location', async (req, res) => {
   }
 });
 
+router.get('/courier/merchant-links', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      listCourierMerchantLinks,
+    } = require('../supabase_repo/merchant_couriers');
+    const rows = await listCourierMerchantLinks(phone);
+    return res.json(rows);
+  } catch (error) {
+    console.error('list courier merchant-links error:', error);
+    return res.status(500).json({
+      message: error?.message || 'Failed to load merchant links.',
+    });
+  }
+});
+
+router.post('/courier/merchant-links/request', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      requestMerchantLinkByCourier,
+    } = require('../supabase_repo/merchant_couriers');
+    const row = await requestMerchantLinkByCourier(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('request courier merchant-link error:', error);
+    return res.status(400).json({
+      message: error?.message || 'Failed to request merchant link.',
+    });
+  }
+});
+
 module.exports = router;

@@ -79,6 +79,8 @@ export interface MerchantPreRegisterPayload {
   note?: string;
   isBazaarMember?: boolean;
   serviceSubCategory?: string;
+  /** public = منصة | private = أسطول المتجر */
+  courierMode?: 'public' | 'private';
 }
 
 export interface MerchantCategoryUpdatePayload {
@@ -238,6 +240,8 @@ export interface CourierPreRegisterPayload {
   courierPhone: string;
   fullName: string;
   note?: string;
+  /** ربط اختياري بأسطول متجر خاص */
+  merchantPhone?: string;
 }
 
 export interface CourierPreRegisterResponse {
@@ -247,6 +251,7 @@ export interface CourierPreRegisterResponse {
   isApproved: boolean;
   approvalStatus: string;
   courierProfileComplete: boolean;
+  merchantPhone?: string | null;
 }
 
 export interface DoctorPharmacyPreRegisterPayload {
@@ -556,6 +561,9 @@ export interface AdminOpsOrder {
   assignedCourierName?: string;
   deliveryAssigneeRole?: string;
   courierAcceptedAt?: string | null;
+  /** public | private — لقطة من وضع توصيل التاجر */
+  courierMode?: string;
+  courierModeEffective?: string;
   deliveryAssignmentHistory?: DeliveryAssignmentHistoryEntry[];
   price: number;
   deliveryFeeIqd?: number;

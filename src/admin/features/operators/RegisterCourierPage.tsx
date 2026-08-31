@@ -9,6 +9,7 @@ export function RegisterCourierPage() {
   const [courierPhone, setCourierPhone] = useState('');
   const [fullName, setFullName] = useState('');
   const [note, setNote] = useState('');
+  const [merchantPhone, setMerchantPhone] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -21,6 +22,7 @@ export function RegisterCourierPage() {
         courierPhone: courierPhone.trim(),
         fullName: fullName.trim(),
         note: note.trim() || undefined,
+        merchantPhone: merchantPhone.trim() || undefined,
       });
       navigate(`/admin/couriers/${encodeURIComponent(result.phone)}`);
     } catch (err: unknown) {
@@ -64,6 +66,19 @@ export function RegisterCourierPage() {
         <div className="adm-field">
           <label className="adm-label">ملاحظة داخلية</label>
           <textarea className="adm-textarea" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+        <div className="adm-field">
+          <label className="adm-label">ربط بمتجر خاص (اختياري)</label>
+          <input
+            className="adm-input"
+            dir="ltr"
+            placeholder="رقم هاتف التاجر"
+            value={merchantPhone}
+            onChange={(e) => setMerchantPhone(e.target.value)}
+          />
+          <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--adm-muted)' }}>
+            إن وُجد الرقم يُضاف المندوب فوراً لأسطول ذلك المتجر (مندوب خاص).
+          </p>
         </div>
         {error ? <p className="adm-error">{error}</p> : null}
         <button type="submit" className="adm-btn adm-btn-primary" disabled={loading}>

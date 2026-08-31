@@ -67,7 +67,7 @@ router.delete('/merchant-profile', async (req, res) => {
 
 router.get('/merchant-products', async (req, res) => {
   try {
-    const phone = requireAuthorizedPhone(req, res);
+    const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const rows = await getMerchantProducts(phone);
     return res.json(rows);
@@ -79,7 +79,7 @@ router.get('/merchant-products', async (req, res) => {
 
 router.put('/merchant-product', async (req, res) => {
   try {
-    const phone = requireAuthorizedPhone(req, res);
+    const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const row = await saveMerchantProduct(phone, req.body || {});
     return res.json(row);
@@ -323,6 +323,61 @@ router.put('/incoming-order-status', async (req, res) => {
     console.error('update incoming-order-status error:', error);
     const status = String(error?.message || '').includes('not allowed') ? 403 : 500;
     return res.status(status).json({ message: error?.message || 'Failed to update order status.' });
+  }
+});
+
+// ── Merchant private courier fleet ──────────────────────────────────────
+
+router.get('/merchant-couriers', async (req, res) => {
+  try {
+    const phone = requireAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      listMerchantCouriers,
+    } = require('../supabase_repo/merchant_couriers');
+    const status = parseQueryValue(req.query?.status);
+    const rows = await listMerchantCouriers(phone, { status: status || undefined });
+    return res.json(rows);
+  } catch (error) {
+    console.error('list merchant-couriers error:', error);
+    return res.status(500).json({ message: error?.message || 'Failed to list merchant couriers.' });
+  }
+});
+
+router.post('/merchant-couriers/invite', async (req, res) => {
+  try {
+    const phone = requireAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      inviteCourierByMerchant,
+    } = require('../supabase_repo/merchant_couriers');
+    const row = await inviteCourierByMerchant(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('invite merchant-courier error:', error);
+    return res.status(400).json({ message: error?.message || 'Failed to invite courier.' });
+  }
+});
+
+router.put('/merchant-couriers/status', async (req, res) => {
+  try {
+    const phone = requireAuthorizedPhone(req, res);
+    if (!phone) return;
+    const courierPhone = String(
+      req.body?.courierPhone || req.body?.phone || '',
+    ).trim();
+    const status = String(req.body?.status || '').trim();
+    if (!courierPhone || !status) {
+      return res.status(400).json({ message: 'courierPhone and status are required.' });
+    }
+    const {
+      setMerchantCourierStatus,
+    } = require('../supabase_repo/merchant_couriers');
+    const row = await setMerchantCourierStatus(phone, courierPhone, status);
+    return res.json(row);
+  } catch (error) {
+    console.error('set merchant-courier status error:', error);
+    return res.status(400).json({ message: error?.message || 'Failed to update courier link.' });
   }
 });
 

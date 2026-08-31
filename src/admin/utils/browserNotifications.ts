@@ -6,11 +6,17 @@ type AudioContextCtor = typeof AudioContext;
 
 let audioCtx: AudioContext | null = null;
 let nativeGranted: boolean | null = null;
+let serviceWorkerReady: Promise<ServiceWorkerRegistration | null> | null = null;
 
 export function isRunningInTauri() {
   if (typeof window === 'undefined') return false;
   const w = window as Window & { isTauri?: boolean; __TAURI_INTERNALS__?: unknown };
   return Boolean(w.isTauri || w.__TAURI_INTERNALS__);
+}
+
+export function isLikelyMobileBrowser() {
+  if (typeof navigator === 'undefined') return false;
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
 }
 
 export function notificationSupported() {
@@ -60,10 +66,31 @@ export function setBrowserAlertsEnabled(enabled: boolean) {
   }
 }
 
+/** تسجيل Service Worker لإظهار إشعارات النظام على أندرويد/كروم (والـ PWA على iOS). */
+export function ensureAdminServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+    return Promise.resolve(null);
+  }
+  if (!serviceWorkerReady) {
+    const swUrl = `${import.meta.env.BASE_URL}sw.js`;
+    serviceWorkerReady = navigator.serviceWorker
+      .register(swUrl, { scope: import.meta.env.BASE_URL })
+      .then(async (reg) => {
+        await navigator.serviceWorker.ready;
+        return reg;
+      })
+      .catch(() => null);
+  }
+  return serviceWorkerReady;
+}
+
 export async function syncNativeNotificationPermission(): Promise<
   NotificationPermission | 'unsupported'
 > {
-  if (!isRunningInTauri()) return getNotificationPermission();
+  if (!isRunningInTauri()) {
+    void ensureAdminServiceWorker();
+    return getNotificationPermission();
+  }
   try {
     const { isPermissionGranted } = await import('@tauri-apps/plugin-notification');
     nativeGranted = await isPermissionGranted();
@@ -91,6 +118,7 @@ export async function requestBrowserNotificationPermission(): Promise<
       if (granted) {
         setOrderAlertsMuted(false);
         unlockAlertAudio();
+        void ensureAdminServiceWorker();
       }
       return result;
     } catch {
@@ -99,11 +127,13 @@ export async function requestBrowserNotificationPermission(): Promise<
   }
 
   if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+  void ensureAdminServiceWorker();
   const result = await Notification.requestPermission();
   setBrowserAlertsEnabled(result === 'granted');
   if (result === 'granted') {
     setOrderAlertsMuted(false);
     unlockAlertAudio();
+    void ensureAdminServiceWorker();
   }
   return result;
 }
@@ -118,6 +148,16 @@ export function unlockAlertAudio() {
   if (!audioCtx) audioCtx = new Ctor();
   if (audioCtx.state === 'suspended') {
     void audioCtx.resume();
+  }
+}
+
+export function vibrateAlert(pattern: number | number[] = [220, 120, 220, 120, 360]) {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // ignore
   }
 }
 
@@ -158,7 +198,7 @@ export function playTaxiAlertSound() {
       osc.frequency.setValueAtTime(freq, start);
       gain.gain.setValueAtTime(0.0001, start);
       gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.24);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(start);
@@ -179,6 +219,7 @@ export function showDesktopNotification(options: {
   href?: string;
 }) {
   if (!isBrowserAlertsEnabled()) return;
+  vibrateAlert();
   void showDesktopNotificationAsync(options);
 }
 
@@ -208,12 +249,52 @@ async function showDesktopNotificationAsync(options: {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;
 
+  const href = options.href || '/admin/';
+  const tag = options.tag || `alghaith-admin-${Date.now()}`;
+  const payload = {
+    type: 'SHOW_NOTIFICATION' as const,
+    title: options.title,
+    body: options.body,
+    tag,
+    href,
+    icon: ICON_URL,
+    badge: ICON_URL,
+  };
+
+  // على الموبايل (خصوصاً Android Chrome) يجب استخدام Service Worker.showNotification
+  // لأن new Notification() من الصفحة غالباً لا يظهر إشعار نظام.
+  try {
+    const reg = await ensureAdminServiceWorker();
+    if (reg) {
+      const worker = reg.active || navigator.serviceWorker.controller;
+      if (worker) {
+        worker.postMessage(payload);
+        return;
+      }
+      await reg.showNotification(options.title, {
+        body: options.body,
+        icon: ICON_URL,
+        badge: ICON_URL,
+        tag,
+        requireInteraction: true,
+        renotify: true,
+        silent: false,
+        // @ts-expect-error vibrate is supported on mobile Chromium
+        vibrate: [220, 120, 220, 120, 360],
+        data: { href },
+      });
+      return;
+    }
+  } catch {
+    // fall through
+  }
+
   try {
     const notification = new Notification(options.title, {
       body: options.body,
       icon: ICON_URL,
       badge: ICON_URL,
-      tag: options.tag || `alghaith-admin-${Date.now()}`,
+      tag,
       requireInteraction: true,
       silent: false,
     });
@@ -225,6 +306,6 @@ async function showDesktopNotificationAsync(options: {
       notification.close();
     };
   } catch {
-    // Safari / Windows policy
+    // Safari / Windows / locked-down mobile policies
   }
 }

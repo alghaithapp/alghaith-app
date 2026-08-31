@@ -987,15 +987,28 @@ async function createTaxiRequest(customerPhone, data = {}) {
   // Push + بحث السائقين في الخلفية — الرد للزبون فوراً بعد الحفظ (Realtime يُطلق مع INSERT).
   scheduleNewTaxiRequestNotifications(saved, requestPayload, taxiType);
 
-  // بث لحظي للكباتن المتصلين من نفس النوع عبر Socket.io — يظهر الطلب < 1 ثانية.
+  // بث لحظي: أثناء نافذة أولوية التكسي الاقتصادي يُرسل فقط لكابتن الأولوية.
+  // بعد انتهائها (أو لغير الاقتصادي) يُبث لغرفة النوع بالكامل.
   try {
-    const { socketBroadcast, driverTypeRoom, adminOpsRoom } = require('../../../lib/socket_broadcast');
+    const { socketBroadcast, driverTypeRoom, driverRoom, adminOpsRoom } = require('../../../lib/socket_broadcast');
     const formatted = formatTaxiRequestForClient(savedRow);
-    void socketBroadcast({
-      room: driverTypeRoom(taxiType),
-      event: 'taxi:pool_new',
-      payload: formatted,
-    });
+    const priorityExclusive = usesEconomicPriorityWindow(requestPayload, taxiType);
+    if (priorityExclusive) {
+      const room = driverRoom(getPriorityCaptainPhone());
+      if (room) {
+        void socketBroadcast({
+          room,
+          event: 'taxi:pool_new',
+          payload: formatted,
+        });
+      }
+    } else {
+      void socketBroadcast({
+        room: driverTypeRoom(taxiType),
+        event: 'taxi:pool_new',
+        payload: formatted,
+      });
+    }
     void socketBroadcast({
       room: adminOpsRoom(),
       event: 'live:ops',
@@ -2334,6 +2347,18 @@ async function recoverPendingRequestPushes(normalizedDriver, taxiType, lat, lng)
         row.taxi_type || meta.taxiType || meta.payload?.taxiType
       );
       if (requestType !== notifyDriverType) continue;
+
+      // أثناء نافذة الأولوية: لا تُستعاد إشعارات الطلب لغير كابتن الأولوية.
+      if (
+        isInEconomicPriorityWindow(
+          meta.payload,
+          meta.taxiType || row.taxi_type,
+          meta.createdAt || meta.payload?.createdAt,
+        ) &&
+        !isPriorityCaptainPhone(normalizedDriver)
+      ) {
+        continue;
+      }
 
       const rejectedIds = Array.isArray(meta.payload.rejectedByDriverIds)
         ? meta.payload.rejectedByDriverIds

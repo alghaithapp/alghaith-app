@@ -9,6 +9,7 @@ export 'screens/merchant_dashboard_screen.dart';
 export 'screens/merchant_orders_screen.dart';
 export 'screens/merchant_products_screen.dart';
 export 'screens/merchant_store_settings_screen.dart';
+export 'screens/merchant_couriers_screen.dart';
 export 'screens/product_form_screen.dart';
 export 'screens/merchant_chat_inbox_screen.dart';
 export 'screens/merchant_notifications_screen.dart';

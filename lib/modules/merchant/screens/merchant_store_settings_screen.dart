@@ -143,9 +143,13 @@ class _MerchantStoreSettingsScreenState
     _selectedProfessionalCategoryId = merchant.merchantProfessionalCategoryId;
     final parsedVenue = FoodVenueTypes.parseStoredVenue(
       restaurantCategory:
-          merchant.merchantStore?['restaurantCategory']?.toString(),
+          merchant.merchantStore?['restaurantCategory']?.toString() ??
+              merchant.merchantStore?['restaurant_category']?.toString(),
       serviceSubCategory:
-          merchant.merchantStore?['serviceSubCategory']?.toString(),
+          merchant.merchantStore?['serviceSubCategory']?.toString() ??
+              merchant.merchantStore?['service_sub_category']?.toString() ??
+              merchant.merchantStore?['restaurantCuisine']?.toString() ??
+              merchant.merchantStore?['restaurant_cuisine']?.toString(),
     );
     _selectedRestaurantCategory =
         parsedVenue.venue.isEmpty ? null : parsedVenue.venue;
@@ -327,6 +331,35 @@ class _MerchantStoreSettingsScreenState
         ),
       );
       return false;
+    }
+    if (merchant.merchantActiveServiceId == 'restaurant') {
+      if (_selectedRestaurantCategory == null ||
+          !FoodVenueTypes.merchantVenueOptions
+              .contains(_selectedRestaurantCategory)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'يرجى اختيار نوع المنشأة (مطاعم، كوفيات، أو مرطبات)',
+              style: TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+        return false;
+      }
+      if (_selectedRestaurantCategory == FoodVenueTypes.restaurants &&
+          (_selectedRestaurantCuisine == null ||
+              !FoodVenueTypes.restaurantCuisineOptions
+                  .contains(_selectedRestaurantCuisine))) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'يرجى اختيار تخصص المطبخ (مشويات أو وجبات سريعة)',
+              style: TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+        return false;
+      }
     }
     if (_addressController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -537,16 +570,22 @@ class _MerchantStoreSettingsScreenState
         'coverImageBase64': _coverImageBase64,
         'logoImageBase64': _logoImageBase64,
         'restaurantCategory': _selectedRestaurantCategory,
-        'serviceSubCategory': isBeauty || isRealEstate
-            ? _selectedServiceSubCategory
-            : (_selectedRestaurantCategory == FoodVenueTypes.restaurants
-                ? _selectedRestaurantCuisine
-                : merchant.merchantStore?['serviceSubCategory']),
-        'service_sub_category': isBeauty || isRealEstate
-            ? _selectedServiceSubCategory
-            : (_selectedRestaurantCategory == FoodVenueTypes.restaurants
-                ? _selectedRestaurantCuisine
-                : merchant.merchantStore?['service_sub_category']),
+        'restaurant_category': _selectedRestaurantCategory,
+        if (_selectedRestaurantCategory == FoodVenueTypes.restaurants) ...{
+          'restaurantCuisine': _selectedRestaurantCuisine,
+          'restaurant_cuisine': _selectedRestaurantCuisine,
+          'serviceSubCategory': _selectedRestaurantCuisine,
+          'service_sub_category': _selectedRestaurantCuisine,
+        } else ...{
+          'restaurantCuisine': null,
+          'restaurant_cuisine': null,
+          'serviceSubCategory': isBeauty || isRealEstate
+              ? _selectedServiceSubCategory
+              : merchant.merchantStore?['serviceSubCategory'],
+          'service_sub_category': isBeauty || isRealEstate
+              ? _selectedServiceSubCategory
+              : merchant.merchantStore?['service_sub_category'],
+        },
         'profileImageBase64':
             merchant.merchantActiveServiceId == 'restaurant'
                 ? _logoImageBase64
@@ -559,6 +598,7 @@ class _MerchantStoreSettingsScreenState
         'professionalInfo': professionalInfoPayload,
       });
       if (!mounted) return false;
+      _reloadFormFromActiveService(merchant);
       _syncSavedSnapshot(merchant);
       setState(() => _isSaving = false);
       if (popOnSuccess) {
@@ -576,14 +616,9 @@ class _MerchantStoreSettingsScreenState
             );
             return true;
           }
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'بقي ${remaining.length} عنصراً — أكمل البيانات أدناه.',
-                style: const TextStyle(fontFamily: 'Cairo'),
-              ),
-            ),
-          );
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          await _showMissingFieldsDialog(remaining);
+          if (!mounted) return true;
           setState(() {});
           return true;
         }
@@ -606,6 +641,81 @@ class _MerchantStoreSettingsScreenState
       );
       return false;
     }
+  }
+
+  Future<void> _showMissingFieldsDialog(List<String> remaining) async {
+    if (!mounted || remaining.isEmpty) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          remaining.length == 1
+              ? 'ينقصك عنصر واحد'
+              : 'ينقصك ${remaining.length} عناصر',
+          style: const TextStyle(
+            fontFamily: 'Cairo',
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'أكمل البيانات التالية ثم اضغط حفظ مرة أخرى:',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w600,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 12),
+              ...remaining.asMap().entries.map((entry) {
+                final index = entry.key + 1;
+                final text = entry.value;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '$index)',
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFFE65100),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          text,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.w700,
+                            height: 1.45,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text(
+              'حسناً — سأكمل الآن',
+              style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -665,6 +775,11 @@ class _MerchantStoreSettingsScreenState
         if (didPop) return;
         if (!context.mounted) return;
         if (widget.requireCompletion) {
+          final remaining = merchant.merchantProfileCompletionBlockers;
+          if (remaining.isNotEmpty) {
+            await _showMissingFieldsDialog(remaining);
+            return;
+          }
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text(

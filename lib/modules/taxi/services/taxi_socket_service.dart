@@ -8,6 +8,7 @@ import '../../../../core/config/app_config.dart';
 /// اتصال Socket.io للطلبات الفورية في خدمة التكسي.
 ///
 /// الكابتن ينضم لغرفة `drivers:<taxiType>` ويستقبل `taxi:pool_new`.
+/// أثناء نافذة الأولوية يُبث الطلب أيضاً لغرفة `driver:<phone>` الشخصية.
 /// الزبون ينضم لغرفة `customer:<phone>` ويستقبل `taxi:status`.
 class TaxiSocketService {
   TaxiSocketService._();
@@ -17,17 +18,27 @@ class TaxiSocketService {
   io.Socket? _socket;
   bool _connecting = false;
   String? _driverType;
+  String? _driverRoom;
   final List<void Function()> _onConnectCallbacks = [];
 
   String get _serverUrl => AppConfig.vpsSocketUrl;
 
-  /// ربط الكابتن: ينضم لغرفة نوعه ويستمع لطلبات جديدة.
+  static String? driverPersonalRoom(String? phone) {
+    final digits = (phone ?? '').trim().replaceAll(RegExp(r'\D'), '');
+    if (digits.length < 10) return null;
+    final last10 = digits.substring(digits.length - 10);
+    return 'driver:+964$last10';
+  }
+
+  /// ربط الكابتن: ينضم لغرفة نوعه (وغرفته الشخصية إن وُجد الرقم) ويستمع لطلبات جديدة.
   void connectDriver({
     required String taxiType,
+    String? driverPhone,
     required void Function(Map<String, dynamic> data) onPoolNew,
     void Function(Map<String, dynamic> data)? onCancelled,
   }) {
     final type = taxiType.trim().isEmpty ? 'economic' : taxiType.trim();
+    final personalRoom = driverPersonalRoom(driverPhone);
     _addOnConnect(() {
       final previous = _driverType;
       if (previous != null && previous != type) {
@@ -36,6 +47,15 @@ class TaxiSocketService {
       if (type != previous) {
         _socket?.emit('join', 'drivers:$type');
         _driverType = type;
+      }
+      final previousPersonal = _driverRoom;
+      if (previousPersonal != null &&
+          previousPersonal != personalRoom) {
+        _socket?.emit('leave', previousPersonal);
+      }
+      if (personalRoom != null && personalRoom != previousPersonal) {
+        _socket?.emit('join', personalRoom);
+        _driverRoom = personalRoom;
       }
     });
     _addEventHandler('taxi:pool_new', (data) {
@@ -180,6 +200,7 @@ class TaxiSocketService {
     _socket = null;
     _connecting = false;
     _driverType = null;
+    _driverRoom = null;
     _eventHandlers.clear();
     _onConnectCallbacks.clear();
   }

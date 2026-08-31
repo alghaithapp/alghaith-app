@@ -16,8 +16,67 @@ function isDriverDeliveryEligible(_source) {
   return true;
 }
 
+function normalizeCourierMode(raw) {
+  const value = String(raw || '')
+    .trim()
+    .toLowerCase();
+  if (value === 'private' || value === 'خاص' || value === 'مندوب_خاص') {
+    return 'private';
+  }
+  return 'public';
+}
+
+function resolveEffectiveCourierMode(metaOrPayload) {
+  const payload =
+    metaOrPayload?.payload && typeof metaOrPayload.payload === 'object'
+      ? metaOrPayload.payload
+      : metaOrPayload || {};
+  return normalizeCourierMode(
+    payload.courierModeEffective ??
+      payload.courier_mode_effective ??
+      payload.courierMode ??
+      payload.courier_mode,
+  );
+}
+
+/**
+ * هل يحق للمندوب/الكابتن رؤية أو قبول طلب التوصيل حسب وضع التاجر؟
+ * public: أي مندوب نشط أو كابتن مؤهل (السلوك الحالي).
+ * private: فقط مناديب/كابتن مربوطين ومعتمدين تحت ذلك المتجر — بدون تصعيد زمني.
+ */
+async function canActorTakeDeliveryOrder(actor, meta, deps = {}) {
+  if (!actor?.active) return false;
+
+  const mode = resolveEffectiveCourierMode(meta);
+  if (mode !== 'private') {
+    if (actor.role === 'delivery') return true;
+    return actor.role === 'driver' && isDriverDeliveryEligible(meta);
+  }
+
+  const merchantPhone = String(
+    meta?.merchantPhone ||
+      meta?.payload?.merchantPhone ||
+      meta?.payload?.merchant_phone ||
+      '',
+  ).trim();
+  if (!merchantPhone || !actor.phone) return false;
+
+  const checker =
+    deps.isApprovedMerchantCourier ||
+    require('../supabase_repo/merchant_couriers').isApprovedMerchantCourier;
+  try {
+    return Boolean(await checker(merchantPhone, actor.phone));
+  } catch (error) {
+    console.error('private courier eligibility error:', error?.message || error);
+    return false;
+  }
+}
+
 module.exports = {
   DRIVER_DELIVERY_MIN_FEE_IQD,
   readDeliveryFeeIqd,
   isDriverDeliveryEligible,
+  normalizeCourierMode,
+  resolveEffectiveCourierMode,
+  canActorTakeDeliveryOrder,
 };

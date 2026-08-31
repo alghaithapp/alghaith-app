@@ -649,6 +649,68 @@ class DatabaseRepository {
     );
   }
 
+  Future<List<Map<String, dynamic>>> getMerchantCouriers({
+    String? status,
+  }) async {
+    final result = await ApiClient.instance.get(
+      '/db/merchant-couriers',
+      queryParameters: {
+        if (status != null && status.trim().isNotEmpty) 'status': status.trim(),
+      },
+    );
+    if (result is! List) return const [];
+    return result
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> inviteMerchantCourier(
+    Map<String, dynamic> body,
+  ) async {
+    final result = await ApiClient.instance.post(
+      '/db/merchant-couriers/invite',
+      body: body,
+    );
+    if (result is Map) return Map<String, dynamic>.from(result);
+    return const {};
+  }
+
+  Future<Map<String, dynamic>> setMerchantCourierStatus({
+    required String courierPhone,
+    required String status,
+  }) async {
+    final result = await ApiClient.instance.put(
+      '/db/merchant-couriers/status',
+      body: {
+        'courierPhone': courierPhone,
+        'status': status,
+      },
+    );
+    if (result is Map) return Map<String, dynamic>.from(result);
+    return const {};
+  }
+
+  Future<List<Map<String, dynamic>>> getCourierMerchantLinks() async {
+    final result = await ApiClient.instance.get('/db/courier/merchant-links');
+    if (result is! List) return const [];
+    return result
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> requestCourierMerchantLink(
+    Map<String, dynamic> body,
+  ) async {
+    final result = await ApiClient.instance.post(
+      '/db/courier/merchant-links/request',
+      body: body,
+    );
+    if (result is Map) return Map<String, dynamic>.from(result);
+    return const {};
+  }
+
   Future<void> saveMerchantProduct(
     String phone,
     Map<String, dynamic> product,

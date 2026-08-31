@@ -18,6 +18,7 @@ import '../../courier/providers/courier_provider_context.dart';
 import '../../../utils/courier_profile_fields.dart';
 import '../../../utils/driver_profile_fields.dart';
 import '../../../utils/helpers.dart';
+import '../../../services/supabase_service.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/iraq_admin_area_picker.dart';
 import '../../merchant/widgets/merchant_image_upload_slot.dart';
@@ -51,6 +52,7 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
   String? _selectedLocalityId;
   bool _isUploadingImage = false;
   bool _isSaving = false;
+  late final TextEditingController _merchantPhoneController;
 
   bool get _isDriver => widget.role == 'driver';
 
@@ -208,6 +210,15 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
       _vehicleRegFrontImageRef = null;
       _vehicleRegBackImageRef = null;
     }
+    _merchantPhoneController = TextEditingController(
+      text: (!_isDriver
+              ? (courier.courierProfile?['linkedMerchantPhone'] ??
+                      courier.courierProfile?['merchantPhone'] ??
+                      '')
+                  .toString()
+              : '')
+          .trim(),
+    );
   }
 
   @override
@@ -219,6 +230,7 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
     _plateController.dispose();
     _vehicleController.dispose();
     _areaController.dispose();
+    _merchantPhoneController.dispose();
     super.dispose();
   }
 
@@ -440,6 +452,19 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
           'idBackImage': idBackImage,
           'available': courier.courierProfile?['available'] as bool? ?? false,
         });
+        final merchantPhone = PhoneUtils.normalize(
+          _merchantPhoneController.text.trim(),
+        );
+        if (PhoneUtils.isValidIraqiMobile(merchantPhone)) {
+          try {
+            await SupabaseService.requestCourierMerchantLink({
+              'merchantPhone': merchantPhone,
+              'displayName': name,
+            });
+          } catch (_) {
+            // لا نمنع إكمال التسجيل إن فشل طلب الربط
+          }
+        }
       }
       if (!mounted) return;
       if (isEditing && Navigator.of(context).canPop()) {
@@ -571,6 +596,29 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
                 : 'أدخل اسم مختار المنطقة',
             controller: _mukhtarNameController,
           ),
+          if (!_isDriver) ...[
+            _Field(
+              label: 'رقم متجر خاص (اختياري)',
+              hintText: 'إن كنت مندوب متجر معيّن — أدخل رقم هاتف المتجر',
+              controller: _merchantPhoneController,
+              keyboardType: TextInputType.phone,
+              inputFormatters: const [
+                WesternDigitsInputFormatter(maxLength: 11),
+              ],
+            ),
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text(
+                'سيصل طلب انضمام للتاجر للموافقة. يمكنك تركه فارغاً للعمل كمندوب عام للمنصة.',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+            ),
+          ],
           if (_isDriver) ...[
             const SizedBox(height: 20),
             const _SectionTitle(text: 'نوع المركبة'),

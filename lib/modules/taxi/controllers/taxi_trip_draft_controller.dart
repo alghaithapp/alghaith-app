@@ -39,6 +39,11 @@ class TaxiTripDraftController extends ChangeNotifier {
   final pickupController = TextEditingController();
   final dropoffController = TextEditingController();
 
+  /// آخر نص مطابق للإحداثيات الحالية لكل حقل — لتحديد التعديل اليدوي
+  /// الذي يجب أن يمسح الإحداثيات/المسافة (بدل عرض مسافة قديمة مضللة).
+  String? _appliedPickupText;
+  String? _appliedDropoffText;
+
   LatLng? pickupCoord;
   LatLng? dropoffCoord;
   List<LatLng>? routePoints;
@@ -176,6 +181,8 @@ class TaxiTripDraftController extends ChangeNotifier {
     pickupController.clear();
     dropoffController.clear();
     _ignoreTextEvents = false;
+    _appliedPickupText = null;
+    _appliedDropoffText = null;
     for (final stop in stops) {
       stop.dispose();
     }
@@ -298,6 +305,11 @@ class TaxiTripDraftController extends ChangeNotifier {
       selection: TextSelection.collapsed(offset: address.length),
     );
     _ignoreTextEvents = false;
+    if (isPickup) {
+      _appliedPickupText = address;
+    } else {
+      _appliedDropoffText = address;
+    }
   }
 
   void _cancelSuggestionSearch() {
@@ -314,6 +326,27 @@ class TaxiTripDraftController extends ChangeNotifier {
     final query = controller.text.trim();
     isPickupField = isPickup;
     _searchDebounce?.cancel();
+
+    // التعديل اليدوي: إن تغيّر النص عن النص المطابق للإحداثيات الحالية،
+    // نمسح إحداثيات ذلك الحقل والمسار حتى لا تُعرض مسافة قديمة مضللة.
+    final appliedText = isPickup ? _appliedPickupText : _appliedDropoffText;
+    if (query.isNotEmpty &&
+        appliedText != null &&
+        appliedText.isNotEmpty &&
+        appliedText != query) {
+      if (isPickup) {
+        if (pickupCoord != null) {
+          pickupCoord = null;
+          _clearRouteState();
+        }
+      } else {
+        if (dropoffCoord != null) {
+          dropoffCoord = null;
+          _clearRouteState();
+        }
+      }
+      notifyListeners();
+    }
 
     if (query.isEmpty) {
       var changed = suggestions.isNotEmpty;
@@ -370,6 +403,7 @@ class TaxiTripDraftController extends ChangeNotifier {
     dropoffController.clear();
     _ignoreTextEvents = false;
     dropoffCoord = null;
+    _appliedDropoffText = null;
     _clearRouteState();
     notifyListeners();
   }
@@ -381,6 +415,7 @@ class TaxiTripDraftController extends ChangeNotifier {
     pickupController.clear();
     _ignoreTextEvents = false;
     pickupCoord = null;
+    _appliedPickupText = null;
     _clearRouteState();
     notifyListeners();
   }

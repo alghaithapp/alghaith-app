@@ -43,10 +43,12 @@ class MerchantServiceProfileCache {
   }) {
     return {
       'serviceId': serviceId,
-      'serviceSubCategory': serviceSubCategory,
       'name': store['name']?.toString() ?? store['store_name']?.toString() ?? '',
       'description': store['description']?.toString() ?? '',
-      'restaurantCategory': store['restaurantCategory']?.toString(),
+      'restaurantCategory': store['restaurantCategory']?.toString() ??
+          store['restaurant_category']?.toString(),
+      'restaurantCuisine': store['restaurantCuisine']?.toString() ??
+          store['restaurant_cuisine']?.toString(),
       'serviceSubCategory': serviceSubCategory.isNotEmpty
           ? serviceSubCategory
           : resolveSubCategory(store),
@@ -102,10 +104,25 @@ class MerchantServiceProfileCache {
     put('name', profile['name'] ?? profile['storeName']);
     put('description', profile['description']);
     put('restaurantCategory', profile['restaurantCategory']);
+    put('restaurant_category', profile['restaurantCategory']);
+    put('restaurantCuisine', profile['restaurantCuisine']);
+    put('restaurant_cuisine', profile['restaurantCuisine']);
     final sub = (profile['serviceSubCategory'] ?? serviceSubCategory)?.toString();
     if (sub != null && sub.isNotEmpty) {
       next['serviceSubCategory'] = sub;
       next['service_sub_category'] = sub;
+    }
+    // إن وُجد تخصص مطبخ في البروفايل بدون serviceSubCategory
+    final cuisine = (profile['restaurantCuisine'] ?? profile['restaurant_cuisine'])
+        ?.toString()
+        .trim();
+    if (cuisine != null && cuisine.isNotEmpty) {
+      next['restaurantCuisine'] = cuisine;
+      next['restaurant_cuisine'] = cuisine;
+      if ((next['serviceSubCategory']?.toString().trim() ?? '').isEmpty) {
+        next['serviceSubCategory'] = cuisine;
+        next['service_sub_category'] = cuisine;
+      }
     }
     put('professionalCategoryId', profile['professionalCategoryId']);
     if (profile['professionalInfo'] is Map) {

@@ -71,11 +71,11 @@ function isAllowedCorsOrigin(origin) {
   if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin)) {
     return true;
   }
-  // Allow Tauri desktop app origins (v1 uses tauri://localhost, v2 uses https://tauri.localhost)
+  // Allow Tauri desktop app origins (v1 uses tauri://localhost, v2 uses https://tauri.localhost / asset.localhost)
   if (/^tauri:\/\/localhost(:\d+)?$/i.test(origin)) {
     return true;
   }
-  if (/^https:\/\/tauri\.localhost(:\d+)?$/i.test(origin)) {
+  if (/^https?:\/\/(tauri|asset|ipc)\.localhost(:\d+)?$/i.test(origin)) {
     return true;
   }
   return false;

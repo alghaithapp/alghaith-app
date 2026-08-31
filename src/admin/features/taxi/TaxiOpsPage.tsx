@@ -24,6 +24,9 @@ import { MapPin, Navigation, Route } from 'lucide-react';
 import { AssignTaxiCaptainModal } from './AssignTaxiCaptainModal';
 import { CreateTaxiRequestModal } from './CreateTaxiRequestModal';
 
+// الكابتن المستهدف لزر «تحويل مباشر» — يتحول الطلب إليه كمقبول بضغطة واحدة.
+const DIRECT_ASSIGN_CAPTAIN = '+9647714520553';
+
 const TRIGGER_LABELS: Record<string, string> = {
   create: 'تكسي تلفوني',
   transfer: 'تحويل الرحلة',
@@ -724,6 +727,36 @@ export function TaxiOpsPage() {
                           <td>
                             {canOperate ? (
                             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="adm-btn adm-btn-sm adm-btn-primary"
+                                style={{
+                                  background: '#0b6b3a',
+                                  borderColor: '#0b6b3a',
+                                  color: '#fff',
+                                }}
+                                disabled={
+                                  busyId === t.id ||
+                                  t.statusKey === 'completed' ||
+                                  t.statusKey === 'cancelled'
+                                }
+                                onClick={() => {
+                                  const ok = window.confirm(
+                                    `تحويل الرحلة ${t.requestNumber || t.id.slice(0, 8)} مباشرة إلى الكابتن كاظم (07714520553) كمقبولة؟`,
+                                  );
+                                  if (!ok) return;
+                                  void run(
+                                    t.id,
+                                    () =>
+                                      adminAssignTaxiCaptain(token, t.id, {
+                                        driverPhone: DIRECT_ASSIGN_CAPTAIN,
+                                      }),
+                                    refreshTrips,
+                                  );
+                                }}
+                              >
+                                تحويل للكابتن كاظم
+                              </button>
                               <button
                                 type="button"
                                 className="adm-btn adm-btn-sm adm-btn-primary"

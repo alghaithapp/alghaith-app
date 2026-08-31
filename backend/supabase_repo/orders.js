@@ -43,7 +43,14 @@ const {
 const { haversineDistance } = require('../services/taxi_trip_service');
 const {
   isDriverDeliveryEligible,
+  canActorTakeDeliveryOrder,
+  resolveEffectiveCourierMode,
+  normalizeCourierMode,
 } = require('../lib/delivery_eligibility');
+const {
+  listApprovedCourierPhones,
+  resolveMerchantCourierMode,
+} = require('./merchant_couriers');
 const {
   applyCustomerCancelReturnPolicy,
 } = require('../lib/order_return_policy');
@@ -156,13 +163,28 @@ async function resolveRegisteredDeliveryAssignee(rawPhone) {
   );
 }
 
-function canActorTakeDeliveryOrder(actor, meta) {
-  if (!actor?.active) return false;
-  if (actor.role === 'delivery') return true;
-  return (
-    actor.role === 'driver' &&
-    isDriverDeliveryEligible(meta)
+function resolveOrderCourierMode(metaOrPayload) {
+  return resolveEffectiveCourierMode(metaOrPayload);
+}
+
+async function stampOrderCourierMode(order, merchantPhone) {
+  if (!order || typeof order !== 'object') return order;
+  const existing = normalizeCourierMode(
+    order.courierModeEffective ?? order.courierMode,
   );
+  if (order.courierMode || order.courierModeEffective) {
+    order.courierMode = existing || 'public';
+    order.courierModeEffective = normalizeCourierMode(
+      order.courierModeEffective ?? order.courierMode,
+    );
+    return order;
+  }
+  const mode = merchantPhone
+    ? await resolveMerchantCourierMode(merchantPhone)
+    : 'public';
+  order.courierMode = mode;
+  order.courierModeEffective = mode;
+  return order;
 }
 
 async function listAllCustomerOrders() {
@@ -338,6 +360,15 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
   order.merchantPhone = merchantPhone;
   order.courierPhone = courierPhone;
 
+  if (
+    String(order.deliveryStatusKey || data.delivery_status_key || '')
+      .trim()
+      .toLowerCase() === 'waiting' &&
+    !courierPhone
+  ) {
+    await stampOrderCourierMode(order, merchantPhone);
+  }
+
   const payload = {
     id: orderId,
     phone: customerPhone,
@@ -415,11 +446,38 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
       const isPoolOrder =
         String(nextMeta.deliveryStatusKey || '').trim() === 'waiting' &&
         !courierKey;
-      void socketBroadcast({
-        room: couriersRoom(),
-        event: isPoolOrder ? 'delivery:pool_new' : 'delivery:pool_update',
-        payload: orderOut,
-      });
+      if (isPoolOrder) {
+        const mode = resolveOrderCourierMode(nextMeta);
+        if (mode === 'private') {
+          let fleet = [];
+          try {
+            fleet = await listApprovedCourierPhones(
+              String(nextMeta.merchantPhone || merchantPhone || '').trim(),
+            );
+          } catch (_) {
+            fleet = [];
+          }
+          for (const phone of fleet) {
+            void socketBroadcast({
+              room: courierRoom(phone),
+              event: 'delivery:pool_new',
+              payload: orderOut,
+            });
+          }
+        } else {
+          void socketBroadcast({
+            room: couriersRoom(),
+            event: 'delivery:pool_new',
+            payload: orderOut,
+          });
+        }
+      } else {
+        void socketBroadcast({
+          room: couriersRoom(),
+          event: 'delivery:pool_update',
+          payload: orderOut,
+        });
+      }
     }
     if (!existingRow) {
       void socketBroadcast({
@@ -486,6 +544,9 @@ function mapOrderRow(row) {
     estimatedArrivalMinutes: p.estimatedArrivalMinutes ?? null,
     estimatedArrivalAt: p.estimatedArrivalAt ?? null,
     courierPhone: meta.courierPhone || '',
+    courierMode: p.courierMode ?? p.courier_mode ?? 'public',
+    courierModeEffective:
+      p.courierModeEffective ?? p.courier_mode_effective ?? p.courierMode ?? 'public',
     customerLatitude: p.customerLatitude ?? p.latitude ?? null,
     customerLongitude: p.customerLongitude ?? p.longitude ?? null,
     createdAt: row.created_at ?? p.createdAt ?? null,
@@ -583,21 +644,22 @@ async function getDeliveryPoolOrders(courierPhone = '') {
         null;
     } catch (_) {}
   }
-  return rows.filter((row) => {
+  const filtered = [];
+  for (const row of rows || []) {
     const meta = readOrderMeta(row);
-    if (!isDeliveryPoolOrder(meta)) return false;
-    if (!canActorTakeDeliveryOrder(actor, meta)) return false;
+    if (!isDeliveryPoolOrder(meta)) continue;
+    if (!(await canActorTakeDeliveryOrder(actor, meta))) continue;
     if (courierVariants.length) {
       const rejected = Array.isArray(meta.payload.rejectedByCouriers)
         ? meta.payload.rejectedByCouriers.map((item) => String(item).trim())
         : [];
       if (courierVariants.some((variant) => rejected.includes(variant))) {
-        return false;
+        continue;
       }
     }
     const pickup = deliveryPickupCoords(meta.payload);
     if (pickup && courierPhone) {
-      if (!courierLoc) return false;
+      if (!courierLoc) continue;
       const startedAt = deliveryMatchingStartedAt(meta) || row.updated_at;
       const radiusKm = matchingRadiusKm(startedAt);
       const distance = haversineDistance(
@@ -606,10 +668,11 @@ async function getDeliveryPoolOrders(courierPhone = '') {
         pickup.lat,
         pickup.lng,
       );
-      if (distance > radiusKm + 0.05) return false;
+      if (distance > radiusKm + 0.05) continue;
     }
-    return true;
-  });
+    filtered.push(row);
+  }
+  return filtered;
 }
 
 /**
@@ -652,12 +715,28 @@ async function notifyDeliveryPoolExpandingWave(meta, { force = false } = {}) {
 
   let courierPhones = [];
   let driverPhones = [];
-  try {
-    courierPhones = await getActiveCourierPhones();
-  } catch (_) {}
-  try {
-    driverPhones = await getActiveDriverPhones();
-  } catch (_) {}
+  const mode = resolveOrderCourierMode(meta);
+  const merchantPhone = String(
+    meta.merchantPhone || meta.payload?.merchantPhone || '',
+  ).trim();
+
+  if (mode === 'private') {
+    try {
+      courierPhones = await listApprovedCourierPhones(merchantPhone);
+    } catch (_) {
+      courierPhones = [];
+    }
+    // Private fleet only — no platform taxi drivers unless they are linked
+    // (linked phones are already in courierPhones by phone).
+    driverPhones = [];
+  } else {
+    try {
+      courierPhones = await getActiveCourierPhones();
+    } catch (_) {}
+    try {
+      driverPhones = await getActiveDriverPhones();
+    } catch (_) {}
+  }
 
   const allPhones = [...new Set([...courierPhones, ...driverPhones])].filter(
     (phone) => !rejectedKeys.has(phoneLocKey(phone)),
@@ -890,7 +969,7 @@ async function acceptDeliveryOrder(courierPhone, orderId, data = {}) {
   if (!isDeliveryPoolOrder(meta)) {
     throw new Error('Order is not available for delivery.');
   }
-  if (!canActorTakeDeliveryOrder(actor, meta)) {
+  if (!(await canActorTakeDeliveryOrder(actor, meta))) {
     throw new Error('You are not eligible to accept this delivery order.');
   }
 
@@ -1116,7 +1195,7 @@ async function rejectDeliveryOrder(courierPhone, orderId) {
   if (!isDeliveryPoolOrder(meta)) {
     throw new Error('Order is not available for delivery.');
   }
-  if (!canActorTakeDeliveryOrder(actor, meta)) {
+  if (!(await canActorTakeDeliveryOrder(actor, meta))) {
     throw new Error('You are not eligible to reject this delivery order.');
   }
 
@@ -1366,6 +1445,7 @@ async function updateIncomingOrderStatus(merchantPhone, orderId, updates = {}) {
     delete nextOrder.courierName;
     delete nextOrder.estimatedArrivalMinutes;
     delete nextOrder.estimatedArrivalAt;
+    await stampOrderCourierMode(nextOrder, normalizedMerchant);
   }
 
   if (

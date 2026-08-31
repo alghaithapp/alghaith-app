@@ -17,6 +17,7 @@ const {
 } = require('./common');
 const { assertAdminAccess } = require('./users');
 const { mapOrderRow, readOrderMeta, resolveRegisteredDeliveryAssignee } = require('./orders');
+const { isApprovedMerchantCourier } = require('./merchant_couriers');
 const { resolveOrderCancelActor } = require('../lib/order_cancel_actor');
 const {
   END_REASONS,
@@ -322,6 +323,26 @@ async function adminReassignCourier(adminPhone, orderId, body = {}) {
     assignee = await resolveRegisteredDeliveryAssignee(
       courierPhoneRaw || String(body.courierName || '').trim(),
     );
+  }
+
+  const beforePayload = normalizeObject(beforeRow.order_payload);
+  const mode = String(
+    beforePayload.courierModeEffective ||
+      beforePayload.courierMode ||
+      '',
+  )
+    .trim()
+    .toLowerCase();
+  if (!clear && mode === 'private' && body.forceOverride !== true) {
+    const merchantPhone = String(
+      beforeRow.merchant_phone || beforePayload.merchantPhone || '',
+    ).trim();
+    const linked = await isApprovedMerchantCourier(merchantPhone, assignee.phone);
+    if (!linked) {
+      throw new Error(
+        'هذا الطلب بوضع مندوب خاص. عيّن مندوباً من أسطول المتجر أو أرسل forceOverride=true.',
+      );
+    }
   }
 
   const order = await patchAdminOrder(orderId, async ({ meta, nextPayload }) => {

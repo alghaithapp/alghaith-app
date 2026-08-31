@@ -319,11 +319,18 @@ class TaxiRequest {
     if (isBazaarDelivery) return false;
     if (taxiType != TaxiType.economic) return false;
     if (priorityRadarOpened) return false;
-    final until = priorityExclusiveUntil;
-    if (until == null) return false;
-    if (DateTime.now().toUtc().isAfter(until.toUtc())) return false;
     final myKey = _phoneLast10(driverPhone);
     final priorityKey = _phoneLast10(priorityCaptainPhone);
+    DateTime? until = priorityExclusiveUntil;
+    if (until == null && createdAt != null) {
+      until = createdAt!.toUtc().add(const Duration(seconds: 25));
+    }
+    // حمولة Socket ناقصة بدون وقت: أخفِ عن غير كابتن الأولوية (أو الجميع إن لم يُعرف الرقم).
+    if (until == null) {
+      if (priorityKey.isEmpty || myKey.isEmpty) return true;
+      return myKey != priorityKey;
+    }
+    if (DateTime.now().toUtc().isAfter(until.toUtc())) return false;
     if (myKey.isEmpty || priorityKey.isEmpty) return true;
     return myKey != priorityKey;
   }

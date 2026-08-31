@@ -14,6 +14,7 @@ import { canAccessAdminPage } from '../access';
 import {
   getNotificationPermission,
   isBrowserAlertsEnabled,
+  isLikelyMobileBrowser,
   isOrderAlertsMuted,
   playAlertSound,
   playTaxiAlertSound,
@@ -22,6 +23,7 @@ import {
   showDesktopNotification,
   syncNativeNotificationPermission,
   unlockAlertAudio,
+  vibrateAlert,
 } from '../utils/browserNotifications';
 import { useAdminOpsRealtime, type AdminLiveOpsEvent } from './AdminOpsRealtimeContext';
 import { useAdminToken, useAuth } from './AuthContext';
@@ -138,6 +140,7 @@ export function DesktopOrderAlertsProvider({ children }: { children: React.React
       if (alert.kind === 'taxi') {
         unlockAlertAudio();
         playTaxiAlertSound();
+        vibrateAlert([260, 100, 260, 100, 420]);
         if (permission === 'granted' && enabled) {
           showDesktopNotification({
             title: alert.title,
@@ -152,6 +155,7 @@ export function DesktopOrderAlertsProvider({ children }: { children: React.React
       if (alert.kind === 'taxi_complaint' || alert.kind === 'support_ticket') {
         unlockAlertAudio();
         playAlertSound();
+        vibrateAlert();
         if (permission === 'granted' && enabled) {
           showDesktopNotification({
             title: alert.title,
@@ -171,6 +175,7 @@ export function DesktopOrderAlertsProvider({ children }: { children: React.React
           href: alert.href,
         });
         playAlertSound();
+        vibrateAlert();
       }
     },
     [enabled, muted, permission],
@@ -367,6 +372,7 @@ export function DesktopOrderAlertsBanner() {
   if (!available) return null;
 
   const showPermissionPrompt = permission === 'default';
+  const mobile = isLikelyMobileBrowser();
 
   return (
     <>
@@ -375,8 +381,9 @@ export function DesktopOrderAlertsBanner() {
           <div className="adm-moderation-permission-text">
             <Bell size={18} />
             <span>
-              فعّل إشعارات ويندوز ليصلك تنبيه في شريط المهام حتى لو صغّرت النافذة. من تطبيق سطح
-              المكتب تكون الإشعارات أقوى من المتصفح. أبقِ لوحة الإدارة مفتوحة.
+              {mobile
+                ? 'فعّل إشعارات الهاتف ليصلك تنبيه طلب جديد. على آيفون: أضف الموقع للشاشة الرئيسية ثم افتحه من الأيقونة وفعّل الإذن. أبقِ اللوحة مفتوحة أثناء المراقبة.'
+                : 'فعّل إشعارات المتصفح ليصلك تنبيه في شريط الإشعارات حتى لو صغّرت النافذة. أبقِ لوحة الإدارة مفتوحة.'}
             </span>
           </div>
           <button
@@ -384,7 +391,7 @@ export function DesktopOrderAlertsBanner() {
             className="adm-btn adm-btn-primary adm-btn-sm"
             onClick={() => void requestPermission()}
           >
-            تفعيل إشعارات ويندوز
+            {mobile ? 'تفعيل إشعارات الهاتف' : 'تفعيل إشعارات المتصفح'}
           </button>
         </div>
       )}
@@ -393,8 +400,9 @@ export function DesktopOrderAlertsBanner() {
         <div className="adm-moderation-permission adm-moderation-permission-muted">
           <BellOff size={18} />
           <span>
-            إشعارات ويندوز محظورة لهذا الموقع. اسمح بها من إعدادات Chrome أو Edge ثم أعد تحميل
-            الصفحة.
+            {mobile
+              ? 'إشعارات الموقع محظورة. اسمح بها من إعدادات المتصفح (أو من إعدادات التطبيق إن أضفته للشاشة الرئيسية) ثم أعد تحميل الصفحة.'
+              : 'إشعارات المتصفح محظورة لهذا الموقع. اسمح بها من إعدادات Chrome أو Edge ثم أعد تحميل الصفحة.'}
           </span>
         </div>
       )}
@@ -455,7 +463,7 @@ export function OrderAlertsTopbarToggle() {
         type="button"
         className="adm-topbar-pending"
         onClick={() => void requestPermission()}
-        title="تفعيل إشعارات ويندوز للطلبات"
+        title="تفعيل إشعارات الطلبات"
       >
         <BellOff size={16} />
         <span className="adm-topbar-label">تفعيل الإشعارات</span>

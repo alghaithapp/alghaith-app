@@ -78,17 +78,67 @@ class MerchantService extends ChangeNotifier {
     if (_merchantStore == null) return;
     final serviceId = merchantActiveServiceId;
     if (serviceId.isEmpty) return;
-    final sub = MerchantServiceProfileCache.resolveSubCategory(_merchantStore);
+    _normalizeRestaurantCuisineFields(_merchantStore!);
+    // للمطاعم: تخصص المطبخ يُحفظ في الحقول، لكن مفتاح الـ cache يبقى `restaurant`
+    // حتى لا يضيع التخصص عند الحفظ/الاستعادة.
+    var sub = MerchantServiceProfileCache.resolveSubCategory(_merchantStore);
+    if (serviceId == 'restaurant' &&
+        FoodVenueTypes.restaurantCuisineOptions.contains(sub)) {
+      sub = '';
+    }
     final key = MerchantServiceProfileCache.profileKey(
       serviceId,
       serviceSubCategory: sub,
     );
+    // أزل المفاتيح القديمة restaurant::مشويات / restaurant::وجبات سريعة
+    if (serviceId == 'restaurant') {
+      final staleKeys = _serviceProfiles.keys
+          .where((k) {
+            final parsed = MerchantServiceProfileCache.parseProfileKey(k);
+            return parsed['serviceId'] == 'restaurant' &&
+                (parsed['serviceSubCategory'] ?? '').isNotEmpty;
+          })
+          .toList();
+      for (final stale in staleKeys) {
+        _serviceProfiles.remove(stale);
+      }
+    }
     _serviceProfiles[key] = MerchantServiceProfileCache.extractFromStore(
       _merchantStore!,
       serviceId: serviceId,
       serviceSubCategory: sub,
     );
     _syncServiceProfilesToStore();
+  }
+
+  /// يضمن وجود تخصص المطبخ في الحقول التي يقرأها التحقق والسوق.
+  void _normalizeRestaurantCuisineFields(Map<String, dynamic> store) {
+    final category = (store['restaurantCategory'] ?? store['restaurant_category'] ?? '')
+        .toString()
+        .trim();
+    if (category != FoodVenueTypes.restaurants) return;
+    final parsed = FoodVenueTypes.parseStoredVenue(
+      restaurantCategory: category,
+      serviceSubCategory: store['serviceSubCategory']?.toString() ??
+          store['service_sub_category']?.toString() ??
+          store['restaurantCuisine']?.toString() ??
+          store['restaurant_cuisine']?.toString(),
+    );
+    final cuisine = parsed.cuisine.trim().isNotEmpty
+        ? parsed.cuisine.trim()
+        : (store['restaurantCuisine'] ?? store['restaurant_cuisine'] ?? '')
+            .toString()
+            .trim();
+    if (cuisine.isEmpty ||
+        !FoodVenueTypes.restaurantCuisineOptions.contains(cuisine)) {
+      return;
+    }
+    store['restaurantCategory'] = FoodVenueTypes.restaurants;
+    store['restaurant_category'] = FoodVenueTypes.restaurants;
+    store['restaurantCuisine'] = cuisine;
+    store['restaurant_cuisine'] = cuisine;
+    store['serviceSubCategory'] = cuisine;
+    store['service_sub_category'] = cuisine;
   }
 
   Map<String, dynamic> _storeWithSwitchedActiveService(String serviceId) {
@@ -231,6 +281,9 @@ class MerchantService extends ChangeNotifier {
       blockers.add('أكمل بيانات حسابك من إعدادات المتجر.');
       return blockers;
     }
+    if (id == 'restaurant') {
+      _normalizeRestaurantCuisineFields(store);
+    }
 
     final subCategory = _merchantServiceSubCategory(store);
     // العقارات: نوع البيع/الإيجار على مستوى الإعلان، وليس شرطاً لإكمال الملف.
@@ -306,11 +359,18 @@ class MerchantService extends ChangeNotifier {
         );
       }
       if (category == FoodVenueTypes.restaurants) {
-        final cuisine = (store['restaurantCuisine'] ??
-                store['restaurant_cuisine'] ??
-                '')
-            .toString()
-            .trim();
+        final parsed = FoodVenueTypes.parseStoredVenue(
+          restaurantCategory: category,
+          serviceSubCategory: store['serviceSubCategory']?.toString() ??
+              store['service_sub_category']?.toString() ??
+              store['restaurantCuisine']?.toString() ??
+              store['restaurant_cuisine']?.toString(),
+        );
+        final cuisine = parsed.cuisine.trim().isNotEmpty
+            ? parsed.cuisine.trim()
+            : (store['restaurantCuisine'] ?? store['restaurant_cuisine'] ?? '')
+                .toString()
+                .trim();
         if (cuisine.isEmpty ||
             !FoodVenueTypes.restaurantCuisineOptions.contains(cuisine)) {
           blockers.add('اختر تخصص المطبخ (مشويات أو وجبات سريعة).');
@@ -492,6 +552,17 @@ class MerchantService extends ChangeNotifier {
     return (parsed != null && parsed > 0) ? parsed : null;
   }
 
+  /// public = مناديب المنصة | private = مندوبون خاصون بالمتجر فقط.
+  String get merchantCourierMode {
+    final raw = _merchantStore?['courierMode'] ??
+        _merchantStore?['courier_mode'] ??
+        'public';
+    final value = raw.toString().trim().toLowerCase();
+    return value == 'private' ? 'private' : 'public';
+  }
+
+  bool get merchantUsesPrivateCouriers => merchantCourierMode == 'private';
+
   String get merchantDeliveryAreas =>
       (_merchantStore?['deliveryAreas'] as String?)?.trim() ?? '';
 
@@ -592,6 +663,13 @@ class MerchantService extends ChangeNotifier {
     return _items
         .where((item) => item.category == merchantActiveServiceId)
         .toList();
+  }
+
+  /// منتجات يمكن إضافتها عند تعديل طلب وارد (مع احتياط إن اختلف التصنيف).
+  List<ListItem> get merchantCatalogForOrderAdjust {
+    final active = merchantItems.where((item) => item.isAvailable).toList();
+    if (active.isNotEmpty) return active;
+    return _items.where((item) => item.isAvailable).toList();
   }
 
   List<ListItem> get merchantFeaturedItems {
@@ -748,6 +826,16 @@ class MerchantService extends ChangeNotifier {
         if (raw is num && raw > 0) return raw.toInt();
         return int.tryParse('$raw');
       }(),
+      'courierMode': () {
+        final raw = storeData['courierMode'] ?? storeData['courier_mode'];
+        final value = raw?.toString().trim().toLowerCase();
+        return value == 'private' ? 'private' : 'public';
+      }(),
+      'courier_mode': () {
+        final raw = storeData['courierMode'] ?? storeData['courier_mode'];
+        final value = raw?.toString().trim().toLowerCase();
+        return value == 'private' ? 'private' : 'public';
+      }(),
       'deliveryAreas': (storeData['deliveryAreas'] as String?)?.trim() ?? '',
       'rating': storeData['rating'] is num
           ? (storeData['rating'] as num).toDouble()
@@ -876,6 +964,9 @@ class MerchantService extends ChangeNotifier {
       ..._merchantStore!,
       ...normalized,
     };
+    if (merchantActiveServiceId == 'restaurant') {
+      _normalizeRestaurantCuisineFields(_merchantStore!);
+    }
     _persistActiveServiceProfileToCache();
     _syncServiceProfilesToStore();
     if (MerchantProfileFields.isRejected(_merchantStore)) {
@@ -1641,9 +1732,13 @@ class MerchantService extends ChangeNotifier {
     final availableItems =
         adjustedLineItems.where((item) => item.isAvailable).toList();
     if (availableItems.isEmpty) return false;
-    if (!orderHasUnavailableItems(adjustedLineItems)) return false;
+    if (!_orderLineItemsMeaningfullyChanged(order.lineItems, adjustedLineItems)) {
+      return false;
+    }
 
     final removedNames = unavailableItemNamesAr(adjustedLineItems);
+    final addedNames = _addedLineNamesAr(order.lineItems, adjustedLineItems);
+    final qtyChanges = _qtyChangeLabelsAr(order.lineItems, adjustedLineItems);
     final newSubtotal =
         orderLineItemsSubtotal(adjustedLineItems, onlyAvailable: true);
     final delivery = resolveOrderDeliveryFee(order);
@@ -1666,6 +1761,8 @@ class MerchantService extends ChangeNotifier {
       'التاجر عدّل الطلب.',
       if (removedNames.isNotEmpty)
         'أصناف غير متوفرة: ${removedNames.join('، ')}.',
+      if (addedNames.isNotEmpty) 'أصناف مضافة: ${addedNames.join('، ')}.',
+      if (qtyChanges.isNotEmpty) 'تغيير كميات: ${qtyChanges.join('، ')}.',
       if (reason.isNotEmpty) 'سبب التعديل: $reason',
       'بانتظار موافقتك على المبلغ الجديد.',
     ].join(' ');
@@ -1674,6 +1771,8 @@ class MerchantService extends ChangeNotifier {
       'Merchant adjusted the order.',
       if (removedNames.isNotEmpty)
         'Unavailable items: ${unavailableItemNamesEn(adjustedLineItems).join(', ')}.',
+      if (addedNames.isNotEmpty) 'Added items: ${addedNames.join(', ')}.',
+      if (qtyChanges.isNotEmpty) 'Qty changes: ${qtyChanges.join(', ')}.',
       if (reasonEnText.isNotEmpty) 'Reason: $reasonEnText',
       'Waiting for your approval of the new total.',
     ].join(' ');
@@ -1728,6 +1827,57 @@ class MerchantService extends ChangeNotifier {
       // أبقِ الحالة المحلية؛ إعادة المزامنة قد تستعيد الطلب
       return false;
     }
+  }
+
+  bool _orderLineItemsMeaningfullyChanged(
+    List<OrderLineItem> original,
+    List<OrderLineItem> next,
+  ) {
+    String keyOf(OrderLineItem item) =>
+        '${item.productId ?? ''}|${item.nameAr}|${item.quantity}|${item.isAvailable}|${item.price}';
+    final a = original.map(keyOf).toList()..sort();
+    final b = next.map(keyOf).toList()..sort();
+    return a.join('||') != b.join('||');
+  }
+
+  List<String> _addedLineNamesAr(
+    List<OrderLineItem> original,
+    List<OrderLineItem> next,
+  ) {
+    final origIds = original
+        .map((e) => (e.productId ?? e.nameAr).trim())
+        .where((e) => e.isNotEmpty)
+        .toSet();
+    return next
+        .where((e) => e.isAvailable)
+        .where((e) {
+          final key = (e.productId ?? e.nameAr).trim();
+          return key.isNotEmpty && !origIds.contains(key);
+        })
+        .map((e) => e.nameAr)
+        .toList();
+  }
+
+  List<String> _qtyChangeLabelsAr(
+    List<OrderLineItem> original,
+    List<OrderLineItem> next,
+  ) {
+    final byKey = <String, OrderLineItem>{
+      for (final item in original)
+        if ((item.productId ?? item.nameAr).trim().isNotEmpty)
+          (item.productId ?? item.nameAr).trim(): item,
+    };
+    final out = <String>[];
+    for (final item in next) {
+      if (!item.isAvailable) continue;
+      final key = (item.productId ?? item.nameAr).trim();
+      final prev = byKey[key];
+      if (prev == null) continue;
+      if (prev.quantity != item.quantity) {
+        out.add('${item.nameAr}: ${prev.quantity} → ${item.quantity}');
+      }
+    }
+    return out;
   }
 
   // ── Persistence helpers ──────────────────────────────────────
@@ -1905,6 +2055,12 @@ class MerchantService extends ChangeNotifier {
             _merchantStore?['delivery_fee'],
         'rate_per_km': _merchantStore?['ratePerKm'] ??
             _merchantStore?['rate_per_km'],
+        'courier_mode': _merchantStore?['courierMode'] ??
+            _merchantStore?['courier_mode'] ??
+            'public',
+        'courierMode': _merchantStore?['courierMode'] ??
+            _merchantStore?['courier_mode'] ??
+            'public',
         'is_open': _merchantStore?['isOpen'] ??
             _merchantStore?['is_open'] ?? true,
         'service_ids': serviceIds,
@@ -1912,10 +2068,14 @@ class MerchantService extends ChangeNotifier {
         'service_enabled': MerchantProfileFields.serviceEnabledPayload(
           merchantServiceEnabledMap,
         ),
-        'restaurant_category': _merchantStore?['restaurantCategory'],
+        'restaurant_category': _merchantStore?['restaurantCategory'] ??
+            _merchantStore?['restaurant_category'],
         'service_sub_category':
             _merchantStore?['serviceSubCategory'] ??
-                _merchantStore?['service_sub_category'],
+                _merchantStore?['service_sub_category'] ??
+                _merchantStore?['restaurantCuisine'] ??
+                _merchantStore?['restaurant_cuisine'],
+        // يُحفظ أيضاً داخل store_data عبر بقية الحقول — مع تأكيد camelCase محلياً
         'doctor_phone':
             _merchantStore?['doctorPhone'] ?? _merchantStore?['doctor_phone'],
         'clinic_phone':
@@ -2324,6 +2484,26 @@ class MerchantService extends ChangeNotifier {
       'rate_per_km': row['rate_per_km'] is num
           ? (row['rate_per_km'] as num).toInt()
           : (row['ratePerKm'] is num ? (row['ratePerKm'] as num).toInt() : null),
+      'courierMode': () {
+        final raw = row['courier_mode'] ??
+            row['courierMode'] ??
+            (row['store_data'] is Map
+                ? (row['store_data'] as Map)['courierMode'] ??
+                    (row['store_data'] as Map)['courier_mode']
+                : null);
+        final value = raw?.toString().trim().toLowerCase();
+        return value == 'private' ? 'private' : 'public';
+      }(),
+      'courier_mode': () {
+        final raw = row['courier_mode'] ??
+            row['courierMode'] ??
+            (row['store_data'] is Map
+                ? (row['store_data'] as Map)['courierMode'] ??
+                    (row['store_data'] as Map)['courier_mode']
+                : null);
+        final value = raw?.toString().trim().toLowerCase();
+        return value == 'private' ? 'private' : 'public';
+      }(),
       'deliveryAreas': row['delivery_areas']?.toString() ?? '',
       'isOpen': MerchantProfileFields.boolValue(
           row['is_open'], fallback: true),
@@ -2360,7 +2540,55 @@ class MerchantService extends ChangeNotifier {
         ),
       ),
       'service_enabled': row['service_enabled'] ?? row['serviceEnabled'],
-      'restaurantCategory': row['restaurant_category']?.toString(),
+      'restaurantCategory': () {
+        final parsed = FoodVenueTypes.parseStoredVenue(
+          restaurantCategory: row['restaurant_category']?.toString() ??
+              row['restaurantCategory']?.toString(),
+          serviceSubCategory: row['service_sub_category']?.toString() ??
+              row['serviceSubCategory']?.toString() ??
+              row['restaurant_cuisine']?.toString() ??
+              row['restaurantCuisine']?.toString(),
+        );
+        if (parsed.venue.isNotEmpty) return parsed.venue;
+        return row['restaurant_category']?.toString() ??
+            row['restaurantCategory']?.toString();
+      }(),
+      'restaurant_category': row['restaurant_category']?.toString() ??
+          row['restaurantCategory']?.toString(),
+      'serviceSubCategory': row['service_sub_category']?.toString() ??
+          row['serviceSubCategory']?.toString(),
+      'service_sub_category': row['service_sub_category']?.toString() ??
+          row['serviceSubCategory']?.toString(),
+      'restaurantCuisine': () {
+        final parsed = FoodVenueTypes.parseStoredVenue(
+          restaurantCategory: row['restaurant_category']?.toString() ??
+              row['restaurantCategory']?.toString(),
+          serviceSubCategory: row['service_sub_category']?.toString() ??
+              row['serviceSubCategory']?.toString() ??
+              row['restaurant_cuisine']?.toString() ??
+              row['restaurantCuisine']?.toString(),
+        );
+        if (parsed.cuisine.isNotEmpty) return parsed.cuisine;
+        final direct = (row['restaurant_cuisine'] ?? row['restaurantCuisine'])
+            ?.toString()
+            .trim();
+        return (direct != null && direct.isNotEmpty) ? direct : null;
+      }(),
+      'restaurant_cuisine': () {
+        final parsed = FoodVenueTypes.parseStoredVenue(
+          restaurantCategory: row['restaurant_category']?.toString() ??
+              row['restaurantCategory']?.toString(),
+          serviceSubCategory: row['service_sub_category']?.toString() ??
+              row['serviceSubCategory']?.toString() ??
+              row['restaurant_cuisine']?.toString() ??
+              row['restaurantCuisine']?.toString(),
+        );
+        if (parsed.cuisine.isNotEmpty) return parsed.cuisine;
+        final direct = (row['restaurant_cuisine'] ?? row['restaurantCuisine'])
+            ?.toString()
+            .trim();
+        return (direct != null && direct.isNotEmpty) ? direct : null;
+      }(),
       'professionalCategoryId':
           row['professional_category_id']?.toString(),
       'professionalInfo': row['professional_info'],

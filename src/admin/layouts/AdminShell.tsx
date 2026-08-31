@@ -62,6 +62,7 @@ import {
   ModerationAlertsProvider,
   useModerationAlerts,
 } from '../context/ModerationAlertsContext';
+import { ensureAdminServiceWorker } from '../utils/browserNotifications';
 
 type NavLeaf = {
   to: string;
@@ -237,6 +238,20 @@ export function AdminShell() {
   useEffect(() => {
     document.documentElement.setAttribute('lang', 'ar-IQ-u-nu-latn');
   }, []);
+
+  // Service Worker لإشعارات النظام على الهاتف + فتح الرابط عند الضغط على الإشعار
+  useEffect(() => {
+    void ensureAdminServiceWorker();
+    if (!('serviceWorker' in navigator)) return undefined;
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data && typeof event.data === 'object' ? event.data : null;
+      if (!data || data.type !== 'ADMIN_NOTIFICATION_CLICK') return;
+      const href = String(data.href || '/admin/').trim() || '/admin/';
+      navigate(href.startsWith('/admin') ? href : '/admin/');
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [navigate]);
 
   useEffect(() => {
     if (!mobileNavOpen) return;

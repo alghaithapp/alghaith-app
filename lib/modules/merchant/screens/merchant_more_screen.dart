@@ -15,6 +15,7 @@ import 'merchant_offers_screen.dart';
 import 'merchant_profile_screen.dart';
 import 'merchant_reviews_screen.dart';
 import 'merchant_store_settings_screen.dart';
+import 'merchant_couriers_screen.dart';
 import 'merchant_support_screen.dart';
 
 const _bg = Color(0xFFF2F2F7);
@@ -100,6 +101,15 @@ class MerchantMoreScreen extends StatelessWidget {
           const SizedBox(height: 8),
           _MenuGroup(
             children: [
+              _MenuRow(
+                icon: Icons.delivery_dining_rounded,
+                title: 'إدارة المناديب',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const MerchantCouriersScreen(),
+                  ),
+                ),
+              ),
               _MenuRow(
                 icon: Icons.swap_horiz_rounded,
                 title: 'تبديل بين الحسابات',

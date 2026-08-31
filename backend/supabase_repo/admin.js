@@ -2617,6 +2617,10 @@ async function preRegisterMerchantAccount(adminPhone, payload = {}) {
   const serviceSubCategory = String(
     payload.serviceSubCategory ?? payload.service_sub_category ?? '',
   ).trim();
+  const { normalizeCourierMode } = require('./merchant_couriers');
+  const courierMode = normalizeCourierMode(
+    payload.courierMode ?? payload.courier_mode ?? 'public',
+  );
 
   let serviceIds = normalizeArray(payload.serviceIds ?? payload.service_ids);
   const primaryServiceId = String(
@@ -2692,6 +2696,8 @@ async function preRegisterMerchantAccount(adminPhone, payload = {}) {
     _adminModerationBypass: true,
     description: note || undefined,
     service_sub_category: serviceSubCategory || undefined,
+    courier_mode: courierMode,
+    courierMode,
   });
 
   if (isBazaarMember) {
@@ -2715,6 +2721,8 @@ async function preRegisterMerchantAccount(adminPhone, payload = {}) {
     admin_pre_registered: true,
     name: placeholderStoreName,
     store_name: placeholderStoreName,
+    courierMode,
+    courier_mode: courierMode,
   };
 
   const merchantState = (await getUserState(phoneKey)) || {};
@@ -2745,6 +2753,7 @@ async function preRegisterMerchantAccount(adminPhone, payload = {}) {
     storeName: String(refreshed?.store_name ?? '').trim(),
     isBazaarMember,
     serviceSubCategory: serviceSubCategory || null,
+    courierMode,
   };
 }
 
@@ -3301,6 +3310,28 @@ async function preRegisterCourierAccount(adminPhone, payload = {}) {
 
   const user = await getAppUser(phoneKey);
 
+  const merchantPhone = String(
+    payload.merchantPhone ?? payload.merchant_phone ?? '',
+  ).trim();
+  if (merchantPhone) {
+    try {
+      const { upsertMerchantCourierLink } = require('./merchant_couriers');
+      await upsertMerchantCourierLink({
+        merchantPhone,
+        courierPhone: phoneKey,
+        status: 'approved',
+        invitedBy: 'admin',
+        displayName: fullName,
+        note: note || undefined,
+      });
+    } catch (linkError) {
+      console.error(
+        'preRegister courier merchant link error:',
+        linkError?.message || linkError,
+      );
+    }
+  }
+
   return {
     success: true,
     phone: phoneKey,
@@ -3308,6 +3339,7 @@ async function preRegisterCourierAccount(adminPhone, payload = {}) {
     isApproved: true,
     approvalStatus: 'approved',
     courierProfileComplete: false,
+    merchantPhone: merchantPhone || null,
   };
 }
 

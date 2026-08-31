@@ -267,6 +267,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
     if (!mounted) return;
     TaxiSocketService.instance.connectDriver(
       taxiType: taxiType,
+      driverPhone: context.authProvider.authPhone,
       onPoolNew: (data) {
         if (!mounted) return;
         final taxiProvider = context.read<TaxiProvider>();

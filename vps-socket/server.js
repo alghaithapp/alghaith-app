@@ -53,6 +53,39 @@ function normalizeRoomPhone(value) {
   return `+${core}`;
 }
 
+const PRIORITY_EXCLUSIVE_MS = 25 * 1000;
+const DEFAULT_PRIORITY_PHONE = '+9647714520553';
+
+function getPriorityCaptainPhone() {
+  return (
+    String(process.env.PRIORITY_TAXI_CAPTAIN_PHONE || '').trim() ||
+    DEFAULT_PRIORITY_PHONE
+  );
+}
+
+function driverPersonalRoom(phone) {
+  const normalized = normalizeRoomPhone(phone);
+  return normalized ? `driver:${normalized}` : '';
+}
+
+/** نافذة حصرية لأولوية التكسي الاقتصادي (نفس منطق الباكند). */
+function isEconomicPriorityExclusive(row) {
+  const taxiType = String(row.taxi_type || 'economic')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '');
+  if (taxiType !== 'economic') return false;
+  const payload =
+    row.request_payload && typeof row.request_payload === 'object'
+      ? row.request_payload
+      : {};
+  if (String(payload.serviceKind || '').trim() === 'taxi_delivery') return false;
+  if (payload.priorityRadarOpened === true) return false;
+  const start = Date.parse(row.created_at || payload.createdAt);
+  if (!Number.isFinite(start)) return true;
+  return Date.now() - start < PRIORITY_EXCLUSIVE_MS;
+}
+
 /**
  * مراقبة طلبات التكسي من Supabase (Realtime) — تُبث للعملاء المتصلين فوراً.
  * لا يعتمد على Railway للبث، فالخادم يرى تغييرات قاعدة البيانات بنفسه.
@@ -84,13 +117,39 @@ async function watchTaxiRequests(io) {
         const row = payload?.new || {};
         if (!row.id) return;
         const taxiType = String(row.taxi_type || 'economic').trim() || 'economic';
+        const reqPayload =
+          row.request_payload && typeof row.request_payload === 'object'
+            ? row.request_payload
+            : {};
+        const createdAt = row.created_at || reqPayload.createdAt;
+        const exclusive = isEconomicPriorityExclusive(row);
         const payloadOut = {
           id: row.id,
           requestId: row.id,
           statusKey: row.status_key || 'pending',
           taxiType,
+          createdAt: createdAt || undefined,
+          priorityCaptainPhone:
+            reqPayload.priorityCaptainPhone || getPriorityCaptainPhone(),
+          priorityExclusiveUntil:
+            reqPayload.priorityExclusiveUntil ||
+            (createdAt
+              ? new Date(
+                  Date.parse(createdAt) + PRIORITY_EXCLUSIVE_MS,
+                ).toISOString()
+              : undefined),
+          priorityRadarOpened: reqPayload.priorityRadarOpened === true,
+          serviceKind: reqPayload.serviceKind || undefined,
         };
-        io.to(`drivers:${taxiType}`).emit('taxi:pool_new', payloadOut);
+        if (exclusive) {
+          // أول 25 ثانية: كابتن الأولوية فقط — لا بث لغرفة النوع.
+          const room = driverPersonalRoom(getPriorityCaptainPhone());
+          if (room) {
+            io.to(room).emit('taxi:pool_new', payloadOut);
+          }
+        } else {
+          io.to(`drivers:${taxiType}`).emit('taxi:pool_new', payloadOut);
+        }
         const customerPhone = normalizeRoomPhone(row.phone);
         if (customerPhone) {
           io.to(`customer:${customerPhone}`).emit('taxi:pool_new', payloadOut);

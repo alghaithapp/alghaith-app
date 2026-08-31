@@ -19,6 +19,7 @@ export function RegisterMerchantPage() {
   const [serviceSubCategory, setServiceSubCategory] = useState('');
   const [note, setNote] = useState('');
   const [isBazaarMember, setIsBazaarMember] = useState(false);
+  const [courierMode, setCourierMode] = useState<'public' | 'private'>('public');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -56,6 +57,7 @@ export function RegisterMerchantPage() {
       note: note.trim() || undefined,
       isBazaarMember,
       serviceSubCategory: serviceSubCategory.trim() || undefined,
+      courierMode,
     };
     try {
       await preRegisterMerchant(token, payload);
@@ -154,6 +156,24 @@ export function RegisterMerchantPage() {
             يظهر المتجر في بازار الغيث (مطاعم + متاجر) فور التسجيل.
           </p>
         </div>
+        {(primaryServiceId === 'restaurant' || primaryServiceId === 'product') && (
+          <div className="adm-field">
+            <label className="adm-label">نوع مناديب التوصيل</label>
+            <select
+              className="adm-select"
+              value={courierMode}
+              onChange={(e) =>
+                setCourierMode(e.target.value === 'private' ? 'private' : 'public')
+              }
+            >
+              <option value="public">مندوب عام (منصة الغيث)</option>
+              <option value="private">مندوب خاص (أسطول المتجر)</option>
+            </select>
+            <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--adm-muted)' }}>
+              الخاص: الطلبات تظهر فقط للمناديب المرتبطين بالمتجر — بدون تحويل تلقائي للعامة.
+            </p>
+          </div>
+        )}
         <div className="adm-field">
           <label className="adm-label">ملاحظة</label>
           <textarea className="adm-textarea" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />

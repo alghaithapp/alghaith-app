@@ -51,6 +51,8 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   String _closeTime = '';
   final TextEditingController _deliveryFeeController = TextEditingController();
   final TextEditingController _ratePerKmController = TextEditingController();
+  /// public | private — فقط لخدمات التوصيل (مطعم/متجر).
+  String _courierMode = 'public';
 
   bool _isSaving = false;
   int _uploadingImageCount = 0;
@@ -313,6 +315,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         _ratePerKmController.text =
             (merchant.merchantRatePerKm ?? 700).toString();
       }
+      _courierMode = merchant.merchantCourierMode;
       _coverImageBase64 ??=
           ImageStorageService.merchantUploadedImageRef(merchant.merchantCoverImage);
       _logoImageBase64 ??=
@@ -480,6 +483,14 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       'coverImageBase64': _coverImageBase64,
       'logoImageBase64': _logoImageBase64,
       'restaurantCategory': _selectedRestaurantCategory,
+      'restaurantCuisine': _selectedRestaurantCategory ==
+              FoodVenueTypes.restaurants
+          ? _selectedRestaurantCuisine
+          : null,
+      'restaurant_cuisine': _selectedRestaurantCategory ==
+              FoodVenueTypes.restaurants
+          ? _selectedRestaurantCuisine
+          : null,
       'serviceSubCategory': _selectedRestaurantCategory ==
               FoodVenueTypes.restaurants
           ? _selectedRestaurantCuisine
@@ -519,6 +530,8 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
           : int.tryParse(_deliveryFeeController.text.trim()) ?? 0,
       'ratePerKm': int.tryParse(_ratePerKmController.text.trim()),
       'rate_per_km': int.tryParse(_ratePerKmController.text.trim()),
+      'courierMode': _courierMode,
+      'courier_mode': _courierMode,
       'isOpen': true,
       'rating': 0,
       if (!_isRestaurantSetup)
@@ -1640,6 +1653,53 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                 keyboardType: TextInputType.number,
                               ),
                             ],
+                            const SizedBox(height: 16),
+                            const Text(
+                              'نوع مناديب التوصيل',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontWeight: FontWeight.w900,
+                                fontSize: 14,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            SegmentedButton<String>(
+                              segments: const [
+                                ButtonSegment(
+                                  value: 'private',
+                                  label: Text(
+                                    'مندوب خاص',
+                                    style: TextStyle(fontFamily: 'Cairo'),
+                                  ),
+                                  icon: Icon(Icons.storefront_outlined),
+                                ),
+                                ButtonSegment(
+                                  value: 'public',
+                                  label: Text(
+                                    'مندوب عام',
+                                    style: TextStyle(fontFamily: 'Cairo'),
+                                  ),
+                                  icon: Icon(Icons.delivery_dining_outlined),
+                                ),
+                              ],
+                              selected: {_courierMode},
+                              onSelectionChanged: (value) {
+                                if (value.isEmpty) return;
+                                setState(() => _courierMode = value.first);
+                              },
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              _courierMode == 'private'
+                                  ? 'الطلبات تُعرض فقط لمناديبك المسجّلين تحت متجرك. يمكنك إضافتهم لاحقاً من «إدارة المناديب».'
+                                  : 'الطلبات تُعرض لمناديب منصة الغيث (والكباتن المؤهلين) كالمعتاد.',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 12,
+                                color: Colors.grey.shade700,
+                                height: 1.4,
+                              ),
+                            ),
                           ] else if (!hideFee) ...[
                             _buildField(
                               'رسوم ${labels.storeLabelAr}',

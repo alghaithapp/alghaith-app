@@ -63,6 +63,13 @@ export function AssignCourierModal({ order, busy, onClose, onAssign, onClear }: 
         <h2 style={{ marginTop: 0, marginBottom: 6 }}>تعيين مندوب توصيل</h2>
         <div style={{ fontSize: 13, color: 'var(--adm-muted)', marginBottom: 12 }}>
           الطلب {order.orderNumber || order.id.slice(0, 8)}
+          {(order.courierModeEffective || order.courierMode) === 'private' ? (
+            <div style={{ marginTop: 4, color: 'var(--adm-primary, #0b6)' }}>
+              وضع التوصيل: مندوب خاص — عيّن من أسطول المتجر أو استخدم تجاوز الإدارة من الواجهة الخلفية.
+            </div>
+          ) : (
+            <div style={{ marginTop: 4 }}>وضع التوصيل: مندوب عام</div>
+          )}
           {order.assignedCourierName || currentPhone ? (
             <div style={{ marginTop: 4 }}>
               الحالي: {order.assignedCourierName || currentPhone}

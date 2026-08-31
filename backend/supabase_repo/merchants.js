@@ -1109,7 +1109,19 @@ async function getMerchantProfileForClient(phone) {
   const profile = await getMerchantProfile(phone);
   if (!profile) return null;
   const enriched = await enrichMerchantProfileWithServiceProfiles(phone, profile);
-  return serializeMerchantProfileForClient(enriched);
+  const serialized = serializeMerchantProfileForClient(enriched);
+  if (!serialized || typeof serialized !== 'object') return serialized;
+  const { normalizeCourierMode } = require('./merchant_couriers');
+  const storeData = normalizeObject(serialized.store_data || serialized.storeData);
+  const courierMode = normalizeCourierMode(
+    serialized.courier_mode ??
+      serialized.courierMode ??
+      storeData.courierMode ??
+      storeData.courier_mode,
+  );
+  serialized.courier_mode = courierMode;
+  serialized.courierMode = courierMode;
+  return serialized;
 }
 
 async function saveMerchantProfile(phone, data = {}) {
@@ -1181,6 +1193,17 @@ async function saveMerchantProfile(phone, data = {}) {
   if (data.rate_per_km !== undefined || data.ratePerKm !== undefined) {
     const raw = Number.parseInt(data.rate_per_km ?? data.ratePerKm, 10);
     basePayload.rate_per_km = Number.isFinite(raw) && raw > 0 ? raw : null;
+  }
+  if (data.courier_mode !== undefined || data.courierMode !== undefined) {
+    const { normalizeCourierMode } = require('./merchant_couriers');
+    const mode = normalizeCourierMode(data.courier_mode ?? data.courierMode);
+    if (await hasColumn('merchant_profiles', 'courier_mode')) {
+      basePayload.courier_mode = mode;
+    }
+    const storeData = normalizeObject(basePayload.store_data);
+    storeData.courierMode = mode;
+    storeData.courier_mode = mode;
+    basePayload.store_data = storeData;
   }
   if (data.is_open !== undefined || data.isOpen !== undefined) {
     basePayload.is_open = Boolean(

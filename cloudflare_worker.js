@@ -262,7 +262,7 @@ function buildCorsHeaders(request, env) {
   const requestOrigin = request.headers.get('Origin') || '';
   let allowOrigin = '*';
   const tauriOrigins = /^tauri:\/\/localhost(:\d+)?$/i;
-  const tauriV2Origins = /^https:\/\/tauri\.localhost(:\d+)?$/i;
+  const tauriV2Origins = /^https?:\/\/(tauri|asset|ipc)\.localhost(:\d+)?$/i;
   const localOrigins = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
 
   if (allowedOrigins.length > 0) {

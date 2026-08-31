@@ -38,6 +38,9 @@ module.exports = {
   // Merchants, Products, Reviews, Marketplace
   ...merchants,
 
+  // Merchant private courier fleet
+  ...require('./merchant_couriers'),
+
   // Orders & Delivery
   ...orders,
 

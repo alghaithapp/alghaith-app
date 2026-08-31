@@ -44,6 +44,14 @@ function driverTypeRoom(taxiType) {
   return `drivers:${type}`;
 }
 
+/** غرفة كابتن واحد — لبث حصري (أولوية التكسي الاقتصادي). */
+function driverRoom(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length < 10) return '';
+  const last10 = digits.slice(-10);
+  return `driver:+964${last10}`;
+}
+
 /** غرفة الزبون (تُحجز عند تسجيل دخول الزبون في التطبيق). */
 function customerRoom(phone) {
   return `customer:${String(phone || '').trim()}`;
@@ -103,6 +111,7 @@ function broadcastChatMessage(threadType, threadId, message) {
 module.exports = {
   socketBroadcast,
   driverTypeRoom,
+  driverRoom,
   customerRoom,
   tripRoom,
   merchantRoom,
