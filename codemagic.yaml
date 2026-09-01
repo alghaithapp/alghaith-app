@@ -147,6 +147,13 @@ workflows:
           fi
           echo "Code signing settings in Runner.xcodeproj:"
           grep -E "PROVISIONING_PROFILE_SPECIFIER|CODE_SIGN_IDENTITY|DEVELOPMENT_TEAM" ios/Runner.xcodeproj/project.pbxproj | head -20
+          echo "Installed provisioning profiles:"
+          for p in "$HOME/Library/MobileDevice/Provisioning Profiles/"*.mobileprovision; do
+            [ -f "$p" ] || continue
+            NAME="$(security cms -D -i "$p" 2>/dev/null | plutil -extract Name raw - 2>/dev/null || echo unknown)"
+            BUNDLE="$(security cms -D -i "$p" 2>/dev/null | plutil -extract Entitlements.application-identifier raw - 2>/dev/null || echo unknown)"
+            echo "  - $NAME ($BUNDLE)"
+          done
 
       - name: Verify iOS code signing
         script: |
