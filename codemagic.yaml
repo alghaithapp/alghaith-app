@@ -31,6 +31,8 @@ workflows:
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.alghaith.app
+      # Manual profile upload: after enabling capabilities on developer.apple.com,
+      # regenerate App Store profile and re-upload to Codemagic (algaith-appstore-2026).
       vars:
         # Team ID من Apple (Gaith Mohammed) — يظهر في App Store profile
         APPLE_TEAM_ID: "4THW4SKM37"
@@ -133,38 +135,6 @@ workflows:
           set -e
           keychain initialize
           keychain add-certificates
-
-      - name: Refresh App Store provisioning profile (Time Sensitive Notifications)
-        script: |
-          set -e
-          KEY_ID="${APP_STORE_CONNECT_KEY_IDENTIFIER:-}"
-          ISSUER_ID="${APP_STORE_CONNECT_ISSUER_ID:-}"
-          PRIVATE_KEY="${APP_STORE_CONNECT_PRIVATE_KEY:-}"
-          if [ -z "$KEY_ID" ] || [ -z "$ISSUER_ID" ] || [ -z "$PRIVATE_KEY" ]; then
-            echo "WARN: App Store Connect API credentials missing."
-            echo "Regenerate profile algaith-appstore-2026 on developer.apple.com and re-upload to Codemagic."
-            exit 0
-          fi
-          mkdir -p "$HOME/.appstoreconnect/private_keys"
-          KEY_FILE="$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8"
-          if printf '%s' "$PRIVATE_KEY" | grep -q "BEGIN PRIVATE KEY"; then
-            printf '%s\n' "$PRIVATE_KEY" > "$KEY_FILE"
-          else
-            printf '%s' "$PRIVATE_KEY" | tr -d '\r\n ' | base64 --decode > "$KEY_FILE"
-          fi
-          chmod 600 "$KEY_FILE"
-          # Create/download a fresh App Store profile that matches App ID capabilities
-          # (e.g. com.apple.developer.usernotifications.time-sensitive in Runner.entitlements).
-          app-store-connect fetch-signing-files com.alghaith.app \
-            --issuer-id "$ISSUER_ID" \
-            --key-id "$KEY_ID" \
-            --private-key "@file:$KEY_FILE" \
-            --type IOS_APP_STORE \
-            --create \
-            --delete-stale-profiles \
-            --strict-match-identifier
-          echo "Fetched provisioning profiles:"
-          ls -la "$HOME/Library/MobileDevice/Provisioning Profiles" || true
 
       - name: Set up code signing on Xcode project
         script: |
