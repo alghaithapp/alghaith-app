@@ -634,4 +634,97 @@ router.delete('/customer/real-estate', async (req, res) => {
   }
 });
 
+// ── Customer professional profiles (قسم المهنيين — نشر مباشر) ─────────────
+
+router.post('/customer/professionals', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      saveCustomerProfessionalProfile,
+    } = require('../supabase_repo/customer_professionals');
+    const row = await saveCustomerProfessionalProfile(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('save customer professional error:', error);
+    const message = error?.message || 'Failed to save professional profile.';
+    const status = /Unauthorized|أدخل|اختر|حدّد|أضف/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.put('/customer/professionals', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      saveCustomerProfessionalProfile,
+    } = require('../supabase_repo/customer_professionals');
+    const row = await saveCustomerProfessionalProfile(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('update customer professional error:', error);
+    const message = error?.message || 'Failed to update professional profile.';
+    const status = /Unauthorized|أدخل|اختر|حدّد|أضف/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.get('/customer/my-professionals', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      listMyCustomerProfessionalProfiles,
+    } = require('../supabase_repo/customer_professionals');
+    const rows = await listMyCustomerProfessionalProfiles(phone);
+    return res.json(rows);
+  } catch (error) {
+    console.error('list my customer professionals error:', error);
+    return res
+      .status(500)
+      .json({ message: error?.message || 'Failed to load professional profiles.' });
+  }
+});
+
+router.get('/customer/my-professional', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const professionId = String(
+      req.query.professionId ?? req.query.profession_id ?? req.query.categoryId ?? '',
+    ).trim();
+    const {
+      getMyCustomerProfessionalProfile,
+    } = require('../supabase_repo/customer_professionals');
+    const row = await getMyCustomerProfessionalProfile(phone, professionId);
+    return res.json(row);
+  } catch (error) {
+    console.error('get my customer professional error:', error);
+    return res
+      .status(500)
+      .json({ message: error?.message || 'Failed to load professional profile.' });
+  }
+});
+
+router.get('/customer/my-professional/has', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const professionId = String(
+      req.query.professionId ?? req.query.profession_id ?? req.query.categoryId ?? '',
+    ).trim();
+    const {
+      hasMyCustomerProfessionalProfile,
+    } = require('../supabase_repo/customer_professionals');
+    const result = await hasMyCustomerProfessionalProfile(phone, professionId);
+    return res.json(result);
+  } catch (error) {
+    console.error('has my customer professional error:', error);
+    return res
+      .status(500)
+      .json({ message: error?.message || 'Failed to check professional profile.' });
+  }
+});
+
 module.exports = router;

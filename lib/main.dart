@@ -582,7 +582,8 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
             !driver.hasDriverProfile &&
             !courier.hasCourierProfile) {
           // كان يريد نشر عقار — لا نعطّله بإعداد الملف الآن
-          if (!shell.navigation.pendingRealEstateCustomerPublish) {
+          if (!shell.navigation.pendingRealEstateCustomerPublish &&
+              !shell.navigation.pendingProfessionalCustomerPublish) {
             return wrapLocation(
               const ExitConfirmScope(child: CustomerSetupScreen()),
             );

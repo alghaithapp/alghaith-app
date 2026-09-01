@@ -926,6 +926,74 @@ class DatabaseRepository {
     );
   }
 
+  Future<Map<String, dynamic>> saveCustomerProfessionalProfile(
+    Map<String, dynamic> profile,
+  ) async {
+    final result = await ApiClient.instance.post(
+      '/db/customer/professionals',
+      body: profile,
+    );
+    if (result is Map) {
+      return Map<String, dynamic>.from(result);
+    }
+    return const {};
+  }
+
+  Future<Map<String, dynamic>> updateCustomerProfessionalProfile(
+    Map<String, dynamic> profile,
+  ) async {
+    final result = await ApiClient.instance.put(
+      '/db/customer/professionals',
+      body: profile,
+    );
+    if (result is Map) {
+      return Map<String, dynamic>.from(result);
+    }
+    return const {};
+  }
+
+  Future<Map<String, dynamic>?> loadMyCustomerProfessionalProfile({
+    String? professionId,
+  }) async {
+    final query = <String, String>{};
+    final pid = professionId?.trim();
+    if (pid != null && pid.isNotEmpty) {
+      query['professionId'] = pid;
+    }
+    final result = await ApiClient.instance.get(
+      '/db/customer/my-professional',
+      queryParameters: query.isEmpty ? null : query,
+    );
+    if (result is Map && result.isNotEmpty) {
+      return Map<String, dynamic>.from(result);
+    }
+    return null;
+  }
+
+  Future<List<Map<String, dynamic>>> loadMyCustomerProfessionalProfiles() async {
+    final result =
+        await ApiClient.instance.get('/db/customer/my-professionals');
+    if (result is! List) return const [];
+    return result
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  Future<bool> hasMyCustomerProfessionalProfile({String? professionId}) async {
+    final query = <String, String>{};
+    final pid = professionId?.trim();
+    if (pid != null && pid.isNotEmpty) {
+      query['professionId'] = pid;
+    }
+    final result = await ApiClient.instance.get(
+      '/db/customer/my-professional/has',
+      queryParameters: query.isEmpty ? null : query,
+    );
+    if (result is Map) return result['has'] == true;
+    return false;
+  }
+
   Future<Map<String, dynamic>> replyMerchantReview(
     String phone,
     String reviewId,

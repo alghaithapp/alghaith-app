@@ -161,7 +161,11 @@ function ProfessionalsTable({ rows }: { rows: ProfessionalSummary[] }) {
               </td>
               <td>
                 <Link
-                  to={`/admin/professionals/${encodeURIComponent(p.phone)}`}
+                  to={`/admin/professionals/${encodeURIComponent(p.phone)}${
+                    p.professionalCategoryId
+                      ? `?professionId=${encodeURIComponent(p.professionalCategoryId)}`
+                      : ''
+                  }`}
                   className="adm-btn adm-btn-secondary adm-btn-sm"
                 >
                   إدارة

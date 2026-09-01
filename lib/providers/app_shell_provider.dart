@@ -240,6 +240,19 @@ class AppShellProvider extends ChangeNotifier {
   bool takePendingRealEstateCustomerPublish() =>
       navigation.takePendingRealEstateCustomerPublish();
 
+  void requestProfessionalCustomerPublish({required String professionId}) {
+    navigation.requestProfessionalCustomerPublish(professionId: professionId);
+    notifyListeners();
+  }
+
+  void clearProfessionalCustomerPublish() {
+    navigation.clearProfessionalCustomerPublish();
+    notifyListeners();
+  }
+
+  bool takePendingProfessionalCustomerPublish() =>
+      navigation.takePendingProfessionalCustomerPublish();
+
   int? takePendingMerchantTab() => navigation.takePendingMerchantTab();
 
   int? takePendingDeliveryTab() => navigation.takePendingDeliveryTab();

@@ -47,7 +47,14 @@ router.put('/merchant-profile', async (req, res) => {
     return res.json(serializeMerchantProfileForClient(row));
   } catch (error) {
     console.error('save merchant-profile error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to save merchant profile.' });
+    const message = error?.message || 'Failed to save merchant profile.';
+    if (String(message).includes('PROFESSIONALS_CUSTOMER_ONLY')) {
+      return res.status(403).json({
+        message: 'نشر المهنيين متاح من حساب الزبون في قسم المهنيين فقط.',
+        code: 'PROFESSIONALS_CUSTOMER_ONLY',
+      });
+    }
+    return res.status(500).json({ message });
   }
 });
 
@@ -105,6 +112,13 @@ router.put('/merchant-product', async (req, res) => {
         message:
           'نشر العقارات متاح من حساب الزبون في قسم العقارات فقط.',
         code: 'REAL_ESTATE_CUSTOMER_ONLY',
+      });
+    }
+    if (String(message).includes('PROFESSIONALS_CUSTOMER_ONLY')) {
+      return res.status(403).json({
+        message:
+          'نشر المهنيين متاح من حساب الزبون في قسم المهنيين فقط.',
+        code: 'PROFESSIONALS_CUSTOMER_ONLY',
       });
     }
     const status =

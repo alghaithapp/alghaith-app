@@ -25,6 +25,7 @@ const media_assets = require('./media_assets');
 const customer_offers = require('./customer_offers');
 const customer_used = require('./customer_used');
 const customer_real_estate = require('./customer_real_estate');
+const customer_professionals = require('./customer_professionals');
 
 module.exports = {
   // Common / Config
@@ -89,6 +90,9 @@ module.exports = {
 
   // Customer real estate listings
   ...customer_real_estate,
+
+  // Customer professional profiles
+  ...customer_professionals,
 
   // Notification outbox
   ...require('./notification_outbox'),

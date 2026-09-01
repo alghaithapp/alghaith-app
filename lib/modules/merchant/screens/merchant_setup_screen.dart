@@ -2299,13 +2299,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         subtitleAr: 'قائمة طعام وطلبات توصيل',
         color: const Color(0xFFF5A01D),
       ),
-      _BusinessTypeOption(
-        id: 'professionals',
-        icon: Icons.engineering_rounded,
-        titleAr: 'مهني',
-        subtitleAr: 'سباك، كهربائي، نجار، صيانة…',
-        color: const Color(0xFF5C6BC0),
-      ),
     ];
 
     // الخيارات الأخرى — قائمة مدمجة أصغر

@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
 import '../../../services/supabase_service.dart';
+import '../../../utils/guest_gate.dart';
 import '../../../utils/helpers.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/whatsapp_icon.dart';
+import '../professional_publish_flow.dart';
+import 'my_customer_professional_screen.dart';
 import 'shopping_shared_widgets.dart';
 
 enum _ProfessionalsFilter { all, available, baghdad, nearby }
@@ -192,6 +195,35 @@ class _ProfessionalsDirectoryScreenState
                           Material(
                             color: Colors.transparent,
                             child: InkWell(
+                              onTap: () {
+                                if (!GuestGate.requireAccount(
+                                  context,
+                                  message: 'سجّل دخولك لإدارة ملفك المهني.',
+                                )) {
+                                  return;
+                                }
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        const MyCustomerProfessionalScreen(),
+                                  ),
+                                );
+                              },
+                              borderRadius: BorderRadius.circular(16),
+                              child: const SizedBox(
+                                width: 48,
+                                height: 48,
+                                child: Icon(
+                                  Icons.engineering_outlined,
+                                  color: AppColors.accent,
+                                  size: 22,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Material(
+                            color: Colors.transparent,
+                            child: InkWell(
                               onTap: () => setState(() {
                                 _searchOpen = !_searchOpen;
                                 if (!_searchOpen) {
@@ -280,6 +312,36 @@ class _ProfessionalsDirectoryScreenState
 
                 return Column(
                   children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 46,
+                        child: ElevatedButton.icon(
+                          onPressed: () => ProfessionalPublishFlow.open(
+                            context,
+                            profession: widget.profession,
+                          ),
+                          icon: const Icon(Icons.add_rounded, size: 20),
+                          label: Text(
+                            'سجّل كمهني — ${widget.profession.titleAr}',
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontWeight: FontWeight.w900,
+                              fontSize: 14.5,
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.accent,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                     const Padding(
                       padding: EdgeInsets.fromLTRB(14, 12, 14, 0),
                       child: _ProfessionalDisclaimer(),

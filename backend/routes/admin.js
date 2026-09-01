@@ -133,7 +133,14 @@ router.get('/admin/professional-details', async (req, res) => {
     if (!professionalPhone) {
       return res.status(400).json({ message: 'professionalPhone is required.' });
     }
-    const details = await getAdminProfessionalDetails(phone, professionalPhone);
+    const professionId = String(
+      parseQueryValue(req.query.professionId) ||
+        parseQueryValue(req.query.professionalCategoryId) ||
+        '',
+    ).trim();
+    const details = await getAdminProfessionalDetails(phone, professionalPhone, {
+      professionId,
+    });
     return res.json(details);
   } catch (error) {
     console.error('admin professional-details error:', error);
@@ -330,7 +337,15 @@ router.put('/admin/merchant-approval', async (req, res) => {
     if (!merchantPhone) {
       return res.status(400).json({ message: 'merchantPhone is required.' });
     }
-    const result = await toggleMerchantApprovalStatus(phone, merchantPhone, isApproved);
+    const professionId = String(
+      req.body?.professionId ??
+        req.body?.professionalCategoryId ??
+        req.body?.professional_category_id ??
+        '',
+    ).trim();
+    const result = await toggleMerchantApprovalStatus(phone, merchantPhone, isApproved, {
+      professionId,
+    });
     await auditAdminAction(phone, {
       action: isApproved ? 'account.approve' : 'account.unapprove',
       entityType: 'merchant',

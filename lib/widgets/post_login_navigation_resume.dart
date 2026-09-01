@@ -4,11 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../modules/auth/services/auth_service.dart';
+import '../modules/marketplace/professional_publish_flow.dart';
 import '../modules/real_estate/real_estate_publish_flow.dart';
 import '../providers/app_provider.dart';
 import '../providers/app_shell_provider.dart';
 
-/// يستأنف التنقّل المعلّق بعد اكتمال تسجيل الدخول (مثل نشر عقار من قسم العقارات).
+/// يستأنف التنقّل المعلّق بعد اكتمال تسجيل الدخول (مثل نشر عقار أو ملف مهني).
 class PostLoginNavigationResume extends StatefulWidget {
   final Widget child;
 
@@ -51,24 +52,23 @@ class _PostLoginNavigationResumeState extends State<PostLoginNavigationResume> {
 
     if (!auth.hasPhoneSession || auth.isGuestMode || auth.isLoggingIn) return;
     if (auth.isRestoring && !app.isReady) return;
-    if (!shell.navigation.pendingRealEstateCustomerPublish) return;
 
-    // لا نفتح واجهة التاجر — ننتظر دور الزبون بعد setPhoneSession.
+    final pendingRe = shell.navigation.pendingRealEstateCustomerPublish;
+    final pendingPro = shell.navigation.pendingProfessionalCustomerPublish;
+    if (!pendingRe && !pendingPro) return;
+
     final role = auth.userRole;
-    if (role != null &&
-        role != 'customer' &&
-        role != 'admin') {
+    if (role != null && role != 'customer' && role != 'admin') {
       return;
     }
 
     _resumeInProgress = true;
-    if (!shell.takePendingRealEstateCustomerPublish()) {
-      _resumeInProgress = false;
-      return;
-    }
-
     try {
-      await RealEstatePublishFlow.resumeAfterLogin(context);
+      if (pendingRe && shell.takePendingRealEstateCustomerPublish()) {
+        await RealEstatePublishFlow.resumeAfterLogin(context);
+      } else if (pendingPro && shell.takePendingProfessionalCustomerPublish()) {
+        await ProfessionalPublishFlow.resumeAfterLogin(context);
+      }
     } finally {
       if (mounted) _resumeInProgress = false;
     }

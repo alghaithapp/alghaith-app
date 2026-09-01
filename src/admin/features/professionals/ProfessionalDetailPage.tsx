@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   deleteAdminAccount,
@@ -15,6 +15,8 @@ import { useProfessionalCategories, enabledProfessionalCategories } from './useP
 
 export function ProfessionalDetailPage() {
   const { phone = '' } = useParams();
+  const [searchParams] = useSearchParams();
+  const professionId = searchParams.get('professionId')?.trim() || '';
   const professionalPhone = decodeURIComponent(phone);
   const token = useAdminToken();
   const { hasPermission } = useAuth();
@@ -29,8 +31,8 @@ export function ProfessionalDetailPage() {
   const [categoryError, setCategoryError] = useState('');
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['professional-details', professionalPhone],
-    queryFn: () => loadProfessionalDetails(token, professionalPhone),
+    queryKey: ['professional-details', professionalPhone, professionId],
+    queryFn: () => loadProfessionalDetails(token, professionalPhone, professionId || undefined),
     enabled: Boolean(professionalPhone),
   });
 
@@ -40,7 +42,13 @@ export function ProfessionalDetailPage() {
   };
 
   const approveMut = useMutation({
-    mutationFn: (approved: boolean) => toggleMerchantApproval(token, professionalPhone, approved),
+    mutationFn: (approved: boolean) =>
+      toggleMerchantApproval(
+        token,
+        professionalPhone,
+        approved,
+        professionId || data?.professional.categoryId,
+      ),
     onSuccess: invalidate,
   });
 

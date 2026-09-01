@@ -318,6 +318,13 @@ const ACCOUNT_APPROVAL_SERVICES = new Set([
 /** حسابات تحتاج موافقة إدارية على التسجيل (مهنيين، سياحة، صحة وجمال). باقي التجار: موافقة على المنتجات فقط. */
 function merchantAccountRequiresApproval(profile) {
   if (!profile) return false;
+  const info = normalizeObject(profile.professional_info ?? profile.professionalInfo);
+  if (info.customer_professional === true || info.customerProfessional === true) {
+    return true;
+  }
+  if (String(profile.professional_category_id ?? profile.professionalCategoryId ?? '').trim()) {
+    return true;
+  }
   const primary = String(
     profile.primary_service_id ?? profile.primaryServiceId ?? ''
   ).trim();
@@ -1125,6 +1132,38 @@ async function getMerchantProfileForClient(phone) {
 }
 
 async function saveMerchantProfile(phone, data = {}) {
+  const adminBypass = data._adminModerationBypass === true;
+  const allowCustomerProfessional = data.allowCustomerProfessional === true;
+  if (!adminBypass && !allowCustomerProfessional) {
+    const primary = String(
+      data.primary_service_id ?? data.primaryServiceId ?? '',
+    ).trim();
+    if (primary === 'professionals') {
+      throw new Error(
+        'PROFESSIONALS_CUSTOMER_ONLY: نشر المهنيين متاح من قسم المهنيين بحساب الزبون فقط.',
+      );
+    }
+    const incomingServiceIds = data.service_ids ?? data.serviceIds;
+    if (incomingServiceIds !== undefined) {
+      const ids = normalizeArray(incomingServiceIds).map((item) => String(item).trim());
+      if (ids.includes('professionals')) {
+        throw new Error(
+          'PROFESSIONALS_CUSTOMER_ONLY: نشر المهنيين متاح من قسم المهنيين بحساب الزبون فقط.',
+        );
+      }
+    }
+    if (
+      data.professional_category_id !== undefined ||
+      data.professionalCategoryId !== undefined ||
+      data.professional_info !== undefined ||
+      data.professionalInfo !== undefined
+    ) {
+      throw new Error(
+        'PROFESSIONALS_CUSTOMER_ONLY: نشر المهنيين متاح من قسم المهنيين بحساب الزبون فقط.',
+      );
+    }
+  }
+
   const appUser = await ensureAppUser(phone, data);
   const basePayload = { updated_at: nowIso() };
   const showPhoneToCustomers = parseOptionalBoolean(
@@ -1409,7 +1448,6 @@ async function saveMerchantProfile(phone, data = {}) {
   }
   const phoneKey = await resolvePhoneKey(phone);
   const existingProfile = await getMerchantProfile(phoneKey);
-  const adminBypass = data._adminModerationBypass === true;
   if (
     existingProfile &&
     isMerchantApproved(existingProfile) &&
@@ -2203,24 +2241,45 @@ function enrichProfessionalProfileRow(row) {
 }
 
 async function listProfessionalProfiles(professionId = '') {
-  const profiles = await selectMany('merchant_profiles');
   const target = String(professionId || '').trim();
-  return profiles
+  const {
+    listCustomerProfessionalDirectoryRows,
+  } = require('./customer_professionals');
+
+  const [customerRows, profiles] = await Promise.all([
+    listCustomerProfessionalDirectoryRows(target),
+    selectMany('merchant_profiles'),
+  ]);
+
+  const seen = new Set(
+    customerRows.map(
+      (row) =>
+        `${String(row.phone || '').trim()}::${String(row.professional_category_id || '').trim()}`,
+    ),
+  );
+
+  const legacyRows = profiles
     .filter((row) => {
       if (isMerchantFrozen(row)) return false;
       if (!isMerchantApproved(row)) return false;
       if (row.is_open === false) return false;
-      const serviceIds = normalizeArray(row.service_ids);
-      const hasProfessionals = serviceIds
-        .map((item) => String(item))
-        .includes('professionals');
-      if (!hasProfessionals) return false;
-      if (!isMerchantServiceEnabled(row, 'professionals')) return false;
-      if (!target) return true;
       const categoryId = String(row.professional_category_id || '').trim();
-      return categoryId === target;
+      if (!categoryId) return false;
+      const info = normalizeObject(row.professional_info);
+      const isCustomer =
+        info.customer_professional === true || info.customerProfessional === true;
+      if (isCustomer) {
+        const key = `${String(row.phone || '').trim()}::${categoryId}`;
+        if (seen.has(key)) return false;
+      }
+      const name = String(info.name ?? row.store_name ?? '').trim();
+      if (!name) return false;
+      if (target && categoryId !== target) return false;
+      return true;
     })
     .map((row) => enrichProfessionalProfileRow(row));
+
+  return [...customerRows.map((row) => enrichProfessionalProfileRow(row)), ...legacyRows];
 }
 
 

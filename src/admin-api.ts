@@ -223,12 +223,33 @@ export async function loadProfessionals(token: string): Promise<ProfessionalSumm
   return request<ProfessionalSummary[]>(DATABASE_API_BASE_URL, '/db/admin/professionals', { token });
 }
 
-export async function loadProfessionalDetails(token: string, professionalPhone: string): Promise<ProfessionalDetails> {
+export async function loadProfessionalDetails(
+  token: string,
+  professionalPhone: string,
+  professionId?: string,
+): Promise<ProfessionalDetails> {
+  const q = new URLSearchParams({ professionalPhone });
+  const pid = professionId?.trim();
+  if (pid) q.set('professionId', pid);
   return request<ProfessionalDetails>(
     DATABASE_API_BASE_URL,
-    `/db/admin/professional-details?${new URLSearchParams({ professionalPhone })}`,
+    `/db/admin/professional-details?${q.toString()}`,
     { token },
   );
+}
+
+export async function toggleMerchantApproval(
+  token: string,
+  merchantPhone: string,
+  isApproved: boolean,
+  professionId?: string,
+) {
+  const body: Record<string, unknown> = { merchantPhone, isApproved };
+  const pid = professionId?.trim();
+  if (pid) body.professionId = pid;
+  return request(DATABASE_API_BASE_URL, '/db/admin/merchant-approval', {
+    token, method: 'PUT', body: JSON.stringify(body),
+  });
 }
 
 export async function loadCouriers(token: string): Promise<CourierSummary[]> {
@@ -311,12 +332,6 @@ export async function rejectDriverApplication(token: string, driverPhone: string
 
 export async function loadMerchantDetails(token: string, merchantPhone: string): Promise<MerchantDetails> {
   return request<MerchantDetails>(DATABASE_API_BASE_URL, `/db/admin/merchant-details?${new URLSearchParams({ merchantPhone })}`, { token });
-}
-
-export async function toggleMerchantApproval(token: string, merchantPhone: string, isApproved: boolean) {
-  return request(DATABASE_API_BASE_URL, '/db/admin/merchant-approval', {
-    token, method: 'PUT', body: JSON.stringify({ merchantPhone, isApproved }),
-  });
 }
 
 // -- Admin Merchant Products Management --

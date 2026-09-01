@@ -13,6 +13,10 @@ class AppNavigationState {
   /// بعد تسجيل الدخول من «انشر عقارك» — افتح قسم العقارات كزبون لا كتاجر.
   bool pendingRealEstateCustomerPublish = false;
 
+  /// بعد تسجيل الدخول من «سجّل كمهني» — افتح قسم المهنيين كزبون.
+  bool pendingProfessionalCustomerPublish = false;
+  String? pendingProfessionalCategoryId;
+
   void reset() {
     pendingMainTab = null;
     pendingMerchantTab = null;
@@ -23,6 +27,8 @@ class AppNavigationState {
     pendingOrderIdDelivery = null;
     pendingOrderIdDriver = null;
     pendingRealEstateCustomerPublish = false;
+    pendingProfessionalCustomerPublish = false;
+    pendingProfessionalCategoryId = null;
   }
 
   void requestRealEstateCustomerPublish() {
@@ -36,6 +42,22 @@ class AppNavigationState {
   bool takePendingRealEstateCustomerPublish() {
     if (!pendingRealEstateCustomerPublish) return false;
     pendingRealEstateCustomerPublish = false;
+    return true;
+  }
+
+  void requestProfessionalCustomerPublish({required String professionId}) {
+    pendingProfessionalCustomerPublish = true;
+    pendingProfessionalCategoryId = professionId.trim();
+  }
+
+  void clearProfessionalCustomerPublish() {
+    pendingProfessionalCustomerPublish = false;
+    pendingProfessionalCategoryId = null;
+  }
+
+  bool takePendingProfessionalCustomerPublish() {
+    if (!pendingProfessionalCustomerPublish) return false;
+    pendingProfessionalCustomerPublish = false;
     return true;
   }
 

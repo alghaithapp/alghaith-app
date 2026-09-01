@@ -1120,9 +1120,17 @@ function isAdminProfessionalSummary(merchantSummary, profile) {
 async function getAllProfessionals(adminPhone) {
   await assertAdminAccess(adminPhone);
 
-  const [merchants, profiles] = await Promise.all([
+  const { isCustomerProfessionalServiceRow } = require('./customer_professionals');
+
+  const [merchants, profiles, serviceProfiles] = await Promise.all([
     getAllMerchants(adminPhone),
     selectMany('merchant_profiles', [], { column: 'updated_at', ascending: false }),
+    selectMany(
+      'merchant_service_profiles',
+      [{ method: 'eq', column: 'service_id', value: 'professionals' }],
+      { column: 'updated_at', ascending: false },
+      2000,
+    ),
   ]);
 
   const profileByPhone = {};
@@ -1137,14 +1145,22 @@ async function getAllProfessionals(adminPhone) {
   const seen = new Set();
   const result = [];
 
+  const pushProfessional = (entry) => {
+    const phone = String(entry.phone || '').trim();
+    const categoryId = String(entry.professionalCategoryId || '').trim();
+    const dedupeKey = categoryId ? `${phone}::${categoryId}` : phone;
+    if (!phone || seen.has(dedupeKey)) return;
+    seen.add(dedupeKey);
+    result.push(entry);
+  };
+
   for (const merchant of merchants) {
     const phone = String(merchant.phone || '').trim();
-    if (!phone || seen.has(phone)) continue;
+    if (!phone) continue;
 
     const profile = profileByPhone[phone] || null;
     if (!isAdminProfessionalSummary(merchant, profile)) continue;
 
-    seen.add(phone);
     const categoryId = String(
       profile?.professional_category_id ||
         normalizeObject(profile?.professional_info)?.professionId ||
@@ -1152,8 +1168,43 @@ async function getAllProfessionals(adminPhone) {
     ).trim();
     const { profileImage, workSamples } = extractProfessionalMedia(profile || {});
 
-    result.push({
+    pushProfessional({
       ...merchant,
+      professionalCategoryId: categoryId,
+      professionalCategoryLabel: mapProfessionalCategoryLabel(categoryId),
+      profileImageUrl: profileImage,
+      workSampleCount: workSamples.length,
+    });
+  }
+
+  for (const serviceProfile of serviceProfiles) {
+    if (!isCustomerProfessionalServiceRow(serviceProfile)) continue;
+    const phone = String(serviceProfile.phone || '').trim();
+    const categoryId = String(
+      serviceProfile.professional_category_id ||
+        serviceProfile.service_sub_category ||
+        normalizeObject(serviceProfile.professional_info)?.professionId ||
+        '',
+    ).trim();
+    if (!phone || !categoryId) continue;
+
+    const shell = profileByPhone[phone] || {};
+    const info = normalizeObject(serviceProfile.professional_info);
+    const { profileImage, workSamples } = extractProfessionalMedia({
+      ...serviceProfile,
+      professional_info: info,
+    });
+
+    pushProfessional({
+      phone,
+      storeName: String(serviceProfile.store_name || info.name || '').trim(),
+      fullName: String(info.name || serviceProfile.store_name || '').trim(),
+      approvalStatus:
+        serviceProfile.approval_status ||
+        (serviceProfile.is_approved ? 'approved' : 'pending'),
+      isApproved: serviceProfile.is_approved === true,
+      isProfessional: true,
+      isFrozen: shell.is_frozen === true || shell.isFrozen === true,
       professionalCategoryId: categoryId,
       professionalCategoryLabel: mapProfessionalCategoryLabel(categoryId),
       profileImageUrl: profileImage,
@@ -1173,12 +1224,69 @@ async function getAllProfessionals(adminPhone) {
   });
 }
 
-async function getAdminProfessionalDetails(adminPhone, professionalPhone) {
+async function getAdminProfessionalDetails(adminPhone, professionalPhone, options = {}) {
   const base = await getAdminMerchantDetails(adminPhone, professionalPhone, {
     skipProducts: true,
     skipOrders: true,
   });
-  const profile = await getMerchantProfile(professionalPhone);
+
+  const professionId = String(
+    options.professionId ??
+      options.professionalCategoryId ??
+      options.professional_category_id ??
+      '',
+  ).trim();
+
+  const { PROFESSIONALS_SERVICE_ID } = require('./customer_professionals');
+  const { getMerchantServiceProfile } = require('./merchant_service_profiles');
+  let profile = await getMerchantProfile(professionalPhone);
+  let serviceProfile = null;
+  if (professionId) {
+    serviceProfile = await getMerchantServiceProfile(
+      professionalPhone,
+      PROFESSIONALS_SERVICE_ID,
+      professionId,
+    );
+  }
+
+  if (serviceProfile) {
+    const info = normalizeObject(serviceProfile.professional_info);
+    const categoryId = String(
+      serviceProfile.professional_category_id ||
+        serviceProfile.service_sub_category ||
+        info.professionId ||
+        '',
+    ).trim();
+    const { profileImage, workSamples } = extractProfessionalMedia({
+      ...serviceProfile,
+      professional_info: info,
+    });
+    const visibility = resolveMerchantContactVisibility(profile || {});
+
+    return {
+      ...base,
+      approvalStatus:
+        serviceProfile.approval_status ||
+        (serviceProfile.is_approved ? 'approved' : 'pending'),
+      isApproved: serviceProfile.is_approved === true,
+      professional: {
+        categoryId,
+        categoryLabel: mapProfessionalCategoryLabel(categoryId),
+        profileImageUrl: profileImage,
+        workSampleUrls: workSamples,
+        description: String(serviceProfile.description || info.description || '').trim(),
+        contactPhone: String(info.phone || serviceProfile.phone || '').trim(),
+        whatsapp: String(info.whatsapp || info.phone || serviceProfile.phone || '').trim(),
+        openTime: String(serviceProfile.open_time || info.openTime || '').trim(),
+        closeTime: String(serviceProfile.close_time || info.closeTime || '').trim(),
+        showPhoneToCustomers: visibility.showPhoneToCustomers,
+        showWhatsAppToCustomers: visibility.showWhatsAppToCustomers,
+        rejectionMessageAr: merchantRejectionMessage(serviceProfile),
+        professionalInfo: info,
+      },
+    };
+  }
+
   if (!profile) {
     throw new Error('Professional not found.');
   }
@@ -1463,11 +1571,18 @@ async function rejectCourierApplication(
   return { success: true, courier: mapped };
 }
 
-async function toggleMerchantApprovalStatus(adminPhone, merchantPhone, isApproved) {
+async function toggleMerchantApprovalStatus(adminPhone, merchantPhone, isApproved, options = {}) {
   await assertAdminAccess(adminPhone);
 
   const phoneKey = await resolvePhoneKey(merchantPhone);
   await ensureMerchantProfileRecord(phoneKey);
+
+  const professionId = String(
+    options.professionId ??
+      options.professionalCategoryId ??
+      options.professional_category_id ??
+      '',
+  ).trim();
 
   const patch = {
     isApproved: Boolean(isApproved),
@@ -1476,6 +1591,45 @@ async function toggleMerchantApprovalStatus(adminPhone, merchantPhone, isApprove
     rejectionMessageAr: null,
     rejectedAt: null,
   };
+
+  try {
+    const {
+      isCustomerProfessionalServiceRow,
+      PROFESSIONALS_SERVICE_ID,
+    } = require('./customer_professionals');
+    const { saveMerchantServiceProfile, listMerchantServiceProfiles } = require('./merchant_service_profiles');
+    const servicePatch = {
+      is_approved: Boolean(isApproved),
+      approval_status: Boolean(isApproved) ? 'approved' : 'pending',
+    };
+
+    if (professionId) {
+      await saveMerchantServiceProfile(
+        phoneKey,
+        PROFESSIONALS_SERVICE_ID,
+        servicePatch,
+        professionId,
+      );
+    } else {
+      const rows = await listMerchantServiceProfiles(phoneKey);
+      const professionalRows = rows.filter(isCustomerProfessionalServiceRow);
+      if (professionalRows.length > 0) {
+        for (const row of professionalRows) {
+          const categoryId = String(row.service_sub_category || row.professional_category_id || '').trim();
+          if (!categoryId) continue;
+          await saveMerchantServiceProfile(
+            phoneKey,
+            PROFESSIONALS_SERVICE_ID,
+            servicePatch,
+            categoryId,
+          );
+        }
+      }
+    }
+  } catch (serviceError) {
+    console.error('sync professional service approval error:', serviceError?.message || serviceError);
+  }
+
   await updateMerchantApprovalRecord(phoneKey, patch);
 
   if (Boolean(isApproved)) {
