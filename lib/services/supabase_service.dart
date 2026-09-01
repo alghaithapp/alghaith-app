@@ -477,6 +477,17 @@ class SupabaseService {
         comment: comment,
       );
 
+  static Future<void> rateCourier({
+    required String courierPhone,
+    required int stars,
+    String? comment,
+  }) =>
+      _db.rateCourier(
+        courierPhone: courierPhone,
+        stars: stars,
+        comment: comment,
+      );
+
   static Future<List<Map<String, dynamic>>> loadAllMerchants() =>
       _db.loadAllMerchants();
   static Future<List<Map<String, dynamic>>> loadAllCouriers() =>

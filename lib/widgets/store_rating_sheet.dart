@@ -19,6 +19,10 @@ Future<StoreRatingResult?> showStoreRatingSheet(
   BuildContext context, {
   required String storeName,
   String? orderLabel,
+  String title = 'تقييم المتجر',
+  String subtitle = 'رأيك يساعدنا على تحسين الخدمة للمتسوقين القادمين.',
+  String commentHint = 'مثال: التوصيل سريع والمنتجات كما في الصور',
+  IconData headerIcon = Icons.star_rounded,
 }) {
   return showModalBottomSheet<StoreRatingResult>(
     context: context,
@@ -30,6 +34,10 @@ Future<StoreRatingResult?> showStoreRatingSheet(
     builder: (ctx) => _StoreRatingSheet(
       storeName: storeName,
       orderLabel: orderLabel,
+      title: title,
+      subtitle: subtitle,
+      commentHint: commentHint,
+      headerIcon: headerIcon,
     ),
   );
 }
@@ -38,10 +46,18 @@ class _StoreRatingSheet extends StatefulWidget {
   const _StoreRatingSheet({
     required this.storeName,
     this.orderLabel,
+    this.title = 'تقييم المتجر',
+    this.subtitle = 'رأيك يساعدنا على تحسين الخدمة للمتسوقين القادمين.',
+    this.commentHint = 'مثال: التوصيل سريع والمنتجات كما في الصور',
+    this.headerIcon = Icons.star_rounded,
   });
 
   final String storeName;
   final String? orderLabel;
+  final String title;
+  final String subtitle;
+  final String commentHint;
+  final IconData headerIcon;
 
   @override
   State<_StoreRatingSheet> createState() => _StoreRatingSheetState();
@@ -124,30 +140,30 @@ class _StoreRatingSheetState extends State<_StoreRatingSheet> {
                             color: _star.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(14),
                           ),
-                          child: const Icon(
-                            Icons.star_rounded,
+                          child: Icon(
+                            widget.headerIcon,
                             color: _star,
                             size: 26,
                           ),
                         ),
                         const SizedBox(width: 12),
-                        const Expanded(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'تقييم المتجر',
-                                style: TextStyle(
+                                widget.title,
+                                style: const TextStyle(
                                   fontFamily: 'Cairo',
                                   fontWeight: FontWeight.w800,
                                   fontSize: 18,
                                   color: Color(0xFF152024),
                                 ),
                               ),
-                              SizedBox(height: 4),
+                              const SizedBox(height: 4),
                               Text(
-                                'رأيك يساعدنا على تحسين الخدمة للمتسوقين القادمين.',
-                                style: TextStyle(
+                                widget.subtitle,
+                                style: const TextStyle(
                                   fontFamily: 'Cairo',
                                   fontSize: 13.5,
                                   height: 1.5,
@@ -294,8 +310,7 @@ class _StoreRatingSheetState extends State<_StoreRatingSheet> {
                         fontSize: 14,
                       ),
                       decoration: InputDecoration(
-                        hintText:
-                            'مثال: التوصيل سريع والمنتجات كما في الصور',
+                        hintText: widget.commentHint,
                         hintStyle: TextStyle(
                           fontFamily: 'Cairo',
                           fontSize: 12.5,

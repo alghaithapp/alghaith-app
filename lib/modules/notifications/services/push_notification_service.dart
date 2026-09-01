@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../firebase_options.dart';
 import '../../../services/supabase_service.dart';
 import '../../../core/utils/phone_utils.dart';
+import '../../taxi/services/taxi_driver_background_sync.dart';
 import 'push_notification_inbox.dart';
 
 /// نتيجة محاولة ربط توكن الإشعارات — لعرض رسالة واضحة للمستخدم.
@@ -42,6 +43,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     }
   }
   await PushNotificationInbox.handleIncoming(message);
+  await TaxiDriverBackgroundSync.handleBackgroundPush(message);
 }
 
 class PushNotificationService {

@@ -628,6 +628,34 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 color: Colors.amber.shade700,
                 onTap: () => _showRatingDialog(order),
               ),
+            if (isCompleted &&
+                (order.courierPhone?.trim().isNotEmpty ?? false) &&
+                !checkout.isCourierRated(order.id))
+              _actionChip(
+                label: 'قيم المندوب',
+                color: const Color(0xFF00838F),
+                onTap: () => _showCourierRatingDialog(order),
+              ),
+            if (isCompleted &&
+                (order.courierPhone?.trim().isNotEmpty ?? false) &&
+                checkout.isCourierRated(order.id))
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Text(
+                  'تم تقييم المندوب ✓',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                    color: Colors.grey,
+                  ),
+                ),
+              ),
             if (order.isRated)
               Container(
                 padding:
@@ -878,13 +906,59 @@ class _OrdersScreenState extends State<OrdersScreen> {
           ),
         ),
       );
-    } catch (e) {
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تعذر إرسال التقييم. حاول مجدداً.',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _showCourierRatingDialog(ActiveOrder order) async {
+    final courierPhone = order.courierPhone?.trim() ?? '';
+    if (courierPhone.isEmpty) return;
+
+    final result = await showStoreRatingSheet(
+      context,
+      storeName: 'مندوب التوصيل',
+      orderLabel: order.orderNumber.isEmpty
+          ? null
+          : 'طلب #${order.orderNumber}',
+      title: 'قيّم المندوب',
+      subtitle: 'كيف كانت تجربة التوصيل؟ تقييمك يساعدنا على تحسين الخدمة.',
+      commentHint: 'مثال: وصل الطلب بسرعة وبأمان',
+      headerIcon: Icons.delivery_dining_rounded,
+    );
+    if (result == null || !mounted) return;
+
+    try {
+      final ok = await context.checkoutProvider.submitCourierReview(
+        orderId: order.id,
+        courierPhone: courierPhone,
+        stars: result.stars,
+        comment: result.comment,
+      );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'خطأ: $e',
+            ok ? 'شكراً لتقييم المندوب!' : 'تعذر إرسال التقييم.',
             style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تعذر إرسال التقييم. حاول مجدداً.',
+            style: TextStyle(fontFamily: 'Cairo'),
           ),
         ),
       );

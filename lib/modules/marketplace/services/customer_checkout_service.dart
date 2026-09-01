@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/checkout/cart_promo.dart';
 import '../../../core/orders/order_adjustment.dart';
@@ -48,6 +49,10 @@ class CustomerCheckoutService extends ChangeNotifier {
   List<CartItem> get cart => cartState.cart;
   List<ActiveOrder> get orders => ordersState.orders;
   int get customerActiveOrdersCount => ordersState.activeCount;
+
+  static const _courierRatedOrdersKey = 'customer_courier_rated_orders_v1';
+  final Set<String> _courierRatedOrderIds = {};
+  bool _courierRatedLoaded = false;
   List<String> get addresses => List<String>.unmodifiable(ordersState.addresses);
 
   String get selectedCategory => cartState.selectedCategory;
@@ -500,6 +505,49 @@ class CustomerCheckoutService extends ChangeNotifier {
     ordersState.orders[index] = updated;
     await _persistOrder(updated);
     notifyListeners();
+  }
+
+  Future<void> _ensureCourierRatedLoaded() async {
+    if (_courierRatedLoaded) return;
+    _courierRatedLoaded = true;
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getStringList(_courierRatedOrdersKey) ?? const [];
+    _courierRatedOrderIds
+      ..clear()
+      ..addAll(raw.map((e) => e.trim()).where((e) => e.isNotEmpty));
+  }
+
+  bool isCourierRated(String orderId) {
+    final id = orderId.trim();
+    if (id.isEmpty) return false;
+    return _courierRatedOrderIds.contains(id);
+  }
+
+  Future<bool> submitCourierReview({
+    required String orderId,
+    required String courierPhone,
+    required int stars,
+    String? comment,
+  }) async {
+    final id = orderId.trim();
+    final phone = courierPhone.trim();
+    if (id.isEmpty || phone.isEmpty) return false;
+
+    await _ensureCourierRatedLoaded();
+    await SupabaseService.rateCourier(
+      courierPhone: phone,
+      stars: stars,
+      comment: comment,
+    );
+
+    _courierRatedOrderIds.add(id);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      _courierRatedOrdersKey,
+      _courierRatedOrderIds.toList(),
+    );
+    notifyListeners();
+    return true;
   }
 
   Future<int> checkout({

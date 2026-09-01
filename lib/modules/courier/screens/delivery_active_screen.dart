@@ -1,6 +1,5 @@
 ﻿import 'package:flutter/material.dart';
 
-import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
 import '../../../utils/extensions.dart';
@@ -9,7 +8,6 @@ import '../../../widgets/whatsapp_icon.dart';
 import '../../../widgets/cancel_delivery_sheet.dart';
 import '../../chat/utils/chat_navigation.dart';
 import '../../courier/providers/courier_provider_context.dart';
-import '../services/delivery_service.dart';
 import 'delivery_requests_screen.dart';
 import 'delivery_shared_widgets.dart';
 
@@ -515,7 +513,14 @@ class DeliveryActiveGroupCard extends StatelessWidget {
                 try {
                   await courier.markDeliveryCompleted(group.orders.first.id);
                   if (context.mounted) {
-                    _showCourierRatingDialog(context, courier);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'تم تسليم الطلب بنجاح',
+                          style: TextStyle(fontFamily: 'Cairo'),
+                        ),
+                      ),
+                    );
                   }
                 } catch (e) {
                   if (context.mounted) {
@@ -1048,133 +1053,4 @@ class _CustomerDeliveryBlock extends StatelessWidget {
       ),
     );
   }
-}
-
-Future<void> _showCourierRatingDialog(
-  BuildContext context,
-  DeliveryService courier,
-) async {
-  var selected = 5;
-  var submitting = false;
-  final commentController = TextEditingController();
-
-  await showDialog<void>(
-    context: context,
-    builder: (dialogContext) {
-      return StatefulBuilder(
-        builder: (dialogContext, setDialogState) {
-          return Directionality(
-            textDirection: TextDirection.rtl,
-            child: AlertDialog(
-              title: const Text(
-                'قيّم المندوب',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      for (var i = 1; i <= 5; i++)
-                        IconButton(
-                          onPressed: submitting
-                              ? null
-                              : () => setDialogState(() => selected = i),
-                          icon: Icon(
-                            i <= selected
-                                ? Icons.star_rounded
-                                : Icons.star_border_rounded,
-                            color: Colors.amber,
-                            size: 34,
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: commentController,
-                    maxLines: 3,
-                    maxLength: 200,
-                    style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
-                    decoration: const InputDecoration(
-                      hintText: 'ملاحظة اختيارية عن خدمة المندوب...',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: submitting
-                      ? null
-                      : () => Navigator.of(dialogContext).pop(),
-                  child: const Text(
-                    'إلغاء',
-                    style: TextStyle(fontFamily: 'Cairo'),
-                  ),
-                ),
-                ElevatedButton(
-                  onPressed: submitting
-                      ? null
-                      : () async {
-                          setDialogState(() => submitting = true);
-                          try {
-                            await ApiClient.instance
-                                .post('/db/rate-courier', body: {
-                              'courierPhone': courier.courierPhone,
-                              'rating': selected,
-                              'comment': commentController.text.trim(),
-                            });
-                            if (dialogContext.mounted) {
-                              Navigator.of(dialogContext).pop();
-                            }
-                          } catch (_) {
-                            setDialogState(() => submitting = false);
-                            if (dialogContext.mounted) {
-                              ScaffoldMessenger.of(dialogContext).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'تعذر إرسال التقييم',
-                                    style: TextStyle(fontFamily: 'Cairo'),
-                                  ),
-                                ),
-                              );
-                            }
-                          }
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                  ),
-                  child: submitting
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text(
-                          'إرسال التقييم',
-                          style: TextStyle(
-                            fontFamily: 'Cairo',
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                ),
-              ],
-            ),
-          );
-        },
-      );
-    },
-  );
-
-  commentController.dispose();
 }

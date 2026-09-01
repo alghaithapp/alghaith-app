@@ -13,6 +13,7 @@ import '../../taxi/screens/driver/driver_home_screen.dart';
 import '../../taxi/screens/driver/driver_request_screen.dart';
 import '../../taxi/screens/driver/driver_bazaar_screen.dart';
 import '../../taxi/screens/driver/driver_earnings_screen.dart';
+import '../../taxi/services/taxi_driver_background_sync.dart';
 import '../../taxi/services/taxi_socket_service.dart';
 import '../../../services/taxi_request_coordinator.dart';
 import '../../taxi/utils/driver_readiness.dart';
@@ -95,6 +96,18 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
     unawaited(taxi.fetchIncomingRequests());
   }
 
+  Future<void> _applyBackgroundPendingRequests() async {
+    if (!mounted) return;
+    final pending = await TaxiDriverBackgroundSync.drainPendingRequests();
+    if (!mounted || pending.isEmpty) return;
+    final taxi = context.read<TaxiProvider>();
+    for (final request in pending) {
+      if (taxi.injectIncomingRequest(request)) {
+        TaxiRequestCoordinator.presentRequest(request, force: true);
+      }
+    }
+  }
+
   /// يجهّز الطلبات/الرحلات/الأرباح/التوصيل في الخلفية فور دخول الشِل.
   Future<void> _prefetchDriverWorkspace(String phone) async {
     if (!mounted) return;
@@ -117,6 +130,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
       TaxiRequestCoordinator.flushPendingPresent(force: true);
+      unawaited(_applyBackgroundPendingRequests());
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;

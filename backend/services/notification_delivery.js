@@ -96,7 +96,7 @@ async function sendPushToTokensDirect(
       apnsAps.sound = isIncomingCall ? IOS_INCOMING_CALL_SOUND : IOS_NOTIFICATION_SOUND;
       apnsAps.badge = 1;
       apnsAps.mutableContent = 1;
-      if (isIncomingCall) {
+      if (isIncomingCall || isTaxiDriver) {
         apnsAps['interruption-level'] = 'time-sensitive';
       }
     } else {

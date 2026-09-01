@@ -1159,6 +1159,22 @@ class DatabaseRepository {
     );
   }
 
+  Future<void> rateCourier({
+    required String courierPhone,
+    required int stars,
+    String? comment,
+  }) async {
+    await ApiClient.instance.post(
+      '/db/rate-courier',
+      body: {
+        'courierPhone': _phone(courierPhone),
+        'rating': stars,
+        if (comment != null && comment.trim().isNotEmpty)
+          'comment': comment.trim(),
+      },
+    );
+  }
+
   Future<List<Map<String, dynamic>>> loadAllMerchants() async {
     final result = await ApiClient.instance.get('/db/admin/merchants');
     if (result is! List) return const [];

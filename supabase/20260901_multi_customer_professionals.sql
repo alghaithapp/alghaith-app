@@ -34,8 +34,14 @@ SELECT
     NULLIF(TRIM(mp.professional_info->>'profileImageBase64'), '')
   ),
   COALESCE(mp.work_sample_images_base64, '[]'::jsonb),
-  COALESCE(NULLIF(TRIM(mp.open_time), ''), NULLIF(TRIM(mp.professional_info->>'openTime'), '')),
-  COALESCE(NULLIF(TRIM(mp.close_time), ''), NULLIF(TRIM(mp.professional_info->>'closeTime'), '')),
+  COALESCE(
+    NULLIF(TRIM(mp.open_time::text), ''),
+    NULLIF(TRIM(mp.professional_info->>'openTime'), '')
+  ),
+  COALESCE(
+    NULLIF(TRIM(mp.close_time::text), ''),
+    NULLIF(TRIM(mp.professional_info->>'closeTime'), '')
+  ),
   COALESCE(mp.is_approved, false),
   COALESCE(NULLIF(TRIM(mp.approval_status), ''), 'pending'),
   COALESCE(mp.is_open, true),
