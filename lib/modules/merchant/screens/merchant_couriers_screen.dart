@@ -44,7 +44,7 @@ class _MerchantCouriersScreenState extends State<MerchantCouriersScreen> {
   }
 
   void _syncModeFromMerchant() {
-    final merchant = context.readMerchantProvider();
+    final merchant = context.merchantProvider;
     _courierMode = merchant.merchantCourierMode;
   }
 
@@ -147,7 +147,7 @@ class _MerchantCouriersScreenState extends State<MerchantCouriersScreen> {
     if (_busy || _courierMode == mode) return;
     setState(() => _busy = true);
     try {
-      final merchant = context.readMerchantProvider();
+      final merchant = context.merchantProvider;
       await merchant.updateMerchantStore({
         'courierMode': mode,
         'courier_mode': mode,
