@@ -1,6 +1,6 @@
 name: alghaith_app
 description: "Al-Ghaith - Professional Service & Shopping App in Iraq"
-version: 1.2.388+431
+version: 1.2.389+432
 
 environment:
   sdk: '>=3.0.0 <4.0.0'

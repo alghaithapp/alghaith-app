@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>موكاب — إعداد المندوبين | الغيث</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --brand: #145b66;
+      --brand-deep: #0f4f5c;
+      --brand-light: #1a6b78;
+      --gold: #f5a01d;
+      --gold-dark: #db8e15;
+      --text: #1a1a1a;
+      --muted: #666666;
+      --line: #e4e8ea;
+      --bg: #f2f2f7;
+      --surface: #ffffff;
+      --success: #2e7d32;
+      --success-bg: #e8f5e9;
+      --warn: #e65100;
+      --warn-bg: #fff3e0;
+      --pending: #1565c0;
+      --pending-bg: #e3f2fd;
+      --error: #c62828;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      font-family: "Cairo", sans-serif;
+      color: var(--text);
+    }
+
+    body {
+      display: grid;
+      place-items: center;
+      padding: 28px 16px 48px;
+      background:
+        radial-gradient(ellipse 90% 60% at 50% -15%, rgba(20, 91, 102, 0.14), transparent 60%),
+        linear-gradient(180deg, #f8f9fb 0%, #eceff1 100%);
+    }
+
+    .page-note {
+      width: min(440px, 100%);
+      margin-bottom: 16px;
+      text-align: center;
+    }
+    .page-note .tag {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(245, 160, 29, 0.15);
+      color: var(--gold-dark);
+      font-size: 0.72rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .page-note h1 {
+      margin: 0 0 6px;
+      font-size: 1.2rem;
+      font-weight: 900;
+      color: var(--brand);
+    }
+    .page-note p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.86rem;
+      line-height: 1.6;
+    }
+
+    .phone {
+      width: min(390px, 100%);
+      background: #111;
+      border-radius: 38px;
+      padding: 11px;
+      box-shadow:
+        0 40px 90px rgba(0, 0, 0, 0.28),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    }
+
+    .phone-screen {
+      height: 780px;
+      border-radius: 28px;
+      overflow: hidden;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    /* App bar */
+    .app-bar {
+      flex-shrink: 0;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      padding: 14px 16px 12px;
+    }
+    .app-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .back-btn {
+      width: 38px;
+      height: 38px;
+      border: none;
+      border-radius: 12px;
+      background: var(--bg);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      color: var(--brand);
+    }
+    .back-btn svg { width: 20px; height: 20px; fill: currentColor; }
+    .app-bar h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 900;
+      color: var(--brand);
+    }
+    .app-bar .hint {
+      margin: 2px 0 0;
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    /* Scroll area */
+    .scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 14px 24px;
+      scrollbar-width: none;
+    }
+    .scroll::-webkit-scrollbar { display: none; }
+
+    /* Mode card */
+    .mode-card {
+      background: linear-gradient(135deg, var(--brand-deep) 0%, var(--brand-light) 100%);
+      border-radius: 18px;
+      padding: 16px;
+      color: #fff;
+      margin-bottom: 14px;
+      position: relative;
+      overflow: hidden;
+    }
+    .mode-card::after {
+      content: "";
+      position: absolute;
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.06);
+      top: -40px;
+      left: -30px;
+    }
+    .mode-card .label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      opacity: 0.85;
+      margin-bottom: 6px;
+    }
+    .mode-card .title {
+      font-size: 1rem;
+      font-weight: 900;
+      margin-bottom: 8px;
+      position: relative;
+      z-index: 1;
+    }
+    .mode-card .desc {
+      font-size: 0.78rem;
+      line-height: 1.55;
+      opacity: 0.92;
+      position: relative;
+      z-index: 1;
+    }
+    .mode-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 12px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(245, 160, 29, 0.22);
+      border: 1px solid rgba(245, 160, 29, 0.45);
+      font-size: 0.72rem;
+      font-weight: 800;
+      position: relative;
+      z-index: 1;
+    }
+    .mode-pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--gold);
+    }
+
+    /* Section */
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .section-head h3 {
+      margin: 0;
+      font-size: 0.92rem;
+      font-weight: 900;
+      color: var(--text);
+    }
+    .section-head .count {
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    /* Add form card */
+    .form-card {
+      background: var(--surface);
+      border-radius: 18px;
+      padding: 14px;
+      border: 1px solid var(--line);
+      margin-bottom: 18px;
+      box-shadow: 0 6px 20px rgba(20, 91, 102, 0.05);
+    }
+    .field {
+      margin-bottom: 10px;
+    }
+    .field label {
+      display: block;
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .field input {
+      width: 100%;
+      border: 1.5px solid var(--line);
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      background: var(--bg);
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .field input:focus {
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px rgba(20, 91, 102, 0.1);
+      background: #fff;
+    }
+    .field input::placeholder { color: #aaa; font-weight: 500; }
+
+    .add-btn {
+      width: 100%;
+      border: none;
+      border-radius: 14px;
+      padding: 13px 16px;
+      font-family: inherit;
+      font-size: 0.92rem;
+      font-weight: 900;
+      color: #fff;
+      cursor: pointer;
+      background: linear-gradient(135deg, var(--gold-dark), var(--gold));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 8px 22px rgba(245, 160, 29, 0.35);
+      transition: transform 0.12s;
+    }
+    .add-btn:active { transform: scale(0.98); }
+    .add-btn svg { width: 20px; height: 20px; fill: #fff; }
+
+    /* Courier list */
+    .courier-card {
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transition: box-shadow 0.15s;
+    }
+    .courier-card:hover {
+      box-shadow: 0 4px 16px rgba(20, 91, 102, 0.08);
+    }
+    .avatar {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      font-size: 1rem;
+      font-weight: 900;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .avatar.a1 { background: linear-gradient(135deg, #145b66, #1a8a9a); }
+    .avatar.a2 { background: linear-gradient(135deg, #db8e15, #f5a01d); }
+    .avatar.a3 { background: linear-gradient(135deg, #5c6bc0, #7986cb); }
+
+    .courier-info { flex: 1; min-width: 0; }
+    .courier-info .name {
+      font-size: 0.88rem;
+      font-weight: 900;
+      margin-bottom: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .courier-info .phone {
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-weight: 600;
+      direction: ltr;
+      text-align: right;
+    }
+
+    .badge {
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .badge.approved { background: var(--success-bg); color: var(--success); }
+    .badge.pending { background: var(--pending-bg); color: var(--pending); }
+
+    .actions {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border: none;
+      border-radius: 11px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      background: var(--bg);
+      transition: background 0.12s;
+    }
+    .icon-btn.approve { color: var(--success); }
+    .icon-btn.approve:hover { background: var(--success-bg); }
+    .icon-btn.remove { color: var(--error); }
+    .icon-btn.remove:hover { background: #ffebee; }
+    .icon-btn svg { width: 18px; height: 18px; fill: currentColor; }
+
+    /* Tip strip */
+    .tip {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      background: rgba(20, 91, 102, 0.06);
+      border: 1px dashed rgba(20, 91, 102, 0.18);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-top: 6px;
+    }
+    .tip svg {
+      width: 20px;
+      height: 20px;
+      fill: var(--brand);
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .tip p {
+      margin: 0;
+      font-size: 0.74rem;
+      line-height: 1.55;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .tip strong { color: var(--brand); font-weight: 800; }
+
+    /* Toggle demo (visual only) */
+    .mode-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .mode-opt {
+      border: 2px solid var(--line);
+      border-radius: 14px;
+      padding: 12px 10px;
+      background: var(--surface);
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .mode-opt.active {
+      border-color: var(--brand);
+      background: rgba(20, 91, 102, 0.06);
+    }
+    .mode-opt .ico {
+      font-size: 1.3rem;
+      margin-bottom: 4px;
+    }
+    .mode-opt .lbl {
+      font-size: 0.78rem;
+      font-weight: 900;
+      color: var(--text);
+    }
+    .mode-opt .sub {
+      font-size: 0.65rem;
+      color: var(--muted);
+      font-weight: 600;
+      margin-top: 2px;
+    }
+    .mode-opt.active .lbl { color: var(--brand); }
+
+    .divider {
+      height: 1px;
+      background: var(--line);
+      margin: 4px 0 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="page-note">
+    <span class="tag">موكاب v2 — مقترح تصميم</span>
+    <h1>إعداد المندوبين</h1>
+    <p>تصميم حديث لحساب التاجر — إضافة مندوبين، إدارة الحالة، ووضع التوصيل</p>
+  </div>
+
+  <div class="phone">
+    <div class="phone-screen">
+      <header class="app-bar">
+        <div class="app-bar-row">
+          <button class="back-btn" aria-label="رجوع">
+            <svg viewBox="0 0 24 24"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+          </button>
+          <div>
+            <h2>إعداد المندوبين</h2>
+            <p class="hint">مطعم الغيث · مطعم</p>
+          </div>
+        </div>
+      </header>
+
+      <div class="scroll">
+        <!-- Mode toggle -->
+        <div class="mode-toggle">
+          <div class="mode-opt">
+            <div class="ico">🌐</div>
+            <div class="lbl">مندوب عام</div>
+            <div class="sub">منصة الغيث</div>
+          </div>
+          <div class="mode-opt active">
+            <div class="ico">🏪</div>
+            <div class="lbl">مندوب خاص</div>
+            <div class="sub">أسطولك فقط</div>
+          </div>
+        </div>
+
+        <!-- Status banner -->
+        <div class="mode-card">
+          <div class="label">وضع التوصيل الحالي</div>
+          <div class="title">مندوبين خاصين</div>
+          <div class="desc">الطلبات تُعرض فقط للمندوبين المعتمدين في قائمتك. أضف مندوباً برقم هاتفه ثم وافق عليه.</div>
+          <div class="mode-pill"><span class="dot"></span> 2 مندوبين معتمدين</div>
+        </div>
+
+        <!-- Add form -->
+        <div class="section-head">
+          <h3>إضافة مندوب</h3>
+        </div>
+        <div class="form-card">
+          <div class="field">
+            <label for="phone">رقم هاتف المندوب</label>
+            <input id="phone" type="tel" placeholder="07XX XXX XXXX" inputmode="tel" />
+          </div>
+          <div class="field">
+            <label for="name">الاسم <span style="font-weight:600;color:#aaa">(اختياري)</span></label>
+            <input id="name" type="text" placeholder="مثال: أحمد محمد" />
+          </div>
+          <button class="add-btn" type="button">
+            <svg viewBox="0 0 24 24"><path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+            أضف مندوب
+          </button>
+        </div>
+
+        <!-- List -->
+        <div class="section-head">
+          <h3>المندوبين</h3>
+          <span class="count">3 مندوبين</span>
+        </div>
+
+        <div class="courier-card">
+          <div class="avatar a1">أ</div>
+          <div class="courier-info">
+            <div class="name">أحمد علي</div>
+            <div class="phone">0770 123 4567</div>
+          </div>
+          <span class="badge approved">معتمد</span>
+          <div class="actions">
+            <button class="icon-btn remove" title="إزالة">
+              <svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="courier-card">
+          <div class="avatar a2">س</div>
+          <div class="courier-info">
+            <div class="name">سامر حسين</div>
+            <div class="phone">0781 987 6543</div>
+          </div>
+          <span class="badge approved">معتمد</span>
+          <div class="actions">
+            <button class="icon-btn remove" title="إزالة">
+              <svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="courier-card">
+          <div class="avatar a3">م</div>
+          <div class="courier-info">
+            <div class="name">محمد كريم</div>
+            <div class="phone">0775 555 8899</div>
+          </div>
+          <span class="badge pending">بانتظار الموافقة</span>
+          <div class="actions">
+            <button class="icon-btn approve" title="موافقة">
+              <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+            </button>
+            <button class="icon-btn remove" title="إزالة">
+              <svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="tip">
+          <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+          <p>لتفعيل <strong>مندوب خاص</strong>، اختره من إعدادات المتجر. يمكنك إضافة المندوبين هنا في أي وقت.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.querySelectorAll('.mode-opt').forEach(el => {
+      el.addEventListener('click', () => {
+        document.querySelectorAll('.mode-opt').forEach(o => o.classList.remove('active'));
+        el.classList.add('active');
+      });
+    });
+  </script>
+</body>
+</html>

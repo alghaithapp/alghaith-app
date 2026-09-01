@@ -45,7 +45,7 @@ const FLAG_DEFINITIONS = [
     key: 'courier_registration_enabled',
     group: 'product',
     labelAr: 'تسجيل مندوب توصيل',
-    descriptionAr: 'السماح بتسجيل مناديب جدد',
+    descriptionAr: 'السماح بتسجيل مندوبين جدد',
     defaultValue: true,
   },
   {

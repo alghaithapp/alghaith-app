@@ -158,7 +158,7 @@ export function RegisterMerchantPage() {
         </div>
         {(primaryServiceId === 'restaurant' || primaryServiceId === 'product') && (
           <div className="adm-field">
-            <label className="adm-label">نوع مناديب التوصيل</label>
+            <label className="adm-label">نوع مندوبي التوصيل</label>
             <select
               className="adm-select"
               value={courierMode}
@@ -170,7 +170,7 @@ export function RegisterMerchantPage() {
               <option value="private">مندوب خاص (أسطول المتجر)</option>
             </select>
             <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--adm-muted)' }}>
-              الخاص: الطلبات تظهر فقط للمناديب المرتبطين بالمتجر — بدون تحويل تلقائي للعامة.
+              الخاص: الطلبات تظهر فقط للمندوبين المرتبطين بالمتجر — بدون تحويل تلقائي للعامة.
             </p>
           </div>
         )}

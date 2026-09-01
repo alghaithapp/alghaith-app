@@ -552,7 +552,7 @@ class MerchantService extends ChangeNotifier {
     return (parsed != null && parsed > 0) ? parsed : null;
   }
 
-  /// public = مناديب المنصة | private = مندوبون خاصون بالمتجر فقط.
+  /// public = مندوبين المنصة | private = مندوبون خاصون بالمتجر فقط.
   String get merchantCourierMode {
     final raw = _merchantStore?['courierMode'] ??
         _merchantStore?['courier_mode'] ??
@@ -2002,6 +2002,29 @@ class MerchantService extends ChangeNotifier {
       if (serviceIds.isEmpty && category.isNotEmpty) {
         serviceIds = [category];
       }
+      serviceIds = filterMerchantAccountServiceIds(serviceIds);
+      if (serviceIds.isEmpty) {
+        final active = (_merchantStore?['activeServiceId'] ??
+                _merchantStore?['active_service_id'] ??
+                category)
+            .toString()
+            .trim();
+        if (active.isNotEmpty && !isMerchantHiddenServiceId(active)) {
+          serviceIds = [active];
+        } else {
+          serviceIds = const ['product'];
+        }
+      }
+      _merchantStore!['serviceIds'] = serviceIds;
+      _merchantStore!['service_ids'] = serviceIds;
+      final profCategoryId =
+          (_merchantStore?['professionalCategoryId']?.toString() ?? '').trim();
+      final activeServiceId =
+          (_merchantStore?['activeServiceId'] ?? _merchantStore?['active_service_id'])
+              ?.toString()
+              .trim();
+      final isProfessionalsActive = activeServiceId == 'professionals' ||
+          serviceIds.contains('professionals');
       final openTime = _normalizeTimeForDb(
         _merchantStore?['openTime'] ?? _merchantStore?['open_time'],
       );
@@ -2073,6 +2096,10 @@ class MerchantService extends ChangeNotifier {
             _merchantStore?['whatsapp']?.toString() ?? ''),
         'address':
             MerchantProfileFields.addressFromMap(_merchantStore),
+        'governorate': (_merchantStore?['governorate'] ?? '').toString().trim(),
+        'district': (_merchantStore?['district'] ?? '').toString().trim(),
+        'locality': (_merchantStore?['locality'] ?? '').toString().trim(),
+        'area': (_merchantStore?['area'] ?? '').toString().trim(),
         'latitude':
             _merchantStore?['latitude'] ?? _merchantStore?['lat'],
         'longitude':
@@ -2110,9 +2137,9 @@ class MerchantService extends ChangeNotifier {
             _merchantStore?['doctorPhone'] ?? _merchantStore?['doctor_phone'],
         'clinic_phone':
             _merchantStore?['clinicPhone'] ?? _merchantStore?['clinic_phone'],
-        'professional_category_id':
-            _merchantStore?['professionalCategoryId'],
-        'professional_info': professionalInfo,
+        if (isProfessionalsActive && profCategoryId.isNotEmpty)
+          'professional_category_id': profCategoryId,
+        if (professionalInfo.isNotEmpty) 'professional_info': professionalInfo,
         'show_phone_to_customers': showPhoneToCustomers,
         'show_whatsapp_to_customers': showWhatsAppToCustomers,
         'work_sample_images_base64':
@@ -2485,6 +2512,15 @@ class MerchantService extends ChangeNotifier {
 
   Map<String, dynamic> _mapMerchantProfileRow(
       Map<String, dynamic> row) {
+    final storeData = row['store_data'] is Map
+        ? Map<String, dynamic>.from(row['store_data'] as Map)
+        : const <String, dynamic>{};
+    String pickAreaField(String key) {
+      final direct = row[key]?.toString().trim() ?? '';
+      if (direct.isNotEmpty) return direct;
+      return storeData[key]?.toString().trim() ?? '';
+    }
+
     return {
       ...row,
       'name': row['store_name']?.toString() ?? '',
@@ -2493,6 +2529,10 @@ class MerchantService extends ChangeNotifier {
       'phone': row['phone']?.toString() ?? '',
       'whatsapp': row['whatsapp']?.toString() ?? '',
       'address': row['address']?.toString() ?? '',
+      'governorate': pickAreaField('governorate'),
+      'district': pickAreaField('district'),
+      'locality': pickAreaField('locality'),
+      'area': pickAreaField('area'),
       'latitude':
           _toDoubleValue(row['latitude']) ?? _toDoubleValue(row['lat']),
       'longitude':

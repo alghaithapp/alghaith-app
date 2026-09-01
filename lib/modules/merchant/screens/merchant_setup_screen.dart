@@ -241,6 +241,21 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   void _bootstrapAddServiceMode() {
     final rawId = widget.initialServiceId?.trim() ?? '';
     if (rawId.isEmpty) return;
+    if (rawId == 'professionals' || isMerchantHiddenServiceId(rawId)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'نشر الملف المهني من قسم «المهنيين» في التطبيق — وليس من حساب التاجر.',
+              style: TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+        Navigator.of(context).pop(false);
+      });
+      return;
+    }
     if (rawId == 'pharmacy') {
       _selectedServiceIds
         ..clear()
@@ -690,6 +705,12 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       setState(() => _isSaving = false);
       _showMessage(msg);
       return false;
+    }
+
+    if (_isProfessionalSetup) {
+      return failWith(
+        'نشر الملف المهني من قسم «المهنيين» في التطبيق — وليس من حساب التاجر.',
+      );
     }
 
     final name = _nameController.text.trim();
@@ -1645,7 +1666,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                             ],
                             const SizedBox(height: 16),
                             const Text(
-                              'نوع مناديب التوصيل',
+                              'نوع مندوبي التوصيل',
                               style: TextStyle(
                                 fontFamily: 'Cairo',
                                 fontWeight: FontWeight.w900,
@@ -1679,17 +1700,16 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                               },
                             ),
                             const SizedBox(height: 8),
-                            Text(
-                              _courierMode == 'private'
-                                  ? 'الطلبات تُعرض فقط لمناديبك المسجّلين تحت متجرك. يمكنك إضافتهم لاحقاً من «إدارة المناديب».'
-                                  : 'الطلبات تُعرض لمناديب منصة الغيث (والكباتن المؤهلين) كالمعتاد.',
-                              style: TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 12,
-                                color: Colors.grey.shade700,
-                                height: 1.4,
+                            if (_courierMode == 'private')
+                              Text(
+                                'الطلبات تُعرض فقط لمندوبيك المسجّلين تحت متجرك. يمكنك إضافتهم لاحقاً من «إعداد المندوبين».',
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 12,
+                                  color: Colors.grey.shade700,
+                                  height: 1.4,
+                                ),
                               ),
-                            ),
                           ] else if (!hideFee) ...[
                             _buildField(
                               'رسوم ${labels.storeLabelAr}',
@@ -2249,6 +2269,17 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   }
 
   void _selectService(String serviceId) {
+    if (serviceId == 'professionals' || isMerchantHiddenServiceId(serviceId)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'نشر الملف المهني من قسم «المهنيين» في التطبيق — وليس من حساب التاجر.',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+      return;
+    }
     setState(() {
       if (serviceId == 'pharmacy') {
         if (!_selectedServiceIds.contains('beauty')) {

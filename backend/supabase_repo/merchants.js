@@ -1108,6 +1108,19 @@ function merchantProfileSections(profile) {
   return normalizeArray(profile?.product_sections ?? profile?.productSections);
 }
 
+async function mergeMerchantStoreData(basePayload, existingStoreData, patch = {}) {
+  if (!(await hasColumn('merchant_profiles', 'store_data'))) return;
+  const storeData = normalizeObject(basePayload.store_data ?? existingStoreData ?? {});
+  Object.assign(storeData, patch);
+  basePayload.store_data = storeData;
+}
+
+async function stripMissingMerchantStoreData(basePayload) {
+  if (!basePayload || typeof basePayload !== 'object') return;
+  if (await hasColumn('merchant_profiles', 'store_data')) return;
+  delete basePayload.store_data;
+}
+
 async function getMerchantProfile(phone) {
   return selectSingleByPhone('merchant_profiles', phone);
 }
@@ -1131,37 +1144,99 @@ async function getMerchantProfileForClient(phone) {
   return serialized;
 }
 
+function merchantIsProfessionalsServiceContext(data = {}, existingProfile = null) {
+  const primary = String(
+    data.primary_service_id ??
+      data.primaryServiceId ??
+      existingProfile?.primary_service_id ??
+      '',
+  ).trim();
+  if (primary === 'professionals') return true;
+  const serviceIds = normalizeArray(
+    data.service_ids ??
+      data.serviceIds ??
+      existingProfile?.service_ids ??
+      existingProfile?.serviceIds,
+  ).map((item) => String(item).trim());
+  return serviceIds.includes('professionals');
+}
+
+function stripMerchantDirectoryProfessionalFields(info = {}) {
+  const next = { ...normalizeObject(info) };
+  delete next.customer_professional;
+  delete next.customerProfessional;
+  delete next.professionId;
+  delete next.profession_id;
+  delete next.professionNameAr;
+  delete next.professionNameEn;
+  delete next.profession_name_ar;
+  delete next.profession_name_en;
+  return next;
+}
+
+function sanitizeMerchantProfessionalsPayload(data = {}, existingProfile = null) {
+  if (merchantIsProfessionalsServiceContext(data, existingProfile)) {
+    return data;
+  }
+
+  const incomingServiceIds = data.service_ids ?? data.serviceIds;
+  if (incomingServiceIds !== undefined) {
+    const rawIds = normalizeArray(incomingServiceIds)
+      .map((item) => String(item).trim())
+      .filter(Boolean);
+    if (rawIds.includes('professionals')) {
+      const ids = rawIds.filter((item) => item !== 'professionals');
+      data.service_ids = ids;
+      data.serviceIds = ids;
+    }
+  }
+
+  data.professional_category_id = null;
+  data.professionalCategoryId = null;
+
+  if (data.professional_info !== undefined || data.professionalInfo !== undefined) {
+    const cleaned = stripMerchantDirectoryProfessionalFields(
+      data.professional_info ?? data.professionalInfo,
+    );
+    data.professional_info = cleaned;
+    data.professionalInfo = cleaned;
+  }
+
+  return data;
+}
+
+function isProfessionalsDirectoryMerchantWrite(data = {}, existingProfile = null) {
+  if (merchantIsProfessionalsServiceContext(data, existingProfile)) {
+    return true;
+  }
+
+  const profCatId = String(
+    data.professional_category_id ?? data.professionalCategoryId ?? '',
+  ).trim();
+  if (profCatId) return true;
+
+  const info = normalizeObject(data.professional_info ?? data.professionalInfo);
+  if (String(info.professionId ?? info.profession_id ?? '').trim()) {
+    return true;
+  }
+
+  return false;
+}
+
 async function saveMerchantProfile(phone, data = {}) {
   const adminBypass = data._adminModerationBypass === true;
   const allowCustomerProfessional = data.allowCustomerProfessional === true;
-  if (!adminBypass && !allowCustomerProfessional) {
-    const primary = String(
-      data.primary_service_id ?? data.primaryServiceId ?? '',
-    ).trim();
-    if (primary === 'professionals') {
-      throw new Error(
-        'PROFESSIONALS_CUSTOMER_ONLY: نشر المهنيين متاح من قسم المهنيين بحساب الزبون فقط.',
-      );
-    }
-    const incomingServiceIds = data.service_ids ?? data.serviceIds;
-    if (incomingServiceIds !== undefined) {
-      const ids = normalizeArray(incomingServiceIds).map((item) => String(item).trim());
-      if (ids.includes('professionals')) {
-        throw new Error(
-          'PROFESSIONALS_CUSTOMER_ONLY: نشر المهنيين متاح من قسم المهنيين بحساب الزبون فقط.',
-        );
-      }
-    }
-    if (
-      data.professional_category_id !== undefined ||
-      data.professionalCategoryId !== undefined ||
-      data.professional_info !== undefined ||
-      data.professionalInfo !== undefined
-    ) {
-      throw new Error(
-        'PROFESSIONALS_CUSTOMER_ONLY: نشر المهنيين متاح من قسم المهنيين بحساب الزبون فقط.',
-      );
-    }
+  const phoneKeyEarly = await resolvePhoneKey(phone);
+  const existingProfileEarly = (await getMerchantProfile(phoneKeyEarly)) || null;
+  sanitizeMerchantProfessionalsPayload(data, existingProfileEarly);
+  if (
+    !adminBypass &&
+    !allowCustomerProfessional &&
+    isProfessionalsDirectoryMerchantWrite(data, existingProfileEarly)
+  ) {
+    throw new Error(
+      'PROFESSIONALS_CUSTOMER_ONLY: نشر المهنيين متاح من قسم المهنيين بحساب الزبون فقط.',
+    );
   }
 
   const appUser = await ensureAppUser(phone, data);
@@ -1239,10 +1314,10 @@ async function saveMerchantProfile(phone, data = {}) {
     if (await hasColumn('merchant_profiles', 'courier_mode')) {
       basePayload.courier_mode = mode;
     }
-    const storeData = normalizeObject(basePayload.store_data);
-    storeData.courierMode = mode;
-    storeData.courier_mode = mode;
-    basePayload.store_data = storeData;
+    await mergeMerchantStoreData(basePayload, null, {
+      courierMode: mode,
+      courier_mode: mode,
+    });
   }
   if (data.is_open !== undefined || data.isOpen !== undefined) {
     basePayload.is_open = Boolean(
@@ -1306,7 +1381,26 @@ async function saveMerchantProfile(phone, data = {}) {
       currentProfile.professional_info ?? currentProfile.professionalInfo
     );
     const incomingInfo = normalizeObject(data.professional_info ?? data.professionalInfo);
-    const info = { ...existingInfo, ...incomingInfo };
+    let info = { ...existingInfo, ...incomingInfo };
+    const primaryForInfo = String(
+      basePayload.primary_service_id ??
+        data.primary_service_id ??
+        data.primaryServiceId ??
+        currentProfile.primary_service_id ??
+        '',
+    ).trim();
+    const serviceIdsForInfo = normalizeArray(
+      basePayload.service_ids ??
+        data.service_ids ??
+        data.serviceIds ??
+        currentProfile.service_ids,
+    ).map((item) => String(item).trim());
+    const isProfessionalsMerchant =
+      primaryForInfo === 'professionals' ||
+      serviceIdsForInfo.includes('professionals');
+    if (!isProfessionalsMerchant) {
+      info = stripMerchantDirectoryProfessionalFields(info);
+    }
     if (showPhoneToCustomers !== undefined || showWhatsAppToCustomers !== undefined) {
       const visibility = normalizeObject(info.contact_visibility ?? info.contactVisibility);
       if (showPhoneToCustomers !== undefined) {
@@ -1327,6 +1421,38 @@ async function saveMerchantProfile(phone, data = {}) {
     }
     basePayload.professional_info = info;
   }
+  if (await hasColumn('merchant_profiles', 'professional_category_id')) {
+    const primaryForCat = String(
+      basePayload.primary_service_id ??
+        data.primary_service_id ??
+        data.primaryServiceId ??
+        '',
+    ).trim();
+    const serviceIdsForCat = normalizeArray(
+      basePayload.service_ids ?? data.service_ids ?? data.serviceIds,
+    ).map((item) => String(item).trim());
+    const isProfessionalsMerchant =
+      primaryForCat === 'professionals' ||
+      serviceIdsForCat.includes('professionals');
+    if (!isProfessionalsMerchant) {
+      basePayload.professional_category_id = null;
+    } else {
+      assignIfDefined(
+        basePayload,
+        'professional_category_id',
+        data.professional_category_id ?? data.professionalCategoryId,
+      );
+    }
+  } else if (
+    data.professional_category_id !== undefined ||
+    data.professionalCategoryId !== undefined
+  ) {
+    assignIfDefined(
+      basePayload,
+      'professional_category_id',
+      data.professional_category_id ?? data.professionalCategoryId,
+    );
+  }
   if (await hasColumn('merchant_profiles', 'show_phone_to_customers')) {
     if (showPhoneToCustomers !== undefined) {
       basePayload.show_phone_to_customers = showPhoneToCustomers;
@@ -1336,13 +1462,6 @@ async function saveMerchantProfile(phone, data = {}) {
     if (showWhatsAppToCustomers !== undefined) {
       basePayload.show_whatsapp_to_customers = showWhatsAppToCustomers;
     }
-  }
-  if (await hasColumn('merchant_profiles', 'professional_category_id')) {
-    assignIfDefined(
-      basePayload,
-      'professional_category_id',
-      data.professional_category_id ?? data.professionalCategoryId
-    );
   }
   if (await hasColumn('merchant_profiles', 'service_ids')) {
     const incomingServiceIds = data.service_ids ?? data.serviceIds;
@@ -1356,14 +1475,13 @@ async function saveMerchantProfile(phone, data = {}) {
         data.service_enabled ?? data.serviceEnabled
       );
     }
-  } else {
-    const storeData = normalizeObject(basePayload.store_data);
-    if (data.service_enabled !== undefined || data.serviceEnabled !== undefined) {
-      storeData.serviceEnabled = normalizeObject(
-        data.service_enabled ?? data.serviceEnabled
-      );
-      basePayload.store_data = storeData;
-    }
+  } else if (
+    data.service_enabled !== undefined ||
+    data.serviceEnabled !== undefined
+  ) {
+    await mergeMerchantStoreData(basePayload, null, {
+      serviceEnabled: normalizeObject(data.service_enabled ?? data.serviceEnabled),
+    });
   }
   if (await hasColumn('merchant_profiles', 'active_service_id')) {
     assignIfDefined(
@@ -1392,22 +1510,21 @@ async function saveMerchantProfile(phone, data = {}) {
       data.service_sub_category ?? data.serviceSubCategory ?? data.subCategoryId
     );
     const subValue = String(basePayload.service_sub_category ?? '').trim();
-    if (subValue && (await hasColumn('merchant_profiles', 'store_data'))) {
-      const storeData = normalizeObject(basePayload.store_data);
-      storeData.serviceSubCategory = subValue;
-      storeData.subCategoryId = subValue;
-      basePayload.store_data = storeData;
+    if (subValue) {
+      await mergeMerchantStoreData(basePayload, null, {
+        serviceSubCategory: subValue,
+        subCategoryId: subValue,
+      });
     }
   } else {
-    // تخزين serviceSubCategory في store_data كحل بديل إذا لم يكن العمود موجوداً
-    const storeData = normalizeObject(basePayload.store_data);
     const subValue = String(
       data.serviceSubCategory ?? data.service_sub_category ?? data.subCategoryId ?? ''
     ).trim();
     if (subValue) {
-      storeData.serviceSubCategory = subValue;
-      storeData.subCategoryId = subValue;
-      basePayload.store_data = storeData;
+      await mergeMerchantStoreData(basePayload, null, {
+        serviceSubCategory: subValue,
+        subCategoryId: subValue,
+      });
     }
   }
   if (await hasColumn('merchant_profiles', 'is_approved')) {
@@ -1448,6 +1565,30 @@ async function saveMerchantProfile(phone, data = {}) {
   }
   const phoneKey = await resolvePhoneKey(phone);
   const existingProfile = await getMerchantProfile(phoneKey);
+  if (
+    data.governorate !== undefined ||
+    data.district !== undefined ||
+    data.locality !== undefined ||
+    data.area !== undefined
+  ) {
+    if (await hasColumn('merchant_profiles', 'governorate')) {
+      assignIfDefined(basePayload, 'governorate', data.governorate);
+      assignIfDefined(basePayload, 'district', data.district);
+      assignIfDefined(basePayload, 'locality', data.locality);
+    }
+    await mergeMerchantStoreData(basePayload, existingProfile?.store_data, {
+      ...(data.governorate !== undefined
+        ? { governorate: String(data.governorate || '').trim() }
+        : {}),
+      ...(data.district !== undefined
+        ? { district: String(data.district || '').trim() }
+        : {}),
+      ...(data.locality !== undefined
+        ? { locality: String(data.locality || '').trim() }
+        : {}),
+      ...(data.area !== undefined ? { area: String(data.area || '').trim() } : {}),
+    });
+  }
   if (
     existingProfile &&
     isMerchantApproved(existingProfile) &&
@@ -1502,6 +1643,7 @@ async function saveMerchantProfile(phone, data = {}) {
         `تاجر ${phoneKey.slice(-4)}`;
     }
   }
+  await stripMissingMerchantStoreData(basePayload);
   const saved = await saveRow(
     'merchant_profiles',
     { ...basePayload, phone: phoneKey },

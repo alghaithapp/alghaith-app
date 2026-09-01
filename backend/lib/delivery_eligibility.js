@@ -42,7 +42,7 @@ function resolveEffectiveCourierMode(metaOrPayload) {
 /**
  * هل يحق للمندوب/الكابتن رؤية أو قبول طلب التوصيل حسب وضع التاجر؟
  * public: أي مندوب نشط أو كابتن مؤهل (السلوك الحالي).
- * private: فقط مناديب/كابتن مربوطين ومعتمدين تحت ذلك المتجر — بدون تصعيد زمني.
+ * private: فقط مندوبين/كابتن مربوطين ومعتمدين تحت ذلك المتجر — بدون تصعيد زمني.
  */
 async function canActorTakeDeliveryOrder(actor, meta, deps = {}) {
   if (!actor?.active) return false;

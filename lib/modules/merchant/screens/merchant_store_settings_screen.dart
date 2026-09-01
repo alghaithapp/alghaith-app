@@ -21,6 +21,7 @@ import '../../../services/image_storage_service.dart';
 import '../../../services/app_config_service.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/iraq_admin_area_picker.dart';
+import '../../../core/data/iraq_admin_areas.dart';
 import '../../../widgets/location_picker_screen.dart';
 import '../widgets/merchant_image_upload_slot.dart';
 import '../widgets/merchant_working_hours_picker.dart';
@@ -110,11 +111,23 @@ class _MerchantStoreSettingsScreenState
     );
     _addressController.text = merchant.merchantAddress;
     final store = merchant.merchantStore;
-    final areaIds = IraqAdminAreaPicker.idsFromNames(
+    var areaIds = IraqAdminAreaPicker.idsFromNames(
       governorate: store?['governorate']?.toString(),
       district: store?['district']?.toString(),
       locality: store?['locality']?.toString(),
     );
+    if (areaIds.governorateId == null || areaIds.localityId == null) {
+      final inferred = IraqAdminAreas.inferSelectableFromText(
+        store?['area']?.toString(),
+      );
+      if (inferred != null) {
+        areaIds = IraqAdminAreaPicker.idsFromNames(
+          governorate: inferred.governorate,
+          district: inferred.district,
+          locality: inferred.locality,
+        );
+      }
+    }
     _selectedGovernorateId = areaIds.governorateId;
     _selectedDistrictId = areaIds.districtId;
     _selectedLocalityId = areaIds.localityId;
@@ -593,8 +606,12 @@ class _MerchantStoreSettingsScreenState
             merchant.merchantActiveServiceId == 'restaurant'
                 ? const []
                 : List<String>.from(_workSampleImagesBase64),
-        'professionalCategoryId': _selectedProfessionalCategoryId,
-        'professionalInfo': professionalInfoPayload,
+        if (isProfessional) ...{
+          'professionalCategoryId': _selectedProfessionalCategoryId,
+          'professionalInfo': professionalInfoPayload,
+        } else if (isDoctor || isPharmacy) ...{
+          'professionalInfo': professionalInfoPayload,
+        },
       });
       if (!mounted) return false;
       _reloadFormFromActiveService(merchant);

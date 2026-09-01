@@ -67,6 +67,10 @@ class MerchantServiceProfileCache {
       'phone': store['phone']?.toString() ?? '',
       'whatsapp': store['whatsapp']?.toString() ?? '',
       'address': store['address']?.toString() ?? '',
+      'governorate': store['governorate']?.toString() ?? '',
+      'district': store['district']?.toString() ?? '',
+      'locality': store['locality']?.toString() ?? '',
+      'area': store['area']?.toString() ?? '',
       'latitude': store['latitude'] ?? store['lat'],
       'longitude': store['longitude'] ?? store['lng'],
       'openTime': store['openTime'] ?? store['open_time'],
@@ -142,6 +146,10 @@ class MerchantServiceProfileCache {
     put('phone', profile['phone']);
     put('whatsapp', profile['whatsapp']);
     put('address', profile['address']);
+    put('governorate', profile['governorate']);
+    put('district', profile['district']);
+    put('locality', profile['locality']);
+    put('area', profile['area']);
     if (profile['latitude'] != null) next['latitude'] = profile['latitude'];
     if (profile['longitude'] != null) next['longitude'] = profile['longitude'];
     put('openTime', profile['openTime']);

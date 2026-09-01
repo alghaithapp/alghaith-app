@@ -134,7 +134,7 @@ async function upsertMerchantCourierLink({
   note,
 }) {
   if (!(await tableReady())) {
-    throw new Error('جدول ربط مناديب المتجر غير متوفر بعد. طبّق ترحيل قاعدة البيانات.');
+    throw new Error('جدول ربط مندوبي المتجر غير متوفر بعد. طبّق ترحيل قاعدة البيانات.');
   }
   const merchant = await resolvePhoneKey(merchantPhone);
   const courier = await resolvePhoneKey(courierPhone);

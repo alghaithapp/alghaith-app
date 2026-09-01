@@ -103,7 +103,7 @@ class MerchantMoreScreen extends StatelessWidget {
             children: [
               _MenuRow(
                 icon: Icons.delivery_dining_rounded,
-                title: 'إدارة المناديب',
+                title: 'إعداد المندوبين',
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => const MerchantCouriersScreen(),

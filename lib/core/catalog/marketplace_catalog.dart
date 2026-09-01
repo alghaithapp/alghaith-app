@@ -374,6 +374,7 @@ class MarketplaceCatalog {
   /// أقسام لا يختارها التاجر عند التسجيل (إدارية أو مُدارة من المنصة).
   static Set<String> get merchantExcludedCategoryIds =>
       Set<String>.from(AppConfigService.instance.professionalExcludedCategoryIds)
+        ..add('professionals')
         ..add('bazar_ghaith')
         ..add('taxi_delivery')
         ..add('phone_taxi')
