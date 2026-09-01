@@ -13,7 +13,8 @@ import '../../../utils/dummy_data.dart';
 import '../../../utils/sync_error_message.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../widgets/app_image.dart';
-import '../../real_estate/screens/real_estate_form_screen.dart';
+import '../../common/screens/operator_setup_screen.dart';
+import '../../../utils/helpers.dart';
 import '../widgets/merchant_publish_blocked_dialog.dart';
 import 'merchant_dashboard_screen.dart';
 import 'merchant_store_sections_screen.dart';
@@ -100,14 +101,6 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
       _openProfessionalProfileEditor();
       return;
     }
-    if (serviceId == 'real_estate') {
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => const RealEstateFormScreen(mode: 'sell'),
-        ),
-      );
-      return;
-    }
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ProductFormScreen(
@@ -125,16 +118,11 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
     }
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => serviceId == 'real_estate'
-            ? RealEstateFormScreen(
-                mode: item.listingMode ?? 'sell',
-                item: item,
-              )
-            : ProductFormScreen(
-                isRestaurant: serviceId == 'restaurant',
-                serviceId: serviceId,
-                item: item,
-              ),
+        builder: (_) => ProductFormScreen(
+          isRestaurant: serviceId == 'restaurant',
+          serviceId: serviceId,
+          item: item,
+        ),
       ),
     );
   }
@@ -196,8 +184,6 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
     switch (normalizeMerchantServiceId(serviceId)) {
       case 'restaurant':
         return 'إدارة منيو مطعمك وخدماتك بسهولة';
-      case 'real_estate':
-        return 'إدارة عقاراتك وخدماتك بسهولة';
       case 'cars':
         return 'إدارة سيارات المعرض المعروضة للبيع';
       case 'cars_request':
@@ -967,11 +953,6 @@ class _ServiceChipsRow extends StatelessWidget {
         return const _ServiceChipStyle(
           label: 'متجر',
           icon: Icons.storefront_rounded,
-        );
-      case 'real_estate':
-        return const _ServiceChipStyle(
-          label: 'عقارات',
-          icon: Icons.home_work_rounded,
         );
       case 'cars':
         return const _ServiceChipStyle(

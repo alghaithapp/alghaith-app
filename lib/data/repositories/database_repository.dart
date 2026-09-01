@@ -586,6 +586,26 @@ class DatabaseRepository {
     String? subCategoryId,
     String? listingMode,
     String? neighborhood,
+    int limit = 10,
+    int offset = 0,
+  }) async {
+    final page = await loadRealEstateListingsPage(
+      subCategoryId: subCategoryId,
+      listingMode: listingMode,
+      neighborhood: neighborhood,
+      limit: limit,
+      offset: offset,
+    );
+    return page.items;
+  }
+
+  Future<({List<Map<String, dynamic>> items, bool hasMore})>
+      loadRealEstateListingsPage({
+    String? subCategoryId,
+    String? listingMode,
+    String? neighborhood,
+    int limit = 10,
+    int offset = 0,
   }) async {
     final result = await ApiClient.instance.get(
       '/db/real-estate-listings',
@@ -596,13 +616,28 @@ class DatabaseRepository {
           'listingMode': listingMode.trim(),
         if (neighborhood != null && neighborhood.trim().isNotEmpty)
           'neighborhood': neighborhood.trim(),
+        'limit': '$limit',
+        'offset': '$offset',
       },
     );
-    if (result is! List) return const [];
-    return result
-        .whereType<Map>()
-        .map((item) => Map<String, dynamic>.from(item))
-        .toList();
+    if (result is List) {
+      final items = result
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+      return (items: items, hasMore: false);
+    }
+    if (result is Map) {
+      final raw = result['items'];
+      final items = raw is List
+          ? raw
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList()
+          : <Map<String, dynamic>>[];
+      return (items: items, hasMore: result['hasMore'] == true);
+    }
+    return (items: <Map<String, dynamic>>[], hasMore: false);
   }
 
   Future<Map<String, dynamic>?> loadCustomerProfile(String phone) async =>
@@ -804,6 +839,89 @@ class DatabaseRepository {
   Future<void> deleteCustomerUsedListing(String listingId) async {
     await ApiClient.instance.delete(
       '/db/customer/used',
+      queryParameters: {'id': listingId},
+    );
+  }
+
+  Future<Map<String, dynamic>> saveCustomerRealEstateListing(
+    Map<String, dynamic> listing,
+  ) async {
+    final result = await ApiClient.instance.post(
+      '/db/customer/real-estate',
+      body: listing,
+    );
+    if (result is Map) {
+      return Map<String, dynamic>.from(result);
+    }
+    return const {};
+  }
+
+  Future<Map<String, dynamic>> updateCustomerRealEstateListing(
+    Map<String, dynamic> listing,
+  ) async {
+    final result = await ApiClient.instance.put(
+      '/db/customer/real-estate',
+      body: listing,
+    );
+    if (result is Map) {
+      return Map<String, dynamic>.from(result);
+    }
+    return const {};
+  }
+
+  Future<List<Map<String, dynamic>>> loadMyCustomerRealEstateListings({
+    int limit = 10,
+    int offset = 0,
+  }) async {
+    final page = await loadMyCustomerRealEstateListingsPage(
+      limit: limit,
+      offset: offset,
+    );
+    return page.items;
+  }
+
+  Future<({List<Map<String, dynamic>> items, bool hasMore})>
+      loadMyCustomerRealEstateListingsPage({
+    int limit = 10,
+    int offset = 0,
+  }) async {
+    final result = await ApiClient.instance.get(
+      '/db/customer/my-real-estate',
+      queryParameters: {
+        'limit': '$limit',
+        'offset': '$offset',
+      },
+    );
+    if (result is List) {
+      final items = result
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+      return (items: items, hasMore: false);
+    }
+    if (result is Map) {
+      final raw = result['items'];
+      final items = raw is List
+          ? raw
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList()
+          : <Map<String, dynamic>>[];
+      return (items: items, hasMore: result['hasMore'] == true);
+    }
+    return (items: <Map<String, dynamic>>[], hasMore: false);
+  }
+
+  Future<bool> hasMyCustomerRealEstateListings() async {
+    final result =
+        await ApiClient.instance.get('/db/customer/my-real-estate/has');
+    if (result is Map) return result['hasListings'] == true;
+    return false;
+  }
+
+  Future<void> deleteCustomerRealEstateListing(String listingId) async {
+    await ApiClient.instance.delete(
+      '/db/customer/real-estate',
       queryParameters: {'id': listingId},
     );
   }

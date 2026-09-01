@@ -534,4 +534,104 @@ router.delete('/customer/used', async (req, res) => {
   }
 });
 
+// ── Customer real estate listings (قسم العقارات — نشر مباشر) ─────────────
+
+router.post('/customer/real-estate', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      saveCustomerRealEstateListing,
+    } = require('../supabase_repo/customer_real_estate');
+    const row = await saveCustomerRealEstateListing(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('save customer real-estate error:', error);
+    const message = error?.message || 'Failed to save real estate listing.';
+    const status = /Unauthorized|أدخل|اختر/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.put('/customer/real-estate', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      saveCustomerRealEstateListing,
+    } = require('../supabase_repo/customer_real_estate');
+    const row = await saveCustomerRealEstateListing(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('update customer real-estate error:', error);
+    const message = error?.message || 'Failed to update real estate listing.';
+    const status = /Unauthorized|أدخل|اختر|Not a real/.test(message)
+      ? 400
+      : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.get('/customer/my-real-estate', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      listMyCustomerRealEstateListings,
+    } = require('../supabase_repo/customer_real_estate');
+    const limit = Number(req.query?.limit ?? 10);
+    const offset = Number(req.query?.offset ?? 0);
+    const rows = await listMyCustomerRealEstateListings(phone, {
+      limit,
+      offset,
+    });
+    return res.json(rows);
+  } catch (error) {
+    console.error('list my customer real-estate error:', error);
+    return res
+      .status(500)
+      .json({ message: error?.message || 'Failed to load real estate listings.' });
+  }
+});
+
+router.get('/customer/my-real-estate/has', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      hasMyCustomerRealEstateListings,
+    } = require('../supabase_repo/customer_real_estate');
+    const result = await hasMyCustomerRealEstateListings(phone);
+    return res.json(result);
+  } catch (error) {
+    console.error('has my customer real-estate error:', error);
+    return res
+      .status(500)
+      .json({ message: error?.message || 'Failed to check real estate listings.' });
+  }
+});
+
+router.delete('/customer/real-estate', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const listingId = String(
+      req.query?.id || req.body?.id || req.body?.listingId || '',
+    ).trim();
+    if (!listingId) {
+      return res.status(400).json({ message: 'Listing id is required.' });
+    }
+    const {
+      deleteCustomerRealEstateListing,
+    } = require('../supabase_repo/customer_real_estate');
+    const result = await deleteCustomerRealEstateListing(phone, listingId);
+    return res.json(result);
+  } catch (error) {
+    console.error('delete customer real-estate error:', error);
+    const message = error?.message || 'Failed to delete real estate listing.';
+    const status = /Unauthorized/.test(message) ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
 module.exports = router;

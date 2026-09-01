@@ -510,8 +510,6 @@ class _EarningsServiceChips extends StatelessWidget {
         return 'متجر';
       case 'bazar_ghaith':
         return 'بازار الغيث';
-      case 'real_estate':
-        return 'عقارات';
       case 'cars':
         return 'سيارات';
       case 'professionals':

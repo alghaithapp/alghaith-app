@@ -65,7 +65,8 @@ class MarketplaceRouter {
   }
 
   static Widget realEstateMerchantScreen() {
-    return const RealEstateDealHubScreen(merchantMode: true);
+    // العقارات أصبحت نشراً مباشراً للزبون — نفس واجهة القسم للجميع.
+    return const RealEstateDealHubScreen(hideBack: false);
   }
 
   static Future<void> openSubCategory(

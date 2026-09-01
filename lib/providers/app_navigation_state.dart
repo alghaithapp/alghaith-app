@@ -10,6 +10,9 @@ class AppNavigationState {
   String? pendingOrderIdDelivery;
   String? pendingOrderIdDriver;
 
+  /// بعد تسجيل الدخول من «انشر عقارك» — افتح قسم العقارات كزبون لا كتاجر.
+  bool pendingRealEstateCustomerPublish = false;
+
   void reset() {
     pendingMainTab = null;
     pendingMerchantTab = null;
@@ -19,6 +22,21 @@ class AppNavigationState {
     pendingOrderIdMerchant = null;
     pendingOrderIdDelivery = null;
     pendingOrderIdDriver = null;
+    pendingRealEstateCustomerPublish = false;
+  }
+
+  void requestRealEstateCustomerPublish() {
+    pendingRealEstateCustomerPublish = true;
+  }
+
+  void clearRealEstateCustomerPublish() {
+    pendingRealEstateCustomerPublish = false;
+  }
+
+  bool takePendingRealEstateCustomerPublish() {
+    if (!pendingRealEstateCustomerPublish) return false;
+    pendingRealEstateCustomerPublish = false;
+    return true;
   }
 
   void requestMainShellTab(int index) {

@@ -330,9 +330,10 @@ async function selectSingle(table, column, value) {
  * @param {Array<{method: string, column: string, value: any}>} filters
  * @param {{column?: string, ascending?: boolean}} [orderBy]
  * @param {number} [limit]
+ * @param {number} [offset]
  * @returns {Promise<Array<Object>>}
  */
-async function selectMany(table, filters = [], orderBy = null, limit = null) {
+async function selectMany(table, filters = [], orderBy = null, limit = null, offset = null) {
   const supabase = assertSupabaseAdmin();
   let query = supabase.from(table).select();
   for (const filter of filters) {
@@ -342,7 +343,11 @@ async function selectMany(table, filters = [], orderBy = null, limit = null) {
     query = query.order(orderBy.column, { ascending: orderBy.ascending });
   }
   if (limit !== null && Number.isInteger(limit) && limit > 0) {
-    query = query.limit(limit);
+    if (offset !== null && Number.isInteger(offset) && offset >= 0) {
+      query = query.range(offset, offset + limit - 1);
+    } else {
+      query = query.limit(limit);
+    }
   }
   const { data, error } = await query;
   if (error) throw new Error(error.message);
@@ -354,7 +359,8 @@ async function selectManyColumns(
   columns,
   filters = [],
   orderBy = null,
-  limit = null
+  limit = null,
+  offset = null
 ) {
   const supabase = assertSupabaseAdmin();
   let query = supabase.from(table).select(columns);
@@ -365,7 +371,11 @@ async function selectManyColumns(
     query = query.order(orderBy.column, { ascending: orderBy.ascending });
   }
   if (limit !== null && Number.isInteger(limit) && limit > 0) {
-    query = query.limit(limit);
+    if (offset !== null && Number.isInteger(offset) && offset >= 0) {
+      query = query.range(offset, offset + limit - 1);
+    } else {
+      query = query.limit(limit);
+    }
   }
   const { data, error } = await query;
   if (error) throw new Error(error.message);

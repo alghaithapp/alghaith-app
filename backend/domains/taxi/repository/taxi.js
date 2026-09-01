@@ -2618,7 +2618,7 @@ function scheduleNewTaxiRequestNotifications(saved, requestPayload, taxiType) {
     console.error('taxi create push error:', error?.message || error);
   });
 
-  // بعد 25 ثانية: فتح الرادار لباقي الكباتن (إن بقي الطلب معلّقاً).
+  // بعد 25 ثانية: إشعار لكل كباتن الاقتصادي دفعة واحدة (بدون رادار متوسّع).
   if (usesEconomicPriorityWindow(requestPayload, taxiType)) {
     const requestId = String(saved.id || requestPayload.id || '').trim();
     setTimeout(() => {
@@ -2748,7 +2748,7 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
     if (priorityTargets.length > 0) {
       notifyOptions = { restrictToPhones: priorityTargets };
     } else {
-      // رفض كابتن الأولوية أثناء النافذة → فتح الرادار فوراً.
+      // رفض كابتن الأولوية أثناء النافذة → إشعار للكل فوراً (بدون رادار متوسّع).
       inPriorityWindow = false;
       if (requestPayload.priorityRadarOpened !== true) {
         try {
@@ -2759,11 +2759,19 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
     }
   }
 
+  // اقتصادي بعد انتهاء حصرية كاظم: إشعار للكل دفعة واحدة بدون نطاق متوسّع.
+  const broadcastAllEconomic =
+    !isBazaarDelivery &&
+    usesEconomicPriorityWindow(requestPayload, taxiType) &&
+    (requestPayload.priorityRadarOpened === true ||
+      trigger === 'priority_release');
+
   if (
     !isBazaarDelivery &&
     !inPriorityWindow &&
     !notifyOptions.restrictToPhones &&
     usesExpandingTaxiSearch(taxiType) &&
+    !broadcastAllEconomic &&
     Number(requestPayload.pickupLat) &&
     Number(requestPayload.pickupLng)
   ) {
@@ -2787,9 +2795,9 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
     !isBazaarDelivery &&
     !inPriorityWindow &&
     !notifyOptions.restrictToPhones &&
-    !usesExpandingTaxiSearch(taxiType)
+    (!usesExpandingTaxiSearch(taxiType) || broadcastAllEconomic)
   ) {
-    // أنواع أخرى (تكتك/واز): كل الكباتن المتصلين من نفس النوع + المعتمدون المتاحون.
+    // تكتك/واز، أو اقتصادي بعد 25ث: كل الكباتن المتصلين من نفس النوع + المعتمدون المتاحون.
     try {
       nearbyDrivers = await driverLocations.getActiveDriversByTaxiType({
         taxiType,
@@ -2843,7 +2851,11 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
     ...waveResult,
   });
 
-  if (usesExpandingTaxiSearch(taxiType) && !inPriorityWindow) {
+  if (
+    usesExpandingTaxiSearch(taxiType) &&
+    !inPriorityWindow &&
+    !broadcastAllEconomic
+  ) {
     await markMatchingWave(
       saved.id || requestPayload.id,
       requestPayload,
@@ -2888,7 +2900,8 @@ async function markMatchingWave(requestId, requestPayload, createdAt) {
 }
 
 /**
- * موجات البحث المتوسّع لطلبات التكسي المعلّقة (اقتصادي / ستاركس 11).
+ * موجات البحث المتوسّع لطلبات التكسي المعلّقة (ستاركس 11 / سوبر…).
+ * الطلبات الاقتصادية: بعد انتهاء حصرية الكابتن تُشعَّر للكل مرة واحدة ولا تدخل الموجات.
  * يُستدعى من taxi_scheduler كل 30 ثانية.
  */
 async function runExpandingSearchWaves() {
@@ -2904,11 +2917,11 @@ async function runExpandingSearchWaves() {
     if (!usesExpandingTaxiSearch(meta.taxiType)) continue;
     if (!(Number(meta.pickupLat) && Number(meta.pickupLng))) continue;
 
-    // إنهاء حصرية الكابتن ذي الأولوية إن انتهت الـ 25 ثانية.
-    if (
-      usesEconomicPriorityWindow(meta.payload, meta.taxiType) &&
-      meta.payload?.priorityRadarOpened !== true
-    ) {
+    // اقتصادي: إنهاء حصرية الكابتن بعد 25ث ثم لا موجات رادار لاحقة.
+    if (usesEconomicPriorityWindow(meta.payload, meta.taxiType)) {
+      if (meta.payload?.priorityRadarOpened === true) {
+        continue;
+      }
       const stillExclusive = isInEconomicPriorityWindow(
         meta.payload,
         meta.taxiType,

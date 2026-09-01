@@ -123,9 +123,16 @@ router.get('/real-estate-listings', async (req, res) => {
     const subCategoryId = String(parseQueryValue(req.query.subCategoryId) || '').trim();
     const listingMode = String(parseQueryValue(req.query.listingMode) || '').trim();
     const neighborhood = String(parseQueryValue(req.query.neighborhood) || '').trim();
-    const cacheKey = `marketplace:real-estate-listings:${subCategoryId}:${listingMode}:${neighborhood}`;
-    const cached = await remember(cacheKey, 120, () =>
-      listRealEstateListings(subCategoryId, listingMode, neighborhood)
+    const limitRaw = parseQueryValue(req.query.limit);
+    const offsetRaw = parseQueryValue(req.query.offset);
+    const limit = limitRaw !== '' && limitRaw != null ? Number(limitRaw) : 10;
+    const offset = offsetRaw !== '' && offsetRaw != null ? Number(offsetRaw) : 0;
+    const cacheKey = `marketplace:real-estate-listings:${subCategoryId}:${listingMode}:${neighborhood}:${limit}:${offset}`;
+    const cached = await remember(cacheKey, 60, () =>
+      listRealEstateListings(subCategoryId, listingMode, neighborhood, {
+        limit,
+        offset,
+      })
     );
     setCacheHeader(res, cached.cacheHit, cached.cacheSource);
     return res.json(cached.value);

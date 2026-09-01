@@ -180,6 +180,27 @@ String normalizeMerchantServiceId(String serviceId) {
   }
 }
 
+/// خدمات تُدار من حساب الزبون فقط — لا تظهر في واجهة التاجر.
+const Set<String> kMerchantHiddenServiceIds = {
+  'real_estate',
+  'used',
+  'offers',
+};
+
+bool isMerchantHiddenServiceId(String? serviceId) {
+  if (serviceId == null) return false;
+  final id = serviceId.trim();
+  if (id.isEmpty) return false;
+  return kMerchantHiddenServiceIds.contains(normalizeMerchantServiceId(id));
+}
+
+List<String> filterMerchantAccountServiceIds(Iterable<String> ids) {
+  return ids
+      .map((id) => id.trim())
+      .where((id) => id.isNotEmpty && !isMerchantHiddenServiceId(id))
+      .toList();
+}
+
 /// أنشطة تمر عبر سلة طلبات (مطاعم، تسوق، بازار ومطاعم الغيث فقط).
 bool merchantServiceUsesOrderFlow(String serviceId) {
   switch (normalizeMerchantServiceId(serviceId)) {

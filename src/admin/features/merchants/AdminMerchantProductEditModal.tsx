@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { CUSTOMER_ONLY_PRODUCT_CATEGORIES } from '../../../admin-types';
 import { ImageUploadField } from '../../components/ImageUploadField';
 import {
   PRODUCT_CATEGORY_LABELS,
@@ -56,10 +57,12 @@ type Props = {
   onSave: (draft: Draft) => void;
 };
 
-const CATEGORY_OPTIONS = Object.entries(PRODUCT_CATEGORY_LABELS).map(([id, labelAr]) => ({
-  id,
-  labelAr,
-}));
+const CATEGORY_OPTIONS = Object.entries(PRODUCT_CATEGORY_LABELS)
+  .filter(([id]) => !CUSTOMER_ONLY_PRODUCT_CATEGORIES.has(id))
+  .map(([id, labelAr]) => ({
+    id,
+    labelAr,
+  }));
 
 const LISTING_MODE_OPTIONS = Object.entries(PRODUCT_LISTING_MODE_LABELS).map(([id, labelAr]) => ({
   id,
@@ -91,10 +94,11 @@ export function AdminMerchantProductEditModal({
     draft.category === 'restaurant' ||
     draft.category === 'bazar_ghaith';
   const needsSection = isStoreProduct && sections.length > 0;
+  const isCustomerOnlyCategory = CUSTOMER_ONLY_PRODUCT_CATEGORIES.has(draft.category);
   const showListingMode =
     draft.category === 'cars' ||
-    draft.category === 'real_estate' ||
-    draft.category === 'used';
+    (isCustomerOnlyCategory &&
+      (draft.category === 'real_estate' || draft.category === 'used'));
 
   return (
     <div
@@ -152,31 +156,39 @@ export function AdminMerchantProductEditModal({
 
         <div className="adm-field">
           <label className="adm-label">القسم الرئيسي *</label>
-          <select
-            className="adm-select"
-            value={draft.category}
-            disabled={disabled || saving}
-            onChange={(event) =>
-              setDraft((prev) => ({
-                ...prev,
-                category: event.target.value,
-                subCategory: '',
-                listingMode:
-                  event.target.value === 'cars' ||
-                  event.target.value === 'real_estate' ||
-                  event.target.value === 'used'
-                    ? prev.listingMode
-                    : '',
-              }))
-            }
-          >
-            <option value="">— اختر القسم —</option>
-            {CATEGORY_OPTIONS.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.labelAr}
-              </option>
-            ))}
-          </select>
+          {isCustomerOnlyCategory ? (
+            <>
+              <input
+                className="adm-input"
+                value={PRODUCT_CATEGORY_LABELS[draft.category as keyof typeof PRODUCT_CATEGORY_LABELS] ?? draft.category}
+                disabled
+              />
+              <p style={{ margin: '6px 0 0', color: 'var(--adm-muted)', fontSize: '0.85rem' }}>
+                هذا القسم يُدار من حساب الزبون — عدّله من تبويب المراجعة المناسب.
+              </p>
+            </>
+          ) : (
+            <select
+              className="adm-select"
+              value={draft.category}
+              disabled={disabled || saving}
+              onChange={(event) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  category: event.target.value,
+                  subCategory: '',
+                  listingMode: event.target.value === 'cars' ? prev.listingMode : '',
+                }))
+              }
+            >
+              <option value="">— اختر القسم —</option>
+              {CATEGORY_OPTIONS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.labelAr}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         <div className="adm-field">

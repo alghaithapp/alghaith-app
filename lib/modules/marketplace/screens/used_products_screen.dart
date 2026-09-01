@@ -317,7 +317,7 @@ class _UsedProductsScreenState extends State<UsedProductsScreen> {
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
               children: [
                 _chip(
-                  label: 'الكل',
+                  label: 'عام',
                   selected: _selectedSubCategoryId == null,
                   onTap: () => _setSubCategory(null),
                 ),

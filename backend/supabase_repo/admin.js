@@ -2549,9 +2549,6 @@ const MERCHANT_SIGNUP_SERVICE_IDS = new Set([
   'professionals',
   'beauty',
   'tourism',
-  'real_estate',
-  'offers',
-  'used',
 ]);
 
 async function preRegisterCustomerAccount(adminPhone, payload = {}) {
@@ -4218,6 +4215,24 @@ async function getPendingProductsForAdmin(adminPhone, filters = {}) {
   });
 }
 
+async function invalidateMarketplaceCatalogCaches() {
+  try {
+    const { invalidateCache, invalidateCachePrefix } = require('../lib/response_cache');
+    await invalidateCachePrefix('marketplace:catalog-products:');
+    await invalidateCachePrefix('marketplace:real-estate-listings:');
+    invalidateCache('marketplace:offer-catalog-products');
+    invalidateCache('marketplace:stats');
+  } catch (_) {
+    // ignore cache errors — approval/placement already persisted
+  }
+  try {
+    const { scheduleEdgeSnapshotPublish } = require('../lib/edge_snapshots');
+    scheduleEdgeSnapshotPublish();
+  } catch (_) {
+    // ignore missing R2 / snapshot config
+  }
+}
+
 async function applyProductPlacementPatch(existing, placement = {}) {
   const patch = {};
   const hasPlacement =
@@ -4318,6 +4333,7 @@ async function updateProductPlacement(
   // Admin reclassification must not reset approval status.
   const saved = await updateRow('merchant_products', 'id', id, patch);
   if (!saved) throw new Error('Failed to update product placement.');
+  await invalidateMarketplaceCatalogCaches();
   return serializeProductRowForClient(saved);
 }
 
@@ -4401,6 +4417,7 @@ async function toggleProductApprovalStatus(
 
   const saved = await updateRow('merchant_products', 'id', id, patch);
   if (!saved) throw new Error('Failed to update product approval.');
+  await invalidateMarketplaceCatalogCaches();
   const productName = String(existing.name_ar ?? existing.nameAr ?? '').trim();
 
   try {

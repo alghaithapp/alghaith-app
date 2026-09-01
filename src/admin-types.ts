@@ -68,8 +68,20 @@ export const TOGGLEABLE_HOME_CATEGORIES = [
 
 /** أقسام يمكن اختيارها عند تسجيل التاجر (باستثناء الأقسام المُدارة من المنصة). */
 export const MERCHANT_SIGNUP_CATEGORIES = TOGGLEABLE_HOME_CATEGORIES.filter(
-  (category) => category.id !== 'eden_printing' && category.id !== 'salary_cashout',
+  (category) =>
+    category.id !== 'eden_printing' &&
+    category.id !== 'salary_cashout' &&
+    category.id !== 'real_estate' &&
+    category.id !== 'used' &&
+    category.id !== 'offers',
 );
+
+/** أقسام منتجات تُدار من حساب الزبون — لا تُختار في منتجات التاجر. */
+export const CUSTOMER_ONLY_PRODUCT_CATEGORIES = new Set([
+  'real_estate',
+  'used',
+  'offers',
+]);
 
 export interface MerchantPreRegisterPayload {
   merchantPhone: string;

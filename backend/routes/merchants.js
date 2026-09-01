@@ -100,6 +100,13 @@ router.put('/merchant-product', async (req, res) => {
         code: 'USED_CUSTOMER_ONLY',
       });
     }
+    if (String(message).includes('REAL_ESTATE_CUSTOMER_ONLY')) {
+      return res.status(403).json({
+        message:
+          'نشر العقارات متاح من حساب الزبون في قسم العقارات فقط.',
+        code: 'REAL_ESTATE_CUSTOMER_ONLY',
+      });
+    }
     const status =
       message === 'BAZAAR_APPROVAL_REQUIRED'
         ? 409

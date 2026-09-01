@@ -1,10 +1,8 @@
 ﻿import 'package:flutter/cupertino.dart';
-import 'package:provider/provider.dart';
 
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../marketplace_router.dart';
 import '../../../models/app_models.dart';
-import '../../merchant/providers/merchant_provider_context.dart';
 
 class CategoryItemsScreen extends StatelessWidget {
   final ServiceCategory category;
@@ -22,10 +20,6 @@ class CategoryItemsScreen extends StatelessWidget {
 
     if (def == null) {
       return const _UnsupportedCategoryScreen();
-    }
-
-    if (def.id == 'real_estate' && context.watchMerchantProvider().isMerchant) {
-      return MarketplaceRouter.realEstateMerchantScreen();
     }
 
     return MarketplaceRouter.screenForCategory(def, hideBack: hideBack);

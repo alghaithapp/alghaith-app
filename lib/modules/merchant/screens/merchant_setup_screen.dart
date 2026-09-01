@@ -176,11 +176,8 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
 
   static const String _carsShowroomSubCategory = 'بيع سيارات';
 
-  static const List<String> _realEstateSubCategories = ['بيع', 'إيجار'];
-
   bool get _hasServiceSubCategories =>
-      const {'beauty', 'cars_request', 'real_estate', 'tourism'}
-          .contains(_primaryServiceId);
+      const {'beauty', 'cars_request', 'tourism'}.contains(_primaryServiceId);
 
   List<String> get _serviceSubCategories {
     switch (_primaryServiceId) {
@@ -190,8 +187,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         return [_carsShowroomSubCategory];
       case 'cars_request':
         return ['4 راكب', '11 راكب', 'حمل', 'باص'];
-      case 'real_estate':
-        return _realEstateSubCategories;
       case 'tourism':
         return ['رحلات', 'فنادق', 'تأشيرات'];
       default:
@@ -204,7 +199,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       case 'beauty': return 'تخصص النشاط';
       case 'cars': return 'نوع نشاط المعرض';
       case 'cars_request': return 'نوع خدمة الطلب';
-      case 'real_estate': return 'نوع نشاط المكتب';
       case 'tourism': return 'نوع الخدمة السياحية';
       default: return 'التخصص';
     }
@@ -218,7 +212,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         return 'لوكيشن المطعم على الخريطة';
       case 'product':
         return 'لوكيشن المتجر على الخريطة';
-      case 'offers':
       case 'professionals':
       case 'tourism':
         return 'موقعك الحالي على الخريطة';
@@ -365,9 +358,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
               merchant.merchantStore?['service_sub_category']?.toString();
       if (_isCarsSetup) {
         _selectedServiceSubCategory = _carsShowroomSubCategory;
-      } else if (_primaryServiceId == 'real_estate' &&
-          !_realEstateSubCategories.contains(_selectedServiceSubCategory)) {
-        _selectedServiceSubCategory = null;
       }
       if (_selectedDoctorSpecialties.isEmpty) {
         _selectedDoctorSpecialties.addAll(
@@ -2324,7 +2314,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       _BusinessTypeOption(id: 'pharmacy', icon: Icons.medical_services_rounded, titleAr: 'صيدليات', color: const Color(0xFF00BCD4)),
       _BusinessTypeOption(id: 'cars', icon: Icons.directions_car_rounded, titleAr: 'معرض سيارات', color: const Color(0xFF1565C0)),
       _BusinessTypeOption(id: 'cars_request', icon: Icons.airport_shuttle_rounded, titleAr: 'خدمات طلب سيارة', color: const Color(0xFF0277BD)),
-      _BusinessTypeOption(id: 'real_estate', icon: Icons.home_work_rounded, titleAr: 'العقارات', color: const Color(0xFF43A047)),
       _BusinessTypeOption(id: 'tourism', icon: Icons.travel_explore_rounded, titleAr: 'السياحة والسفر', color: const Color(0xFF00897B)),
       _BusinessTypeOption(id: 'bazar_ghaith', icon: Icons.auto_awesome_rounded, titleAr: 'بازار الغيث', color: const Color(0xFFF5A01D), requiresApproval: true),
     ];
@@ -2617,14 +2606,8 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         return Icons.spa_rounded;
       case 'pharmacy':
         return Icons.medical_services_rounded;
-      case 'used':
-        return Icons.recycling_rounded;
       case 'professionals':
         return Icons.engineering_rounded;
-      case 'real_estate':
-        return Icons.home_work_rounded;
-      case 'offers':
-        return Icons.local_offer_rounded;
       case 'tourism':
         return Icons.travel_explore_rounded;
       case 'cars':

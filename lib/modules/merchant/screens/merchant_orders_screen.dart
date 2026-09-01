@@ -773,6 +773,32 @@ class _OrderCard extends StatelessWidget {
                   ),
                 ),
               ],
+              if (_writtenAddress(order).isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.location_on_outlined,
+                      size: 16,
+                      color: Colors.grey.shade500,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        _writtenAddress(order),
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.grey.shade700,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               if (order.statusKey == 'pending') ...[
                 const SizedBox(height: 10),
                 _PendingCountdown(order: order),
@@ -1078,4 +1104,15 @@ class _EmptyOrders extends StatelessWidget {
       ),
     );
   }
+}
+
+/// العنوان الكتابي للطلب — يتجاهل القيمة الافتراضية للطلب العابر
+/// ("بغداد، العراق") التي لا تعني عنواناً حقيقياً.
+String _writtenAddress(ActiveOrder order) {
+  final raw = order.addressAr.trim();
+  if (raw.isEmpty) return '';
+  final fallbackNormalized = 'بغداد، العراق'.replaceAll('، ', '،');
+  final rawNormalized = raw.replaceAll('، ', '،');
+  if (rawNormalized == fallbackNormalized) return '';
+  return raw;
 }

@@ -62,6 +62,7 @@ import 'widgets/exit_confirm_scope.dart';
 import 'widgets/merchant_order_cross_role_alert.dart';
 import 'widgets/app_update_gate.dart';
 import 'widgets/location_required_gate.dart';
+import 'widgets/post_login_navigation_resume.dart';
 import 'modules/common/screens/notifications_screen.dart';
 import 'utils/role_switch_notifications.dart';
 
@@ -489,7 +490,9 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
       // حل وسط: بدون جلسة → تصفح كضيف مباشرة (لا شاشة دخول إجبارية).
       // الدخول يُطلب فقط عند تنفيذ عملية تتطلب حساباً (طلب تكسي / منتج / إلخ).
       if (!auth.hasPhoneSession || auth.isGuestMode) {
-        return wrapLocation(const MainShell());
+        return wrapLocation(
+          PostLoginNavigationResume(child: const MainShell()),
+        );
       }
 
       if (auth.isRestoring && !appProvider.isReady) {
@@ -578,14 +581,19 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
         if (!merchant.hasCompletedMerchantProfile &&
             !driver.hasDriverProfile &&
             !courier.hasCourierProfile) {
-          return wrapLocation(
-            const ExitConfirmScope(child: CustomerSetupScreen()),
-          );
+          // كان يريد نشر عقار — لا نعطّله بإعداد الملف الآن
+          if (!shell.navigation.pendingRealEstateCustomerPublish) {
+            return wrapLocation(
+              const ExitConfirmScope(child: CustomerSetupScreen()),
+            );
+          }
         }
       }
 
       return wrapLocation(
-        MerchantOrderCrossRoleAlert(child: MainShell()),
+        PostLoginNavigationResume(
+          child: MerchantOrderCrossRoleAlert(child: MainShell()),
+        ),
       );
     }
 

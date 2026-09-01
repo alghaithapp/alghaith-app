@@ -1578,6 +1578,16 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
       'USED_CUSTOMER_ONLY: نشر المستعمل متاح من حساب الزبون في قسم المستعمل فقط.',
     );
   }
+  if (
+    String(targetCategoryEarly).trim() === 'real_estate' &&
+    options.allowCustomerRealEstate !== true &&
+    options.adminSave !== true &&
+    data._adminModerationBypass !== true
+  ) {
+    throw new Error(
+      'REAL_ESTATE_CUSTOMER_ONLY: نشر العقارات متاح من قسم العقارات بحساب الزبون فقط.',
+    );
+  }
   if (!merchantProfile) {
     throw new Error('Merchant profile not found.');
   }
@@ -2734,7 +2744,15 @@ async function getMarketplaceStats() {
   }
 
   const professionals = await listProfessionalProfiles('');
-  const realEstate = await listRealEstateListings('');
+  const realEstatePage = await listRealEstateListings('', '', '', {
+    limit: 200,
+    offset: 0,
+  });
+  const realEstate = Array.isArray(realEstatePage?.items)
+    ? realEstatePage.items
+    : Array.isArray(realEstatePage)
+      ? realEstatePage
+      : [];
 
   return {
     categories: [
@@ -2859,12 +2877,8 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
 
       if (isCustomerOffer || isCustomerUsed) {
         // إعلانات الزبون: لا تتطلب ملف تاجر؛ تظهر بعد الموافقة فقط (أعلاه).
-        if (target) {
-          if (isCustomerOffer) {
-            if (String(row.sub_category || '').trim() !== target) return false;
-          } else if (!shoppingSubCategoryMatches(row.sub_category, target)) {
-            return false;
-          }
+        if (target && String(row.sub_category || '').trim() !== target) {
+          return false;
         }
         return true;
       }
@@ -2976,49 +2990,82 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
 async function listRealEstateListings(
   subCategoryId = '',
   listingMode = '',
-  neighborhood = ''
+  neighborhood = '',
+  options = {},
 ) {
   const target = String(subCategoryId || '').trim();
   const modeFilter = String(listingMode || '').trim();
   const neighborhoodFilter = String(neighborhood || '').trim().toLowerCase();
-  const products = await selectMany(
-    'merchant_products',
-    [{ method: 'eq', column: 'category', value: 'real_estate' }],
-    { column: 'created_at', ascending: false },
-    300
+  const pageSize = Math.min(
+    Math.max(Number.parseInt(String(options.limit ?? 10), 10) || 10, 1),
+    40,
+  );
+  const pageOffset = Math.max(
+    Number.parseInt(String(options.offset ?? 0), 10) || 0,
+    0,
   );
 
-  const filteredProducts = products.filter((row) => {
-    if (row.is_available === false) return false;
-  if (
-    row.stock_quantity !== null &&
-    row.stock_quantity !== undefined &&
-    Number(row.stock_quantity) <= 0
-  ) {
-    return false;
+  const filters = [{ method: 'eq', column: 'category', value: 'real_estate' }];
+  if (target) {
+    filters.push({ method: 'eq', column: 'sub_category', value: target });
   }
-    if (!isProductApproved(row)) return false;
-    if (target && String(row.sub_category || '').trim() !== target) {
-      return false;
-    }
-    if (modeFilter) {
-      const rowMode = String(row.listing_mode || 'sell').trim();
-      if (rowMode !== modeFilter) return false;
-    }
-    if (neighborhoodFilter) {
-      const rowNeighborhood = String(row.neighborhood || '').trim().toLowerCase();
-      if (!rowNeighborhood.includes(neighborhoodFilter)) return false;
-    }
-    return true;
-  });
+  if (modeFilter) {
+    filters.push({ method: 'eq', column: 'listing_mode', value: modeFilter });
+  }
 
-  // جلب ملفات التجار دفعة واحدة بدل selectSingle داخل الحلقة.
+  // نجلب نوافذ حتى نملأ الصفحة بعد فلتر الموافقة/الحي.
+  const collected = [];
+  let dbOffset = 0;
+  let exhausted = false;
+  const chunkSize = Math.max(pageSize * 2, 40);
+  const maxScan = pageOffset + pageSize + chunkSize;
+
+  while (collected.length < pageOffset + pageSize + 1 && dbOffset < maxScan) {
+    const products = await selectMany(
+      'merchant_products',
+      filters,
+      { column: 'created_at', ascending: false },
+      chunkSize,
+      dbOffset,
+    );
+    if (!products.length) {
+      exhausted = true;
+      break;
+    }
+    dbOffset += products.length;
+    if (products.length < chunkSize) exhausted = true;
+
+    for (const row of products) {
+      if (row.is_available === false) continue;
+      if (
+        row.stock_quantity !== null &&
+        row.stock_quantity !== undefined &&
+        Number(row.stock_quantity) <= 0
+      ) {
+        continue;
+      }
+      if (!isProductApproved(row)) continue;
+      if (neighborhoodFilter) {
+        const rowNeighborhood = String(row.neighborhood || '')
+          .trim()
+          .toLowerCase();
+        if (!rowNeighborhood.includes(neighborhoodFilter)) continue;
+      }
+      collected.push(row);
+      if (collected.length >= pageOffset + pageSize + 1) break;
+    }
+    if (exhausted) break;
+  }
+
+  const pageRows = collected.slice(pageOffset, pageOffset + pageSize);
+  const hasMore =
+    collected.length > pageOffset + pageSize ||
+    (!exhausted && collected.length >= pageOffset + pageSize);
+
   const profilesByPhone = new Map();
   const phones = [
     ...new Set(
-      filteredProducts
-        .map((product) => String(product.phone || '').trim())
-        .filter(Boolean)
+      pageRows.map((product) => String(product.phone || '').trim()).filter(Boolean),
     ),
   ];
   if (phones.length) {
@@ -3030,38 +3077,64 @@ async function listRealEstateListings(
     }
   }
 
-  return filteredProducts
-    .map((product) => {
-      const phone = String(product.phone || '').trim();
-      const merchant = profilesByPhone.get(phone) || null;
-      // القائمة تعرض أول صورة فقط — قلّل حجم الرد ولا تُرسل المعرض كاملاً.
-      const productForClient = { ...product };
-      if (Array.isArray(productForClient.gallery_images_base64)) {
-        const gallery = productForClient.gallery_images_base64
-          .map((entry) => String(entry || '').trim())
-          .filter((entry) => entry.length > 0);
-        productForClient.gallery_images_base64 = gallery.slice(0, 1);
-      }
-      if (
-        !String(productForClient.image_base64 || '').trim() &&
-        Array.isArray(productForClient.gallery_images_base64) &&
-        productForClient.gallery_images_base64.length > 0
-      ) {
-        productForClient.image_base64 = productForClient.gallery_images_base64[0];
-      }
-      return {
-        product: productForClient,
-        merchant: merchant ? withMerchantCustomerContacts(merchant) : null,
-      };
-    })
-    .filter(({ merchant }) => merchant && merchant.is_open !== false && !isMerchantFrozen(merchant))
-    .filter(({ merchant }) => isMerchantApproved(merchant))
-    .filter(({ merchant, product }) => {
-      const productService = String(
-        product.category || product.service_id || 'real_estate'
-      ).trim();
-      return isMerchantServiceEnabled(merchant, productService || 'real_estate');
-    });
+  const items = pageRows.map((product) => {
+    const phone = String(product.phone || '').trim();
+    const merchantRow = profilesByPhone.get(phone) || null;
+    const productForClient = { ...product };
+    if (Array.isArray(productForClient.gallery_images_base64)) {
+      const gallery = productForClient.gallery_images_base64
+        .map((entry) => String(entry || '').trim())
+        .filter((entry) => entry.length > 0);
+      productForClient.gallery_images_base64 = gallery.slice(0, 1);
+    }
+    if (
+      !String(productForClient.image_base64 || '').trim() &&
+      Array.isArray(productForClient.gallery_images_base64) &&
+      productForClient.gallery_images_base64.length > 0
+    ) {
+      productForClient.image_base64 = productForClient.gallery_images_base64[0];
+    }
+
+    const contactPhone =
+      String(product.action_label_en || '').trim() || phone;
+    const publisherName =
+      String(product.action_label_ar || '').trim() ||
+      (merchantRow ? merchantProfileDisplayName(merchantRow) : '') ||
+      'عقارات';
+
+    const merchantActive =
+      merchantRow &&
+      merchantRow.is_open !== false &&
+      !isMerchantFrozen(merchantRow) &&
+      isMerchantApproved(merchantRow) &&
+      isMerchantServiceEnabled(merchantRow, 'real_estate');
+
+    const merchant = merchantActive
+      ? withMerchantCustomerContacts(merchantRow)
+      : {
+          phone: contactPhone,
+          store_name: publisherName,
+          storeName: publisherName,
+          is_open: true,
+          customer_phone: contactPhone,
+          customerPhone: contactPhone,
+        };
+
+    return {
+      product: {
+        ...productForClient,
+        merchant_phone: contactPhone,
+      },
+      merchant,
+    };
+  });
+
+  return {
+    items,
+    hasMore,
+    offset: pageOffset,
+    limit: pageSize,
+  };
 }
 
 function merchantProfilePayloadFromAppState(state, appUser) {

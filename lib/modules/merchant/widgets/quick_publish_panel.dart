@@ -2,7 +2,6 @@
 
 import '../screens/merchant_store_settings_screen.dart';
 import '../screens/product_form_screen.dart';
-import '../../real_estate/screens/real_estate_form_screen.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../providers/merchant_provider_context.dart';
 import 'merchant_publish_blocked_dialog.dart';
@@ -10,20 +9,7 @@ import 'merchant_publish_blocked_dialog.dart';
 /// يفتح شاشة النشر المناسبة حسب نوع الخدمة.
 Future<void> openMerchantPublisher(BuildContext context, String serviceId) async {
   final normalized = normalizeMerchantServiceId(serviceId);
-  if (normalized == 'offers' || normalized == 'used') {
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          normalized == 'used'
-              ? 'نشر المستعمل متاح من قسم المنتجات المستعملة بحساب الزبون فقط.'
-              : 'نشر العروض متاح من قسم العروض والخصومات بحساب الزبون فقط.',
-          style: const TextStyle(fontFamily: 'Cairo'),
-        ),
-      ),
-    );
-    return;
-  }
+  if (isMerchantHiddenServiceId(normalized)) return;
   final merchant = context.merchantProvider;
   final canPublish = await ensureMerchantCanPublish(context, merchant, serviceId);
   if (!canPublish) return;
@@ -31,12 +17,6 @@ Future<void> openMerchantPublisher(BuildContext context, String serviceId) async
   if (serviceId == 'professionals') {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const MerchantStoreSettingsScreen()),
-    );
-    return;
-  }
-  if (serviceId == 'real_estate') {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const RealEstateFormScreen(mode: 'sell')),
     );
     return;
   }
@@ -56,10 +36,6 @@ String merchantPublishLabel(String serviceId) {
       return 'نشر منيو';
     case 'product':
       return 'نشر منتجات';
-    case 'offers':
-      return 'نشر عرض';
-    case 'real_estate':
-      return 'نشر عقار';
     case 'professionals':
       return 'تحديث الملف';
     case 'cars':
@@ -68,8 +44,6 @@ String merchantPublishLabel(String serviceId) {
       return 'نشر خدمة طلب';
     case 'tourism':
       return 'نشر باقة';
-    case 'used':
-      return 'نشر إعلان';
     default:
       return 'نشر ${merchantServiceLabels(serviceId).itemSingularAr}';
   }
@@ -81,10 +55,6 @@ String merchantPublishSubtitle(String serviceId) {
       return 'أضف وجباتك ومنيو مطعمك مباشرة.';
     case 'product':
       return 'أنشئ منتجًا واختر القسم الفرعي المناسب.';
-    case 'offers':
-      return 'أضف عروضك ومنتجاتك المخفّضة.';
-    case 'real_estate':
-      return 'أنشئ إعلان بيع أو إيجار للعقار.';
     case 'professionals':
       return 'حدّث ملفك المهني وبيانات التواصل.';
     case 'cars':
@@ -93,8 +63,6 @@ String merchantPublishSubtitle(String serviceId) {
       return 'انشر خدمات طلب سيارة 4 راكب أو 11 أو حمل أو باص.';
     case 'tourism':
       return 'أضف باقاتك وعروض السفر.';
-    case 'used':
-      return 'انشر إعلانات المستعمل.';
     default:
       return 'ابدأ النشر في هذه الخدمة.';
   }
@@ -118,12 +86,7 @@ class MerchantQuickPublishPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final visibleServiceIds = serviceIds
-        .where((id) {
-          final n = normalizeMerchantServiceId(id);
-          return n != 'offers' && n != 'used';
-        })
-        .toList();
+    final visibleServiceIds = filterMerchantAccountServiceIds(serviceIds);
     if (visibleServiceIds.isEmpty) return const SizedBox.shrink();
 
     return Container(

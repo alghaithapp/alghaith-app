@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../modules/marketplace/screens/shopping_shared_widgets.dart';
-import '../../../modules/merchant/providers/merchant_provider_context.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/dummy_data.dart';
 import '../../../utils/extensions.dart';
@@ -34,15 +33,22 @@ class RealEstateListingsScreen extends StatefulWidget {
 }
 
 class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
+  static const int _pageSize = 10;
+
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
   Timer? _searchDebounce;
-  late Future<List<Map<String, dynamic>>> _futureListings;
+  final List<Map<String, dynamic>> _listings = [];
   String? _selectedSubCategoryId;
   late String _listingMode;
   bool _searchOpen = false;
   final TextEditingController _minPriceController = TextEditingController();
   final TextEditingController _maxPriceController = TextEditingController();
   bool _priceFilterOpen = false;
+  bool _loading = true;
+  bool _loadingMore = false;
+  bool _hasMore = true;
+  String? _error;
 
   bool get _isRentMode => _listingMode == 'rent';
 
@@ -79,11 +85,57 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
     });
   }
 
-  void _reloadListings() {
-    _futureListings = SupabaseService.loadRealEstateListings(
-      subCategoryId: _selectedSubCategoryId,
-      listingMode: _listingMode,
-    );
+  Future<void> _reloadListings({bool reset = true}) async {
+    if (reset) {
+      setState(() {
+        _loading = true;
+        _error = null;
+        _listings.clear();
+        _hasMore = true;
+      });
+    }
+    try {
+      final page = await SupabaseService.loadRealEstateListingsPage(
+        subCategoryId: _selectedSubCategoryId,
+        listingMode: _listingMode,
+        limit: _pageSize,
+        offset: reset ? 0 : _listings.length,
+      );
+      if (!mounted) return;
+      setState(() {
+        if (reset) {
+          _listings
+            ..clear()
+            ..addAll(page.items);
+        } else {
+          _listings.addAll(page.items);
+        }
+        _hasMore = page.hasMore;
+        _loading = false;
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadingMore = false;
+        if (reset) _error = 'تعذر تحميل العقارات';
+      });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (!_hasMore || _loadingMore || _loading) return;
+    setState(() => _loadingMore = true);
+    await _reloadListings(reset: false);
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 280) {
+      _loadMore();
+    }
   }
 
   @override
@@ -92,12 +144,14 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
     _selectedSubCategoryId = widget.subCategoryId;
     final mode = widget.listingMode?.trim();
     _listingMode = (mode == 'rent') ? 'rent' : 'sell';
+    _scrollController.addListener(_onScroll);
     _reloadListings();
   }
 
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _scrollController.dispose();
     _searchController.dispose();
     _minPriceController.dispose();
     _maxPriceController.dispose();
@@ -106,17 +160,13 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
 
   void _setListingMode(String mode) {
     if (_listingMode == mode) return;
-    setState(() {
-      _listingMode = mode;
-      _reloadListings();
-    });
+    setState(() => _listingMode = mode);
+    _reloadListings();
   }
 
   void _setSubCategory(String? id) {
-    setState(() {
-      _selectedSubCategoryId = id;
-      _reloadListings();
-    });
+    setState(() => _selectedSubCategoryId = id);
+    _reloadListings();
   }
 
   @override
@@ -424,17 +474,21 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
               ),
             ),
           Expanded(
-            child: FutureBuilder<List<Map<String, dynamic>>>(
-              future: _futureListings,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CupertinoActivityIndicator());
-                }
-                if (snapshot.hasError) {
-                  return const _EmptyState(message: 'تعذر تحميل العقارات');
-                }
-
-                final listings = snapshot.data ?? const [];
+            child: _loading
+                ? const Center(child: CupertinoActivityIndicator())
+                : _error != null
+                    ? Center(
+                        child: TextButton(
+                          onPressed: () => _reloadListings(),
+                          child: Text(
+                            '$_error — إعادة',
+                            style: const TextStyle(fontFamily: 'Cairo'),
+                          ),
+                        ),
+                      )
+                    : Builder(
+                        builder: (context) {
+                final listings = _listings;
                 final filtered = listings.where((entry) {
                   final product =
                       Map<String, dynamic>.from(entry['product'] as Map);
@@ -459,11 +513,9 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
                 }).toList();
 
                 return RefreshIndicator(
-                  onRefresh: () async {
-                    setState(_reloadListings);
-                    await _futureListings;
-                  },
+                  onRefresh: () => _reloadListings(),
                   child: ListView(
+                    controller: _scrollController,
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
                     children: [
@@ -491,6 +543,11 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
                             isRent: _isRentMode,
                           );
                         }),
+                      if (_loadingMore)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 16),
+                          child: Center(child: CupertinoActivityIndicator()),
+                        ),
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
                         onPressed: () {
@@ -498,17 +555,6 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
                             context,
                             message: 'سجّل دخولك لنشر إعلان عقار.',
                           )) {
-                            return;
-                          }
-                          if (!context.merchantProvider.isMerchant) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'الميزة متاحة للتجار فقط',
-                                  style: TextStyle(fontFamily: 'Cairo'),
-                                ),
-                              ),
-                            );
                             return;
                           }
                           Navigator.of(context).push(
@@ -539,8 +585,8 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
                     ],
                   ),
                 );
-              },
-            ),
+                        },
+                      ),
           ),
         ],
       ),

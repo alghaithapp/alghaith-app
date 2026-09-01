@@ -296,7 +296,6 @@ class _MerchantStoreSettingsScreenState
     final isPharmacy = merchant.merchantActiveServiceId == 'beauty' &&
         subCategory == 'صيدلية';
     final isBeauty = merchant.merchantActiveServiceId == 'beauty';
-    final isRealEstate = merchant.merchantActiveServiceId == 'real_estate';
     final hideFee = merchantServiceHidesDeliveryFee(
       merchant.merchantActiveServiceId,
       subCategory,
@@ -579,10 +578,10 @@ class _MerchantStoreSettingsScreenState
         } else ...{
           'restaurantCuisine': null,
           'restaurant_cuisine': null,
-          'serviceSubCategory': isBeauty || isRealEstate
+          'serviceSubCategory': isBeauty
               ? _selectedServiceSubCategory
               : merchant.merchantStore?['serviceSubCategory'],
-          'service_sub_category': isBeauty || isRealEstate
+          'service_sub_category': isBeauty
               ? _selectedServiceSubCategory
               : merchant.merchantStore?['service_sub_category'],
         },
@@ -756,14 +755,12 @@ class _MerchantStoreSettingsScreenState
     final isPharmacy = merchant.merchantActiveServiceId == 'beauty' &&
         subCategory == 'صيدلية';
     final isBeauty = merchant.merchantActiveServiceId == 'beauty';
-    final isRealEstate = merchant.merchantActiveServiceId == 'real_estate';
     const beautySubCategories = [
       'صالون رجالي',
       'صالون نسائي',
       'أطباء وعيادات',
       'صيدلية',
     ];
-    const realEstateSubCategories = ['بيع', 'إيجار'];
 
     final completionBlockers = widget.requireCompletion
         ? merchant.merchantProfileCompletionBlockers
@@ -1259,48 +1256,6 @@ class _MerchantStoreSettingsScreenState
                         _selectedWorkingDays.clear();
                       }
                     }),
-                  );
-                }).toList(),
-              ),
-            ),
-          ],
-          if (isRealEstate) ...[
-            const SizedBox(height: 16),
-            const _SectionTitle(title: 'نوع نشاط المكتب'),
-            const SizedBox(height: 6),
-            const Text(
-              'اختياري — يوضح إن كان مكتبك يركز على البيع أو الإيجار. يمكنك نشر إعلانات من النوعين بغض النظر عن هذا الاختيار.',
-              style: TextStyle(
-                color: Colors.grey,
-                fontSize: 12,
-                height: 1.5,
-                fontFamily: 'Cairo',
-              ),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                children: realEstateSubCategories.map((sub) {
-                  final selected = _selectedServiceSubCategory == sub;
-                  return Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        left: sub == realEstateSubCategories.first ? 0 : 5,
-                        right: sub == realEstateSubCategories.last ? 0 : 5,
-                      ),
-                      child: _CategoryChoiceButton(
-                        label: sub,
-                        selected: selected,
-                        onTap: () => setState(
-                          () => _selectedServiceSubCategory = sub,
-                        ),
-                      ),
-                    ),
                   );
                 }).toList(),
               ),

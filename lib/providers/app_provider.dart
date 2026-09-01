@@ -383,6 +383,11 @@ class AppProvider extends ChangeNotifier {
 
   Future<void> setPhoneSession(String phone, {String? sessionToken}) async {
     await auth.setPhoneSession(phone, sessionToken: sessionToken);
+    if (shell.navigation.pendingRealEstateCustomerPublish &&
+        auth.isRoleAllowedForAccount('customer') &&
+        auth.userRole != 'customer') {
+      await setUserRole('customer');
+    }
     _propagateCrossDomainState();
     await _preloadAllOperatorProfiles();
   }

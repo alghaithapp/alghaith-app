@@ -362,6 +362,13 @@ function getEdgeCacheTtlSeconds(env, upstreamPath) {
   if (upstreamPath.startsWith('/app/maintenance')) return 60;
   // إعدادات الظهور من الأدمن — كاش قصير حتى لا يبقى قسم معطّل ظاهراً دقائق.
   if (upstreamPath === '/app/home-categories') return 30;
+  // كتالوج المنتجات/العروض يتغيّر بعد موافقة الأدمن — كاش قصير حتى يظهر فوراً.
+  if (
+    upstreamPath === '/db/catalog-products' ||
+    upstreamPath === '/db/offer-catalog-products'
+  ) {
+    return 30;
+  }
   if (upstreamPath.startsWith('/app/')) return 300;
   if (upstreamPath === '/health') return 30;
   return 120;

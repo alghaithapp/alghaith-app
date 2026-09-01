@@ -15,10 +15,8 @@ import '../../../widgets/app_logo.dart';
 import 'notifications_screen.dart';
 import '../../merchant/screens/merchant_dashboard_screen.dart';
 import '../../merchant/screens/merchant_orders_screen.dart';
-import '../../merchant/screens/product_form_screen.dart';
 import '../../merchant/screens/merchant_products_screen.dart';
 import '../../merchant/screens/merchant_store_settings_screen.dart';
-import '../../real_estate/screens/real_estate_form_screen.dart';
 import 'account_full_screen.dart';
 import 'account_deletion_screen.dart';
 import 'customer_account_view.dart';
@@ -279,7 +277,7 @@ class _MerchantAccountView extends StatelessWidget {
                         onPublish: () async {
                           await merchant.setMerchantActiveService(serviceId);
                           if (!context.mounted) return;
-                          _openServicePublisher(context, serviceId);
+                          await openMerchantPublisher(context, serviceId);
                         },
                       ),
                     );
@@ -769,27 +767,6 @@ String _servicePublishLabel(String serviceId) => merchantPublishLabel(serviceId)
 
 String _servicePublishSubtitle(String serviceId) =>
     merchantPublishSubtitle(serviceId);
-
-void _openServicePublisher(
-  BuildContext context,
-  String serviceId,
-) {
-  Widget page;
-  if (serviceId == 'professionals') {
-    page = const MerchantStoreSettingsScreen();
-  } else if (serviceId == 'real_estate') {
-    page = const RealEstateFormScreen(mode: 'sell');
-  } else {
-    page = ProductFormScreen(
-      isRestaurant: serviceId == 'restaurant',
-      serviceId: serviceId,
-    );
-  }
-
-  Navigator.of(context).push(
-    MaterialPageRoute(builder: (_) => page),
-  );
-}
 
 class _ServiceStatusPills extends StatelessWidget {
   final List<String> serviceIds;

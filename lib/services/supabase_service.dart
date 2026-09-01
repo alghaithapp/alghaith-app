@@ -218,11 +218,31 @@ class SupabaseService {
     String? subCategoryId,
     String? listingMode,
     String? neighborhood,
+    int limit = 10,
+    int offset = 0,
   }) =>
       _db.loadRealEstateListings(
         subCategoryId: subCategoryId,
         listingMode: listingMode,
         neighborhood: neighborhood,
+        limit: limit,
+        offset: offset,
+      );
+
+  static Future<({List<Map<String, dynamic>> items, bool hasMore})>
+      loadRealEstateListingsPage({
+    String? subCategoryId,
+    String? listingMode,
+    String? neighborhood,
+    int limit = 10,
+    int offset = 0,
+  }) =>
+      _db.loadRealEstateListingsPage(
+        subCategoryId: subCategoryId,
+        listingMode: listingMode,
+        neighborhood: neighborhood,
+        limit: limit,
+        offset: offset,
       );
 
   static Future<Map<String, dynamic>?> loadCustomerProfile(String phone) =>
@@ -356,6 +376,35 @@ class SupabaseService {
 
   static Future<void> deleteCustomerUsedListing(String listingId) =>
       _db.deleteCustomerUsedListing(listingId);
+
+  static Future<Map<String, dynamic>> saveCustomerRealEstateListing(
+    Map<String, dynamic> listing,
+  ) =>
+      _db.saveCustomerRealEstateListing(listing);
+
+  static Future<Map<String, dynamic>> updateCustomerRealEstateListing(
+    Map<String, dynamic> listing,
+  ) =>
+      _db.updateCustomerRealEstateListing(listing);
+
+  static Future<List<Map<String, dynamic>>> loadMyCustomerRealEstateListings({
+    int limit = 10,
+    int offset = 0,
+  }) =>
+      _db.loadMyCustomerRealEstateListings(limit: limit, offset: offset);
+
+  static Future<({List<Map<String, dynamic>> items, bool hasMore})>
+      loadMyCustomerRealEstateListingsPage({
+    int limit = 10,
+    int offset = 0,
+  }) =>
+      _db.loadMyCustomerRealEstateListingsPage(limit: limit, offset: offset);
+
+  static Future<bool> hasMyCustomerRealEstateListings() =>
+      _db.hasMyCustomerRealEstateListings();
+
+  static Future<void> deleteCustomerRealEstateListing(String listingId) =>
+      _db.deleteCustomerRealEstateListing(listingId);
 
   static Future<void> saveUserState(String phone, Map<String, dynamic> state) =>
       _db.saveUserState(phone, state);

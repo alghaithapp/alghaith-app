@@ -113,7 +113,7 @@ class DummyData {
     ),
   ];
 
-  /// شراء وإيجار فقط (للزبون — البيع من حساب التاجر).
+  /// شراء وإيجار (تصفّح) — النشر من زر «انشر عقارك» داخل القسم.
   static final List<ServiceCategory> realEstateCustomerDealOptions = [
     ServiceCategory(
       id: 'buy',

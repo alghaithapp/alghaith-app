@@ -603,7 +603,8 @@ class MerchantService extends ChangeNotifier {
     final primary =
         (_merchantStore?['primary_service_id'] as String?)?.trim() ?? '';
     if (primary.isNotEmpty) ids.add(primary);
-    if (ids.isNotEmpty) return ids.toList();
+    final visible = filterMerchantAccountServiceIds(ids);
+    if (visible.isNotEmpty) return visible;
     return const ['product'];
   }
 
@@ -615,10 +616,10 @@ class MerchantService extends ChangeNotifier {
         (_merchantStore?['active_service_id'] as String?)?.trim() ?? '';
     final preferred =
         activeCamel.isNotEmpty ? activeCamel : activeSnake;
-    if (preferred.isNotEmpty) {
+    if (preferred.isNotEmpty && !isMerchantHiddenServiceId(preferred)) {
+      final normalized = normalizeMerchantServiceId(preferred);
       if (ids.contains(preferred)) return preferred;
-      // احترم الخدمة المحفوظة حتى لو قائمة service_ids قديمة.
-      return normalizeMerchantServiceId(preferred);
+      if (ids.contains(normalized)) return normalized;
     }
     if (preferred == 'restaurant' &&
         ids.isNotEmpty &&
@@ -627,7 +628,9 @@ class MerchantService extends ChangeNotifier {
     }
     if (ids.isNotEmpty) return ids.first;
     final category = merchantCategoryId;
-    if (category.isNotEmpty) return category;
+    if (category.isNotEmpty && !isMerchantHiddenServiceId(category)) {
+      return category;
+    }
     return 'product';
   }
 
@@ -758,21 +761,46 @@ class MerchantService extends ChangeNotifier {
   Map<String, dynamic> _normalizeIncomingStoreData(
     Map<String, dynamic> storeData,
   ) {
-    final serviceIds = (storeData['serviceIds'] as List?)
-            ?.map((item) => item.toString())
-            .where((item) => item.isNotEmpty)
-            .toList() ??
-        <String>[];
-    final category = (storeData['category'] as String?)?.trim() ??
-        (serviceIds.isNotEmpty ? serviceIds.first : '');
-    final normalizedServiceIds = serviceIds.isNotEmpty
+    final rawServiceIds = <String>[
+      ...(storeData['serviceIds'] as List?)
+              ?.map((item) => item.toString().trim())
+              .where((item) => item.isNotEmpty) ??
+          const <String>[],
+      ...(storeData['service_ids'] as List?)
+              ?.map((item) => item.toString().trim())
+              .where((item) => item.isNotEmpty) ??
+          const <String>[],
+    ];
+    var serviceIds = filterMerchantAccountServiceIds(rawServiceIds);
+    var category = (storeData['category'] as String?)?.trim() ?? '';
+    if (isMerchantHiddenServiceId(category)) {
+      category = '';
+    }
+    if (category.isEmpty && serviceIds.isNotEmpty) {
+      category = serviceIds.first;
+    }
+    var normalizedServiceIds = serviceIds.isNotEmpty
         ? serviceIds
-        : (category.isNotEmpty ? <String>[category] : <String>[]);
-    final activeServiceId =
+        : (category.isNotEmpty ? <String>[category] : <String>['product']);
+    if (normalizedServiceIds.isEmpty) {
+      normalizedServiceIds = ['product'];
+      category = 'product';
+    }
+    var activeServiceId =
         (storeData['activeServiceId'] as String?)?.trim() ??
-            (normalizedServiceIds.isNotEmpty
-                ? normalizedServiceIds.first
-                : '');
+            (storeData['active_service_id'] as String?)?.trim() ??
+            '';
+    if (isMerchantHiddenServiceId(activeServiceId) ||
+        (activeServiceId.isNotEmpty &&
+            !normalizedServiceIds.contains(activeServiceId))) {
+      activeServiceId = normalizedServiceIds.first;
+    }
+    if (activeServiceId.isEmpty) {
+      activeServiceId = normalizedServiceIds.first;
+    }
+    if (category.isEmpty) {
+      category = normalizedServiceIds.first;
+    }
     final latitude = _toDoubleValue(storeData['latitude']) ??
         _toDoubleValue(storeData['lat']);
     final longitude = _toDoubleValue(storeData['longitude']) ??
@@ -841,7 +869,9 @@ class MerchantService extends ChangeNotifier {
           ? (storeData['rating'] as num).toDouble()
           : 0.0,
       'serviceIds': normalizedServiceIds,
+      'service_ids': normalizedServiceIds,
       'activeServiceId': activeServiceId,
+      'active_service_id': activeServiceId,
       'restaurantCategory': storeData['restaurantCategory']?.toString(),
       if (storeData['professionalCategoryId'] != null)
         'professionalCategoryId': storeData['professionalCategoryId'],
@@ -1004,7 +1034,7 @@ class MerchantService extends ChangeNotifier {
   Future<void> setMerchantActiveService(String serviceId) async {
     if (_merchantStore == null) return;
     final normalized = normalizeMerchantServiceId(serviceId.trim());
-    if (normalized.isEmpty) return;
+    if (normalized.isEmpty || isMerchantHiddenServiceId(normalized)) return;
 
     _persistActiveServiceProfileToCache();
 
@@ -1045,7 +1075,7 @@ class MerchantService extends ChangeNotifier {
   ) async {
     if (_merchantStore == null) return;
     final normalized = normalizeMerchantServiceId(serviceId.trim());
-    if (normalized.isEmpty) return;
+    if (normalized.isEmpty || isMerchantHiddenServiceId(normalized)) return;
 
     _persistActiveServiceProfileToCache();
 
@@ -1093,7 +1123,7 @@ class MerchantService extends ChangeNotifier {
   Future<void> addMerchantService(String serviceId) async {
     if (_merchantStore == null) return;
     final normalized = serviceId.trim();
-    if (normalized.isEmpty) return;
+    if (normalized.isEmpty || isMerchantHiddenServiceId(normalized)) return;
     final current = merchantServiceIds;
     if (current.contains(normalized)) {
       await setMerchantActiveService(normalized);

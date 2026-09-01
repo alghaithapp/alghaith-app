@@ -44,10 +44,13 @@ export function productSubCategoryOptions(category: string) {
   if (category === 'beauty') return [...BEAUTY_SUBCATEGORIES];
   if (category === 'offers') return [...OFFERS_SUBCATEGORIES];
   if (category === 'used') {
-    return SHOPPING_PRODUCT_SUBCATEGORIES.map((item) => ({
-      id: `used_${item.id}`,
-      labelAr: `${item.labelAr} مستعملة`,
-    }));
+    return [
+      { id: 'used_other', labelAr: 'متنوعات' },
+      ...SHOPPING_PRODUCT_SUBCATEGORIES.map((item) => ({
+        id: `used_${item.id}`,
+        labelAr: `${item.labelAr} مستعملة`,
+      })),
+    ];
   }
   return EXTRA_SUBCATEGORY_OPTIONS;
 }
@@ -58,6 +61,7 @@ export function resolveSubCategoryLabel(category: string, subCategory: string) {
   if (category === 'beauty') return BEAUTY_SUBCATEGORY_LABELS[subCategory] ?? subCategory;
   if (category === 'offers') return OFFERS_SUBCATEGORY_LABELS[subCategory] ?? subCategory;
   if (category === 'used') {
+    if (subCategory === 'used_other') return 'متنوعات';
     return (
       SHOPPING_SUBCATEGORY_LABELS[subCategory.replace(/^used_/, '')] ??
       EXTRA_SUBCATEGORY_LABELS[subCategory] ??

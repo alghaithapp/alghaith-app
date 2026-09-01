@@ -377,7 +377,10 @@ class MarketplaceCatalog {
         ..add('bazar_ghaith')
         ..add('taxi_delivery')
         ..add('phone_taxi')
-        ..add('salary_cashout');
+        ..add('salary_cashout')
+        ..add('real_estate')
+        ..add('used')
+        ..add('offers');
 
   /// الأقسام المتاحة للتجار للتسجيل فيها (باستثناء الأقسام الإدارية أو الخاصة).
   static List<ServiceCategory> get merchantAvailableCategories => categories
