@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'taxi_driver_location.dart';
-import 'taxi_driver_pickup_road_distance.dart';
+import '../utils/taxi_driver_location.dart';
+import '../utils/taxi_driver_pickup_road_distance.dart';
 
 /// يعرض مسافة الطريق بين الكابتن ونقطة انطلاق الطلب (أو لا شيء أثناء التحميل/الفشل).
 class DriverToPickupAwayText extends StatelessWidget {
