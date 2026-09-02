@@ -14,6 +14,7 @@ import '../../../models/app_models.dart';
 import '../../../providers/app_provider.dart';
 import '../providers/customer_provider_context.dart';
 import '../restaurant_publish_flow.dart';
+import '../pharmacy_publish_flow.dart';
 import '../services/customer_service.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/extensions.dart';
@@ -1733,6 +1734,55 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                   Expanded(
                                     child: Text(
                                       'سجّل مطعمك أو كوفي الخاص بك — وابدأ باستقبال الطلبات',
+                                      style: TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w900,
+                                        color: Colors.white,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.arrow_back_ios_new_rounded,
+                                    color: Colors.white,
+                                    size: 16,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                  // زر تسجيل صيدلية من حساب الزبون
+                  if (_isPharmacyBrowse)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+                        child: Material(
+                          color: const Color(0xFF00BCD4),
+                          borderRadius: BorderRadius.circular(14),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () => PharmacyPublishFlow.open(context),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.local_pharmacy_rounded,
+                                    color: Colors.white,
+                                    size: 22,
+                                  ),
+                                  SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      'سجّل صيدليتك — وابدأ باستقبال الزبائن عبر التطبيق',
                                       style: TextStyle(
                                         fontFamily: 'Cairo',
                                         fontSize: 13.5,

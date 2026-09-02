@@ -15,14 +15,12 @@ class LocationAccessResult {
   });
 }
 
-/// يطلب إذن الموقع عند فتح التطبيق ويحتفظ بآخر إحداثيات معروفة
-/// لاستخدامها في التكسي والمتاجر والتوصيل.
+/// يحتفظ بآخر إحداثيات معروفة ويطلب الإذن عند حاجة ميزة (تكسي/توصيل…).
 class AppLocationService {
   AppLocationService._();
 
   static final AppLocationService instance = AppLocationService._();
 
-  bool _requestedThisSession = false;
   Position? _lastPosition;
 
   Position? get lastPosition => _lastPosition;
@@ -30,17 +28,7 @@ class AppLocationService {
   double? get lastLongitude => _lastPosition?.longitude;
   bool get hasFix => _lastPosition != null;
 
-  /// يُستدعى عند إقلاع التطبيق: يظهر حوار النظام إن لم يُمنح الإذن بعد.
-  Future<void> requestAccessOnAppOpen({bool capturePosition = true}) async {
-    if (kIsWeb || _requestedThisSession) return;
-    _requestedThisSession = true;
-    await ensureAccess(
-      requestPermission: true,
-      capturePosition: capturePosition,
-    );
-  }
-
-  /// يتحقق من GPS + الصلاحية (ويطلبها عند الحاجة). مطلوب لاستخدام التطبيق.
+  /// يتحقق من GPS + الصلاحية (ويطلبها عند الحاجة).
   Future<LocationAccessResult> ensureAccess({
     bool requestPermission = true,
     bool capturePosition = true,

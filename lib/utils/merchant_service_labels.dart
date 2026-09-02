@@ -187,6 +187,7 @@ const Set<String> kMerchantHiddenServiceIds = {
   'offers',
   'professionals',
   'restaurant',
+  'pharmacy',
 };
 
 bool isMerchantHiddenServiceId(String? serviceId) {

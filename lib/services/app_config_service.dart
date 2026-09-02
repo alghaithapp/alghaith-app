@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -21,60 +22,69 @@ class AppConfigService {
       _configs = {};
       // كاش محلي لأرقام الاتصال — يظهر حتى بدون إنترنت بعد أول تحميل ناجح.
       await _hydratePhoneTaxiFromCache();
-      final results = await Future.wait([
-        _fetch('taxi-pricing'),
-        _fetch('taxi-config'),
-        _fetch('taxi-delivery'),
-        _fetch('phone-taxi'),
-        _fetch('map-defaults'),
-        _fetch('home-categories'),
-        _fetch('sub-categories'),
-        _fetch('neighborhoods'),
-        _fetch('iraq-admin-areas'),
-        _fetch('notification-texts'),
-        _fetch('app-theme'),
-        _fetch('cart-config'),
-        _fetch('category-config'),
-        _fetch('delivery-config'),
-        _fetch('error-messages'),
-        _fetchPublic('professional-categories'),
+      // أساسيات الإقلاع فقط — باقي الإعدادات في الخلفية لتقليل عاصفة الطلبات.
+      await _mergeFetches(const [
+        _ConfigFetch('home-categories', 'homeCategories'),
+        _ConfigFetch('app-theme', 'appTheme'),
+        _ConfigFetch('taxi-config', 'taxiConfig'),
+        _ConfigFetch('phone-taxi', 'phoneTaxi'),
       ]);
-      final keys = [
-        'taxiPricing',
-        'taxiConfig',
-        'taxiDelivery',
-        'phoneTaxi',
-        'mapDefaults',
-        'homeCategories',
-        'subCategories',
-        'neighborhoods',
-        'iraqAdminAreas',
-        'notificationTexts',
-        'appTheme',
-        'cartConfig',
-        'categoryConfig',
-        'deliveryConfig',
-        'errorMessages',
-        'professionalCategories',
-      ];
-      for (var i = 0; i < results.length; i++) {
-        if (results[i] != null) _configs[keys[i]] = results[i];
-      }
-      if (_configs['phoneTaxi'] is Map) {
-        await _persistPhoneTaxiCache(
-          Map<String, dynamic>.from(_configs['phoneTaxi'] as Map),
-        );
-      } else {
-        await _hydratePhoneTaxiFromCache();
-      }
+      await _finalizePhoneTaxiCache();
       _loaded = true;
+      unawaited(_loadDeferredConfigs());
+    } catch (_) {
+      await _hydratePhoneTaxiFromCache();
+      _loaded = true;
+      unawaited(_loadDeferredConfigs());
+    }
+  }
+
+  Future<void> _loadDeferredConfigs() async {
+    try {
+      await _mergeFetches(const [
+        _ConfigFetch('taxi-pricing', 'taxiPricing'),
+        _ConfigFetch('taxi-delivery', 'taxiDelivery'),
+        _ConfigFetch('map-defaults', 'mapDefaults'),
+        _ConfigFetch('sub-categories', 'subCategories'),
+        _ConfigFetch('neighborhoods', 'neighborhoods'),
+        _ConfigFetch('iraq-admin-areas', 'iraqAdminAreas'),
+        _ConfigFetch('notification-texts', 'notificationTexts'),
+        _ConfigFetch('cart-config', 'cartConfig'),
+        _ConfigFetch('category-config', 'categoryConfig'),
+        _ConfigFetch('delivery-config', 'deliveryConfig'),
+        _ConfigFetch('error-messages', 'errorMessages'),
+        _ConfigFetch(
+          'professional-categories',
+          'professionalCategories',
+          public: true,
+        ),
+      ]);
+      await _finalizePhoneTaxiCache();
       AppCatalogs.applyRemoteConfigs(
         neighborhoods: _configs['neighborhoods'] as Map<String, dynamic>?,
         iraqAdminAreas: _configs['iraqAdminAreas'] as Map<String, dynamic>?,
       );
     } catch (_) {
+      // الإعدادات المؤجلة اختيارية — التطبيق يعمل بالقيم الافتراضية/الكاش.
+    }
+  }
+
+  Future<void> _mergeFetches(List<_ConfigFetch> fetches) async {
+    final results = await Future.wait(
+      fetches.map((f) => f.public ? _fetchPublic(f.path) : _fetch(f.path)),
+    );
+    for (var i = 0; i < results.length; i++) {
+      if (results[i] != null) _configs[fetches[i].key] = results[i];
+    }
+  }
+
+  Future<void> _finalizePhoneTaxiCache() async {
+    if (_configs['phoneTaxi'] is Map) {
+      await _persistPhoneTaxiCache(
+        Map<String, dynamic>.from(_configs['phoneTaxi'] as Map),
+      );
+    } else {
       await _hydratePhoneTaxiFromCache();
-      _loaded = true;
     }
   }
 
@@ -362,4 +372,12 @@ class AppConfigService {
     _configs.clear();
     await init();
   }
+}
+
+class _ConfigFetch {
+  final String path;
+  final String key;
+  final bool public;
+
+  const _ConfigFetch(this.path, this.key, {this.public = false});
 }

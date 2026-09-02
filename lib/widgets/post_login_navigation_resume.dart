@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../modules/auth/services/auth_service.dart';
 import '../modules/marketplace/professional_publish_flow.dart';
 import '../modules/marketplace/restaurant_publish_flow.dart';
+import '../modules/marketplace/pharmacy_publish_flow.dart';
 import '../modules/real_estate/real_estate_publish_flow.dart';
 import '../providers/app_provider.dart';
 import '../providers/app_shell_provider.dart';
@@ -57,7 +58,10 @@ class _PostLoginNavigationResumeState extends State<PostLoginNavigationResume> {
     final pendingRe = shell.navigation.pendingRealEstateCustomerPublish;
     final pendingPro = shell.navigation.pendingProfessionalCustomerPublish;
     final pendingRestaurant = shell.navigation.pendingRestaurantCustomerPublish;
-    if (!pendingRe && !pendingPro && !pendingRestaurant) return;
+    final pendingPharmacy = shell.navigation.pendingPharmacyCustomerPublish;
+    if (!pendingRe && !pendingPro && !pendingRestaurant && !pendingPharmacy) {
+      return;
+    }
 
     final role = auth.userRole;
     if (role != null && role != 'customer' && role != 'admin') {
@@ -73,6 +77,9 @@ class _PostLoginNavigationResumeState extends State<PostLoginNavigationResume> {
       } else if (pendingRestaurant &&
           shell.takePendingRestaurantCustomerPublish()) {
         await RestaurantPublishFlow.resumeAfterLogin(context);
+      } else if (pendingPharmacy &&
+          shell.takePendingPharmacyCustomerPublish()) {
+        await PharmacyPublishFlow.resumeAfterLogin(context);
       }
     } finally {
       if (mounted) _resumeInProgress = false;

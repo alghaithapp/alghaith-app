@@ -1266,10 +1266,60 @@ function sanitizeMerchantProfessionalsPayload(data = {}, existingProfile = null)
     }
     return true;
   }
+
+  /** صيدلية جديدة من مسار تاجر — ممنوعة؛ التعديل على صيدلية موجودة يمرّ. */
+  function isNewPharmacyMerchantWrite(data = {}, existingProfile = null) {
+    const subCategory = String(
+      data.service_sub_category ??
+        data.serviceSubCategory ??
+        data.subCategoryId ??
+        '',
+    ).trim();
+    const primary = String(
+      data.primary_service_id ?? data.primaryServiceId ?? '',
+    ).trim();
+    const active = String(
+      data.active_service_id ?? data.activeServiceId ?? '',
+    ).trim();
+    const ids = Array.isArray(data.service_ids ?? data.serviceIds)
+      ? (data.service_ids ?? data.serviceIds)
+          .map((id) => String(id).trim())
+          .filter(Boolean)
+      : [];
+
+    const wantsPharmacy =
+      primary === 'pharmacy' ||
+      active === 'pharmacy' ||
+      ids.includes('pharmacy') ||
+      subCategory === 'صيدلية';
+
+    if (!wantsPharmacy) return false;
+
+    if (!existingProfile) return true;
+    const existingIds = profileServiceIds(existingProfile);
+    const existingPrimary = String(
+      existingProfile.primary_service_id || '',
+    ).trim();
+    const existingSub = String(
+      existingProfile.service_sub_category || '',
+    ).trim();
+    if (existingIds.includes('pharmacy') || existingPrimary === 'pharmacy') {
+      return false;
+    }
+    if (existingPrimary === 'beauty' && existingSub === 'صيدلية') {
+      return false;
+    }
+    if (existingIds.includes('beauty') && existingSub === 'صيدلية') {
+      return false;
+    }
+    return true;
+  }
+
   async function saveMerchantProfile(phone, data = {}) {
     const adminBypass = data._adminModerationBypass === true;
     const allowCustomerProfessional = data.allowCustomerProfessional === true;
     const allowCustomerRestaurant = data.allowCustomerRestaurant === true;
+    const allowCustomerPharmacy = data.allowCustomerPharmacy === true;
 
     const phoneKeyEarly = await resolvePhoneKey(phone);
     const existingProfileEarly = (await getMerchantProfile(phoneKeyEarly)) || null;
@@ -1290,6 +1340,15 @@ function sanitizeMerchantProfessionalsPayload(data = {}, existingProfile = null)
     ) {
       throw new Error(
         'RESTAURANT_CUSTOMER_ONLY: تسجيل المطاعم والكوفيات متاح من قسم المطاعم بحساب الزبون فقط.',
+      );
+    }
+    if (
+      !adminBypass &&
+      !allowCustomerPharmacy &&
+      isNewPharmacyMerchantWrite(data, existingProfileEarly)
+    ) {
+      throw new Error(
+        'PHARMACY_CUSTOMER_ONLY: تسجيل الصيدليات متاح من قسم الصيدليات بحساب الزبون فقط.',
       );
     }
 
@@ -3018,14 +3077,44 @@ async function listServiceStores(
 ) {
   const normalizedService = String(serviceId || '').trim();
   const normalizedCategory = String(productCategory || normalizedService).trim();
+  const normalizedSub = String(subCategoryId || '').trim();
   if (!normalizedService) return [];
-  return listMerchantStoresByService({
+  const fromMerchant = await listMerchantStoresByService({
     serviceId: normalizedService,
     productCategory: normalizedCategory,
-    subCategoryId,
+    subCategoryId: normalizedSub,
     marketplaceCategory: String(marketplaceCategory || '').trim(),
     compact,
   });
+
+  const wantsPharmacyMerge =
+    normalizedSub === 'صيدلية' ||
+    normalizedService === 'pharmacy' ||
+    (normalizedService === 'beauty' && normalizedSub === 'صيدلية');
+
+  if (!wantsPharmacyMerge) return fromMerchant;
+
+  let fromCustomer = [];
+  try {
+    const { listCustomerPharmacyStores } = require('./customer_pharmacies');
+    fromCustomer = await listCustomerPharmacyStores({ compact });
+  } catch (error) {
+    console.warn('listServiceStores pharmacy merge:', error?.message || error);
+  }
+
+  const map = new Map();
+  for (const store of fromMerchant || []) {
+    const phone = String(
+      store.phone || store.merchantPhone || store.profile?.phone || '',
+    ).trim();
+    if (phone) map.set(phone, store);
+  }
+  for (const store of fromCustomer || []) {
+    const phone = String(store.phone || store.profile?.phone || '').trim();
+    if (!phone) continue;
+    map.set(phone, { ...(map.get(phone) || {}), ...store });
+  }
+  return [...map.values()];
 }
 
 async function listOfferCatalogProducts() {

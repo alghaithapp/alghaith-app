@@ -182,7 +182,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   List<String> get _serviceSubCategories {
     switch (_primaryServiceId) {
       case 'beauty':
-        return ['صالون رجالي', 'صالون نسائي', 'أطباء وعيادات', 'صيدلية'];
+        return ['صالون رجالي', 'صالون نسائي', 'أطباء وعيادات'];
       case 'cars':
         return [_carsShowroomSubCategory];
       case 'cars_request':
@@ -241,26 +241,23 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   void _bootstrapAddServiceMode() {
     final rawId = widget.initialServiceId?.trim() ?? '';
     if (rawId.isEmpty) return;
-    if (rawId == 'professionals' || isMerchantHiddenServiceId(rawId)) {
+    if (rawId == 'professionals' ||
+        rawId == 'pharmacy' ||
+        isMerchantHiddenServiceId(rawId)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'نشر الملف المهني من قسم «المهنيين» في التطبيق — وليس من حساب التاجر.',
-              style: TextStyle(fontFamily: 'Cairo'),
+              rawId == 'pharmacy'
+                  ? 'تسجيل الصيدلية من قسم «الصيدليات» في التطبيق — وليس من حساب التاجر.'
+                  : 'هذه الخدمة تُدار من حساب الزبون — وليس من حساب التاجر.',
+              style: const TextStyle(fontFamily: 'Cairo'),
             ),
           ),
         );
         Navigator.of(context).pop(false);
       });
-      return;
-    }
-    if (rawId == 'pharmacy') {
-      _selectedServiceIds
-        ..clear()
-        ..add('beauty');
-      _selectedServiceSubCategory = 'صيدلية';
       return;
     }
     _selectedServiceIds
@@ -1871,6 +1868,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   }
 
   Widget _buildBeautySubCategoryPicker() {
+    // الصيدليات تُدار من حساب الزبون — ليست خياراً في تسجيل التاجر.
     final options = [
       (
         id: 'أطباء وعيادات',
@@ -1879,14 +1877,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         icon: Icons.medical_services_rounded,
         color: const Color(0xFF00897B),
         image: 'assets/images/health_doctors.png',
-      ),
-      (
-        id: 'صيدلية',
-        title: 'صيدلية',
-        subtitle: 'صيدلية — اسم الصيدلية وواجهة وشعار وموقع',
-        icon: Icons.local_pharmacy_rounded,
-        color: const Color(0xFF00BCD4),
-        image: 'assets/images/health_pharmacies.png',
       ),
       (
         id: 'صالون نسائي',
@@ -2269,26 +2259,22 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   }
 
   void _selectService(String serviceId) {
-    if (serviceId == 'professionals' || isMerchantHiddenServiceId(serviceId)) {
+    if (serviceId == 'professionals' ||
+        serviceId == 'pharmacy' ||
+        isMerchantHiddenServiceId(serviceId)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'نشر الملف المهني من قسم «المهنيين» في التطبيق — وليس من حساب التاجر.',
-            style: TextStyle(fontFamily: 'Cairo'),
+            serviceId == 'pharmacy'
+                ? 'تسجيل الصيدلية من قسم «الصيدليات» في التطبيق — وليس من حساب التاجر.'
+                : 'نشر الملف المهني من قسم «المهنيين» في التطبيق — وليس من حساب التاجر.',
+            style: const TextStyle(fontFamily: 'Cairo'),
           ),
         ),
       );
       return;
     }
     setState(() {
-      if (serviceId == 'pharmacy') {
-        if (!_selectedServiceIds.contains('beauty')) {
-          _selectedServiceIds.add('beauty');
-        }
-        _selectedServiceSubCategory = 'صيدلية';
-        _applyServiceProfileToForm('beauty', serviceSubCategory: 'صيدلية');
-        return;
-      }
       if (!_selectedServiceIds.contains(serviceId)) {
         _selectedServiceIds.add(serviceId);
       } else {
@@ -2297,7 +2283,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
           ..add(serviceId);
       }
       if (serviceId == 'beauty') {
-        // شاشة مستقلة لاختيار أطباء / صيدلية / صالون قبل أي حقول.
+        // شاشة مستقلة لاختيار أطباء / صالون قبل أي حقول.
         _selectedServiceSubCategory = null;
         _selectedDoctorSpecialties.clear();
         _selectedWorkingDays.clear();
@@ -2329,7 +2315,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     // الخيارات الأخرى — قائمة مدمجة أصغر
     final otherOptions = [
       _BusinessTypeOption(id: 'beauty', icon: Icons.spa_rounded, titleAr: 'الصحة والجمال', color: const Color(0xFFE91E8C)),
-      _BusinessTypeOption(id: 'pharmacy', icon: Icons.medical_services_rounded, titleAr: 'صيدليات', color: const Color(0xFF00BCD4)),
       _BusinessTypeOption(id: 'cars', icon: Icons.directions_car_rounded, titleAr: 'معرض سيارات', color: const Color(0xFF1565C0)),
       _BusinessTypeOption(id: 'cars_request', icon: Icons.airport_shuttle_rounded, titleAr: 'خدمات طلب سيارة', color: const Color(0xFF0277BD)),
       _BusinessTypeOption(id: 'tourism', icon: Icons.travel_explore_rounded, titleAr: 'السياحة والسفر', color: const Color(0xFF00897B)),

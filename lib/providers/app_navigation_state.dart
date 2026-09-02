@@ -20,6 +20,9 @@ class AppNavigationState {
   /// بعد تسجيل الدخول من «سجّل مطعمك» — افتح نموذج نشر منشأة المطاعم.
   bool pendingRestaurantCustomerPublish = false;
 
+  /// بعد تسجيل الدخول من «سجّل صيدليتك» — افتح نموذج نشر الصيدلية.
+  bool pendingPharmacyCustomerPublish = false;
+
   void reset() {
     pendingMainTab = null;
     pendingMerchantTab = null;
@@ -33,6 +36,7 @@ class AppNavigationState {
     pendingProfessionalCustomerPublish = false;
     pendingProfessionalCategoryId = null;
     pendingRestaurantCustomerPublish = false;
+    pendingPharmacyCustomerPublish = false;
   }
 
   void requestRealEstateCustomerPublish() {
@@ -76,6 +80,20 @@ class AppNavigationState {
   bool takePendingRestaurantCustomerPublish() {
     if (!pendingRestaurantCustomerPublish) return false;
     pendingRestaurantCustomerPublish = false;
+    return true;
+  }
+
+  void requestPharmacyCustomerPublish() {
+    pendingPharmacyCustomerPublish = true;
+  }
+
+  void clearPharmacyCustomerPublish() {
+    pendingPharmacyCustomerPublish = false;
+  }
+
+  bool takePendingPharmacyCustomerPublish() {
+    if (!pendingPharmacyCustomerPublish) return false;
+    pendingPharmacyCustomerPublish = false;
     return true;
   }
 

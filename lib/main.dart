@@ -49,7 +49,6 @@ import 'modules/driver/screens/driver_shell.dart';
 import 'utils/driver_profile_fields.dart';
 import 'services/supabase_service.dart';
 import 'core/network/api_client.dart';
-import 'services/app_location_service.dart';
 import 'utils/call_navigation.dart';
 import 'modules/chat/utils/chat_navigation.dart';
 import 'services/incoming_call_coordinator.dart';
@@ -61,7 +60,6 @@ import 'modules/notifications/widgets/push_notification_lifecycle_scope.dart';
 import 'widgets/exit_confirm_scope.dart';
 import 'widgets/merchant_order_cross_role_alert.dart';
 import 'widgets/app_update_gate.dart';
-import 'widgets/location_required_gate.dart';
 import 'widgets/post_login_navigation_resume.dart';
 import 'modules/common/screens/notifications_screen.dart';
 import 'utils/role_switch_notifications.dart';
@@ -148,8 +146,7 @@ Future<void> _bootstrapAsync() async {
     await AppConfigService.instance.init();
     await SupabaseService.initialize();
     await PushNotificationService.instance.initialize();
-    // اطلب إذن الموقع مبكراً حتى تتوفر الإحداثيات للتكسي والمتاجر.
-    unawaited(AppLocationService.instance.requestAccessOnAppOpen());
+    // الموقع عند الحاجة فقط (تكسي / سلة / ترتيب بالقرب…) — لا GPS عند الإقلاع.
     await FeatureConfig().load();
     await AdMobService.instance.initialize();
     await configureAppSystemUi();
@@ -478,8 +475,8 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
 
     Widget getHome() {
       Widget wrapLocation(Widget child) {
-        // بعد الدخول (أو الضيف) لا يُسمح باستخدام التطبيق دون GPS + صلاحية الموقع.
-        return LocationRequiredGate(child: child);
+        // الموقع لم يعد بوابة إقلاع — يُطلب عند ميزة تحتاج إحداثيات.
+        return child;
       }
 
       // دخول صريح (من نافذة "تسجيل الدخول مطلوب" أو زر الحساب) — لا جلسة + ليس ضيفاً.

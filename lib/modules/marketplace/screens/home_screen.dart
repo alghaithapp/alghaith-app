@@ -2,13 +2,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/catalog/marketplace_catalog.dart';
-import '../../auth/providers/auth_provider_context.dart';
 import '../../auth/widgets/guest_login_nudge_bar.dart';
 import '../../admin/providers/admin_provider_context.dart';
 import '../providers/customer_checkout_context.dart';
-import '../providers/customer_provider_context.dart';
 import 'category_items_screen.dart';
-import 'catalog_search_screen.dart';
 import '../widgets/marketplace_category_tile.dart';
 import '../../../core/theme/app_colors.dart';
 
@@ -24,12 +21,9 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final customer = context.customerProvider;
+      // الرئيسية تحتاج أقسام الصفحة فقط — الكتالوج الكامل وإحصائيات السوق
+      // تُحمَّل عند فتح البحث/القسم الذي يحتاجها (لا عاصفة طلبات عند الإقلاع).
       context.adminProvider.refreshHomeCategoriesConfig();
-      if (customer.isCustomer || context.authProvider.isGuestMode) {
-        customer.refreshCustomerCatalog();
-        customer.refreshMarketplaceStats();
-      }
     });
   }
 

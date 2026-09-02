@@ -776,7 +776,6 @@ class _MerchantStoreSettingsScreenState
       'صالون رجالي',
       'صالون نسائي',
       'أطباء وعيادات',
-      'صيدلية',
     ];
 
     final completionBlockers = widget.requireCompletion

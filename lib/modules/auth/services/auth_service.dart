@@ -578,9 +578,7 @@ class AuthService extends ChangeNotifier {
         final adminRefresh = _onAdminReportsRefresh;
         if (adminRefresh != null) await adminRefresh();
       } else if (role == 'customer') {
-        if (_onRefreshCustomerCatalog != null) {
-          await _onRefreshCustomerCatalog!();
-        }
+        // لا نحمّل كتالوج السوق الكامل عند تبديل الدور — يُحمَّل عند فتح البحث.
         if (_onRefreshCustomerOrders != null) {
           await _onRefreshCustomerOrders!();
         }
@@ -622,7 +620,6 @@ class AuthService extends ChangeNotifier {
   }
 
   // ── Role-switch callbacks (set by AppProvider) ──────────────────
-  Future<void> Function()? _onRefreshCustomerCatalog;
   Future<void> Function()? _onRefreshCustomerOrders;
   Future<void> Function()? _onEnsureMerchantProfileSynced;
   Future<void> Function()? _onPersistMerchantItems;
@@ -631,8 +628,6 @@ class AuthService extends ChangeNotifier {
   Future<void> Function()? _onRefreshTaxiRequests;
   Future<void> Function()? _onAdminReportsRefresh;
 
-  void setOnRefreshCustomerCatalog(Future<void> Function() cb) =>
-      _onRefreshCustomerCatalog = cb;
   void setOnRefreshCustomerOrders(Future<void> Function() cb) =>
       _onRefreshCustomerOrders = cb;
   void setOnEnsureMerchantProfileSynced(Future<void> Function() cb) =>
@@ -1112,9 +1107,7 @@ class AuthService extends ChangeNotifier {
 
     try {
       if (isCustomer) {
-        if (_onRefreshCustomerCatalog != null) {
-          await _onRefreshCustomerCatalog!();
-        }
+        // كتالوج السوق الكامل ثقيل — لا يُحمَّل مع إثراء الجلسة.
         if (_onRefreshCustomerOrders != null) {
           await _onRefreshCustomerOrders!();
         }

@@ -55,9 +55,8 @@ class _CartScreenState extends State<CartScreen> {
       if (!context.mounted) return;
       final checkout = context.checkoutProvider;
       final customer = context.customerProvider;
-      // تحديد الموقع تلقائياً في كل دخول للسلة (بصمت — الأخطاء تُعرض
-      // فقط عند الضغط اليدوي على «تحديد موقعي»).
-      unawaited(_detectCurrentLocation(checkout, showErrors: false));
+      // الموقع عند الضغط على «تحديد موقعي» فقط — لا GPS تلقائي عند فتح السلة
+      // (IndexedStack يبقي السلة حيّة وقد يطلب الموقع مبكراً مع الإقلاع).
       final appliedPromo = checkout.appliedCartPromo;
       if (appliedPromo != null) {
         _promoController.text = appliedPromo.code;

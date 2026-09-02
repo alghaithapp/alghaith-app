@@ -1655,4 +1655,21 @@ class DatabaseRepository {
     if (result is! Map || result.isEmpty) return null;
     return Map<String, dynamic>.from(result);
   }
+
+  Future<Map<String, dynamic>> saveCustomerPharmacy(
+    Map<String, dynamic> pharmacy,
+  ) async {
+    final result = await ApiClient.instance.post(
+      '/db/customer/pharmacy',
+      body: pharmacy,
+    );
+    if (result is! Map) return const {};
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<Map<String, dynamic>?> loadMyCustomerPharmacy() async {
+    final result = await ApiClient.instance.get('/db/customer/my-pharmacy');
+    if (result is! Map || result.isEmpty) return null;
+    return Map<String, dynamic>.from(result);
+  }
 }

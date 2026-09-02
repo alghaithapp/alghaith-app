@@ -431,6 +431,14 @@ class SupabaseService {
   static Future<Map<String, dynamic>?> loadMyCustomerRestaurant() =>
       _db.loadMyCustomerRestaurant();
 
+  static Future<Map<String, dynamic>> saveCustomerPharmacy(
+    Map<String, dynamic> pharmacy,
+  ) =>
+      _db.saveCustomerPharmacy(pharmacy);
+
+  static Future<Map<String, dynamic>?> loadMyCustomerPharmacy() =>
+      _db.loadMyCustomerPharmacy();
+
   static Future<Map<String, dynamic>> saveCustomerProfessionalProfile(
     Map<String, dynamic> profile,
   ) =>

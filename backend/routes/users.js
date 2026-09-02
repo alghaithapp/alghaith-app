@@ -793,4 +793,51 @@ router.get('/customer/my-restaurant', async (req, res) => {
   }
 });
 
+// ── Customer pharmacy (قسم الصيدليات — نشر من حساب الزبون) ────────────────
+
+router.post('/customer/pharmacy', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { saveCustomerPharmacy } = require('../supabase_repo/customer_pharmacies');
+    const row = await saveCustomerPharmacy(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('save customer pharmacy error:', error);
+    const message = error?.message || 'Failed to save pharmacy.';
+    const status = /Unauthorized|أدخل|اختر|حدّد|جدول/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.put('/customer/pharmacy', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { saveCustomerPharmacy } = require('../supabase_repo/customer_pharmacies');
+    const row = await saveCustomerPharmacy(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('update customer pharmacy error:', error);
+    const message = error?.message || 'Failed to update pharmacy.';
+    const status = /Unauthorized|أدخل|اختر|حدّد|جدول/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.get('/customer/my-pharmacy', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { getMyCustomerPharmacy } = require('../supabase_repo/customer_pharmacies');
+    const row = await getMyCustomerPharmacy(phone);
+    return res.json(row);
+  } catch (error) {
+    console.error('get my customer pharmacy error:', error);
+    return res
+      .status(500)
+      .json({ message: error?.message || 'Failed to load pharmacy.' });
+  }
+});
+
 module.exports = router;

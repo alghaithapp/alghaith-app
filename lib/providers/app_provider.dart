@@ -97,7 +97,6 @@ class AppProvider extends ChangeNotifier {
 
   void _wireCrossServiceCallbacks() {
     // Auth → service refresh callbacks for role switch side effects
-    auth.setOnRefreshCustomerCatalog(() => customer.refreshCustomerCatalog());
     auth.setOnRefreshCustomerOrders(() => customerCheckout.refreshOrders());
     auth.setOnRefreshMerchantIncomingOrders(() async {
       await merchant.refreshMerchantIncomingOrders();
@@ -443,10 +442,6 @@ class AppProvider extends ChangeNotifier {
     _isHydrating = false;
     notifyListeners();
     unawaited(admin.refreshHomeCategoriesConfig());
-    if (auth.isGuestMode) {
-      unawaited(customer.refreshCustomerCatalog());
-      unawaited(customer.refreshMarketplaceStats());
-    }
   }
 
   Future<void> refreshAccountFromCloud() async {
