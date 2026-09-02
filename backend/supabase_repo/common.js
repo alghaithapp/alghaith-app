@@ -47,8 +47,9 @@ const schemaColumnCache = new Map();
 /** @type {Map<string, { value: string, expiresAt: number }>} */
 const phoneKeyCache = new Map();
 const PHONE_KEY_TTL_MS = 15 * 60_000;
-const SUPABASE_FETCH_TIMEOUT_MS = 12_000;
-const SUPABASE_FETCH_MAX_ATTEMPTS = 3;
+const SUPABASE_FETCH_TIMEOUT_MS = 6_000;
+const SUPABASE_FETCH_MAX_ATTEMPTS = 2;
+const RESOLVE_PHONE_KEY_BUDGET_MS = 2_500;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -67,6 +68,7 @@ function isTransientSupabaseFailure(message, status) {
  * @param {RequestInit} [init]
  */
 async function resilientSupabaseFetch(input, init = {}) {
+  const { recordDbFailure, recordDbSuccess } = require('../lib/db_circuit');
   let lastError = null;
   for (let attempt = 1; attempt <= SUPABASE_FETCH_MAX_ATTEMPTS; attempt++) {
     const controller = new AbortController();
@@ -77,17 +79,24 @@ async function resilientSupabaseFetch(input, init = {}) {
         signal: controller.signal,
       });
 
-      if (response.ok) return response;
+      if (response.ok) {
+        recordDbSuccess();
+        return response;
+      }
 
       const text = await response.text().catch(() => '');
       const retryable =
         attempt < SUPABASE_FETCH_MAX_ATTEMPTS &&
         isTransientSupabaseFailure(text || response.statusText, response.status);
       if (retryable) {
+        recordDbFailure({ message: text || response.statusText });
         await sleep(150 * attempt + Math.floor(Math.random() * 120));
         continue;
       }
 
+      if (isTransientSupabaseFailure(text || response.statusText, response.status)) {
+        recordDbFailure({ message: text || response.statusText });
+      }
       return new Response(text, {
         status: response.status,
         statusText: response.statusText,
@@ -95,6 +104,7 @@ async function resilientSupabaseFetch(input, init = {}) {
       });
     } catch (error) {
       lastError = error;
+      recordDbFailure(error);
       const retryable =
         attempt < SUPABASE_FETCH_MAX_ATTEMPTS &&
         isTransientSupabaseFailure(error?.message || error, 0);
@@ -103,6 +113,10 @@ async function resilientSupabaseFetch(input, init = {}) {
     } finally {
       clearTimeout(timer);
     }
+  }
+  const finalMessage = lastError?.message || lastError?.name || 'Supabase fetch failed';
+  if (/aborted|AbortError|timeout/i.test(String(finalMessage))) {
+    throw new Error('الخادم مشغول أو بطيء حالياً. حدّث الصفحة وحاول مرة أخرى.');
   }
   throw lastError || new Error('Supabase fetch failed');
 }
@@ -282,14 +296,38 @@ async function selectSingleByPhone(table, phone) {
   if (lookupValues.length === 0) return null;
 
   const supabase = assertSupabaseAdmin();
-  let query = supabase.from(table).select().in('phone', lookupValues);
-  if (await hasColumn(table, 'updated_at')) {
-    query = query.order('updated_at', { ascending: false });
+  const cacheKey = `${table}.updated_at`;
+  const knownHasUpdatedAt = schemaColumnCache.has(cacheKey)
+    ? schemaColumnCache.get(cacheKey)
+    : true;
+
+  const run = (withOrder) => {
+    let query = supabase.from(table).select().in('phone', lookupValues);
+    if (withOrder) query = query.order('updated_at', { ascending: false });
+    return query.limit(1);
+  };
+
+  let { data, error } = await run(knownHasUpdatedAt);
+  if (error && /updated_at|column/i.test(error.message || '')) {
+    schemaColumnCache.set(cacheKey, false);
+    ({ data, error } = await run(false));
+  } else if (!error && knownHasUpdatedAt) {
+    schemaColumnCache.set(cacheKey, true);
   }
-  const { data, error } = await query.limit(1);
+
   if (error) throw new Error(error.message);
   if (!Array.isArray(data) || data.length === 0) return null;
   return data[0];
+}
+
+async function resolvePhoneKeyUncached(phone) {
+  const tables = ['app_users', 'driver_profiles', 'customer_profiles', 'merchant_profiles', 'app_state'];
+  for (const table of tables) {
+    const existing = await selectSingleByPhone(table, phone);
+    if (existing?.phone) return existing.phone;
+  }
+  const raw = String(phone || '').trim();
+  return canonicalPhone(phone) || raw;
 }
 
 async function resolvePhoneKey(phone) {
@@ -299,19 +337,21 @@ async function resolvePhoneKey(phone) {
   const cached = readCachedPhoneKey(phone);
   if (cached) return cached;
 
-  const tables = ['app_users', 'driver_profiles', 'customer_profiles', 'merchant_profiles', 'app_state'];
-  for (const table of tables) {
-    const existing = await selectSingleByPhone(table, phone);
-    if (existing?.phone) {
-      writeCachedPhoneKey(phone, existing.phone);
-      return existing.phone;
-    }
+  const fallback = canonicalPhone(phone) || raw;
+  try {
+    const resolved = await Promise.race([
+      resolvePhoneKeyUncached(phone),
+      new Promise((resolve) =>
+        setTimeout(() => resolve(null), RESOLVE_PHONE_KEY_BUDGET_MS),
+      ),
+    ]);
+    const value = resolved || fallback;
+    writeCachedPhoneKey(phone, value);
+    return value;
+  } catch (_) {
+    writeCachedPhoneKey(phone, fallback);
+    return fallback;
   }
-  const canonical = canonicalPhone(phone);
-  // مفاتيح نظامية غير رقمية (مثل إعدادات المنصة) تُحفظ كما هي.
-  const resolved = canonical || raw;
-  writeCachedPhoneKey(phone, resolved);
-  return resolved;
 }
 
 async function selectSingle(table, column, value) {
@@ -349,8 +389,22 @@ async function selectMany(table, filters = [], orderBy = null, limit = null, off
       query = query.limit(limit);
     }
   }
-  const { data, error } = await query;
-  if (error) throw new Error(error.message);
+  let data;
+  let error;
+  try {
+    ({ data, error } = await query);
+  } catch (err) {
+    if (/aborted|AbortError|timeout/i.test(err?.message || err?.name || '')) {
+      throw new Error('الخادم مشغول أو بطيء حالياً. حدّث الصفحة وحاول مرة أخرى.');
+    }
+    throw err;
+  }
+  if (error) {
+    if (/aborted|AbortError|timeout/i.test(error.message || '')) {
+      throw new Error('الخادم مشغول أو بطيء حالياً. حدّث الصفحة وحاول مرة أخرى.');
+    }
+    throw new Error(error.message);
+  }
   return Array.isArray(data) ? data : [];
 }
 
@@ -378,7 +432,12 @@ async function selectManyColumns(
     }
   }
   const { data, error } = await query;
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (/aborted|AbortError|timeout/i.test(error.message || '')) {
+      throw new Error('الخادم مشغول أو بطيء حالياً. حدّث الصفحة وحاول مرة أخرى.');
+    }
+    throw new Error(error.message);
+  }
   return Array.isArray(data) ? data : [];
 }
 

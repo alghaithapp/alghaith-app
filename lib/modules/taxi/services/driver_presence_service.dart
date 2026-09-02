@@ -49,8 +49,8 @@ class DriverPresenceService {
     if (!kIsWeb && Platform.isAndroid) {
       return AndroidSettings(
         accuracy: LocationAccuracy.high,
-        distanceFilter: 15,
-        intervalDuration: const Duration(seconds: 12),
+        distanceFilter: 30,
+        intervalDuration: const Duration(seconds: 20),
         foregroundNotificationConfig: const ForegroundNotificationConfig(
           notificationTitle: 'الغيث — سائق تكسي',
           notificationText: 'أنت متصل وتستقبل طلبات التكسي',
@@ -63,7 +63,7 @@ class DriverPresenceService {
       return AppleSettings(
         accuracy: LocationAccuracy.high,
         activityType: ActivityType.automotiveNavigation,
-        distanceFilter: 15,
+        distanceFilter: 30,
         showBackgroundLocationIndicator: true,
         allowBackgroundLocationUpdates: true,
         pauseLocationUpdatesAutomatically: false,
@@ -71,7 +71,7 @@ class DriverPresenceService {
     }
     return const LocationSettings(
       accuracy: LocationAccuracy.high,
-      distanceFilter: 15,
+      distanceFilter: 30,
     );
   }
 

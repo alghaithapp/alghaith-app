@@ -12,6 +12,7 @@ const PUBLIC_DB_PATHS = Object.freeze([
   '/shopping-stores',
   '/restaurant-stores',
   '/service-stores',
+  '/store-products',
   '/catalog-products',
   '/offer-catalog-products',
   '/marketplace-stats',
@@ -83,7 +84,8 @@ const TAXI_STATUS_ACTORS = Object.freeze({
   accepted: ['driver'],
   on_way: ['driver'],
   arrived: ['driver'],
-  picked_up: ['driver'],
+  // الزبون يستطيع بدء العداد في الرحلة المفتوحة إذا نسي الكابتن (arrived فقط).
+  picked_up: ['driver', 'customer'],
   // الزبون يستطيع إنهاء رحلة عالقة إذا نسي الكابتن الضغط على الإكمال.
   completed: ['driver', 'customer'],
   cancelled: ['customer', 'driver'],

@@ -80,11 +80,20 @@ router.delete('/app-user', async (req, res) => {
 
 router.put('/device-token', async (req, res) => {
   try {
+    const { shouldShedOptionalPolling, isTransientDbFailure } = require('../lib/db_circuit');
+    if (shouldShedOptionalPolling()) {
+      return res.json({ success: true, deferred: true });
+    }
     const phone = requireAuthorizedPhone(req, res);
     if (!phone) return;
     const row = await saveDeviceToken(phone, req.body || {});
     return res.json(row);
   } catch (error) {
+    const { isTransientDbFailure } = require('../lib/db_circuit');
+    if (isTransientDbFailure(error)) {
+      // لا نُفشل التطبيق بسبب توكن مؤجل — يُعاد لاحقاً.
+      return res.json({ success: true, deferred: true });
+    }
     console.error('save device-token error:', error);
     return res.status(500).json({ message: error?.message || 'Failed to save device token.' });
   }
@@ -92,6 +101,10 @@ router.put('/device-token', async (req, res) => {
 
 router.get('/device-token/status', async (req, res) => {
   try {
+    const { shouldShedOptionalPolling } = require('../lib/db_circuit');
+    if (shouldShedOptionalPolling()) {
+      return res.json({ hasToken: false, count: 0, platforms: [], deferred: true });
+    }
     const phone = requireAuthorizedPhone(req, res);
     if (!phone) return;
     const { getDeviceTokensForPhone } = require('../supabase_repo/push_notifications');
@@ -724,6 +737,59 @@ router.get('/customer/my-professional/has', async (req, res) => {
     return res
       .status(500)
       .json({ message: error?.message || 'Failed to check professional profile.' });
+  }
+});
+
+// ── Customer restaurant (قسم مطاعم ومرطبات — نشر مباشر كمتجر كامل) ────────
+
+router.post('/customer/restaurant', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      saveCustomerRestaurant,
+    } = require('../supabase_repo/customer_restaurants');
+    const row = await saveCustomerRestaurant(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('save customer restaurant error:', error);
+    const message = error?.message || 'Failed to save restaurant.';
+    const status = /Unauthorized|أدخل|اختر|حدّد/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.put('/customer/restaurant', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      saveCustomerRestaurant,
+    } = require('../supabase_repo/customer_restaurants');
+    const row = await saveCustomerRestaurant(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('update customer restaurant error:', error);
+    const message = error?.message || 'Failed to update restaurant.';
+    const status = /Unauthorized|أدخل|اختر|حدّد/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.get('/customer/my-restaurant', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      getMyCustomerRestaurant,
+    } = require('../supabase_repo/customer_restaurants');
+    const row = await getMyCustomerRestaurant(phone);
+    return res.json(row);
+  } catch (error) {
+    console.error('get my customer restaurant error:', error);
+    return res
+      .status(500)
+      .json({ message: error?.message || 'Failed to load restaurant.' });
   }
 });
 

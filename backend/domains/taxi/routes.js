@@ -180,6 +180,10 @@ router.get('/driver-penalty-status', async (req, res) => {
     const status = await cancellations.getDriverPenaltyStatus(phone);
     return res.json(status);
   } catch (error) {
+    const { isTransientDbFailure } = require('../../lib/db_circuit');
+    if (isTransientDbFailure(error)) {
+      return res.json({ frozen: false, deferred: true });
+    }
     console.error('taxi driver-penalty-status error:', error);
     return res.status(500).json({ message: error?.message || 'Failed.' });
   }
@@ -241,6 +245,10 @@ router.post('/driver-presence-location', async (req, res) => {
     const result = await repo.updateDriverPresenceLocation(phone, req.body || {});
     return res.json(result);
   } catch (error) {
+    const { isTransientDbFailure } = require('../../lib/db_circuit');
+    if (isTransientDbFailure(error)) {
+      return res.json({ success: true, deferred: true });
+    }
     console.error('taxi driver-presence-location error:', error);
     return res.status(500).json({ message: error?.message || 'Failed to update driver presence location.' });
   }
@@ -300,6 +308,8 @@ router.get('/driver-active', async (req, res) => {
     if (!request) return res.json(null);
     return res.json(await formatRequestRowEnriched(request));
   } catch (error) {
+    const { isTransientDbFailure } = require('../../lib/db_circuit');
+    if (isTransientDbFailure(error)) return res.json(null);
     console.error('taxi driver-active error:', error);
     return res.status(500).json({ message: error?.message || 'Failed to get driver active request.' });
   }
@@ -634,6 +644,8 @@ router.get('/incoming-requests', async (req, res) => {
     );
     return res.json(requests);
   } catch (error) {
+    const { isTransientDbFailure } = require('../../lib/db_circuit');
+    if (isTransientDbFailure(error)) return res.json([]);
     console.error('taxi incoming-requests error:', error);
     return res.status(500).json({ message: error?.message || 'Failed to get incoming requests.' });
   }

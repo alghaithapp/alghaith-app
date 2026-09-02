@@ -892,6 +892,38 @@ class TaxiProvider extends ChangeNotifier {
     return updateStatus(trimmedId, 'completed');
   }
 
+  /// الزبون يبدأ عداد الرحلة المفتوحة إذا نسي الكابتن (arrived → picked_up).
+  Future<bool> startOpenTripMeter(String requestId) async {
+    final trimmedId = requestId.trim();
+    if (trimmedId.isEmpty) {
+      _error = 'معرّف الطلب غير صالح';
+      notifyListeners();
+      return false;
+    }
+    if (_currentRequest == null || _currentRequest!.id != trimmedId) {
+      return false;
+    }
+    final previous = _currentRequest!;
+    final next = previous.copyWith(
+      statusKey: 'picked_up',
+      meterStartedAt: DateTime.now(),
+    );
+    await _applyCustomerActiveRequest(previous: previous, remote: next);
+    _error = null;
+    notifyListeners();
+
+    try {
+      await TaxiApiService.updateStatus(trimmedId, 'picked_up');
+      unawaited(loadActiveRequest());
+      return true;
+    } catch (e) {
+      await _applyCustomerActiveRequest(previous: next, remote: previous);
+      _error = e.toString().replaceFirst('ApiException: ', '');
+      notifyListeners();
+      return false;
+    }
+  }
+
   Future<bool> requestTripCancellation(String requestId, {String? reason}) async {
     final trimmedId = requestId.trim();
     if (trimmedId.isEmpty) {

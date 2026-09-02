@@ -140,7 +140,7 @@ function buildCourierRow(phoneKey, merged) {
 
 // كاش قصير الأمد لملف السائق (30 ثانية) — يخفّض استعلامات القبول/التفاصيل
 // المتكررة. يُبطَل فوراً عند الحفظ/الحذف/الموافقة عبر saveDriverProfile.
-const DRIVER_PROFILE_CACHE_TTL_MS = 30_000;
+const DRIVER_PROFILE_CACHE_TTL_MS = 120_000;
 const _driverProfileCache = new Map(); // phoneKey -> { at, value }
 
 function driverProfileCacheKey(phone) {

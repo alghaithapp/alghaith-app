@@ -581,9 +581,10 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
         if (!merchant.hasCompletedMerchantProfile &&
             !driver.hasDriverProfile &&
             !courier.hasCourierProfile) {
-          // كان يريد نشر عقار — لا نعطّله بإعداد الملف الآن
+          // كان يريد نشر عقار/مطعم — لا نعطّله بإعداد الملف الآن
           if (!shell.navigation.pendingRealEstateCustomerPublish &&
-              !shell.navigation.pendingProfessionalCustomerPublish) {
+              !shell.navigation.pendingProfessionalCustomerPublish &&
+              !shell.navigation.pendingRestaurantCustomerPublish) {
             return wrapLocation(
               const ExitConfirmScope(child: CustomerSetupScreen()),
             );

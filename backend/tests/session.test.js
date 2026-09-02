@@ -50,4 +50,26 @@ describe('Session Token Verification', () => {
     const result = verifySessionToken(token, TEST_SECRET);
     expect(result.phone).toBe('9647744009992');
   });
+
+  it('marks Worker-style tokens as missing se', () => {
+    const token = createTestToken('07744009992', TEST_SECRET);
+    const result = verifySessionToken(token, TEST_SECRET);
+    expect(result.hasSe).toBe(false);
+    expect(result.se).toBeNull();
+  });
+
+  it('reads explicit se from payload', () => {
+    const payload = {
+      phone: '9647744009992',
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(Date.now() / 1000) + 3600,
+      se: 3,
+    };
+    const encodedPayload = base64UrlEncode(JSON.stringify(payload));
+    const signature = crypto.createHmac('sha256', TEST_SECRET).update(encodedPayload).digest();
+    const token = `${encodedPayload}.${base64UrlEncode(signature)}`;
+    const result = verifySessionToken(token, TEST_SECRET);
+    expect(result.hasSe).toBe(true);
+    expect(result.se).toBe(3);
+  });
 });

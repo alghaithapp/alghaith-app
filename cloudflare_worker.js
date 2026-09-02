@@ -202,6 +202,55 @@ async function createSessionToken(phone, secret) {
   return `${encodedPayload}.${base64UrlEncode(signature)}`;
 }
 
+/**
+ * يرقّي توكن Worker إلى جلسة Railway (مع sessionEpoch).
+ * إن فشل الترقية نُرجع توكن Worker كاحتياط.
+ */
+async function issueAuthSession(phone, env) {
+  const localToken = await createSessionToken(phone, env.SESSION_SECRET);
+  const railwayOrigin = getRailwayOrigin(env);
+  if (!railwayOrigin) {
+    return {
+      token: localToken,
+      phoneNumber: phone.startsWith('+') ? phone : `+${phone}`,
+      expiresInSeconds: 60 * 60 * 24 * 30,
+      source: 'worker',
+    };
+  }
+
+  try {
+    const response = await fetch(`${railwayOrigin}/auth/upgrade-session`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${localToken}`,
+      },
+    });
+    const payload = await response.json().catch(() => null);
+    if (response.ok && payload?.token) {
+      return {
+        success: true,
+        token: payload.token,
+        phoneNumber:
+          payload.phoneNumber ||
+          (phone.startsWith('+') ? phone : `+${phone}`),
+        expiresInSeconds: payload.expiresInSeconds || 60 * 60 * 24 * 30,
+        source: 'railway',
+      };
+    }
+  } catch (error) {
+    console.error('upgrade-session via Railway failed:', error?.message || error);
+  }
+
+  return {
+    success: true,
+    token: localToken,
+    phoneNumber: phone.startsWith('+') ? phone : `+${phone}`,
+    expiresInSeconds: 60 * 60 * 24 * 30,
+    source: 'worker',
+  };
+}
+
 function base64UrlDecodeToBytes(input) {
   const normalized = String(input || '')
     .replace(/-/g, '+')
@@ -315,6 +364,7 @@ const EDGE_CACHEABLE_PATHS = new Set([
   '/db/shopping-stores',
   '/db/restaurant-stores',
   '/db/service-stores',
+  '/db/store-products',
   '/db/catalog-products',
   '/db/offer-catalog-products',
   '/db/marketplace-stats',
@@ -330,6 +380,7 @@ const EDGE_CACHE_IGNORE_AUTH_PATHS = new Set([
   '/db/shopping-stores',
   '/db/restaurant-stores',
   '/db/service-stores',
+  '/db/store-products',
   '/db/catalog-products',
   '/db/offer-catalog-products',
   '/db/marketplace-stats',
@@ -357,6 +408,9 @@ function getRailwayOrigin(env) {
 }
 
 function getEdgeCacheTtlSeconds(env, upstreamPath) {
+  // قائمة المطاعم والكوفيات: حمولة كبيرة (كل المتاجر + المنتجات) وتتغير نادراً —
+  // كاش 10 دقائق يمنع ثقل إعادة الحساب في كل فتح للقسم. (يُطبَّق قبل env العام)
+  if (upstreamPath === '/db/restaurant-stores') return 600;
   const configured = Number.parseInt(String(env.EDGE_CACHE_TTL_SECONDS || ''), 10);
   if (Number.isFinite(configured) && configured > 0) return configured;
   if (upstreamPath.startsWith('/app/maintenance')) return 60;
@@ -752,13 +806,8 @@ export default {
           if (!env.SESSION_SECRET) {
             return json({ success: false, message: 'SESSION_SECRET is not configured.' }, 500, corsHeaders);
           }
-          const token = await createSessionToken(normalizedPhone, env.SESSION_SECRET);
-          return json({
-            success: true,
-            token,
-            phoneNumber: `+${normalizedPhone}`,
-            expiresInSeconds: 60 * 60 * 24 * 30,
-          }, 200, corsHeaders);
+          const session = await issueAuthSession(normalizedPhone, env);
+          return json(session, 200, corsHeaders);
         }
 
         const allowedByPhone = await checkRateLimit(
@@ -812,20 +861,8 @@ export default {
           );
         }
 
-        const token = await createSessionToken(normalizedPhone, env.SESSION_SECRET);
-
-        return json(
-          {
-            success: true,
-            token,
-            phoneNumber: normalizedPhone.startsWith('+')
-              ? normalizedPhone
-              : `+${normalizedPhone}`,
-            expiresInSeconds: 60 * 60 * 24 * 30,
-          },
-          200,
-          corsHeaders
-        );
+        const session = await issueAuthSession(normalizedPhone, env);
+        return json(session, 200, corsHeaders);
       }
 
       if (url.pathname.startsWith('/media/') && request.method === 'GET') {

@@ -1674,6 +1674,16 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
     throw new Error(`Cannot transition from ${currentStatusRaw} to ${statusKey}.`);
   }
 
+  // الزبون يبدأ العداد فقط في الرحلة المفتوحة وبعد وصول الكابتن.
+  if (isCustomer && !isDriver && statusKey === 'picked_up') {
+    if (!isOpen) {
+      throw new Error('بدء العداد متاح للزبون في الرحلة المفتوحة فقط.');
+    }
+    if (currentStatus !== 'arrived') {
+      throw new Error('لا يمكن بدء العداد إلا بعد وصول الكابتن.');
+    }
+  }
+
   // الزبون لا يُنهي إلا من مرحلة الاستلام (أو العودة المكتملة).
   if (isCustomer && !isDriver && statusKey === 'completed') {
     const customerCompletable = isBazaarDelivery
@@ -2241,20 +2251,64 @@ async function updateDriverTripLocation(driverPhone, requestId, lat, lng) {
 
 const _lastProfileLocationWrite = new Map();
 const PROFILE_LOCATION_WRITE_INTERVAL_MS = 60_000;
+/** كاش خفيف لبيانات السائق بين نبضات الموقع — يقلل getDriverProfile/selectSingleByPhone. */
+const _presenceMetaCache = new Map();
+const PRESENCE_META_TTL_MS = 5 * 60_000;
 
 async function updateDriverPresenceLocation(driverPhone, data = {}) {
-  const normalizedDriver = await resolvePhoneKey(driverPhone);
+  const normalizedDriver =
+    canonicalPhone(driverPhone) || String(driverPhone || '').trim();
   const lat = Number(data.lat ?? data.latitude ?? 0);
   const lng = Number(data.lng ?? data.longitude ?? 0);
-  if (!lat || !lng) throw new Error('Valid coordinates are required.');
+  if (!normalizedDriver || !lat || !lng) {
+    throw new Error('Valid coordinates are required.');
+  }
 
-  const { getDriverProfile } = require('../../../supabase_repo/operator_profiles');
-  const profile = (await getDriverProfile(normalizedDriver)) || {};
+  const nowMs = Date.now();
+  let meta = _presenceMetaCache.get(normalizedDriver);
+  if (!meta || nowMs - meta.at >= PRESENCE_META_TTL_MS) {
+    let profile = {};
+    try {
+      const { getDriverProfile } = require('../../../supabase_repo/operator_profiles');
+      profile =
+        (await Promise.race([
+          getDriverProfile(normalizedDriver),
+          new Promise((resolve) => setTimeout(() => resolve(null), 2000)),
+        ])) || {};
+    } catch (error) {
+      console.warn(
+        'presence profile soft-fail:',
+        error?.message || error,
+      );
+      profile = {};
+    }
+    meta = {
+      at: nowMs,
+      available: profile.available !== false,
+      taxiType: profile.taxiType || data.taxiType || 'economic',
+      driverName: profile.name,
+      vehicleModel: profile.vehicleModel,
+      plateNumber: profile.plateNumber,
+      color: profile.color,
+      governorate: profile.governorate,
+      city: profile.city ?? profile.area,
+      rating: profile.rating,
+      totalTrips: profile.totalTrips,
+      isApproved: profile.isApproved !== false,
+    };
+    _presenceMetaCache.set(normalizedDriver, meta);
+    if (_presenceMetaCache.size > 800) {
+      for (const [phone, entry] of _presenceMetaCache) {
+        if (nowMs - entry.at >= PRESENCE_META_TTL_MS) {
+          _presenceMetaCache.delete(phone);
+        }
+      }
+    }
+  }
 
   const supabase = assertSupabaseAdmin();
   // تحديث driver_profiles مرة كل 60 ثانية فقط — بيانات الموقع اللحظية
-  // محفوظة في driver_locations، فلا حاجة لكتابتها كل 5 ثوانٍ (يوفّر استعلاماً).
-  const nowMs = Date.now();
+  // محفوظة في driver_locations، فلا حاجة لكتابتها كل نبضة.
   const lastProfileWrite = _lastProfileLocationWrite.get(normalizedDriver) || 0;
   if (nowMs - lastProfileWrite >= PROFILE_LOCATION_WRITE_INTERVAL_MS) {
     _lastProfileLocationWrite.set(normalizedDriver, nowMs);
@@ -2265,35 +2319,46 @@ async function updateDriverPresenceLocation(driverPhone, data = {}) {
         }
       }
     }
-    await supabase
+    void supabase
       .from('driver_profiles')
       .update({ latitude: lat, longitude: lng, updated_at: nowIso() })
       .eq('phone', normalizedDriver)
       .then(({ error }) => {
         if (error) console.error('driver_profiles location update error:', error.message);
-      });
+      })
+      .catch(() => {});
   }
 
-  const result = await driverLocations.upsertDriverLocation(normalizedDriver, {
-    lat,
-    lng,
-    isOnline: true,
-    available: profile.available !== false,
-    taxiType: data.taxiType || profile.taxiType || 'economic',
-    driverName: profile.name,
-    vehicleModel: profile.vehicleModel,
-    plateNumber: profile.plateNumber,
-    color: profile.color,
-    governorate: profile.governorate,
-    city: profile.city ?? profile.area,
-    rating: profile.rating,
-    totalTrips: profile.totalTrips,
-    isApproved: profile.isApproved !== false,
-  });
-  // استرجاع الطلبات المعلقة (لقطة لمرة واحدة / لا تحجب الاستجابة).
+  let result = null;
+  try {
+    result = await driverLocations.upsertDriverLocation(normalizedDriver, {
+      lat,
+      lng,
+      isOnline: true,
+      available: meta.available !== false,
+      taxiType: data.taxiType || meta.taxiType || 'economic',
+      driverName: meta.driverName,
+      vehicleModel: meta.vehicleModel,
+      plateNumber: meta.plateNumber,
+      color: meta.color,
+      governorate: meta.governorate,
+      city: meta.city,
+      rating: meta.rating,
+      totalTrips: meta.totalTrips,
+      isApproved: meta.isApproved !== false,
+    });
+  } catch (error) {
+    // لا نُسقط نبضة الموقع بالكامل إن تعثّر upsert — نعيد نجاحاً خفيفاً.
+    console.warn(
+      'presence upsert soft-fail:',
+      error?.message || error,
+    );
+    return { success: true, phone: normalizedDriver, softFail: true };
+  }
+
   schedulePendingRequestRecovery(
     normalizedDriver,
-    profile.taxiType || 'economic',
+    data.taxiType || meta.taxiType || 'economic',
     lat,
     lng,
   );

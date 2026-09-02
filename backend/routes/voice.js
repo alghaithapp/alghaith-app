@@ -29,6 +29,7 @@ const {
   assertSupabaseAdmin,
   resolvePhoneKey,
   phonesOverlap,
+  canonicalPhone,
 } = require('../supabase_repo/common');
 
 const VOICE_EXPIRE_THROTTLE_MS = 45_000;
@@ -123,21 +124,18 @@ router.get('/config', async (req, res) => {
 
 router.get('/pending', async (req, res) => {
   try {
+    const { shouldShedOptionalPolling } = require('../lib/db_circuit');
+    if (shouldShedOptionalPolling()) {
+      return res.json([]);
+    }
+
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
 
-    const expiredCalls = await maybeExpireStaleRingingCallLogs({ olderThanSeconds: 45 });
-    for (const expired of expiredCalls) {
-      if (!expired.receiver_phone) continue;
-      notifyCallCancelled(expired.receiver_phone, {
-        threadType: expired.thread_type,
-        threadId: expired.thread_id,
-        channelName: expired.channel_name,
-        callLogId: expired.id,
-      }).catch(() => {});
-    }
+    // لا ننتظر انتهاء انتهاء المكالمات القديمة على مسار الاستطلاع المتكرر.
+    void maybeExpireStaleRingingCallLogs({ olderThanSeconds: 45 });
 
-    const phoneKey = await resolvePhoneKey(phone);
+    const phoneKey = canonicalPhone(phone) || String(phone || '').trim();
     const variants = getPhoneVariants(phoneKey);
     if (!variants.length) return res.json([]);
 
@@ -145,7 +143,9 @@ router.get('/pending', async (req, res) => {
     const since = new Date(Date.now() - 120_000).toISOString();
     const { data, error } = await supabase
       .from('voice_call_logs')
-      .select('*')
+      .select(
+        'id, thread_type, thread_id, caller_phone, receiver_phone, caller_name, channel_name, status, started_at',
+      )
       .in('receiver_phone', variants)
       .eq('status', 'ringing')
       .gte('started_at', since)

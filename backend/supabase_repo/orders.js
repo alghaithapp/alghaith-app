@@ -490,6 +490,22 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
     console.warn('order socket broadcast error:', error?.message || error);
   }
 
+  // العدّاد الفعلي لقسم «الأكثر طلباً»: أبطِل كاش العدّادات عند إنشاء
+  // طلب جديد أو تغيّر حالة الطلب (قبول/إتمام/إلغاء) حتى يُعاد الحساب قريباً.
+  try {
+    const nextStatus = String(
+      savedRow?.status_key ?? savedRow?.status ?? orderOut?.statusKey ?? orderOut?.status ?? '',
+    ).trim().toLowerCase();
+    const countedStates = new Set(['', 'pending', 'accepted', 'completed', 'delivered', 'on_way', 'arrived', 'picked_up', 'in_progress', 'cancel_requested']);
+    const isNew = !existingRow;
+    if (isNew || nextStatus !== String(previousMeta?.statusKey || previousMeta?.status || '').trim().toLowerCase() && countedStates.has(nextStatus)) {
+      const { invalidateProductOrderCountsCache } = require('./merchants');
+      invalidateProductOrderCountsCache();
+    }
+  } catch (_) {
+    // ignore
+  }
+
   return savedRow;
 }
 

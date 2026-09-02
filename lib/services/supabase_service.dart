@@ -69,22 +69,39 @@ class SupabaseService {
 
   static Future<List<Map<String, dynamic>>> loadShoppingStores({
     String? subCategoryId,
+    bool compact = true,
   }) =>
-      _db.loadShoppingStores(subCategoryId: subCategoryId);
+      _db.loadShoppingStores(subCategoryId: subCategoryId, compact: compact);
 
   static Future<List<Map<String, dynamic>>> loadRestaurantStores({
     String? subCategoryId,
+    bool compact = true,
   }) =>
-      _db.loadRestaurantStores(subCategoryId: subCategoryId);
+      _db.loadRestaurantStores(subCategoryId: subCategoryId, compact: compact);
 
   static Future<List<Map<String, dynamic>>> loadServiceStores({
     required String serviceId,
     String? productCategory,
     String? subCategoryId,
     String? marketplaceCategory,
+    bool compact = true,
   }) =>
       _db.loadServiceStores(
         serviceId: serviceId,
+        productCategory: productCategory,
+        subCategoryId: subCategoryId,
+        marketplaceCategory: marketplaceCategory,
+        compact: compact,
+      );
+
+  static Future<List<Map<String, dynamic>>> loadStoreProducts({
+    required String merchantPhone,
+    String? productCategory,
+    String? subCategoryId,
+    String? marketplaceCategory,
+  }) =>
+      _db.loadStoreProducts(
+        merchantPhone: merchantPhone,
         productCategory: productCategory,
         subCategoryId: subCategoryId,
         marketplaceCategory: marketplaceCategory,
@@ -405,6 +422,14 @@ class SupabaseService {
 
   static Future<void> deleteCustomerRealEstateListing(String listingId) =>
       _db.deleteCustomerRealEstateListing(listingId);
+
+  static Future<Map<String, dynamic>> saveCustomerRestaurant(
+    Map<String, dynamic> restaurant,
+  ) =>
+      _db.saveCustomerRestaurant(restaurant);
+
+  static Future<Map<String, dynamic>?> loadMyCustomerRestaurant() =>
+      _db.loadMyCustomerRestaurant();
 
   static Future<Map<String, dynamic>> saveCustomerProfessionalProfile(
     Map<String, dynamic> profile,

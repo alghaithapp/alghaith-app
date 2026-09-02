@@ -65,7 +65,7 @@ import {
 } from './features/moderation/pages';
 
 function ProtectedRoutes() {
-  const { token, isLoading } = useAuth();
+  const { token, role, isLoading, authError, refreshRole } = useAuth();
 
   if (isLoading) {
     return (
@@ -77,6 +77,28 @@ function ProtectedRoutes() {
 
   if (!token) {
     return <Navigate to="/admin/login" replace />;
+  }
+
+  if (authError && !role) {
+    return (
+      <div className="admin-v2 adm-auth">
+        <div className="adm-auth-card">
+          <p className="adm-error" style={{ marginBottom: 16 }}>
+            {authError}
+          </p>
+          <button
+            type="button"
+            className="adm-btn adm-btn-primary"
+            style={{ width: '100%' }}
+            onClick={() => {
+              void refreshRole();
+            }}
+          >
+            إعادة المحاولة
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -172,7 +194,20 @@ export default function AdminApp() {
 }
 
 function LoginGate() {
-  const { token } = useAuth();
-  if (token) return <Navigate to="/admin" replace />;
+  const { token, role, setToken } = useAuth();
+
+  // لا نحبس صفحة الدخول على «جاري التحميل» بسبب جلسة قديمة/طلب معلّق.
+  // إن كانت الصلاحية مؤكدة ندخل اللوحة؛ وإلا نعرض نموذج الدخول فوراً.
+  React.useEffect(() => {
+    if (token && !role) {
+      const t = window.setTimeout(() => {
+        setToken(null);
+      }, 8000);
+      return () => window.clearTimeout(t);
+    }
+    return undefined;
+  }, [role, setToken, token]);
+
+  if (token && role) return <Navigate to="/admin" replace />;
   return <LoginPage />;
 }

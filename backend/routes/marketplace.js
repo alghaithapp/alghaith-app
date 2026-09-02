@@ -8,6 +8,8 @@ const {
   listOfferCatalogProducts,
   getMarketplaceStats,
   listRealEstateListings,
+  listStoreProductsForCustomer,
+  parseCompactFlag,
 } = require('../supabase_repo');
 const {
   parseQueryValue,
@@ -17,9 +19,10 @@ const { remember, DEFAULT_TTLS, setCacheHeader } = require('../lib/response_cach
 router.get('/shopping-stores', async (req, res) => {
   try {
     const subCategoryId = String(parseQueryValue(req.query.subCategoryId) || '').trim();
-    const cacheKey = `marketplace:shopping-stores:${subCategoryId}`;
+    const compact = parseCompactFlag(parseQueryValue(req.query.compact));
+    const cacheKey = `marketplace:shopping-stores:${subCategoryId}:c${compact ? 1 : 0}`;
     const cached = await remember(cacheKey, DEFAULT_TTLS.storeLists, () =>
-      listShoppingStores(subCategoryId)
+      listShoppingStores(subCategoryId, { compact })
     );
     setCacheHeader(res, cached.cacheHit, cached.cacheSource);
     return res.json(cached.value);
@@ -32,9 +35,10 @@ router.get('/shopping-stores', async (req, res) => {
 router.get('/restaurant-stores', async (req, res) => {
   try {
     const subCategoryId = String(parseQueryValue(req.query.subCategoryId) || '').trim();
-    const cacheKey = `marketplace:restaurant-stores:${subCategoryId}`;
+    const compact = parseCompactFlag(parseQueryValue(req.query.compact));
+    const cacheKey = `marketplace:restaurant-stores:${subCategoryId}:c${compact ? 1 : 0}`;
     const cached = await remember(cacheKey, DEFAULT_TTLS.storeLists, () =>
-      listRestaurantStores(subCategoryId)
+      listRestaurantStores(subCategoryId, { compact })
     );
     setCacheHeader(res, cached.cacheHit, cached.cacheSource);
     return res.json(cached.value);
@@ -52,16 +56,18 @@ router.get('/service-stores', async (req, res) => {
     const marketplaceCategory = String(
       parseQueryValue(req.query.marketplaceCategory) || ''
     ).trim();
+    const compact = parseCompactFlag(parseQueryValue(req.query.compact));
     if (!serviceId) {
       return res.status(400).json({ message: 'serviceId is required.' });
     }
-    const cacheKey = `marketplace:service-stores:${serviceId}:${productCategory}:${subCategoryId}:${marketplaceCategory}`;
+    const cacheKey = `marketplace:service-stores:${serviceId}:${productCategory}:${subCategoryId}:${marketplaceCategory}:c${compact ? 1 : 0}`;
     const cached = await remember(cacheKey, DEFAULT_TTLS.storeLists, () =>
       listServiceStores(
         serviceId,
         productCategory,
         subCategoryId,
-        marketplaceCategory
+        marketplaceCategory,
+        { compact }
       )
     );
     setCacheHeader(res, cached.cacheHit, cached.cacheSource);
@@ -69,6 +75,38 @@ router.get('/service-stores', async (req, res) => {
   } catch (error) {
     console.error('list service-stores error:', error);
     return res.status(500).json({ message: error?.message || 'Failed to load service stores.' });
+  }
+});
+
+router.get('/store-products', async (req, res) => {
+  try {
+    const merchantPhone = String(
+      parseQueryValue(req.query.merchantPhone) ||
+        parseQueryValue(req.query.phone) ||
+        ''
+    ).trim();
+    if (!merchantPhone) {
+      return res.status(400).json({ message: 'merchantPhone is required.' });
+    }
+    const productCategory = String(parseQueryValue(req.query.productCategory) || '').trim();
+    const subCategoryId = String(parseQueryValue(req.query.subCategoryId) || '').trim();
+    const marketplaceCategory = String(
+      parseQueryValue(req.query.marketplaceCategory) || ''
+    ).trim();
+    const cacheKey = `marketplace:store-products:${merchantPhone}:${productCategory}:${subCategoryId}:${marketplaceCategory}`;
+    const cached = await remember(cacheKey, DEFAULT_TTLS.storeLists, () =>
+      listStoreProductsForCustomer({
+        merchantPhone,
+        productCategory,
+        subCategoryId,
+        marketplaceCategory,
+      })
+    );
+    setCacheHeader(res, cached.cacheHit, cached.cacheSource);
+    return res.json(cached.value);
+  } catch (error) {
+    console.error('list store-products error:', error);
+    return res.status(500).json({ message: error?.message || 'Failed to load store products.' });
   }
 });
 

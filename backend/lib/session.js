@@ -63,11 +63,13 @@ function verifySessionToken(token, secret) {
     throw new Error('Token expired or invalid.');
   }
 
-  const se = Number(payload?.se || 0);
+  // توكنات Cloudflare Worker القديمة لا تتضمن se — لا تُعامل كـ 0 ملغى.
+  const hasSe = Object.prototype.hasOwnProperty.call(payload || {}, 'se');
   return {
     phone,
     exp,
-    se,
+    se: hasSe ? Number(payload.se || 0) : null,
+    hasSe,
     typ: String(payload?.typ || 'session'),
     staffId: String(payload?.staffId || ''),
     role: String(payload?.role || ''),

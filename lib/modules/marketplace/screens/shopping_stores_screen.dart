@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -13,6 +13,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
 import '../../../providers/app_provider.dart';
 import '../providers/customer_provider_context.dart';
+import '../restaurant_publish_flow.dart';
 import '../services/customer_service.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/extensions.dart';
@@ -147,7 +148,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
   final List<Map<String, String>> _bazaarFilters = [
     {'label': 'الكل', 'key': 'all', 'icon': 'all'},
-    {'label': 'مطاعم وكوفيات', 'key': 'restaurant', 'icon': 'restaurant'},
+    {'label': 'مطاعم وكافيهات', 'key': 'restaurant', 'icon': 'restaurant'},
     {'label': 'متاجر', 'key': 'shopping', 'icon': 'shopping'},
   ];
 
@@ -310,6 +311,10 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     final primary = profile['primary_service_id']?.toString() ?? '';
     if (primary == 'restaurant') return true;
 
+    // قائمة مختصرة: الخادم يرسل hasRestaurantProducts بعد فحص المنتجات.
+    final hint = store['hasRestaurantProducts'];
+    if (hint is bool) return hint;
+
     final services = profile['service_ids'];
     final hasRestaurantService = services is List
         ? services.map((e) => e.toString()).contains('restaurant')
@@ -435,7 +440,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     return _applyPracticalFiltersAndSort(filteredBase, customer);
   }
 
-  void _openStore(Map<String, dynamic> store) {
+  Future<void> _openStore(Map<String, dynamic> store) async {
     final profile = Map<String, dynamic>.from(store['profile'] as Map);
     if (_isEdenPrintingChannel) {
       Navigator.of(context).push(
@@ -448,29 +453,90 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
       );
       return;
     }
-    final products =
-        (store['products'] as List).cast<Map<String, dynamic>>();
+
     final openAsRestaurant = widget.storeKind == MerchantStoreKind.restaurant ||
         (_isBazaarChannel && _isRestaurantStore(store));
+    if (_isContactOnlyService) {
+      Navigator.of(context).push(
+        CupertinoPageRoute(
+          builder: (_) => ServiceProviderDetailScreen(
+            profile: profile,
+            titleAr: widget.subCategory?.titleAr ??
+                widget.titleAr ??
+                'مزود الخدمة',
+          ),
+        ),
+      );
+      return;
+    }
+
+    var products = (store['products'] is List)
+        ? (store['products'] as List)
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList()
+        : <Map<String, dynamic>>[];
+
+    final needsFetch = store['compact'] == true || products.isEmpty;
+    if (needsFetch) {
+      showCupertinoDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const Center(
+          child: CupertinoActivityIndicator(radius: 16),
+        ),
+      );
+      try {
+        final merchantPhone =
+            profile['phone']?.toString() ?? profile['Phone']?.toString() ?? '';
+        final productCategory = openAsRestaurant
+            ? 'restaurant'
+            : (widget.productCategory?.trim().isNotEmpty == true
+                ? widget.productCategory!.trim()
+                : (widget.serviceId?.trim().isNotEmpty == true
+                    ? widget.serviceId!.trim()
+                    : 'product'));
+        final marketplaceCategory = widget.marketplaceCategory?.trim().isNotEmpty ==
+                true
+            ? widget.marketplaceCategory!.trim()
+            : (widget.storeKind == MerchantStoreKind.restaurant
+                ? 'restaurant'
+                : (widget.serviceId?.trim().isNotEmpty == true
+                    ? widget.serviceId!.trim()
+                    : 'product'));
+        products = await SupabaseService.loadStoreProducts(
+          merchantPhone: merchantPhone,
+          productCategory: productCategory,
+          subCategoryId: widget.subCategory?.id,
+          marketplaceCategory: marketplaceCategory,
+        );
+      } catch (_) {
+        if (mounted) {
+          Navigator.of(context, rootNavigator: true).pop();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('تعذر تحميل منتجات المتجر. حاول مرة أخرى.')),
+          );
+        }
+        return;
+      }
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+    }
+
+    if (!mounted) return;
     // Always use the redesigned store menu (mockup). RestaurantMenuScreen kept
     // for legacy references but is no longer opened from store listings.
     Navigator.of(context).push(
       CupertinoPageRoute(
-        builder: (_) => _isContactOnlyService
-            ? ServiceProviderDetailScreen(
-                profile: profile,
-                titleAr: widget.subCategory?.titleAr ??
-                    widget.titleAr ??
-                    'مزود الخدمة',
-              )
-            : ShoppingStoreMenuScreen(
-                profile: profile,
-                products: products,
-                subCategory: widget.subCategory,
-                storeKind: openAsRestaurant
-                    ? MerchantStoreKind.restaurant
-                    : widget.storeKind,
-              ),
+        builder: (_) => ShoppingStoreMenuScreen(
+          profile: profile,
+          products: products,
+          subCategory: widget.subCategory,
+          storeKind: openAsRestaurant
+              ? MerchantStoreKind.restaurant
+              : widget.storeKind,
+        ),
       ),
     );
   }
@@ -551,7 +617,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                             style: const TextStyle(fontFamily: 'Cairo'),
                             decoration: InputDecoration(
                               hintText: isRestaurant
-                                  ? 'اكتب اسم المنشأة أو النوع (مطاعم، كوفيات، مرطبات)...'
+                                  ? 'اكتب اسم المطعم أو الكافيه أو النوع (مطاعم، كافيهات)...'
                                   : 'اكتب اسم المتجر...',
                               hintStyle: TextStyle(
                                 fontFamily: 'Cairo',
@@ -1039,7 +1105,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
         ),
         alignment: Alignment.center,
         child: Text(
-          chip,
+          FoodVenueTypes.displayFilterLabel(chip),
           style: TextStyle(
             fontFamily: 'Cairo',
             fontWeight: FontWeight.w800,
@@ -1635,6 +1701,56 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                 in FoodVenueTypes.restaurantsScreenFilterChips)
                               _buildRestaurantsScreenChip(chip),
                           ],
+                        ),
+                      ),
+                    ),
+
+                  // زر تسجيل منشأة (مطعم/كوفي) من حساب الزبون — قسم المطاعم فقط
+                  if (_isRestaurantsSection)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+                        child: Material(
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.circular(14),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () =>
+                                RestaurantPublishFlow.open(context),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.storefront_rounded,
+                                    color: Colors.white,
+                                    size: 22,
+                                  ),
+                                  SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      'سجّل مطعمك أو كوفي الخاص بك — وابدأ باستقبال الطلبات',
+                                      style: TextStyle(
+                                        fontFamily: 'Cairo',
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w900,
+                                        color: Colors.white,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.arrow_back_ios_new_rounded,
+                                    color: Colors.white,
+                                    size: 16,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),

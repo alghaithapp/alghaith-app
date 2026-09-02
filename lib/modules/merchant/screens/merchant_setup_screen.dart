@@ -2314,7 +2314,8 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   }
 
   Widget _buildInitialActivitySelection() {
-    // الخيارات الرئيسية الثلاث — بطاقات كبيرة بارزة
+    // الخيارات الرئيسية — بطاقات كبيرة بارزة (المطاعم تُسجَّل الآن من قسم
+    // المطاعم بحساب الزبون، فأُزيلت من تسجيل التاجر).
     final mainOptions = [
       _BusinessTypeOption(
         id: 'product',
@@ -2322,13 +2323,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         titleAr: 'متجر',
         subtitleAr: 'بيع منتجات ومستلزمات',
         color: const Color(0xFF007A7A),
-      ),
-      _BusinessTypeOption(
-        id: 'restaurant',
-        icon: Icons.restaurant_rounded,
-        titleAr: 'مطعم',
-        subtitleAr: 'قائمة طعام وطلبات توصيل',
-        color: const Color(0xFFF5A01D),
       ),
     ];
 

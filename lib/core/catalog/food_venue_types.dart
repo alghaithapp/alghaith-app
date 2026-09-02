@@ -1,15 +1,20 @@
-/// أنواع منشآت قسم المطاعم/الكوفيات/المرطبات في السوق.
+/// أنواع منشآت قسم المطاعم والكوفيات في السوق.
+/// (دُمجت «المرطبات» مع «الكوفيات» — النوعان المعتمدان: مطاعم + كوفيات)
 class FoodVenueTypes {
   FoodVenueTypes._();
 
-  static const String sectionTitleAr = 'مطاعم - كوفيات - مرطبات';
-  static const String sectionTitleEn = 'Restaurants - Cafés - Beverages';
+  static const String sectionTitleAr = 'مطاعم وكافيهات';
+  /// تسمية العرض في الواجهة — القيمة المخزنة [cafes] تبقى «كوفيات» للتوافق.
+  static const String cafesDisplayAr = 'كافيهات';
+  static const String sectionTitleEn = 'Restaurants & Cafés';
   static const String sectionSubtitleAr = '';
   static const String sectionSubtitleEn = '';
 
   static const String filterAll = 'الكل';
   static const String restaurants = 'مطاعم';
   static const String cafes = 'كوفيات';
+
+  /// قيمة قديمة مخزنة قبل الدمج — تُعرض وتُحفظ كـ «كوفيات».
   static const String beverages = 'مرطبات';
 
   static const String grills = 'مشويات';
@@ -19,13 +24,11 @@ class FoodVenueTypes {
     filterAll,
     restaurants,
     cafes,
-    beverages,
   ];
 
   static const List<String> merchantVenueOptions = [
     restaurants,
     cafes,
-    beverages,
   ];
 
   static const List<String> restaurantCuisineOptions = [
@@ -44,10 +47,12 @@ class FoodVenueTypes {
     return trimmed == grills || trimmed == fastFood;
   }
 
+  /// يوحّد القيم المخزنة: «مرطبات» القديمة تصبح «كوفيات».
   static String normalizeVenue(String? value) {
     final trimmed = value?.trim() ?? '';
     if (trimmed.isEmpty) return '';
     if (isLegacyCuisineValue(trimmed)) return restaurants;
+    if (trimmed == beverages) return cafes;
     if (merchantVenueOptions.contains(trimmed)) return trimmed;
     return trimmed;
   }
@@ -113,11 +118,15 @@ class FoodVenueTypes {
     }
     if (parsed.venue == restaurants) return 'مطعم';
     if (parsed.venue == cafes) return 'كوفي';
-    if (parsed.venue == beverages) return 'مرطبات';
     return parsed.venue;
   }
 
-  /// فلاتر شاشة المطاعم كما في الموكاب المعتمد.
+  static String displayFilterLabel(String value) {
+    if (value == cafes) return cafesDisplayAr;
+    return value;
+  }
+
+  /// فلاتر شاشة المطاعم كما في الموكاب المعتمد (نوعان: مطاعم + كافيهات).
   static const String filterOpenNow = 'مفتوح الآن';
   static const String filterGrillsChip = 'مشاوي';
 
@@ -126,6 +135,5 @@ class FoodVenueTypes {
     filterOpenNow,
     filterGrillsChip,
     cafes,
-    beverages,
   ];
 }

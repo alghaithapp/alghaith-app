@@ -53,7 +53,6 @@ import type {
 } from './admin-types';
 
 const DEFAULT_DATABASE_API_BASE = 'https://alghaith-app-production.up.railway.app';
-const DEFAULT_PHONE_AUTH_BASE = 'https://lively-wind-9d98.alghaithapp.workers.dev';
 
 function normalizeBaseUrl(input: string | undefined, fallback: string) {
   const raw = String(input || '').trim();
@@ -72,9 +71,10 @@ export const DATABASE_API_BASE_URL = resolveApiBaseUrl(
   import.meta.env.VITE_BACKEND_URL,
   DEFAULT_DATABASE_API_BASE,
 );
+// لوحة الإدارة تستخدم نفس Railway لإرسال/تحقق OTP حتى تكون الجلسة متوافقة.
 export const PHONE_AUTH_BASE_URL = resolveApiBaseUrl(
   import.meta.env.VITE_PHONE_AUTH_URL,
-  DEFAULT_PHONE_AUTH_BASE,
+  DEFAULT_DATABASE_API_BASE,
 );
 
 let tauriInvoke: ((cmd: string, args?: Record<string, unknown>) => Promise<unknown>) | null = null;
@@ -101,10 +101,35 @@ async function getTauriInvoke() {
   return tauriInvoke;
 }
 
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status = 500, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function throwHttpError(status: number, payload: unknown, fallback: string): never {
+  const record = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
+  let msg =
+    record && typeof record.message === 'string' && record.message.trim()
+      ? record.message
+      : fallback;
+  if (/aborted|AbortError|timeout|مهلة/i.test(msg)) {
+    msg = 'الخادم مشغول أو بطيء حالياً. حدّث الصفحة وحاول مرة أخرى.';
+  }
+  const code = record && typeof record.code === 'string' ? record.code : undefined;
+  throw new ApiError(msg, status, code);
+}
+
 async function request<T>(
   baseUrl: string,
   path: string,
-  options: RequestInit & { token?: string } = {},
+  options: RequestInit & { token?: string; timeoutMs?: number } = {},
 ): Promise<T> {
   const url = `${baseUrl}${path}`;
   const headers: Record<string, string> = {
@@ -137,61 +162,82 @@ async function request<T>(
     const body = raw.substring(newlineIdx + 1);
 
     if (!body) {
-      if (statusCode >= 400) throw new Error(`Request failed (${statusCode})`);
+      if (statusCode >= 400) throwHttpError(statusCode, null, `Request failed (${statusCode})`);
       return null as T;
     }
 
     if (/^\s*</.test(body)) {
-      throw new Error('الخادم أعاد صفحة HTML بدل JSON.');
+      throw new ApiError('الخادم أعاد صفحة HTML بدل JSON.', statusCode || 500);
     }
 
     let payload: unknown;
     try {
       payload = JSON.parse(body);
     } catch {
-      throw new Error('استجابة غير متوقعة من الخادم.');
+      throw new ApiError('استجابة غير متوقعة من الخادم.', statusCode || 500);
     }
 
     if (statusCode >= 400) {
-      const msg = payload && typeof payload === 'object' && 'message' in (payload as Record<string, unknown>)
-        ? (payload as { message: string }).message
-        : `Request failed (${statusCode})`;
-      throw new Error(msg);
+      throwHttpError(statusCode, payload, `Request failed (${statusCode})`);
     }
 
     return payload as T;
   }
 
-  // Browser fallback — use native fetch
-  const response = await fetch(url, {
-    method: options.method || 'GET',
-    headers,
-    body: rawBody,
-  });
+  // Browser fallback — use native fetch (with timeout so login never hangs forever)
+  const timeoutMs = options.timeoutMs ?? 20000;
+  const controller = new AbortController();
+  const externalSignal = options.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+
+  let response: Response;
+  try {
+    const { token: _token, signal: _signal, timeoutMs: _timeoutMs, ...fetchInit } = options;
+    response = await fetch(url, {
+      ...fetchInit,
+      method: options.method || 'GET',
+      headers,
+      body: rawBody,
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (
+      (error instanceof DOMException && error.name === 'AbortError') ||
+      (error instanceof Error && /aborted|AbortError/i.test(error.message))
+    ) {
+      throw new ApiError('الخادم مشغول أو بطيء حالياً. حدّث الصفحة وحاول مرة أخرى.', 0);
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timeoutId);
+    if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
+  }
 
   const text = await response.text();
 
   if (!text) {
-    if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    if (!response.ok) throwHttpError(response.status, null, `Request failed (${response.status})`);
     return null as T;
   }
 
   if (/^\s*</.test(text)) {
-    throw new Error('الخادم أعاد صفحة HTML بدل JSON.');
+    throw new ApiError('الخادم أعاد صفحة HTML بدل JSON.', response.status || 500);
   }
 
   let payload: unknown;
   try {
     payload = JSON.parse(text);
   } catch {
-    throw new Error('استجابة غير متوقعة من الخادم.');
+    throw new ApiError('استجابة غير متوقعة من الخادم.', response.status || 500);
   }
 
   if (!response.ok) {
-    const msg = payload && typeof payload === 'object' && 'message' in (payload as Record<string, unknown>)
-      ? (payload as { message: string }).message
-      : `Request failed (${response.status})`;
-    throw new Error(msg);
+    throwHttpError(response.status, payload, `Request failed (${response.status})`);
   }
 
   return payload as T;
@@ -212,7 +258,11 @@ export async function verifyCode(phone: string, code: string): Promise<AdminSess
 }
 
 export async function loadAdminReports(token: string): Promise<AdminReports> {
-  return request<AdminReports>(DATABASE_API_BASE_URL, '/db/admin/reports', { token });
+  // التقرير الكامل للوحة الإحصائيات. عند ضغط القاعدة يرجع الخادم lite تلقائياً.
+  return request<AdminReports>(DATABASE_API_BASE_URL, '/db/admin/reports?mode=full', {
+    token,
+    timeoutMs: 30000,
+  });
 }
 
 export async function loadMerchants(token: string): Promise<MerchantSummary[]> {

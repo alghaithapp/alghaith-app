@@ -46,7 +46,7 @@ class IncomingCallWatcher {
       }
     } catch (_) {}
 
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) {
       unawaited(_poll());
     });
     unawaited(_poll());

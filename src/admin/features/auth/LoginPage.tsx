@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { sendCode, verifyCode } from '../../../admin-api';
+import { ApiError, sendCode, verifyCode } from '../../../admin-api';
 import { useAuth } from '../../context/AuthContext';
 
 export function LoginPage() {
-  const { setToken } = useAuth();
+  const { setToken, authError } = useAuth();
   const navigate = useNavigate();
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
@@ -35,10 +35,17 @@ export function LoginPage() {
     setError('');
     try {
       const session = await verifyCode(phone.trim(), code.trim());
+      if (!session?.token) {
+        throw new Error('لم يتم استلام جلسة صالحة.');
+      }
       setToken(session.token);
       navigate('/admin');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'رمز غير صحيح');
+      if (err instanceof ApiError && err.status === 403) {
+        setError(err.message || 'هذا الرقم غير مخوّل لدخول لوحة الإدارة.');
+      } else {
+        setError(err instanceof Error ? err.message : 'رمز غير صحيح');
+      }
     } finally {
       setLoading(false);
     }
@@ -109,7 +116,7 @@ export function LoginPage() {
             </button>
           </form>
         )}
-        {error && <p className="adm-error">{error}</p>}
+        {(error || authError) && <p className="adm-error">{error || authError}</p>}
       </div>
     </div>
   );

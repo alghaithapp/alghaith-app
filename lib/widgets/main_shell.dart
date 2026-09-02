@@ -9,7 +9,6 @@ import 'package:audioplayers/audioplayers.dart';
 import '../core/theme/app_colors.dart';
 import '../core/ui/app_bottom_nav_style.dart';
 import '../services/app_realtime_service.dart';
-import '../models/app_models.dart';
 import '../modules/auth/providers/auth_provider_context.dart';
 import '../modules/marketplace/providers/customer_checkout_context.dart';
 import '../providers/app_shell_context.dart';
@@ -371,20 +370,52 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             ),
           ],
           child: SizedBox(
-            height: 64,
+            height: 78,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  _buildNavItem(0, CupertinoIcons.house_fill, 'الرئيسية'),
-                  _buildNavItem(1, CupertinoIcons.heart_fill, 'المفضلة'),
-                  _buildSpecialCartItemCompact(
-                      2, CupertinoIcons.shopping_cart, cartCount),
-                  _buildNavItem(3, CupertinoIcons.doc_text_fill, 'طلباتي',
-                      badgeCount: checkout.customerActiveOrdersCount +
-                          _activeTaxiCount()),
-                  _buildNavItem(4, CupertinoIcons.person_fill, 'حسابي'),
+                  _AnimatedBottomNavItem(
+                    index: 0,
+                    icon: CupertinoIcons.house_fill,
+                    label: 'الرئيسية',
+                    isActive: _currentIndex == 0,
+                    onTap: () {
+                      checkout.resetHomeCategory();
+                      _homeNavigatorKey.currentState
+                          ?.popUntil((route) => route.isFirst);
+                      setState(() => _currentIndex = 0);
+                    },
+                  ),
+                  _AnimatedBottomNavItem(
+                    index: 1,
+                    icon: CupertinoIcons.heart_fill,
+                    label: 'المفضلة',
+                    isActive: _currentIndex == 1,
+                    onTap: () => setState(() => _currentIndex = 1),
+                  ),
+                  _AnimatedCartNavItem(
+                    isActive: _currentIndex == 2,
+                    count: cartCount,
+                    onTap: () => setState(() => _currentIndex = 2),
+                  ),
+                  _AnimatedBottomNavItem(
+                    index: 3,
+                    icon: CupertinoIcons.doc_text_fill,
+                    label: 'طلباتي',
+                    isActive: _currentIndex == 3,
+                    badgeCount: checkout.customerActiveOrdersCount +
+                        _activeTaxiCount(),
+                    onTap: () => setState(() => _currentIndex = 3),
+                  ),
+                  _AnimatedBottomNavItem(
+                    index: 4,
+                    icon: CupertinoIcons.person_fill,
+                    label: 'حسابي',
+                    isActive: _currentIndex == 4,
+                    onTap: () => setState(() => _currentIndex = 4),
+                  ),
                 ],
               ),
             ),
@@ -393,127 +424,241 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       ),
     );
   }
+}
 
-  Widget _buildNavItem(int index, IconData icon, String label,
-      {int badgeCount = 0}) {
-    final checkout = context.checkoutProvider;
-    bool isActive = _currentIndex == index;
-    final iconWidget = badgeCount > 0
-        ? Badge(
-            label: Text('$badgeCount'),
-            child: Icon(icon,
-                color: isActive
-                    ? AppBottomNavStyle.activeColor
-                    : CupertinoColors.systemGrey,
-                size: 34),
-          )
-        : Icon(icon,
-            color: isActive
-                ? AppBottomNavStyle.activeColor
-                : CupertinoColors.systemGrey,
-            size: 34);
+/// عنصر شريط سفلي: Bounce عند الضغط + تكبير عند التفعيل + مؤشر متحرك + نبضة للشارة.
+class _AnimatedBottomNavItem extends StatefulWidget {
+  const _AnimatedBottomNavItem({
+    required this.index,
+    required this.icon,
+    required this.label,
+    required this.isActive,
+    required this.onTap,
+    this.badgeCount = 0,
+  });
+
+  final int index;
+  final IconData icon;
+  final String label;
+  final bool isActive;
+  final VoidCallback onTap;
+  final int badgeCount;
+
+  @override
+  State<_AnimatedBottomNavItem> createState() => _AnimatedBottomNavItemState();
+}
+
+class _AnimatedBottomNavItemState extends State<_AnimatedBottomNavItem> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = widget.isActive;
+    final color =
+        active ? AppBottomNavStyle.activeColor : CupertinoColors.systemGrey;
+    final icon = Icon(widget.icon, color: color, size: active ? 30 : 26);
+
+    Widget iconLayer = icon;
+    if (widget.badgeCount > 0) {
+      iconLayer = Badge(
+        label: Text('${widget.badgeCount}'),
+        child: icon,
+      );
+      // نبضة الشارة عند وجود عدد
+      iconLayer = Pulse(
+        infinite: true,
+        duration: const Duration(milliseconds: 1400),
+        child: iconLayer,
+      );
+    }
+
     return GestureDetector(
-      onTap: () {
-        if (index == 0) {
-          checkout.resetHomeCategory();
-          _homeNavigatorKey.currentState?.popUntil((route) => route.isFirst);
-        }
-        setState(() => _currentIndex = index);
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) {
+        setState(() => _pressed = false);
+        widget.onTap();
       },
+      onTapCancel: () => setState(() => _pressed = false),
       behavior: HitTestBehavior.opaque,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          isActive
-              ? FadeInUp(
-                  duration: const Duration(milliseconds: 300),
-                  child: iconWidget)
-              : iconWidget,
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-                fontSize: 10,
-                fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
-                color: isActive
-                    ? AppBottomNavStyle.activeColor
-                    : CupertinoColors.systemGrey,
-                fontFamily: 'Cairo'),
-          )
-        ],
+      child: AnimatedScale(
+        scale: _pressed ? 0.88 : 1.0,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOutBack,
+        child: SizedBox(
+          width: 64,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedScale(
+                scale: active ? 1.12 : 1.0,
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutBack,
+                child: Transform.translate(
+                  offset: Offset(0, active ? -2 : 0),
+                  child: iconLayer,
+                ),
+              ),
+              const SizedBox(height: 3),
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 200),
+                style: TextStyle(
+                  fontSize: active ? 10.5 : 10,
+                  fontWeight: active ? FontWeight.bold : FontWeight.normal,
+                  color: color,
+                  fontFamily: 'Cairo',
+                ),
+                child: Text(widget.label),
+              ),
+              const SizedBox(height: 3),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutCubic,
+                width: active ? 18 : 0,
+                height: 3,
+                decoration: BoxDecoration(
+                  color: AppBottomNavStyle.activeColor,
+                  borderRadius: BorderRadius.circular(999),
+                  boxShadow: active
+                      ? [
+                          BoxShadow(
+                            color: AppBottomNavStyle.activeColor
+                                .withValues(alpha: 0.45),
+                            blurRadius: 6,
+                            offset: const Offset(0, 1),
+                          ),
+                        ]
+                      : null,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
+}
 
-  Widget _buildSpecialCartItemCompact(int index, IconData icon, int count) {
+class _AnimatedCartNavItem extends StatefulWidget {
+  const _AnimatedCartNavItem({
+    required this.isActive,
+    required this.count,
+    required this.onTap,
+  });
+
+  final bool isActive;
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  State<_AnimatedCartNavItem> createState() => _AnimatedCartNavItemState();
+}
+
+class _AnimatedCartNavItemState extends State<_AnimatedCartNavItem> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget badge = const SizedBox.shrink();
+    if (widget.count > 0) {
+      badge = Positioned(
+        right: -4,
+        top: -4,
+        child: Pulse(
+          infinite: true,
+          duration: const Duration(milliseconds: 1200),
+          child: Container(
+            width: 20,
+            height: 20,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppColors.primary,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: Colors.white, width: 1.5),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.primary.withValues(alpha: 0.25),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Text(
+              widget.count > 99 ? '99+' : '${widget.count}',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 9,
+                fontWeight: FontWeight.w900,
+                height: 1,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return GestureDetector(
-      onTap: () => setState(() => _currentIndex = index),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Transform.translate(
-            offset: const Offset(0, -4),
-            child: Container(
-              width: 58,
-              height: 58,
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) {
+        setState(() => _pressed = false);
+        widget.onTap();
+      },
+      onTapCancel: () => setState(() => _pressed = false),
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedScale(
+        scale: _pressed ? 0.9 : (widget.isActive ? 1.06 : 1.0),
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOutBack,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 52,
+              height: 52,
               decoration: BoxDecoration(
                 gradient: AppBottomNavStyle.primaryGradient,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: Colors.white.withValues(alpha: 0.22),
                   width: 1,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.accent.withValues(alpha: 0.28),
-                    blurRadius: 16,
+                    color: AppColors.accent.withValues(
+                      alpha: widget.isActive ? 0.42 : 0.28,
+                    ),
+                    blurRadius: widget.isActive ? 18 : 14,
                     spreadRadius: 1,
-                    offset: const Offset(0, 6),
+                    offset: const Offset(0, 5),
                   ),
                 ],
               ),
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Center(
-                    child: Icon(icon, color: Colors.white, size: 27),
-                  ),
-                  if (count > 0)
-                    Positioned(
-                      right: -4,
-                      top: -4,
-                      child: Container(
-                        width: 20,
-                        height: 20,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: Colors.white, width: 1.5),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.primary.withValues(alpha: 0.25),
-                              blurRadius: 8,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Text(
-                          count > 99 ? '99+' : '$count',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w900,
-                            height: 1,
-                          ),
-                        ),
-                      ),
+                  const Center(
+                    child: Icon(
+                      CupertinoIcons.shopping_cart,
+                      color: Colors.white,
+                      size: 24,
                     ),
+                  ),
+                  badge,
                 ],
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 3),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              width: widget.isActive ? 18 : 0,
+              height: 3,
+              decoration: BoxDecoration(
+                color: AppBottomNavStyle.activeColor,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

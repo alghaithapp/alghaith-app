@@ -657,6 +657,9 @@ export function TaxiOpsPage() {
                             </span>
                           </td>
                           <td>
+                            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 2 }}>
+                              {t.customerName || 'زبون'}
+                            </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                               <span dir="ltr" style={{ fontSize: 12 }}>
                                 {t.customerPhone || '—'}
@@ -814,7 +817,7 @@ export function TaxiOpsPage() {
                                 }}
                               >
                                 المسار: {t.pickupAddress} ← {t.dropoffAddress}
-                                {t.customerPhone ? ` · الزبون: ${t.customerPhone}` : ''}
+                                {t.customerPhone ? ` · الزبون: ${t.customerName ? t.customerName + ' (' : ''}${t.customerPhone}${t.customerName ? ')' : ''}` : ''}
                                 {t.driverPhone ? ` · الكابتن: ${t.driverPhone}` : ''}
                                 {isValidMapCoord(t.pickupLat, t.pickupLng) ? (
                                   <>

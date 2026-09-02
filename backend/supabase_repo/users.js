@@ -1,6 +1,7 @@
 const {
   selectSingleByPhone,
   resolvePhoneKey,
+  canonicalPhone,
   nowIso,
   assignIfDefined,
   saveRow,
@@ -168,28 +169,42 @@ async function getConfiguredAdminPhones() {
 }
 
 async function assertAdminAccess(phone) {
+  // فحص سريع بدون DB لأرقام المنصة/ADMIN_PHONES قبل أي استعلام قد يُجهَض.
+  const raw = String(phone || '').trim();
+  const syncPhones = await getConfiguredAdminPhones();
+  const rawVariants = getPhoneVariants(raw);
+  if (rawVariants.some((item) => syncPhones.has(item))) {
+    return canonicalPhone(raw) || raw;
+  }
+
   const normalized = await resolvePhoneKey(phone);
   const variants = getPhoneVariants(normalized);
-  const adminPhones = await getConfiguredAdminPhones();
-
-  if (variants.some((item) => adminPhones.has(item))) {
+  if (variants.some((item) => syncPhones.has(item))) {
     return normalized;
   }
 
-  const appUser = await getAppUser(normalized);
-  const appUserRole = String(appUser?.role ?? '').trim();
-  if (appUserRole === 'admin') {
-    return normalized;
+  try {
+    const appUser = await getAppUser(normalized);
+    const appUserRole = String(appUser?.role ?? '').trim();
+    if (appUserRole === 'admin') {
+      return normalized;
+    }
+  } catch (error) {
+    console.warn('assertAdminAccess getAppUser:', error?.message || error);
   }
 
-  const supabase = assertSupabaseAdmin();
-  const { data: adminRow } = await supabase
-    .from('admin_roles')
-    .select('phone, role')
-    .eq('phone', normalized)
-    .maybeSingle();
-  if (adminRow?.role) {
-    return normalized;
+  try {
+    const supabase = assertSupabaseAdmin();
+    const { data: adminRow } = await supabase
+      .from('admin_roles')
+      .select('phone, role')
+      .eq('phone', normalized)
+      .maybeSingle();
+    if (adminRow?.role) {
+      return normalized;
+    }
+  } catch (error) {
+    console.warn('assertAdminAccess admin_roles:', error?.message || error);
   }
 
   throw new Error('Admin access required.');

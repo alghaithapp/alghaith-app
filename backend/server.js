@@ -62,11 +62,34 @@ if (!isPushConfigured()) {
 
 // ── CORS ────────────────────────────────────────────────────────────────
 
+function normalizeOriginHost(origin) {
+  try {
+    return new URL(origin).hostname.toLowerCase();
+  } catch (_) {
+    return '';
+  }
+}
+
 function isAllowedCorsOrigin(origin) {
   if (!origin) return true;
   if (corsAllowedOrigins.length === 0 || corsAllowedOrigins.includes(origin)) {
     return true;
   }
+
+  const host = normalizeOriginHost(origin);
+  // نطاقات لوحة الإدارة / الموقع العام (مع أو بدون www).
+  if (
+    host === 'alghaithst.com' ||
+    host === 'www.alghaithst.com' ||
+    host === 'alghaithst.iq' ||
+    host === 'www.alghaithst.iq' ||
+    host.endsWith('.alghaithst.com') ||
+    host.endsWith('.alghaithst.iq') ||
+    host.endsWith('.vercel.app')
+  ) {
+    return true;
+  }
+
   // Allow localhost / local-dev origins
   if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin)) {
     return true;
@@ -85,11 +108,8 @@ app.use(helmet());
 app.use(
   cors({
     origin(origin, callback) {
-      if (isAllowedCorsOrigin(origin)) {
-        callback(null, true);
-        return;
-      }
-      callback(new Error('Not allowed by CORS'));
+      // لا نرمي Error هنا — يحوّله Express إلى 500 ويكسر المتصفح.
+      callback(null, isAllowedCorsOrigin(origin));
     },
   })
 );
@@ -165,6 +185,7 @@ app.use('/db', createLimiter(600));
 
 app.get('/health', (_, res) => {
   const voice = describeVoiceStatus();
+  const { getDbCircuitState } = require('./lib/db_circuit');
   res.json({
     ok: true,
     version: backendVersion,
@@ -177,6 +198,7 @@ app.get('/health', (_, res) => {
     },
     cache: cacheStats(),
     redis: redisStats(),
+    dbCircuit: getDbCircuitState(),
   });
 });
 
@@ -225,12 +247,22 @@ app.use('/db', async (req, res, next) => {
       if (gate.suspended) {
         return res.status(403).json({ code: 'ACCOUNT_SUSPENDED', message: 'حسابك موقوف. تواصل مع الدعم.' });
       }
-      if (session.typ !== 'kashier' && gate.epoch > 0 && Number(session.se || 0) < gate.epoch) {
+      // فقط التوكنات التي تحمل se صراحةً تخضع لإلغاء الجلسة عبر epoch.
+      if (
+        session.typ !== 'kashier' &&
+        session.hasSe === true &&
+        gate.epoch > 0 &&
+        Number(session.se || 0) < gate.epoch
+      ) {
         return res.status(401).json({ code: 'SESSION_REVOKED', message: 'انتهت الجلسة — سجل الدخول مجدداً.' });
       }
     } catch (error) {
-      if (session.typ === 'kashier') return next();
-      return res.status(401).json({ code: 'SESSION_REVOKED', message: error?.message || 'انتهت الجلسة.' });
+      // فشل البوابة لا يوقف الطلب — اسمح بالمرور (getSessionGate أصلاً fail-open).
+      if (session.typ !== 'kashier') {
+        logger.warn('session gate check failed; allowing request', {
+          error: error?.message || error,
+        });
+      }
     }
     return next();
   } catch (error) {

@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { AdminPermissions } from '../../admin-types';
 import { DEFAULT_ADMIN_PERMISSIONS } from '../../admin-types';
-import { loadMyAdminRole } from '../../admin-api';
+import { ApiError, loadMyAdminRole } from '../../admin-api';
 
 const SESSION_KEY = 'alghaith-admin-session-v1';
 
@@ -41,6 +41,7 @@ interface AuthState {
   role: string | null;
   permissions: AdminPermissions | null;
   isLoading: boolean;
+  authError: string | null;
   setToken: (token: string | null) => void;
   refreshRole: () => Promise<void>;
   hasPermission: (key: keyof AdminPermissions) => boolean;
@@ -53,24 +54,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [role, setRole] = useState<string | null>(null);
   const [permissions, setPermissions] = useState<AdminPermissions | null>(null);
   const [isLoading, setIsLoading] = useState(Boolean(token));
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const refreshRole = useCallback(async () => {
     if (!token) {
       setRole(null);
       setPermissions(null);
+      setAuthError(null);
       setIsLoading(false);
       return;
     }
     setIsLoading(true);
+    setAuthError(null);
     try {
       const data = await loadMyAdminRole(token);
       setRole(data.role || null);
       setPermissions(data.permissions || null);
-    } catch {
-      writeStoredToken(null);
-      setTokenState(null);
-      setRole(null);
-      setPermissions(null);
+      if (!data.role) {
+        writeStoredToken(null);
+        setTokenState(null);
+        setAuthError('هذا الرقم غير مخوّل لدخول لوحة الإدارة.');
+      }
+    } catch (error) {
+      const status = error instanceof ApiError ? error.status : 0;
+      const message =
+        error instanceof Error && error.message.trim()
+          ? error.message
+          : 'تعذّر التحقق من صلاحية الإدارة.';
+
+      // امسح الجلسة فقط عند توكن باطل/ملغى — أخطاء الشبكة تُعرض مع إعادة المحاولة.
+      if (status === 401 || status === 403) {
+        writeStoredToken(null);
+        setTokenState(null);
+        setRole(null);
+        setPermissions(null);
+        setAuthError(message || 'هذا الرقم غير مخوّل لدخول لوحة الإدارة.');
+      } else {
+        setAuthError(message);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -82,6 +103,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const setToken = useCallback((next: string | null) => {
     writeStoredToken(next);
+    setAuthError(null);
     setTokenState(next);
   }, []);
 
@@ -98,8 +120,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ token, role, permissions, isLoading, setToken, refreshRole, hasPermission }),
-    [token, role, permissions, isLoading, setToken, refreshRole, hasPermission],
+    () => ({
+      token,
+      role,
+      permissions,
+      isLoading,
+      authError,
+      setToken,
+      refreshRole,
+      hasPermission,
+    }),
+    [token, role, permissions, isLoading, authError, setToken, refreshRole, hasPermission],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

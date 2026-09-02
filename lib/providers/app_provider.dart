@@ -393,6 +393,11 @@ class AppProvider extends ChangeNotifier {
         auth.userRole != 'customer') {
       await setUserRole('customer');
     }
+    if (shell.navigation.pendingRestaurantCustomerPublish &&
+        auth.isRoleAllowedForAccount('customer') &&
+        auth.userRole != 'customer') {
+      await setUserRole('customer');
+    }
     _propagateCrossDomainState();
     await _preloadAllOperatorProfiles();
   }

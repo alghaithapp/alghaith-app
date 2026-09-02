@@ -423,7 +423,8 @@ class _TaxiCurrentRequestTabState extends State<TaxiCurrentRequestTab> {
                 ),
               ],
               if (request.canCustomerCancel ||
-                  request.canCustomerCompleteTrip) ...[
+                  request.canCustomerCompleteTrip ||
+                  request.canCustomerStartMeter) ...[
                 const SizedBox(height: 16),
                 TaxiCustomerTripActions(
                   request: request,

@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/theme/app_colors.dart';
 import '../models/taxi_request.dart';
 import '../providers/taxi_provider.dart';
 import 'taxi_cancel_dialog.dart';
 import 'taxi_complete_trip_sheet.dart';
 
-/// أزرار إلغاء / إنهاء الرحلة للزبون — تظهر حسب حالة الطلب.
+/// أزرار بدء العداد / إلغاء / إنهاء الرحلة للزبون — تظهر حسب حالة الطلب.
 class TaxiCustomerTripActions extends StatefulWidget {
   final TaxiRequest request;
   final VoidCallback? onTripEnded;
@@ -68,6 +69,38 @@ class _TaxiCustomerTripActionsState extends State<TaxiCustomerTripActions> {
     }
   }
 
+  Future<void> _onStartMeter() async {
+    final request = widget.request;
+    if (!request.canCustomerStartMeter || _busy) return;
+
+    setState(() => _busy = true);
+    final provider = context.read<TaxiProvider>();
+    final ok = await provider.startOpenTripMeter(request.id);
+    if (!mounted) return;
+    setState(() => _busy = false);
+
+    if (ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تم بدء العداد',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            provider.error ?? 'تعذر بدء العداد',
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
   Future<void> _onComplete() async {
     final request = widget.request;
     if (!request.canCustomerCompleteTrip || _busy) return;
@@ -111,14 +144,51 @@ class _TaxiCustomerTripActionsState extends State<TaxiCustomerTripActions> {
   @override
   Widget build(BuildContext context) {
     final request = widget.request;
+    final showStartMeter = request.canCustomerStartMeter;
     final showCancel = request.canCustomerCancel;
     final showComplete = request.canCustomerCompleteTrip;
 
-    if (!showCancel && !showComplete) return const SizedBox.shrink();
+    if (!showStartMeter && !showCancel && !showComplete) {
+      return const SizedBox.shrink();
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (showStartMeter) ...[
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _busy ? null : _onStartMeter,
+              icon: _busy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.speed_rounded),
+              label: const Text(
+                'بدء العداد',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.accent,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
+          if (showComplete || showCancel) const SizedBox(height: 10),
+        ],
         if (showComplete) ...[
           SizedBox(
             width: double.infinity,

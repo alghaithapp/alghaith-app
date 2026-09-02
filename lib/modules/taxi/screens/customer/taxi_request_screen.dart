@@ -2664,7 +2664,9 @@ class _ActiveTripBanner extends StatelessWidget {
               ),
             ),
           ),
-          if (request.canCustomerCancel || request.canCustomerCompleteTrip) ...[
+          if (request.canCustomerCancel ||
+              request.canCustomerCompleteTrip ||
+              request.canCustomerStartMeter) ...[
             const SizedBox(height: 10),
             TaxiCustomerTripActions(request: request),
           ],

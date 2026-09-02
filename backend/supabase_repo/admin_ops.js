@@ -477,6 +477,49 @@ function formatTaxiRow(row) {
   return taxiRepo.formatTaxiRequestForAdmin(row);
 }
 
+/**
+ * يكمل اسم الزبون (من app_users) للرحلات التي لا تحمل اسماً في
+ * request_payload — بحيث تظهر أسماء الزبائن في لوحة تشغيل التكسي.
+ */
+async function enrichTaxiTripsWithCustomerNames(trips) {
+  const phonesToResolve = new Set();
+  for (const trip of trips) {
+    const phone = String(trip.customerPhone || '').trim();
+    const name = String(trip.customerName || '').trim();
+    if (phone && !name) phonesToResolve.add(phone);
+  }
+  if (phonesToResolve.size === 0) return trips;
+
+  const supabase = assertSupabaseAdmin();
+  const { data: users, error } = await supabase
+    .from('app_users')
+    .select('phone, full_name, name')
+    .in('phone', Array.from(phonesToResolve));
+  if (error) {
+    console.error('enrich taxi customer names error:', error.message);
+    return trips;
+  }
+  const byVariant = new Map();
+  for (const user of users || []) {
+    for (const variant of getPhoneVariants(String(user.phone || ''))) {
+      if (!byVariant.has(variant)) byVariant.set(variant, user);
+    }
+  }
+  for (const trip of trips) {
+    const phone = String(trip.customerPhone || '').trim();
+    if (String(trip.customerName || '').trim()) continue;
+    const user = byVariant.get(phone);
+    const fullName = String(
+      user?.full_name || user?.name || ''
+    ).trim();
+    if (!fullName) continue;
+    const parts = fullName.split(/\s+/).filter(Boolean);
+    trip.customerName =
+      parts.length <= 2 ? fullName : `${parts[0]} ${parts[1]}`;
+  }
+  return trips;
+}
+
 async function getAdminTaxiTripById(adminPhone, requestId) {
   await assertAdminAccess(adminPhone);
   const id = String(requestId || '').trim();
@@ -911,6 +954,7 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
   const all = Array.from(byId.values())
     .map(formatTaxiRow)
     .sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
+  await enrichTaxiTripsWithCustomerNames(all);
 
   const total = all.length;
   const offset = (page - 1) * limit;
@@ -1902,6 +1946,7 @@ module.exports = {
   adminRematchTaxiTrip,
   adminResolveTaxiComplaint,
   getAdminTaxiTripsFiltered,
+    enrichTaxiTripsWithCustomerNames,
   getAdminTaxiRatings,
   getAdminTaxiCaptainLeaderboard,
   getAdminLiveOverview,

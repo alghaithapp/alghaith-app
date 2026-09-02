@@ -452,6 +452,10 @@ class TaxiRequest {
   bool get canCustomerCompleteTrip =>
       isReturnArrived || (!isBazaarDelivery && isPickedUp);
 
+  /// يمكن للزبون بدء عداد الرحلة المفتوحة إذا نسي الكابتن بعد الوصول.
+  bool get canCustomerStartMeter =>
+      isOpenTrip && isArrived && meterStartedAt == null;
+
   bool get hasAssignedDriver =>
       isAccepted ||
       isOnWay ||

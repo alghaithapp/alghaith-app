@@ -1205,39 +1205,93 @@ function sanitizeMerchantProfessionalsPayload(data = {}, existingProfile = null)
   return data;
 }
 
-function isProfessionalsDirectoryMerchantWrite(data = {}, existingProfile = null) {
-  if (merchantIsProfessionalsServiceContext(data, existingProfile)) {
+  function isProfessionalsDirectoryMerchantWrite(data = {}, existingProfile = null) {
+    if (merchantIsProfessionalsServiceContext(data, existingProfile)) {
+      return true;
+    }
+  
+    const profCatId = String(
+      data.professional_category_id ?? data.professionalCategoryId ?? '',
+    ).trim();
+    if (profCatId) return true;
+  
+    const info = normalizeObject(data.professional_info ?? data.professionalInfo);
+    if (String(info.professionId ?? info.profession_id ?? '').trim()) {
+      return true;
+    }
+  
+    return false;
+  }
+
+  /** هل يحاول هذا الحفظ إضافة مطعم/كوفي جديداً من مسار تاجر عام (يُمنع)؟
+   *  التعديلات على حساب مطعم موجود تمرّ — لا كسر للمطاعم الحالية. */
+  function isNewRestaurantMerchantWrite(data = {}, existingProfile = null) {
+    const RE_VENUES = new Set(['مطاعم', 'كوفيات', 'مرطبات']);
+    const RE_CUISINES = new Set(['مشويات', 'وجبات سريعة']);
+
+    const wantsRestaurantService =
+      String(data.primary_service_id ?? data.primaryServiceId ?? '').trim() ===
+        'restaurant' ||
+      String(data.active_service_id ?? data.activeServiceId ?? '').trim() ===
+        'restaurant' ||
+      (Array.isArray(data.service_ids ?? data.serviceIds) &&
+        (data.service_ids ?? data.serviceIds)
+          .map((id) => String(id).trim())
+          .filter(Boolean)
+          .includes('restaurant'));
+
+    const venue = String(
+      data.restaurant_category ?? data.restaurantCategory ?? '',
+    ).trim();
+    const subCategory = String(
+      data.service_sub_category ?? data.serviceSubCategory ?? '',
+    ).trim();
+    const wantsRestaurantContent =
+      RE_VENUES.has(venue) ||
+      RE_CUISINES.has(subCategory) ||
+      (venue === '' &&
+        RE_CUISINES.has(String(data.restaurant_cuisine ?? data.restaurantCuisine ?? '').trim()));
+
+    if (!wantsRestaurantService && !wantsRestaurantContent) return false;
+
+    // المطاعم الحالية (في service_ids أو primary) تمرّ بلا كسر.
+    const existingIds = existingProfile
+      ? profileServiceIds(existingProfile)
+      : [];
+    if (existingIds.includes('restaurant')) return false;
+    if (
+      String(existingProfile?.primary_service_id || '').trim() === 'restaurant'
+    ) {
+      return false;
+    }
     return true;
   }
+  async function saveMerchantProfile(phone, data = {}) {
+    const adminBypass = data._adminModerationBypass === true;
+    const allowCustomerProfessional = data.allowCustomerProfessional === true;
+    const allowCustomerRestaurant = data.allowCustomerRestaurant === true;
 
-  const profCatId = String(
-    data.professional_category_id ?? data.professionalCategoryId ?? '',
-  ).trim();
-  if (profCatId) return true;
-
-  const info = normalizeObject(data.professional_info ?? data.professionalInfo);
-  if (String(info.professionId ?? info.profession_id ?? '').trim()) {
-    return true;
-  }
-
-  return false;
-}
-
-async function saveMerchantProfile(phone, data = {}) {
-  const adminBypass = data._adminModerationBypass === true;
-  const allowCustomerProfessional = data.allowCustomerProfessional === true;
-  const phoneKeyEarly = await resolvePhoneKey(phone);
-  const existingProfileEarly = (await getMerchantProfile(phoneKeyEarly)) || null;
-  sanitizeMerchantProfessionalsPayload(data, existingProfileEarly);
-  if (
-    !adminBypass &&
-    !allowCustomerProfessional &&
-    isProfessionalsDirectoryMerchantWrite(data, existingProfileEarly)
-  ) {
-    throw new Error(
-      'PROFESSIONALS_CUSTOMER_ONLY: نشر المهنيين متاح من قسم المهنيين بحساب الزبون فقط.',
-    );
-  }
+    const phoneKeyEarly = await resolvePhoneKey(phone);
+    const existingProfileEarly = (await getMerchantProfile(phoneKeyEarly)) || null;
+    sanitizeMerchantProfessionalsPayload(data, existingProfileEarly);
+    if (
+      !adminBypass &&
+      !allowCustomerProfessional &&
+      isProfessionalsDirectoryMerchantWrite(data, existingProfileEarly)
+    ) {
+      throw new Error(
+        'PROFESSIONALS_CUSTOMER_ONLY: نشر المهنيين متاح من قسم المهنيين بحساب الزبون فقط.',
+      );
+    }
+    if (
+      !adminBypass &&
+      !allowCustomerRestaurant &&
+      isNewRestaurantMerchantWrite(data, existingProfileEarly)
+    ) {
+      throw new Error(
+        'RESTAURANT_CUSTOMER_ONLY: تسجيل المطاعم والكوفيات متاح من قسم المطاعم بحساب الزبون فقط.',
+      );
+    }
 
   const appUser = await ensureAppUser(phone, data);
   const basePayload = { updated_at: nowIso() };
@@ -1654,6 +1708,7 @@ async function saveMerchantProfile(phone, data = {}) {
     invalidateCachePrefix('marketplace:shopping-stores:'),
     invalidateCachePrefix('marketplace:restaurant-stores:'),
     invalidateCachePrefix('marketplace:catalog-products:'),
+    invalidateCachePrefix('marketplace:store-products:'),
   ]);
   invalidateCache('marketplace:offer-catalog-products');
   invalidateCache('marketplace:stats');
@@ -1703,8 +1758,10 @@ async function deleteMerchantProfile(phone) {
 
 async function getMerchantProducts(phone) {
   const variants = getPhoneVariants(phone);
-  const rows = await selectMany(
+  const rows = await selectManyColumnsWithFallback(
     'merchant_products',
+    LISTING_PRODUCT_SELECT,
+    LISTING_PRODUCT_SELECT_FALLBACK,
     [{ method: 'in', column: 'phone', value: variants }],
     { column: 'created_at', ascending: false },
     500
@@ -2259,6 +2316,7 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
       invalidateCachePrefix('marketplace:restaurant-stores:'),
       invalidateCachePrefix('marketplace:service-stores:'),
       invalidateCachePrefix('marketplace:catalog-products:'),
+      invalidateCachePrefix('marketplace:store-products:'),
     ]);
     invalidateCache('marketplace:offer-catalog-products');
     invalidateCache('marketplace:stats');
@@ -2439,6 +2497,147 @@ function chunkValues(values, size = MERCHANT_PRODUCTS_PHONE_IN_CHUNK) {
 }
 
 /**
+ * أعمدة خفيفة لقوائم المتاجر/المطاعم — بدون *_base64 لتقليل Egress.
+ * قائمة ثابتة (بدون hasColumn لكل عمود) حتى لا نضاعف ضغط Supabase عند أول طلب.
+ */
+const LISTING_PRODUCT_SELECT = [
+  'id',
+  'phone',
+  'name_ar',
+  'name_en',
+  'description_ar',
+  'description_en',
+  'price',
+  'discounted_price',
+  'original_price',
+  'rating',
+  'category',
+  'sub_category',
+  'category_label_ar',
+  'category_label_en',
+  'image',
+  'image_url',
+  'video_url',
+  'listing_mode',
+  'prep_minutes',
+  'is_available',
+  'stock_quantity',
+  'available_until',
+  'is_approved',
+  'approval_status',
+  'section_id',
+  'times_ordered',
+  'created_at',
+  'updated_at',
+].join(',');
+
+const LISTING_PRODUCT_SELECT_FALLBACK = [
+  'id',
+  'phone',
+  'name_ar',
+  'name_en',
+  'description_ar',
+  'description_en',
+  'price',
+  'rating',
+  'category',
+  'sub_category',
+  'image',
+  'listing_mode',
+  'is_available',
+  'stock_quantity',
+  'created_at',
+  'updated_at',
+].join(',');
+
+/** تصفية ظهور المتجر فقط — بدون أسماء/أوصاف/صور لتقليل Egress في مرحلة القائمة. */
+const LISTING_PRODUCT_META_SELECT = [
+  'id',
+  'phone',
+  'category',
+  'sub_category',
+  'is_available',
+  'stock_quantity',
+  'is_approved',
+  'approval_status',
+  'listing_mode',
+  'times_ordered',
+].join(',');
+
+const LISTING_PRODUCT_META_SELECT_FALLBACK = [
+  'id',
+  'phone',
+  'category',
+  'sub_category',
+  'is_available',
+  'stock_quantity',
+  'listing_mode',
+].join(',');
+
+const LISTING_PROFILE_SELECT = [
+  'phone',
+  'store_name',
+  'description',
+  'primary_service_id',
+  'whatsapp',
+  'address',
+  'open_time',
+  'close_time',
+  'delivery_areas',
+  'delivery_fee',
+  'is_open',
+  'is_frozen',
+  'rating',
+  'cover_image_url',
+  'logo_image_url',
+  'profile_image_url',
+  'service_ids',
+  'active_service_id',
+  'store_data',
+  'is_approved',
+  'approval_status',
+  'is_bazaar_member',
+  'restaurant_category',
+  'service_sub_category',
+  'latitude',
+  'longitude',
+  'created_at',
+  'updated_at',
+].join(',');
+
+const LISTING_PROFILE_SELECT_FALLBACK = [
+  'phone',
+  'store_name',
+  'description',
+  'primary_service_id',
+  'whatsapp',
+  'address',
+  'open_time',
+  'close_time',
+  'is_open',
+  'is_frozen',
+  'rating',
+  'cover_image_url',
+  'logo_image_url',
+  'service_ids',
+  'active_service_id',
+  'store_data',
+  'created_at',
+  'updated_at',
+].join(',');
+
+async function selectManyColumnsWithFallback(table, primary, fallback, filters, orderBy, limit) {
+  try {
+    return await selectManyColumns(table, primary, filters, orderBy, limit);
+  } catch (error) {
+    const message = String(error?.message || error || '');
+    if (!/column|does not exist|42703/i.test(message)) throw error;
+    console.warn(`listing columns fallback for ${table}:`, message);
+    return selectManyColumns(table, fallback, filters, orderBy, limit);
+  }
+}
+
+/**
  * فهرسة منتجات حسب كل أشكال الهاتف، مع الحفاظ على ترتيب الصفوف الواردة
  * وتجنب تكرار نفس المنتج عند جمعه لتاجر واحد.
  */
@@ -2471,7 +2670,7 @@ function collectProductsForPhone(productsByVariant, phone) {
   return collected;
 }
 
-async function loadMerchantProductsForPhones(phones) {
+async function loadMerchantProductsForPhones(phones, { metaOnly = false } = {}) {
   const uniquePhones = [
     ...new Set(
       (Array.isArray(phones) ? phones : [])
@@ -2481,11 +2680,18 @@ async function loadMerchantProductsForPhones(phones) {
   ];
   if (uniquePhones.length === 0) return [];
 
+  const primary = metaOnly ? LISTING_PRODUCT_META_SELECT : LISTING_PRODUCT_SELECT;
+  const fallback = metaOnly
+    ? LISTING_PRODUCT_META_SELECT_FALLBACK
+    : LISTING_PRODUCT_SELECT_FALLBACK;
+
   const chunks = chunkValues(uniquePhones, MERCHANT_PRODUCTS_PHONE_IN_CHUNK);
   const parts = await Promise.all(
     chunks.map((chunk) =>
-      selectMany(
+      selectManyColumnsWithFallback(
         'merchant_products',
+        primary,
+        fallback,
         [{ method: 'in', column: 'phone', value: chunk }],
         { column: 'created_at', ascending: false }
       )
@@ -2494,14 +2700,23 @@ async function loadMerchantProductsForPhones(phones) {
   return parts.flat();
 }
 
+function parseCompactFlag(value) {
+  const raw = String(value ?? '').trim().toLowerCase();
+  if (!raw) return false;
+  return raw === '1' || raw === 'true' || raw === 'yes' || raw === 'compact';
+}
+
 async function listMerchantStoresByService({
   serviceId,
   productCategory,
   subCategoryId = '',
   marketplaceCategory = '',
+  compact = false,
 }) {
-  const profiles = await selectMany(
+  const profiles = await selectManyColumnsWithFallback(
     'merchant_profiles',
+    LISTING_PROFILE_SELECT,
+    LISTING_PROFILE_SELECT_FALLBACK,
     [],
     undefined,
     2000
@@ -2577,6 +2792,9 @@ async function listMerchantStoresByService({
         withMerchantCustomerContacts(profile)
       ),
       products: [],
+      productCount: 0,
+      hasRestaurantProducts: false,
+      compact: Boolean(compact),
     }));
   }
 
@@ -2585,14 +2803,18 @@ async function listMerchantStoresByService({
     phoneVariants.push(...getPhoneVariants(profile.phone));
   }
 
-  const allProducts = await loadMerchantProductsForPhones(phoneVariants);
-  const productsByVariant = indexProductsByPhoneVariants(allProducts);
+  // مرحلة 1: أعمدة meta فقط لمعرفة من يظهر في القائمة (أقل Egress بكثير).
+  const allMetaProducts = await loadMerchantProductsForPhones(phoneVariants, {
+    metaOnly: true,
+  });
+  const metaByVariant = indexProductsByPhoneVariants(allMetaProducts);
   const listingChannel = channel || normalizedServiceId;
-  const orderCounts = await buildProductOrderCounts();
-  const result = [];
+  // لا نمسح جدول الطلبات كاملاً عند كل فتح قائمة — يعتمد على times_ordered في المنتج
+  // أو صفر؛ هذا يقلّل Egress بشكل كبير. عدّاد «الأكثر طلباً» يبقى متاحاً عند تحديث العمود.
+  const qualifiedStores = [];
 
   for (const profile of qualifiedProfiles) {
-    const products = collectProductsForPhone(productsByVariant, profile.phone);
+    const products = collectProductsForPhone(metaByVariant, profile.phone);
     const filteredProducts = products.filter((row) =>
       productMatchesStoreListing({
         row,
@@ -2607,40 +2829,132 @@ async function listMerchantStoresByService({
     // لا يظهر في القوائم — الحساب الفارغ يبقى مخفياً عن المستخدمين.
     if (filteredProducts.length === 0) continue;
 
-    // حقن عدّاد الطلبات الحقيقي (لـ«الأكثر طلباً»).
-    for (const row of filteredProducts) {
-      const productId = String(row.id || row.product_id || '').trim();
-      if (productId && orderCounts.has(productId)) {
-        row.timesOrdered = orderCounts.get(productId);
-        row.times_ordered = orderCounts.get(productId);
-      } else {
-        row.timesOrdered = 0;
-        row.times_ordered = 0;
-      }
+    const hasRestaurantProducts = filteredProducts.some(
+      (row) => resolveListingProductService(row, profile) === 'restaurant'
+    );
+
+    qualifiedStores.push({
+      profile,
+      filteredMeta: filteredProducts,
+      hasRestaurantProducts,
+    });
+  }
+
+  let fullByVariant = null;
+  if (!compact && qualifiedStores.length > 0) {
+    const qualifiedPhoneVariants = [];
+    for (const entry of qualifiedStores) {
+      qualifiedPhoneVariants.push(...getPhoneVariants(entry.profile.phone));
+    }
+    const fullProducts = await loadMerchantProductsForPhones(
+      qualifiedPhoneVariants,
+      { metaOnly: false }
+    );
+    fullByVariant = indexProductsByPhoneVariants(fullProducts);
+  }
+
+  const result = [];
+  for (const entry of qualifiedStores) {
+    const serializedProfile = serializeMerchantProfileForClient(
+      withMerchantCustomerContacts(
+        require('../lib/pos_departments').applyPosListingName(
+          entry.profile,
+          normalizedSubCategoryId,
+        ),
+      ),
+    );
+
+    if (compact) {
+      result.push({
+        profile: serializedProfile,
+        products: [],
+        productCount: entry.filteredMeta.length,
+        hasRestaurantProducts: entry.hasRestaurantProducts,
+        compact: true,
+      });
+      continue;
+    }
+
+    const fullRows = collectProductsForPhone(
+      fullByVariant,
+      entry.profile.phone
+    ).filter((row) =>
+      productMatchesStoreListing({
+        row,
+        profile: entry.profile,
+        productCategory,
+        subCategoryId: normalizedSubCategoryId,
+        marketplaceCategory: listingChannel,
+      })
+    );
+
+    for (const row of fullRows) {
+      const n = Number(row.times_ordered ?? row.timesOrdered ?? 0) || 0;
+      row.timesOrdered = n;
+      row.times_ordered = n;
     }
 
     result.push({
-      profile: serializeMerchantProfileForClient(
-        withMerchantCustomerContacts(
-          require('../lib/pos_departments').applyPosListingName(
-            profile,
-            normalizedSubCategoryId,
-          ),
-        ),
-      ),
-      products: filteredProducts.map(serializeProductRowForClient),
+      profile: serializedProfile,
+      products: fullRows.map(serializeProductRowForClient),
+      productCount: fullRows.length,
+      hasRestaurantProducts: entry.hasRestaurantProducts,
+      compact: false,
     });
   }
 
   return result;
 }
 
-async function listShoppingStores(subCategoryId = '') {
+/**
+ * منتجات متجر واحد للزبون عند فتح القائمة — بديل عن تضمين الكتالوج في قائمة المتاجر.
+ */
+async function listStoreProductsForCustomer({
+  merchantPhone,
+  productCategory = '',
+  subCategoryId = '',
+  marketplaceCategory = '',
+} = {}) {
+  const phoneKey = String(merchantPhone || '').trim();
+  if (!phoneKey) return [];
+
+  const profile = await getMerchantProfile(phoneKey);
+  if (!profile) return [];
+  if (profile.is_open === false) return [];
+  if (isMerchantFrozen(profile)) return [];
+  if (!isMerchantApproved(profile)) return [];
+
+  const rows = await loadMerchantProductsForPhones(getPhoneVariants(phoneKey), {
+    metaOnly: false,
+  });
+  const listingChannel = String(marketplaceCategory || productCategory || '').trim();
+  const category = String(productCategory || '').trim();
+
+  return rows
+    .filter((row) =>
+      productMatchesStoreListing({
+        row,
+        profile,
+        productCategory: category || listingChannel,
+        subCategoryId: String(subCategoryId || '').trim(),
+        marketplaceCategory: listingChannel || category,
+      })
+    )
+    .map((row) => {
+      const n = Number(row.times_ordered ?? row.timesOrdered ?? 0) || 0;
+      row.timesOrdered = n;
+      row.times_ordered = n;
+      return serializeProductRowForClient(row);
+    });
+}
+
+async function listShoppingStores(subCategoryId = '', { compact = false } = {}) {
   return listMerchantStoresByService({
     serviceId: 'product',
     productCategory: 'product',
     subCategoryId,
     marketplaceCategory: 'product',
+    compact,
   });
 }
 
@@ -2648,7 +2962,8 @@ async function listServiceStores(
   serviceId = '',
   productCategory = '',
   subCategoryId = '',
-  marketplaceCategory = ''
+  marketplaceCategory = '',
+  { compact = false } = {}
 ) {
   const normalizedService = String(serviceId || '').trim();
   const normalizedCategory = String(productCategory || normalizedService).trim();
@@ -2658,6 +2973,7 @@ async function listServiceStores(
     productCategory: normalizedCategory,
     subCategoryId,
     marketplaceCategory: String(marketplaceCategory || '').trim(),
+    compact,
   });
 }
 
@@ -2990,18 +3306,21 @@ async function getMarketplaceStats() {
   };
 }
 
-async function listRestaurantStores(subCategoryId = '') {
+async function listRestaurantStores(subCategoryId = '', { compact = false } = {}) {
   return listMerchantStoresByService({
     serviceId: 'restaurant',
     productCategory: 'restaurant',
     subCategoryId,
     marketplaceCategory: 'restaurant',
+    compact,
   });
 }
 
 async function listCatalogProducts(category = '', subCategoryId = '') {
-  const profiles = await selectMany(
+  const profiles = await selectManyColumnsWithFallback(
     'merchant_profiles',
+    LISTING_PROFILE_SELECT,
+    LISTING_PROFILE_SELECT_FALLBACK,
     [],
     { column: 'updated_at', ascending: false },
     1500
@@ -3019,8 +3338,10 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
     categoryFilter && categoryFilter !== 'bazar_ghaith'
       ? [{ method: 'eq', column: 'category', value: categoryFilter }]
       : [];
-  const products = await selectMany(
+  const products = await selectManyColumnsWithFallback(
     'merchant_products',
+    LISTING_PRODUCT_SELECT,
+    LISTING_PRODUCT_SELECT_FALLBACK,
     productsFilters,
     { column: 'created_at', ascending: false },
     2000
@@ -3672,8 +3993,20 @@ async function decrementStockForPosSale(items = []) {
  * يحسب عدد مرات طلب كل منتج من طلبات العملاء المكتملة (customer_orders).
  * يُستخدم لقسم «الأكثر طلباً» — الترتيب يعتمد على طلبات حقيقية.
  * يعيد خريطة { productId: count }.
+ *
+ * كاش ذكي في الذاكرة (90 ثانية): الحساب كان يُنفَّذ عند كل فتح لقائمة
+ * المطاعم فيجلب كل الطلبات — أصبح يُحسب مرة واحدة لكل 90 ثانية،
+ * ويُبطَل فوراً عند إنشاء/قبول طلب جديد عبر invalidateProductOrderCountsCache.
  */
-async function buildProductOrderCounts() {
+let productOrderCountsCache = { at: 0, data: null };
+const PRODUCT_ORDER_COUNTS_TTL_MS = 90 * 1000;
+
+async function buildProductOrderCounts({ force = false } = {}) {
+  const now = Date.now();
+  if (!force && productOrderCountsCache.data && now - productOrderCountsCache.at < PRODUCT_ORDER_COUNTS_TTL_MS) {
+    return productOrderCountsCache.data;
+  }
+
   const supabase = assertSupabaseAdmin();
   const orderColumn = await hasColumn('customer_orders', 'order_payload');
   const statusColumn = await hasColumn('customer_orders', 'status_key');
@@ -3687,13 +4020,19 @@ async function buildProductOrderCounts() {
 
   let from = 0;
   // نجلب كل الطلبات غير الملغاة/غير المعاد منها، بشرائح متتالية.
+  // عند تباطؤ/مهلة جدول الطلبات لا نُسقط قائمة المطاعم — نعيد الكاش القديم
+  // (إن وُجد) أو خريطة فارغة؛ القسم يستمر بالعمل.
   for (;;) {
     const { data, error } = await supabase
       .from('customer_orders')
       .select(pageColumns.join(','))
       .range(from, from + pageSize - 1)
       .limit(pageSize);
-    if (error) throw new Error(error.message);
+    if (error) {
+      console.warn('buildProductOrderCounts fetch error:', error?.message || error);
+      if (productOrderCountsCache.data) return productOrderCountsCache.data;
+      return new Map();
+    }
     rows = rows.concat(data || []);
     if (!data || data.length < pageSize) break;
     from += pageSize;
@@ -3722,7 +4061,14 @@ async function buildProductOrderCounts() {
       counts.set(productId, (counts.get(productId) || 0) + qty);
     }
   }
+
+  productOrderCountsCache = { at: Date.now(), data: counts };
   return counts;
+}
+
+/** يُستدعى بعد إنشاء/قبول/تحديث طلب حتى يعكس «الأكثر طلباً» فوراً. */
+function invalidateProductOrderCountsCache() {
+  productOrderCountsCache = { at: 0, data: null };
 }
 
 module.exports = {
@@ -3770,8 +4116,11 @@ module.exports = {
   decrementStockForAcceptedOrder,
   decrementStockForPosSale,
   buildProductOrderCounts,
+  invalidateProductOrderCountsCache,
   listProfessionalProfiles,
   listMerchantStoresByService,
+  listStoreProductsForCustomer,
+  parseCompactFlag,
   listShoppingStores,
   listServiceStores,
   listOfferCatalogProducts,

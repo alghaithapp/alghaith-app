@@ -166,9 +166,255 @@ function fillDayBuckets(buckets, rows) {
   return buckets;
 }
 
-async function getAdminReports(phone) {
+async function buildEmptyAdminReports(extra = {}) {
+  return {
+    totalOrders: 0,
+    completedOrders: 0,
+    pendingOrders: 0,
+    deliveringOrders: 0,
+    cancelledOrders: 0,
+    returningOrders: 0,
+    ordersByStatus: {},
+    totalSales: 0,
+    salesWindowDays: 30,
+    codCollected: 0,
+    avgOrderValue: 0,
+    recentRevenue: 0,
+    revenueGrowth: 0,
+    totalMerchants: 0,
+    totalStoreMerchants: 0,
+    totalProfessionals: 0,
+    totalCustomers: 0,
+    openMerchants: 0,
+    frozenMerchants: 0,
+    pendingMerchantsCount: 0,
+    rejectedMerchantsCount: 0,
+    bazaarMerchants: 0,
+    topMerchants: [],
+    totalProducts: 0,
+    totalUsers: 0,
+    activeUsersCount: 0,
+    totalCouriers: 0,
+    totalDrivers: 0,
+    totalAdminAccounts: 0,
+    merchantOrdersToday: 0,
+    merchantOrdersLast7Days: 0,
+    merchantOrdersLast30Days: 0,
+    taxiTripsToday: 0,
+    taxiTripsLast7Days: 0,
+    taxiTripsLast30Days: 0,
+    taxiTripsTotal: 0,
+    dailyOrders: emptyDayBuckets(14),
+    dailyTaxi: emptyDayBuckets(14),
+    recentOrders: [],
+    degraded: true,
+    ...extra,
+  };
+}
+
+/** تقرير خفيف للوحة الإدارة تحت ضغط DB — عدّادات head فقط بدون صفوف ثقيلة. */
+async function getAdminReportsLite(phone) {
   await assertAdminAccess(phone);
-  await syncMissingMerchantProfilesFromAppState();
+  const { isDbCircuitOpen, beginAdminPriority } = require('../lib/db_circuit');
+  const {
+    getCached,
+    getLastGood,
+    rememberAdmin,
+    setCachedWithLastGood,
+    DEFAULT_TTLS,
+  } = require('../lib/response_cache');
+  beginAdminPriority();
+
+  const cacheKey = 'admin:reports:lite';
+  const serveLastGood = async (reason) => {
+    const lastGood = await getLastGood(cacheKey);
+    if (lastGood?.value) {
+      return {
+        ...lastGood.value,
+        cacheHit: true,
+        stale: true,
+        degraded: false,
+        reason,
+      };
+    }
+    return null;
+  };
+
+  if (isDbCircuitOpen()) {
+    const cached = await getCached(cacheKey);
+    if (cached?.value && cached.value.degraded !== true) {
+      return { ...cached.value, cacheHit: true, reason: 'cache_under_pressure' };
+    }
+    const stale = await serveLastGood('stale_under_pressure');
+    if (stale) return stale;
+    // محاولة قصيرة واحدةحدة لملء الكاش حتى لو الدائرة مفتوحة — بدون إغراق.
+    try {
+      const probe = await loadAdminReportsLiteCounts({ timeoutMs: 1200 });
+      const hasSignal =
+        Number(probe.totalOrders || 0) +
+          Number(probe.totalProducts || 0) +
+          Number(probe.totalDrivers || 0) >
+        0;
+      if (hasSignal) {
+        await setCachedWithLastGood(cacheKey, probe, DEFAULT_TTLS.adminReportsLite);
+        try {
+          const { recordDbSuccess } = require('../lib/db_circuit');
+          recordDbSuccess();
+        } catch (_) {}
+        return { ...probe, reason: 'probe_under_pressure' };
+      }
+    } catch (_) {}
+    return buildEmptyAdminReports({ reason: 'db_circuit_open' });
+  }
+
+  const cachedFresh = await getCached(cacheKey);
+  if (cachedFresh?.value && cachedFresh.value.degraded !== true) {
+    return { ...cachedFresh.value, cacheHit: true };
+  }
+
+  try {
+    const result = await rememberAdmin(cacheKey, DEFAULT_TTLS.adminReportsLite, () =>
+      loadAdminReportsLiteCounts({ timeoutMs: 2500 }),
+    );
+    return result.value;
+  } catch (error) {
+    console.warn('admin reports lite failed:', error?.message || error);
+    const stale = await serveLastGood('stale_after_error');
+    if (stale) return stale;
+    return buildEmptyAdminReports({ reason: 'lite_error' });
+  }
+}
+
+async function loadAdminReportsLiteCounts({ timeoutMs = 2500 } = {}) {
+  const supabase = assertSupabaseAdmin();
+  const softCount = async (label, build) => {
+    try {
+      const query = build(supabase);
+      const { count, error } = await Promise.race([
+        query,
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ count: 0, error: { message: 'lite_timeout' } }), timeoutMs),
+        ),
+      ]);
+      if (error) {
+        console.warn(`admin reports lite ${label}:`, error.message || error);
+        return 0;
+      }
+      return Number(count) || 0;
+    } catch (error) {
+      console.warn(`admin reports lite ${label}:`, error?.message || error);
+      return 0;
+    }
+  };
+
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const todayIso = todayStart.toISOString();
+
+  const [
+    totalOrders,
+    pendingOrders,
+    completedOrders,
+    totalProducts,
+    totalDrivers,
+    totalCouriers,
+    merchantOrdersToday,
+    taxiTripsToday,
+    taxiTripsTotal,
+  ] = await Promise.all([
+    softCount('orders', (sb) =>
+      sb.from('customer_orders').select('*', { count: 'exact', head: true }),
+    ),
+    softCount('pending', (sb) =>
+      sb
+        .from('customer_orders')
+        .select('*', { count: 'exact', head: true })
+        .in('status_key', ['pending', 'accepted', 'preparing', 'confirmed', 'ready']),
+    ),
+    softCount('completed', (sb) =>
+      sb
+        .from('customer_orders')
+        .select('*', { count: 'exact', head: true })
+        .eq('status_key', 'completed'),
+    ),
+    softCount('products', (sb) =>
+      sb.from('merchant_products').select('*', { count: 'exact', head: true }),
+    ),
+    softCount('drivers', (sb) =>
+      sb.from('driver_profiles').select('*', { count: 'exact', head: true }),
+    ),
+    softCount('couriers', (sb) =>
+      sb.from('courier_profiles').select('*', { count: 'exact', head: true }),
+    ),
+    softCount('ordersToday', (sb) =>
+      sb
+        .from('customer_orders')
+        .select('*', { count: 'exact', head: true })
+        .gte('created_at', todayIso),
+    ),
+    softCount('taxiToday', (sb) =>
+      sb
+        .from('taxi_requests')
+        .select('*', { count: 'exact', head: true })
+        .gte('created_at', todayIso),
+    ),
+    softCount('taxiTotal', (sb) =>
+      sb.from('taxi_requests').select('*', { count: 'exact', head: true }),
+    ),
+  ]);
+
+  return buildEmptyAdminReports({
+    degraded: false,
+    totalOrders,
+    pendingOrders,
+    completedOrders,
+    totalProducts,
+    totalDrivers,
+    totalCouriers,
+    merchantOrdersToday,
+    taxiTripsToday,
+    taxiTripsTotal,
+    reason: 'lite',
+  });
+}
+
+async function getAdminReports(phone) {
+  const { isDbCircuitOpen, beginAdminPriority } = require('../lib/db_circuit');
+  const { getCached, getLastGood, rememberAdmin, DEFAULT_TTLS } = require('../lib/response_cache');
+  beginAdminPriority();
+
+  if (isDbCircuitOpen()) {
+    const cached = await getCached('admin:reports:full');
+    if (cached?.value) {
+      return { ...cached.value, cacheHit: true, reason: 'cache_under_pressure' };
+    }
+    const lastGood = await getLastGood('admin:reports:lite');
+    if (lastGood?.value) {
+      return { ...lastGood.value, cacheHit: true, stale: true, reason: 'stale_under_pressure' };
+    }
+    return getAdminReportsLite(phone);
+  }
+
+  try {
+    const wrapped = await rememberAdmin('admin:reports:full', DEFAULT_TTLS.adminReportsFull, async () =>
+      Promise.race([
+        getAdminReportsFull(phone),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('admin_reports_timeout')), 8000),
+        ),
+      ]),
+    );
+    return wrapped.value;
+  } catch (error) {
+    console.warn('admin reports fallback to lite:', error?.message || error);
+    return getAdminReportsLite(phone);
+  }
+}
+
+async function getAdminReportsFull(phone) {
+  await assertAdminAccess(phone);
+  // لا ننتظر مزامنة ثقيلة هنا — كانت تُعطّل لوحة الإحصائيات.
+  void syncMissingMerchantProfilesFromAppState().catch(() => {});
 
   const DAY_MS = 24 * 60 * 60 * 1000;
   const now = Date.now();
@@ -181,32 +427,43 @@ async function getAdminReports(phone) {
 
   const supabase = assertSupabaseAdmin();
 
-  const countExact = async (table, apply) => {
-    let query = supabase.from(table).select('*', { count: 'exact', head: true });
-    if (typeof apply === 'function') query = apply(query);
-    const { count, error } = await query;
-    if (error) {
-      console.warn(`admin reports count ${table}:`, error.message || error);
-      return 0;
+  const soft = async (label, fn, fallback) => {
+    try {
+      return await fn();
+    } catch (error) {
+      console.warn(`admin reports ${label}:`, error?.message || error);
+      return fallback;
     }
-    return Number(count) || 0;
   };
+
+  const countExact = async (table, apply) =>
+    soft(`count:${table}`, async () => {
+      let query = supabase.from(table).select('*', { count: 'exact', head: true });
+      if (typeof apply === 'function') query = apply(query);
+      const { count, error } = await query;
+      if (error) {
+        console.warn(`admin reports count ${table}:`, error.message || error);
+        return 0;
+      }
+      return Number(count) || 0;
+    }, 0);
 
   const countOrdersSince = (sinceIso) =>
     countExact('customer_orders', (q) => q.gte('created_at', sinceIso));
   const countTaxiSince = (sinceIso) =>
     countExact('taxi_requests', (q) => q.gte('created_at', sinceIso));
 
-  const countAppUsers = async (builder) => {
-    let query = supabase.from('app_users').select('*', { count: 'exact', head: true });
-    if (typeof builder === 'function') query = builder(query);
-    const { count, error } = await query;
-    if (error) {
-      console.warn('admin reports users count:', error.message || error);
-      return 0;
-    }
-    return Number(count) || 0;
-  };
+  const countAppUsers = async (builder) =>
+    soft('count:app_users', async () => {
+      let query = supabase.from('app_users').select('*', { count: 'exact', head: true });
+      if (typeof builder === 'function') query = builder(query);
+      const { count, error } = await query;
+      if (error) {
+        console.warn('admin reports users count:', error.message || error);
+        return 0;
+      }
+      return Number(count) || 0;
+    }, 0);
 
   const [
     orders,
@@ -233,15 +490,22 @@ async function getAdminReports(phone) {
     dailyTaxiRows,
     completedMonthRows,
   ] = await Promise.all([
-    selectMany('customer_orders', [], { column: 'updated_at', ascending: false }, 100),
-    selectMany('merchant_profiles', [], { column: 'store_name', ascending: true }, 500),
-    supabase.from('merchant_products').select('*', { count: 'exact', head: true }).then((r) => r.count || 0),
+    soft('orders', () => selectMany('customer_orders', [], { column: 'updated_at', ascending: false }, 50), []),
+    soft('merchants', () => selectMany('merchant_profiles', [], { column: 'store_name', ascending: true }, 500), []),
+    soft('products', async () => {
+      const r = await supabase.from('merchant_products').select('*', { count: 'exact', head: true });
+      return r.count || 0;
+    }, 0),
     countAppUsers(),
-    countAppUsers((q) =>
-      q.or('role.eq.customer,account_type.eq.customer'),
-    ),
-    supabase.from('driver_profiles').select('*', { count: 'exact', head: true }).then((r) => r.count || 0),
-    supabase.from('courier_profiles').select('*', { count: 'exact', head: true }).then((r) => r.count || 0),
+    countAppUsers((q) => q.or('role.eq.customer,account_type.eq.customer')),
+    soft('drivers', async () => {
+      const r = await supabase.from('driver_profiles').select('*', { count: 'exact', head: true });
+      return r.count || 0;
+    }, 0),
+    soft('couriers', async () => {
+      const r = await supabase.from('courier_profiles').select('*', { count: 'exact', head: true });
+      return r.count || 0;
+    }, 0),
     countOrdersSince(todayIso),
     countOrdersSince(weekAgoIso),
     countOrdersSince(monthAgoIso),
@@ -259,25 +523,31 @@ async function getAdminReports(phone) {
     countTaxiSince(weekAgoIso),
     countTaxiSince(monthAgoIso),
     countExact('taxi_requests'),
-    supabase
-      .from('customer_orders')
-      .select('created_at, status_key')
-      .gte('created_at', fourteenAgoIso)
-      .limit(8000)
-      .then((r) => (r.error ? [] : r.data || [])),
-    supabase
-      .from('taxi_requests')
-      .select('created_at, status_key')
-      .gte('created_at', fourteenAgoIso)
-      .limit(8000)
-      .then((r) => (r.error ? [] : r.data || [])),
-    supabase
-      .from('customer_orders')
-      .select('merchant_phone, order_payload, status_key')
-      .eq('status_key', 'completed')
-      .gte('created_at', monthAgoIso)
-      .limit(4000)
-      .then((r) => (r.error ? [] : r.data || [])),
+    soft('dailyOrders', async () => {
+      const r = await supabase
+        .from('customer_orders')
+        .select('created_at, status_key')
+        .gte('created_at', fourteenAgoIso)
+        .limit(2000);
+      return r.error ? [] : r.data || [];
+    }, []),
+    soft('dailyTaxi', async () => {
+      const r = await supabase
+        .from('taxi_requests')
+        .select('created_at, status_key')
+        .gte('created_at', fourteenAgoIso)
+        .limit(2000);
+      return r.error ? [] : r.data || [];
+    }, []),
+    soft('completedMonth', async () => {
+      const r = await supabase
+        .from('customer_orders')
+        .select('merchant_phone, order_payload, status_key')
+        .eq('status_key', 'completed')
+        .gte('created_at', monthAgoIso)
+        .limit(1500);
+      return r.error ? [] : r.data || [];
+    }, []),
   ]);
 
   let totalSales = 0;
@@ -4644,21 +4914,150 @@ function isOperatorPendingSummary(row) {
   return status === 'pending' || (!approved && status !== 'rejected');
 }
 
-async function getModerationPendingSummary(adminPhone) {
-  await assertAdminAccess(adminPhone);
+function buildEmptyModerationPendingSummary(extra = {}) {
+  return {
+    total: 0,
+    counts: {
+      products: 0,
+      realEstate: 0,
+      cars: 0,
+      used: 0,
+      accounts: 0,
+      tourism: 0,
+      healthBeauty: 0,
+      professionals: 0,
+      drivers: 0,
+      couriers: 0,
+    },
+    signature: '',
+    items: [],
+    checkedAt: nowIso(),
+    deferred: false,
+    degraded: false,
+    ...extra,
+  };
+}
 
-  const [pendingProducts, merchants, professionals, drivers, couriers] =
-    await Promise.all([
-      getPendingProductsForAdmin(adminPhone),
-      getAllMerchants(adminPhone),
-      getAllProfessionals(adminPhone),
-      getAllDrivers(adminPhone),
-      getAllCouriers(adminPhone),
-    ]);
+/**
+ * ملخص موافقات خفيف: عدّادات head + عيّنة منتجات معلّقة فقط.
+ * لا يجلب كل التجار/السائقين/المناديب في كل استطلاع.
+ */
+async function loadModerationPendingSummaryLite() {
+  const supabase = assertSupabaseAdmin();
+  const softCount = async (label, build) => {
+    try {
+      const { count, error } = await Promise.race([
+        build(supabase),
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ count: 0, error: { message: 'mod_timeout' } }), 2500),
+        ),
+      ]);
+      if (error) {
+        console.warn(`moderation summary ${label}:`, error.message || error);
+        return 0;
+      }
+      return Number(count) || 0;
+    } catch (error) {
+      console.warn(`moderation summary ${label}:`, error?.message || error);
+      return 0;
+    }
+  };
+
+  const softSelect = async (label, build) => {
+    try {
+      const { data, error } = await Promise.race([
+        build(supabase),
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ data: [], error: { message: 'mod_timeout' } }), 2500),
+        ),
+      ]);
+      if (error) {
+        console.warn(`moderation summary ${label}:`, error.message || error);
+        return [];
+      }
+      return Array.isArray(data) ? data : [];
+    } catch (error) {
+      console.warn(`moderation summary ${label}:`, error?.message || error);
+      return [];
+    }
+  };
+
+  const [
+    pendingProducts,
+    productsCount,
+    realEstateCount,
+    carsCount,
+    usedCount,
+    merchantPending,
+    professionalPending,
+    driverPending,
+    courierPending,
+  ] = await Promise.all([
+    softSelect('pendingProducts', (sb) =>
+      sb
+        .from('merchant_products')
+        .select('id,phone,name_ar,category,approval_status,is_approved,created_at')
+        .eq('approval_status', 'pending')
+        .order('created_at', { ascending: false })
+        .limit(40),
+    ),
+    softCount('products', (sb) =>
+      sb
+        .from('merchant_products')
+        .select('*', { count: 'exact', head: true })
+        .eq('approval_status', 'pending'),
+    ),
+    softCount('realEstate', (sb) =>
+      sb
+        .from('merchant_products')
+        .select('*', { count: 'exact', head: true })
+        .eq('category', 'real_estate')
+        .eq('approval_status', 'pending'),
+    ),
+    softCount('cars', (sb) =>
+      sb
+        .from('merchant_products')
+        .select('*', { count: 'exact', head: true })
+        .eq('category', 'cars')
+        .eq('approval_status', 'pending'),
+    ),
+    softCount('used', (sb) =>
+      sb
+        .from('merchant_products')
+        .select('*', { count: 'exact', head: true })
+        .eq('category', 'used')
+        .eq('approval_status', 'pending'),
+    ),
+    softCount('merchants', (sb) =>
+      sb
+        .from('merchant_profiles')
+        .select('*', { count: 'exact', head: true })
+        .eq('approval_status', 'pending'),
+    ),
+    softCount('professionals', (sb) =>
+      sb
+        .from('merchant_profiles')
+        .select('*', { count: 'exact', head: true })
+        .eq('primary_service_id', 'professionals')
+        .eq('approval_status', 'pending'),
+    ),
+    softCount('drivers', (sb) =>
+      sb
+        .from('driver_profiles')
+        .select('*', { count: 'exact', head: true })
+        .eq('approval_status', 'pending'),
+    ),
+    softCount('couriers', (sb) =>
+      sb
+        .from('courier_profiles')
+        .select('*', { count: 'exact', head: true })
+        .eq('approval_status', 'pending'),
+    ),
+  ]);
 
   const items = [];
-
   for (const product of pendingProducts) {
+    if (productApprovalStatus(product) !== 'pending') continue;
     const id = String(product.id || '').trim();
     if (!id) continue;
     const category = String(product.category || '').trim();
@@ -4666,120 +5065,110 @@ async function getModerationPendingSummary(adminPhone) {
     if (category === 'real_estate') reviewPath = '/admin/moderation/real-estate';
     else if (category === 'cars') reviewPath = '/admin/moderation/cars';
     else if (category === 'used') reviewPath = '/admin/moderation/used';
-    const name = String(
-      product.name_ar || product.nameAr || product.name || 'محتوى جديد'
-    ).trim();
-    const store = String(
-      product.merchantStoreName || product.merchant_store_name || ''
-    ).trim();
+    const name = String(product.name_ar || product.name || 'محتوى جديد').trim();
     items.push({
       key: `product:${id}`,
       type: 'product',
-      label: store ? `${name} — ${store}` : name,
+      label: name,
       reviewPath,
-    });
-  }
-
-  for (const merchant of merchants) {
-    if (!isMerchantAccountPendingSummary(merchant)) continue;
-    const phone = String(merchant.phone || '').trim();
-    if (!phone) continue;
-    const primary = String(merchant.primaryServiceId || '').trim();
-    let reviewPath = '/admin/moderation/accounts';
-    if (primary === 'tourism') reviewPath = '/admin/moderation/tourism';
-    else if (isHealthBeautyMerchantSummary(merchant)) reviewPath = '/admin/health-beauty';
-    const name = String(merchant.storeName || merchant.store_name || phone).trim();
-    items.push({
-      key: `merchant:${phone}`,
-      type: 'merchant_account',
-      label: `حساب تاجر: ${name}`,
-      reviewPath,
-    });
-  }
-
-  for (const professional of professionals) {
-    if (!isOperatorPendingSummary(professional)) continue;
-    const phone = String(professional.phone || '').trim();
-    if (!phone) continue;
-    const name = String(professional.storeName || professional.store_name || phone).trim();
-    items.push({
-      key: `professional:${phone}`,
-      type: 'professional',
-      label: `مهني: ${name}`,
-      reviewPath: `/admin/professionals/${encodeURIComponent(phone)}`,
-    });
-  }
-
-  for (const driver of drivers) {
-    if (!isOperatorPendingSummary(driver)) continue;
-    const phone = String(driver.phone || '').trim();
-    if (!phone) continue;
-    const name = String(driver.fullName || driver.full_name || phone).trim();
-    items.push({
-      key: `driver:${phone}`,
-      type: 'driver',
-      label: `سائق: ${name}`,
-      reviewPath: '/admin/moderation/drivers',
-    });
-  }
-
-  for (const courier of couriers) {
-    if (!isOperatorPendingSummary(courier)) continue;
-    const phone = String(courier.phone || '').trim();
-    if (!phone) continue;
-    const name = String(courier.fullName || courier.full_name || phone).trim();
-    items.push({
-      key: `courier:${phone}`,
-      type: 'courier',
-      label: `مندوب: ${name}`,
-      reviewPath: '/admin/moderation/couriers',
     });
   }
 
   const counts = {
-    products: pendingProducts.filter(
-      (p) => !['real_estate', 'cars', 'used'].includes(String(p.category || '').trim())
-    ).length,
-    realEstate: pendingProducts.filter((p) => String(p.category || '').trim() === 'real_estate').length,
-    cars: pendingProducts.filter((p) => String(p.category || '').trim() === 'cars').length,
-    used: pendingProducts.filter((p) => String(p.category || '').trim() === 'used').length,
-    accounts: merchants.filter(
-      (m) =>
-        isMerchantAccountPendingSummary(m) &&
-        !['professionals', 'tourism', 'beauty', 'pharmacy'].includes(
-          String(m.primaryServiceId || '').trim()
-        ) &&
-        !isHealthBeautyMerchantSummary(m)
-    ).length,
-    tourism: merchants.filter(
-      (m) =>
-        isMerchantAccountPendingSummary(m) &&
-        String(m.primaryServiceId || '').trim() === 'tourism'
-    ).length,
-    healthBeauty: merchants.filter(
-      (m) => isHealthBeautyMerchantSummary(m) && isMerchantAccountPendingSummary(m)
-    ).length,
-    professionals: professionals.filter(isOperatorPendingSummary).length,
-    drivers: drivers.filter(isOperatorPendingSummary).length,
-    couriers: couriers.filter(isOperatorPendingSummary).length,
+    products: Math.max(
+      0,
+      productsCount - realEstateCount - carsCount - usedCount,
+    ),
+    realEstate: realEstateCount,
+    cars: carsCount,
+    used: usedCount,
+    accounts: Math.max(0, merchantPending - professionalPending),
+    tourism: 0,
+    healthBeauty: 0,
+    professionals: professionalPending,
+    drivers: driverPending,
+    couriers: courierPending,
   };
 
-  const signature = items
-    .map((item) => item.key)
-    .sort()
-    .join('|');
+  const total =
+    counts.products +
+    counts.realEstate +
+    counts.cars +
+    counts.used +
+    counts.accounts +
+    counts.professionals +
+    counts.drivers +
+    counts.couriers;
+
+  const signature = [
+    `p${counts.products}`,
+    `re${counts.realEstate}`,
+    `c${counts.cars}`,
+    `u${counts.used}`,
+    `a${counts.accounts}`,
+    `pro${counts.professionals}`,
+    `d${counts.drivers}`,
+    `co${counts.couriers}`,
+    ...items.map((item) => item.key).sort(),
+  ].join('|');
 
   return {
-    total: items.length,
+    total,
     counts,
     signature,
     items,
     checkedAt: nowIso(),
+    deferred: false,
+    degraded: false,
+    lite: true,
   };
+}
+
+async function getModerationPendingSummary(adminPhone) {
+  await assertAdminAccess(adminPhone);
+  const { isDbCircuitOpen, beginAdminPriority } = require('../lib/db_circuit');
+  const {
+    getCached,
+    getLastGood,
+    rememberAdmin,
+    DEFAULT_TTLS,
+  } = require('../lib/response_cache');
+  beginAdminPriority();
+
+  const cacheKey = 'admin:moderation-pending-summary';
+  if (isDbCircuitOpen()) {
+    const cached = await getCached(cacheKey);
+    if (cached?.value) {
+      return { ...cached.value, cacheHit: true, deferred: false, degraded: true };
+    }
+    const lastGood = await getLastGood(cacheKey);
+    if (lastGood?.value) {
+      return {
+        ...lastGood.value,
+        cacheHit: true,
+        stale: true,
+        deferred: false,
+        degraded: true,
+      };
+    }
+    return buildEmptyModerationPendingSummary({
+      deferred: true,
+      degraded: true,
+      reason: 'db_circuit_open',
+    });
+  }
+
+  const result = await rememberAdmin(
+    cacheKey,
+    DEFAULT_TTLS.adminModerationSummary,
+    loadModerationPendingSummaryLite,
+  );
+  return result.value;
 }
 
 module.exports = {
   getAdminReports,
+  getAdminReportsLite,
   getAllMerchants,
   getAllProfessionals,
   getAllCouriers,

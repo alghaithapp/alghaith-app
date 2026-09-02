@@ -8,12 +8,10 @@ import '../../../modules/marketplace/screens/shopping_shared_widgets.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/dummy_data.dart';
 import '../../../utils/extensions.dart';
-import '../../../utils/guest_gate.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/internal_contact_buttons.dart';
 import 'real_estate_detail_screen.dart';
-import 'real_estate_form_screen.dart';
 
 class RealEstateListingsScreen extends StatefulWidget {
   final String? subCategoryId;
@@ -548,40 +546,6 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
                           padding: EdgeInsets.symmetric(vertical: 16),
                           child: Center(child: CupertinoActivityIndicator()),
                         ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          if (!GuestGate.requireAccount(
-                            context,
-                            message: 'سجّل دخولك لنشر إعلان عقار.',
-                          )) {
-                            return;
-                          }
-                          Navigator.of(context).push(
-                            CupertinoPageRoute(
-                              builder: (_) => RealEstateFormScreen(
-                                mode: _isRentMode ? 'rent' : 'sell',
-                              ),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.add),
-                        label: Text(
-                          _isRentMode ? 'نشر عقار للإيجار' : 'نشر عقار للبيع',
-                          style: const TextStyle(
-                            fontFamily: 'Cairo',
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.primary,
-                          side: const BorderSide(color: AppColors.primary),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 );

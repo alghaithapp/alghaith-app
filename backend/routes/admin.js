@@ -1,5 +1,32 @@
 const express = require('express');
 const router = express.Router();
+
+// ممر أولوية الإدارة: أي طلب /db/admin/* يفعّل تنازل مسارات التطبيق الساخنة مؤقتاً.
+router.use((req, res, next) => {
+  try {
+    const { beginAdminPriority } = require('../lib/db_circuit');
+    beginAdminPriority();
+  } catch (_) {}
+  next();
+});
+
+function deferAdminPollIfCircuit(res, payload) {
+  try {
+    const { isDbCircuitOpen } = require('../lib/db_circuit');
+    if (!isDbCircuitOpen()) return false;
+    res.json(payload);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function isBusyAdminError(error) {
+  return /aborted|AbortError|timeout|مهلة|مشغول|ETIMEDOUT|ECONNRESET/i.test(
+    String(error?.message || error || ''),
+  );
+}
+
 const {
   getAdminReports,
   getAllMerchants,
@@ -85,11 +112,28 @@ router.get('/admin/reports', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const reports = await getAdminReports(phone);
+    const { getAdminReportsLite } = require('../supabase_repo/admin');
+    const mode = String(req.query.mode || '').trim().toLowerCase();
+    // الافتراضي full للاكتمال. lite فقط عند طلب صريح أو تحت ضغط الدائرة (داخل getAdminReports).
+    const wantLite = mode === 'lite';
+    const reports = wantLite
+      ? await getAdminReportsLite(phone)
+      : await getAdminReports(phone);
     return res.json(reports);
   } catch (error) {
     console.error('admin reports error:', error);
-    const message = error?.message || 'Failed to load admin reports.';
+    try {
+      const phone = req.authPhone || req.body?.phone || '';
+      if (phone) {
+        const { getAdminReportsLite } = require('../supabase_repo/admin');
+        const lite = await getAdminReportsLite(phone);
+        return res.json(lite);
+      }
+    } catch (_) {}
+    let message = error?.message || 'Failed to load admin reports.';
+    if (/aborted|AbortError|timeout|مشغول/i.test(String(message))) {
+      message = 'الخادم مشغول أو بطيء حالياً. حدّث الصفحة وحاول مرة أخرى.';
+    }
     const status = message.includes('Admin access') ? 403 : 500;
     return res.status(status).json({ message });
   }
@@ -188,6 +232,18 @@ router.get('/admin/taxi/trips', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
+    if (
+      deferAdminPollIfCircuit(res, {
+        items: [],
+        total: 0,
+        page: Number(req.query.page ?? 1) || 1,
+        limit: Number(req.query.limit ?? 100) || 100,
+        stats: { pending: 0, active: 0, completed: 0, cancelled: 0, completedFareTotal: 0 },
+        deferred: true,
+      })
+    ) {
+      return;
+    }
     const adminOps = require('../supabase_repo/admin_ops');
     const trips = await adminOps.getAdminTaxiTripsFiltered(phone, {
       status: parseQueryValue(req.query.status),
@@ -199,6 +255,16 @@ router.get('/admin/taxi/trips', async (req, res) => {
     return res.json(trips);
   } catch (error) {
     console.error('admin taxi trips error:', error);
+    if (isBusyAdminError(error)) {
+      return res.json({
+        items: [],
+        total: 0,
+        page: 1,
+        limit: 25,
+        stats: {},
+        deferred: true,
+      });
+    }
     const message = error?.message || 'Failed to load taxi trips.';
     const status = message.includes('Admin access') ? 403 : 500;
     return res.status(status).json({ message });
@@ -474,10 +540,38 @@ router.get('/admin/moderation-pending-summary', async (req, res) => {
     if (!adminPhone) return;
     const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
     if (!adminRole) return;
+    const { isDbCircuitOpen } = require('../lib/db_circuit');
+    const { getCached } = require('../lib/response_cache');
+    if (isDbCircuitOpen()) {
+      const cached = await getCached('admin:moderation-pending-summary');
+      if (cached?.value) {
+        return res.json({ ...cached.value, cacheHit: true, degraded: true });
+      }
+      return res.json({
+        total: 0,
+        counts: {},
+        signature: '',
+        items: [],
+        deferred: true,
+        degraded: true,
+        checkedAt: new Date().toISOString(),
+      });
+    }
     const summary = await getModerationPendingSummary(adminPhone);
     return res.json(summary);
   } catch (error) {
     console.error('admin moderation-pending-summary error:', error);
+    if (/aborted|AbortError|timeout|مشغول/i.test(String(error?.message || ''))) {
+      return res.json({
+        total: 0,
+        counts: {},
+        signature: '',
+        items: [],
+        deferred: true,
+        degraded: true,
+        checkedAt: new Date().toISOString(),
+      });
+    }
     const message = error?.message || 'Failed to load moderation summary.';
     const status = message.includes('Admin access') ? 403 : 500;
     return res.status(status).json({ message });
@@ -1313,16 +1407,63 @@ router.get('/admin/roles', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const { getAdminRoleWithPermissions, listAdminAccounts } = require('../supabase_repo');
-    const [roleData, accounts] = await Promise.all([
-      getAdminRoleWithPermissions(phone),
-      listAdminAccounts(phone),
-    ]);
-    return res.json({ role: roleData.role, permissions: roleData.permissions, accounts });
+
+    const { getAdminRole, getAdminRoleWithPermissions } = require('../supabase_repo');
+
+    // مسار سريع: أرقام المنصة/ADMIN_PHONES بدون انتظار استعلامات ثقيلة.
+    let role = null;
+    try {
+      role = await getAdminRole(phone);
+    } catch (roleError) {
+      logger.error('admin roles fast lookup error', {
+        error: roleError?.message || roleError,
+      });
+    }
+
+    if (!role) {
+      return res.status(403).json({
+        message: 'هذا الرقم غير مخوّل لدخول لوحة الإدارة.',
+      });
+    }
+
+    let permissions = null;
+    try {
+      const roleData = await getAdminRoleWithPermissions(phone);
+      permissions = roleData?.permissions ?? null;
+      if (roleData?.role) role = roleData.role;
+    } catch (_) {
+      // الدور كافٍ لفتح اللوحة
+    }
+
+    // لا نؤخر فتح اللوحة بانتظار قائمة الحسابات (قد تعلق على DB بطيء).
+    let accounts = [];
+    const { isDbCircuitOpen } = require('../lib/db_circuit');
+    if (!isDbCircuitOpen()) {
+      try {
+        const { listAdminAccounts } = require('../supabase_repo');
+        accounts = await Promise.race([
+          listAdminAccounts(phone),
+          new Promise((resolve) => setTimeout(() => resolve([]), 2500)),
+        ]);
+        if (!Array.isArray(accounts)) accounts = [];
+      } catch (listError) {
+        logger.warn('admin roles accounts list skipped', {
+          error: listError?.message || listError,
+        });
+        accounts = [];
+      }
+    }
+
+    return res.json({
+      role,
+      permissions,
+      accounts,
+    });
   } catch (error) {
-    logger.error('admin roles list error', { error: error.message });
-    const status = error.message.includes('Admin access') ? 403 : 500;
-    return res.status(status).json({ message: error.message });
+    const message = error?.message || 'Failed to load admin role.';
+    logger.error('admin roles list error', { error: message });
+    const status = String(message).includes('Admin access') ? 403 : 500;
+    return res.status(status).json({ message });
   }
 });
 
@@ -1498,10 +1639,12 @@ router.get('/admin/support-threads', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
+    if (deferAdminPollIfCircuit(res, [])) return;
     const threads = await getSupportThreadsForAdmin(phone);
     return res.json(threads);
   } catch (error) {
     console.error('admin support threads error:', error);
+    if (isBusyAdminError(error)) return res.json([]);
     const message = error?.message || 'Failed to load support threads.';
     const status = message.includes('Admin access') ? 403 : 500;
     return res.status(status).json({ message });
@@ -1528,25 +1671,52 @@ router.get('/admin/notifications', async (req, res) => {
     const phone = await requireAdminAccess(req, res);
     if (!phone) return;
 
-    const { assertSupabaseAdmin } = require('../supabase_repo/common');
-    const supabase = assertSupabaseAdmin();
+    const { isDbCircuitOpen } = require('../lib/db_circuit');
+    const { getCached, remember, setCacheHeader, DEFAULT_TTLS } = require('../lib/response_cache');
     const limit = Math.min(Number(req.query.limit) || 50, 200);
     const unreadOnly = req.query.unreadOnly === 'true';
+    const cacheKey = `admin:notifications:${phone}:${unreadOnly ? 'unread' : 'all'}:${limit}`;
 
-    let query = supabase
-      .from('admin_notifications')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(limit);
+    if (isDbCircuitOpen()) {
+      const cached = await getCached(cacheKey);
+      if (cached?.value) {
+        setCacheHeader(res, true, cached.source);
+        return res.json(cached.value);
+      }
+      return res.json([]);
+    }
 
-    if (unreadOnly) query = query.eq('is_read', false);
-
-    const { data, error } = await query;
-    if (error) throw new Error(error.message);
-
-    return res.json(data || []);
+    const cached = await remember(cacheKey, DEFAULT_TTLS.adminNotifications, async () => {
+      const { assertSupabaseAdmin } = require('../supabase_repo/common');
+      const supabase = assertSupabaseAdmin();
+      let query = supabase
+        .from('admin_notifications')
+        .select('id,title,body,message,is_read,created_at,type,link,href')
+        .order('created_at', { ascending: false })
+        .limit(limit);
+      if (unreadOnly) query = query.eq('is_read', false);
+      const { data, error } = await query;
+      if (error) {
+        // أعمدة اختيارية قد تختلف — أعد بـ * عند الفشل.
+        let fallback = supabase
+          .from('admin_notifications')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(limit);
+        if (unreadOnly) fallback = fallback.eq('is_read', false);
+        const second = await fallback;
+        if (second.error) throw new Error(second.error.message);
+        return second.data || [];
+      }
+      return data || [];
+    });
+    setCacheHeader(res, cached.cacheHit, cached.cacheSource);
+    return res.json(cached.value);
   } catch (error) {
     console.error('admin notifications fetch error:', error);
+    if (/aborted|AbortError|timeout|مشغول/i.test(String(error?.message || ''))) {
+      return res.json([]);
+    }
     const message = error?.message || 'Failed to fetch notifications.';
     const status = message.includes('Admin access') ? 403 : 500;
     return res.status(status).json({ message });
@@ -1596,6 +1766,7 @@ router.get('/admin/orders', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
+    if (deferAdminPollIfCircuit(res, [])) return;
     const orders = await adminOps.getAdminOrders(phone, {
       status: parseQueryValue(req.query.status),
       deliveryStatus: parseQueryValue(req.query.deliveryStatus),
@@ -1606,6 +1777,7 @@ router.get('/admin/orders', async (req, res) => {
     });
     return res.json(orders);
   } catch (error) {
+    if (isBusyAdminError(error)) return res.json([]);
     return adminOpsError(res, error, 'Failed to load admin orders.');
   }
 });
@@ -1861,12 +2033,14 @@ router.get('/admin/support-tickets', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
+    if (deferAdminPollIfCircuit(res, [])) return;
     const tickets = await adminOps.listSupportTickets(phone, {
       status: parseQueryValue(req.query.status),
       limit: Number(req.query.limit ?? 50),
     });
     return res.json(tickets);
   } catch (error) {
+    if (isBusyAdminError(error)) return res.json([]);
     return adminOpsError(res, error, 'Failed to load support tickets.');
   }
 });

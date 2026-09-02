@@ -1,6 +1,10 @@
-const { assertSupabaseAdmin, getPhoneVariants, nowIso, resolvePhoneKey } = require('../../../supabase_repo/common');
+const { assertSupabaseAdmin, getPhoneVariants, nowIso, resolvePhoneKey, canonicalPhone } = require('../../../supabase_repo/common');
 const { normalizeTaxiType } = require('../../../services/taxi_pricing_service');
 const { rememberJson, withRedis } = require('../../../lib/redis_client');
+
+function normalizeDriverPhoneFast(driverPhone) {
+  return canonicalPhone(driverPhone) || String(driverPhone || '').trim();
+}
 
 function haversineDistance(lat1, lng1, lat2, lng2) {
   const R = 6371;
@@ -56,7 +60,8 @@ async function hasDriverLocationsTable() {
 }
 
 async function upsertDriverLocation(driverPhone, data = {}) {
-  const phone = await resolvePhoneKey(driverPhone);
+  // مسار ساخن (نبضات الموقع): لا نضرب resolvePhoneKey/DB في كل مرة.
+  const phone = normalizeDriverPhoneFast(driverPhone);
   if (!phone) return null;
   if (!(await hasDriverLocationsTable())) return null;
 

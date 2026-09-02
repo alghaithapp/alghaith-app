@@ -54,6 +54,13 @@ router.put('/merchant-profile', async (req, res) => {
         code: 'PROFESSIONALS_CUSTOMER_ONLY',
       });
     }
+    if (String(message).includes('RESTAURANT_CUSTOMER_ONLY')) {
+      return res.status(403).json({
+        message:
+          'تسجيل المطاعم والكوفيات يتم الآن من حساب الزبون في قسم المطاعم — سجّل منشأتك من هناك.',
+        code: 'RESTAURANT_CUSTOMER_ONLY',
+      });
+    }
     return res.status(500).json({ message });
   }
 });

@@ -2,6 +2,7 @@ const {
   assertSupabaseAdmin,
   getPhoneVariants,
   resolvePhoneKey,
+  canonicalPhone,
   nowIso,
   PLATFORM_ADMIN_PHONES,
 } = require('./common');
@@ -33,44 +34,98 @@ function hasMinRole(userRole, requiredRole) {
   return roleLevel(userRole) >= roleLevel(requiredRole);
 }
 
+function resolvePhoneSafe(phone) {
+  const raw = String(phone || '').trim();
+  return canonicalPhone(raw) || raw.replace(/\D/g, '') || raw;
+}
+
+function isConfiguredAdminPhoneSync(phone) {
+  const variants = getPhoneVariants(phone);
+  const envPhones = String(process.env.ADMIN_PHONES || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const all = [...envPhones, ...PLATFORM_ADMIN_PHONES];
+  return all.some((configured) =>
+    getPhoneVariants(configured).some((variant) => variants.includes(variant)),
+  );
+}
+
 async function readAdminRoleRow(phoneKey) {
   const supabase = assertSupabaseAdmin();
-  const { data, error } = await supabase
-    .from('admin_roles')
-    .select('phone, role, permissions, updated_at')
-    .eq('phone', phoneKey)
-    .maybeSingle();
-  if (error && !/does not exist/i.test(error.message || '')) {
-    throw new Error(error.message);
+  const variants = getPhoneVariants(phoneKey);
+  for (const variant of variants) {
+    const { data, error } = await supabase
+      .from('admin_roles')
+      .select('phone, role, permissions, updated_at')
+      .eq('phone', variant)
+      .maybeSingle();
+    if (error && !/does not exist/i.test(error.message || '')) {
+      throw new Error(error.message);
+    }
+    if (data?.role) return data;
   }
-  return data || null;
+  return null;
 }
 
 async function getAdminRoleWithPermissions(phone) {
   const { getAdminPermissions } = require('./admin_permissions');
-  const phoneKey = await resolvePhoneKey(phone);
+  let phoneKey = resolvePhoneSafe(phone);
+  try {
+    phoneKey = await resolvePhoneKey(phone);
+  } catch (_) {
+    // نكمل بالمفتاح المحلي
+  }
   const role = await getAdminRole(phone);
-  const permissions = await getAdminPermissions(phone);
+  let permissions = null;
+  try {
+    permissions = await getAdminPermissions(phone);
+  } catch (_) {
+    permissions = null;
+  }
   return { role, permissions, phone: phoneKey };
 }
 
 async function getAdminRole(phone) {
-  const phoneKey = await resolvePhoneKey(phone);
-  const variants = getPhoneVariants(phoneKey);
+  try {
+    if (isConfiguredAdminPhoneSync(phone)) {
+      return 'super_admin';
+    }
 
-  const isHardcoded = PLATFORM_ADMIN_PHONES.some((p) =>
-    getPhoneVariants(p).some((v) => variants.includes(v))
-  );
-  if (isHardcoded) return 'super_admin';
+    let phoneKey = resolvePhoneSafe(phone);
+    try {
+      phoneKey = await resolvePhoneKey(phone);
+    } catch (_) {
+      // نكمل بالمفتاح المحلي
+    }
 
-  const row = await readAdminRoleRow(phoneKey);
-  if (row?.role) return String(row.role).trim();
+    if (isConfiguredAdminPhoneSync(phoneKey)) {
+      return 'super_admin';
+    }
 
-  const user = await getAppUser(phoneKey);
-  if (String(user?.role ?? '').trim() === 'admin') {
-    return 'admin';
+    try {
+      const row = await readAdminRoleRow(phoneKey);
+      if (row?.role) return String(row.role).trim();
+    } catch (_) {
+      // جدول الأدوار غير متاح
+    }
+
+    try {
+      const user = await getAppUser(phoneKey);
+      if (String(user?.role ?? '').trim() === 'admin') {
+        return 'admin';
+      }
+    } catch (_) {
+      // تجاهل
+    }
+
+    return null;
+  } catch (error) {
+    console.warn('getAdminRole failed:', error?.message || error);
+    // حتى مع فشل DB: أرقام المنصة تبقى super_admin
+    if (isConfiguredAdminPhoneSync(phone)) return 'super_admin';
+    return null;
   }
-  return null;
 }
 
 async function setAdminRole(adminPhone, targetPhone, newRole) {
@@ -122,7 +177,11 @@ async function listAdminAccounts(adminPhone) {
 
   const supabase = assertSupabaseAdmin();
   const [users, adminRows] = await Promise.all([
-    supabase.from('app_users').select().order('updated_at', { ascending: false }),
+    supabase
+      .from('app_users')
+      .select('phone, full_name, role, updated_at')
+      .order('updated_at', { ascending: false })
+      .limit(500),
     supabase.from('admin_roles').select('phone, role, permissions, updated_at'),
   ]);
 
@@ -152,6 +211,20 @@ async function listAdminAccounts(adminPhone) {
         updatedAt: roleRow?.updated_at || user.updated_at || null,
       });
     }
+  }
+
+  for (const [phone, roleRow] of Object.entries(roleByPhone)) {
+    if (admins.some((a) => a.phone === phone)) continue;
+    const role = String(roleRow?.role || '').trim();
+    if (!role) continue;
+    admins.push({
+      phone,
+      fullName: '',
+      role,
+      adminAccess: true,
+      permissions: roleRow?.permissions || null,
+      updatedAt: roleRow?.updated_at || null,
+    });
   }
 
   return admins.sort((a, b) => {

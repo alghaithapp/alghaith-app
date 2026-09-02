@@ -13,8 +13,10 @@ const {
   requireOptionalAuthorizedPhone,
 } = require('./_middleware');
 const { matchesAdminLoginBypass } = require('../lib/admin_login_bypass');
-const { resolvePhoneKey } = require('../supabase_repo/common');
+const { resolvePhoneKey, canonicalPhone } = require('../supabase_repo/common');
 const { getSessionGate, isAccountSuspended, bumpSessionEpoch } = require('../lib/session_gate');
+
+const ISSUE_SESSION_BUDGET_MS = 4_000;
 
 // ── Config ──────────────────────────────────────────────────────────────
 const otpiqApiKey = process.env.OTPIQ_API_KEY;
@@ -32,8 +34,48 @@ const sessionSecret = String(process.env.SESSION_SECRET || '').trim();
 
 const APPLE_REVIEW_CODE = '123456';
 
-// ── OTP storage ─────────────────────────────────────────────────────────
+// ── OTP storage (Redis عند التوفر + ذاكرة محلية كاحتياط) ───────────────
 const pendingOtps = new Map();
+const { withRedis } = require('../lib/redis_client');
+
+function otpRedisKey(phone) {
+  return `auth:otp:${phone}`;
+}
+
+async function savePendingOtp(phone, entry) {
+  pendingOtps.set(phone, entry);
+  const ttlSeconds = Math.max(
+    1,
+    Math.ceil((Number(entry.expiresAt || Date.now()) - Date.now()) / 1000),
+  );
+  await withRedis(async (client) => {
+    await client.set(otpRedisKey(phone), JSON.stringify(entry), 'EX', ttlSeconds);
+  });
+}
+
+async function readPendingOtp(phone) {
+  const fromRedis = await withRedis(async (client) => client.get(otpRedisKey(phone)), null);
+  if (fromRedis) {
+    try {
+      const parsed = JSON.parse(fromRedis);
+      if (parsed?.code && Number(parsed.expiresAt || 0) > Date.now()) {
+        pendingOtps.set(phone, parsed);
+        return parsed;
+      }
+    } catch (_) {}
+  }
+  const local = pendingOtps.get(phone);
+  if (local && Number(local.expiresAt || 0) > Date.now()) return local;
+  if (local) pendingOtps.delete(phone);
+  return null;
+}
+
+async function clearPendingOtp(phone) {
+  pendingOtps.delete(phone);
+  await withRedis(async (client) => {
+    await client.del(otpRedisKey(phone));
+  });
+}
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
@@ -165,14 +207,33 @@ function createSessionToken(phone, se = 0) {
 }
 
 async function issueSessionToken(phone) {
-  const phoneKey = await resolvePhoneKey(normalizePhone(phone));
-  if (await isAccountSuspended(phoneKey)) {
-    const err = new Error('ACCOUNT_SUSPENDED');
-    err.code = 'ACCOUNT_SUSPENDED';
-    throw err;
+  const normalized = normalizePhone(phone);
+  const fallbackKey = canonicalPhone(normalized) || normalized;
+
+  const issue = async () => {
+    const phoneKey = await resolvePhoneKey(normalized);
+    if (await isAccountSuspended(phoneKey)) {
+      const err = new Error('ACCOUNT_SUSPENDED');
+      err.code = 'ACCOUNT_SUSPENDED';
+      throw err;
+    }
+    const gate = await getSessionGate(phoneKey);
+    return createSessionToken(phoneKey, gate.epoch);
+  };
+
+  try {
+    return await Promise.race([
+      issue(),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('issue_session_timeout')), ISSUE_SESSION_BUDGET_MS),
+      ),
+    ]);
+  } catch (error) {
+    if (error?.code === 'ACCOUNT_SUSPENDED') throw error;
+    // لا نمنع الدخول إذا تعثّر Supabase — أصدر جلسة بالمفتاح القانوني.
+    console.warn('issueSessionToken fallback:', error?.message || error);
+    return createSessionToken(fallbackKey, 0);
   }
-  const gate = await getSessionGate(phoneKey);
-  return createSessionToken(phoneKey, gate.epoch);
 }
 
 // ── Rate limiters ───────────────────────────────────────────────────────
@@ -227,7 +288,7 @@ router.post('/send-code', authSendCodeLimiter, async (req, res) => {
 
     const verificationCode = generateOtp();
     const smsResult = await sendOtpViaOtpiq(phone, verificationCode, channel);
-    pendingOtps.set(phone, {
+    await savePendingOtp(phone, {
       code: verificationCode,
       expiresAt: Date.now() + otpTtlMs,
       smsId: smsResult?.smsId || null,
@@ -266,8 +327,9 @@ router.post('/verify-code', authVerifyCodeLimiter, async (req, res) => {
       (isAppleReviewPhone(phone) && code === APPLE_REVIEW_CODE) ||
       matchesAdminLoginBypass(phone, code)
     ) {
-      await ensurePlatformAdminAccess(phone);
-      await ensureAppUser(phone);
+      // آثار جانبية على DB لا يجب أن تحجب إصدار التوكن عند بطء Supabase.
+      void ensurePlatformAdminAccess(phone).catch(() => {});
+      void ensureAppUser(phone).catch(() => {});
       const token = await issueSessionToken(phone);
       return res.json({
         success: true,
@@ -277,7 +339,7 @@ router.post('/verify-code', authVerifyCodeLimiter, async (req, res) => {
       });
     }
 
-    const otpEntry = pendingOtps.get(phone);
+    const otpEntry = await readPendingOtp(phone);
     if (!otpEntry) {
       return res.status(400).json({ success: false, message: 'Verification code expired. Please resend it.' });
     }
@@ -286,9 +348,9 @@ router.post('/verify-code', authVerifyCodeLimiter, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid verification code.' });
     }
 
-    pendingOtps.delete(phone);
-    await ensurePlatformAdminAccess(phone);
-    await ensureAppUser(phone);
+    await clearPendingOtp(phone);
+    void ensurePlatformAdminAccess(phone).catch(() => {});
+    void ensureAppUser(phone).catch(() => {});
     const token = await issueSessionToken(phone);
     return res.json({
       success: true,
@@ -502,6 +564,96 @@ router.post('/register-email', async (req, res) => {
       return res.status(403).json({ message: 'Admin access required.' });
     }
     return res.status(500).json({ message: error?.message || 'فشل تسجيل حساب المشرف.' });
+  }
+});
+
+/**
+ * ترقية توكن OTP (من Cloudflare Worker) إلى جلسة Railway بـ sessionEpoch صحيح.
+ * لا يشترط صلاحية أدمن — يُستخدم لكل دخول عبر OTP.
+ */
+router.post('/upgrade-session', async (req, res) => {
+  try {
+    const authorization = String(req.headers.authorization || '').trim();
+    if (!authorization.startsWith('Bearer ')) {
+      return res.status(401).json({ message: 'Missing authorization token.' });
+    }
+    const { verifySessionToken } = require('../lib/session');
+    const session = verifySessionToken(authorization.slice('Bearer '.length).trim());
+    const phone = session.phone;
+    if (!phone) {
+      return res.status(401).json({ message: 'Invalid session token.' });
+    }
+
+    await ensureAppUser(phone);
+    const token = await issueSessionToken(phone);
+    return res.json({
+      success: true,
+      token,
+      phoneNumber: normalizePhoneForDisplay(phone),
+      expiresInSeconds: 60 * 60 * 24 * 30,
+    });
+  } catch (error) {
+    console.error('upgrade-session error:', error);
+    if (error?.code === 'ACCOUNT_SUSPENDED') {
+      return res.status(403).json({
+        code: 'ACCOUNT_SUSPENDED',
+        message: 'حسابك موقوف. تواصل مع الدعم.',
+      });
+    }
+    if (/token|signature|expired|SESSION_SECRET/i.test(String(error?.message || ''))) {
+      return res.status(401).json({
+        message: error?.message || 'Invalid authorization token.',
+      });
+    }
+    return res.status(500).json({
+      message: error?.message || 'فشل ترقية الجلسة.',
+    });
+  }
+});
+
+/**
+ * استبدال توكن OTP بتوكن إدارة بعد التحقق من صلاحية الأدمن.
+ */
+router.post('/exchange-session', async (req, res) => {
+  try {
+    const authorization = String(req.headers.authorization || '').trim();
+    if (!authorization.startsWith('Bearer ')) {
+      return res.status(401).json({ message: 'Missing authorization token.' });
+    }
+    const { verifySessionToken } = require('../lib/session');
+    const { assertAdminAccess } = require('../supabase_repo/users');
+    const session = verifySessionToken(authorization.slice('Bearer '.length).trim());
+    const phone = session.phone;
+    if (!phone) {
+      return res.status(401).json({ message: 'Invalid session token.' });
+    }
+
+    await ensurePlatformAdminAccess(phone);
+    await assertAdminAccess(phone);
+    await ensureAppUser(phone);
+    const token = await issueSessionToken(phone);
+    return res.json({
+      success: true,
+      token,
+      phoneNumber: normalizePhoneForDisplay(phone),
+      expiresInSeconds: 60 * 60 * 24 * 30,
+    });
+  } catch (error) {
+    console.error('exchange-session error:', error);
+    if (error?.code === 'ACCOUNT_SUSPENDED') {
+      return res.status(403).json({ code: 'ACCOUNT_SUSPENDED', message: 'حسابك موقوف. تواصل مع الدعم.' });
+    }
+    if (isAdminAccessError(error) || String(error?.message || '').includes('Admin access')) {
+      return res.status(403).json({ message: 'هذا الرقم غير مخوّل لدخول لوحة الإدارة.' });
+    }
+    if (
+      /token|signature|expired|SESSION_SECRET/i.test(String(error?.message || ''))
+    ) {
+      return res.status(401).json({ message: error?.message || 'Invalid authorization token.' });
+    }
+    return res.status(500).json({
+      message: error?.message || 'فشل إنشاء جلسة الإدارة.',
+    });
   }
 });
 

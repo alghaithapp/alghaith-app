@@ -17,6 +17,9 @@ class AppNavigationState {
   bool pendingProfessionalCustomerPublish = false;
   String? pendingProfessionalCategoryId;
 
+  /// بعد تسجيل الدخول من «سجّل مطعمك» — افتح نموذج نشر منشأة المطاعم.
+  bool pendingRestaurantCustomerPublish = false;
+
   void reset() {
     pendingMainTab = null;
     pendingMerchantTab = null;
@@ -29,6 +32,7 @@ class AppNavigationState {
     pendingRealEstateCustomerPublish = false;
     pendingProfessionalCustomerPublish = false;
     pendingProfessionalCategoryId = null;
+    pendingRestaurantCustomerPublish = false;
   }
 
   void requestRealEstateCustomerPublish() {
@@ -58,6 +62,20 @@ class AppNavigationState {
   bool takePendingProfessionalCustomerPublish() {
     if (!pendingProfessionalCustomerPublish) return false;
     pendingProfessionalCustomerPublish = false;
+    return true;
+  }
+
+  void requestRestaurantCustomerPublish() {
+    pendingRestaurantCustomerPublish = true;
+  }
+
+  void clearRestaurantCustomerPublish() {
+    pendingRestaurantCustomerPublish = false;
+  }
+
+  bool takePendingRestaurantCustomerPublish() {
+    if (!pendingRestaurantCustomerPublish) return false;
+    pendingRestaurantCustomerPublish = false;
     return true;
   }
 

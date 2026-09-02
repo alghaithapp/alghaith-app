@@ -72,6 +72,7 @@ class DatabaseRepository {
 
   Future<List<Map<String, dynamic>>> loadShoppingStores({
     String? subCategoryId,
+    bool compact = true,
   }) async {
     final result = await ApiClient.instance.get(
       '/db/shopping-stores',
@@ -79,6 +80,7 @@ class DatabaseRepository {
       queryParameters: {
         if (subCategoryId != null && subCategoryId.trim().isNotEmpty)
           'subCategoryId': subCategoryId.trim(),
+        if (compact) 'compact': '1',
       },
     );
     if (result is! List) return const [];
@@ -90,6 +92,7 @@ class DatabaseRepository {
 
   Future<List<Map<String, dynamic>>> loadRestaurantStores({
     String? subCategoryId,
+    bool compact = true,
   }) async {
     final result = await ApiClient.instance.get(
       '/db/restaurant-stores',
@@ -97,6 +100,7 @@ class DatabaseRepository {
       queryParameters: {
         if (subCategoryId != null && subCategoryId.trim().isNotEmpty)
           'subCategoryId': subCategoryId.trim(),
+        if (compact) 'compact': '1',
       },
     );
     if (result is! List) return const [];
@@ -111,12 +115,41 @@ class DatabaseRepository {
     String? productCategory,
     String? subCategoryId,
     String? marketplaceCategory,
+    bool compact = true,
   }) async {
     final result = await ApiClient.instance.get(
       '/db/service-stores',
       authenticated: false,
       queryParameters: {
         'serviceId': serviceId.trim(),
+        if (productCategory != null && productCategory.trim().isNotEmpty)
+          'productCategory': productCategory.trim(),
+        if (subCategoryId != null && subCategoryId.trim().isNotEmpty)
+          'subCategoryId': subCategoryId.trim(),
+        if (marketplaceCategory != null &&
+            marketplaceCategory.trim().isNotEmpty)
+          'marketplaceCategory': marketplaceCategory.trim(),
+        if (compact) 'compact': '1',
+      },
+    );
+    if (result is! List) return const [];
+    return result
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  Future<List<Map<String, dynamic>>> loadStoreProducts({
+    required String merchantPhone,
+    String? productCategory,
+    String? subCategoryId,
+    String? marketplaceCategory,
+  }) async {
+    final result = await ApiClient.instance.get(
+      '/db/store-products',
+      authenticated: false,
+      queryParameters: {
+        'merchantPhone': _phone(merchantPhone),
         if (productCategory != null && productCategory.trim().isNotEmpty)
           'productCategory': productCategory.trim(),
         if (subCategoryId != null && subCategoryId.trim().isNotEmpty)
@@ -1602,5 +1635,24 @@ class DatabaseRepository {
       }
     }
     return null;
+  }
+
+  /// حفظ/تحديث منشأة مطاعم من حساب الزبون (نفس جداول التاجر الحالية).
+  Future<Map<String, dynamic>> saveCustomerRestaurant(
+    Map<String, dynamic> restaurant, {
+    bool isEdit = false,
+  }) async {
+    final result = await ApiClient.instance.post(
+      '/db/customer/restaurant',
+      body: restaurant,
+    );
+    if (result is! Map) return const {};
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<Map<String, dynamic>?> loadMyCustomerRestaurant() async {
+    final result = await ApiClient.instance.get('/db/customer/my-restaurant');
+    if (result is! Map || result.isEmpty) return null;
+    return Map<String, dynamic>.from(result);
   }
 }

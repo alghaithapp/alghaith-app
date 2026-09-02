@@ -15,9 +15,17 @@ function parseTtlMs(value, fallbackMs) {
 const DEFAULT_TTLS = {
   homeCategories: parseTtlMs(process.env.CACHE_TTL_HOME_CATEGORIES_MS, 5 * 60_000),
   marketplaceStats: parseTtlMs(process.env.CACHE_TTL_MARKETPLACE_STATS_MS, 3 * 60_000),
-  storeLists: parseTtlMs(process.env.CACHE_TTL_STORE_LISTS_MS, 5 * 60_000),
+  storeLists: parseTtlMs(process.env.CACHE_TTL_STORE_LISTS_MS, 10 * 60_000),
   catalog: parseTtlMs(process.env.CACHE_TTL_CATALOG_MS, 5 * 60_000),
   appPolicy: parseTtlMs(process.env.CACHE_TTL_APP_POLICY_MS, 10 * 60_000),
+  adminReportsLite: parseTtlMs(process.env.CACHE_TTL_ADMIN_REPORTS_LITE_MS, 60_000),
+  adminReportsFull: parseTtlMs(process.env.CACHE_TTL_ADMIN_REPORTS_FULL_MS, 45_000),
+  adminModerationSummary: parseTtlMs(
+    process.env.CACHE_TTL_ADMIN_MODERATION_SUMMARY_MS,
+    30_000,
+  ),
+  adminNotifications: parseTtlMs(process.env.CACHE_TTL_ADMIN_NOTIFICATIONS_MS, 15_000),
+  adminLastGood: parseTtlMs(process.env.CACHE_TTL_ADMIN_LAST_GOOD_MS, 30 * 60_000),
 };
 
 function readMemory(key) {
@@ -80,6 +88,28 @@ async function setCached(key, value, ttlMs) {
   await writeRedis(key, value, ttlMs);
 }
 
+/** يكتب الكاش القصير + نسخة last-good طويلة للأدمن تحت الضغط. */
+async function setCachedWithLastGood(key, value, ttlMs, lastGoodTtlMs = DEFAULT_TTLS.adminLastGood) {
+  await setCached(key, value, ttlMs);
+  if (value && typeof value === 'object' && value.degraded === true && value.reason === 'db_circuit_open') {
+    return;
+  }
+  // لا نحفظ أصفار فارغة كـ last-good إن وُسمت كمتدهورة بلا بيانات
+  const looksEmpty =
+    value &&
+    typeof value === 'object' &&
+    Number(value.totalOrders || 0) === 0 &&
+    Number(value.totalProducts || 0) === 0 &&
+    Number(value.totalDrivers || 0) === 0 &&
+    value.degraded === true;
+  if (looksEmpty) return;
+  await setCached(`${key}:lastgood`, value, lastGoodTtlMs);
+}
+
+async function getLastGood(key) {
+  return getCached(`${key}:lastgood`);
+}
+
 /**
  * @template T
  * @param {string} key
@@ -99,6 +129,25 @@ async function remember(key, ttlMs, loader) {
 
   const value = await loader();
   await setCached(key, value, ttlMs);
+  return {
+    value,
+    cacheHit: false,
+    cacheSource: null,
+  };
+}
+
+async function rememberAdmin(key, ttlMs, loader) {
+  const cached = await getCached(key);
+  if (cached) {
+    return {
+      value: cached.value,
+      cacheHit: true,
+      cacheSource: cached.source,
+    };
+  }
+
+  const value = await loader();
+  await setCachedWithLastGood(key, value, ttlMs);
   return {
     value,
     cacheHit: false,
@@ -170,7 +219,12 @@ async function invalidateCachePrefix(prefix) {
 
 module.exports = {
   DEFAULT_TTLS,
+  getCached,
+  getLastGood,
+  setCached,
+  setCachedWithLastGood,
   remember,
+  rememberAdmin,
   cacheStats,
   setCacheHeader,
   invalidateCache,

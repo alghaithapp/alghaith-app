@@ -23,9 +23,9 @@ import '../../widgets/taxi_open_trip_meter.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import '../../widgets/taxi_party_contact_buttons.dart';
 import '../../widgets/taxi_plate_badge.dart';
-import '../../widgets/taxi_search_radar.dart';
 import '../../widgets/taxi_trip_chat_sheet.dart';
 import '../../widgets/taxi_trip_stage_strip.dart';
+import '../../widgets/taxi_waiting_car_lottie.dart';
 import '../../../../widgets/app_image.dart';
 
 /// شاشة رحلة الزبون الموحدة: انتظار الكابتن ثم التتبع على نفس الخريطة والورقة.
@@ -660,7 +660,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                 if (searching)
                   const Align(
                     alignment: Alignment(0, -0.18),
-                    child: TaxiSearchRadar(size: 200),
+                    child: TaxiWaitingCarLottie(size: 220),
                   ),
                 Positioned(
                   top: MediaQuery.of(context).padding.top + 8,
@@ -1383,7 +1383,9 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
           ),
         ),
       ],
-      if (request.canCustomerCancel || request.canCustomerCompleteTrip) ...[
+      if (request.canCustomerCancel ||
+          request.canCustomerCompleteTrip ||
+          request.canCustomerStartMeter) ...[
         const SizedBox(height: 14),
         TaxiCustomerTripActions(
           request: request,

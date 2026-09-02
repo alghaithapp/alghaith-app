@@ -6,12 +6,49 @@ const {
   parseOptionalBoolean,
   resolvePhoneKey,
   selectMany,
+  selectManyColumns,
   hasColumn,
   assertSupabaseAdmin,
 } = require('./common');
 
 const TABLE = 'merchant_service_profiles';
 let tableReady = null;
+
+/** أعمدة قائمة العرض — بدون profile_image_base64 لتقليل Egress. */
+const LISTING_SERVICE_PROFILE_SELECT = [
+  'phone',
+  'service_id',
+  'service_sub_category',
+  'store_name',
+  'description',
+  'address',
+  'whatsapp',
+  'open_time',
+  'close_time',
+  'cover_image_url',
+  'logo_image_url',
+  'profile_image_url',
+  'latitude',
+  'longitude',
+  'is_open',
+  'is_approved',
+  'approval_status',
+  'is_frozen',
+  'restaurant_category',
+  'updated_at',
+  'created_at',
+].join(',');
+
+const LISTING_SERVICE_PROFILE_SELECT_FALLBACK = [
+  'phone',
+  'service_id',
+  'service_sub_category',
+  'store_name',
+  'description',
+  'cover_image_url',
+  'logo_image_url',
+  'updated_at',
+].join(',');
 
 async function serviceProfilesTableReady() {
   if (tableReady !== null) return tableReady;
@@ -429,7 +466,27 @@ function resolveListingProfileFromRows(
 
 async function loadServiceProfilesByPhone() {
   if (!(await serviceProfilesTableReady())) return new Map();
-  const rows = await selectMany(TABLE, [], { column: 'updated_at', ascending: false }, 5000);
+  let rows;
+  try {
+    rows = await selectManyColumns(
+      TABLE,
+      LISTING_SERVICE_PROFILE_SELECT,
+      [],
+      { column: 'updated_at', ascending: false },
+      5000,
+    );
+  } catch (error) {
+    const message = String(error?.message || error || '');
+    if (!/column|does not exist|42703/i.test(message)) throw error;
+    console.warn('service profile listing columns fallback:', message);
+    rows = await selectManyColumns(
+      TABLE,
+      LISTING_SERVICE_PROFILE_SELECT_FALLBACK,
+      [],
+      { column: 'updated_at', ascending: false },
+      5000,
+    );
+  }
   const map = new Map();
   for (const row of rows) {
     const phone = String(row.phone || '').trim();
