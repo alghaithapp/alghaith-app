@@ -2624,7 +2624,6 @@ const LISTING_PROFILE_SELECT = [
   'profile_image_url',
   'service_ids',
   'active_service_id',
-  'store_data',
   'is_approved',
   'approval_status',
   'is_bazaar_member',
@@ -2652,7 +2651,6 @@ const LISTING_PROFILE_SELECT_FALLBACK = [
   'logo_image_url',
   'service_ids',
   'active_service_id',
-  'store_data',
   'created_at',
   'updated_at',
 ].join(',');
@@ -2664,6 +2662,28 @@ async function selectManyColumnsWithFallback(table, primary, fallback, filters, 
     const message = String(error?.message || error || '');
     if (!/column|does not exist|42703/i.test(message)) throw error;
     console.warn(`listing columns fallback for ${table}:`, message);
+
+    // إن ذُكر عمود ناقص في الرسالة، أزلْه من الـ select وأعد المحاولة قبل الـ fallback الثابت.
+    const missingMatch = message.match(/column\s+[\w.]+\.(\w+)\s+does not exist/i);
+    const missingCol = missingMatch?.[1] ? String(missingMatch[1]).trim() : '';
+    if (missingCol) {
+      const stripped = String(primary || '')
+        .split(',')
+        .map((part) => part.trim())
+        .filter((part) => part && part !== missingCol)
+        .join(',');
+      if (stripped && stripped !== primary) {
+        try {
+          return await selectManyColumns(table, stripped, filters, orderBy, limit);
+        } catch (retryError) {
+          console.warn(
+            `listing columns strip-retry for ${table}:`,
+            retryError?.message || retryError,
+          );
+        }
+      }
+    }
+
     return selectManyColumns(table, fallback, filters, orderBy, limit);
   }
 }
