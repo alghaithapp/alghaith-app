@@ -36,7 +36,7 @@ router.get('/restaurant-stores', async (req, res) => {
   try {
     const subCategoryId = String(parseQueryValue(req.query.subCategoryId) || '').trim();
     const compact = parseCompactFlag(parseQueryValue(req.query.compact));
-    const cacheKey = `marketplace:restaurant-stores:v3:${subCategoryId}:c${compact ? 1 : 0}`;
+    const cacheKey = `marketplace:restaurant-stores:v4:${subCategoryId}:c${compact ? 1 : 0}`;
     const cached = await remember(cacheKey, DEFAULT_TTLS.storeLists, () =>
       listRestaurantStores(subCategoryId, { compact })
     );
