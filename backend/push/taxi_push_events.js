@@ -7,6 +7,10 @@
 const { sendPushToPhone } = require('../push_events');
 const { getDeviceTokensForPhone, removeDeviceTokens } = require('../supabase_repo');
 const { sendPushToTokensDirect } = require('../services/notification_delivery');
+const {
+  roadDistanceKm,
+  formatDriverAwayRoadAr,
+} = require('../lib/mapbox_road_distance');
 
 /**
  * بناء payload موحد للإشعارات
@@ -20,6 +24,78 @@ function buildPushPayload({ title, body, data = {} }) {
       ...data,
     },
   };
+}
+
+function pickupCoordsFromRequestMeta(requestMeta) {
+  const lat = Number(
+    requestMeta?.pickupLat ||
+      requestMeta?.pickup_lat ||
+      requestMeta?.payload?.pickupLat ||
+      0,
+  );
+  const lng = Number(
+    requestMeta?.pickupLng ||
+      requestMeta?.pickup_lng ||
+      requestMeta?.payload?.pickupLng ||
+      0,
+  );
+  if (!(lat && lng)) return null;
+  return { lat, lng };
+}
+
+function driverCoordsFromNearbyEntry(driver) {
+  if (!driver || typeof driver !== 'object') return null;
+  const lat = Number(
+    driver.currentLat ?? driver.lat ?? driver.latitude ?? 0,
+  );
+  const lng = Number(
+    driver.currentLng ?? driver.lng ?? driver.longitude ?? 0,
+  );
+  if (!(lat && lng)) return null;
+  return { lat, lng };
+}
+
+function withAwayPrefix(body, awayLabel) {
+  const label = String(awayLabel || '').trim();
+  const base = String(body || '').trim();
+  if (!label) return base;
+  if (!base) return label;
+  return `${label} · ${base}`;
+}
+
+async function resolveDriverAwayToPickup(phone, pickup, coordsHint) {
+  if (!pickup) return { label: '', km: null };
+  let coords = coordsHint || null;
+  if (!coords) {
+    try {
+      const driverLocations = require('../domains/taxi/repository/driver_locations');
+      const fresh = await driverLocations.getFreshDriverLocation(phone);
+      if (fresh?.lat && fresh?.lng) {
+        coords = { lat: Number(fresh.lat), lng: Number(fresh.lng) };
+      }
+    } catch (_) {}
+  }
+  if (!coords) return { label: '', km: null };
+  const km = await roadDistanceKm(coords, pickup, { timeoutMs: 2500 });
+  if (km == null || !Number.isFinite(km)) return { label: '', km: null };
+  return { label: formatDriverAwayRoadAr(km), km };
+}
+
+async function mapPool(items, concurrency, worker) {
+  const list = Array.isArray(items) ? items : [];
+  if (list.length === 0) return [];
+  const results = new Array(list.length);
+  let next = 0;
+  const run = async () => {
+    while (next < list.length) {
+      const index = next;
+      next += 1;
+      results[index] = await worker(list[index], index);
+    }
+  };
+  const pool = Math.min(Math.max(Number(concurrency) || 1, 1), list.length);
+  await Promise.all(Array.from({ length: pool }, () => run()));
+  return results;
 }
 
 async function collectTokensForPhones(phones) {
@@ -355,55 +431,96 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
     500,
   );
   const targetPhones = orderedPhones.slice(0, maxTargets);
-  const { tokens, phonesWithoutTokens } = await collectTokensForPhones(targetPhones);
-  const noTokenKeys = new Set(
-    (phonesWithoutTokens || [])
-      .map((p) => String(p || '').replace(/\D/g, '').slice(-10))
-      .filter(Boolean)
-  );
 
-  // إشعار داخلي (صندوق الإشعارات) لكل كابتن مستهدف — بالتوازي مع FCM الخارجي.
-  try {
-    const { insertUserNotificationsBulk } = require('../supabase_repo/user_notifications');
-    const { nowIso } = require('../supabase_repo/common');
-    const inboxRows = targetPhones.map((phone) => ({
+  // إشعار داخلي + FCM لكل كابتن مع مسافة الطريق إلى نقطة الانطلاق.
+  const pickupCoords = pickupCoordsFromRequestMeta(requestMeta);
+  const coordsByPhone = new Map();
+  for (const driver of Array.isArray(nearbyDrivers) ? nearbyDrivers : []) {
+    const phone = String(driver?.driverPhone || driver?.phone || '').trim();
+    const coords = driverCoordsFromNearbyEntry(driver);
+    if (phone && coords) coordsByPhone.set(phone, coords);
+  }
+
+  const sendResults = await mapPool(targetPhones, 8, async (phone) => {
+    const away = await resolveDriverAwayToPickup(
       phone,
-      title: driverPayload.title,
-      body: driverPayload.body,
-      audience: 'driver',
-      category: 'taxi',
-      event_key: `taxi:pool_new:${requestId}`,
-      is_read: false,
-      created_at: nowIso(),
-    }));
-    await insertUserNotificationsBulk(inboxRows);
-  } catch (inboxError) {
-    console.warn(
-      'taxi pool in-app notification insert skipped:',
-      inboxError?.message || inboxError,
+      pickupCoords,
+      coordsByPhone.get(phone) || null,
     );
-  }
+    const body = withAwayPrefix(driverPayload.body, away.label);
+    const data = {
+      ...driverPayload.data,
+      driverAwayKm:
+        away.km != null && Number.isFinite(away.km)
+          ? String(Math.round(away.km * 100) / 100)
+          : '',
+      driverAwayLabel: away.label || '',
+    };
 
-  const result = await sendPushToTokensDirect(tokens, {
-    title: driverPayload.title,
-    body: driverPayload.body,
-    data: driverPayload.data,
-    showSystemBanner: true,
+    try {
+      const { insertUserNotificationsBulk } = require('../supabase_repo/user_notifications');
+      const { nowIso } = require('../supabase_repo/common');
+      await insertUserNotificationsBulk([
+        {
+          phone,
+          title: driverPayload.title,
+          body,
+          audience: 'driver',
+          category: 'taxi',
+          event_key: `taxi:pool_new:${requestId}`,
+          is_read: false,
+          created_at: nowIso(),
+        },
+      ]);
+    } catch (_) {}
+
+    try {
+      const result = await sendPushToPhone(
+        phone,
+        buildPushPayload({
+          title: driverPayload.title,
+          body,
+          data,
+        }),
+        { showSystemBanner: true, immediate: true },
+      );
+      return {
+        phone,
+        sent: Number(result?.sent || 0),
+        failed: Number(result?.failed || 0),
+        awayKm: away.km,
+        reason: String(result?.reason || ''),
+      };
+    } catch (error) {
+      console.warn(
+        'taxi push per-driver error:',
+        phone,
+        error?.message || error,
+      );
+      return { phone, sent: 0, failed: 1, awayKm: away.km, reason: 'error' };
+    }
   });
-  if (result.invalidTokens?.length) {
-    await removeDeviceTokens(result.invalidTokens);
-  }
+
+  const fcmSent = sendResults.reduce((sum, row) => sum + Number(row?.sent || 0), 0);
+  const fcmFailed = sendResults.reduce(
+    (sum, row) => sum + Number(row?.failed || 0),
+    0,
+  );
+  const noTokenKeys = new Set(
+    sendResults
+      .filter((row) => String(row?.reason || '') === 'no_tokens')
+      .map((row) => String(row?.phone || '').replace(/\D/g, '').slice(-10))
+      .filter(Boolean),
+  );
 
   console.log('taxi push notifyNewTaxiRequest summary:', {
     requestId,
     taxiType,
     serviceKind: serviceKind || 'standard',
     targets: targetPhones.length,
-    tokenCount: [...new Set(tokens)].length,
-    sent: Number(result?.sent || 0),
-    failed: Number(result?.failed || 0),
-    noTokens: phonesWithoutTokens.length,
-    phonesWithoutTokens,
+    sent: fcmSent,
+    failed: fcmFailed,
+    withAway: sendResults.filter((row) => row?.awayKm != null).length,
     targetPhones,
   });
 
@@ -417,8 +534,8 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
         deliveryStatus: key && noTokenKeys.has(key) ? 'no_token' : 'attempted',
       };
     }),
-    fcmSent: Number(result?.sent || 0),
-    fcmFailed: Number(result?.failed || 0),
+    fcmSent,
+    fcmFailed,
   };
 }
 
@@ -546,6 +663,21 @@ async function notifySingleDriver(requestMeta, driverPhone) {
     },
   });
 
+  const away = await resolveDriverAwayToPickup(
+    phone,
+    pickupCoordsFromRequestMeta(requestMeta),
+    null,
+  );
+  const body = withAwayPrefix(payload.body, away.label);
+  const data = {
+    ...payload.data,
+    driverAwayKm:
+      away.km != null && Number.isFinite(away.km)
+        ? String(Math.round(away.km * 100) / 100)
+        : '',
+    driverAwayLabel: away.label || '',
+  };
+
   const { tokens } = await collectTokensForPhones([phone]);
   if (tokens.length === 0) {
     return {
@@ -558,15 +690,20 @@ async function notifySingleDriver(requestMeta, driverPhone) {
 
   const result = await sendPushToTokensDirect(tokens, {
     title: payload.title,
-    body: payload.body,
-    data: payload.data,
+    body,
+    data,
     showSystemBanner: true,
   });
   if (result.invalidTokens?.length) {
     await removeDeviceTokens(result.invalidTokens);
   }
 
-  console.log('taxi push notifySingleDriver:', { requestId, driverPhone: phone, sent: result.sent });
+  console.log('taxi push notifySingleDriver:', {
+    requestId,
+    driverPhone: phone,
+    sent: result.sent,
+    awayKm: away.km,
+  });
   return {
     targetCount: 1,
     targets: [{ phone, tier: 'nearby', deliveryStatus: 'attempted' }],

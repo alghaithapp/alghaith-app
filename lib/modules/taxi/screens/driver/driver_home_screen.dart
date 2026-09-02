@@ -14,10 +14,10 @@ import '../../providers/taxi_provider.dart';
 import '../../services/driver_presence_service.dart';
 import '../../utils/driver_readiness.dart';
 import '../../utils/taxi_distance_calculator.dart';
-import '../../utils/taxi_driver_location.dart';
 import '../../utils/taxi_driver_request_actions.dart';
 import '../../utils/taxi_labels.dart';
 import '../../utils/taxi_stop_wait_options.dart';
+import '../../widgets/driver_to_pickup_away_text.dart';
 import '../../widgets/taxi_admin_request_badge.dart';
 import '../../widgets/taxi_map_widget.dart';
 import '../../widgets/taxi_party_avatar.dart';
@@ -725,13 +725,6 @@ class _IncomingRequestCard extends StatelessWidget {
     final customerName = request.customerNameAr.trim().isNotEmpty
         ? request.customerNameAr.trim()
         : 'زبون';
-    final (driverLat, driverLng) = resolveDriverMapLatLng(context);
-    final awayLabel = TaxiDistanceCalculator.formatDriverToPickupAwayAr(
-      driverLat: driverLat,
-      driverLng: driverLng,
-      pickupLat: request.pickupLat,
-      pickupLng: request.pickupLng,
-    );
     final tripDistanceLabel = request.billedDistanceKm > 0
         ? 'الرحلة ${TaxiDistanceCalculator.formatDistanceKm(request.billedDistanceKm)}'
         : null;
@@ -792,54 +785,60 @@ class _IncomingRequestCard extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (awayLabel != null || tripDistanceLabel != null)
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          if (awayLabel != null)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                awayLabel,
-                                style: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.primary,
-                                ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: DriverToPickupAwayText(
+                            pickupLat: request.pickupLat,
+                            pickupLng: request.pickupLng,
+                            loadingText: 'حساب…',
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primary,
+                            ),
+                            loadingStyle: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ),
+                        if (tripDistanceLabel != null) ...[
+                          const SizedBox(height: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.accent.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              tripDistanceLabel,
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.accentDark,
                               ),
                             ),
-                          if (tripDistanceLabel != null) ...[
-                            if (awayLabel != null) const SizedBox(height: 4),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.accent.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                tripDistanceLabel,
-                                style: const TextStyle(
-                                  fontFamily: 'Cairo',
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.accentDark,
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
                         ],
-                      ),
+                      ],
+                    ),
                   ],
                 ),
                 const SizedBox(height: 14),

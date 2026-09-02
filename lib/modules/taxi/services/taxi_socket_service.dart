@@ -9,7 +9,7 @@ import '../../../../core/config/app_config.dart';
 ///
 /// الكابتن ينضم لغرفة `drivers:<taxiType>` ويستقبل `taxi:pool_new`.
 /// أثناء نافذة الأولوية يُبث الطلب أيضاً لغرفة `driver:<phone>` الشخصية.
-/// الزبون ينضم لغرفة `customer:<phone>` ويستقبل `taxi:status`.
+/// الزبون ينضم لغرفة `customer:<phone>` ويستقبل `taxi:status` و`taxi:location`.
 class TaxiSocketService {
   TaxiSocketService._();
 
@@ -20,8 +20,29 @@ class TaxiSocketService {
   String? _driverType;
   String? _driverRoom;
   final List<void Function()> _onConnectCallbacks = [];
+  final List<void Function(bool connected)> _connectionListeners = [];
 
   String get _serverUrl => AppConfig.vpsSocketUrl;
+
+  bool get isConnected => _socket?.connected == true;
+
+  void addConnectionListener(void Function(bool connected) listener) {
+    if (!_connectionListeners.contains(listener)) {
+      _connectionListeners.add(listener);
+    }
+  }
+
+  void removeConnectionListener(void Function(bool connected) listener) {
+    _connectionListeners.remove(listener);
+  }
+
+  void _notifyConnection(bool connected) {
+    for (final listener in List<void Function(bool)>.from(_connectionListeners)) {
+      try {
+        listener(connected);
+      } catch (_) {}
+    }
+  }
 
   static String? driverPersonalRoom(String? phone) {
     final digits = (phone ?? '').trim().replaceAll(RegExp(r'\D'), '');
@@ -72,10 +93,11 @@ class TaxiSocketService {
     _connect();
   }
 
-  /// ربط الزبون: ينضم لغرفته ويستمع لتحديثات حالة الرحلة.
+  /// ربط الزبون: ينضم لغرفته ويستمع لتحديثات حالة الرحلة وموقع الكابتن.
   void connectCustomer({
     required String phone,
     required void Function(Map<String, dynamic> data) onStatus,
+    void Function(Map<String, dynamic> data)? onLocation,
   }) {
     final digits = phone.trim().replaceAll(RegExp(r'\D'), '');
     final normalized = digits.startsWith('964') ? digits : '964$digits';
@@ -87,6 +109,12 @@ class TaxiSocketService {
       final map = _asMap(data);
       if (map != null) onStatus(map);
     });
+    if (onLocation != null) {
+      _addEventHandler('taxi:location', (data) {
+        final map = _asMap(data);
+        if (map != null) onLocation(map);
+      });
+    }
     _connect();
   }
 
@@ -101,6 +129,11 @@ class TaxiSocketService {
     String? statusAr,
     String? statusEn,
     int? collectedFare,
+    String? driverName,
+    String? vehicleModel,
+    String? plateNumber,
+    String? driverPhoto,
+    String? carImage,
   }) async {
     final socket = _socket;
     if (socket == null || !socket.connected) {
@@ -121,6 +154,14 @@ class TaxiSocketService {
         if (statusAr != null) 'statusAr': statusAr,
         if (statusEn != null) 'statusEn': statusEn,
         if (collectedFare != null) 'collectedFare': collectedFare,
+        if (driverName != null && driverName.isNotEmpty) 'driverName': driverName,
+        if (vehicleModel != null && vehicleModel.isNotEmpty)
+          'vehicleModel': vehicleModel,
+        if (plateNumber != null && plateNumber.isNotEmpty)
+          'plateNumber': plateNumber,
+        if (driverPhoto != null && driverPhoto.isNotEmpty)
+          'driverPhoto': driverPhoto,
+        if (carImage != null && carImage.isNotEmpty) 'carImage': carImage,
       },
       ack: (arg1, [arg2]) {
         timer.cancel();
@@ -171,6 +212,7 @@ class TaxiSocketService {
 
     _socket!.onConnect((_) {
       _connecting = false;
+      _notifyConnection(true);
       for (final callback in _onConnectCallbacks) {
         callback();
       }
@@ -180,8 +222,13 @@ class TaxiSocketService {
       _socket!.on(entry.key, entry.value);
     }
 
-    _socket!.onConnectError((_) => _connecting = false);
-    _socket!.onDisconnect((_) {});
+    _socket!.onConnectError((_) {
+      _connecting = false;
+      _notifyConnection(false);
+    });
+    _socket!.onDisconnect((_) {
+      _notifyConnection(false);
+    });
     _socket!.connect();
   }
 
@@ -203,6 +250,7 @@ class TaxiSocketService {
     _driverRoom = null;
     _eventHandlers.clear();
     _onConnectCallbacks.clear();
+    _notifyConnection(false);
   }
 
   void dispose() => disconnect();
@@ -214,10 +262,12 @@ class TaxiSocketService {
   }
 
   void _addEventHandler(String event, void Function(Object?) handler) {
-    if (!_eventHandlers.containsKey(event)) {
-      _eventHandlers[event] = handler;
-      _socket?.on(event, handler);
+    final previous = _eventHandlers[event];
+    if (previous != null) {
+      _socket?.off(event, previous);
     }
+    _eventHandlers[event] = handler;
+    _socket?.on(event, handler);
   }
 
   final Map<String, void Function(Object?)> _eventHandlers = {};

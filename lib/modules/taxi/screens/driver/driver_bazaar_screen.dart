@@ -10,10 +10,9 @@ import '../../../../utils/driver_profile_fields.dart';
 import '../../../driver/services/driver_service.dart';
 import '../../models/taxi_request.dart';
 import '../../providers/taxi_provider.dart';
-import '../../utils/taxi_distance_calculator.dart';
-import '../../utils/taxi_driver_location.dart';
 import '../../utils/taxi_driver_request_actions.dart';
 import '../../utils/taxi_labels.dart';
+import '../../widgets/driver_to_pickup_away_text.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import 'driver_trip_screen.dart';
 
@@ -331,13 +330,6 @@ class _BazaarRequestCardState extends State<_BazaarRequestCard> {
   @override
   Widget build(BuildContext context) {
     final req = widget.request;
-    final (driverLat, driverLng) = resolveDriverMapLatLng(context);
-    final awayLabel = TaxiDistanceCalculator.formatDriverToPickupAwayAr(
-      driverLat: driverLat,
-      driverLng: driverLng,
-      pickupLat: req.pickupLat,
-      pickupLng: req.pickupLng,
-    );
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -403,18 +395,23 @@ class _BazaarRequestCardState extends State<_BazaarRequestCard> {
           ),
           const SizedBox(height: 10),
           _addr(Icons.trip_origin_rounded, TaxiLabels.driverPickupLabel, req.pickupAddressAr),
-          if (awayLabel != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              awayLabel,
-              style: const TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                color: AppColors.primary,
-              ),
+          const SizedBox(height: 4),
+          DriverToPickupAwayText(
+            pickupLat: req.pickupLat,
+            pickupLng: req.pickupLng,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: AppColors.primary,
             ),
-          ],
+            loadingStyle: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey,
+            ),
+          ),
           const SizedBox(height: 4),
           _addr(Icons.storefront_rounded, TaxiLabels.driverDropoffLabel, req.dropoffAddressAr),
           const SizedBox(height: 10),

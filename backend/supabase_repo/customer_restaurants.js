@@ -1,33 +1,27 @@
 /**
- * نشر/تحديث مطعم (أو كوفي/مرطبات) من حساب الزبون — قسم «مطاعم ومرطبات».
+ * نشر/تحديث مطعم أو كوفي من حساب الزبون — مستقل عن حساب التاجر.
  *
- * يحفظ عبر نفس مسار التجار (merchant_profiles + merchant_service_profiles
- * بغرض restaurant) بحيث تظهر المنشأة في قائمة المطاعم الحالية وتعمل
- * كمتجر كامل (منيو/سلة/طلبات/توصيل) بعد موافقة الإدارة.
- *
- * القاعدة الذهبية: لا يُحذف restaurant من service_ids، ولا تُمس المنتجات،
- * ولا يُعاد تعيين موافقة حساب مطعم موجود عند تعديل بياناته.
+ * يحفظ في customer_restaurant_profiles (+ مرآة اختيارية لـ merchant_profiles
+ * أثناء الانتقال فقط حتى تُقطع قائمة المطاعم للجدول الجديد).
  */
 
 const {
   resolvePhoneKey,
   normalizeObject,
+  nowIso,
+  selectSingle,
+  selectMany,
+  saveRow,
+  assertSupabaseAdmin,
 } = require('./common');
 const { ensureAppUser } = require('./users');
-const {
-  getMerchantProfile,
-  saveMerchantProfile,
-} = require('./merchants');
-const {
-  getMerchantServiceProfile,
-} = require('./merchant_service_profiles');
 const { normalizeMerchantImageField } = require('../services/image_refs');
 
 const RESTAURANT_SERVICE_ID = 'restaurant';
-
-// أنواع المنشآت المقبولة — المرطبات أُدمجت في كوفيات.
 const ALLOWED_VENUES = new Set(['مطاعم', 'كوفيات']);
 const RESTAURANT_CUISINES = new Set(['مشويات', 'وجبات سريعة']);
+const MIRROR =
+  String(process.env.CUSTOMER_RESTAURANTS_MIRROR_MERCHANT || '1').trim() !== '0';
 
 function normalizeVenue(raw) {
   const value = String(raw ?? '').trim();
@@ -36,102 +30,105 @@ function normalizeVenue(raw) {
   return '';
 }
 
-function restaurantContentChanged(existing, data) {
-  if (!existing) return true;
-  const fields = [
-    ['store_name', 'storeName'],
-    ['description', 'description'],
-    ['address', 'address'],
-    ['restaurant_category', 'restaurantCategory'],
-    ['service_sub_category', 'serviceSubCategory'],
-    ['whatsapp', 'whatsapp'],
-    ['open_time', 'openTime'],
-    ['close_time', 'closeTime'],
-    ['cover_image_url', 'coverImageUrl'],
-    ['logo_image_url', 'logoImageUrl'],
-    ['latitude', 'latitude'],
-    ['longitude', 'longitude'],
-  ];
-  for (const [snake, camel] of fields) {
-    const next = data[camel] ?? data[snake];
-    if (next === undefined) continue;
-    const prev = existing[snake] ?? existing[camel];
-    if (String(next ?? '').trim() !== String(prev ?? '').trim()) return true;
-  }
-  return false;
+function restaurantIdForPhone(phone) {
+  return `restaurant::${String(phone || '').trim()}`;
 }
 
-/** يحوّل وصف الملف (من merchant_profiles أو merchant_service_profiles) لشكل موحّد. */
-function serializeCustomerRestaurant(profile, serviceRow = {}) {
-  const source = normalizeObject(serviceRow) || normalizeObject(profile) || {};
+function serializeCustomerRestaurant(profile = {}) {
+  const source = normalizeObject(profile) || {};
   const storeName = String(
-    source.store_name || source.storeName || profile?.store_name || '',
+    source.store_name || source.storeName || '',
   ).trim();
   return {
-    phone: String(source.phone || profile?.phone || '').trim(),
+    phone: String(source.owner_phone || source.phone || '').trim(),
+    id: source.id || null,
     store_name: storeName,
     storeName,
-    description: String(
-      source.description || source.description_ar || profile?.description || '',
-    ).trim(),
+    description: String(source.description || '').trim(),
     restaurant_category:
-      String(
-        source.restaurant_category ||
-          source.restaurantCategory ||
-          profile?.restaurant_category ||
-          '',
-      ).trim() || 'مطاعم',
+      String(source.restaurant_category || source.restaurantCategory || '').trim(),
     restaurantCategory:
-      String(
-        source.restaurant_category ||
-          source.restaurantCategory ||
-          profile?.restaurant_category ||
-          '',
-      ).trim() || 'مطاعم',
-    service_sub_category: String(
-      source.service_sub_category ||
-        source.serviceSubCategory ||
-        profile?.service_sub_category ||
-        '',
-    ).trim(),
-    address: String(source.address || profile?.address || '').trim(),
-    latitude: Number(source.latitude ?? profile?.latitude ?? 0) || null,
-    longitude: Number(source.longitude ?? profile?.longitude ?? 0) || null,
-    whatsapp: String(source.whatsapp || profile?.whatsapp || '').trim(),
-    open_time: String(source.open_time || source.openTime || profile?.open_time || '').trim(),
-    close_time: String(source.close_time || source.closeTime || profile?.close_time || '').trim(),
+      String(source.restaurant_category || source.restaurantCategory || '').trim(),
+    restaurant_cuisine:
+      String(source.restaurant_cuisine || source.restaurantCuisine || source.service_sub_category || '').trim() ||
+      null,
+    restaurantCuisine:
+      String(source.restaurant_cuisine || source.restaurantCuisine || source.service_sub_category || '').trim() ||
+      null,
+    service_sub_category:
+      String(source.service_sub_category || source.restaurant_cuisine || '').trim() || null,
+    address: String(source.address || '').trim(),
+    latitude: source.latitude ?? null,
+    longitude: source.longitude ?? null,
+    whatsapp: String(source.whatsapp || '').trim(),
+    open_time: String(source.open_time || source.openTime || '').trim(),
+    close_time: String(source.close_time || source.closeTime || '').trim(),
     cover_image_url:
-      String(
-        source.cover_image_url ||
-          source.coverImageUrl ||
-          profile?.cover_image_url ||
-          '',
-      ).trim() || null,
+      String(source.cover_image_url || source.coverImageUrl || '').trim() || null,
     logo_image_url:
-      String(
-        source.logo_image_url ||
-          source.logoImageUrl ||
-          profile?.logo_image_url ||
-          '',
-      ).trim() || null,
+      String(source.logo_image_url || source.logoImageUrl || '').trim() || null,
     profile_image_base64:
-      String(
-        source.profile_image_base64 ||
-          source.profileImageBase64 ||
-          profile?.profile_image_base64 ||
-          '',
-      ).trim() || null,
+      String(source.profile_image_base64 || source.profileImageBase64 || '').trim() ||
+      null,
     is_open: source.is_open !== false,
-    is_approved: Boolean(source.is_approved ?? profile?.is_approved),
+    is_approved: Boolean(source.is_approved),
     approval_status:
-      String(
-        source.approval_status ||
-          source.approvalStatus ||
-          profile?.approval_status ||
-          'pending',
-      ).trim() || 'pending',
-    is_frozen: Boolean(source.is_frozen ?? profile?.is_frozen),
+      String(source.approval_status || 'pending').trim() || 'pending',
+    is_frozen: Boolean(source.is_frozen),
   };
+}
+
+async function getCustomerRestaurantProfile(phone) {
+  const phoneKey = await resolvePhoneKey(phone);
+  const id = restaurantIdForPhone(phoneKey);
+  try {
+    const byId = await selectSingle('customer_restaurant_profiles', 'id', id);
+    if (byId) return byId;
+    const byPhone = await selectMany(
+      'customer_restaurant_profiles',
+      [{ method: 'eq', column: 'owner_phone', value: phoneKey }],
+      null,
+      1,
+    );
+    return byPhone[0] || null;
+  } catch (error) {
+    if (/relation|does not exist|42P01/i.test(String(error?.message || ''))) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+async function upsertCustomerRestaurantProfile(phoneKey, payload) {
+  const id = restaurantIdForPhone(phoneKey);
+  const row = {
+    id,
+    owner_phone: phoneKey,
+    store_name: payload.store_name,
+    description: payload.description || '',
+    address: payload.address || '',
+    restaurant_category: payload.restaurant_category,
+    restaurant_cuisine: payload.restaurant_cuisine || null,
+    service_sub_category: payload.service_sub_category || null,
+    whatsapp: payload.whatsapp || phoneKey,
+    open_time: payload.open_time || '',
+    close_time: payload.close_time || '',
+    latitude: payload.latitude ?? null,
+    longitude: payload.longitude ?? null,
+    cover_image_url: payload.cover_image_url || null,
+    logo_image_url: payload.logo_image_url || null,
+    profile_image_base64: payload.profile_image_base64 || null,
+    is_open: payload.is_open !== false,
+    is_approved: Boolean(payload.is_approved),
+    approval_status: payload.approval_status || 'pending',
+    is_frozen: Boolean(payload.is_frozen),
+    legacy_phone: phoneKey,
+    migrated_from: 'merchant_profiles',
+    updated_at: nowIso(),
+    created_at: payload.created_at || nowIso(),
+  };
+  const saved = await saveRow('customer_restaurant_profiles', row, 'id');
+  return saved || row;
 }
 
 async function saveCustomerRestaurant(phone, data = {}) {
@@ -166,13 +163,22 @@ async function saveCustomerRestaurant(phone, data = {}) {
   const address = String(data.address ?? '').trim();
   if (!address) throw new Error('أدخل عنوان المنشأة.');
 
-  const existingProfile = (await getMerchantProfile(phoneKey)) || {};
-  const existingServiceRow =
-    (await getMerchantServiceProfile(phoneKey, RESTAURANT_SERVICE_ID, '')) || {};
-  const existing = {
-    ...existingProfile,
-    ...existingServiceRow,
-  };
+  const existing = (await getCustomerRestaurantProfile(phoneKey)) || {};
+
+  // fallback قراءة قديمة إن لم يُرحَّل بعد
+  let legacy = {};
+  if (!existing.id) {
+    try {
+      const { getMerchantProfile } = require('./merchants');
+      const { getMerchantServiceProfile } = require('./merchant_service_profiles');
+      legacy = {
+        ...((await getMerchantProfile(phoneKey)) || {}),
+        ...((await getMerchantServiceProfile(phoneKey, RESTAURANT_SERVICE_ID, '')) || {}),
+      };
+    } catch (_) {}
+  }
+
+  const base = existing.id ? existing : legacy;
 
   const coverRaw = String(
     data.coverImageBase64 ??
@@ -191,94 +197,197 @@ async function saveCustomerRestaurant(phone, data = {}) {
   const coverRef = normalizeMerchantImageField(coverRaw);
   const logoRef = normalizeMerchantImageField(logoRaw);
 
-  // منع كسر موافقة حساب مطعم موجود: عند التعديل نحافظ على حالة الموافقة
-  // الحالية، ولا نعيد ضبط الحسابات المعتمدة إلى pending.
-  //
-  // ملاحظة معمارية: قائمة المطاعم (listMerchantStoresByService) تعرض أي
-  // متجر restaurant معتمد + له منتجات معتمدة؛ «restaurant» ليست ضمن
-  // خدمات موافقة الحساب (ACCOUNT_APPROVAL_SERVICES) فلا تُفرض موافقة
-  // حساب عليها — الظهور في القائمة يحدث عند توفر منتج معتمد (موافقة منتجات).
-
   const description = String(
-    data.description ?? existing.description ?? '',
+    data.description ?? base.description ?? '',
   ).trim();
+
+  const wasApproved =
+    base.is_approved === true ||
+    String(base.approval_status || '').trim() === 'approved';
 
   const payload = {
     store_name: name,
-    storeName: name,
-    name,
     description,
-    primary_service_id: RESTAURANT_SERVICE_ID,
-    primaryServiceId: RESTAURANT_SERVICE_ID,
-    active_service_id: RESTAURANT_SERVICE_ID,
-    activeServiceId: RESTAURANT_SERVICE_ID,
-    restaurant_category: venue,
-    restaurantCategory: venue,
-    restaurant_cuisine: cuisine || null,
-    restaurantCuisine: cuisine || null,
-    service_sub_category: cuisine || null,
-    serviceSubCategory: cuisine || null,
     address,
-    latitude: data.latitude ?? data.lat ?? existing.latitude ?? null,
-    longitude: data.longitude ?? data.lng ?? existing.longitude ?? null,
+    restaurant_category: venue,
+    restaurant_cuisine: cuisine || null,
+    service_sub_category: cuisine || null,
     whatsapp: String(data.whatsapp ?? phoneKey).trim(),
-    open_time: String(data.openTime ?? data.open_time ?? existing.open_time ?? '').trim(),
-    close_time: String(data.closeTime ?? data.close_time ?? existing.close_time ?? '').trim(),
+    open_time: String(data.openTime ?? data.open_time ?? base.open_time ?? '').trim(),
+    close_time: String(data.closeTime ?? data.close_time ?? base.close_time ?? '').trim(),
+    latitude: data.latitude ?? data.lat ?? base.latitude ?? null,
+    longitude: data.longitude ?? data.lng ?? base.longitude ?? null,
     is_open: data.isOpen ?? data.is_open ?? true,
-    allowCustomerRestaurant: true,
+    is_approved: wasApproved ? true : false,
+    approval_status: wasApproved ? 'approved' : 'pending',
+    is_frozen: Boolean(base.is_frozen),
+    created_at: base.created_at || nowIso(),
   };
 
   if (coverRef.url) payload.cover_image_url = coverRef.url;
+  else if (base.cover_image_url) payload.cover_image_url = base.cover_image_url;
   if (logoRef.url) payload.logo_image_url = logoRef.url;
+  else if (base.logo_image_url) payload.logo_image_url = base.logo_image_url;
 
-  const serviceIdsRaw = Array.isArray(existing.service_ids)
-    ? existing.service_ids.map((id) => String(id).trim()).filter(Boolean)
-    : [];
-  const currentIds = serviceIdsRaw.length > 0
-    ? serviceIdsRaw
-    : [String(existing.primary_service_id || '').trim()].filter(Boolean);
-  const nextServiceIds = currentIds.includes(RESTAURANT_SERVICE_ID)
-    ? currentIds
-    : [...currentIds, RESTAURANT_SERVICE_ID];
-  payload.service_ids = nextServiceIds;
-  payload.serviceIds = nextServiceIds;
-
-  const saved = await saveMerchantProfile(phoneKey, payload);
-
-  const { invalidateCache, invalidateCachePrefix } = require('../lib/response_cache');
+  let saved;
   try {
+    saved = await upsertCustomerRestaurantProfile(phoneKey, payload);
+  } catch (error) {
+    if (/relation|does not exist|42P01/i.test(String(error?.message || ''))) {
+      console.warn(
+        'customer_restaurant_profiles missing — apply 20260902_customer_publish_decoupling.sql',
+      );
+      // لا ننشئ حساب تاجر بعد الآن — نرمي خطأ واضح.
+      throw new Error(
+        'جدول مطاعم الزبون غير مفعّل بعد. طبّق ترحيل supabase/20260902_customer_publish_decoupling.sql',
+      );
+    }
+    throw error;
+  }
+
+  // مرآة اختيارية فقط — بدون ضبط primary_service_id كتاجر رئيسي جديد إن أمكن.
+  if (MIRROR) {
+    try {
+      const { saveMerchantProfile, getMerchantProfile } = require('./merchants');
+      const existingProfile = (await getMerchantProfile(phoneKey)) || {};
+      const serviceIdsRaw = Array.isArray(existingProfile.service_ids)
+        ? existingProfile.service_ids.map((id) => String(id).trim()).filter(Boolean)
+        : [];
+      const nextServiceIds = serviceIdsRaw.includes(RESTAURANT_SERVICE_ID)
+        ? serviceIdsRaw
+        : [...serviceIdsRaw, RESTAURANT_SERVICE_ID];
+      await saveMerchantProfile(phoneKey, {
+        store_name: name,
+        description,
+        address,
+        restaurant_category: venue,
+        restaurant_cuisine: cuisine || null,
+        service_sub_category: cuisine || null,
+        whatsapp: payload.whatsapp,
+        open_time: payload.open_time,
+        close_time: payload.close_time,
+        latitude: payload.latitude,
+        longitude: payload.longitude,
+        cover_image_url: payload.cover_image_url,
+        logo_image_url: payload.logo_image_url,
+        is_open: payload.is_open,
+        service_ids: nextServiceIds,
+        allowCustomerRestaurant: true,
+        // لا نفرض primary_service_id=restaurant إذا كان للتاجر خدمة أخرى.
+        ...(existingProfile.primary_service_id
+          ? {}
+          : {
+              primary_service_id: RESTAURANT_SERVICE_ID,
+              active_service_id: RESTAURANT_SERVICE_ID,
+            }),
+      });
+    } catch (error) {
+      console.warn('restaurant merchant mirror skipped:', error?.message || error);
+    }
+  }
+
+  try {
+    const { invalidateCache, invalidateCachePrefix } = require('../lib/response_cache');
     await Promise.all([
       invalidateCachePrefix('marketplace:shopping-stores:'),
       invalidateCachePrefix('marketplace:restaurant-stores:'),
       invalidateCache('marketplace:stats'),
     ]);
-  } catch (_) {
-    // ignore
-  }
+  } catch (_) {}
 
-  const freshProfile = (await getMerchantProfile(phoneKey)) || saved || {};
-  const freshServiceRow =
-    (await getMerchantServiceProfile(phoneKey, RESTAURANT_SERVICE_ID, '')) || {};
-  return serializeCustomerRestaurant(freshProfile, freshServiceRow);
+  return serializeCustomerRestaurant(saved);
 }
 
 async function getMyCustomerRestaurant(phone) {
   const phoneKey = await resolvePhoneKey(phone);
-  const profile = (await getMerchantProfile(phoneKey)) || {};
-  const serviceRow =
-    (await getMerchantServiceProfile(phoneKey, RESTAURANT_SERVICE_ID, '')) || {};
+  const row = await getCustomerRestaurantProfile(phoneKey);
+  if (row) return serializeCustomerRestaurant(row);
 
-  const serviceIds = Array.isArray(profile.service_ids)
-    ? profile.service_ids.map(String)
-    : [];
-  const hasRestaurant =
-    serviceIds.includes(RESTAURANT_SERVICE_ID) ||
-    String(profile.primary_service_id || '').trim() === RESTAURANT_SERVICE_ID;
-
-  if (!hasRestaurant || !profile) {
+  // fallback قديم
+  try {
+    const { getMerchantProfile } = require('./merchants');
+    const { getMerchantServiceProfile } = require('./merchant_service_profiles');
+    const profile = (await getMerchantProfile(phoneKey)) || {};
+    const serviceRow =
+      (await getMerchantServiceProfile(phoneKey, RESTAURANT_SERVICE_ID, '')) || {};
+    const serviceIds = Array.isArray(profile.service_ids)
+      ? profile.service_ids.map(String)
+      : [];
+    const hasRestaurant =
+      serviceIds.includes(RESTAURANT_SERVICE_ID) ||
+      String(profile.primary_service_id || '').trim() === RESTAURANT_SERVICE_ID;
+    if (!hasRestaurant) return null;
+    return serializeCustomerRestaurant({ ...profile, ...serviceRow, owner_phone: phoneKey });
+  } catch (_) {
     return null;
   }
-  return serializeCustomerRestaurant(profile, serviceRow);
+}
+
+async function listCustomerRestaurantStores({ subCategoryId = '', compact = false } = {}) {
+  try {
+    const rows = await selectMany(
+      'customer_restaurant_profiles',
+      [
+        { method: 'eq', column: 'is_open', value: true },
+        { method: 'eq', column: 'is_frozen', value: false },
+      ],
+      { column: 'updated_at', ascending: false },
+      2000,
+    );
+    const target = String(subCategoryId || '').trim();
+    return (rows || [])
+      .filter((row) => {
+        if (target && String(row.restaurant_category || '').trim() !== target) {
+          // أيضاً قد يطابق cuisine
+          if (String(row.restaurant_cuisine || row.service_sub_category || '').trim() !== target) {
+            return false;
+          }
+        }
+        // الظهور العام: موافق أو لديه منيو معتمد لاحقاً — حالياً نُظهر المفتوح غير المجمد
+        // والقوائم العامة ستفلتر المنتجات كما كان.
+        return true;
+      })
+      .map((row) => {
+        const serialized = serializeCustomerRestaurant(row);
+        if (compact) {
+          return {
+            phone: serialized.phone,
+            storeName: serialized.storeName,
+            restaurantCategory: serialized.restaurantCategory,
+            restaurantCuisine: serialized.restaurantCuisine,
+            isOpen: serialized.is_open,
+            coverImageUrl: serialized.cover_image_url,
+            logoImageUrl: serialized.logo_image_url,
+            address: serialized.address,
+            latitude: serialized.latitude,
+            longitude: serialized.longitude,
+          };
+        }
+        return {
+          phone: serialized.phone,
+          storeName: serialized.storeName,
+          description: serialized.description,
+          restaurantCategory: serialized.restaurantCategory,
+          restaurantCuisine: serialized.restaurantCuisine,
+          address: serialized.address,
+          whatsapp: serialized.whatsapp,
+          openTime: serialized.open_time,
+          closeTime: serialized.close_time,
+          coverImageUrl: serialized.cover_image_url,
+          logoImageUrl: serialized.logo_image_url,
+          isOpen: serialized.is_open,
+          isApproved: serialized.is_approved,
+          latitude: serialized.latitude,
+          longitude: serialized.longitude,
+          source: 'customer_restaurant',
+        };
+      });
+  } catch (error) {
+    if (/relation|does not exist|42P01/i.test(String(error?.message || ''))) {
+      return [];
+    }
+    throw error;
+  }
 }
 
 module.exports = {
@@ -289,4 +398,6 @@ module.exports = {
   saveCustomerRestaurant,
   getMyCustomerRestaurant,
   serializeCustomerRestaurant,
+  listCustomerRestaurantStores,
+  getCustomerRestaurantProfile,
 };

@@ -46,13 +46,17 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
     await provider.loadFavoritePlaces();
     await provider.checkPendingRating();
 
-    // اتصال Socket.io لحظي: الزبون يستقبل تحديثات حالة الرحلة فوراً.
+    // اتصال Socket.io لحظي: حالة الرحلة + موقع الكابتن للخريطة الفورية.
     if (phone != null && phone.trim().isNotEmpty) {
       TaxiSocketService.instance.connectCustomer(
         phone: phone,
         onStatus: (data) {
           if (!mounted) return;
           unawaited(context.read<TaxiProvider>().loadActiveRequest());
+        },
+        onLocation: (data) {
+          if (!mounted) return;
+          context.read<TaxiProvider>().applySocketLocationUpdate(data);
         },
       );
     }

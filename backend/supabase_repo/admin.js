@@ -4598,7 +4598,21 @@ async function getPendingProductsForAdmin(adminPhone, filters = {}) {
     3000
   );
 
-  const pending = products.filter((row) => productApprovalStatus(row) === 'pending');
+  let merged = products;
+  try {
+    const {
+      listPendingCustomerListings,
+      mergeListingRows,
+    } = require('./customer_listings');
+    const pendingListings = await listPendingCustomerListings(
+      categoryFilter || null,
+    );
+    merged = mergeListingRows(pendingListings, products);
+  } catch (error) {
+    console.warn('getPendingProductsForAdmin listings merge:', error?.message || error);
+  }
+
+  const pending = merged.filter((row) => productApprovalStatus(row) === 'pending');
   const scoped = categoryFilter
     ? pending.filter((row) => String(row.category || '').trim() === categoryFilter)
     : pending;
@@ -4785,10 +4799,21 @@ async function toggleProductApprovalStatus(
   const id = String(productId || '').trim();
   if (!id) throw new Error('productId is required.');
 
-  const existing = await selectSingle('merchant_products', 'id', id);
+  let existing = await selectSingle('merchant_products', 'id', id);
+  let fromCustomerListings = false;
+  if (!existing) {
+    try {
+      const { getCustomerListingById } = require('./customer_listings');
+      const listing = await getCustomerListingById(id);
+      if (listing) {
+        existing = { ...listing, phone: listing.owner_phone || listing.phone };
+        fromCustomerListings = true;
+      }
+    } catch (_) {}
+  }
   if (!existing) throw new Error('Product not found.');
 
-  const existingPhone = String(existing.phone || '').trim();
+  const existingPhone = String(existing.phone || existing.owner_phone || '').trim();
   if (
     !phonesOverlap(existingPhone, phoneKey) &&
     !phonesOverlap(existingPhone, merchantPhone)
@@ -4839,7 +4864,29 @@ async function toggleProductApprovalStatus(
     }
   }
 
-  const saved = await updateRow('merchant_products', 'id', id, patch);
+  let saved = null;
+  if (!fromCustomerListings) {
+    saved = await updateRow('merchant_products', 'id', id, patch);
+  }
+  try {
+    const { updateCustomerListingApproval } = require('./customer_listings');
+    const listingSaved = await updateCustomerListingApproval(id, {
+      is_approved: approved,
+      approval_status: approved ? 'approved' : 'rejected',
+      rejection_message_ar: approved
+        ? null
+        : String(rejectionMessageAr || 'تم رفض المحتوى من الإدارة.').trim(),
+      rejected_at: approved ? null : nowIso(),
+      available_until: patch.available_until,
+      category: patch.category,
+      sub_category: patch.sub_category,
+      listing_mode: patch.listing_mode,
+      updated_at: nowIso(),
+    });
+    if (listingSaved) saved = { ...existing, ...listingSaved, phone: existingPhone };
+  } catch (error) {
+    console.warn('updateCustomerListingApproval:', error?.message || error);
+  }
   if (!saved) throw new Error('Failed to update product approval.');
   await invalidateMarketplaceCatalogCaches();
   const productName = String(existing.name_ar ?? existing.nameAr ?? '').trim();

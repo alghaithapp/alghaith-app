@@ -87,7 +87,8 @@ class TaxiDistanceCalculator {
     return km;
   }
 
-  /// نص واضح للكابتن: كم يبعد الزبون (نقطة الانطلاق) عنه.
+  /// مسافة جوية فقط — للفلاتر الداخلية. لعرض الكابتن استخدم
+  /// [TaxiDriverPickupRoadDistance.awayLabel] (مسافة طريق).
   static String? formatDriverToPickupAwayAr({
     required double? driverLat,
     required double? driverLng,

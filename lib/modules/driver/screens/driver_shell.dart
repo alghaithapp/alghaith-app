@@ -295,6 +295,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
             TaxiRequestCoordinator.presentRequest(request, force: true);
           }
         }
+        // مزامنة خلفية فقط — العرض الفوري تم عبر inject أعلاه.
         unawaited(taxiProvider.fetchIncomingRequests());
       },
       onCancelled: (data) {

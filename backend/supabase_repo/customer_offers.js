@@ -19,6 +19,15 @@ const {
   normalizeProductImagePayload,
   serializeProductRowForClient,
 } = require('../services/image_refs');
+const {
+  saveCustomerListingRecord,
+  getCustomerListingById,
+  listCustomerListingsByDomain,
+  deleteCustomerListing,
+  mergeListingRows,
+  updateCustomerListingApproval,
+  DOMAINS,
+} = require('./customer_listings');
 
 const CUSTOMER_OFFER_LISTING_MODE = 'customer_offer';
 const DEFAULT_OFFER_LIVE_DAYS = 7;
@@ -120,10 +129,13 @@ async function saveCustomerOffer(phone, data = {}) {
 
   let existing = null;
   if (productId) {
-    existing = await selectSingle('merchant_products', 'id', productId);
+    const fromNew = await getCustomerListingById(productId);
+    existing = fromNew
+      ? { ...fromNew, phone: fromNew.owner_phone || fromNew.phone }
+      : await selectSingle('merchant_products', 'id', productId);
   }
   if (existing) {
-    if (!phonesOverlap(existing.phone, phoneKey)) {
+    if (!phonesOverlap(existing.phone || existing.owner_phone, phoneKey)) {
       throw new Error('Unauthorized offer update.');
     }
     if (
@@ -241,13 +253,24 @@ async function saveCustomerOffer(phone, data = {}) {
     payload.created_at = nowIso();
   }
 
-  let saved;
-  if (existing) {
-    saved = await updateRow('merchant_products', 'id', productId, payload);
-    if (!saved) throw new Error('Failed to update offer.');
-  } else {
-    saved = await saveRow('merchant_products', payload, 'id');
-  }
+  const listingPayload = {
+    ...payload,
+    service_id: 'offers',
+    sub_category: subCategory,
+    listing_mode: CUSTOMER_OFFER_LISTING_MODE,
+    prep_minutes: resolvedDurationDays,
+    action_label_en: resolvedContact,
+    action_label_ar: publisherName || null,
+    merchant_user_id: appUser?.id || null,
+    available_until: payload.available_until ?? null,
+  };
+
+  const saved = await saveCustomerListingRecord(listingPayload, {
+    domain: DOMAINS.offers,
+    ownerPhone: phoneKey,
+    legacyId: productId,
+  });
+  if (!saved) throw new Error('Failed to save offer.');
 
   try {
     const {
@@ -270,7 +293,11 @@ async function saveCustomerOffer(phone, data = {}) {
 async function listMyCustomerOffers(phone) {
   const phoneKey = await resolvePhoneKey(phone);
   const variants = getPhoneVariants(phoneKey);
-  const rows = await selectMany(
+  const fromNew = await listCustomerListingsByDomain(DOMAINS.offers, {
+    ownerPhone: phoneKey,
+    limit: 200,
+  });
+  const fromOld = await selectMany(
     'merchant_products',
     [
       { method: 'in', column: 'phone', value: variants },
@@ -281,7 +308,7 @@ async function listMyCustomerOffers(phone) {
   );
 
   const nowMs = Date.now();
-  return (rows || [])
+  return mergeListingRows(fromNew, fromOld || [])
     .filter((row) => isCustomerOfferRow(row))
     .map((row) => {
       const serialized = serializeProductRowForClient(row);
@@ -300,14 +327,14 @@ async function listMyCustomerOffers(phone) {
         offer_duration_days: readRequestedOfferDays(row),
         contact_phone:
           String(row.action_label_en || '').trim() ||
-          String(row.phone || '').trim(),
+          String(row.phone || row.owner_phone || '').trim(),
       };
     });
 }
 
 async function deleteCustomerOffer(phone, offerId) {
-  const { deleteMerchantProduct } = require('./merchants');
-  return deleteMerchantProduct(offerId, phone);
+  await deleteCustomerListing(offerId, phone);
+  return { success: true, archivedLegacy: true };
 }
 
 /**
@@ -319,9 +346,11 @@ async function applyOfferApprovalWindow(existing, patch) {
     patch.category ?? existing.category ?? existing.service_id ?? '',
   ).trim();
   if (category !== 'offers') return patch;
-  if (!(await hasColumn('merchant_products', 'available_until'))) return patch;
   const days = readRequestedOfferDays(existing);
   patch.available_until = offerLiveUntilIso(new Date(), days);
+  await updateCustomerListingApproval(existing.id, {
+    available_until: patch.available_until,
+  });
   return patch;
 }
 

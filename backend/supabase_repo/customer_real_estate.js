@@ -22,6 +22,14 @@ const {
   serializeProductRowForClient,
   isRemoteImageUrl,
 } = require('../services/image_refs');
+const {
+  saveCustomerListingRecord,
+  getCustomerListingById,
+  listCustomerListingsByDomain,
+  deleteCustomerListing,
+  mergeListingRows,
+  DOMAINS,
+} = require('./customer_listings');
 
 const ALLOWED_RE_SUB_CATEGORIES = new Set([
   'house',
@@ -150,10 +158,13 @@ async function saveCustomerRealEstateListing(phone, data = {}) {
 
   let existing = null;
   if (productId) {
-    existing = await selectSingle('merchant_products', 'id', productId);
+    const fromNew = await getCustomerListingById(productId);
+    existing = fromNew
+      ? { ...fromNew, phone: fromNew.owner_phone || fromNew.phone }
+      : await selectSingle('merchant_products', 'id', productId);
   }
   if (existing) {
-    if (!phonesOverlap(existing.phone, phoneKey)) {
+    if (!phonesOverlap(existing.phone || existing.owner_phone, phoneKey)) {
       throw new Error('Unauthorized real estate listing update.');
     }
     if (
@@ -286,13 +297,27 @@ async function saveCustomerRealEstateListing(phone, data = {}) {
     payload.created_at = nowIso();
   }
 
-  let saved;
-  if (existing) {
-    saved = await updateRow('merchant_products', 'id', productId, payload);
-    if (!saved) throw new Error('Failed to update real estate listing.');
-  } else {
-    saved = await saveRow('merchant_products', payload, 'id');
-  }
+  // دائماً اكتب الحقول كاملة للجدول الجديد (حتى لو لم توجد أعمدة في merchant_products).
+  const listingPayload = {
+    ...payload,
+    service_id: 'real_estate',
+    sub_category: subCategory,
+    listing_mode: listingMode,
+    action_label_en: resolvedContact,
+    action_label_ar: publisherName || 'عقارات',
+    neighborhood,
+    facade,
+    floor_count: Number.isFinite(floors) ? floors : null,
+    area_square_meter: Number.isFinite(area) ? area : null,
+    merchant_user_id: appUser?.id || null,
+  };
+
+  const saved = await saveCustomerListingRecord(listingPayload, {
+    domain: DOMAINS.real_estate,
+    ownerPhone: phoneKey,
+    legacyId: productId,
+  });
+  if (!saved) throw new Error('Failed to save real estate listing.');
 
   try {
     const {
@@ -321,7 +346,12 @@ async function listMyCustomerRealEstateListings(phone, options = {}) {
     0,
   );
 
-  const rows = await selectMany(
+  const fromNew = await listCustomerListingsByDomain(DOMAINS.real_estate, {
+    ownerPhone: phoneKey,
+    limit: pageSize + 1,
+    offset,
+  });
+  const fromOld = await selectMany(
     'merchant_products',
     [
       { method: 'in', column: 'phone', value: variants },
@@ -332,30 +362,30 @@ async function listMyCustomerRealEstateListings(phone, options = {}) {
     offset,
   );
 
-  const mapped = (rows || [])
+  const rows = mergeListingRows(fromNew, fromOld || [])
     .filter((row) => isRealEstateRow(row))
-    .slice(0, pageSize)
-    .map((row) => {
-      const serialized = serializeProductRowForClient(row);
-      // قائمة «عقاراتي»: صورة واحدة فقط لتقليل حجم الرد.
-      if (Array.isArray(serialized.gallery_images_base64)) {
-        serialized.gallery_images_base64 = serialized.gallery_images_base64
-          .map((entry) => String(entry || '').trim())
-          .filter(Boolean)
-          .slice(0, 1);
-      }
-      return {
-        ...serialized,
-        listing_source: 'customer',
-        contact_phone:
-          String(row.action_label_en || '').trim() ||
-          String(row.phone || '').trim(),
-      };
-    });
+    .sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+
+  const mapped = rows.slice(0, pageSize).map((row) => {
+    const serialized = serializeProductRowForClient(row);
+    if (Array.isArray(serialized.gallery_images_base64)) {
+      serialized.gallery_images_base64 = serialized.gallery_images_base64
+        .map((entry) => String(entry || '').trim())
+        .filter(Boolean)
+        .slice(0, 1);
+    }
+    return {
+      ...serialized,
+      listing_source: 'customer',
+      contact_phone:
+        String(row.action_label_en || '').trim() ||
+        String(row.phone || row.owner_phone || '').trim(),
+    };
+  });
 
   return {
     items: mapped,
-    hasMore: (rows || []).length > pageSize,
+    hasMore: rows.length > pageSize,
     offset,
     limit: pageSize,
   };
@@ -364,6 +394,12 @@ async function listMyCustomerRealEstateListings(phone, options = {}) {
 /** فحص خفيف لزر «عقاراتي» — بدون جلب الصور/المحتوى. */
 async function hasMyCustomerRealEstateListings(phone) {
   const phoneKey = await resolvePhoneKey(phone);
+  const fromNew = await listCustomerListingsByDomain(DOMAINS.real_estate, {
+    ownerPhone: phoneKey,
+    limit: 1,
+  });
+  if (fromNew.length > 0) return { hasListings: true };
+
   const variants = getPhoneVariants(phoneKey);
   const rows = await selectManyColumns(
     'merchant_products',
@@ -379,8 +415,9 @@ async function hasMyCustomerRealEstateListings(phone) {
 }
 
 async function deleteCustomerRealEstateListing(phone, listingId) {
-  const { deleteMerchantProduct } = require('./merchants');
-  return deleteMerchantProduct(listingId, phone);
+  await deleteCustomerListing(listingId, phone);
+  // أثناء الترحيل: لا نحذف من merchant_products (أرشيف حي).
+  return { success: true, archivedLegacy: true };
 }
 
 module.exports = {

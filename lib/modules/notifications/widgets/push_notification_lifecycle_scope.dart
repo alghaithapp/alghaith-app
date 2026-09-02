@@ -20,6 +20,8 @@ import '../../courier/providers/courier_provider_context.dart';
 import '../../../services/incoming_call_watcher.dart';
 import '../../../services/incoming_call_coordinator.dart';
 import '../../../services/taxi_request_coordinator.dart';
+import '../../taxi/utils/taxi_driver_location.dart';
+import '../../taxi/utils/taxi_driver_pickup_road_distance.dart';
 
 class PushNotificationLifecycleScope extends StatefulWidget {
   final Widget child;
@@ -107,11 +109,22 @@ class _PushNotificationLifecycleScopeState
     final title = isAdmin
         ? '🚕 الادمن'
         : '🚕 طلب تكسي جديد';
-    final body = isAdmin
+    var body = isAdmin
         ? 'طلب الادمن — افتح الطلب لعرض التفاصيل.'
         : (primary.pickupAddress.trim().isNotEmpty
             ? 'من: ${primary.pickupAddress}'
             : 'لديك طلب خدمة توصيل جديد');
+
+    final (driverLat, driverLng) = resolveDriverMapLatLng(context);
+    final awayLabel = await TaxiDriverPickupRoadDistance.awayLabel(
+      driverLat: driverLat,
+      driverLng: driverLng,
+      pickupLat: primary.pickupLat,
+      pickupLng: primary.pickupLng,
+    );
+    if (awayLabel != null && awayLabel.isNotEmpty) {
+      body = '$awayLabel · $body';
+    }
 
     HapticFeedback.heavyImpact();
     SystemSound.play(SystemSoundType.alert);
@@ -132,6 +145,7 @@ class _PushNotificationLifecycleScopeState
         'dropoffLat': primary.dropoffLat,
         'dropoffLng': primary.dropoffLng,
         'distanceKm': primary.distanceKm,
+        'driverAwayLabel': awayLabel ?? '',
         'taxiType': primary.taxiType.toApiName,
         'fare': primary.fare,
         'fareEconomic': primary.fareEconomic,

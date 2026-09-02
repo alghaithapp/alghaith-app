@@ -60,6 +60,8 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
   LatLng? _routeFromAnchor;
   String? _routePhaseKey;
   bool _routeFetchInFlight = false;
+  LatLng? _lastApproachRouteFrom;
+  DateTime? _lastApproachRouteAt;
 
   Timer? _timer;
   Timer? _nearbyTimer;
@@ -225,6 +227,19 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
     final needsDropoff = !request.isOpenTrip &&
         const {'picked_up', 'in_progress'}.contains(status);
     if (!needsApproach && !needsDropoff) return;
+
+    // مع taxi:location تتكرر الإشعارات كثيراً — لا نعيد جلب المسار في كل نبضة.
+    final now = DateTime.now();
+    final from = LatLng(request.driverLat!, request.driverLng!);
+    final lastFrom = _lastApproachRouteFrom;
+    final lastAt = _lastApproachRouteAt;
+    if (lastFrom != null && lastAt != null) {
+      final elapsedMs = now.difference(lastAt).inMilliseconds;
+      final movedM = const Distance().as(LengthUnit.Meter, lastFrom, from);
+      if (elapsedMs < 8000 && movedM < 40) return;
+    }
+    _lastApproachRouteFrom = from;
+    _lastApproachRouteAt = now;
     unawaited(_loadRoute(requestOverride: request));
   }
 

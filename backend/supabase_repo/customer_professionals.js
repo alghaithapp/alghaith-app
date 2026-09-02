@@ -206,7 +206,21 @@ async function getMyCustomerProfessionalProfile(phone, professionId = '') {
 
 async function listMyCustomerProfessionalProfiles(phone) {
   const phoneKey = await resolvePhoneKey(phone);
-  return listCustomerProfessionalServiceRows(phoneKey);
+  const {
+    listCustomerProfessionalsByPhone,
+  } = require('./customer_professional_store');
+  const fromNew = await listCustomerProfessionalsByPhone(phoneKey);
+  const fromOld = await listCustomerProfessionalServiceRows(phoneKey);
+  const map = new Map();
+  for (const row of fromOld) {
+    const key = String(row.professional_category_id || row.service_sub_category || '').trim();
+    if (key) map.set(key, row);
+  }
+  for (const row of fromNew) {
+    const key = String(row.professional_category_id || row.profession_id || '').trim();
+    if (key) map.set(key, row);
+  }
+  return [...map.values()];
 }
 
 async function hasMyCustomerProfessionalProfile(phone, professionId = '') {
@@ -280,7 +294,17 @@ async function saveCustomerProfessionalProfile(phone, data = {}) {
     throw new Error('أضف صورة شخصية أو لوجو.');
   }
 
+  const existingNew = await (async () => {
+    try {
+      const { getCustomerProfessional } = require('./customer_professional_store');
+      return await getCustomerProfessional(phoneKey, professionId);
+    } catch (_) {
+      return null;
+    }
+  })();
+
   const existing =
+    existingNew ||
     (await getMerchantServiceProfile(phoneKey, PROFESSIONALS_SERVICE_ID, professionId)) ||
     legacyMerchantProfessionalRow(await getMerchantProfile(phoneKey)) ||
     {};
@@ -371,12 +395,39 @@ async function saveCustomerProfessionalProfile(phone, data = {}) {
     payload.approval_status = 'pending';
   }
 
-  const saved = await saveMerchantServiceProfile(
-    phoneKey,
-    PROFESSIONALS_SERVICE_ID,
+  const {
+    upsertCustomerProfessional,
+    MIRROR,
+  } = require('./customer_professional_store');
+
+  const savedNew = await upsertCustomerProfessional(
     payload,
+    phoneKey,
     professionId,
   );
+
+  // مرآة اختيارية للجدول القديم أثناء الانتقال — لا تفشل الطلب إن فشلت.
+  if (MIRROR) {
+    try {
+      await saveMerchantServiceProfile(
+        phoneKey,
+        PROFESSIONALS_SERVICE_ID,
+        payload,
+        professionId,
+      );
+    } catch (error) {
+      console.warn(
+        'professional MSP mirror skipped:',
+        error?.message || error,
+      );
+    }
+  }
+
+  const saved = savedNew || (await getMerchantServiceProfile(
+    phoneKey,
+    PROFESSIONALS_SERVICE_ID,
+    professionId,
+  ));
 
   const { invalidateCache, invalidateCachePrefix } = require('../lib/response_cache');
   await Promise.all([
@@ -423,6 +474,12 @@ function serviceProfileToDirectoryRow(serviceRow, merchantShell = {}) {
 
 async function listCustomerProfessionalDirectoryRows(professionId = '') {
   const target = String(professionId || '').trim();
+
+  const {
+    listCustomerProfessionalsDirectory,
+  } = require('./customer_professional_store');
+  const fromNew = await listCustomerProfessionalsDirectory(target);
+
   const rows = await selectMany(
     'merchant_service_profiles',
     [{ method: 'eq', column: 'service_id', value: PROFESSIONALS_SERVICE_ID }],
@@ -441,7 +498,7 @@ async function listCustomerProfessionalDirectoryRows(professionId = '') {
     }
   }
 
-  return customerRows
+  const fromOld = customerRows
     .filter((row) => {
       const categoryId = String(
         row.professional_category_id ?? row.service_sub_category ?? '',
@@ -462,6 +519,19 @@ async function listCustomerProfessionalDirectoryRows(professionId = '') {
         merchantByPhone.get(String(row.phone || '').trim()) || {},
       ),
     );
+
+  // الجديد يفوز بنفس الهاتف+التخصص.
+  const map = new Map();
+  for (const row of fromOld) {
+    const key = `${String(row.phone || '').trim()}::${String(row.professional_category_id || '').trim()}`;
+    map.set(key, row);
+  }
+  for (const row of fromNew) {
+    const shaped = serviceProfileToDirectoryRow(row, {});
+    const key = `${String(shaped.phone || '').trim()}::${String(shaped.professional_category_id || '').trim()}`;
+    map.set(key, shaped);
+  }
+  return [...map.values()];
 }
 
 module.exports = {

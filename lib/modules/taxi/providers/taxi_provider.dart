@@ -18,7 +18,6 @@ import '../models/driver_model.dart';
 import '../services/taxi_api_service.dart';
 import '../services/taxi_favorites_service.dart';
 import '../utils/driver_readiness.dart';
-import '../utils/expanding_search_radius.dart';
 
 /// مزود حالة التكسي (Provider) — يدير الطلبات، السائقين القريبين، والـ Polling
 class TaxiProvider extends ChangeNotifier {
@@ -95,7 +94,6 @@ class TaxiProvider extends ChangeNotifier {
       removeIncomingRequest(id, cancelled: true);
       return false;
     }
-    if (!_canDriverSeeExpandingRequest(request)) return false;
     final index = _incomingRequests.indexWhere((r) => r.id == id);
     if (index >= 0) {
       _incomingRequests[index] = request;
@@ -106,24 +104,6 @@ class TaxiProvider extends ChangeNotifier {
     _sortIncomingRequests();
     notifyListeners();
     return true;
-  }
-
-  /// طلبات البحث المتوسّع تظهر فقط إن كان الكابتن ضمن النطاق الحالي.
-  bool _canDriverSeeExpandingRequest(TaxiRequest request) {
-    if (!request.isPending) return true;
-    if (!ExpandingSearchRadius.appliesToTaxiType(request.taxiType)) {
-      return true;
-    }
-    final lat = _incomingPollLat;
-    final lng = _incomingPollLng;
-    if (lat == null || lng == null) return false;
-    return ExpandingSearchRadius.isDriverWithinRadius(
-      driverLat: lat,
-      driverLng: lng,
-      pickupLat: request.pickupLat,
-      pickupLng: request.pickupLng,
-      createdAt: request.createdAt,
-    );
   }
 
   void removeIncomingRequest(String requestId, {bool cancelled = false}) {
@@ -156,6 +136,36 @@ class TaxiProvider extends ChangeNotifier {
   List<TaxiRequest> get requests => List.unmodifiable(_requests);
 
   TaxiRequest? get currentRequest => _currentRequest;
+
+  /// تحديث موقع الكابتن من Socket فوراً بدون إعادة جلب الطلب كاملاً.
+  void applySocketLocationUpdate(Map<String, dynamic> data) {
+    final current = _currentRequest;
+    if (current == null) return;
+    final id = (data['id'] ?? data['requestId'] ?? '').toString().trim();
+    if (id.isEmpty || id != current.id.trim()) return;
+    if (current.isCompleted || current.isCancelled) return;
+
+    final lat = (data['driverLat'] as num?)?.toDouble();
+    final lng = (data['driverLng'] as num?)?.toDouble();
+    if (lat == null || lng == null || lat == 0 || lng == 0) return;
+
+    final eta = (data['liveEtaSeconds'] as num?)?.toInt();
+    final etaKm = (data['liveEtaDistanceKm'] as num?)?.toDouble();
+    DateTime? updatedAt;
+    final rawUpdated = data['updatedAt'] ?? data['driverLocationUpdatedAt'];
+    if (rawUpdated != null) {
+      updatedAt = DateTime.tryParse(rawUpdated.toString());
+    }
+
+    _currentRequest = current.copyWith(
+      driverLat: lat,
+      driverLng: lng,
+      liveEtaSeconds: eta ?? current.liveEtaSeconds,
+      liveEtaDistanceKm: etaKm ?? current.liveEtaDistanceKm,
+      driverLocationUpdatedAt: updatedAt ?? DateTime.now(),
+    );
+    notifyListeners();
+  }
 
   TaxiRequest? get tripAwaitingRating => _tripAwaitingRating;
 
@@ -578,7 +588,34 @@ class TaxiProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final accepted = await TaxiApiService.acceptRequest(
+      // قبول عبر السوكت أولاً (مسار أقصر عبر VPS→باكند)، ثم HTTP كاحتياطي.
+      TaxiRequest? accepted;
+      try {
+        final token = _trimmedOrNull(ApiClient.instance.sessionToken);
+        if (token != null &&
+            token.isNotEmpty &&
+            TaxiSocketService.instance.isConnected) {
+          final result = await TaxiSocketService.instance.sendDriverAction(
+            token: token,
+            requestId: trimmedId,
+            statusKey: 'accepted',
+            statusAr: 'مقبول',
+            statusEn: 'Accepted',
+            driverName: driverName,
+            vehicleModel: vehicleModel,
+            plateNumber: plateNumber,
+            driverPhoto: driverPhoto,
+            carImage: carImage,
+          );
+          final data = result['data'];
+          if (data is Map) {
+            accepted = TaxiRequest.fromMap(Map<String, dynamic>.from(data));
+          }
+        }
+      } catch (_) {
+        accepted = null;
+      }
+      accepted ??= await TaxiApiService.acceptRequest(
         trimmedId,
         driverName: driverName,
         vehicleModel: vehicleModel,
@@ -591,7 +628,7 @@ class TaxiProvider extends ChangeNotifier {
       _incomingRequests.removeWhere((r) => r.id == trimmedId);
       _injectedIncomingRequests.remove(trimmedId);
       _syncedDriverAssignedRequests = _dedupeTaxiByStatusSource([
-        ..._syncedDriverAssignedRequests.where((r) => r.id != accepted.id),
+        ..._syncedDriverAssignedRequests.where((r) => r.id != accepted!.id),
         accepted,
       ]);
       unawaited(refreshTaxiRequests());
@@ -1212,9 +1249,13 @@ class TaxiProvider extends ChangeNotifier {
 
   int _pollIntervalSeconds({required bool isDriver}) {
     final config = AppConfigService.instance;
+    final socketLive = TaxiSocketService.instance.isConnected;
+
     if (isDriver) {
       final request = _currentRequest;
       if (request != null && !request.isCompleted && !request.isCancelled) {
+        // مع السوكت: الاستطلاع احتياطي أبطأ لحالة الرحلة فقط.
+        if (socketLive) return 12.clamp(10, 15);
         return config.activeTripPollIntervalSeconds.clamp(3, 15);
       }
       return config.pollingIntervalSeconds.clamp(5, 30);
@@ -1225,9 +1266,13 @@ class TaxiProvider extends ChangeNotifier {
       return config.pollingIntervalSeconds.clamp(5, 30);
     }
     if (request.isPending || request.isCancelRequested) {
+      // انتظار الكابتن ما زال يحتاج استطلاعاً أسرع نسبياً حتى مع السوكت.
+      if (socketLive) return config.pendingPollIntervalSeconds.clamp(4, 10);
       return config.pendingPollIntervalSeconds.clamp(2, 10);
     }
     if (request.hasAssignedDriver) {
+      // الموقع يأتي عبر taxi:location — HTTP كل 12ث كاحتياطي فقط.
+      if (socketLive) return 12.clamp(10, 15);
       return config.activeTripPollIntervalSeconds.clamp(3, 15);
     }
     return config.pollingIntervalSeconds.clamp(5, 30);
@@ -1304,6 +1349,9 @@ class TaxiProvider extends ChangeNotifier {
     _activePollEnabled = true;
     _pollIsDriver = isDriver;
     _pollPhone = phone?.trim();
+    if (!isDriver) {
+      TaxiSocketService.instance.addConnectionListener(_onTaxiSocketConnectionChanged);
+    }
     if (isDriver) {
       unawaited(loadDriverActiveRequest());
     } else {
@@ -1317,7 +1365,14 @@ class TaxiProvider extends ChangeNotifier {
     );
   }
 
+  void _onTaxiSocketConnectionChanged(bool connected) {
+    if (!_activePollEnabled || _pollIsDriver) return;
+    // عند الاتصال/الانقطاع نعيد جدولة الاستطلاع (سريع بدون سوكت، أبطأ معه).
+    _scheduleNextPoll();
+  }
+
   void updateIncomingPollLocation({double? lat, double? lng}) {
+    final hadLocation = _incomingPollLat != null && _incomingPollLng != null;
     var changed = false;
     if (lat != null && lat != _incomingPollLat) {
       _incomingPollLat = lat;
@@ -1327,7 +1382,15 @@ class TaxiProvider extends ChangeNotifier {
       _incomingPollLng = lng;
       changed = true;
     }
-    if (changed) notifyListeners();
+    if (!changed) return;
+    notifyListeners();
+    // أول موقع بعد فتح التطبيق: جلب فوري حتى تظهر الطلبات ضمن النطاق بلا انتظار المؤقت.
+    if (!hadLocation &&
+        _incomingPollingWanted &&
+        _incomingPollLat != null &&
+        _incomingPollLng != null) {
+      unawaited(fetchIncomingRequests());
+    }
   }
 
   List<TaxiRequest> _dedupeTaxiRequestsList(List<TaxiRequest> requests) {
@@ -1437,6 +1500,10 @@ class TaxiProvider extends ChangeNotifier {
     _incomingSnapshotReady = false;
     _seenIncomingRequestIds.clear();
     _incomingPoolTimer?.cancel();
+    TaxiSocketService.instance
+        .removeConnectionListener(_onIncomingSocketConnectionChanged);
+    TaxiSocketService.instance
+        .addConnectionListener(_onIncomingSocketConnectionChanged);
     fetchIncomingRequests();
     _startIncomingRealtime(phone: phone);
     if (!_appInBackground) {
@@ -1447,12 +1514,24 @@ class TaxiProvider extends ChangeNotifier {
   void _restartIncomingPoolTimer() {
     _incomingPoolTimer?.cancel();
     if (!_incomingPollingWanted || _appInBackground) return;
-    // استطلاع احتياطي فقط والتطبيق في المقدمة — في الخلفية نعتمد على FCM الخارجي.
-    final incomingSeconds =
+    // مع السوكت: استطلاع احتياطي أبطأ. بدونه: أسرع حتى لا يفوت الكابتن طلباً.
+    final configured =
         AppConfigService.instance.driverIncomingPollIntervalSeconds.clamp(5, 30);
+    final incomingSeconds = TaxiSocketService.instance.isConnected
+        ? configured.clamp(12, 30)
+        : configured.clamp(5, 8);
     _incomingPoolTimer = Timer.periodic(Duration(seconds: incomingSeconds), (_) async {
       await fetchIncomingRequests();
     });
+  }
+
+  void _onIncomingSocketConnectionChanged(bool connected) {
+    if (!_incomingPollingWanted || _appInBackground) return;
+    if (connected) {
+      // بعد إعادة الاتصال: جلب فوري لأي طلب فات أثناء الانقطاع.
+      unawaited(fetchIncomingRequests());
+    }
+    _restartIncomingPoolTimer();
   }
 
   /// عند إطفاء الشاشة/الخلفية: أوقف استطلاع الطلبات الواردة واعتمد إشعار النظام.
@@ -1478,10 +1557,14 @@ class TaxiProvider extends ChangeNotifier {
     _cancelBoostTimers();
     _activeRequestChannel?.unsubscribe();
     _activeRequestChannel = null;
+    TaxiSocketService.instance
+        .removeConnectionListener(_onTaxiSocketConnectionChanged);
   }
 
   void stopIncomingPolling() {
     _incomingPollingWanted = false;
+    TaxiSocketService.instance
+        .removeConnectionListener(_onIncomingSocketConnectionChanged);
     _incomingPoolTimer?.cancel();
     _incomingPoolTimer = null;
     _incomingRequests = [];

@@ -984,11 +984,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
   const savedRow = await saveRow('taxi_requests', payload, 'id');
   const saved = readTaxiMeta(savedRow);
 
-  // Push + بحث السائقين في الخلفية — الرد للزبون فوراً بعد الحفظ (Realtime يُطلق مع INSERT).
-  scheduleNewTaxiRequestNotifications(saved, requestPayload, taxiType);
-
-  // بث لحظي: أثناء نافذة أولوية التكسي الاقتصادي يُرسل فقط لكابتن الأولوية.
-  // بعد انتهائها (أو لغير الاقتصادي) يُبث لغرفة النوع بالكامل.
+  // بث لحظي أولاً — وصول الطلب للكابتن قبل أي عمل خلفية (دفع/بحث).
   try {
     const { socketBroadcast, driverTypeRoom, driverRoom, adminOpsRoom } = require('../../../lib/socket_broadcast');
     const formatted = formatTaxiRequestForClient(savedRow);
@@ -1026,6 +1022,9 @@ async function createTaxiRequest(customerPhone, data = {}) {
   } catch (socketError) {
     console.error('taxi socket broadcast pool_new error:', socketError?.message || socketError);
   }
+
+  // Push + بحث السائقين في الخلفية — الرد للزبون فوراً بعد الحفظ.
+  scheduleNewTaxiRequestNotifications(saved, requestPayload, taxiType);
 
   const { recordRequestCreated } = require('../../../services/taxi_metrics_service');
   recordRequestCreated();
@@ -2182,11 +2181,50 @@ async function updateDriverTripLocation(driverPhone, requestId, lat, lng) {
     console.error('driver location fast upsert error:', error?.message || error);
   });
 
+  const broadcastTripLocation = (customerPhone, extras = {}) => {
+    try {
+      const {
+        socketBroadcast,
+        customerRoom,
+        tripRoom,
+      } = require('../../../lib/socket_broadcast');
+      const payload = {
+        id,
+        driverLat,
+        driverLng,
+        updatedAt: extras.updatedAt || nowIso(),
+        liveEtaSeconds: extras.liveEtaSeconds ?? null,
+        liveEtaDistanceKm: extras.liveEtaDistanceKm ?? null,
+      };
+      const customer = String(customerPhone || '').trim();
+      if (customer) {
+        void socketBroadcast({
+          room: customerRoom(customer),
+          event: 'taxi:location',
+          payload,
+        });
+      }
+      void socketBroadcast({
+        room: tripRoom(id),
+        event: 'taxi:location',
+        payload,
+      });
+    } catch (error) {
+      console.warn('taxi location socket broadcast:', error?.message || error);
+    }
+  };
+
   // قفل قصير يمنع سباق تحديثات الموقع من إعادة إشعار التأخر عدة مرات.
   const lock = await acquireLock(`taxi:location:${id}`, 5_000);
   if (!lock.ok) {
     const existing = await selectSingle('taxi_requests', 'id', id);
     if (!existing) throw new Error('Request not found.');
+    const meta = readTaxiMeta(existing);
+    // حتى مع القفل: نبث الإحداثيات الأخيرة للخريطة الفورية.
+    broadcastTripLocation(meta.customerPhone, {
+      liveEtaSeconds: meta.payload?.liveEtaSeconds,
+      liveEtaDistanceKm: meta.payload?.liveEtaDistanceKm,
+    });
     return formatTaxiRequestForClient(existing);
   }
 
@@ -2241,6 +2279,12 @@ async function updateDriverTripLocation(driverPhone, requestId, lat, lng) {
     await updateRow('taxi_requests', 'id', id, {
       request_payload: nextPayload,
       updated_at: updatedAt,
+    });
+
+    broadcastTripLocation(meta.customerPhone, {
+      updatedAt,
+      liveEtaSeconds: nextPayload.liveEtaSeconds,
+      liveEtaDistanceKm: nextPayload.liveEtaDistanceKm,
     });
 
     return formatTaxiRequestForClient(await selectSingle('taxi_requests', 'id', id));
@@ -2834,35 +2878,9 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
   if (
     !isBazaarDelivery &&
     !inPriorityWindow &&
-    !notifyOptions.restrictToPhones &&
-    usesExpandingTaxiSearch(taxiType) &&
-    !broadcastAllEconomic &&
-    Number(requestPayload.pickupLat) &&
-    Number(requestPayload.pickupLng)
+    !notifyOptions.restrictToPhones
   ) {
-    const radiusKm = matchingRadiusKm(createdAt);
-    try {
-      nearbyDrivers = await getNearbyDrivers(
-        requestPayload.pickupLat,
-        requestPayload.pickupLng,
-        taxiType,
-        rejectedIds,
-        radiusKm,
-      );
-    } catch (error) {
-      console.error('taxi expanding nearby drivers error:', error?.message || error);
-    }
-    notifyOptions = {
-      ...notifyOptions,
-      matchingRadiusKm: radiusKm,
-    };
-  } else if (
-    !isBazaarDelivery &&
-    !inPriorityWindow &&
-    !notifyOptions.restrictToPhones &&
-    (!usesExpandingTaxiSearch(taxiType) || broadcastAllEconomic)
-  ) {
-    // تكتك/واز، أو اقتصادي بعد 25ث: كل الكباتن المتصلين من نفس النوع + المعتمدون المتاحون.
+    // كل الكباتن المتصلين من نفس النوع + المعتمدون — بدون فلتر مسافة / رادار.
     try {
       nearbyDrivers = await driverLocations.getActiveDriversByTaxiType({
         taxiType,
@@ -3208,19 +3226,11 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
       if (alreadyRejected) continue;
     }
 
+    // بدون فلتر مسافة: كل طلبات النوع تظهر للكابتن (المسافة للعرض فقط إن توفّر الموقع).
     let roundedDistance = 0;
     if (hasLocation && meta.pickupLat && meta.pickupLng) {
       const distance = haversineDistance(lat, lng, meta.pickupLat, meta.pickupLng);
       roundedDistance = Math.round(distance * 100) / 100;
-      if (usesExpandingTaxiSearch(driverType)) {
-        const radiusKm = matchingRadiusKm(meta.createdAt || meta.payload?.createdAt);
-        if (roundedDistance > radiusKm + 0.05) continue;
-      }
-    } else if (!hasLocation) {
-      // بدون موقع: لا نعرض طلبات البحث المتوسّع (لا يمكن التحقق من المسافة).
-      if (usesExpandingTaxiSearch(driverType)) continue;
-    } else {
-      continue;
     }
 
     withinRadius.push(buildCandidate(row, meta, roundedDistance));

@@ -112,9 +112,16 @@ class PushNotificationInbox {
               ? '🚕 الادمن'
               : '$title — الادمن')
           : title;
-      final displayBody = isAdminCustomer && body.trim().isEmpty
+      var displayBody = isAdminCustomer && body.trim().isEmpty
           ? 'طلب الادمن — افتح التطبيق لعرض التفاصيل.'
           : body;
+      final awayLabel =
+          (message.data['driverAwayLabel'] ?? '').toString().trim();
+      if (awayLabel.isNotEmpty && !displayBody.contains('يبعد عنك')) {
+        displayBody = displayBody.trim().isEmpty
+            ? awayLabel
+            : '$awayLabel · $displayBody';
+      }
       // حتى والتطبيق مفتوح: إشعار خارجي في شريط الإشعارات.
       await _showTaxiNotification(
         id: requestId.hashCode,

@@ -292,21 +292,36 @@ async function main() {
           }
           return;
         }
+        // القبول له مسار مخصص (/accept) — لا يعمل عبر /status من pending.
+        const isAccept = statusKey === 'accepted';
+        const endpoint = isAccept
+          ? `${BACKEND_URL}/db/taxi/accept`
+          : `${BACKEND_URL}/db/taxi/status`;
+        const bodyPayload = isAccept
+          ? {
+              requestId,
+              driverName: data.driverName || undefined,
+              vehicleModel: data.vehicleModel || undefined,
+              plateNumber: data.plateNumber || undefined,
+              driverPhoto: data.driverPhoto || undefined,
+              carImage: data.carImage || undefined,
+            }
+          : {
+              requestId,
+              statusKey,
+              statusAr: data.statusAr || undefined,
+              statusEn: data.statusEn || undefined,
+              collectedFare: data.collectedFare ?? data.fare ?? undefined,
+            };
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 15000);
-        const res = await fetch(`${BACKEND_URL}/db/taxi/status`, {
+        const res = await fetch(endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({
-            requestId,
-            statusKey,
-            statusAr: data.statusAr || undefined,
-            statusEn: data.statusEn || undefined,
-            collectedFare: data.collectedFare ?? data.fare ?? undefined,
-          }),
+          body: JSON.stringify(bodyPayload),
           signal: controller.signal,
         });
         clearTimeout(timer);

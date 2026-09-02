@@ -2343,6 +2343,15 @@ async function deleteMerchantProduct(id, phone) {
 
   const existing = await selectSingle('merchant_products', 'id', productId);
   if (!existing) {
+    // قد يكون الإعلان انتقل إلى customer_listings فقط.
+    try {
+      const { deleteCustomerListing, getCustomerListingById } = require('./customer_listings');
+      const listing = await getCustomerListingById(productId);
+      if (listing) {
+        await deleteCustomerListing(productId, phoneKey || phone);
+        return { success: true, deleted: 1, source: 'customer_listings' };
+      }
+    } catch (_) {}
     return { success: true, deleted: 0 };
   }
 
@@ -2351,6 +2360,28 @@ async function deleteMerchantProduct(id, phone) {
     if (ownerPhone && !phonesOverlap(ownerPhone, phoneKey)) {
       throw new Error('Unauthorized to delete this product.');
     }
+  }
+
+  // حماية الترحيل: إعلانات الزبون (عقارات/مستعمل/عروض) لا تُحذف من merchant_products.
+  const category = String(existing.category || existing.service_id || '').trim();
+  const listingMode = String(existing.listing_mode || '').trim();
+  const isProtectedCustomerListing =
+    category === 'real_estate' ||
+    (category === 'used' && listingMode === 'customer_used') ||
+    (category === 'offers' && listingMode === 'customer_offer');
+  if (isProtectedCustomerListing) {
+    try {
+      const { deleteCustomerListing } = require('./customer_listings');
+      await deleteCustomerListing(productId, phoneKey || phone);
+    } catch (error) {
+      console.warn('deleteCustomerListing during protected delete:', error?.message || error);
+    }
+    return {
+      success: true,
+      deleted: 0,
+      archivedLegacy: true,
+      message: 'Customer listing removed from customer_listings; merchant_products kept as archive.',
+    };
   }
 
   // احذف بالمعرّف بعد التحقق من الملكية — تجنّب فشل صامت بسبب اختلاف صيغة رقم الهاتف.
@@ -3307,13 +3338,33 @@ async function getMarketplaceStats() {
 }
 
 async function listRestaurantStores(subCategoryId = '', { compact = false } = {}) {
-  return listMerchantStoresByService({
+  const fromMerchant = await listMerchantStoresByService({
     serviceId: 'restaurant',
     productCategory: 'restaurant',
     subCategoryId,
     marketplaceCategory: 'restaurant',
     compact,
   });
+
+  let fromCustomer = [];
+  try {
+    const { listCustomerRestaurantStores } = require('./customer_restaurants');
+    fromCustomer = await listCustomerRestaurantStores({ subCategoryId, compact });
+  } catch (error) {
+    console.warn('listRestaurantStores customer merge:', error?.message || error);
+  }
+
+  const map = new Map();
+  for (const store of fromMerchant || []) {
+    const phone = String(store.phone || store.merchantPhone || '').trim();
+    if (phone) map.set(phone, store);
+  }
+  for (const store of fromCustomer || []) {
+    const phone = String(store.phone || '').trim();
+    if (!phone) continue;
+    map.set(phone, { ...(map.get(phone) || {}), ...store });
+  }
+  return [...map.values()];
 }
 
 async function listCatalogProducts(category = '', subCategoryId = '') {
@@ -3347,6 +3398,32 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
     2000
   );
 
+  // دمج إعلانات الزبون من الجدول الجديد (used/offers) دون فقدان الصفوف القديمة.
+  let mergedProducts = products;
+  try {
+    const {
+      listCustomerListingsByDomain,
+      mergeListingRows,
+      DOMAINS,
+    } = require('./customer_listings');
+    if (!categoryFilter || categoryFilter === 'used') {
+      const usedRows = await listCustomerListingsByDomain(DOMAINS.used, {
+        approvedOnly: false,
+        limit: 2000,
+      });
+      mergedProducts = mergeListingRows(usedRows, mergedProducts);
+    }
+    if (!categoryFilter || categoryFilter === 'offers') {
+      const offerRows = await listCustomerListingsByDomain(DOMAINS.offers, {
+        approvedOnly: false,
+        limit: 2000,
+      });
+      mergedProducts = mergeListingRows(offerRows, mergedProducts);
+    }
+  } catch (error) {
+    console.warn('listCatalogProducts customer_listings merge:', error?.message || error);
+  }
+
   const {
     isEdenPrintingCategory,
     isEdenPrintingOwnerPhone,
@@ -3354,7 +3431,7 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
   } = require('../lib/eden_printing');
 
   const nowMs = Date.now();
-  return products
+  return mergedProducts
     .filter((row) => {
       if (row.is_available === false) return false;
   if (
@@ -3542,6 +3619,47 @@ async function listRealEstateListings(
   const chunkSize = Math.max(pageSize * 2, 40);
   const maxScan = pageOffset + pageSize + chunkSize;
 
+  // ابدأ بصفوف الجدول الجديد ثم أكمل من الأرشيف القديم.
+  try {
+    const {
+      listCustomerListingsByDomain,
+      DOMAINS,
+    } = require('./customer_listings');
+    const listingFilters = {
+      approvedOnly: false,
+      limit: maxScan,
+      offset: 0,
+    };
+    if (target) listingFilters.subCategory = target;
+    if (modeFilter) listingFilters.listingMode = modeFilter;
+    const fromNew = await listCustomerListingsByDomain(
+      DOMAINS.real_estate,
+      listingFilters,
+    );
+    for (const row of fromNew) {
+      if (row.is_available === false) continue;
+      if (
+        row.stock_quantity !== null &&
+        row.stock_quantity !== undefined &&
+        Number(row.stock_quantity) <= 0
+      ) {
+        continue;
+      }
+      if (!isProductApproved(row)) continue;
+      if (neighborhoodFilter) {
+        const rowNeighborhood = String(row.neighborhood || '')
+          .trim()
+          .toLowerCase();
+        if (!rowNeighborhood.includes(neighborhoodFilter)) continue;
+      }
+      collected.push(row);
+    }
+  } catch (error) {
+    console.warn('listRealEstateListings customer_listings:', error?.message || error);
+  }
+
+  const seenIds = new Set(collected.map((row) => String(row.id)));
+
   while (collected.length < pageOffset + pageSize + 1 && dbOffset < maxScan) {
     const products = await selectMany(
       'merchant_products',
@@ -3558,6 +3676,7 @@ async function listRealEstateListings(
     if (products.length < chunkSize) exhausted = true;
 
     for (const row of products) {
+      if (seenIds.has(String(row.id))) continue;
       if (row.is_available === false) continue;
       if (
         row.stock_quantity !== null &&
@@ -3573,6 +3692,7 @@ async function listRealEstateListings(
           .toLowerCase();
         if (!rowNeighborhood.includes(neighborhoodFilter)) continue;
       }
+      seenIds.add(String(row.id));
       collected.push(row);
       if (collected.length >= pageOffset + pageSize + 1) break;
     }

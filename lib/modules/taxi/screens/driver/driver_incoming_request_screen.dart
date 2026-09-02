@@ -9,6 +9,7 @@ import '../../models/taxi_request.dart';
 import '../../providers/taxi_provider.dart';
 import '../../utils/taxi_distance_calculator.dart';
 import '../../utils/taxi_driver_location.dart';
+import '../../utils/taxi_driver_pickup_road_distance.dart';
 import '../../utils/taxi_driver_request_actions.dart';
 import '../../utils/taxi_stop_wait_options.dart';
 import '../../widgets/taxi_admin_request_badge.dart';
@@ -44,6 +45,8 @@ class _DriverIncomingRequestScreenState
   bool _rejecting = false;
   TaxiProvider? _taxi;
   bool _seenInIncomingList = false;
+  String? _awayLabel;
+  bool _awayLoading = false;
 
   @override
   void initState() {
@@ -71,6 +74,24 @@ class _DriverIncomingRequestScreenState
           .any((r) => r.id == widget.request.id);
       _taxi?.addListener(_onTaxiChanged);
       unawaited(_verifyStillAvailable());
+      unawaited(_loadRoadAwayLabel());
+    });
+  }
+
+  Future<void> _loadRoadAwayLabel() async {
+    if (!mounted) return;
+    final (driverLat, driverLng) = resolveDriverMapLatLng(context);
+    setState(() => _awayLoading = true);
+    final label = await TaxiDriverPickupRoadDistance.awayLabel(
+      driverLat: driverLat,
+      driverLng: driverLng,
+      pickupLat: widget.request.pickupLat,
+      pickupLng: widget.request.pickupLng,
+    );
+    if (!mounted) return;
+    setState(() {
+      _awayLabel = label;
+      _awayLoading = false;
     });
   }
 
@@ -253,13 +274,7 @@ class _DriverIncomingRequestScreenState
     final customerName = request.customerNameAr.trim().isNotEmpty
         ? request.customerNameAr.trim()
         : 'زبون';
-    final (driverLat, driverLng) = resolveDriverMapLatLng(context);
-    final awayLabel = TaxiDistanceCalculator.formatDriverToPickupAwayAr(
-      driverLat: driverLat,
-      driverLng: driverLng,
-      pickupLat: request.pickupLat,
-      pickupLng: request.pickupLng,
-    );
+    final awayLabel = _awayLabel;
     final tripDistanceLabel = request.billedDistanceKm > 0
         ? 'الرحلة ${TaxiDistanceCalculator.formatDistanceKm(request.billedDistanceKm)}'
         : null;
@@ -391,7 +406,9 @@ class _DriverIncomingRequestScreenState
                                   runSpacing: 6,
                                   children: [
                                     _InfoChip(label: request.taxiType.labelAr),
-                                    if (awayLabel != null)
+                                    if (_awayLoading)
+                                      const _InfoChip(label: 'حساب المسافة…')
+                                    else if (awayLabel != null)
                                       _InfoChip(
                                         label: awayLabel,
                                         highlighted: true,
@@ -432,7 +449,18 @@ class _DriverIncomingRequestScreenState
                               label: 'من — نقطة الانطلاق',
                               address: request.pickupAddressAr,
                             ),
-                            if (awayLabel != null) ...[
+                            if (_awayLoading) ...[
+                              const SizedBox(height: 8),
+                              const Text(
+                                'جاري حساب مسافة الطريق…',
+                                style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF7DD3FC),
+                                ),
+                              ),
+                            ] else if (awayLabel != null) ...[
                               const SizedBox(height: 8),
                               Text(
                                 awayLabel,
