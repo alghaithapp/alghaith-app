@@ -97,9 +97,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     List<Map<String, dynamic>> stores,
   ) {
     final openStores = stores.where((store) {
-      final profile = store['profile'] is Map
-          ? Map<String, dynamic>.from(store['profile'] as Map)
-          : store;
+      final profile = _asStoreProfile(store);
       final raw = profile['is_open'] ?? profile['isOpen'];
       if (raw is bool) return raw;
       final normalized = raw?.toString().trim().toLowerCase();
@@ -107,6 +105,13 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     }).toList();
     if (!_isEdenPrintingChannel) return openStores;
     return EdenPrinting.pinStoresInOrder(openStores);
+  }
+
+  /// يضمن وجود خريطة ملف حتى لو رجع الخادم المتجر بشكل مسطّح بدون profile.
+  Map<String, dynamic> _asStoreProfile(Map store) {
+    final raw = store['profile'];
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    return Map<String, dynamic>.from(store);
   }
 
   bool get _isRestaurantsSection =>
@@ -307,7 +312,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   /// منتجات مطاعم فعلية، وليس مجرد وجود restaurant في service_ids
   /// (مثلاً متجر كوزمتيك قد يحوي service_id restaurant خطأً).
   bool _isRestaurantStore(Map store) {
-    final profile = (store['profile'] as Map?) ?? store;
+    final profile = _asStoreProfile(store);
     final primary = profile['primary_service_id']?.toString() ?? '';
     if (primary == 'restaurant') return true;
 
@@ -386,7 +391,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   bool _storeMatchesCuisineFilter(Map store) {
     if (!widget.showCuisineFilters) return true;
 
-    final profile = (store['profile'] as Map?) ?? store;
+    final profile = _asStoreProfile(store);
     final rawCategory =
         profile['restaurantCategory'] ?? profile['restaurant_category'];
     if (!FoodVenueTypes.matchesVenueFilter(rawCategory?.toString(), _selectedFilter)) {
@@ -430,7 +435,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   }) {
     final stores = _stores.where(_storeHasVisibleProducts).toList();
     final filteredBase = stores.where((s) {
-      final p = s['profile'] as Map;
+      final p = _asStoreProfile(s);
       return _storeMatchesTextSearch(p, searchQuery) &&
           _storeMatchesCuisineFilter(s) &&
           _storeMatchesBazaarKind(s) &&
@@ -441,7 +446,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   }
 
   Future<void> _openStore(Map<String, dynamic> store) async {
-    final profile = Map<String, dynamic>.from(store['profile'] as Map);
+    final profile = _asStoreProfile(store);
     if (_isEdenPrintingChannel) {
       Navigator.of(context).push(
         CupertinoPageRoute(
@@ -678,10 +683,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                           const SizedBox(height: 10),
                                       itemBuilder: (context, index) {
                                         final store = results[index];
-                                        final profile =
-                                            Map<String, dynamic>.from(
-                                          store['profile'] as Map,
-                                        );
+                                        final profile = _asStoreProfile(store);
                                         final name =
                                             MerchantProfileFields.name(profile);
                                         final cuisine =
@@ -934,9 +936,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
     if (_openNowOnly) {
       list = list.where((store) {
-        final profile = store['profile'];
-        if (profile is! Map) return false;
-        return _storeIsOpenNow(profile);
+        return _storeIsOpenNow(_asStoreProfile(store));
       }).toList();
     }
 
@@ -944,8 +944,8 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     final userLng = customer.customerLongitude;
 
     list.sort((a, b) {
-      final profileA = Map<String, dynamic>.from(a['profile'] as Map);
-      final profileB = Map<String, dynamic>.from(b['profile'] as Map);
+      final profileA = _asStoreProfile(a);
+      final profileB = _asStoreProfile(b);
 
       switch (_sortMode) {
         case _StoreSortMode.nearest:
@@ -2044,9 +2044,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                 }
 
                                 final store = visible[index];
-                                final profile = Map<String, dynamic>.from(
-                                  store['profile'] as Map,
-                                );
+                                final profile = _asStoreProfile(store);
                                 final isRestaurant = widget.storeKind ==
                                         MerchantStoreKind.restaurant ||
                                     (_isBazaarChannel &&

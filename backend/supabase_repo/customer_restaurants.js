@@ -349,37 +349,52 @@ async function listCustomerRestaurantStores({ subCategoryId = '', compact = fals
       })
       .map((row) => {
         const serialized = serializeCustomerRestaurant(row);
-        if (compact) {
-          return {
-            phone: serialized.phone,
-            storeName: serialized.storeName,
-            restaurantCategory: serialized.restaurantCategory,
-            restaurantCuisine: serialized.restaurantCuisine,
-            isOpen: serialized.is_open,
-            coverImageUrl: serialized.cover_image_url,
-            logoImageUrl: serialized.logo_image_url,
-            address: serialized.address,
-            latitude: serialized.latitude,
-            longitude: serialized.longitude,
-          };
-        }
-        return {
+        const profile = {
           phone: serialized.phone,
+          store_name: serialized.store_name,
           storeName: serialized.storeName,
           description: serialized.description,
+          restaurant_category: serialized.restaurant_category,
           restaurantCategory: serialized.restaurantCategory,
+          restaurant_cuisine: serialized.restaurant_cuisine,
           restaurantCuisine: serialized.restaurantCuisine,
+          service_sub_category: serialized.service_sub_category,
           address: serialized.address,
           whatsapp: serialized.whatsapp,
-          openTime: serialized.open_time,
-          closeTime: serialized.close_time,
-          coverImageUrl: serialized.cover_image_url,
-          logoImageUrl: serialized.logo_image_url,
-          isOpen: serialized.is_open,
-          isApproved: serialized.is_approved,
+          open_time: serialized.open_time,
+          close_time: serialized.close_time,
+          cover_image_url: serialized.cover_image_url,
+          logo_image_url: serialized.logo_image_url,
+          profile_image_base64: serialized.profile_image_base64,
+          is_open: serialized.is_open,
+          is_approved: serialized.is_approved,
+          approval_status: serialized.approval_status,
+          is_frozen: serialized.is_frozen,
           latitude: serialized.latitude,
           longitude: serialized.longitude,
+          primary_service_id: RESTAURANT_SERVICE_ID,
+          service_ids: [RESTAURANT_SERVICE_ID],
           source: 'customer_restaurant',
+        };
+        // نفس شكل متاجر التاجر حتى لا ينهار تطبيق الزبون عند قراءة store['profile'].
+        return {
+          profile,
+          products: [],
+          productCount: 0,
+          hasRestaurantProducts: true,
+          compact: Boolean(compact),
+          source: 'customer_restaurant',
+          // حقول مختصرة للتوافق مع أي قارئ قديم يتوقع المستوى الأعلى.
+          phone: serialized.phone,
+          storeName: serialized.storeName,
+          restaurantCategory: serialized.restaurantCategory,
+          restaurantCuisine: serialized.restaurantCuisine,
+          isOpen: serialized.is_open,
+          coverImageUrl: serialized.cover_image_url,
+          logoImageUrl: serialized.logo_image_url,
+          address: serialized.address,
+          latitude: serialized.latitude,
+          longitude: serialized.longitude,
         };
       });
   } catch (error) {

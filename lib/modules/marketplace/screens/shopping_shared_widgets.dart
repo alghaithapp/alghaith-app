@@ -276,7 +276,10 @@ class ShopRestaurantCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final profile = Map<String, dynamic>.from(data['profile'] as Map);
+    final rawProfile = data['profile'];
+    final profile = Map<String, dynamic>.from(
+      rawProfile is Map ? rawProfile : data,
+    );
     final isOpenNow = MerchantProfileFields.isAcceptingCustomerCalls(profile);
     final storeName = MerchantProfileFields.name(profile);
     final description = profile['description']?.toString().trim() ?? '';
