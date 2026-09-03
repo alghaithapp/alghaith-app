@@ -691,36 +691,13 @@ class TaxiTripDraftController extends ChangeNotifier {
     final stopFee = this.stopFee;
     final pickup = pickupCoord;
     final dropoff = dropoffCoord;
-    final interGov = TaxiFareCalculator.isInterGovernorateTrip(
-      oneWayDistanceKm: distance,
-      pickupAddress: pickupController.text,
-      dropoffAddress: dropoffController.text,
-      pickupLat: pickup?.latitude,
-      pickupLng: pickup?.longitude,
-      dropoffLat: dropoff?.latitude,
-      dropoffLng: dropoff?.longitude,
-    );
 
-    final localEconomic = TaxiFareCalculator.fareForTypeWithRoundTrip(
-          distance,
-          TaxiType.economic,
-          roundTrip,
-          interGovernorate: interGov,
-        ) +
-        stopFee;
-    final localStarx11 = TaxiFareCalculator.fareForTypeWithRoundTrip(
-          distance,
-          TaxiType.starx11,
-          roundTrip,
-          interGovernorate: interGov,
-        ) +
-        stopFee;
-
+    // المصدر الوحيد للأجرة: الباكند — لا حساب محلي يسبق الاستجابة.
     if (token != _fareEstimateToken) return;
     fareTuktuk = 0;
     fareWazz = 0;
-    fareEconomic = localEconomic;
-    fareStarx11 = localStarx11;
+    fareEconomic = 0;
+    fareStarx11 = 0;
     notifyListeners();
 
     try {
@@ -741,13 +718,11 @@ class TaxiTripDraftController extends ChangeNotifier {
       if (fares.containsKey('starx11')) {
         fareStarx11 = (fares['starx11'] ?? 0) + stopFee;
       } else if (fares.containsKey('economic')) {
-        fareStarx11 =
-            TaxiFareCalculator.applyStarx11Markup(fares['economic'] ?? 0) +
-                stopFee;
+        fareStarx11 = (fares['economic'] ?? 0) + stopFee;
       }
       notifyListeners();
     } catch (_) {
-      // الإبقاء على السعر المحلي
+      // بدون تسعير محلي بديل — تبقى الأجرة 0 حتى إعادة المحاولة.
     } finally {
       if (token == _fareEstimateToken) {
         _isCalculatingFares = false;

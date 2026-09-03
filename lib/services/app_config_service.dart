@@ -143,7 +143,7 @@ class AppConfigService {
   double get flatKmRateMinKm {
     final fromNew = _d(taxiPricing, 'flatKmRateMinKm', 0);
     if (fromNew > 0) return fromNew;
-    return 13;
+    return 15;
   }
 
   double get interGovernorateMinKm => flatKmRateMinKm;

@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { loadTaxiPricing, saveTaxiPricing } from '../../../admin-api';
+import React, { useCallback, useEffect, useState } from 'react';
+import { estimateTaxiFare, loadTaxiPricing, saveTaxiPricing } from '../../../admin-api';
 import type { TaxiPricingConfig, TaxiTypePricing } from '../../../admin-types';
 import { AdminNumberInput } from '../../components/AdminNumberInput';
 import { formatAdminMoney, formatAdminNumber } from '../../utils/formatNumbers';
@@ -36,7 +36,7 @@ const DEFAULT_DRAFT: Draft = {
   kmRate: 300,
   returnPercent: 60,
   localReturnPercent: 70,
-  minKm: 13,
+  minKm: 15,
     minOneWay: 0,
     minRound: 0,
   roundingStep: 250,
@@ -77,13 +77,6 @@ function typePricing(value: unknown, fallback: TaxiTypePricing): TaxiTypePricing
   };
 }
 
-function roundStep(raw: number, step: number): number {
-  const safeStep = step > 0 ? step : 250;
-  const safe = Math.max(0, Math.round(raw || 0));
-  if (safe <= 0) return safeStep;
-  return Math.round(safe / safeStep) * safeStep;
-}
-
 function draftFromConfig(raw: Record<string, unknown>): Draft {
   const economic = typePricing(raw.economic, {
     base: 2000,
@@ -102,7 +95,7 @@ function draftFromConfig(raw: Record<string, unknown>): Draft {
     kmRate: num(raw.interGovernorateKmRate, 300),
     returnPercent,
     localReturnPercent,
-    minKm: num(raw.flatKmRateMinKm, 13),
+    minKm: num(raw.flatKmRateMinKm, 15),
     minOneWay: num(raw.interGovernorateMinOneWayFare, 0),
     minRound: num(raw.interGovernorateMinRoundTripFare, 0),
     roundingStep: num(raw.roundingStep, 250),
@@ -120,25 +113,6 @@ function draftFromConfig(raw: Record<string, unknown>): Draft {
     wazzMin: wazz.min,
     includedKm: num(raw.includedKm, 2),
   };
-}
-
-function previewFares(distanceKm: number, draft: Draft) {
-  const km = Number(distanceKm);
-  if (!Number.isFinite(km) || km <= 0) return null;
-  const oneRaw = Math.round(km * draft.kmRate);
-  const oneWay = roundStep(oneRaw, draft.roundingStep);
-  const roundRaw = Math.round(oneWay * (1 + draft.returnPercent / 100));
-  const roundTrip = roundStep(roundRaw, draft.roundingStep);
-  const usesGovernorate = km > draft.minKm;
-  const starxOneWay = roundStep(
-    Math.round(oneWay * (1 + draft.starx11MarkupPercent / 100)),
-    draft.roundingStep,
-  );
-  const starxRoundTrip = roundStep(
-    Math.round(roundTrip * (1 + draft.starx11MarkupPercent / 100)),
-    draft.roundingStep,
-  );
-  return { oneWay, roundTrip, starxOneWay, starxRoundTrip, usesGovernorate };
 }
 
 function Field({
@@ -179,6 +153,11 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
   const [loaded, setLoaded] = useState<Record<string, unknown>>({});
   const [draft, setDraft] = useState<Draft>(DEFAULT_DRAFT);
   const [previewKm, setPreviewKm] = useState(35);
+  const [previewOneWay, setPreviewOneWay] = useState<number | null>(null);
+  const [previewRoundTrip, setPreviewRoundTrip] = useState<number | null>(null);
+  const [previewInterGov, setPreviewInterGov] = useState(false);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewTick, setPreviewTick] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -203,7 +182,41 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
     void refresh();
   }, [refresh]);
 
-  const preview = useMemo(() => previewFares(previewKm, draft), [previewKm, draft]);
+  // المعاينة من الباكند فقط (الأسعار المحفوظة) — لا حساب محلي.
+  useEffect(() => {
+    let cancelled = false;
+    const km = Number(previewKm);
+    if (!Number.isFinite(km) || km <= 0 || !token) {
+      setPreviewOneWay(null);
+      setPreviewRoundTrip(null);
+      return;
+    }
+    setPreviewLoading(true);
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const [one, round] = await Promise.all([
+            estimateTaxiFare(token, { distanceKm: km, tripType: 'one_way' }),
+            estimateTaxiFare(token, { distanceKm: km, tripType: 'round_trip' }),
+          ]);
+          if (cancelled) return;
+          setPreviewOneWay(one.fare);
+          setPreviewRoundTrip(round.fare);
+          setPreviewInterGov(Boolean(one.interGovernorate || round.interGovernorate));
+        } catch {
+          if (cancelled) return;
+          setPreviewOneWay(null);
+          setPreviewRoundTrip(null);
+        } finally {
+          if (!cancelled) setPreviewLoading(false);
+        }
+      })();
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [previewKm, token, previewTick]);
 
   const patch = (partial: Partial<Draft>) => {
     setSuccess('');
@@ -272,6 +285,7 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
       await saveTaxiPricing(token, payload);
       setLoaded(payload);
       setSuccess('تم حفظ تسعيرة التكسي. التغيير يطبَّق على الطلبات الجديدة فوراً.');
+      setPreviewTick((n) => n + 1);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'تعذّر حفظ التسعير');
     } finally {
@@ -326,7 +340,7 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
             onChange={(localReturnPercent) => patch({ localReturnPercent })}
           />
           <Field
-            label="تبدأ تسعيرة 300 د.ع/كم بعد (كم)"
+            label="تبدأ تسعيرة الكم الثابت بعد (كم)"
             hint="فوق هذا الرقم يُحسب كل كم من الأول على سعر الكيلومتر أعلاه"
             value={draft.minKm}
             disabled={!canOperate}
@@ -338,7 +352,7 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
       <div className="adm-card">
         <h2 style={{ margin: '0 0 8px', fontSize: '1.1rem' }}>معاينة السعر</h2>
         <p style={{ color: 'var(--adm-muted)', marginTop: 0 }}>
-          أدخل المسافة لترى الأجرة حسب القيم أعلاه قبل الحفظ.
+          المعاينة من السيرفر فقط (الأسعار المحفوظة). احفظ التعديلات ثم راجع النتيجة.
         </p>
         <div className="adm-grid adm-grid-3" style={{ gap: 16, alignItems: 'end' }}>
           <Field
@@ -350,20 +364,28 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
           <div>
             <div className="adm-stat-label">ذهاب فقط</div>
             <div className="adm-stat-value">
-              {preview ? formatAdminMoney(preview.oneWay) : '—'}
+              {previewLoading
+                ? '…'
+                : previewOneWay != null
+                  ? formatAdminMoney(previewOneWay)
+                  : '—'}
             </div>
           </div>
           <div>
             <div className="adm-stat-label">ذهاب وعودة</div>
             <div className="adm-stat-value">
-              {preview ? formatAdminMoney(preview.roundTrip) : '—'}
+              {previewLoading
+                ? '…'
+                : previewRoundTrip != null
+                  ? formatAdminMoney(previewRoundTrip)
+                  : '—'}
             </div>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
           {[
-            { km: 13, label: '13 كم · يومية' },
-            { km: 35, label: '35 كم · 300/كم' },
+            { km: 15, label: '15 كم · يومية' },
+            { km: 35, label: '35 كم · كم ثابت' },
             { km: 63, label: '63 كم' },
           ].map((item) => (
             <button
@@ -376,15 +398,17 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
             </button>
           ))}
         </div>
-        {preview && !preview.usesGovernorate ? (
-          <p style={{ color: 'var(--adm-danger)', marginBottom: 0, marginTop: 12 }}>
-            هذه المسافة ليست فوق {formatAdminNumber(draft.minKm)} كم، فتُستخدم تسعيرة المدينة.
+        {!previewLoading && previewOneWay != null ? (
+          <p style={{ color: 'var(--adm-muted)', marginBottom: 0, marginTop: 12 }}>
+            {previewInterGov
+              ? `تسعيرة المسافات الطويلة (فوق ${formatAdminNumber(draft.minKm)} كم).`
+              : `تسعيرة المدينة (حتى ${formatAdminNumber(draft.minKm)} كم).`}
           </p>
         ) : null}
       </div>
 
       <div className="adm-card">
-        <h2 style={{ margin: '0 0 8px', fontSize: '1.1rem' }}>تسعيرة المدينة (حتى 13 كم)</h2>
+        <h2 style={{ margin: '0 0 8px', fontSize: '1.1rem' }}>تسعيرة المدينة (حتى 15 كم)</h2>
         <p style={{ color: 'var(--adm-muted)', marginTop: 0 }}>
           للرحلات حتى حد المسافة الطويلة. التكسي الاقتصادي هو النوع الأساسي.
         </p>

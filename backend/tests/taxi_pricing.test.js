@@ -71,7 +71,7 @@ test('الرحلات الأطول بين المحافظات تتجاوز الح�
   assert.equal(round.fare, 72000);
 });
 
-test('فوق 13 كم يحسب 300 د.ع من أول كم حتى داخل نفس المحافظة', async () => {
+test('فوق 15 كم يحسب 300 د.ع من أول كم حتى داخل نفس المحافظة', async () => {
   const opts = {
     pickupAddress: 'الصويرة، محافظة واسط',
     dropoffAddress: 'الكوت، محافظة واسط',
@@ -83,10 +83,13 @@ test('فوق 13 كم يحسب 300 د.ع من أول كم حتى داخل نفس 
   assert.equal(round.fare, 16750);
 });
 
-test('13 كم تبقى على تسعيرة المدينة', async () => {
-  const city = await pricing.calculateFare(13, 'economic', 'one_way');
-  assert.equal(city.interGovernorate, false);
-  assert.equal(city.fare, 7750);
+test('15 كم تبقى على تسعيرة المدينة', async () => {
+  const city13 = await pricing.calculateFare(13, 'economic', 'one_way');
+  assert.equal(city13.interGovernorate, false);
+  assert.equal(city13.fare, 7750);
+  const city15 = await pricing.calculateFare(15, 'economic', 'one_way');
+  assert.equal(city15.interGovernorate, false);
+  assert.equal(city15.fare, 8750);
 });
 
 test('المسافة القصيرة لا تستخدم تسعيرة المحافظات', async () => {
@@ -99,7 +102,7 @@ test('المسافة القصيرة لا تستخدم تسعيرة المحاف�
   assert.equal(short.fare, 5250);
 });
 
-test('ذهاب وعودة قصيرة ≤ 13 كم = الذهاب + 70٪', async () => {
+test('ذهاب وعودة قصيرة ≤ 15 كم = الذهاب + 70٪', async () => {
   const one = await pricing.calculateFare(8, 'economic', 'one_way');
   const round = await pricing.calculateFare(8, 'economic', 'round_trip');
   assert.equal(one.interGovernorate, false);

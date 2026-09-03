@@ -19,7 +19,10 @@ class AccountFullScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final app = context.watch<AppProvider>();
+    final app = context.read<AppProvider>();
+    final isLoading = context.select<AppProvider, bool>(
+      (p) => p.isLoadingAccountFromServer,
+    );
     final auth = context.watchAuthProvider();
     final customer = context.watchCustomerProvider();
     final merchant = context.watchMerchantProvider();
@@ -31,8 +34,6 @@ class AccountFullScreen extends StatelessWidget {
     final lastSeen = appUser['last_seen_at']?.toString();
     String showOrDash(String value) =>
         value.trim().isNotEmpty ? value.trim() : '-';
-
-    final isLoading = app.isLoadingAccountFromServer;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF5F6FA),

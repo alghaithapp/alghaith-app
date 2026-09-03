@@ -25,6 +25,8 @@ class AuthService extends ChangeNotifier {
   bool _hasAdminAccess = false;
   bool _isLoggingIn = false;
   bool _isRestoring = false;
+  /// true من بدء تسجيل الدخول حتى انتهاء استعادة السحابة — يمنع 401 من إسقاط الجلسة.
+  bool _isSessionBusy = false;
 
   bool _isReady = true;
 
@@ -86,6 +88,8 @@ class AuthService extends ChangeNotifier {
   bool get hasAdminAccess => _hasAdminAccess;
   bool get isLoggingIn => _isLoggingIn;
   bool get isRestoring => _isRestoring;
+  /// جلسة قيد التسوية (محلي + سحابة) — لا تسجّل خروجاً تلقائياً على 401.
+  bool get isSessionBusy => _isSessionBusy;
   bool get isHydrating => _isHydrating;
   bool get isReady => _isReady;
   String? get userRole => _userRole;
@@ -169,6 +173,7 @@ class AuthService extends ChangeNotifier {
     }
 
     _isLoggingIn = true;
+    _isSessionBusy = true;
     notifyListeners();
 
     // استعد «آخر دور نشط» المحفوظ (كابتن/مندوب/تاجر…) ليُطبَّق كأولوية
@@ -216,25 +221,33 @@ class AuthService extends ChangeNotifier {
       _notificationHub.onLoginSuccess();
       _notificationHub.onAppBootWelcome(_customerName);
 
-      // stale-while-revalidate: إذا كان هناك كاش محلي نعرضه فوراً ونحدّث في الخلفية
+      // stale-while-revalidate: كاش محلي → واجهة فوراً؛ بدون كاش → شاشة تحميل.
+      // isSessionBusy يمنع 401 من إسقاط الجلسة حتى انتهاء السحابة.
       final hasLocalCache = _hasLocalBackup;
 
       if (hasLocalCache) {
-        // الكاش المحلي موجود → اعرض البيانات فوراً، حدّث في الخلفية
         _isReady = true;
         _isRestoring = false;
         notifyListeners();
-        await _completeLoginRemoteRestore(normalized);
-        notifyListeners();
+        // لا نُعلّق setPhoneSession على السحابة — حتى تُفتح الواجهة فوراً.
+        unawaited(
+          _completeLoginRemoteRestore(normalized).whenComplete(() {
+            _isSessionBusy = false;
+            notifyListeners();
+          }),
+        );
       } else {
-        // لا يوجد كاش → أظهر شاشة التحميل ثم اسأل السيرفر
         _isRestoring = true;
         _isReady = false;
         notifyListeners();
-        await _completeLoginRemoteRestore(normalized);
-        _isRestoring = false;
-        _isReady = true;
-        notifyListeners();
+        try {
+          await _completeLoginRemoteRestore(normalized);
+        } finally {
+          _isRestoring = false;
+          _isSessionBusy = false;
+          _isReady = true;
+          notifyListeners();
+        }
       }
 
       unawaited(PushNotificationService.instance.ensureUserBinding(normalized));
@@ -816,12 +829,14 @@ class AuthService extends ChangeNotifier {
     _isGuestMode = false;
     _isHydrating = false;
     _isRestoring = false;
+    _isSessionBusy = false;
     notifyListeners();
   }
 
   void resetAll() {
     _isRestoring = false;
     _isLoggingIn = false;
+    _isSessionBusy = false;
     _isHydrating = false;
     // بعد تسجيل الخروج أو انتهاء الجلسة: العودة للتصفح كضيف (لا شاشة دخول إجبارية).
     _isGuestMode = true;
@@ -985,6 +1000,9 @@ class AuthService extends ChangeNotifier {
       }
       if (snapshot.orders.isNotEmpty && _onApplyLocalBackupOrders != null) {
         _onApplyLocalBackupOrders!(snapshot.orders);
+      }
+      if (snapshot.addresses.isNotEmpty && _onApplyRemoteAddresses != null) {
+        _onApplyRemoteAddresses!(snapshot.addresses);
       }
       if (snapshot.merchantOffers.isNotEmpty &&
           loadMerchantNow &&
@@ -1470,6 +1488,7 @@ class AuthService extends ChangeNotifier {
     Map<String, dynamic>? courierProfile;
     List<ListItem> items = const [];
     List<ActiveOrder> orders = const [];
+    List<String> addresses = const [];
     List<MerchantOffer> merchantOffers = const [];
 
     if (_onCollectLocalBackupData != null) {
@@ -1479,6 +1498,12 @@ class AuthService extends ChangeNotifier {
       courierProfile = extra['courierProfile'] as Map<String, dynamic>?;
       if (extra['items'] is List) items = extra['items'] as List<ListItem>;
       if (extra['orders'] is List) orders = extra['orders'] as List<ActiveOrder>;
+      if (extra['addresses'] is List) {
+        addresses = (extra['addresses'] as List)
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+      }
       if (extra['merchantOffers'] is List) merchantOffers = extra['merchantOffers'] as List<MerchantOffer>;
     }
 
@@ -1497,6 +1522,7 @@ class AuthService extends ChangeNotifier {
       courierProfile: courierProfile,
       items: items,
       orders: orders,
+      addresses: addresses,
       merchantOffers: merchantOffers,
     );
   }

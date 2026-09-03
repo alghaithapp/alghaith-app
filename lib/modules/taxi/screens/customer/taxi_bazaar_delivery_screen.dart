@@ -15,8 +15,8 @@ import '../../../auth/providers/auth_provider_context.dart';
 import '../../models/taxi_request.dart';
 import '../../providers/taxi_provider.dart';
 import '../../services/taxi_places_service.dart';
+import '../../services/taxi_api_service.dart';
 import '../../utils/taxi_distance_calculator.dart';
-import '../../utils/taxi_fare_calculator.dart';
 import '../../widgets/taxi_map_widget.dart';
 import 'taxi_waiting_screen.dart';
 
@@ -150,7 +150,7 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
             _dropoffCoord.latitude,
             _dropoffCoord.longitude,
           );
-      final fare = TaxiFareCalculator.bazaarDeliveryFare(km);
+      final fare = await _estimateBazaarFare(km, pickup);
       if (!mounted) return;
       setState(() {
         _routePoints =
@@ -166,7 +166,7 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
         _dropoffCoord.latitude,
         _dropoffCoord.longitude,
       );
-      final fare = TaxiFareCalculator.bazaarDeliveryFare(km);
+      final fare = await _estimateBazaarFare(km, pickup);
       if (!mounted) return;
       setState(() {
         _routePoints = [pickup, _dropoffCoord];
@@ -174,6 +174,24 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
         _fare = fare;
         _loadingRoute = false;
       });
+    }
+  }
+
+  Future<int> _estimateBazaarFare(double km, LatLng pickup) async {
+    try {
+      final fares = await TaxiApiService.estimateFares(
+        distanceKm: km,
+        isRoundTrip: false,
+        pickupAddress: _pickupController.text,
+        dropoffAddress: _destinationName,
+        pickupLat: pickup.latitude,
+        pickupLng: pickup.longitude,
+        dropoffLat: _dropoffCoord.latitude,
+        dropoffLng: _dropoffCoord.longitude,
+      );
+      return fares['economic'] ?? 0;
+    } catch (_) {
+      return 0;
     }
   }
 

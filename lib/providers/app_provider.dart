@@ -69,14 +69,9 @@ class AppProvider extends ChangeNotifier {
             AppShellProvider(authService: authService ?? AuthService()) {
     PushNotificationInbox.onCourierStatusPush = handleCourierStatusPush;
 
-    auth.addListener(notifyListeners);
-    customer.addListener(notifyListeners);
-    merchant.addListener(notifyListeners);
-    customerCheckout.addListener(notifyListeners);
-    driver.addListener(notifyListeners);
-    delivery.addListener(notifyListeners);
-    admin.addListener(notifyListeners);
-    shell.addListener(notifyListeners);
+    // لا نُعيد بث كل نبضة من الخدمات الفرعية — الواجهة تُراقب Auth/Merchant/… مباشرة.
+    // AppProvider يُبلّغ فقط عند تغيّر حالة الإقلاع والتنسيق.
+    auth.addListener(_onAuthBootFlagsChanged);
 
     customerCheckout.bindAuthPhone(() => auth.authPhone);
     customerCheckout.bindCustomer(() => customer);
@@ -92,8 +87,17 @@ class AppProvider extends ChangeNotifier {
     _isReady = false;
     notifyListeners();
 
-    _bootWatchdog = Timer(const Duration(seconds: 15), _forceBootReady);
+    // مهلة أطول من استعادة السحابة؛ لا تُفرض الجاهزية أثناء تسوية الجلسة.
+    _bootWatchdog = Timer(const Duration(seconds: 45), _forceBootReady);
     _loadSettingsBackend();
+  }
+
+  bool? _lastAuthBusyForBoot;
+  void _onAuthBootFlagsChanged() {
+    final busy = auth.isLoggingIn || auth.isRestoring || auth.isSessionBusy;
+    if (_lastAuthBusyForBoot == busy) return;
+    _lastAuthBusyForBoot = busy;
+    notifyListeners();
   }
 
   void _wireCrossServiceCallbacks() {
@@ -119,9 +123,10 @@ class AppProvider extends ChangeNotifier {
       'merchantStore': merchant.merchantStore,
       'driverProfile': driver.driverProfile,
       'courierProfile': delivery.courierProfile,
-      // items/orders/offers: local backup only — never persisted to app_state.
+      // items/orders/offers/addresses: local backup only — never persisted to app_state.
       'items': _itemsDelegate(),
       'orders': customerCheckout.orders,
+      'addresses': customerCheckout.addresses,
       'merchantOffers': merchant.merchantOffers,
     });
     auth.setOnApplyMerchantStore((store) {
@@ -142,7 +147,9 @@ class AppProvider extends ChangeNotifier {
     auth.setOnApplyRemoteOrders(
       (orders) => customerCheckout.setOrders(orders, lastFetch: DateTime.now()),
     );
-    auth.setOnApplyRemoteAddresses((addresses) { /* restore addresses later */ });
+    auth.setOnApplyRemoteAddresses(
+      (addresses) => customerCheckout.replaceAddresses(addresses),
+    );
     auth.setOnApplyRemoteProducts((products) {
       merchant.loadInitialData(
         products.map((p) => ListItem.fromMap(p)).toList(),
@@ -224,7 +231,13 @@ class AppProvider extends ChangeNotifier {
   }
 
   void _forceBootReady() {
-    if (_isReady) return;
+    if (_isReady && !_isHydrating) return;
+    if (auth.isLoggingIn || auth.isRestoring) {
+      debugPrint('BOOT_WATCHDOG: session still busy — defer force-ready');
+      _bootWatchdog?.cancel();
+      _bootWatchdog = Timer(const Duration(seconds: 10), _forceBootReady);
+      return;
+    }
     debugPrint('BOOT_WATCHDOG: forcing ready state after timeout');
     _isHydrating = false;
     _isReady = true;
@@ -240,15 +253,26 @@ class AppProvider extends ChangeNotifier {
     if (auth.hasPhoneSession && auth.authPhone != null &&
         auth.authPhone!.isNotEmpty) {
       _propagateCrossDomainState();
-      unawaited(PushNotificationService.instance.ensureUserBinding(auth.authPhone!));
-      unawaited(_preloadActiveOperatorProfile());
-      if (auth.userRole == 'merchant') {
-        unawaited(_checkMerchantServerProfileIfNeeded());
-      }
-      unawaited(shell.syncUserNotificationsFromServer());
-      if (auth.userRole == 'driver') {
-        unawaited(taxi.refreshDriverTaxiRequests());
-      }
+      // شبكة ما بعد الإقلاع — مؤجّلة حتى لا تتزاحم مع استعادة الجلسة.
+      unawaited(Future<void>(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        if (!auth.hasPhoneSession) return;
+        unawaited(
+          PushNotificationService.instance.ensureUserBinding(auth.authPhone!),
+        );
+        unawaited(_preloadActiveOperatorProfile());
+        if (auth.userRole == 'merchant') {
+          unawaited(_checkMerchantServerProfileIfNeeded());
+        }
+        unawaited(shell.syncUserNotificationsFromServer());
+        if (auth.userRole == 'driver') {
+          unawaited(taxi.refreshDriverTaxiRequests());
+        }
+        unawaited(admin.refreshHomeCategoriesConfig());
+      }));
+    } else {
+      // زائر/بدون جلسة: حدّث أقسام الرئيسية بهدوء.
+      unawaited(admin.refreshHomeCategoriesConfig());
     }
     notifyListeners();
   }
@@ -383,8 +407,8 @@ class AppProvider extends ChangeNotifier {
   }
 
   Future<void> _loadSettingsBackend() async {
+    // كاش محلي فقط أثناء فحص الجلسة — لا شبكة متوازية مع الاستعادة.
     await _restoreHomeCategoriesFromCache();
-    unawaited(admin.refreshHomeCategoriesConfig());
     unawaited(_restoreCatalogFromCache());
 
     try {
@@ -401,9 +425,24 @@ class AppProvider extends ChangeNotifier {
     } finally {
       _bootWatchdog?.cancel();
       _bootWatchdog = null;
-      if (!auth.isLoggingIn) {
+      // بعد setPhoneSession: مع كاش محلي تكون isRestoring=false فوراً.
+      if (auth.isLoggingIn || auth.isRestoring) {
+        unawaited(_finalizeWhenSessionSettled());
+      } else {
         _finalizeBootState();
       }
+    }
+  }
+
+  Future<void> _finalizeWhenSessionSettled() async {
+    final deadline = DateTime.now().add(const Duration(seconds: 45));
+    while (auth.isLoggingIn || auth.isRestoring) {
+      if (DateTime.now().isAfter(deadline)) break;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    // مع كاش محلي قد تبقى isSessionBusy true في الخلفية — افتح الواجهة بعد الجاهزية المحلية.
+    if (_isHydrating || !_isReady) {
+      _finalizeBootState();
     }
   }
 
@@ -429,7 +468,10 @@ class AppProvider extends ChangeNotifier {
   /// بيانات الحساب ما زالت تُحمَّل من السيرفر بعد تسجيل الدخول أو استعادة الجلسة.
   bool get isLoadingAccountFromServer =>
       auth.hasPhoneSession &&
-      (auth.isLoggingIn || auth.isRestoring || !auth.isReady);
+      (auth.isLoggingIn ||
+          auth.isRestoring ||
+          auth.isSessionBusy ||
+          !auth.isReady);
   bool get isReady => _isReady;
   bool get isHydrating => _isHydrating;
 
@@ -760,4 +802,10 @@ class AppProvider extends ChangeNotifier {
     return trimmed;
   }
 
+  @override
+  void dispose() {
+    _bootWatchdog?.cancel();
+    auth.removeListener(_onAuthBootFlagsChanged);
+    super.dispose();
+  }
 }

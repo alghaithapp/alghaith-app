@@ -102,7 +102,9 @@ Future<void> main() async {
       // عند انتهاء صلاحية توكن الجلسة (401): تسجيل خروج تلقائي
       // والانتقال لشاشة الدخول — المستخدم لا يحتاج أي إجراء يدوي.
       ApiClient.onSessionExpired = () {
-        if (authService.isRestoring || authService.isLoggingIn) {
+        if (authService.isRestoring ||
+            authService.isLoggingIn ||
+            authService.isSessionBusy) {
           debugPrint('SESSION_EXPIRED: ignored during auth restore');
           return;
         }
@@ -150,20 +152,21 @@ Future<void> main() async {
 Future<void> _bootstrapAsync() async {
   try {
     AppConfig.validate(throwOnError: false);
-    await CatalogCache.init();
-    await AppCatalogs.bootstrap();
-    await AppConfigService.instance.init();
+    // تهيئة خفيفة أولاً — الكتالوج/الإعدادات الثقيلة بعد أول إطار حتى لا تتزاحم مع استعادة الجلسة.
     await SupabaseService.initialize();
-    await PushNotificationService.instance.initialize();
-    // الموقع عند الحاجة فقط (تكسي / سلة / ترتيب بالقرب…) — لا GPS عند الإقلاع.
-    await FeatureConfig().load();
-    // AdMob معطّل — لا تهيئة عند الإقلاع.
     await configureAppSystemUi();
     try {
       await initializeDateFormatting('ar', null);
     } catch (_) {
       debugPrint('INIT_LOCALE: ar locale not available');
     }
+    // أجّل الشبكة الثقيلة قليلاً بعد الرسم الأول.
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    await CatalogCache.init();
+    unawaited(AppCatalogs.bootstrap());
+    unawaited(AppConfigService.instance.init());
+    unawaited(PushNotificationService.instance.initialize());
+    unawaited(FeatureConfig().load());
   } catch (e) {
     debugPrint('Bootstrap error: $e');
   }
@@ -480,6 +483,7 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
           a.isGuestMode,
           a.isRestoring,
           a.isLoggingIn,
+          a.isSessionBusy,
           a.userRole,
         ));
     context.select<AppProvider, Object?>((p) => (
@@ -535,6 +539,7 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
 
       // أثناء فحص/استعادة الجلسة المحفوظة → شاشة تحميل، لا شاشة دخول
       // (حتى لا يطلب التطبيق تسجيل الدخول لمستخدم لديه جلسة كابتن/مندوب…).
+      // isSessionBusy لا يحجب الواجهة عند وجود كاش محلي — يمنع فقط تسجيل الخروج بـ 401.
       if (appProvider.isHydrating || auth.isLoggingIn || auth.isRestoring) {
         return const ExitConfirmScope(child: _LoadingOverlay());
       }

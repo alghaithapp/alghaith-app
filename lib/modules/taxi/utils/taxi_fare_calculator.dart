@@ -20,9 +20,9 @@ class FareResult {
 /// القيم الافتراضية:
 ///   تكتك: حتى 2 كم = 1,000 د.ع، ثم +250 لكل كم إضافي
 ///   واز: حتى 2 كم = 1,500 د.ع، ثم +300 لكل كم إضافي
-///   تكسي اقتصادي (يومية حتى 13 كم): حتى 1.5 كم = 2,000 د.ع، ثم +500 لكل كم.
-///   ذهاب وعودة ≤ 13 كم: الذهاب + 70٪ عودة.
-///   فوق 13 كم: 300 د.ع لكل كم من أول كيلومتر، والعودة = 60٪ من سعر الذهاب.
+///   تكسي اقتصادي (يومية حتى 15 كم): حتى 1.5 كم = 2,000 د.ع، ثم +500 لكل كم.
+///   ذهاب وعودة ≤ 15 كم: الذهاب + 70٪ عودة.
+///   فوق 15 كم: 300 د.ع لكل كم من أول كيلومتر، والعودة = 60٪ من سعر الذهاب.
 class TaxiFareCalculator {
   static const double economicOnlyThresholdKm = 10.0;
 
@@ -67,13 +67,13 @@ class TaxiFareCalculator {
   static double get flatKmRateMinKm {
     final fromNew = _getDouble(AppConfigService.instance.taxiPricing, 'flatKmRateMinKm', 0);
     if (fromNew > 0) return fromNew;
-    return 13;
+    return 15;
   }
 
   static double get interGovernorateMinKm => flatKmRateMinKm;
   static double get interGovernorateReturnRate =>
       _getDouble(AppConfigService.instance.taxiPricing, 'interGovernorateReturnRate', 0.6);
-  /// نسبة أجرة العودة لرحلات ذهاب وعودة داخل المدينة (≤ حد 13 كم).
+  /// نسبة أجرة العودة لرحلات ذهاب وعودة داخل المدينة (≤ حد 15 كم).
   static double get localRoundTripReturnRate =>
       _getDouble(AppConfigService.instance.taxiPricing, 'localRoundTripReturnRate', 0.7);
   static int get interGovernorateMinOneWayFare =>

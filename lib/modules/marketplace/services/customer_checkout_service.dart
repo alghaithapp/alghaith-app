@@ -237,6 +237,12 @@ class CustomerCheckoutService extends ChangeNotifier {
     }
   }
 
+  /// استبدال قائمة العناوين من السيرفر/النسخة المحلية دون حذفها من DB.
+  void replaceAddresses(List<String> addresses) {
+    ordersState.replaceAddresses(addresses);
+    notifyListeners();
+  }
+
   Future<void> removeAddress(int index) async {
     final removed = ordersState.removeAddressAt(index);
     if (removed == null) return;

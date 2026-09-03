@@ -40,6 +40,14 @@ class AppCustomerOrdersState {
     return true;
   }
 
+  void replaceAddresses(Iterable<String> next) {
+    addresses
+      ..clear()
+      ..addAll(
+        next.map((e) => e.trim()).where((e) => e.isNotEmpty),
+      );
+  }
+
   String? removeAddressAt(int index) {
     if (index < 0 || index >= addresses.length) return null;
     return addresses.removeAt(index);

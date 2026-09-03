@@ -15,9 +15,8 @@ import 'app_ui_preferences.dart';
 /// Shell state: theme, in-app notifications inbox, and deep-link tab routing.
 class AppShellProvider extends ChangeNotifier {
   AppShellProvider({AuthService? authService})
-      : auth = authService ?? AuthService() {
-    auth.addListener(notifyListeners);
-  }
+      : auth = authService ?? AuthService();
+  // لا نُعيد بث Auth هنا — الشاشات تراقب AuthService مباشرة عبر MultiProvider.
 
   final AuthService auth;
 

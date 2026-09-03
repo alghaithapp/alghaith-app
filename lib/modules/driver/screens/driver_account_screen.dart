@@ -31,7 +31,7 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
   @override
   Widget build(BuildContext context) {
     final driver = context.watchDriverProvider();
-    final app = context.watch<AppProvider>();
+    final app = context.read<AppProvider>();
     final shell = context.watchShellProvider();
     final profile = driver.driverProfile ?? const {};
     const typeLabel = 'سائق';

@@ -31,9 +31,11 @@ class CustomerAccountView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
+    final provider = context.read<AppProvider>();
+    final isLoading = context.select<AppProvider, bool>(
+      (p) => p.isLoadingAccountFromServer,
+    );
     final notificationCount = context.watchShellProvider().unreadNotificationCount;
-    final isLoading = provider.isLoadingAccountFromServer;
 
     return Scaffold(
       backgroundColor: accountBackground,
