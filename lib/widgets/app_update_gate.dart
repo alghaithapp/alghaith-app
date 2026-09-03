@@ -131,6 +131,9 @@ class _AppUpdateGateState extends State<AppUpdateGate>
     final boot = context.select<AppProvider, ({bool ready, bool hydrating})>(
       (p) => (ready: p.isReady, hydrating: p.isHydrating),
     );
+    final authRestoring = context.select<AuthService, bool>(
+      (a) => a.isRestoring,
+    );
 
     if (_inMaintenance && _maintenancePolicy != null) {
       return MaintenanceScreen(
@@ -139,10 +142,9 @@ class _AppUpdateGateState extends State<AppUpdateGate>
       );
     }
 
-    // سبلاش قصير فقط أثناء hydrate محلي — بدون انتظار شبكة التحديث.
+    // سبلاش قصير أثناء hydrate محلي أو استعادة الجلسة من السيرفر.
     final showBootSplash = !_forceShowContent &&
-        boot.hydrating &&
-        !boot.ready;
+        ((boot.hydrating && !boot.ready) || authRestoring);
     if (showBootSplash) {
       return const StartupSplashScreen();
     }
