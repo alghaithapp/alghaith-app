@@ -167,6 +167,21 @@ class AuthService extends ChangeNotifier {
     _isLoggingIn = true;
     notifyListeners();
 
+    // استعد «آخر دور نشط» المحفوظ (كابتن/مندوب/تاجر…) ليُطبَّق كأولوية
+    // بعد الاستعادة — فلا يعود المستخدم لحساب زبون عند كل فتح للتطبيق.
+    try {
+      final savedSession = await AccountRepository.instance.readStoredSession();
+      final savedRole = _trimmedOrNull(savedSession?.role);
+      if (savedRole != null && savedRole != 'admin') {
+        if (isRoleAllowedForAccount(savedRole)) {
+          _userRole = savedRole;
+          _accountType ??= _accountTypeForRole(savedRole);
+        }
+      }
+    } catch (_) {
+      // ignore — نستمر بالاستنتاج الافتراضي
+    }
+
     try {
       await AccountRepository.instance.persistSession(
         phone: normalized,
@@ -443,6 +458,48 @@ class AuthService extends ChangeNotifier {
     return _defaultRoleForAccountType(_accountType) ?? _primaryAccountRole();
   }
 
+  /// بعد استعادة الجلسة: لا نسمح لـ remoteRole='customer' (أو فارغ) بتجاوز
+  /// دور تشغيلي محفوظ محلياً (كابتن/مندوب/تاجر) له ملف مكتمل — حتى لا
+  /// يعود الكابتن فيفتح حساب زبون عند كل فتح للتطبيق.
+  bool _shouldKeepLocalOperatorRole(String? remoteRole) {
+    final localRole = _trimmedOrNull(_userRole);
+    if (localRole == null) return false;
+    final isOperatorRole =
+        localRole == 'driver' ||
+        localRole == 'delivery' ||
+        localRole == 'merchant' ||
+        localRole == 'salary_outlet';
+    if (!isOperatorRole) return false;
+
+    final remote = _trimmedOrNull(remoteRole);
+    if (remote == 'admin' || remote == localRole) return false;
+
+    final hasLocalProfile = (localRole == 'driver' && hasDriverProfile) ||
+        (localRole == 'delivery' && hasCourierProfile) ||
+        (localRole == 'merchant' && hasCompletedMerchantProfile) ||
+        (localRole == 'salary_outlet' && _accountType == 'salary_outlet');
+
+    if (!hasLocalProfile) return false;
+    if (remote == null || remote == 'customer') return true;
+
+    // إن أشار الخادم لدور آخر مختلف (مثل merchant) وكان الحساب المحلي
+    // driver بملف كامل، نفضّل الدور الذي يملك ملفاً فعلياً.
+    return _hasLocalProfileForRole(localRole);
+  }
+
+  bool _hasLocalProfileForRole(String role) {
+    switch (role) {
+      case 'driver':
+        return hasDriverProfile;
+      case 'delivery':
+        return hasCourierProfile;
+      case 'merchant':
+        return hasCompletedMerchantProfile;
+      default:
+        return false;
+    }
+  }
+
   Future<void> _persistAccountTypeIfNeeded() async {
     final phone =
         _trimmedOrNull(_authPhone) ?? _trimmedOrNull(_customerPhone);
@@ -543,6 +600,9 @@ class AuthService extends ChangeNotifier {
     if (role == 'driver') {
       _normalizeDriverProfileForRole();
     }
+    // احفظ آخر دور نشط محلياً ليُستعاد عند فتح التطبيق من جديد
+    // (لا يعود الكابتن/المندوب/التاجر إلى حساب زبون بعد كل إغلاق).
+    unawaited(AccountRepository.instance.persistActiveRole(role));
 
     if (previousRole != null && previousRole != role) {
       _notificationHub.onRoleSwitched(role, _roleLabelAr(role));
@@ -969,7 +1029,9 @@ class AuthService extends ChangeNotifier {
         if (remoteRole == 'admin') {
           _userRole = 'customer';
           _hasAdminAccess = true;
-        } else if (remoteRole != null && !_shouldPreserveExplicitRoleChoice) {
+        } else if (remoteRole != null &&
+            !_shouldPreserveExplicitRoleChoice &&
+            !_shouldKeepLocalOperatorRole(remoteRole)) {
           _userRole = remoteRole;
         }
 
@@ -1338,6 +1400,11 @@ class AuthService extends ChangeNotifier {
         _driverAccountKnown = true;
       }
       await AccountRepository.instance.writeLocalSnapshot(phone, merged);
+      // حدّث آخر دور نشط مع النسخة المحلية (يُستعاد عند فتح التطبيق).
+      final roleToSave = _trimmedOrNull(_userRole);
+      if (roleToSave != null) {
+        await AccountRepository.instance.persistActiveRole(roleToSave);
+      }
     } catch (error) {
       debugPrint('LOCAL_BACKUP_SAVE_ERROR: $error');
     }

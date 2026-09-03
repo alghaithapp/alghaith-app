@@ -19,8 +19,12 @@ class AccountRepository {
   Future<void> persistSession({
     required String phone,
     String? token,
+    String? role,
   }) =>
-      _local.writeSession(phone: phone, token: token);
+      _local.writeSession(phone: phone, token: token, role: role);
+
+  Future<void> persistActiveRole(String role) =>
+      _local.writeActiveRole(role);
 
   Future<void> clearSession({String? phone}) => _local.clearSession(phone: phone);
 
