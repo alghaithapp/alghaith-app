@@ -14,7 +14,8 @@ import '../../../models/app_models.dart';
 import '../../../providers/app_provider.dart';
 import '../providers/customer_provider_context.dart';
 import '../restaurant_publish_flow.dart';
-import '../pharmacy_publish_flow.dart';
+import '../beauty_publish_flow.dart';
+import 'my_customer_beauty_screen.dart';
 import '../services/customer_service.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/extensions.dart';
@@ -200,6 +201,16 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   bool get _isSalonBrowse {
     final id = widget.subCategory?.id ?? '';
     return id == 'صالون نسائي' || id == 'صالون رجالي';
+  }
+
+  bool get _isBeautyCustomerPublishBrowse {
+    final id = widget.subCategory?.id ?? '';
+    return widget.serviceId == 'beauty' &&
+        (id == 'صيدلية' ||
+            id == 'أطباء وعيادات' ||
+            id == 'مختبرات طبية' ||
+            id == 'صالون نسائي' ||
+            id == 'صالون رجالي');
   }
 
   String get _storesCacheBucket {
@@ -1756,51 +1767,122 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                       ),
                     ),
 
-                  // زر تسجيل صيدلية من حساب الزبون
-                  if (_isPharmacyBrowse)
+                  // زر تسجيل نشاط صحة وجمال من حساب الزبون (+ منشوراتي)
+                  if (_isBeautyCustomerPublishBrowse)
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
-                        child: Material(
-                          color: const Color(0xFF00BCD4),
-                          borderRadius: BorderRadius.circular(14),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () => PharmacyPublishFlow.open(context),
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 12,
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.local_pharmacy_rounded,
-                                    color: Colors.white,
-                                    size: 22,
+                        child: Column(
+                          children: [
+                            Material(
+                              color: const Color(0xFF00BCD4),
+                              borderRadius: BorderRadius.circular(14),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () => BeautyPublishFlow.open(
+                                  context,
+                                  serviceSubCategory:
+                                      widget.subCategory?.id ?? 'صيدلية',
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
                                   ),
-                                  SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      'سجّل صيدليتك — وابدأ باستقبال الزبائن عبر التطبيق',
-                                      style: TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w900,
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        _isPharmacyBrowse
+                                            ? Icons.local_pharmacy_rounded
+                                            : _isDoctorsBrowse
+                                                ? Icons.medical_services_rounded
+                                                : _isSalonBrowse
+                                                    ? Icons.spa_rounded
+                                                    : Icons.biotech_rounded,
                                         color: Colors.white,
-                                        height: 1.4,
+                                        size: 22,
                                       ),
-                                    ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          BeautyPublishFlow.ctaTitle(
+                                            widget.subCategory?.id ?? 'صيدلية',
+                                          ),
+                                          style: const TextStyle(
+                                            fontFamily: 'Cairo',
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w900,
+                                            color: Colors.white,
+                                            height: 1.4,
+                                          ),
+                                        ),
+                                      ),
+                                      const Icon(
+                                        Icons.arrow_back_ios_new_rounded,
+                                        color: Colors.white,
+                                        size: 16,
+                                      ),
+                                    ],
                                   ),
-                                  Icon(
-                                    Icons.arrow_back_ios_new_rounded,
-                                    color: Colors.white,
-                                    size: 16,
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
-                          ),
+                            const SizedBox(height: 8),
+                            Material(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          const MyCustomerBeautyScreen(),
+                                    ),
+                                  );
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 11,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: const Color(0xFFE2E8F0),
+                                    ),
+                                  ),
+                                  child: const Row(
+                                    children: [
+                                      Icon(
+                                        Icons.edit_note_rounded,
+                                        color: Color(0xFF0F172A),
+                                        size: 22,
+                                      ),
+                                      SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          'منشوراتي — تعديل أنشطتي في الصحة والجمال',
+                                          style: TextStyle(
+                                            fontFamily: 'Cairo',
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF0F172A),
+                                            height: 1.4,
+                                          ),
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.arrow_back_ios_new_rounded,
+                                        color: Color(0xFF64748B),
+                                        size: 16,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),

@@ -23,6 +23,10 @@ class AppNavigationState {
   /// بعد تسجيل الدخول من «سجّل صيدليتك» — افتح نموذج نشر الصيدلية.
   bool pendingPharmacyCustomerPublish = false;
 
+  /// بعد تسجيل الدخول من «سجّل نشاط صحة وجمال» — افتح النموذج للتخصص.
+  bool pendingBeautyCustomerPublish = false;
+  String? pendingBeautySubCategory;
+
   void reset() {
     pendingMainTab = null;
     pendingMerchantTab = null;
@@ -37,6 +41,8 @@ class AppNavigationState {
     pendingProfessionalCategoryId = null;
     pendingRestaurantCustomerPublish = false;
     pendingPharmacyCustomerPublish = false;
+    pendingBeautyCustomerPublish = false;
+    pendingBeautySubCategory = null;
   }
 
   void requestRealEstateCustomerPublish() {
@@ -85,16 +91,49 @@ class AppNavigationState {
 
   void requestPharmacyCustomerPublish() {
     pendingPharmacyCustomerPublish = true;
+    pendingBeautyCustomerPublish = true;
+    pendingBeautySubCategory = 'صيدلية';
   }
 
   void clearPharmacyCustomerPublish() {
     pendingPharmacyCustomerPublish = false;
+    if (pendingBeautySubCategory == 'صيدلية') {
+      pendingBeautyCustomerPublish = false;
+      pendingBeautySubCategory = null;
+    }
   }
 
   bool takePendingPharmacyCustomerPublish() {
     if (!pendingPharmacyCustomerPublish) return false;
     pendingPharmacyCustomerPublish = false;
+    if (pendingBeautySubCategory == 'صيدلية') {
+      pendingBeautyCustomerPublish = false;
+      pendingBeautySubCategory = null;
+    }
     return true;
+  }
+
+  void requestBeautyCustomerPublish(String subCategory) {
+    pendingBeautyCustomerPublish = true;
+    pendingBeautySubCategory = subCategory.trim();
+    if (pendingBeautySubCategory == 'صيدلية') {
+      pendingPharmacyCustomerPublish = true;
+    }
+  }
+
+  void clearBeautyCustomerPublish() {
+    pendingBeautyCustomerPublish = false;
+    pendingBeautySubCategory = null;
+    pendingPharmacyCustomerPublish = false;
+  }
+
+  String? takePendingBeautyCustomerPublish() {
+    if (!pendingBeautyCustomerPublish) return null;
+    final sub = pendingBeautySubCategory;
+    pendingBeautyCustomerPublish = false;
+    pendingBeautySubCategory = null;
+    pendingPharmacyCustomerPublish = false;
+    return (sub == null || sub.isEmpty) ? 'صيدلية' : sub;
   }
 
   void requestMainShellTab(int index) {

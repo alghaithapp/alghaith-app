@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' hide TextDirection;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -16,7 +15,6 @@ import 'core/ui/app_system_ui.dart';
 import 'modules/notifications/services/push_notification_service.dart';
 import 'services/feature_config.dart';
 import 'services/app_config_service.dart';
-import 'modules/ads/admob_service.dart';
 import 'modules/notifications/services/push_notification_inbox.dart';
 import 'modules/taxi/providers/taxi_provider.dart';
 import 'modules/taxi/models/taxi_request.dart';
@@ -30,9 +28,6 @@ import 'modules/courier/services/delivery_service.dart';
 import 'modules/admin/services/admin_service.dart';
 import 'modules/auth/services/auth_service.dart';
 import 'providers/app_shell_provider.dart';
-import 'providers/app_shell_context.dart';
-import 'modules/driver/providers/driver_provider_context.dart';
-import 'modules/courier/providers/courier_provider_context.dart';
 import 'modules/auth/screens/phone_login_screen.dart';
 import 'modules/auth/screens/customer_setup_screen.dart';
 import 'modules/merchant/screens/merchant_setup_screen.dart';
@@ -46,15 +41,12 @@ import 'modules/salary_cashout/screens/outlet/salary_outlet_shell.dart';
 import 'modules/driver/screens/driver_pending_approval_screen.dart';
 import 'modules/common/screens/operator_setup_screen.dart';
 import 'modules/driver/screens/driver_shell.dart';
-import 'utils/driver_profile_fields.dart';
 import 'services/supabase_service.dart';
 import 'core/network/api_client.dart';
-import 'utils/call_navigation.dart';
 import 'modules/chat/utils/chat_navigation.dart';
 import 'services/incoming_call_coordinator.dart';
 import 'services/taxi_alert_bridge.dart';
 import 'services/taxi_request_coordinator.dart';
-import 'widgets/splash_screen.dart';
 import 'widgets/main_shell.dart';
 import 'modules/notifications/widgets/push_notification_lifecycle_scope.dart';
 import 'widgets/exit_confirm_scope.dart';
@@ -62,7 +54,6 @@ import 'widgets/merchant_order_cross_role_alert.dart';
 import 'widgets/app_update_gate.dart';
 import 'widgets/post_login_navigation_resume.dart';
 import 'modules/common/screens/notifications_screen.dart';
-import 'utils/role_switch_notifications.dart';
 
 Future<void> main() async {
   ErrorWidget.builder = (FlutterErrorDetails details) {
@@ -148,7 +139,7 @@ Future<void> _bootstrapAsync() async {
     await PushNotificationService.instance.initialize();
     // الموقع عند الحاجة فقط (تكسي / سلة / ترتيب بالقرب…) — لا GPS عند الإقلاع.
     await FeatureConfig().load();
-    await AdMobService.instance.initialize();
+    // AdMob معطّل — لا تهيئة عند الإقلاع.
     await configureAppSystemUi();
     try {
       await initializeDateFormatting('ar', null);
@@ -465,13 +456,56 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
 
   @override
   Widget build(BuildContext context) {
-    final auth = context.watch<AuthService>();
-    final appProvider = Provider.of<AppProvider>(context);
-    final shell = context.watchShellProvider();
+    // إعادة البناء فقط عند تغيّر مفاتيح التوجيه — لا عند كل نبضة Provider.
+    context.select<AuthService, Object?>((a) => (
+          a.hasPhoneSession,
+          a.isGuestMode,
+          a.isRestoring,
+          a.userRole,
+        ));
+    context.select<AppProvider, Object?>((p) => (
+          p.isReady,
+          p.skippedCustomerSetup,
+        ));
+    final themeMode =
+        context.select<AppShellProvider, ThemeMode>((s) => s.themeMode);
+    context.select<AppShellProvider, Object?>((s) => (
+          s.navigation.pendingRealEstateCustomerPublish,
+          s.navigation.pendingProfessionalCustomerPublish,
+          s.navigation.pendingRestaurantCustomerPublish,
+          s.navigation.pendingPharmacyCustomerPublish,
+          s.navigation.pendingBeautyCustomerPublish,
+          s.navigation.pendingBeautySubCategory,
+        ));
+    context.select<CustomerService, Object?>((c) => (
+          c.isCustomer,
+          c.hasCompletedCustomerProfile,
+        ));
+    context.select<DriverService, Object?>((d) => (
+          d.isDriverProfileComplete,
+          d.isDriverApproved,
+          d.hasDriverProfile,
+        ));
+    context.select<DeliveryService, Object?>((c) => (
+          c.hasCourierProfile,
+          c.isCourierApproved,
+        ));
+    context.select<MerchantService, Object?>((m) => (
+          m.hasCompletedMerchantProfile,
+          m.isMerchantApproved,
+          m.isMerchantProfileServerCheckPending,
+          m.needsMerchantProfileResubmit,
+          m.shouldShowMerchantPendingApproval,
+          m.needsMerchantProfileCompletion,
+        ));
+
+    final auth = context.read<AuthService>();
+    final appProvider = context.read<AppProvider>();
+    final shell = context.read<AppShellProvider>();
     final merchant = context.read<MerchantService>();
-    final customer = context.watch<CustomerService>();
-    final driver = context.watchDriverProvider();
-    final courier = context.watchCourierProvider();
+    final customer = context.read<CustomerService>();
+    final driver = context.read<DriverService>();
+    final courier = context.read<DeliveryService>();
 
     Widget getHome() {
       Widget wrapLocation(Widget child) {
@@ -581,7 +615,9 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
           // كان يريد نشر عقار/مطعم — لا نعطّله بإعداد الملف الآن
           if (!shell.navigation.pendingRealEstateCustomerPublish &&
               !shell.navigation.pendingProfessionalCustomerPublish &&
-              !shell.navigation.pendingRestaurantCustomerPublish) {
+              !shell.navigation.pendingRestaurantCustomerPublish &&
+              !shell.navigation.pendingPharmacyCustomerPublish &&
+              !shell.navigation.pendingBeautyCustomerPublish) {
             return wrapLocation(
               const ExitConfirmScope(child: CustomerSetupScreen()),
             );
@@ -601,7 +637,7 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
         title: 'الغيث',
         navigatorKey: _navigatorKey,
         debugShowCheckedModeBanner: false,
-        themeMode: shell.themeMode,
+        themeMode: themeMode,
         color: AppColors.scaffold,
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,

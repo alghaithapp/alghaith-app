@@ -14,7 +14,7 @@ import '../services/maintenance_service.dart';
 import '../utils/app_update_checker.dart';
 import 'startup_splash_screen.dart';
 
-/// يبقي شاشة التحميل حتى اكتمال فحص التحديث وجاهزية الحساب معاً.
+/// يعرض المحتوى فوراً؛ فحص الصيانة في الخلفية ثم التحديث بعد دقيقة.
 class AppUpdateGate extends StatefulWidget {
   final Widget Function() buildContent;
 
@@ -26,11 +26,11 @@ class AppUpdateGate extends StatefulWidget {
 
 class _AppUpdateGateState extends State<AppUpdateGate>
     with WidgetsBindingObserver {
-  bool _checkingUpdate = true;
   bool _requiresForceUpdate = false;
   bool _inMaintenance = false;
   bool _forceShowContent = false;
   bool _optionalPromptScheduled = false;
+  bool _updateCheckStarted = false;
   AppUpdatePolicy? _policy;
   MaintenancePolicy? _maintenancePolicy;
   String? _storeUrl;
@@ -38,27 +38,35 @@ class _AppUpdateGateState extends State<AppUpdateGate>
   String _currentVersionName = '';
   Timer? _bootstrapWatchdog;
   Timer? _maintenancePollTimer;
+  Timer? _deferredUpdateTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _bootstrapWatchdog = Timer(const Duration(seconds: 35), () {
+    _bootstrapWatchdog = Timer(const Duration(seconds: 12), () {
       if (!mounted || _forceShowContent || _inMaintenance) return;
       debugPrint('APP_UPDATE_GATE: forcing content after bootstrap timeout');
       setState(() => _forceShowContent = true);
     });
     _maintenancePollTimer = Timer.periodic(const Duration(seconds: 90), (_) {
       if (!mounted) return;
-      unawaited(_evaluate(silent: true));
+      unawaited(_checkMaintenance(silent: true));
     });
-    unawaited(_evaluate());
+    // الصيانة فوراً في الخلفية — لا تحجب الواجهة.
+    unawaited(_checkMaintenance());
+    // التحديث بعد دقيقة من الفتح.
+    _deferredUpdateTimer = Timer(const Duration(minutes: 1), () {
+      if (!mounted) return;
+      unawaited(_checkUpdate());
+    });
   }
 
   @override
   void dispose() {
     _bootstrapWatchdog?.cancel();
     _maintenancePollTimer?.cancel();
+    _deferredUpdateTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -66,36 +74,34 @@ class _AppUpdateGateState extends State<AppUpdateGate>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(_evaluate(silent: true));
+      unawaited(_checkMaintenance(silent: true));
+      unawaited(_checkUpdate(silent: true));
     }
   }
 
-  Future<void> _evaluate({bool silent = false}) async {
-    if (!silent) {
-      setState(() => _checkingUpdate = true);
-    }
-
+  Future<void> _checkMaintenance({bool silent = false}) async {
     final isAdmin = context.read<AuthService>().isAdmin;
-
-    final results = await Future.wait([
-      AppUpdateService.evaluate(),
-      MaintenanceService.evaluate(isAdmin: isAdmin),
-    ]);
-
-    final updateResult = results[0] as AppUpdateCheckResult;
-    final maintenanceResult = results[1] as MaintenanceCheckResult;
-
+    final maintenanceResult =
+        await MaintenanceService.evaluate(isAdmin: isAdmin);
     if (!mounted) return;
     setState(() {
-      _checkingUpdate = false;
+      _inMaintenance = maintenanceResult.isActive;
+      _maintenancePolicy = maintenanceResult.policy;
+    });
+  }
+
+  Future<void> _checkUpdate({bool silent = false}) async {
+    if (_updateCheckStarted && !silent) return;
+    _updateCheckStarted = true;
+    final updateResult = await AppUpdateService.evaluate();
+    if (!mounted) return;
+    setState(() {
       _requiresForceUpdate =
           updateResult.requiresUpdate && updateResult.isForceUpdate;
       _policy = updateResult.policy;
       _storeUrl = updateResult.storeUrl;
       _currentBuildNumber = updateResult.currentBuildNumber;
       _currentVersionName = updateResult.currentVersionName;
-      _inMaintenance = maintenanceResult.isActive;
-      _maintenancePolicy = maintenanceResult.policy;
     });
 
     if (!_requiresForceUpdate && !_inMaintenance) {
@@ -120,27 +126,24 @@ class _AppUpdateGateState extends State<AppUpdateGate>
     await AppUpdateChecker.promptOptionalUpdate(context, optional);
   }
 
-  bool _isBootstrapping(AppProvider provider) {
-    if (_forceShowContent) return false;
-    return !provider.isReady || provider.isHydrating;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<AppProvider>();
-
-    if (_checkingUpdate) {
-      return const StartupSplashScreen();
-    }
+    final boot = context.select<AppProvider, ({bool ready, bool hydrating})>(
+      (p) => (ready: p.isReady, hydrating: p.isHydrating),
+    );
 
     if (_inMaintenance && _maintenancePolicy != null) {
       return MaintenanceScreen(
         policy: _maintenancePolicy!,
-        onRetry: () => unawaited(_evaluate()),
+        onRetry: () => unawaited(_checkMaintenance()),
       );
     }
 
-    if (_isBootstrapping(provider)) {
+    // سبلاش قصير فقط أثناء hydrate محلي — بدون انتظار شبكة التحديث.
+    final showBootSplash = !_forceShowContent &&
+        boot.hydrating &&
+        !boot.ready;
+    if (showBootSplash) {
       return const StartupSplashScreen();
     }
 

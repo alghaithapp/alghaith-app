@@ -381,7 +381,8 @@ class MarketplaceCatalog {
         ..add('salary_cashout')
         ..add('real_estate')
         ..add('used')
-        ..add('offers');
+        ..add('offers')
+        ..add('beauty'); // نشر من حساب الزبون داخل أقسام الصحة والجمال
 
   /// الأقسام المتاحة للتجار للتسجيل فيها (باستثناء الأقسام الإدارية أو الخاصة).
   static List<ServiceCategory> get merchantAvailableCategories => categories

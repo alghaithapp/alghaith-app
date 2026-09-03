@@ -1690,4 +1690,37 @@ class DatabaseRepository {
     if (result is! Map || result.isEmpty) return null;
     return Map<String, dynamic>.from(result);
   }
+
+  Future<Map<String, dynamic>> saveCustomerBeauty(
+    Map<String, dynamic> listing,
+  ) async {
+    final result = await ApiClient.instance.post(
+      '/db/customer/beauty',
+      body: listing,
+    );
+    if (result is! Map) return const {};
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<Map<String, dynamic>?> loadMyCustomerBeauty({
+    required String subCategory,
+  }) async {
+    final encoded = Uri.encodeQueryComponent(subCategory);
+    final result = await ApiClient.instance.get(
+      '/db/customer/my-beauty?sub=$encoded',
+    );
+    if (result is! Map || result.isEmpty) return null;
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<List<Map<String, dynamic>>> loadMyCustomerBeautyListings() async {
+    final result = await ApiClient.instance.get(
+      '/db/customer/my-beauty-listings',
+    );
+    if (result is! List) return const [];
+    return result
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
 }

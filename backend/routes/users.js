@@ -840,4 +840,68 @@ router.get('/customer/my-pharmacy', async (req, res) => {
   }
 });
 
+// ── Customer beauty (الصحة والجمال — كل التخصصات من حساب الزبون) ───────────
+
+router.post('/customer/beauty', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { saveCustomerBeauty } = require('../supabase_repo/customer_pharmacies');
+    const row = await saveCustomerBeauty(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('save customer beauty error:', error);
+    const message = error?.message || 'Failed to save beauty listing.';
+    const status = /Unauthorized|أدخل|اختر|حدّد|جدول/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.put('/customer/beauty', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { saveCustomerBeauty } = require('../supabase_repo/customer_pharmacies');
+    const row = await saveCustomerBeauty(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('update customer beauty error:', error);
+    const message = error?.message || 'Failed to update beauty listing.';
+    const status = /Unauthorized|أدخل|اختر|حدّد|جدول/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.get('/customer/my-beauty', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const sub =
+      String(req.query.sub || req.query.subCategory || '').trim() || 'صيدلية';
+    const { getMyCustomerBeauty } = require('../supabase_repo/customer_pharmacies');
+    const row = await getMyCustomerBeauty(phone, sub);
+    return res.json(row);
+  } catch (error) {
+    console.error('get my customer beauty error:', error);
+    return res
+      .status(500)
+      .json({ message: error?.message || 'Failed to load beauty listing.' });
+  }
+});
+
+router.get('/customer/my-beauty-listings', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { listMyCustomerBeautyProfiles } = require('../supabase_repo/customer_pharmacies');
+    const rows = await listMyCustomerBeautyProfiles(phone);
+    return res.json(rows);
+  } catch (error) {
+    console.error('list my customer beauty error:', error);
+    return res
+      .status(500)
+      .json({ message: error?.message || 'Failed to load beauty listings.' });
+  }
+});
+
 module.exports = router;

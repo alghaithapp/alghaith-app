@@ -279,6 +279,19 @@ class AppShellProvider extends ChangeNotifier {
   bool takePendingPharmacyCustomerPublish() =>
       navigation.takePendingPharmacyCustomerPublish();
 
+  void requestBeautyCustomerPublish(String subCategory) {
+    navigation.requestBeautyCustomerPublish(subCategory);
+    notifyListeners();
+  }
+
+  void clearBeautyCustomerPublish() {
+    navigation.clearBeautyCustomerPublish();
+    notifyListeners();
+  }
+
+  String? takePendingBeautyCustomerPublish() =>
+      navigation.takePendingBeautyCustomerPublish();
+
   int? takePendingMerchantTab() => navigation.takePendingMerchantTab();
 
   int? takePendingDeliveryTab() => navigation.takePendingDeliveryTab();

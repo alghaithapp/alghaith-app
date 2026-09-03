@@ -1,8 +1,8 @@
 /**
- * نشر/تحديث صيدلية من حساب الزبون — مستقل عن حساب التاجر.
+ * نشر/تحديث نشاط صحة وجمال من حساب الزبون — مستقل عن حساب التاجر.
  *
- * يحفظ في customer_pharmacy_profiles (+ مرآة اختيارية لـ merchant_profiles
- * حتى تظهر في قائمة الصحة والجمال / موافقات الإدارة الحالية).
+ * يحفظ في customer_pharmacy_profiles مع service_sub_category
+ * (+ مرآة اختيارية لـ merchant_profiles للصيدلية فقط للتوافق).
  */
 
 const {
@@ -18,18 +18,95 @@ const { normalizeMerchantImageField } = require('../services/image_refs');
 
 const BEAUTY_SERVICE_ID = 'beauty';
 const PHARMACY_SUB = 'صيدلية';
+const DOCTOR_SUB = 'أطباء وعيادات';
+const ALLOWED_SUBS = new Set([
+  'صيدلية',
+  'أطباء وعيادات',
+  'مختبرات طبية',
+  'صالون نسائي',
+  'صالون رجالي',
+]);
+
 const MIRROR =
   String(process.env.CUSTOMER_PHARMACIES_MIRROR_MERCHANT || '1').trim() !== '0';
+
+function softSubCategory(raw) {
+  const sub = String(raw || '').trim();
+  if (!sub) return PHARMACY_SUB;
+  return ALLOWED_SUBS.has(sub) ? sub : PHARMACY_SUB;
+}
+
+function normalizeSubCategory(raw) {
+  const sub = String(raw || '').trim();
+  if (!sub) return PHARMACY_SUB;
+  if (!ALLOWED_SUBS.has(sub)) {
+    throw new Error('اختر تخصصاً صالحاً ضمن الصحة والجمال.');
+  }
+  return sub;
+}
 
 function pharmacyIdForPhone(phone) {
   return `pharmacy::${String(phone || '').trim()}`;
 }
 
-function serializeCustomerPharmacy(profile = {}) {
+function beautyIdForPhone(phone, subCategory) {
+  const sub = normalizeSubCategory(subCategory);
+  if (sub === PHARMACY_SUB) return pharmacyIdForPhone(phone);
+  return `beauty::${sub}::${String(phone || '').trim()}`;
+}
+
+function labelForSub(sub) {
+  switch (sub) {
+    case DOCTOR_SUB:
+      return 'العيادة';
+    case 'مختبرات طبية':
+      return 'المختبر';
+    case 'صالون نسائي':
+    case 'صالون رجالي':
+      return 'الصالون';
+    default:
+      return 'الصيدلية';
+  }
+}
+
+function parseBeautyMeta(source = {}) {
+  const raw = source.beauty_meta ?? source.beautyMeta ?? {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    return { ...raw };
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch (_) {}
+  }
+  return {};
+}
+
+function serializeCustomerBeauty(profile = {}) {
   const source = normalizeObject(profile) || {};
   const storeName = String(
     source.store_name || source.storeName || '',
   ).trim();
+  const sub = softSubCategory(
+    source.service_sub_category || source.serviceSubCategory || PHARMACY_SUB,
+  );
+  const meta = parseBeautyMeta(source);
+  const specialties = Array.isArray(meta.specialties)
+    ? meta.specialties.map((s) => String(s).trim()).filter(Boolean)
+    : Array.isArray(source.specialties)
+      ? source.specialties.map((s) => String(s).trim()).filter(Boolean)
+      : [];
+  const workingDays = Array.isArray(meta.workingDays)
+    ? meta.workingDays.map((s) => String(s).trim()).filter(Boolean)
+    : Array.isArray(meta.working_days)
+      ? meta.working_days.map((s) => String(s).trim()).filter(Boolean)
+      : Array.isArray(source.workingDays)
+        ? source.workingDays.map((s) => String(s).trim()).filter(Boolean)
+        : [];
+
   return {
     phone: String(source.owner_phone || source.phone || '').trim(),
     id: source.id || null,
@@ -62,26 +139,83 @@ function serializeCustomerPharmacy(profile = {}) {
     is_frozen: Boolean(source.is_frozen),
     latitude: source.latitude ?? null,
     longitude: source.longitude ?? null,
-    service_sub_category: PHARMACY_SUB,
-    serviceSubCategory: PHARMACY_SUB,
+    service_sub_category: sub,
+    serviceSubCategory: sub,
     primary_service_id: BEAUTY_SERVICE_ID,
     service_ids: [BEAUTY_SERVICE_ID],
+    beauty_meta: meta,
+    beautyMeta: meta,
+    specialties,
+    workingDays,
+    working_days: workingDays,
+    professional_info:
+      sub === DOCTOR_SUB
+        ? {
+            specialty: specialties[0] || '',
+            specialties,
+            workingDays,
+            clinicPhone: String(
+              source.clinic_phone || source.clinicPhone || '',
+            ).trim(),
+            phone: String(source.whatsapp || '').trim(),
+            whatsapp: String(source.whatsapp || '').trim(),
+            address: String(source.address || '').trim(),
+          }
+        : undefined,
   };
 }
 
-async function getCustomerPharmacyProfile(phone) {
+/** @deprecated alias */
+const serializeCustomerPharmacy = serializeCustomerBeauty;
+
+async function getCustomerBeautyProfile(phone, subCategory = PHARMACY_SUB) {
   const phoneKey = await resolvePhoneKey(phone);
-  const id = pharmacyIdForPhone(phoneKey);
+  const sub = normalizeSubCategory(subCategory);
+  const id = beautyIdForPhone(phoneKey, sub);
   try {
     const byId = await selectSingle('customer_pharmacy_profiles', 'id', id);
     if (byId) return byId;
-    const byPhone = await selectMany(
+
+    // توافق: صف صيدلية قديم بدون service_sub_category
+    if (sub === PHARMACY_SUB) {
+      const legacyId = pharmacyIdForPhone(phoneKey);
+      if (legacyId !== id) {
+        const legacy = await selectSingle(
+          'customer_pharmacy_profiles',
+          'id',
+          legacyId,
+        );
+        if (legacy) return legacy;
+      }
+    }
+
+    const byPhoneSub = await selectMany(
       'customer_pharmacy_profiles',
-      [{ method: 'eq', column: 'owner_phone', value: phoneKey }],
+      [
+        { method: 'eq', column: 'owner_phone', value: phoneKey },
+        { method: 'eq', column: 'service_sub_category', value: sub },
+      ],
       null,
       1,
     );
-    return byPhone[0] || null;
+    if (byPhoneSub[0]) return byPhoneSub[0];
+
+    if (sub === PHARMACY_SUB) {
+      const byPhone = await selectMany(
+        'customer_pharmacy_profiles',
+        [{ method: 'eq', column: 'owner_phone', value: phoneKey }],
+        null,
+        5,
+      );
+      const match =
+        (byPhone || []).find((row) => {
+          const rowSub = String(row.service_sub_category || '').trim();
+          return !rowSub || rowSub === PHARMACY_SUB;
+        }) || null;
+      return match;
+    }
+
+    return null;
   } catch (error) {
     if (/relation|does not exist|42P01/i.test(String(error?.message || ''))) {
       return null;
@@ -90,8 +224,27 @@ async function getCustomerPharmacyProfile(phone) {
   }
 }
 
-async function upsertCustomerPharmacyProfile(phoneKey, payload) {
-  const id = pharmacyIdForPhone(phoneKey);
+async function listMyCustomerBeautyProfiles(phone) {
+  const phoneKey = await resolvePhoneKey(phone);
+  try {
+    const rows = await selectMany(
+      'customer_pharmacy_profiles',
+      [{ method: 'eq', column: 'owner_phone', value: phoneKey }],
+      { column: 'updated_at', ascending: false },
+      50,
+    );
+    return (rows || []).map((row) => serializeCustomerBeauty(row));
+  } catch (error) {
+    if (/relation|does not exist|42P01/i.test(String(error?.message || ''))) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+async function upsertCustomerBeautyProfile(phoneKey, payload) {
+  const sub = normalizeSubCategory(payload.service_sub_category);
+  const id = beautyIdForPhone(phoneKey, sub);
   const row = {
     id,
     owner_phone: phoneKey,
@@ -111,6 +264,8 @@ async function upsertCustomerPharmacyProfile(phoneKey, payload) {
     is_approved: Boolean(payload.is_approved),
     approval_status: payload.approval_status || 'pending',
     is_frozen: Boolean(payload.is_frozen),
+    service_sub_category: sub,
+    beauty_meta: payload.beauty_meta || {},
     legacy_phone: phoneKey,
     migrated_from: 'merchant_profiles',
     updated_at: nowIso(),
@@ -130,32 +285,55 @@ function isLegacyPharmacyProfile(profile = {}) {
   return primary === BEAUTY_SERVICE_ID && sub === PHARMACY_SUB;
 }
 
-async function saveCustomerPharmacy(phone, data = {}) {
+function isLegacyBeautyProfile(profile = {}, subCategory = '') {
+  const sub = normalizeSubCategory(subCategory);
+  if (sub === PHARMACY_SUB) return isLegacyPharmacyProfile(profile);
+  const primary = String(profile.primary_service_id || '').trim();
+  const profileSub = String(profile.service_sub_category || '').trim();
+  const ids = Array.isArray(profile.service_ids)
+    ? profile.service_ids.map((id) => String(id).trim())
+    : [];
+  return (
+    (primary === BEAUTY_SERVICE_ID || ids.includes(BEAUTY_SERVICE_ID)) &&
+    profileSub === sub
+  );
+}
+
+async function saveCustomerBeauty(phone, data = {}) {
   const phoneKey = await resolvePhoneKey(phone);
   await ensureAppUser(phoneKey, data);
+
+  const sub = normalizeSubCategory(
+    data.service_sub_category ??
+      data.serviceSubCategory ??
+      data.subCategoryId ??
+      PHARMACY_SUB,
+  );
+  const label = labelForSub(sub);
 
   const name = String(
     data.name ?? data.store_name ?? data.storeName ?? '',
   ).trim();
-  if (!name) throw new Error('أدخل اسم الصيدلية.');
+  if (!name) throw new Error(`أدخل اسم ${label}.`);
 
   const address = String(data.address ?? '').trim();
-  if (!address) throw new Error('أدخل عنوان الصيدلية.');
+  if (!address) throw new Error(`أدخل عنوان ${label}.`);
 
-  const existing = (await getCustomerPharmacyProfile(phoneKey)) || {};
+  const existing = (await getCustomerBeautyProfile(phoneKey, sub)) || {};
 
   let legacy = {};
   if (!existing.id) {
     try {
       const { getMerchantProfile } = require('./merchants');
       const profile = (await getMerchantProfile(phoneKey)) || {};
-      if (isLegacyPharmacyProfile(profile)) {
+      if (isLegacyBeautyProfile(profile, sub)) {
         legacy = profile;
       }
     } catch (_) {}
   }
 
   const base = existing.id ? existing : legacy;
+  const baseMeta = parseBeautyMeta(base);
 
   const coverRaw = String(
     data.coverImageBase64 ??
@@ -189,6 +367,37 @@ async function saveCustomerPharmacy(phone, data = {}) {
     data.clinicPhone ?? data.clinic_phone ?? whatsapp,
   ).trim();
 
+  const specialtiesRaw =
+    data.specialties ?? data.doctorSpecialties ?? baseMeta.specialties ?? [];
+  const specialties = Array.isArray(specialtiesRaw)
+    ? specialtiesRaw.map((s) => String(s).trim()).filter(Boolean)
+    : [];
+  const workingDaysRaw =
+    data.workingDays ??
+    data.working_days ??
+    baseMeta.workingDays ??
+    baseMeta.working_days ??
+    [];
+  const workingDays = Array.isArray(workingDaysRaw)
+    ? workingDaysRaw.map((s) => String(s).trim()).filter(Boolean)
+    : [];
+
+  if (sub === DOCTOR_SUB && specialties.length === 0) {
+    throw new Error('اختر تخصصاً طبياً واحداً على الأقل.');
+  }
+
+  const beautyMeta = {
+    ...baseMeta,
+    ...(sub === DOCTOR_SUB
+      ? {
+          specialty: specialties[0] || '',
+          specialties,
+          workingDays,
+          working_days: workingDays,
+        }
+      : {}),
+  };
+
   const payload = {
     store_name: name,
     description,
@@ -208,6 +417,8 @@ async function saveCustomerPharmacy(phone, data = {}) {
     approval_status: wasApproved ? 'approved' : 'pending',
     is_frozen: Boolean(base.is_frozen),
     created_at: base.created_at || nowIso(),
+    service_sub_category: sub,
+    beauty_meta: beautyMeta,
   };
 
   if (coverRef.url) payload.cover_image_url = coverRef.url;
@@ -220,17 +431,18 @@ async function saveCustomerPharmacy(phone, data = {}) {
 
   let saved;
   try {
-    saved = await upsertCustomerPharmacyProfile(phoneKey, payload);
+    saved = await upsertCustomerBeautyProfile(phoneKey, payload);
   } catch (error) {
     if (/relation|does not exist|42P01/i.test(String(error?.message || ''))) {
       throw new Error(
-        'جدول صيدليات الزبون غير مفعّل بعد. طبّق ترحيل supabase/20260903_customer_pharmacy_profiles.sql',
+        'جدول نشر الصحة والجمال غير مفعّل بعد. طبّق ترحيل supabase/20260903_customer_beauty_profiles.sql',
       );
     }
     throw error;
   }
 
-  if (MIRROR) {
+  // مرآة التاجر للصيدلية فقط (ملف تاجر واحد لا يسع عدة تخصصات).
+  if (MIRROR && sub === PHARMACY_SUB) {
     try {
       const { saveMerchantProfile, getMerchantProfile } = require('./merchants');
       const existingProfile = (await getMerchantProfile(phoneKey)) || {};
@@ -266,7 +478,7 @@ async function saveCustomerPharmacy(phone, data = {}) {
             }),
       });
     } catch (error) {
-      console.warn('pharmacy merchant mirror skipped:', error?.message || error);
+      console.warn('beauty merchant mirror skipped:', error?.message || error);
     }
   }
 
@@ -279,45 +491,86 @@ async function saveCustomerPharmacy(phone, data = {}) {
     ]);
   } catch (_) {}
 
-  return serializeCustomerPharmacy(saved);
+  return serializeCustomerBeauty(saved);
 }
 
-async function getMyCustomerPharmacy(phone) {
+/** @deprecated alias — صيدلية */
+async function saveCustomerPharmacy(phone, data = {}) {
+  return saveCustomerBeauty(phone, {
+    ...data,
+    service_sub_category:
+      data.service_sub_category ||
+      data.serviceSubCategory ||
+      PHARMACY_SUB,
+  });
+}
+
+async function getMyCustomerBeauty(phone, subCategory = PHARMACY_SUB) {
   const phoneKey = await resolvePhoneKey(phone);
-  const row = await getCustomerPharmacyProfile(phoneKey);
-  if (row) return serializeCustomerPharmacy(row);
+  const sub = normalizeSubCategory(subCategory);
+  const row = await getCustomerBeautyProfile(phoneKey, sub);
+  if (row) return serializeCustomerBeauty(row);
 
   try {
     const { getMerchantProfile } = require('./merchants');
     const profile = (await getMerchantProfile(phoneKey)) || {};
-    if (!isLegacyPharmacyProfile(profile)) return null;
-    return serializeCustomerPharmacy({ ...profile, owner_phone: phoneKey });
+    if (!isLegacyBeautyProfile(profile, sub)) return null;
+    return serializeCustomerBeauty({
+      ...profile,
+      owner_phone: phoneKey,
+      service_sub_category: sub,
+    });
   } catch (_) {
     return null;
   }
 }
 
-async function listCustomerPharmacyStores({ compact = false } = {}) {
+async function getMyCustomerPharmacy(phone) {
+  return getMyCustomerBeauty(phone, PHARMACY_SUB);
+}
+
+async function listCustomerBeautyStores({
+  compact = false,
+  subCategory = '',
+} = {}) {
+  const wantedSub = String(subCategory || '').trim();
   try {
+    const filters = [
+      { method: 'eq', column: 'is_open', value: true },
+      { method: 'eq', column: 'is_frozen', value: false },
+    ];
+    if (wantedSub && ALLOWED_SUBS.has(wantedSub)) {
+      filters.push({
+        method: 'eq',
+        column: 'service_sub_category',
+        value: wantedSub,
+      });
+    }
     const rows = await selectMany(
       'customer_pharmacy_profiles',
-      [
-        { method: 'eq', column: 'is_open', value: true },
-        { method: 'eq', column: 'is_frozen', value: false },
-      ],
+      filters,
       { column: 'updated_at', ascending: false },
       2000,
     );
     return (rows || [])
       .filter((row) => {
-        // الظهور العام بعد الموافقة فقط (مرآة التاجر تُفلتر أيضاً).
         return (
           row.is_approved === true ||
           String(row.approval_status || '').trim() === 'approved'
         );
       })
+      .filter((row) => {
+        if (!wantedSub) return true;
+        const rowSub = String(row.service_sub_category || PHARMACY_SUB).trim();
+        // صفوف قديمة بلا عمود التخصص = صيدلية
+        if (wantedSub === PHARMACY_SUB) {
+          return !rowSub || rowSub === PHARMACY_SUB;
+        }
+        return rowSub === wantedSub;
+      })
       .map((row) => {
-        const serialized = serializeCustomerPharmacy(row);
+        const serialized = serializeCustomerBeauty(row);
+        const sub = serialized.service_sub_category;
         const profile = {
           phone: serialized.phone,
           store_name: serialized.store_name,
@@ -339,9 +592,14 @@ async function listCustomerPharmacyStores({ compact = false } = {}) {
           longitude: serialized.longitude,
           primary_service_id: BEAUTY_SERVICE_ID,
           service_ids: [BEAUTY_SERVICE_ID],
-          service_sub_category: PHARMACY_SUB,
-          serviceSubCategory: PHARMACY_SUB,
-          source: 'customer_pharmacy',
+          service_sub_category: sub,
+          serviceSubCategory: sub,
+          source: 'customer_beauty',
+          specialties: serialized.specialties,
+          workingDays: serialized.workingDays,
+          working_days: serialized.working_days,
+          professional_info: serialized.professional_info,
+          beauty_meta: serialized.beauty_meta,
         };
         return {
           profile,
@@ -349,7 +607,7 @@ async function listCustomerPharmacyStores({ compact = false } = {}) {
           productCount: 0,
           hasRestaurantProducts: false,
           compact: Boolean(compact),
-          source: 'customer_pharmacy',
+          source: 'customer_beauty',
           phone: serialized.phone,
           storeName: serialized.storeName,
           isOpen: serialized.is_open,
@@ -364,16 +622,83 @@ async function listCustomerPharmacyStores({ compact = false } = {}) {
     if (/relation|does not exist|42P01/i.test(String(error?.message || ''))) {
       return [];
     }
+    // عمود service_sub_category غير موجود بعد — أعد كل الصفوف للصيدلية فقط
+    if (
+      wantedSub === PHARMACY_SUB ||
+      !wantedSub ||
+      /service_sub_category|42703/i.test(String(error?.message || ''))
+    ) {
+      if (wantedSub && wantedSub !== PHARMACY_SUB) return [];
+      try {
+        const rows = await selectMany(
+          'customer_pharmacy_profiles',
+          [
+            { method: 'eq', column: 'is_open', value: true },
+            { method: 'eq', column: 'is_frozen', value: false },
+          ],
+          { column: 'updated_at', ascending: false },
+          2000,
+        );
+        return (rows || [])
+          .filter(
+            (row) =>
+              row.is_approved === true ||
+              String(row.approval_status || '').trim() === 'approved',
+          )
+          .map((row) => {
+            const serialized = serializeCustomerBeauty({
+              ...row,
+              service_sub_category: PHARMACY_SUB,
+            });
+            return {
+              profile: {
+                ...serialized,
+                source: 'customer_pharmacy',
+              },
+              products: [],
+              productCount: 0,
+              hasRestaurantProducts: false,
+              compact: Boolean(compact),
+              source: 'customer_pharmacy',
+              phone: serialized.phone,
+              storeName: serialized.storeName,
+              isOpen: serialized.is_open,
+              coverImageUrl: serialized.cover_image_url,
+              logoImageUrl: serialized.logo_image_url,
+              address: serialized.address,
+              latitude: serialized.latitude,
+              longitude: serialized.longitude,
+            };
+          });
+      } catch (_) {
+        return [];
+      }
+    }
     throw error;
   }
+}
+
+async function listCustomerPharmacyStores({ compact = false } = {}) {
+  return listCustomerBeautyStores({ compact, subCategory: PHARMACY_SUB });
 }
 
 module.exports = {
   BEAUTY_SERVICE_ID,
   PHARMACY_SUB,
+  DOCTOR_SUB,
+  ALLOWED_SUBS,
   serializeCustomerPharmacy,
+  serializeCustomerBeauty,
   saveCustomerPharmacy,
+  saveCustomerBeauty,
   getMyCustomerPharmacy,
+  getMyCustomerBeauty,
+  listMyCustomerBeautyProfiles,
   listCustomerPharmacyStores,
-  getCustomerPharmacyProfile,
+  listCustomerBeautyStores,
+  getCustomerPharmacyProfile: (phone) =>
+    getCustomerBeautyProfile(phone, PHARMACY_SUB),
+  getCustomerBeautyProfile,
+  beautyIdForPhone,
+  pharmacyIdForPhone,
 };

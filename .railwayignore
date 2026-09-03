@@ -30,3 +30,4 @@ scripts/
 *.iml
 backend/output.txt
 .git/
+.playwright-mcp/

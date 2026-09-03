@@ -3087,19 +3087,30 @@ async function listServiceStores(
     compact,
   });
 
-  const wantsPharmacyMerge =
-    normalizedSub === 'صيدلية' ||
+  const wantsBeautyMerge =
     normalizedService === 'pharmacy' ||
-    (normalizedService === 'beauty' && normalizedSub === 'صيدلية');
+    normalizedService === 'beauty' ||
+    normalizedSub === 'صيدلية' ||
+    normalizedSub === 'أطباء وعيادات' ||
+    normalizedSub === 'مختبرات طبية' ||
+    normalizedSub === 'صالون نسائي' ||
+    normalizedSub === 'صالون رجالي';
 
-  if (!wantsPharmacyMerge) return fromMerchant;
+  if (!wantsBeautyMerge) return fromMerchant;
 
   let fromCustomer = [];
   try {
-    const { listCustomerPharmacyStores } = require('./customer_pharmacies');
-    fromCustomer = await listCustomerPharmacyStores({ compact });
+    const { listCustomerBeautyStores } = require('./customer_pharmacies');
+    const subForMerge =
+      normalizedService === 'pharmacy' && !normalizedSub
+        ? 'صيدلية'
+        : normalizedSub;
+    fromCustomer = await listCustomerBeautyStores({
+      compact,
+      subCategory: subForMerge,
+    });
   } catch (error) {
-    console.warn('listServiceStores pharmacy merge:', error?.message || error);
+    console.warn('listServiceStores beauty merge:', error?.message || error);
   }
 
   const map = new Map();
