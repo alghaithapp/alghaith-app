@@ -2410,12 +2410,12 @@ async function updateDriverPresenceLocation(driverPhone, data = {}) {
 }
 
 const _lastPendingRecovery = new Map();
-const PENDING_RECOVERY_THROTTLE_MS = 60_000;
+const PENDING_RECOVERY_THROTTLE_MS = 5_000;
 
 /**
  * استرجاع الطلبات المعلقة للسائق عند حضور التطبيق / الاتصال:
  * إذا فات الكابتن إشعاراً (تطبيق مقفل / تقييد خلفية من OEM) يعيد إرسال
- * إشعار لأي طلب ما زال pending لم يُرفض منه، مع حد زمني (60 ثانية) ضد التكرار.
+ * إشعار لأي طلب ما زال pending لم يُرفض منه، مع حد زمني قصير ضد التكرار.
  */
 async function recoverPendingRequestPushes(normalizedDriver, taxiType, lat, lng) {
   try {

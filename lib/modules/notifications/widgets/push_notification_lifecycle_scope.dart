@@ -159,7 +159,7 @@ class _PushNotificationLifecycleScopeState
     ));
 
     if (TaxiRequestCoordinator.shouldAutoPresent) {
-      unawaited(TaxiRequestCoordinator.presentRequest(primary));
+      unawaited(TaxiRequestCoordinator.presentRequest(primary, force: true));
     }
 
     final shell = context.shellProvider;

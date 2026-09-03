@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -20,8 +19,8 @@ class TaxiRequestCoordinator {
   static TaxiRequest? _pendingPresent;
   static bool _retryScheduled = false;
 
-  /// تنبيه تلقائي بملء الشاشة على أندرويد؛ على iOS يُعرض عند الفتح من الإشعار عبر [force].
-  static bool get shouldAutoPresent => !kIsWeb && Platform.isAndroid;
+  /// تنبيه تلقائي بملء الشاشة للكابتن على أندرويد وiOS (طلبات معلّقة عند الفتح).
+  static bool get shouldAutoPresent => !kIsWeb;
 
   static bool get isPresenting =>
       _visibleRequestId != null && _visibleRequestId!.isNotEmpty;

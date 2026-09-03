@@ -101,11 +101,11 @@ async function watchTaxiRequests(io) {
     );
   } catch (error) {
     console.warn('[alghaith-socket] Supabase watcher disabled:', error?.message || error);
-    return;
+    return null;
   }
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
     console.warn('[alghaith-socket] SUPABASE_URL/SERVICE_ROLE_KEY not set — taxi watcher disabled.');
-    return;
+    return null;
   }
 
   const channel = supabase
@@ -123,24 +123,7 @@ async function watchTaxiRequests(io) {
             : {};
         const createdAt = row.created_at || reqPayload.createdAt;
         const exclusive = isEconomicPriorityExclusive(row);
-        const payloadOut = {
-          id: row.id,
-          requestId: row.id,
-          statusKey: row.status_key || 'pending',
-          taxiType,
-          createdAt: createdAt || undefined,
-          priorityCaptainPhone:
-            reqPayload.priorityCaptainPhone || getPriorityCaptainPhone(),
-          priorityExclusiveUntil:
-            reqPayload.priorityExclusiveUntil ||
-            (createdAt
-              ? new Date(
-                  Date.parse(createdAt) + PRIORITY_EXCLUSIVE_MS,
-                ).toISOString()
-              : undefined),
-          priorityRadarOpened: reqPayload.priorityRadarOpened === true,
-          serviceKind: reqPayload.serviceKind || undefined,
-        };
+        const payloadOut = formatPoolPayload(row);
         if (exclusive) {
           // أول 25 ثانية: كابتن الأولوية فقط — لا بث لغرفة النوع.
           const room = driverPersonalRoom(getPriorityCaptainPhone());
@@ -179,6 +162,107 @@ async function watchTaxiRequests(io) {
 
   console.log('[alghaith-socket] Taxi realtime watcher subscribed');
   channel.on('error', (e) => console.warn('[alghaith-socket] realtime error:', e?.message || e));
+  return supabase;
+}
+
+function formatPoolPayload(row) {
+  const reqPayload =
+    row.request_payload && typeof row.request_payload === 'object'
+      ? row.request_payload
+      : {};
+  const taxiType = String(row.taxi_type || 'economic').trim() || 'economic';
+  const createdAt = row.created_at || reqPayload.createdAt;
+  return {
+    id: row.id,
+    requestId: row.id,
+    statusKey: row.status_key || 'pending',
+    statusAr: row.status_ar || reqPayload.statusAr || 'قيد الانتظار',
+    taxiType,
+    phone: row.phone || reqPayload.phone,
+    customerName: reqPayload.customerName || reqPayload.customer_name,
+    pickupAddress: reqPayload.pickupAddress || reqPayload.pickup_address,
+    dropoffAddress: reqPayload.dropoffAddress || reqPayload.dropoff_address,
+    pickupLat: reqPayload.pickupLat ?? reqPayload.pickup_lat,
+    pickupLng: reqPayload.pickupLng ?? reqPayload.pickup_lng,
+    dropoffLat: reqPayload.dropoffLat ?? reqPayload.dropoff_lat,
+    dropoffLng: reqPayload.dropoffLng ?? reqPayload.dropoff_lng,
+    distanceKm: reqPayload.distanceKm ?? reqPayload.distance_km,
+    fare: reqPayload.fare ?? row.fare,
+    fareEconomic: reqPayload.fareEconomic,
+    fareSuper: reqPayload.fareSuper,
+    noteAr: reqPayload.noteAr || reqPayload.note_ar,
+    isAdminCustomer: reqPayload.isAdminCustomer === true,
+    serviceKind: reqPayload.serviceKind || undefined,
+    createdAt: createdAt || undefined,
+    priorityCaptainPhone:
+      reqPayload.priorityCaptainPhone || getPriorityCaptainPhone(),
+    priorityExclusiveUntil:
+      reqPayload.priorityExclusiveUntil ||
+      (createdAt
+        ? new Date(Date.parse(createdAt) + PRIORITY_EXCLUSIVE_MS).toISOString()
+        : undefined),
+    priorityRadarOpened: reqPayload.priorityRadarOpened === true,
+  };
+}
+
+/**
+ * عند انضمام الكابتن لغرفة النوع/غرفنه الشخصية: أعد بث الطلبات المعلقة فوراً.
+ */
+async function emitPendingCatchup(socket, supabase, room) {
+  if (!supabase || !socket || typeof room !== 'string') return;
+  const trimmed = room.trim();
+  let taxiTypeFilter = '';
+  let personalPhone = '';
+  if (trimmed.startsWith('drivers:')) {
+    taxiTypeFilter = trimmed.slice('drivers:'.length).trim() || 'economic';
+  } else if (trimmed.startsWith('driver:')) {
+    personalPhone = trimmed.slice('driver:'.length).trim();
+  } else {
+    return;
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('taxi_requests')
+      .select(
+        'id, phone, status_key, status_ar, taxi_type, fare, created_at, request_payload',
+      )
+      .eq('status_key', 'pending')
+      .order('created_at', { ascending: false })
+      .limit(40);
+    if (error) {
+      console.warn('[alghaith-socket] catchup query error:', error.message || error);
+      return;
+    }
+    const priorityNorm = normalizeRoomPhone(getPriorityCaptainPhone());
+    const personalNorm = personalPhone ? normalizeRoomPhone(personalPhone) : '';
+    let emitted = 0;
+    for (const row of data || []) {
+      const type = String(row.taxi_type || 'economic').trim() || 'economic';
+      const exclusive = isEconomicPriorityExclusive(row);
+
+      if (taxiTypeFilter) {
+        if (type !== taxiTypeFilter) continue;
+        if (exclusive) continue; // الحصري يذهب للغرفة الشخصية فقط
+      } else if (personalNorm) {
+        if (exclusive) {
+          if (personalNorm !== priorityNorm) continue;
+        } else {
+          continue;
+        }
+      }
+
+      socket.emit('taxi:pool_new', formatPoolPayload(row));
+      emitted += 1;
+    }
+    if (emitted > 0) {
+      console.log(
+        `[alghaith-socket] catchup emitted=${emitted} room=${trimmed}`,
+      );
+    }
+  } catch (error) {
+    console.warn('[alghaith-socket] catchup error:', error?.message || error);
+  }
 }
 
 async function main() {
@@ -246,14 +330,36 @@ async function main() {
   });
 
   // بث طلبات التكسي لحظياً من قاعدة البيانات مباشرة.
-  void watchTaxiRequests(io);
+  const supabase = await watchTaxiRequests(io);
 
   io.on('connection', (socket) => {
     console.log(`Client connected: ${socket.id}`);
 
     socket.on('join', (room) => {
       if (typeof room === 'string' && room.trim()) {
-        socket.join(room.trim());
+        const trimmed = room.trim();
+        socket.join(trimmed);
+        // Catch-up: أعد بث الطلبات المفتوحة فور دخول غرفة الكابتن.
+        void emitPendingCatchup(socket, supabase, trimmed);
+      }
+    });
+
+    socket.on('taxi:request-catchup', (payload) => {
+      try {
+        const data =
+          typeof payload === 'string' ? JSON.parse(payload) : payload || {};
+        const taxiType = String(data.taxiType || 'economic').trim() || 'economic';
+        const phone = String(data.phone || '').trim();
+        void emitPendingCatchup(socket, supabase, `drivers:${taxiType}`);
+        if (phone) {
+          const room = driverPersonalRoom(phone);
+          if (room) void emitPendingCatchup(socket, supabase, room);
+        }
+      } catch (error) {
+        console.warn(
+          '[alghaith-socket] request-catchup error:',
+          error?.message || error,
+        );
       }
     });
 

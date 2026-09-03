@@ -16,7 +16,6 @@ import '../../taxi/screens/driver/driver_earnings_screen.dart';
 import '../../taxi/services/taxi_driver_background_sync.dart';
 import '../../taxi/services/taxi_socket_service.dart';
 import '../../../services/taxi_request_coordinator.dart';
-import '../../taxi/utils/driver_readiness.dart';
 import '../../taxi/widgets/driver_readiness_banner.dart';
 import '../../auth/providers/auth_provider_context.dart';
 import '../../courier/providers/courier_provider_context.dart';
@@ -246,7 +245,17 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
       driverService.driverProfile ?? {},
     );
     final earlyTaxiType = DriverProfileFields.taxiTypeOrDefault(earlyProfile);
+    final earlyLat = (earlyProfile['latitude'] ?? earlyProfile['lat']) as num?;
+    final earlyLng = (earlyProfile['longitude'] ?? earlyProfile['lng']) as num?;
     _connectTaxiSocket(taxiType: earlyTaxiType);
+
+    // Catch-up فوري: لا ننتظر FCM/الموقع لعرض طلب معلّق موجود.
+    taxi.startIncomingPolling(
+      phone: phone,
+      lat: earlyLat?.toDouble(),
+      lng: earlyLng?.toDouble(),
+      taxiType: earlyTaxiType,
+    );
 
     await bootstrapDriverReadiness(
       driver: driverService,
@@ -262,18 +271,17 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
     final lng = (profile['longitude'] ?? profile['lng']) as num?;
     final taxiType = DriverProfileFields.taxiTypeOrDefault(profile);
 
-    taxi.startIncomingPolling(
-      phone: phone,
-      lat: lat?.toDouble(),
-      lng: lng?.toDouble(),
-      taxiType: taxiType,
-    );
-
-    // إن تغيّر نوع المركبة بعد تحميل الملف، أعد ربط السوكيت بالغرفة الصحيحة.
-    if (taxiType != earlyTaxiType) {
-      _connectTaxiSocket(taxiType: taxiType);
+    if (lat != null && lng != null) {
+      taxi.updateIncomingPollLocation(
+        lat: lat.toDouble(),
+        lng: lng.toDouble(),
+      );
     }
-    // السوكيت متصل منذ البداية — لا داعي لتكرار الاتصال هنا.
+    if (taxiType != earlyTaxiType) {
+      taxi.updateIncomingPollTaxiType(taxiType);
+      _connectTaxiSocket(taxiType: taxiType);
+      unawaited(taxi.fetchIncomingRequests());
+    }
   }
 
   /// ربط سوكيت الكابتن: ينضم لغرفة نوعه ويستقبل الطلبات الجديدة فوراً.

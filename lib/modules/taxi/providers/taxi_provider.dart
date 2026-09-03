@@ -36,6 +36,7 @@ class TaxiProvider extends ChangeNotifier {
   String? _error;
   Timer? _pollTimer;
   Timer? _incomingPoolTimer;
+  DateTime? _incomingBurstUntil;
   final List<Timer> _boostTimers = [];
   bool _activePollEnabled = false;
   bool _pollIsDriver = false;
@@ -1371,6 +1372,12 @@ class TaxiProvider extends ChangeNotifier {
     _scheduleNextPoll();
   }
 
+  void updateIncomingPollTaxiType(String? taxiType) {
+    final next = (taxiType ?? '').trim();
+    if (next.isEmpty || next == _incomingPollTaxiType) return;
+    _incomingPollTaxiType = next;
+  }
+
   void updateIncomingPollLocation({double? lat, double? lng}) {
     final hadLocation = _incomingPollLat != null && _incomingPollLng != null;
     var changed = false;
@@ -1458,8 +1465,8 @@ class TaxiProvider extends ChangeNotifier {
         _incomingSnapshotReady = true;
         _incomingRequests = next;
         notifyListeners();
-        // عند أول جلب والكابتن متصل: اعرض الطلبات المعلقة التي فاتته وهو غير متصل.
-        if (_isOnline && next.isNotEmpty) {
+        // أول لقطة: اعرض الطلبات المعلقة فوراً حتى لو تأخر «متصل»/FCM.
+        if (next.isNotEmpty) {
           onNewIncomingRequests?.call(List<TaxiRequest>.unmodifiable(next));
         }
         return;
@@ -1499,6 +1506,7 @@ class TaxiProvider extends ChangeNotifier {
     _incomingPollingWanted = true;
     _incomingSnapshotReady = false;
     _seenIncomingRequestIds.clear();
+    _incomingBurstUntil = DateTime.now().add(const Duration(seconds: 10));
     _incomingPoolTimer?.cancel();
     TaxiSocketService.instance
         .removeConnectionListener(_onIncomingSocketConnectionChanged);
@@ -1514,14 +1522,24 @@ class TaxiProvider extends ChangeNotifier {
   void _restartIncomingPoolTimer() {
     _incomingPoolTimer?.cancel();
     if (!_incomingPollingWanted || _appInBackground) return;
-    // مع السوكت: استطلاع احتياطي أبطأ. بدونه: أسرع حتى لا يفوت الكابتن طلباً.
+    final inBurst = _incomingBurstUntil != null &&
+        DateTime.now().isBefore(_incomingBurstUntil!);
+    // أول 10 ثوانٍ بعد الفتح: استطلاع سريع (1–2 ثانية) لالتقاط الطلب المعلّق.
     final configured =
         AppConfigService.instance.driverIncomingPollIntervalSeconds.clamp(5, 30);
-    final incomingSeconds = TaxiSocketService.instance.isConnected
-        ? configured.clamp(12, 30)
-        : configured.clamp(5, 8);
+    final incomingSeconds = inBurst
+        ? 2
+        : (TaxiSocketService.instance.isConnected
+            ? configured.clamp(12, 30)
+            : configured.clamp(5, 8));
     _incomingPoolTimer = Timer.periodic(Duration(seconds: incomingSeconds), (_) async {
       await fetchIncomingRequests();
+      final burstEnded = _incomingBurstUntil != null &&
+          DateTime.now().isAfter(_incomingBurstUntil!);
+      if (burstEnded) {
+        _incomingBurstUntil = null;
+        _restartIncomingPoolTimer();
+      }
     });
   }
 

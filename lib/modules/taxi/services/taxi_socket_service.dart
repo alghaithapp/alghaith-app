@@ -65,19 +65,24 @@ class TaxiSocketService {
       if (previous != null && previous != type) {
         _socket?.emit('leave', 'drivers:$previous');
       }
-      if (type != previous) {
-        _socket?.emit('join', 'drivers:$type');
-        _driverType = type;
-      }
+      // دائماً أعد الانضمام بعد connect/reconnect — الغرف تُفقد عند الانقطاع.
+      _socket?.emit('join', 'drivers:$type');
+      _driverType = type;
       final previousPersonal = _driverRoom;
       if (previousPersonal != null &&
           previousPersonal != personalRoom) {
         _socket?.emit('leave', previousPersonal);
       }
-      if (personalRoom != null && personalRoom != previousPersonal) {
+      if (personalRoom != null) {
         _socket?.emit('join', personalRoom);
         _driverRoom = personalRoom;
       }
+      // اطلب catch-up صريحاً بعد الانضمام (شبكة أمان فوق join handler).
+      _socket?.emit('taxi:request-catchup', {
+        'taxiType': type,
+        if (driverPhone != null && driverPhone.trim().isNotEmpty)
+          'phone': driverPhone.trim(),
+      });
     });
     _addEventHandler('taxi:pool_new', (data) {
       final map = _asMap(data);

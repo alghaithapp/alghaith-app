@@ -206,9 +206,14 @@ abstract final class DriverReadiness {
       taxiProvider.setReadinessStatus(status);
     }
 
-    final canGoOnline = status.isReady;
+    // اتصال واستقبال الطلبات عبر Socket/HTTP حتى لو تأخر توكن FCM أو إذن الإشعارات
+    // (الشريط يبقى للتذكير). الموقع + نوع المركبة ما زالا إلزاميين.
+    final coreReady = status.locationPermissionOk &&
+        status.locationSaved &&
+        status.taxiTypeOk &&
+        status.taxiServiceOk;
 
-    if (canGoOnline && wantsOnline) {
+    if (wantsOnline && coreReady) {
       await DriverPresenceService.instance.start(
         phone: phone,
         taxiProvider: taxiProvider,
@@ -219,8 +224,8 @@ abstract final class DriverReadiness {
       return status;
     }
 
-    // بدون جاهزية كاملة (خصوصاً الإشعارات): افصل عن الخادم فوراً.
-    if (!canGoOnline && (taxiProvider.isOnline || wantsOnline || serverAvailable)) {
+    if (!coreReady &&
+        (taxiProvider.isOnline || wantsOnline || serverAvailable)) {
       await DriverPresenceService.instance.stop(
         phone: phone,
         taxiProvider: taxiProvider,
