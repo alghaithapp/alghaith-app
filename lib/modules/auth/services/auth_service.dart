@@ -48,6 +48,10 @@ class AuthService extends ChangeNotifier {
   Map<String, dynamic>? _merchantStore;
   Map<String, dynamic>? _driverProfile;
   Map<String, dynamic>? _courierProfile;
+  /// وجود حساب تاجر/مندوب/كابتن على الجهاز دون تحميل بياناتهم في وضع الزبون.
+  bool _merchantAccountKnown = false;
+  bool _courierAccountKnown = false;
+  bool _driverAccountKnown = false;
   List<ListItem> _items = [];
   List<AppNotificationItem> _notifications = [];
 
@@ -131,6 +135,18 @@ class AuthService extends ChangeNotifier {
 
   bool get hasDriverProfile => _driverProfile != null &&
       (_driverProfile?['name']?.toString().trim().isNotEmpty ?? false);
+
+  /// يظهر في مبدّل الأدوار حتى لو لم تُحمَّل بيانات التاجر بعد.
+  bool get hasMerchantAccountKnown =>
+      _merchantAccountKnown || hasCompletedMerchantProfile;
+
+  /// يظهر في مبدّل الأدوار حتى لو لم يُحمَّل ملف المندوب بعد.
+  bool get hasCourierAccountKnown =>
+      _courierAccountKnown || hasCourierProfile;
+
+  /// يظهر في مبدّل الأدوار حتى لو لم يُحمَّل ملف الكابتن بعد.
+  bool get hasDriverAccountKnown =>
+      _driverAccountKnown || hasDriverProfile;
 
   // ── Auth methods ────────────────────────────────────────────────
 
@@ -733,6 +749,12 @@ class AuthService extends ChangeNotifier {
     _userRole = null;
     _accountType = null;
     _hasAdminAccess = false;
+    _merchantAccountKnown = false;
+    _courierAccountKnown = false;
+    _driverAccountKnown = false;
+    _merchantStore = null;
+    _driverProfile = null;
+    _courierProfile = null;
 
     unawaited(
         PushNotificationService.instance.unbindFromUser(phone: previousPhone));
@@ -817,23 +839,56 @@ class AuthService extends ChangeNotifier {
         );
       }
 
-      // استعادة البيانات الموسعة عبر callbacks
-      if (snapshot.merchantStore != null && _onApplyMerchantStore != null) {
+      // استعادة البيانات الموسعة عبر callbacks — في وضع الزبون لا نحمّل
+      // التاجر/المندوب/الكابتن حتى التحويل لدورهم (نحتفظ فقط بعلم الوجود).
+      final activeRole = snapshot.userRole ?? _userRole ?? 'customer';
+      final loadMerchantNow =
+          activeRole == 'merchant' || activeRole == 'admin';
+      final loadCourierNow = activeRole == 'delivery';
+      final loadDriverNow = activeRole == 'driver';
+
+      if (snapshot.merchantStore != null &&
+          MerchantProfileFields.storeNameOrEmpty(snapshot.merchantStore)
+              .isNotEmpty) {
+        _merchantAccountKnown = true;
+      }
+      if (snapshot.courierProfile != null &&
+          (snapshot.courierProfile!['name']?.toString().trim().isNotEmpty ??
+              false)) {
+        _courierAccountKnown = true;
+      }
+      if (snapshot.driverProfile != null &&
+          (snapshot.driverProfile!['name']?.toString().trim().isNotEmpty ??
+              false)) {
+        _driverAccountKnown = true;
+      }
+
+      if (loadMerchantNow &&
+          snapshot.merchantStore != null &&
+          _onApplyMerchantStore != null) {
         _onApplyMerchantStore!(snapshot.merchantStore!);
       }
-      if (snapshot.driverProfile != null && _onApplyDriverProfile != null) {
+      if (loadDriverNow &&
+          snapshot.driverProfile != null &&
+          _onApplyDriverProfile != null) {
         _onApplyDriverProfile!(snapshot.driverProfile!);
       }
-      if (snapshot.courierProfile != null && _onApplyCourierProfile != null) {
+      if (loadCourierNow &&
+          snapshot.courierProfile != null &&
+          _onApplyCourierProfile != null) {
         _onApplyCourierProfile!(snapshot.courierProfile!);
       }
-      if (snapshot.items.isNotEmpty && _onApplyLocalBackupItems != null) {
+      if (snapshot.items.isNotEmpty &&
+          loadMerchantNow &&
+          _onApplyLocalBackupItems != null) {
         _onApplyLocalBackupItems!(snapshot.items);
       }
       if (snapshot.orders.isNotEmpty && _onApplyLocalBackupOrders != null) {
         _onApplyLocalBackupOrders!(snapshot.orders);
       }
-      if (snapshot.merchantOffers.isNotEmpty && _onApplyLocalBackupOffers != null) {
+      if (snapshot.merchantOffers.isNotEmpty &&
+          loadMerchantNow &&
+          _onApplyLocalBackupOffers != null) {
         _onApplyLocalBackupOffers!(snapshot.merchantOffers);
       }
 
@@ -883,8 +938,17 @@ class AuthService extends ChangeNotifier {
     debugPrint('RESTORE: Loading data for $normalizedPhone');
 
     try {
-      final bundle =
-          await AccountRepository.instance.fetchRemoteAccount(normalizedPhone);
+      // حسب الدور الحالي فقط — لا تُجلب ملفات التاجر/المندوب في وضع الزبون.
+      final roleHint = _userRole ?? 'customer';
+      final bundle = await AccountRepository.instance.fetchRemoteAccount(
+        normalizedPhone,
+        includeMerchant:
+            roleHint == 'merchant' || roleHint == 'admin',
+        includeDriver: roleHint == 'driver',
+        includeCourier: roleHint == 'delivery',
+        includeMerchantProducts:
+            roleHint == 'merchant' || roleHint == 'admin',
+      );
       final latestPhone = _trimmedOrNull(_authPhone);
       if (latestPhone == null ||
           _normalizeStoredPhone(latestPhone) != normalizedPhone) {
@@ -972,8 +1036,12 @@ class AuthService extends ChangeNotifier {
         final remoteStoreName =
             MerchantProfileFields.storeNameOrEmpty(merchantProfile);
         if (remoteStoreName.isNotEmpty) {
-          if (_onApplyMerchantSnapshot != null) {
-            _onApplyMerchantSnapshot!(merchantProfile);
+          _merchantAccountKnown = true;
+          final activeRole = _userRole ?? 'customer';
+          if (activeRole == 'merchant' || activeRole == 'admin') {
+            if (_onApplyMerchantSnapshot != null) {
+              _onApplyMerchantSnapshot!(merchantProfile);
+            }
           }
           if (_userRole == null) {
             _userRole = 'merchant';
@@ -982,18 +1050,26 @@ class AuthService extends ChangeNotifier {
       }
 
       if (bundle.driverProfile != null &&
-          bundle.driverProfile!.isNotEmpty &&
-          _onApplyDriverProfile != null) {
-        _onApplyDriverProfile!(bundle.driverProfile!);
+          bundle.driverProfile!.isNotEmpty) {
+        _driverAccountKnown = true;
+        if (_userRole == 'driver' && _onApplyDriverProfile != null) {
+          _onApplyDriverProfile!(bundle.driverProfile!);
+        }
       }
       if (bundle.courierProfile != null &&
-          bundle.courierProfile!.isNotEmpty &&
-          _onApplyCourierProfile != null) {
-        _onApplyCourierProfile!(bundle.courierProfile!);
+          bundle.courierProfile!.isNotEmpty) {
+        _courierAccountKnown = true;
+        if (_userRole == 'delivery' && _onApplyCourierProfile != null) {
+          _onApplyCourierProfile!(bundle.courierProfile!);
+        }
       }
 
       if (userState != null) {
-        if (_onApplyRemoteState != null) {
+        if (_onApplyRemoteState != null &&
+            (_userRole == 'merchant' ||
+                _userRole == 'admin' ||
+                _userRole == 'driver' ||
+                _userRole == 'delivery')) {
           _onApplyRemoteState!(userState);
         }
       }
@@ -1005,9 +1081,14 @@ class AuthService extends ChangeNotifier {
       if (bundle.addresses.isNotEmpty && _onApplyRemoteAddresses != null) {
         _onApplyRemoteAddresses!(bundle.addresses);
       }
-      if (bundle.products.isNotEmpty && _onApplyRemoteProducts != null) {
+      if (bundle.products.isNotEmpty &&
+          (_userRole == 'merchant' || _userRole == 'admin') &&
+          _onApplyRemoteProducts != null) {
         _onApplyRemoteProducts!(bundle.products);
       }
+
+      // إن تغيّر الدور من السيرفر إلى تاجر/مندوب ولم تُجلب بياناتهم مع الحزمة.
+      await _hydrateActiveOperatorIfMissing(normalizedPhone);
 
       _inferAccountTypeFromLegacyData();
       _inferRoleFromRestoredData();
@@ -1096,6 +1177,59 @@ class AuthService extends ChangeNotifier {
         _customerName;
   }
 
+  /// إذا أصبح الدور النشط تاجراً/مندوباً/سائقاً بعد الاستعادة دون بيانات محمّلة.
+  Future<void> _hydrateActiveOperatorIfMissing(String phone) async {
+    final role = _userRole;
+    if (role == 'merchant' || role == 'admin') {
+      if (hasCompletedMerchantProfile) return;
+      try {
+        final profile = await SupabaseService.loadMerchantProfile(phone);
+        if (profile != null &&
+            MerchantProfileFields.storeNameOrEmpty(profile).isNotEmpty) {
+          _merchantAccountKnown = true;
+          _onApplyMerchantSnapshot?.call(profile);
+        }
+      } catch (error) {
+        debugPrint('HYDRATE_MERCHANT_ERROR: $error');
+      }
+      return;
+    }
+    if (role == 'delivery') {
+      if (hasCourierProfile) return;
+      try {
+        final bundle = await AccountRepository.instance.fetchRemoteAccount(
+          phone,
+          includeMerchant: false,
+          includeDriver: false,
+          includeCourier: true,
+          includeMerchantProducts: false,
+        );
+        final profile = bundle.courierProfile;
+        if (profile != null && profile.isNotEmpty) {
+          _courierAccountKnown = true;
+          _courierProfile = profile;
+          _onApplyCourierProfile?.call(profile);
+        }
+      } catch (error) {
+        debugPrint('HYDRATE_COURIER_ERROR: $error');
+      }
+      return;
+    }
+    if (role == 'driver') {
+      if (hasDriverProfile) return;
+      try {
+        final profile = await SupabaseService.loadDriverProfile(phone);
+        if (profile != null && profile.isNotEmpty) {
+          _driverAccountKnown = true;
+          _driverProfile = profile;
+          _onApplyDriverProfile?.call(profile);
+        }
+      } catch (error) {
+        debugPrint('HYDRATE_DRIVER_ERROR: $error');
+      }
+    }
+  }
+
   Future<void> _enrichRemoteSessionInBackground(String phone) async {
     final normalizedPhone = _normalizeStoredPhone(phone);
     if (normalizedPhone.isEmpty || !hasPhoneSession) return;
@@ -1134,10 +1268,76 @@ class AuthService extends ChangeNotifier {
     final phone = _trimmedOrNull(_authPhone);
     if (phone == null) return;
     try {
-      await AccountRepository.instance.writeLocalSnapshot(
-        phone,
-        _buildLocalBackupSnapshot(),
+      final next = _buildLocalBackupSnapshot();
+      // لا تمسح ملفات التاجر/المندوب من الكاش إن لم تكن محمّلة في وضع الزبون.
+      AccountSnapshot? previous;
+      try {
+        previous = await AccountRepository.instance.readLocalSnapshot(phone);
+      } catch (_) {}
+      final merged = AccountSnapshot(
+        userRole: next.userRole ?? previous?.userRole,
+        hasAdminAccess: next.hasAdminAccess,
+        accountType: next.accountType ?? previous?.accountType,
+        customerName: next.customerName.isNotEmpty
+            ? next.customerName
+            : (previous?.customerName ?? ''),
+        customerPhone: next.customerPhone.isNotEmpty
+            ? next.customerPhone
+            : (previous?.customerPhone ?? ''),
+        customerAddress: next.customerAddress.isNotEmpty
+            ? next.customerAddress
+            : (previous?.customerAddress ?? ''),
+        customerLatitude: next.customerLatitude ?? previous?.customerLatitude,
+        customerLongitude:
+            next.customerLongitude ?? previous?.customerLongitude,
+        customerAvatarRef:
+            next.customerAvatarRef ?? previous?.customerAvatarRef,
+        darkMode: next.darkMode,
+        inAppAlertsEnabled: next.inAppAlertsEnabled,
+        driverType: next.driverType ?? previous?.driverType,
+        driverProfile: next.driverProfile ?? previous?.driverProfile,
+        courierProfile: next.courierProfile ?? previous?.courierProfile,
+        merchantStore: next.merchantStore ?? previous?.merchantStore,
+        merchantOffers: next.merchantOffers.isNotEmpty
+            ? next.merchantOffers
+            : (previous?.merchantOffers ?? const []),
+        merchantReviews: next.merchantReviews.isNotEmpty
+            ? next.merchantReviews
+            : (previous?.merchantReviews ?? const []),
+        items: next.items.isNotEmpty ? next.items : (previous?.items ?? const []),
+        orders: next.orders.isNotEmpty
+            ? next.orders
+            : (previous?.orders ?? const []),
+        addresses: next.addresses.isNotEmpty
+            ? next.addresses
+            : (previous?.addresses ?? const []),
+        favoriteItemIds: next.favoriteItemIds.isNotEmpty
+            ? next.favoriteItemIds
+            : (previous?.favoriteItemIds ?? const []),
+        selectedCategory: next.selectedCategory,
+        activeSubCategory: next.activeSubCategory,
+        pendingOrderStatusSyncQueue: next.pendingOrderStatusSyncQueue,
+        notifications: next.notifications.isNotEmpty
+            ? next.notifications
+            : (previous?.notifications ?? const []),
+        skippedCustomerSetup: next.skippedCustomerSetup,
       );
+      if (merged.merchantStore != null &&
+          MerchantProfileFields.storeNameOrEmpty(merged.merchantStore)
+              .isNotEmpty) {
+        _merchantAccountKnown = true;
+      }
+      if (merged.courierProfile != null &&
+          (merged.courierProfile!['name']?.toString().trim().isNotEmpty ??
+              false)) {
+        _courierAccountKnown = true;
+      }
+      if (merged.driverProfile != null &&
+          (merged.driverProfile!['name']?.toString().trim().isNotEmpty ??
+              false)) {
+        _driverAccountKnown = true;
+      }
+      await AccountRepository.instance.writeLocalSnapshot(phone, merged);
     } catch (error) {
       debugPrint('LOCAL_BACKUP_SAVE_ERROR: $error');
     }

@@ -216,7 +216,8 @@ void showRoleSwitcher(BuildContext context, AppProvider provider) {
                 ctx,
                 provider,
                 title: 'حساب مندوب التوصيل',
-                subtitle: courier.hasCourierRegistration
+                subtitle: courier.hasCourierRegistration ||
+                        ctx.authProvider.hasCourierAccountKnown
                     ? 'استلام طلبات التوصيل وتتبع الأرباح'
                     : 'سجّل بيانات المندوب أولاً لتفعيل الحساب',
                 roleKey: 'delivery',
@@ -233,7 +234,8 @@ void showRoleSwitcher(BuildContext context, AppProvider provider) {
                 ctx,
                 provider,
                 title: 'سائق تكسي',
-                subtitle: driver.hasDriverProfile
+                subtitle: driver.hasDriverProfile ||
+                        ctx.authProvider.hasDriverAccountKnown
                     ? 'استقبال طلبات التكسي وإدارة الرحلات'
                     : 'سجّل بيانات السائق أولاً لتفعيل الحساب',
                 roleKey: 'driver',

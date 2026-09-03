@@ -460,9 +460,15 @@ class DatabaseRepository {
     });
   }
 
-  /// تحميل كل بيانات المستخدم من السيرفر دفعة واحدة (تُستدعى بعد تسجيل الدخول).
-  /// كل الجلبات تُنفَّذ بالتوازي — كانت متسلسلة فاستغرقت >10 ثوانٍ على «تجهيز حسابك».
-  Future<RemoteAccountBundle> loadAccountBundle(String phone) async {
+  /// تحميل بيانات المستخدم من السيرفر.
+  /// عند فتح دور الزبون يمكن تخطي ملفات التاجر/المندوب/المنتجات حتى التحويل للدور.
+  Future<RemoteAccountBundle> loadAccountBundle(
+    String phone, {
+    bool includeMerchant = true,
+    bool includeDriver = true,
+    bool includeCourier = true,
+    bool includeMerchantProducts = true,
+  }) async {
     final normalized = _phone(phone);
 
     Future<T> safe<T>(Future<T> request, T fallback) async {
@@ -479,12 +485,24 @@ class DatabaseRepository {
       safe(_loadCustomerProfile(normalized), null),
       safe(_loadCustomerAddresses(normalized), <String>[]),
       safe(_loadCustomerFavoriteIds(normalized), <String>[]),
-      safe(loadMerchantProfile(normalized), null),
-      safe(loadDriverProfile(normalized), null),
-      safe(_loadCourierProfile(normalized), null),
+      if (includeMerchant)
+        safe(loadMerchantProfile(normalized), null)
+      else
+        Future<Object?>.value(null),
+      if (includeDriver)
+        safe(loadDriverProfile(normalized), null)
+      else
+        Future<Object?>.value(null),
+      if (includeCourier)
+        safe(_loadCourierProfile(normalized), null)
+      else
+        Future<Object?>.value(null),
       safe(loadUserState(normalized), null),
       safe(_loadCustomerOrders(normalized), <ActiveOrder>[]),
-      safe(loadMerchantProducts(normalized), <Map<String, dynamic>>[]),
+      if (includeMerchantProducts)
+        safe(loadMerchantProducts(normalized), <Map<String, dynamic>>[])
+      else
+        Future<Object?>.value(<Map<String, dynamic>>[]),
     ]);
 
     return RemoteAccountBundle(

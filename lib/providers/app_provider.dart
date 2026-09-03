@@ -240,10 +240,12 @@ class AppProvider extends ChangeNotifier {
         auth.authPhone!.isNotEmpty) {
       _propagateCrossDomainState();
       unawaited(PushNotificationService.instance.ensureUserBinding(auth.authPhone!));
-      unawaited(_preloadAllOperatorProfiles());
-      unawaited(_checkMerchantServerProfileIfNeeded());
+      unawaited(_preloadActiveOperatorProfile());
+      if (auth.userRole == 'merchant') {
+        unawaited(_checkMerchantServerProfileIfNeeded());
+      }
       unawaited(shell.syncUserNotificationsFromServer());
-      if (auth.userRole == 'driver' || driver.hasDriverProfile) {
+      if (auth.userRole == 'driver') {
         unawaited(taxi.refreshDriverTaxiRequests());
       }
     }
@@ -260,14 +262,64 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// يحمّل ملفات المندوب والسائق والتاجر من التخزين المحلي أو السيرفر
-  /// حتى يكون التبديل بين الأدوار فورياً دون شاشة إعداد فارغة.
-  Future<void> _preloadAllOperatorProfiles() async {
-    await Future.wait([
-      _ensureCourierProfileLoaded(),
-      _ensureDriverProfileLoaded(),
-    ]);
+  /// يحمّل ملف الدور النشط فقط — لا يُحمَّل التاجر/المندوب/الكابتن في وضع الزبون.
+  Future<void> _preloadActiveOperatorProfile() async {
+    final role = auth.userRole;
+    if (role == 'delivery') {
+      await _ensureCourierProfileLoaded();
+    } else if (role == 'driver') {
+      await _ensureDriverProfileLoaded();
+    } else if (role == 'merchant') {
+      await _ensureMerchantProfileLoaded();
+    }
     notifyListeners();
+  }
+
+  Future<void> _ensureMerchantProfileLoaded() async {
+    if (merchant.hasCompletedMerchantProfile) return;
+    final phone = _trimmedOrNull(auth.authPhone);
+    if (phone == null) return;
+
+    try {
+      final snapshot =
+          await AccountRepository.instance.readLocalSnapshot(phone);
+      final local = snapshot?.merchantStore;
+      if (local != null && local.isNotEmpty) {
+        merchant.applyMerchantStoreSnapshot(local);
+        auth.updateMerchantStore(merchant.merchantStore);
+        if (merchant.hasCompletedMerchantProfile) {
+          if (snapshot!.items.isNotEmpty) {
+            merchant.loadInitialData(snapshot.items, persist: false);
+          }
+          if (snapshot.merchantOffers.isNotEmpty) {
+            merchant.loadOffersFromLocalBackup(snapshot.merchantOffers);
+          }
+          return;
+        }
+      }
+    } catch (error) {
+      debugPrint('ENSURE_MERCHANT_LOCAL_ERROR: $error');
+    }
+
+    if (!SupabaseService.isConfigured) return;
+    try {
+      final remote = await SupabaseService.loadMerchantProfile(phone);
+      if (remote != null && remote.isNotEmpty) {
+        merchant.applyMerchantStoreSnapshot(remote);
+        auth.updateMerchantStore(merchant.merchantStore);
+        final products = await SupabaseService.loadMerchantProducts(phone);
+        if (products.isNotEmpty) {
+          merchant.loadInitialData(
+            products
+                .map((e) => ListItem.fromMap(Map<String, dynamic>.from(e)))
+                .toList(),
+            persist: false,
+          );
+        }
+      }
+    } catch (error) {
+      debugPrint('ENSURE_MERCHANT_REMOTE_ERROR: $error');
+    }
   }
 
   Future<void> _ensureCourierProfileLoaded() async {
@@ -398,7 +450,7 @@ class AppProvider extends ChangeNotifier {
       await setUserRole('customer');
     }
     _propagateCrossDomainState();
-    await _preloadAllOperatorProfiles();
+    await _preloadActiveOperatorProfile();
   }
 
   Future<bool> setUserRole(String role) async {
@@ -406,6 +458,8 @@ class AppProvider extends ChangeNotifier {
       await _ensureCourierProfileLoaded();
     } else if (role == 'driver') {
       await _ensureDriverProfileLoaded();
+    } else if (role == 'merchant') {
+      await _ensureMerchantProfileLoaded();
     }
 
     final result = await auth.setUserRole(role);

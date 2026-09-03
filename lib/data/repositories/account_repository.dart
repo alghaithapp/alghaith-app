@@ -33,6 +33,18 @@ class AccountRepository {
   Future<void> writeLocalSnapshot(String phone, AccountSnapshot snapshot) =>
       _local.writeSnapshot(phone, snapshot);
 
-  Future<RemoteAccountBundle> fetchRemoteAccount(String phone) =>
-      _db.loadAccountBundle(phone);
+  Future<RemoteAccountBundle> fetchRemoteAccount(
+    String phone, {
+    bool includeMerchant = true,
+    bool includeDriver = true,
+    bool includeCourier = true,
+    bool includeMerchantProducts = true,
+  }) =>
+      _db.loadAccountBundle(
+        phone,
+        includeMerchant: includeMerchant,
+        includeDriver: includeDriver,
+        includeCourier: includeCourier,
+        includeMerchantProducts: includeMerchantProducts,
+      );
 }
