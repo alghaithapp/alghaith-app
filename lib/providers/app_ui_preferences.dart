@@ -10,6 +10,7 @@ class AppUiPreferences {
   String? homeCategoryFilter;
   List<String> catalogSearchHistory = const [];
   String? driverType;
+  String? activeRole;
 
   ThemeMode get themeMode => darkMode ? ThemeMode.dark : ThemeMode.light;
 
@@ -33,6 +34,7 @@ class AppUiPreferences {
           history.map((item) => item.toString()).toList(growable: false);
     }
     driverType = state['driverType'] as String? ?? driverType;
+    activeRole = state['activeRole'] as String? ?? activeRole;
     lang = state['lang'] as String? ?? lang;
   }
 
@@ -47,6 +49,7 @@ class AppUiPreferences {
       if (catalogSearchHistory.isNotEmpty)
         'catalogSearchHistory': catalogSearchHistory,
       if (driverType != null && driverType!.isNotEmpty) 'driverType': driverType,
+      if (activeRole != null && activeRole!.isNotEmpty) 'activeRole': activeRole,
       if (lang.isNotEmpty) 'lang': lang,
     };
   }

@@ -52,6 +52,9 @@ import 'modules/notifications/widgets/push_notification_lifecycle_scope.dart';
 import 'widgets/exit_confirm_scope.dart';
 import 'widgets/merchant_order_cross_role_alert.dart';
 import 'widgets/app_update_gate.dart';
+import 'core/network/api_client.dart';
+import 'data/repositories/account_repository.dart';
+import 'services/supabase_service.dart';
 import 'widgets/post_login_navigation_resume.dart';
 import 'modules/common/screens/notifications_screen.dart';
 
@@ -69,6 +72,17 @@ Future<void> main() async {
   runZonedGuarded<Future<void>>(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+
+      // استعادة التوكن فوراً — قبل أي طلب API في الخلفية (يمنع 401 كاذب).
+      try {
+        final stored = await AccountRepository.instance.readStoredSession();
+        if (stored?.token != null && stored!.token!.trim().isNotEmpty) {
+          SupabaseService.setSessionToken(stored.token);
+          debugPrint('BOOT: session token restored from local storage');
+        }
+      } catch (e) {
+        debugPrint('BOOT_SESSION_TOKEN: $e');
+      }
 
       PlatformDispatcher.instance.onError = (error, stack) {
         debugPrint('PLATFORM_ERROR: $error');
@@ -88,6 +102,10 @@ Future<void> main() async {
       // عند انتهاء صلاحية توكن الجلسة (401): تسجيل خروج تلقائي
       // والانتقال لشاشة الدخول — المستخدم لا يحتاج أي إجراء يدوي.
       ApiClient.onSessionExpired = () {
+        if (authService.isRestoring || authService.isLoggingIn) {
+          debugPrint('SESSION_EXPIRED: ignored during auth restore');
+          return;
+        }
         debugPrint('SESSION_EXPIRED: auto logout triggered');
         authService.resetAll();
       };
@@ -461,10 +479,12 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
           a.hasPhoneSession,
           a.isGuestMode,
           a.isRestoring,
+          a.isLoggingIn,
           a.userRole,
         ));
     context.select<AppProvider, Object?>((p) => (
           p.isReady,
+          p.isHydrating,
           p.skippedCustomerSetup,
         ));
     final themeMode =
@@ -513,6 +533,12 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
         return child;
       }
 
+      // أثناء فحص/استعادة الجلسة المحفوظة → شاشة تحميل، لا شاشة دخول
+      // (حتى لا يطلب التطبيق تسجيل الدخول لمستخدم لديه جلسة كابتن/مندوب…).
+      if (appProvider.isHydrating || auth.isLoggingIn || auth.isRestoring) {
+        return const ExitConfirmScope(child: _LoadingOverlay());
+      }
+
       // دخول صريح (من نافذة "تسجيل الدخول مطلوب" أو زر الحساب) — لا جلسة + ليس ضيفاً.
       if (!auth.hasPhoneSession && !auth.isGuestMode) {
         return const ExitConfirmScope(child: PhoneLoginScreen());
@@ -524,10 +550,6 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
         return wrapLocation(
           PostLoginNavigationResume(child: const MainShell()),
         );
-      }
-
-      if (auth.isRestoring && !appProvider.isReady) {
-        return const ExitConfirmScope(child: _LoadingOverlay());
       }
 
       if (auth.userRole == 'merchant') {

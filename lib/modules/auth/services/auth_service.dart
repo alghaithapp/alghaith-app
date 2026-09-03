@@ -33,6 +33,10 @@ class AuthService extends ChangeNotifier {
   bool _hasLocalBackup = false;
   String? _userRole;
   DateTime? _explicitRoleChosenAt;
+
+  /// الدور التشغيلي المحفوظ محلياً (آخر دور نشط) الذي يجب الحفاظ عليه
+  /// أثناء استعادة الجلسة حتى لا يعيد snapshot/الخادم الدور إلى customer.
+  String? _restorePreferredRole;
   String? _accountType;
   Map<String, dynamic>? _appUserRecord;
 
@@ -169,6 +173,7 @@ class AuthService extends ChangeNotifier {
 
     // استعد «آخر دور نشط» المحفوظ (كابتن/مندوب/تاجر…) ليُطبَّق كأولوية
     // بعد الاستعادة — فلا يعود المستخدم لحساب زبون عند كل فتح للتطبيق.
+    _restorePreferredRole = null;
     try {
       final savedSession = await AccountRepository.instance.readStoredSession();
       final savedRole = _trimmedOrNull(savedSession?.role);
@@ -176,6 +181,7 @@ class AuthService extends ChangeNotifier {
         if (isRoleAllowedForAccount(savedRole)) {
           _userRole = savedRole;
           _accountType ??= _accountTypeForRole(savedRole);
+          _restorePreferredRole = savedRole;
         }
       }
     } catch (_) {
@@ -186,6 +192,7 @@ class AuthService extends ChangeNotifier {
       await AccountRepository.instance.persistSession(
         phone: normalized,
         token: normalizedToken,
+        role: _trimmedOrNull(_userRole),
       );
 
       debugPrint('==== LOGIN: local-first restore for $normalized ====');
@@ -459,13 +466,12 @@ class AuthService extends ChangeNotifier {
   }
 
   /// بعد استعادة الجلسة: لا نسمح لـ remoteRole='customer' (أو فارغ) بتجاوز
-  /// دور تشغيلي محفوظ محلياً (كابتن/مندوب/تاجر) له ملف مكتمل — حتى لا
-  /// يعود الكابتن فيفتح حساب زبون عند كل فتح للتطبيق.
+  /// دور تشغيلي محفوظ محلياً (كابتن/مندوب/تاجر) — حتى قبل تحميل الملف كاملاً.
   bool _shouldKeepLocalOperatorRole(String? remoteRole) {
-    final localRole = _trimmedOrNull(_userRole);
+    final localRole =
+        _trimmedOrNull(_userRole) ?? _trimmedOrNull(_restorePreferredRole);
     if (localRole == null) return false;
-    final isOperatorRole =
-        localRole == 'driver' ||
+    final isOperatorRole = localRole == 'driver' ||
         localRole == 'delivery' ||
         localRole == 'merchant' ||
         localRole == 'salary_outlet';
@@ -474,16 +480,25 @@ class AuthService extends ChangeNotifier {
     final remote = _trimmedOrNull(remoteRole);
     if (remote == 'admin' || remote == localRole) return false;
 
-    final hasLocalProfile = (localRole == 'driver' && hasDriverProfile) ||
-        (localRole == 'delivery' && hasCourierProfile) ||
-        (localRole == 'merchant' && hasCompletedMerchantProfile) ||
+    // آخر دور نشط محفوظ صراحة (auth_active_role) — لا يُستبدل بـ customer.
+    final preferred = _trimmedOrNull(_restorePreferredRole);
+    if (preferred == localRole &&
+        isRoleAllowedForAccount(localRole) &&
+        (remote == null || remote == 'customer')) {
+      return true;
+    }
+
+    final hasLocalProfile = (localRole == 'driver' &&
+            (hasDriverProfile || _driverAccountKnown)) ||
+        (localRole == 'delivery' &&
+            (hasCourierProfile || _courierAccountKnown)) ||
+        (localRole == 'merchant' &&
+            (hasCompletedMerchantProfile || _merchantAccountKnown)) ||
         (localRole == 'salary_outlet' && _accountType == 'salary_outlet');
 
     if (!hasLocalProfile) return false;
     if (remote == null || remote == 'customer') return true;
 
-    // إن أشار الخادم لدور آخر مختلف (مثل merchant) وكان الحساب المحلي
-    // driver بملف كامل، نفضّل الدور الذي يملك ملفاً فعلياً.
     return _hasLocalProfileForRole(localRole);
   }
 
@@ -597,12 +612,21 @@ class AuthService extends ChangeNotifier {
 
     _userRole = role;
     _explicitRoleChosenAt = DateTime.now();
+    _restorePreferredRole = role;
     if (role == 'driver') {
       _normalizeDriverProfileForRole();
     }
-    // احفظ آخر دور نشط محلياً ليُستعاد عند فتح التطبيق من جديد
-    // (لا يعود الكابتن/المندوب/التاجر إلى حساب زبون بعد كل إغلاق).
-    unawaited(AccountRepository.instance.persistActiveRole(role));
+    // احفظ آخر دور نشط محلياً + التوكن — يُستعاد عند فتح التطبيق من جديد.
+    final phone = _trimmedOrNull(_authPhone) ?? _trimmedOrNull(_customerPhone);
+    if (phone != null) {
+      unawaited(AccountRepository.instance.persistSession(
+        phone: phone,
+        token: _sessionToken,
+        role: role,
+      ));
+    } else {
+      unawaited(AccountRepository.instance.persistActiveRole(role));
+    }
 
     if (previousRole != null && previousRole != role) {
       _notificationHub.onRoleSwitched(role, _roleLabelAr(role));
@@ -646,7 +670,9 @@ class AuthService extends ChangeNotifier {
       final phone =
           _trimmedOrNull(_authPhone) ?? _trimmedOrNull(_customerPhone);
       if (phone != null) {
-        await SupabaseService.saveUserState(phone, _buildRemoteState());
+        final remoteState = Map<String, dynamic>.from(_buildRemoteState());
+        remoteState['activeRole'] = role;
+        await SupabaseService.saveUserState(phone, remoteState);
       }
       await _persistLocalBackup();
 
@@ -736,7 +762,9 @@ class AuthService extends ChangeNotifier {
       final phone =
           _trimmedOrNull(_authPhone) ?? _trimmedOrNull(_customerPhone);
       if (phone != null) {
-        await SupabaseService.saveUserState(phone, _buildRemoteState());
+        final remoteState = Map<String, dynamic>.from(_buildRemoteState());
+        remoteState['activeRole'] = 'merchant';
+        await SupabaseService.saveUserState(phone, remoteState);
       }
       await _persistLocalBackup();
     }
@@ -863,7 +891,16 @@ class AuthService extends ChangeNotifier {
       _hasLocalBackup = snapshot.customerName.isNotEmpty &&
           snapshot.customerPhone.isNotEmpty;
 
-      _userRole = snapshot.userRole ?? _userRole;
+      // إذا كان هناك دور تشغيلي محفوظ (آخر دور نشط) فلا تسمح لـ snapshot
+      // القديم (قد يكون customer) بتجاوزه — يُحفظ دور الكابتن/المندوب/التاجر.
+      final preferred = _trimmedOrNull(_restorePreferredRole);
+      if (preferred != null &&
+          isRoleAllowedForAccount(preferred) &&
+          preferred != 'admin') {
+        _userRole = preferred;
+      } else {
+        _userRole = snapshot.userRole ?? _userRole;
+      }
       _hasAdminAccess = snapshot.hasAdminAccess;
       _accountType = snapshot.accountType ?? _accountType;
       _customerName = snapshot.customerName.isNotEmpty
@@ -899,9 +936,12 @@ class AuthService extends ChangeNotifier {
         );
       }
 
-      // استعادة البيانات الموسعة عبر callbacks — في وضع الزبون لا نحمّل
-      // التاجر/المندوب/الكابتن حتى التحويل لدورهم (نحتفظ فقط بعلم الوجود).
-      final activeRole = snapshot.userRole ?? _userRole ?? 'customer';
+      // استعادة البيانات الموسعة — استخدم الدور الفعلي بعد preferred،
+      // لا snapshot.userRole القديم (قد يكون customer بينما الكابتن نشط).
+      final activeRole = _trimmedOrNull(_restorePreferredRole) ??
+          _trimmedOrNull(_userRole) ??
+          snapshot.userRole ??
+          'customer';
       final loadMerchantNow =
           activeRole == 'merchant' || activeRole == 'admin';
       final loadCourierNow = activeRole == 'delivery';
@@ -1127,6 +1167,18 @@ class AuthService extends ChangeNotifier {
       }
 
       if (userState != null) {
+        // نسخة احتياطية من السيرفر — آخر دور نشط (activeRole).
+        final cloudActive = _trimmedOrNull(userState['activeRole']?.toString());
+        if (cloudActive != null &&
+            cloudActive != 'admin' &&
+            isRoleAllowedForAccount(cloudActive) &&
+            !_shouldPreserveExplicitRoleChoice) {
+          if (_restorePreferredRole == null) {
+            _restorePreferredRole = cloudActive;
+            _userRole = cloudActive;
+          }
+        }
+
         if (_onApplyRemoteState != null &&
             (_userRole == 'merchant' ||
                 _userRole == 'admin' ||
@@ -1337,7 +1389,9 @@ class AuthService extends ChangeNotifier {
         previous = await AccountRepository.instance.readLocalSnapshot(phone);
       } catch (_) {}
       final merged = AccountSnapshot(
-        userRole: next.userRole ?? previous?.userRole,
+        userRole: _trimmedOrNull(_userRole) ??
+            next.userRole ??
+            previous?.userRole,
         hasAdminAccess: next.hasAdminAccess,
         accountType: next.accountType ?? previous?.accountType,
         customerName: next.customerName.isNotEmpty

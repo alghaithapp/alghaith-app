@@ -39,6 +39,7 @@ const ALLOWED_APP_STATE_KEYS = Object.freeze([
   'skippedCustomerSetup',
   'driverType',
   'taxiFavoritePlaces',
+  'activeRole',
   'lang',
   'accountSuspended',
   'suspendedAt',

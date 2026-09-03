@@ -37,6 +37,7 @@ class AppStatePolicy {
     'skippedCustomerSetup',
     'driverType',
     'taxiFavoritePlaces',
+    'activeRole',
     'adminRole',
     'admin_role',
     'lang',

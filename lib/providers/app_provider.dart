@@ -87,8 +87,9 @@ class AppProvider extends ChangeNotifier {
     _wireCrossServiceCallbacks();
     _propagateCrossDomainState();
 
-    _isHydrating = false;
-    _isReady = true;
+    // ابدأ بحالة «فحص الجلسة» — لا نعرض شاشة دخول قبل معرفة وجود جلسة محفوظة.
+    _isHydrating = true;
+    _isReady = false;
     notifyListeners();
 
     _bootWatchdog = Timer(const Duration(seconds: 15), _forceBootReady);
@@ -464,6 +465,7 @@ class AppProvider extends ChangeNotifier {
 
     final result = await auth.setUserRole(role);
     if (result) {
+      shell.ui.activeRole = role;
       _propagateCrossDomainState();
       if (role == 'merchant') {
         merchant.resetMerchantProfileServerStatus();
@@ -522,6 +524,9 @@ class AppProvider extends ChangeNotifier {
   void _propagateCrossDomainState() {
     final phone = auth.authPhone;
     final role = auth.userRole;
+    if (role != null && role.trim().isNotEmpty) {
+      shell.ui.activeRole = role;
+    }
     customer.updateAuthPhone(phone);
     customer.updateUserRole(role);
     merchant.updateAuthPhone(phone);
