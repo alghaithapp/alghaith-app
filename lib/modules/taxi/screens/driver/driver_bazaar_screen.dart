@@ -29,17 +29,42 @@ class _DriverBazaarScreenState extends State<DriverBazaarScreen> {
   List<TaxiRequest> _incoming = const [];
   bool _loading = true;
   bool _claiming = false;
+  bool _allowed = false;
+  bool _checkedAccess = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
   }
 
   @override
   void dispose() {
     _codeController.dispose();
     super.dispose();
+  }
+
+  Future<void> _bootstrap() async {
+    try {
+      final ok = await context.read<TaxiProvider>().isDesignatedBazaarDriver();
+      if (!mounted) return;
+      setState(() {
+        _allowed = ok;
+        _checkedAccess = true;
+      });
+      if (ok) {
+        await _refresh();
+      } else {
+        setState(() => _loading = false);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _allowed = false;
+        _checkedAccess = true;
+        _loading = false;
+      });
+    }
   }
 
   Future<void> _refresh() async {
@@ -123,6 +148,38 @@ class _DriverBazaarScreenState extends State<DriverBazaarScreen> {
     final active = taxi.currentRequest;
     final hasBazaarActive =
         active != null && active.isBazaarDelivery && !active.isCompleted && !active.isCancelled;
+
+    if (_checkedAccess && !_allowed) {
+      return Scaffold(
+        backgroundColor: AppColors.scaffold,
+        appBar: AppBar(
+          title: const Text(
+            'تكسي البازار',
+            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
+          ),
+          centerTitle: true,
+          backgroundColor: Colors.white,
+          foregroundColor: Colors.black,
+          elevation: 0,
+        ),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'هذه الصفحة مخصّصة لكباتن تكسي البازار فقط.\n'
+              'يظهر الزر لمن أُضيف رقمهم من لوحة الإدارة.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 15,
+                height: 1.6,
+                color: Colors.black54,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: AppColors.scaffold,

@@ -55,6 +55,8 @@ function normalizeRoomPhone(value) {
 
 const PRIORITY_EXCLUSIVE_MS = 25 * 1000;
 const DEFAULT_PRIORITY_PHONE = '+9647714520553';
+/** TEMP: عطّل أولوية الكابتن مؤقتاً — بث للجميع من البداية. أعد إلى true للتفعيل. */
+const PRIORITY_CAPTAIN_ENABLED = false;
 
 function getPriorityCaptainPhone() {
   return (
@@ -70,6 +72,7 @@ function driverPersonalRoom(phone) {
 
 /** نافذة حصرية لأولوية التكسي الاقتصادي (نفس منطق الباكند). */
 function isEconomicPriorityExclusive(row) {
+  if (!PRIORITY_CAPTAIN_ENABLED) return false;
   const taxiType = String(row.taxi_type || 'economic')
     .trim()
     .toLowerCase()

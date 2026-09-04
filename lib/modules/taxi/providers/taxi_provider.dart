@@ -91,6 +91,12 @@ class TaxiProvider extends ChangeNotifier {
   bool injectIncomingRequest(TaxiRequest request) {
     final id = request.id.trim();
     if (id.isEmpty) return false;
+    final active = currentRequest;
+    final busyOnTrip = active != null &&
+        active.id.isNotEmpty &&
+        !active.isCompleted &&
+        !active.isCancelled;
+    if (busyOnTrip) return false;
     if (_isRememberedCancelled(id) || request.isCancelled) {
       removeIncomingRequest(id, cancelled: true);
       return false;

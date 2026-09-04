@@ -55,10 +55,14 @@ function beautyIdForPhone(phone, subCategory) {
   return `beauty::${sub}::${String(phone || '').trim()}`;
 }
 
-function labelForSub(sub) {
+function labelForSub(sub, listingKind = '') {
   switch (sub) {
-    case DOCTOR_SUB:
-      return 'العيادة';
+    case DOCTOR_SUB: {
+      const kind = String(listingKind || '').trim().toLowerCase();
+      if (kind === 'doctor') return 'الطبيب';
+      if (kind === 'clinic') return 'العيادة';
+      return 'الطبيب أو العيادة';
+    }
     case 'مختبرات طبية':
       return 'المختبر';
     case 'صالون نسائي':
@@ -106,6 +110,11 @@ function serializeCustomerBeauty(profile = {}) {
       : Array.isArray(source.workingDays)
         ? source.workingDays.map((s) => String(s).trim()).filter(Boolean)
         : [];
+  const listingKind = String(
+    meta.listingKind || meta.listing_kind || source.listingKind || '',
+  )
+    .trim()
+    .toLowerCase();
 
   return {
     phone: String(source.owner_phone || source.phone || '').trim(),
@@ -123,6 +132,12 @@ function serializeCustomerBeauty(profile = {}) {
     ).trim(),
     open_time: String(source.open_time || source.openTime || '').trim(),
     close_time: String(source.close_time || source.closeTime || '').trim(),
+    morningOpenTime: String(meta.morningOpenTime || meta.morning_open_time || '').trim(),
+    morningCloseTime: String(meta.morningCloseTime || meta.morning_close_time || '').trim(),
+    eveningOpenTime: String(meta.eveningOpenTime || meta.evening_open_time || '').trim(),
+    eveningCloseTime: String(meta.eveningCloseTime || meta.evening_close_time || '').trim(),
+    listingKind: listingKind === 'doctor' || listingKind === 'clinic' ? listingKind : '',
+    listing_kind: listingKind === 'doctor' || listingKind === 'clinic' ? listingKind : '',
     cover_image_url:
       String(source.cover_image_url || source.coverImageUrl || '').trim() ||
       null,
@@ -154,6 +169,11 @@ function serializeCustomerBeauty(profile = {}) {
             specialty: specialties[0] || '',
             specialties,
             workingDays,
+            listingKind: String(meta.listingKind || meta.listing_kind || '').trim(),
+            morningOpenTime: String(meta.morningOpenTime || meta.morning_open_time || '').trim(),
+            morningCloseTime: String(meta.morningCloseTime || meta.morning_close_time || '').trim(),
+            eveningOpenTime: String(meta.eveningOpenTime || meta.evening_open_time || '').trim(),
+            eveningCloseTime: String(meta.eveningCloseTime || meta.evening_close_time || '').trim(),
             clinicPhone: String(
               source.clinic_phone || source.clinicPhone || '',
             ).trim(),
@@ -309,7 +329,16 @@ async function saveCustomerBeauty(phone, data = {}) {
       data.subCategoryId ??
       PHARMACY_SUB,
   );
-  const label = labelForSub(sub);
+  const listingKindRaw = String(
+    data.listingKind ?? data.listing_kind ?? '',
+  )
+    .trim()
+    .toLowerCase();
+  const listingKind =
+    listingKindRaw === 'doctor' || listingKindRaw === 'clinic'
+      ? listingKindRaw
+      : '';
+  const label = labelForSub(sub, listingKind);
 
   const name = String(
     data.name ?? data.store_name ?? data.storeName ?? '',
@@ -385,6 +414,20 @@ async function saveCustomerBeauty(phone, data = {}) {
   if (sub === DOCTOR_SUB && specialties.length === 0) {
     throw new Error('اختر تخصصاً طبياً واحداً على الأقل.');
   }
+  if (sub === DOCTOR_SUB && !listingKind) {
+    throw new Error('اختر نوع التسجيل: طبيب أو عيادة.');
+  }
+
+  const shiftMeta = {
+    morningOpenTime: String(data.morningOpenTime ?? data.morning_open_time ?? '').trim(),
+    morning_open_time: String(data.morningOpenTime ?? data.morning_open_time ?? '').trim(),
+    morningCloseTime: String(data.morningCloseTime ?? data.morning_close_time ?? '').trim(),
+    morning_close_time: String(data.morningCloseTime ?? data.morning_close_time ?? '').trim(),
+    eveningOpenTime: String(data.eveningOpenTime ?? data.evening_open_time ?? '').trim(),
+    evening_open_time: String(data.eveningOpenTime ?? data.evening_open_time ?? '').trim(),
+    eveningCloseTime: String(data.eveningCloseTime ?? data.evening_close_time ?? '').trim(),
+    evening_close_time: String(data.eveningCloseTime ?? data.evening_close_time ?? '').trim(),
+  };
 
   const beautyMeta = {
     ...baseMeta,
@@ -394,6 +437,9 @@ async function saveCustomerBeauty(phone, data = {}) {
           specialties,
           workingDays,
           working_days: workingDays,
+          listingKind,
+          listing_kind: listingKind,
+          ...shiftMeta,
         }
       : {}),
   };

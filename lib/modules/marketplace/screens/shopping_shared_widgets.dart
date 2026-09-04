@@ -696,18 +696,16 @@ class ShopRestaurantCard extends StatelessWidget {
       );
     }
 
-    final cardBody = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final cardBody = Stack(
+      clipBehavior: Clip.none,
       children: [
-        if (centerNameAndDescription && trailingAction != null) ...[
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: trailingAction,
-          ),
-          const SizedBox(height: 6),
-        ],
         buildContentRow(),
+        if (centerNameAndDescription && trailingAction != null)
+          PositionedDirectional(
+            top: -2,
+            start: -2,
+            child: trailingAction!,
+          ),
       ],
     );
 

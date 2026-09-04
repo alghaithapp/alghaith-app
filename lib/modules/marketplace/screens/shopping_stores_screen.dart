@@ -86,6 +86,8 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   bool _isLoadingMore = false;
   final ScrollController _scrollController = ScrollController();
 
+  bool _hasMyBeautyListing = false;
+
   final List<String> _filters = FoodVenueTypes.venueFilterOptions;
 
   bool get _isEdenPrintingChannel {
@@ -164,6 +166,74 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     super.initState();
     _bazaarKindFilter = widget.bazaarKindFilter ?? 'all';
     unawaited(_bootstrapStores());
+    unawaited(_refreshMyBeautyListingFlag());
+  }
+
+  String? get _beautyListingSubCategory {
+    if (!_isBeautyCustomerPublishBrowse) return null;
+    final id = widget.subCategory?.id.trim() ?? '';
+    return id.isEmpty ? null : id;
+  }
+
+  String get _myBeautyListingsTitle {
+    switch (_beautyListingSubCategory) {
+      case 'أطباء وعيادات':
+        return 'أطبائي وعياداتي';
+      case 'صيدلية':
+        return 'صيدلياتي';
+      case 'مختبرات طبية':
+        return 'مختبراتي';
+      case 'صالون نسائي':
+      case 'صالون رجالي':
+        return 'صالوناتي';
+      default:
+        return 'منشوراتي';
+    }
+  }
+
+  IconData get _myBeautyListingsIcon {
+    switch (_beautyListingSubCategory) {
+      case 'أطباء وعيادات':
+        return Icons.medical_services_outlined;
+      case 'صيدلية':
+        return Icons.local_pharmacy_outlined;
+      case 'مختبرات طبية':
+        return Icons.biotech_outlined;
+      case 'صالون نسائي':
+      case 'صالون رجالي':
+        return Icons.spa_outlined;
+      default:
+        return Icons.edit_note_rounded;
+    }
+  }
+
+  Future<void> _refreshMyBeautyListingFlag() async {
+    final sub = _beautyListingSubCategory;
+    if (sub == null) return;
+    try {
+      final row = await SupabaseService.loadMyCustomerBeauty(subCategory: sub);
+      if (!mounted) return;
+      final hasListing = row != null &&
+          ((row['id']?.toString().trim().isNotEmpty ?? false) ||
+              (row['store_name']?.toString().trim().isNotEmpty ?? false) ||
+              (row['storeName']?.toString().trim().isNotEmpty ?? false));
+      setState(() => _hasMyBeautyListing = hasListing);
+    } catch (_) {
+      if (mounted) setState(() => _hasMyBeautyListing = false);
+    }
+  }
+
+  void _openMyBeautyListings() {
+    final sub = _beautyListingSubCategory;
+    if (sub == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => MyCustomerBeautyScreen(
+          serviceSubCategoryFilter: sub,
+          titleAr: _myBeautyListingsTitle,
+        ),
+      ),
+    );
   }
 
   Future<List<Map<String, dynamic>>> _loadStores() {
@@ -1357,7 +1427,9 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                       alignment: Alignment.center,
                       children: [
                         Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 52),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: _hasMyBeautyListing ? 96 : 52,
+                          ),
                           child: Text(
                             headerTitle,
                             textAlign: TextAlign.center,
@@ -1378,6 +1450,26 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                               onPrimary: true,
                             ),
                             const Spacer(),
+                            if (_hasMyBeautyListing)
+                              Tooltip(
+                                message: _myBeautyListingsTitle,
+                                child: Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    onTap: _openMyBeautyListings,
+                                    borderRadius: BorderRadius.circular(16),
+                                    child: SizedBox(
+                                      width: 44,
+                                      height: 48,
+                                      child: Icon(
+                                        _myBeautyListingsIcon,
+                                        color: Colors.white,
+                                        size: 22,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             Material(
                               color: Colors.transparent,
                               child: InkWell(
@@ -1767,7 +1859,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                       ),
                     ),
 
-                  // زر تسجيل نشاط صحة وجمال من حساب الزبون (+ منشوراتي)
+                  // زر تسجيل نشاط صحة وجمال من حساب الزبون
                   if (_isBeautyCustomerPublishBrowse)
                     SliverToBoxAdapter(
                       child: Padding(
@@ -1779,11 +1871,16 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                               borderRadius: BorderRadius.circular(14),
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(14),
-                                onTap: () => BeautyPublishFlow.open(
-                                  context,
-                                  serviceSubCategory:
-                                      widget.subCategory?.id ?? 'صيدلية',
-                                ),
+                                onTap: () async {
+                                  final saved = await BeautyPublishFlow.open(
+                                    context,
+                                    serviceSubCategory:
+                                        widget.subCategory?.id ?? 'صيدلية',
+                                  );
+                                  if (saved == true) {
+                                    unawaited(_refreshMyBeautyListingFlag());
+                                  }
+                                },
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 14,
@@ -1820,61 +1917,6 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                       const Icon(
                                         Icons.arrow_back_ios_new_rounded,
                                         color: Colors.white,
-                                        size: 16,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Material(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(14),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(14),
-                                onTap: () {
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          const MyCustomerBeautyScreen(),
-                                    ),
-                                  );
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 11,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                      color: const Color(0xFFE2E8F0),
-                                    ),
-                                  ),
-                                  child: const Row(
-                                    children: [
-                                      Icon(
-                                        Icons.edit_note_rounded,
-                                        color: Color(0xFF0F172A),
-                                        size: 22,
-                                      ),
-                                      SizedBox(width: 10),
-                                      Expanded(
-                                        child: Text(
-                                          'منشوراتي — تعديل أنشطتي في الصحة والجمال',
-                                          style: TextStyle(
-                                            fontFamily: 'Cairo',
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w800,
-                                            color: Color(0xFF0F172A),
-                                            height: 1.4,
-                                          ),
-                                        ),
-                                      ),
-                                      Icon(
-                                        Icons.arrow_back_ios_new_rounded,
-                                        color: Color(0xFF64748B),
                                         size: 16,
                                       ),
                                     ],

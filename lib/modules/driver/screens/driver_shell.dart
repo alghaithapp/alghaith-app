@@ -38,7 +38,8 @@ class DriverShell extends StatefulWidget {
   State<DriverShell> createState() => _DriverShellState();
 }
 
-class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixin {
+class _DriverShellState extends State<DriverShell>
+    with RealtimeSubscriptionMixin, WidgetsBindingObserver {
   int _currentIndex = 0;
   bool _isDesignatedBazaar = false;
   late List<Widget> _screens = _buildScreens(false);
@@ -125,6 +126,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // أسرع مسار: إن وُجد طلب معلّق من الإشعار، حاول عرضه في أول إطار.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
@@ -163,6 +165,9 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
       });
 
       if (phone != null && phone.isNotEmpty) {
+        // فحص تعيين البازار فوراً — الزر يظهر فقط لمن في قائمة لوحة الإدارة.
+        unawaited(_checkBazaarDesignation());
+
         unawaited(_ensurePushBinding(phone));
         _initDriverLocation(phone);
         // موقع الكابتن عبر DriverPresenceService فقط (عند «متصل») — بدون مؤقت 5 ثوانٍ احتياطي.
@@ -172,6 +177,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
         void startHeavyPrefetch() {
           if (!mounted) return;
           unawaited(_prefetchDriverWorkspace(phone));
+          // إعادة فحص بعد اكتمال الجلسة/الشبكة — قد تفشل المحاولة الأولى.
           unawaited(_checkBazaarDesignation());
           unawaited(context.courierProvider.refreshCourierOrders());
         }
@@ -215,6 +221,7 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
     try {
       final ok = await context.read<TaxiProvider>().isDesignatedBazaarDriver();
       if (!mounted) return;
+      if (_isDesignatedBazaar == ok) return;
       setState(() {
         _isDesignatedBazaar = ok;
         _screens = _buildScreens(ok);
@@ -222,7 +229,17 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
           _currentIndex = 0;
         }
       });
-    } catch (_) {}
+    } catch (_) {
+      if (!mounted) return;
+      if (!_isDesignatedBazaar) return;
+      setState(() {
+        _isDesignatedBazaar = false;
+        _screens = _buildScreens(false);
+        if (_currentIndex >= _screens.length) {
+          _currentIndex = 0;
+        }
+      });
+    }
   }
 
   Future<void> _ensurePushBinding(String phone) async {
@@ -293,6 +310,12 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
       onPoolNew: (data) {
         if (!mounted) return;
         final taxiProvider = context.read<TaxiProvider>();
+        final active = taxiProvider.currentRequest;
+        final busyOnTrip = active != null &&
+            active.id.isNotEmpty &&
+            !active.isCompleted &&
+            !active.isCancelled;
+        if (busyOnTrip) return;
         final request = TaxiRequest.fromMap(data);
         if (request.isBazaarDelivery && !_isDesignatedBazaar) return;
         final myPhone = context.authProvider.authPhone;
@@ -323,7 +346,15 @@ class _DriverShellState extends State<DriverShell> with RealtimeSubscriptionMixi
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_checkBazaarDesignation());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     // موقع الكابتن يبقى عبر DriverPresenceService عند الاتصال — لا مؤقت موقع هنا.
     context.read<TaxiProvider>().stopPolling();
     disposeRealtime();

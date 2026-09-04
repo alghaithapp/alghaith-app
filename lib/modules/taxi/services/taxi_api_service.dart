@@ -162,12 +162,14 @@ class TaxiApiService {
     required double lat,
     required double lng,
     String? taxiType,
+    bool? available,
   }) async {
     await ApiClient.instance.post('$_basePath/driver-presence-location', body: {
       'lat': lat,
       'lng': lng,
       if (taxiType != null && taxiType.trim().isNotEmpty)
         'taxiType': taxiType.trim(),
+      if (available != null) 'available': available,
     });
   }
 

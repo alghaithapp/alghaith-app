@@ -7,15 +7,22 @@ import '../../services/supabase_service.dart';
 import '../../utils/guest_gate.dart';
 import '../auth/providers/auth_provider_context.dart';
 import 'screens/customer_beauty_form_screen.dart';
+import 'screens/customer_doctor_form_screen.dart';
+import 'screens/customer_lab_form_screen.dart';
+import 'screens/customer_pharmacy_form_screen.dart';
+import 'screens/customer_salon_form_screen.dart';
 
 /// فتح نشر/تعديل نشاط صحة وجمال من حساب الزبون.
 class BeautyPublishFlow {
   const BeautyPublishFlow._();
 
-  static String entityLabel(String sub) {
+  static String entityLabel(String sub, {String? listingKind}) {
     switch (sub.trim()) {
       case 'أطباء وعيادات':
-        return 'العيادة';
+        final kind = (listingKind ?? '').trim().toLowerCase();
+        if (kind == 'doctor') return 'الطبيب';
+        if (kind == 'clinic') return 'العيادة';
+        return 'طبيب أو عيادة';
       case 'مختبرات طبية':
         return 'المختبر';
       case 'صالون نسائي':
@@ -29,7 +36,7 @@ class BeautyPublishFlow {
   static String ctaTitle(String sub) {
     switch (sub.trim()) {
       case 'أطباء وعيادات':
-        return 'سجّل عيادتك — وابدأ باستقبال الزبائن عبر التطبيق';
+        return 'سجّل كطبيب أو عيادة — وابدأ باستقبال الزبائن عبر التطبيق';
       case 'مختبرات طبية':
         return 'سجّل مختبرك — وابدأ باستقبال الزبائن عبر التطبيق';
       case 'صالون نسائي':
@@ -81,12 +88,33 @@ class BeautyPublishFlow {
       existing = null;
     }
     if (!context.mounted) return null;
+    final isSalon = sub == 'صالون نسائي' || sub == 'صالون رجالي';
+    final isPharmacy = sub == 'صيدلية';
+    final isDoctor = sub == 'أطباء وعيادات';
+    final isLab = sub == 'مختبرات طبية';
     return Navigator.of(context, rootNavigator: true).push<bool>(
       CupertinoPageRoute(
-        builder: (_) => CustomerBeautyFormScreen(
-          serviceSubCategory: sub,
-          existing: existing,
-        ),
+        builder: (_) {
+          if (isSalon) {
+            return CustomerSalonFormScreen(
+              serviceSubCategory: sub,
+              existing: existing,
+            );
+          }
+          if (isPharmacy) {
+            return CustomerPharmacyFormScreen(existing: existing);
+          }
+          if (isDoctor) {
+            return CustomerDoctorFormScreen(existing: existing);
+          }
+          if (isLab) {
+            return CustomerLabFormScreen(existing: existing);
+          }
+          return CustomerBeautyFormScreen(
+            serviceSubCategory: sub,
+            existing: existing,
+          );
+        },
       ),
     );
   }

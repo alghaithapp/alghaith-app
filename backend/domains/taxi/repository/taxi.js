@@ -957,7 +957,10 @@ async function createTaxiRequest(customerPhone, data = {}) {
           priorityExclusiveUntil: priorityExclusiveUntilIso(createdAtIso),
           priorityRadarOpened: false,
         }
-      : {}),
+      : {
+          // أولوية معطّلة مؤقتاً: علّم الرادار مفتوحاً حتى لا تخفي تطبيقات الكابتن القديمة الطلب 25 ثانية.
+          priorityRadarOpened: true,
+        }),
     createdAt: createdAtIso,
     updatedAt: createdAtIso,
   };
@@ -984,9 +987,9 @@ async function createTaxiRequest(customerPhone, data = {}) {
   const savedRow = await saveRow('taxi_requests', payload, 'id');
   const saved = readTaxiMeta(savedRow);
 
-  // بث لحظي أولاً — وصول الطلب للكابتن قبل أي عمل خلفية (دفع/بحث).
+  // بث لحظي أولاً — للأدمن فقط هنا؛ بث الكباتن في notify بعد استبعاد المشغولين.
   try {
-    const { socketBroadcast, driverTypeRoom, driverRoom, adminOpsRoom } = require('../../../lib/socket_broadcast');
+    const { socketBroadcast, driverRoom, adminOpsRoom } = require('../../../lib/socket_broadcast');
     const formatted = formatTaxiRequestForClient(savedRow);
     const priorityExclusive = usesEconomicPriorityWindow(requestPayload, taxiType);
     if (priorityExclusive) {
@@ -998,13 +1001,8 @@ async function createTaxiRequest(customerPhone, data = {}) {
           payload: formatted,
         });
       }
-    } else {
-      void socketBroadcast({
-        room: driverTypeRoom(taxiType),
-        event: 'taxi:pool_new',
-        payload: formatted,
-      });
     }
+    // غير الحصرية: لا بث لغرفة النوع (تصل للكباتن المشغولين). يُبث لاحقاً للأحرار فقط.
     void socketBroadcast({
       room: adminOpsRoom(),
       event: 'live:ops',
@@ -1361,6 +1359,16 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
     });
   } catch (e) {
     console.error('taxi accept push error:', e?.message || e);
+  }
+
+  // أثناء الرحلة النشطة: لا يستقبل كابتن مطابقة طلبات جديدة.
+  try {
+    await driverLocations.upsertDriverLocation(normalizedDriver, {
+      isOnline: true,
+      available: false,
+    });
+  } catch (e) {
+    console.error('taxi accept mark unavailable error:', e?.message || e);
   }
 
   const { recordRequestAccepted, recordDriverAccepted } = require('../../../services/taxi_metrics_service');
@@ -1965,6 +1973,25 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
     console.error('taxi status push error:', e?.message || e);
   }
 
+  // بعد إنهاء/إلغاء الرحلة: أعد الكابتن متاحاً للمطابقة إن كان ما زال متصلاً.
+  if (
+    (statusKey === 'completed' || statusKey === 'cancelled') &&
+    meta.driverPhone
+  ) {
+    try {
+      const stillBusy = await require('../../../lib/taxi_driver_busy').isDriverOnActiveTrip(
+        meta.driverPhone,
+      );
+      if (!stillBusy) {
+        await driverLocations.upsertDriverLocation(meta.driverPhone, {
+          available: true,
+        });
+      }
+    } catch (e) {
+      console.error('taxi free driver after trip end error:', e?.message || e);
+    }
+  }
+
   // بث لحظي للزبون (وللكابتن) عند أي تغيير حالة عبر Socket.io.
   try {
     const { socketBroadcast, customerRoom, tripRoom, driverTypeRoom } = require('../../../lib/socket_broadcast');
@@ -2064,6 +2091,21 @@ async function cancelTaxiRequest(customerPhone, requestId, reason) {
   if (!updated) throw new Error('لا يمكن إلغاء هذا الطلب حالياً.');
 
   const cancelReason = trimmedReason;
+
+  if (meta.driverPhone) {
+    try {
+      const stillBusy = await require('../../../lib/taxi_driver_busy').isDriverOnActiveTrip(
+        meta.driverPhone,
+      );
+      if (!stillBusy) {
+        await driverLocations.upsertDriverLocation(meta.driverPhone, {
+          available: true,
+        });
+      }
+    } catch (e) {
+      console.error('taxi free driver after cancel error:', e?.message || e);
+    }
+  }
 
   try {
     const { socketBroadcast, customerRoom, tripRoom, driverTypeRoom } =
@@ -2176,7 +2218,7 @@ async function updateDriverTripLocation(driverPhone, requestId, lat, lng) {
     lat: driverLat,
     lng: driverLng,
     isOnline: true,
-    available: true,
+    available: false,
   }).catch((error) => {
     console.error('driver location fast upsert error:', error?.message || error);
   });
@@ -2379,7 +2421,10 @@ async function updateDriverPresenceLocation(driverPhone, data = {}) {
       lat,
       lng,
       isOnline: true,
-      available: meta.available !== false,
+      available:
+        data.available !== undefined
+          ? data.available === true
+          : meta.available !== false,
       taxiType: data.taxiType || meta.taxiType || 'economic',
       driverName: meta.driverName,
       vehicleModel: meta.vehicleModel,
@@ -2837,23 +2882,30 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
       const key = normalizePhoneLast10(phone);
       return key && !rejectedSet.has(key);
     });
+    // لا نُوسّع لكبائن الأولوية — تكسي البازار حصري لمن أُضيفت أرقامهم في لوحة الإدارة فقط.
     if (designated.length === 0) {
-      designated = getPriorityCaptainPhones().filter((phone) => {
-        const key = normalizePhoneLast10(phone);
-        return key && !rejectedSet.has(key);
-      });
+      notifyOptions = { restrictToPhones: [] };
+    } else {
+      try {
+        const { filterOutBusyDrivers } = require('../../../lib/taxi_driver_busy');
+        designated = await filterOutBusyDrivers(designated);
+      } catch (_) {}
+      notifyOptions = { restrictToPhones: designated };
     }
-    notifyOptions = { restrictToPhones: designated };
   } else if (inPriorityWindow) {
     // تكسي اقتصادي: أول 25 ثانية للكابتن ذي الأولوية فقط.
     const { normalizePhoneLast10 } = require('../../../services/app_config_service');
     const rejectedSet = new Set(
       (rejectedIds || []).map((phone) => normalizePhoneLast10(phone)).filter(Boolean),
     );
-    const priorityTargets = getPriorityCaptainPhones().filter((phone) => {
+    let priorityTargets = getPriorityCaptainPhones().filter((phone) => {
       const key = normalizePhoneLast10(phone);
       return key && !rejectedSet.has(key);
     });
+    try {
+      const { filterOutBusyDrivers } = require('../../../lib/taxi_driver_busy');
+      priorityTargets = await filterOutBusyDrivers(priorityTargets);
+    } catch (_) {}
     if (priorityTargets.length > 0) {
       notifyOptions = { restrictToPhones: priorityTargets };
     } else {
@@ -2911,6 +2963,52 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
     } catch (error) {
       console.error('taxi approved roster merge error:', error?.message || error);
     }
+  }
+
+  // استبعاد من لديهم رحلة نشطة مقبولة — لا إشعار ولا بث لهم.
+  try {
+    const { filterOutBusyDrivers } = require('../../../lib/taxi_driver_busy');
+    if (Array.isArray(notifyOptions.restrictToPhones)) {
+      notifyOptions.restrictToPhones = await filterOutBusyDrivers(
+        notifyOptions.restrictToPhones,
+      );
+    }
+    nearbyDrivers = await filterOutBusyDrivers(nearbyDrivers);
+  } catch (error) {
+    console.error('taxi filter busy drivers error:', error?.message || error);
+  }
+
+  // بث Socket للكباتن الأحرار فقط (غرف شخصية) بدل غرفة النوع التي تصل للمشغولين.
+  try {
+    const { socketBroadcast, driverRoom } = require('../../../lib/socket_broadcast');
+    const requestId = String(saved?.id || requestPayload.id || '').trim();
+    const row = requestId
+      ? await selectSingle('taxi_requests', 'id', requestId).catch(() => null)
+      : null;
+    const formatted = row ? formatTaxiRequestForClient(row) : null;
+    if (formatted) {
+      const targetPhones = Array.isArray(notifyOptions.restrictToPhones)
+        ? notifyOptions.restrictToPhones
+        : nearbyDrivers.map((d) => d.phone || d.driverPhone).filter(Boolean);
+      const seen = new Set();
+      for (const phone of targetPhones) {
+        const key = String(phone || '').replace(/\D/g, '').slice(-10);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        const room = driverRoom(phone);
+        if (!room) continue;
+        void socketBroadcast({
+          room,
+          event: 'taxi:pool_new',
+          payload: formatted,
+        });
+      }
+    }
+  } catch (socketError) {
+    console.error(
+      'taxi socket personal pool_new error:',
+      socketError?.message || socketError,
+    );
   }
 
   const waveResult = await notifyNewTaxiRequest(
@@ -3132,6 +3230,13 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
   const normalizedDriver = await resolvePhoneKey(driverPhone);
 
   try {
+    const { isDriverOnActiveTrip } = require('../../../lib/taxi_driver_busy');
+    if (await isDriverOnActiveTrip(normalizedDriver)) {
+      return [];
+    }
+  } catch (_) {}
+
+  try {
     const {
       clearExpiredPenaltyFreeze,
       isDriverPenaltyFrozen,
@@ -3262,6 +3367,13 @@ async function getDriverBazaarIncomingRequests(driverPhone) {
   const designated = await isDesignatedBazaarDriver(driverPhone);
   if (!designated) return [];
   const normalizedDriver = await resolvePhoneKey(driverPhone);
+
+  try {
+    const { isDriverOnActiveTrip } = require('../../../lib/taxi_driver_busy');
+    if (await isDriverOnActiveTrip(normalizedDriver)) {
+      return [];
+    }
+  } catch (_) {}
 
   const rows = await selectMany(
     'taxi_requests',

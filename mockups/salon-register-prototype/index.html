@@ -1,0 +1,1927 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title>موكاب تفاعلي — تسجيل صالون | الغيث</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #145B66;
+      --primary-dark: #0F4F5C;
+      --primary-light: #1A6B78;
+      --accent: #F5A01D;
+      --accent-dark: #DB8E15;
+      --accent-light: #FFB830;
+      --scaffold: #F2F2F7;
+      --card: #FFFFFF;
+      --text: #1A1A1A;
+      --muted: #6B7C80;
+      --line: #E4EAEC;
+      --soft: #F7F9FA;
+      --radius: 18px;
+      /* هوية الغيث — تركوازي + برتقالي */
+      --theme: #145B66;
+      --theme-deep: #0F4F5C;
+      --theme-soft: rgba(20, 91, 102, 0.12);
+      --theme-mid: rgba(20, 91, 102, 0.22);
+      --nav-a: #178A82;
+      --nav-b: #0F4F5C;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    html[data-kind="men"],
+    html[data-kind="women"] {
+      --theme: #145B66;
+      --theme-deep: #0F4F5C;
+      --theme-soft: rgba(20, 91, 102, 0.12);
+      --theme-mid: rgba(20, 91, 102, 0.22);
+      --nav-a: #178A82;
+      --nav-b: #0F4F5C;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      min-height: 100%;
+      font-family: "Cairo", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse 90% 55% at 88% -10%, var(--theme-soft), transparent 55%),
+        radial-gradient(ellipse 80% 50% at 6% 100%, rgba(20, 91, 102, 0.12), transparent 50%),
+        linear-gradient(180deg, #F8F6F7 0%, #E8EEF0 100%);
+      transition: background 0.5s ease;
+    }
+
+    body {
+      display: flex;
+      justify-content: center;
+      padding: 28px 16px 48px;
+    }
+
+    .stage { width: min(420px, 100%); }
+
+    .stage-note {
+      text-align: center;
+      margin-bottom: 14px;
+      animation: fadeUp 0.5s ease both;
+    }
+    .stage-note .tag {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--theme-soft);
+      color: var(--theme-deep);
+      font-size: 0.72rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+      transition: background 0.4s, color 0.4s;
+    }
+    .stage-note h1 {
+      font-size: 1.15rem;
+      font-weight: 900;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+    .stage-note p {
+      font-size: 0.84rem;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    /* محاكاة الدخول من كارت القسم في التطبيق (خارج النموذج) */
+    .context-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .context-btn {
+      border: 1.5px solid var(--line);
+      background: #fff;
+      border-radius: 14px;
+      padding: 10px 8px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: border-color 0.2s, box-shadow 0.2s, transform 0.15s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .context-btn:active { transform: scale(0.97); }
+    .context-btn .ctx-ico {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+    }
+    .context-btn .ctx-ico svg { width: 20px; height: 20px; }
+    .context-btn.women .ctx-ico {
+      background: rgba(20, 91, 102, 0.12);
+      color: #145B66;
+    }
+    .context-btn.men .ctx-ico {
+      background: rgba(245, 160, 29, 0.16);
+      color: #DB8E15;
+    }
+    .context-btn span {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--primary);
+    }
+    .context-btn small {
+      font-size: 0.65rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .context-btn.on {
+      border-color: var(--theme);
+      box-shadow: 0 0 0 3px var(--theme-soft);
+    }
+
+    .ico-svg {
+      width: 22px;
+      height: 22px;
+      display: block;
+    }
+    .ico-svg.lg { width: 28px; height: 28px; }
+
+    .phone {
+      background: #111;
+      border-radius: 38px;
+      padding: 11px;
+      box-shadow: 0 36px 90px rgba(0,0,0,0.28);
+      transition: box-shadow 0.4s;
+    }
+
+    .screen {
+      height: 820px;
+      border-radius: 28px;
+      overflow: hidden;
+      background: var(--scaffold);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    /* —— Nav —— */
+    .nav {
+      flex-shrink: 0;
+      background: linear-gradient(155deg, var(--nav-a), var(--nav-b));
+      color: #fff;
+      padding: 12px 16px 16px;
+      transition: background 0.45s ease;
+      position: relative;
+      overflow: hidden;
+    }
+    .nav::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 15% 120%, rgba(255,255,255,0.18), transparent 45%),
+        radial-gradient(circle at 90% -20%, rgba(245,160,29,0.25), transparent 40%);
+      pointer-events: none;
+    }
+    .nav-top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: relative;
+      z-index: 1;
+    }
+    .back {
+      width: 38px;
+      height: 38px;
+      border: none;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.16);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      font-size: 1.15rem;
+      transition: transform 0.15s, background 0.2s;
+    }
+    .back:active { transform: scale(0.92); }
+    .back:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    .nav-titles { flex: 1; min-width: 0; }
+    .nav h2 {
+      font-size: 1.02rem;
+      font-weight: 900;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .nav .sub {
+      margin-top: 1px;
+      font-size: 0.72rem;
+      opacity: 0.9;
+      font-weight: 600;
+    }
+
+    .progress-ring-wrap {
+      position: relative;
+      z-index: 1;
+      width: 46px;
+      height: 46px;
+      flex-shrink: 0;
+    }
+    .progress-ring-wrap svg { display: block; transform: rotate(-90deg); }
+    .progress-ring-wrap .track { stroke: rgba(255,255,255,0.25); }
+    .progress-ring-wrap .fill {
+      stroke: #fff;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.45s cubic-bezier(0.34, 1.2, 0.64, 1);
+    }
+    .progress-ring-wrap .step-num {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-size: 0.72rem;
+      font-weight: 900;
+    }
+
+    .step-dots {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      gap: 6px;
+      margin-top: 12px;
+      justify-content: center;
+    }
+    .step-dots span {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.3);
+      transition: width 0.3s, background 0.3s;
+    }
+    .step-dots span.on {
+      width: 22px;
+      background: #fff;
+    }
+    .step-dots span.done { background: rgba(255,255,255,0.7); }
+
+    /* —— Scroll / steps —— */
+    .scroll {
+      flex: 1;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .steps-track {
+      display: flex;
+      height: 100%;
+      width: 100%;
+      direction: ltr; /* carousel math is LTR; panes restore RTL */
+      transition: transform 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+      will-change: transform;
+    }
+
+    .step-pane {
+      flex: 0 0 100%;
+      width: 100%;
+      height: 100%;
+      overflow-y: auto;
+      padding: 14px 14px 120px;
+      scrollbar-width: none;
+      direction: rtl;
+      opacity: 0.45;
+      transform: scale(0.98);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    .step-pane.active {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .step-pane::-webkit-scrollbar { display: none; }
+
+    .intro {
+      background: linear-gradient(135deg, var(--theme-soft), rgba(245,160,29,0.1));
+      border: 1px solid var(--theme-mid);
+      border-radius: 16px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      transition: background 0.4s, border-color 0.4s;
+    }
+    .intro-ico {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      flex-shrink: 0;
+      background: rgba(255,255,255,0.95);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 4px 12px var(--theme-soft);
+      color: var(--theme);
+    }
+    .intro-ico svg { width: 22px; height: 22px; }
+    .intro p {
+      font-size: 0.8rem;
+      line-height: 1.55;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .intro strong { color: var(--primary); font-weight: 800; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 8px 22px rgba(20, 91, 102, 0.04);
+    }
+
+    .section-title {
+      font-size: 0.9rem;
+      font-weight: 900;
+      color: var(--text);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .section-title .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--theme);
+      box-shadow: 0 0 0 4px var(--theme-soft);
+      transition: background 0.4s, box-shadow 0.4s;
+    }
+
+    /* —— Kind cards —— */
+    .kind-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .kind-card {
+      position: relative;
+      border: 2px solid var(--line);
+      border-radius: 16px;
+      padding: 16px 12px 14px;
+      background: var(--soft);
+      cursor: pointer;
+      text-align: center;
+      transition: border-color 0.25s, background 0.25s, transform 0.15s, box-shadow 0.25s;
+      font-family: inherit;
+      color: inherit;
+    }
+    .kind-card:active { transform: scale(0.96); }
+    .kind-card:focus-visible { outline: 2px solid var(--theme); outline-offset: 2px; }
+    .kind-card .ico {
+      width: 52px;
+      height: 52px;
+      margin: 0 auto 10px;
+      border-radius: 16px;
+      display: grid;
+      place-items: center;
+      font-size: 1.5rem;
+      transition: background 0.3s, transform 0.3s;
+    }
+    .kind-card.women .ico {
+      background: linear-gradient(145deg, rgba(20, 91, 102, 0.12), rgba(26, 107, 120, 0.08));
+      color: #145B66;
+    }
+    .kind-card.men .ico {
+      background: linear-gradient(145deg, rgba(245, 160, 29, 0.18), rgba(219, 142, 21, 0.1));
+      color: #DB8E15;
+    }
+    .kind-card h3 {
+      font-size: 0.95rem;
+      font-weight: 900;
+      margin-bottom: 4px;
+    }
+    .kind-card p {
+      font-size: 0.7rem;
+      color: var(--muted);
+      font-weight: 600;
+      line-height: 1.4;
+    }
+    .kind-card .check {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--theme);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 0.7rem;
+      opacity: 0;
+      transform: scale(0.5);
+      transition: opacity 0.25s, transform 0.25s, background 0.3s;
+    }
+    .kind-card.selected {
+      border-color: var(--theme);
+      background: #fff;
+      box-shadow: 0 10px 28px var(--theme-soft);
+    }
+    .kind-card.selected .check {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .kind-card.selected .ico { transform: scale(1.06); }
+    .kind-error {
+      display: none;
+      margin-top: 8px;
+      font-size: 0.75rem;
+      color: #DC2626;
+      font-weight: 700;
+    }
+    .kind-error.show { display: block; animation: shake 0.4s ease; }
+
+    /* —— Media —— */
+    .cover {
+      position: relative;
+      height: 148px;
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--soft);
+      border: 1.5px dashed var(--line);
+      cursor: pointer;
+      transition: border-color 0.25s, transform 0.15s, box-shadow 0.25s;
+    }
+    .cover:active { transform: scale(0.985); }
+    .cover.has-image {
+      border-style: solid;
+      border-color: var(--theme);
+      box-shadow: 0 8px 24px var(--theme-soft);
+    }
+    .cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
+    }
+    .cover.has-image img { display: block; }
+    .cover-empty {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.82rem;
+    }
+    .cover.has-image .cover-empty { display: none; }
+    .cover-badge {
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      background: rgba(0,0,0,0.55);
+      color: #fff;
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 999px;
+      opacity: 0;
+      transition: opacity 0.25s;
+    }
+    .cover.has-image .cover-badge { opacity: 1; }
+    .cover.picked-flash { animation: flashBorder 0.55s ease; }
+
+    .media-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+      align-items: flex-start;
+    }
+    .media-hint { flex: 7; }
+    .media-hint h4 {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .media-hint p {
+      font-size: 0.74rem;
+      line-height: 1.45;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .logo-pick {
+      flex: 5;
+      border: 1.5px dashed var(--line);
+      border-radius: 14px;
+      background: var(--soft);
+      padding: 12px 8px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.25s, transform 0.15s, background 0.25s;
+      min-height: 100px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-family: inherit;
+      color: inherit;
+    }
+    .logo-pick:active { transform: scale(0.96); }
+    .logo-pick.has-logo {
+      border-style: solid;
+      border-color: var(--theme);
+      background: #fff;
+    }
+    .logo-avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: linear-gradient(145deg, var(--theme-soft), rgba(245,160,29,0.15));
+      display: grid;
+      place-items: center;
+      font-size: 1.25rem;
+      overflow: hidden;
+      color: var(--theme);
+      font-weight: 900;
+    }
+    .logo-avatar span.monogram { font-size: 1.1rem; }
+    .logo-pick small {
+      font-size: 0.7rem;
+      font-weight: 800;
+      color: var(--muted);
+    }
+    .logo-pick.has-logo small { color: var(--theme-deep); }
+    .field-error {
+      display: none;
+      margin-top: 6px;
+      font-size: 0.72rem;
+      color: #DC2626;
+      font-weight: 700;
+    }
+    .field-error.show { display: block; }
+
+    /* —— Form fields —— */
+    .field { margin-bottom: 12px; }
+    .field:last-child { margin-bottom: 0; }
+    .field label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .field input,
+    .field textarea {
+      width: 100%;
+      border: 1.5px solid var(--line);
+      border-radius: 12px;
+      padding: 11px 12px;
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      background: var(--soft);
+      color: var(--text);
+      transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+      outline: none;
+      resize: vertical;
+    }
+    .field input:focus,
+    .field textarea:focus {
+      border-color: var(--theme);
+      background: #fff;
+      box-shadow: 0 0 0 3px var(--theme-soft);
+    }
+    .field.invalid input,
+    .field.invalid textarea {
+      border-color: #DC2626;
+      animation: shake 0.4s ease;
+    }
+    .field.invalid .field-error { display: block; }
+    .field.valid input {
+      border-color: var(--theme);
+    }
+
+    /* —— Hours —— */
+    .hours-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    .time-btn {
+      flex: 1;
+      border: 1.5px solid var(--line);
+      border-radius: 14px;
+      background: var(--soft);
+      padding: 10px 12px;
+      text-align: right;
+      cursor: pointer;
+      font-family: inherit;
+      transition: border-color 0.2s, transform 0.15s, background 0.2s, box-shadow 0.2s;
+    }
+    .time-btn:active { transform: scale(0.97); }
+    .time-btn:focus-visible { outline: 2px solid var(--theme); outline-offset: 2px; }
+    .time-btn .lbl {
+      display: block;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .time-btn .val {
+      display: block;
+      font-size: 0.95rem;
+      font-weight: 900;
+      color: var(--primary);
+    }
+    .time-btn.set {
+      border-color: var(--theme);
+      background: #fff;
+      box-shadow: 0 4px 14px var(--theme-soft);
+    }
+    .time-btn.set .val { color: var(--theme-deep); }
+    .hours-arrow {
+      padding-bottom: 14px;
+      font-weight: 900;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    /* —— Map —— */
+    .map-box {
+      position: relative;
+      height: 160px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1.5px solid var(--line);
+      cursor: pointer;
+      background:
+        linear-gradient(135deg, #E8F0F1 0%, #D4E4E6 100%);
+      transition: border-color 0.25s, transform 0.15s, box-shadow 0.25s;
+    }
+    .map-box:active { transform: scale(0.985); }
+    .map-box.pinned {
+      border-color: var(--accent);
+      box-shadow: 0 8px 22px rgba(245, 160, 29, 0.2);
+    }
+    .map-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(20,91,102,0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(20,91,102,0.06) 1px, transparent 1px);
+      background-size: 24px 24px;
+      opacity: 0.9;
+    }
+    .map-roads {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(18deg, transparent 40%, rgba(20,91,102,0.12) 40.5%, rgba(20,91,102,0.12) 43%, transparent 43.5%),
+        linear-gradient(-32deg, transparent 55%, rgba(20,91,102,0.1) 55.5%, rgba(20,91,102,0.1) 58%, transparent 58.5%);
+    }
+    .map-pin {
+      position: absolute;
+      top: 42%;
+      left: 50%;
+      transform: translate(-50%, -100%) scale(0);
+      color: var(--accent);
+      filter: drop-shadow(0 6px 8px rgba(0,0,0,0.25));
+      transition: transform 0.35s cubic-bezier(0.34, 1.4, 0.64, 1);
+      z-index: 2;
+      line-height: 1;
+    }
+    .map-box.pinned .map-pin {
+      transform: translate(-50%, -100%) scale(1);
+      animation: pinBounce 0.55s ease;
+    }
+    .map-pulse {
+      position: absolute;
+      top: 42%;
+      left: 50%;
+      width: 14px;
+      height: 14px;
+      margin: -4px 0 0 -7px;
+      border-radius: 50%;
+      background: rgba(245, 160, 29, 0.35);
+      opacity: 0;
+      z-index: 1;
+    }
+    .map-box.pinned .map-pulse {
+      animation: mapPulse 1.6s ease infinite;
+    }
+    .map-caption {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 10px 12px;
+      background: linear-gradient(transparent, rgba(255,255,255,0.95));
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      z-index: 3;
+    }
+    .map-caption .ico {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      background: #fff;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+      color: var(--primary);
+      flex-shrink: 0;
+      font-size: 1.1rem;
+    }
+    .map-box.pinned .map-caption .ico { color: var(--accent-dark); }
+    .map-caption strong {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 900;
+    }
+    .map-caption span {
+      font-size: 0.7rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .map-box.pinned .map-caption span { color: var(--primary); font-weight: 800; }
+
+    /* —— Review —— */
+    .review-hero {
+      border-radius: 16px;
+      overflow: hidden;
+      margin-bottom: 12px;
+      position: relative;
+      height: 120px;
+      background: var(--soft);
+    }
+    .review-hero img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .review-hero .overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(transparent 30%, rgba(15, 40, 45, 0.72));
+      display: flex;
+      align-items: flex-end;
+      padding: 12px;
+      gap: 10px;
+    }
+    .review-logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      color: var(--theme);
+      font-size: 1rem;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    }
+    .review-hero h3 {
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 900;
+    }
+    .review-hero p {
+      color: rgba(255,255,255,0.85);
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .review-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+      font-size: 0.82rem;
+    }
+    .review-row:last-child { border-bottom: none; }
+    .review-row .k {
+      color: var(--muted);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .review-row .v {
+      font-weight: 800;
+      text-align: left;
+      color: var(--text);
+      word-break: break-word;
+    }
+    .kind-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--theme-soft);
+      color: var(--theme-deep);
+      font-size: 0.72rem;
+      font-weight: 800;
+    }
+
+    /* —— Footer —— */
+    .footer {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 12px 14px calc(14px + var(--safe-bottom));
+      background: linear-gradient(transparent, rgba(242,242,247,0.92) 18%, #fff 40%);
+      border-top: 1px solid rgba(228,234,236,0.8);
+      z-index: 10;
+    }
+    .footer-hint {
+      text-align: center;
+      font-size: 0.68rem;
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .footer-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .btn-secondary {
+      flex: 0 0 auto;
+      min-width: 72px;
+      border: 1.5px solid var(--line);
+      background: #fff;
+      color: var(--primary);
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-family: inherit;
+      font-weight: 800;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: transform 0.15s, background 0.2s;
+    }
+    .btn-secondary:active { transform: scale(0.96); }
+    .btn-secondary:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .btn-primary {
+      flex: 1;
+      border: none;
+      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+      color: #fff;
+      border-radius: 14px;
+      padding: 13px 16px;
+      font-family: inherit;
+      font-weight: 900;
+      font-size: 0.95rem;
+      cursor: pointer;
+      box-shadow: 0 8px 22px rgba(245, 160, 29, 0.35);
+      transition: transform 0.15s, box-shadow 0.2s, filter 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+    .btn-primary:active { transform: scale(0.97); }
+    .btn-primary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .btn-primary:disabled {
+      filter: grayscale(0.3) brightness(0.9);
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+    .btn-primary.loading {
+      pointer-events: none;
+      animation: pulseBtn 1s ease infinite;
+    }
+    .btn-primary .spinner {
+      display: none;
+      width: 18px;
+      height: 18px;
+      border: 2.5px solid rgba(255,255,255,0.35);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      margin-inline-end: 8px;
+      vertical-align: -3px;
+    }
+    .btn-primary.loading .spinner { display: inline-block; }
+
+    /* —— Success —— */
+    .success-overlay {
+      position: absolute;
+      inset: 0;
+      background: var(--scaffold);
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.96);
+      transition: opacity 0.4s, transform 0.4s;
+    }
+    .success-overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+      transform: scale(1);
+    }
+    .success-check {
+      width: 88px;
+      height: 88px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, var(--theme), var(--theme-deep));
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-size: 2.4rem;
+      box-shadow: 0 16px 40px var(--theme-mid);
+      margin-bottom: 18px;
+      transform: scale(0);
+    }
+    .success-overlay.show .success-check {
+      animation: popIn 0.55s cubic-bezier(0.34, 1.4, 0.64, 1) 0.15s both;
+    }
+    .success-overlay h2 {
+      font-size: 1.25rem;
+      font-weight: 900;
+      color: var(--primary);
+      margin-bottom: 8px;
+      text-align: center;
+    }
+    .success-overlay p {
+      font-size: 0.88rem;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.55;
+      font-weight: 600;
+      max-width: 280px;
+    }
+    .success-overlay .restart {
+      margin-top: 22px;
+      border: none;
+      background: var(--primary);
+      color: #fff;
+      border-radius: 14px;
+      padding: 12px 28px;
+      font-family: inherit;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.15s;
+    }
+    .success-overlay .restart:active { transform: scale(0.96); }
+
+    .confetti {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .confetti i {
+      position: absolute;
+      top: -12px;
+      width: 8px;
+      height: 12px;
+      border-radius: 2px;
+      opacity: 0;
+      animation: confettiFall 2.2s ease-out forwards;
+    }
+
+    /* —— Time sheet —— */
+    .sheet-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(10, 20, 24, 0.45);
+      z-index: 40;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s;
+    }
+    .sheet-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .time-sheet {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 41;
+      background: #fff;
+      border-radius: 22px 22px 0 0;
+      padding: 12px 16px calc(18px + var(--safe-bottom));
+      transform: translateY(110%);
+      transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1);
+      box-shadow: 0 -12px 40px rgba(0,0,0,0.15);
+    }
+    .time-sheet.open { transform: translateY(0); }
+    .sheet-handle {
+      width: 40px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--line);
+      margin: 0 auto 12px;
+    }
+    .sheet-title {
+      text-align: center;
+      font-weight: 900;
+      font-size: 1rem;
+      margin-bottom: 14px;
+      color: var(--primary);
+    }
+    .picker-cols {
+      display: flex;
+      gap: 8px;
+      direction: ltr;
+      height: 168px;
+      margin-bottom: 14px;
+    }
+    .picker-col {
+      flex: 1;
+      overflow-y: auto;
+      scroll-snap-type: y mandatory;
+      border-radius: 12px;
+      background: var(--soft);
+      scrollbar-width: none;
+      position: relative;
+    }
+    .picker-col::-webkit-scrollbar { display: none; }
+    .picker-col::before,
+    .picker-col::after {
+      content: "";
+      display: block;
+      height: 56px;
+    }
+    .picker-item {
+      height: 56px;
+      display: grid;
+      place-items: center;
+      scroll-snap-align: center;
+      font-weight: 800;
+      font-size: 1.05rem;
+      color: var(--muted);
+      transition: color 0.15s, font-size 0.15s;
+      cursor: pointer;
+    }
+    .picker-item.active {
+      color: var(--theme-deep);
+      font-size: 1.2rem;
+      font-weight: 900;
+    }
+    .sheet-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .sheet-actions button {
+      flex: 1;
+      border: none;
+      border-radius: 14px;
+      padding: 12px;
+      font-family: inherit;
+      font-weight: 800;
+      font-size: 0.92rem;
+      cursor: pointer;
+      transition: transform 0.15s;
+    }
+    .sheet-actions button:active { transform: scale(0.97); }
+    .sheet-cancel {
+      background: var(--soft);
+      color: var(--muted);
+    }
+    .sheet-confirm {
+      background: linear-gradient(135deg, var(--theme), var(--theme-deep));
+      color: #fff;
+    }
+
+    /* —— Toast —— */
+    .toast {
+      position: absolute;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-12px);
+      background: rgba(20, 40, 45, 0.92);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s, transform 0.25s;
+      white-space: nowrap;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* —— Animations —— */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+    @keyframes flashBorder {
+      0%, 100% { box-shadow: 0 0 0 0 transparent; }
+      40% { box-shadow: 0 0 0 4px var(--theme-mid); }
+    }
+    @keyframes pinBounce {
+      0% { transform: translate(-50%, -140%) scale(0.4); }
+      60% { transform: translate(-50%, -100%) scale(1.15); }
+      100% { transform: translate(-50%, -100%) scale(1); }
+    }
+    @keyframes mapPulse {
+      0% { transform: scale(1); opacity: 0.7; }
+      100% { transform: scale(4); opacity: 0; }
+    }
+    @keyframes pulseBtn {
+      0%, 100% { filter: brightness(1); }
+      50% { filter: brightness(1.12); }
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes popIn {
+      from { transform: scale(0); }
+      to { transform: scale(1); }
+    }
+    @keyframes confettiFall {
+      0% { opacity: 1; transform: translateY(0) rotate(0deg); }
+      100% { opacity: 0; transform: translateY(420px) rotate(540deg); }
+    }
+
+    @media (max-width: 480px) {
+      body { padding: 0; background: var(--scaffold); }
+      .stage { width: 100%; }
+      .stage-note { display: none; }
+      .phone {
+        border-radius: 0;
+        padding: 0;
+        box-shadow: none;
+        background: transparent;
+      }
+      .screen {
+        height: 100dvh;
+        border-radius: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="stage-note">
+      <div class="tag">Prototype تفاعلي · صحة وجمال</div>
+      <h1>تسجيل صالون</h1>
+      <p>
+        في التطبيق النوع يأتي من القسم الذي دخلت منه (كارت نسائي أو رجالي) —
+        وليس باختيار داخل النموذج. غيّر القسم أدناه لمعاينة الواجهة فقط.
+      </p>
+      <div class="context-switch" role="group" aria-label="قسم الدخول في التطبيق">
+        <button type="button" class="context-btn women on" data-kind="women" id="ctxWomen">
+          <div class="ctx-ico" aria-hidden="true">
+            <!-- مقص تصفيف — أيقونة صالون نسائي -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="6" cy="6" r="2.5"/>
+              <circle cx="6" cy="18" r="2.5"/>
+              <path d="M8.2 7.8L20 18M8.2 16.2L14 12"/>
+              <path d="M14 12l6-6"/>
+            </svg>
+          </div>
+          <span>صالون نسائي</span>
+          <small>من كارت القسم</small>
+        </button>
+        <button type="button" class="context-btn men" data-kind="men" id="ctxMen">
+          <div class="ctx-ico" aria-hidden="true">
+            <!-- مقص حلاقة — أيقونة صالون رجالي -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="6" cy="6" r="2.5"/>
+              <circle cx="6" cy="18" r="2.5"/>
+              <path d="M20 4L8.2 7.8M20 20L8.2 16.2"/>
+              <path d="M14 9.5v5"/>
+            </svg>
+          </div>
+          <span>صالون رجالي</span>
+          <small>من كارت القسم</small>
+        </button>
+      </div>
+    </div>
+
+    <div class="phone">
+      <div class="screen" id="screen">
+        <header class="nav">
+          <div class="nav-top">
+            <button type="button" class="back" id="navBack" aria-label="رجوع">›</button>
+            <div class="nav-titles">
+              <h2 id="navTitle">سجّل الصالون</h2>
+              <div class="sub" id="navSub">قسم صالون نسائي · من حساب الزبون</div>
+            </div>
+            <div class="progress-ring-wrap" aria-hidden="true">
+              <svg width="46" height="46" viewBox="0 0 46 46">
+                <circle class="track" cx="23" cy="23" r="18" fill="none" stroke-width="3.5" />
+                <circle class="fill" id="ringFill" cx="23" cy="23" r="18" fill="none" stroke-width="3.5"
+                  stroke-dasharray="113.1" stroke-dashoffset="113.1" />
+              </svg>
+              <div class="step-num" id="ringNum">1/4</div>
+            </div>
+          </div>
+          <div class="step-dots" id="stepDots" aria-hidden="true">
+            <span class="on"></span><span></span><span></span><span></span>
+          </div>
+        </header>
+
+        <div class="scroll">
+          <div class="steps-track" id="stepsTrack">
+            <!-- Step 0: Media -->
+            <section class="step-pane active" data-step="0">
+              <div class="intro">
+                <div class="intro-ico" id="introIco" aria-hidden="true"></div>
+                <p id="introText">
+                  بيانات <strong>الصالون النسائي</strong> تُراجع من الإدارة قبل الظهور في قسم صالون نسائي.
+                </p>
+              </div>
+              <div class="card">
+                <div class="section-title"><span class="dot"></span> الصور</div>
+                <div class="cover" id="coverPick" role="button" tabindex="0" aria-label="إضافة صورة الواجهة">
+                  <img id="coverImg" src="assets/salon-cover.png" alt="واجهة الصالون" />
+                  <div class="cover-empty">
+                    <svg class="ico-svg lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M4 8h3l1.5-2h7L17 8h3a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2v-8a2 2 0 012-2z"/>
+                      <circle cx="12" cy="13" r="3.2"/>
+                    </svg>
+                    أضف صورة الواجهة
+                  </div>
+                  <span class="cover-badge">اضغط لتغيير الصورة</span>
+                </div>
+                <div class="field-error" id="coverError">صورة الواجهة مطلوبة</div>
+                <div class="media-row">
+                  <div class="media-hint">
+                    <h4>صورة الواجهة</h4>
+                    <p>صورة واضحة لمدخل الصالون تساعد الزبون على التعرف بسهولة.</p>
+                  </div>
+                  <button type="button" class="logo-pick" id="logoPick">
+                    <div class="logo-avatar" id="logoAvatar">
+                      <svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <path d="M12 5v14M5 12h14"/>
+                      </svg>
+                    </div>
+                    <small id="logoLabel">أضف الشعار</small>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <!-- Step 1: Basics -->
+            <section class="step-pane" data-step="1">
+              <div class="card">
+                <div class="section-title"><span class="dot"></span> البيانات الأساسية</div>
+                <div class="field" id="fieldName">
+                  <label for="nameInput">اسم الصالون</label>
+                  <input id="nameInput" type="text" placeholder="مثال: صالون لمسة أنيقة" autocomplete="organization" />
+                  <div class="field-error">اسم الصالون مطلوب</div>
+                </div>
+                <div class="field" id="fieldDesc">
+                  <label for="descInput">وصف مختصر</label>
+                  <textarea id="descInput" rows="3" placeholder="خدمات التجميل والعناية التي تقدّمها…"></textarea>
+                </div>
+                <div class="field" id="fieldPhone">
+                  <label for="phoneInput">واتساب / هاتف</label>
+                  <input id="phoneInput" type="tel" dir="ltr" placeholder="07XXXXXXXXX" inputmode="tel" />
+                  <div class="field-error">رقم هاتف عراقي صحيح مطلوب (07XXXXXXXXX)</div>
+                </div>
+                <div class="field" id="fieldAddress">
+                  <label for="addressInput">العنوان</label>
+                  <input id="addressInput" type="text" placeholder="المحافظة · المنطقة · أقرب نقطة دالة" />
+                  <div class="field-error">العنوان مطلوب</div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Step 2: Hours + Map -->
+            <section class="step-pane" data-step="2">
+              <div class="card">
+                <div class="section-title"><span class="dot"></span> ساعات العمل</div>
+                <p style="font-size:0.74rem;color:var(--muted);font-weight:600;line-height:1.45;margin-bottom:12px;">
+                  حدّد وقت الفتح والإغلاق — اضغط لاختيار الوقت بالعربية
+                </p>
+                <div class="hours-row">
+                  <button type="button" class="time-btn" id="openTimeBtn" data-target="open">
+                    <span class="lbl">يفتح</span>
+                    <span class="val" id="openTimeVal">اختر الوقت</span>
+                  </button>
+                  <span class="hours-arrow">←</span>
+                  <button type="button" class="time-btn" id="closeTimeBtn" data-target="close">
+                    <span class="lbl">يغلق</span>
+                    <span class="val" id="closeTimeVal">اختر الوقت</span>
+                  </button>
+                </div>
+                <div class="field-error" id="hoursError" style="margin-top:8px;">حدّد وقت الفتح والإغلاق</div>
+              </div>
+              <div class="card">
+                <div class="section-title"><span class="dot"></span> الموقع على الخريطة</div>
+                <div class="map-box" id="mapBox" role="button" tabindex="0" aria-label="تحديد الموقع">
+                  <div class="map-grid"></div>
+                  <div class="map-roads"></div>
+                  <div class="map-pin" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor">
+                      <path d="M12 2a7 7 0 00-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 00-7-7zm0 9.5A2.5 2.5 0 1114.5 9 2.5 2.5 0 0112 11.5z"/>
+                    </svg>
+                  </div>
+                  <div class="map-pulse"></div>
+                  <div class="map-caption">
+                    <div class="ico" aria-hidden="true">
+                      <svg class="ico-svg" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2a7 7 0 00-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 00-7-7zm0 9.5A2.5 2.5 0 1114.5 9 2.5 2.5 0 0112 11.5z"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <strong id="mapTitle">تحديد الموقع على الخريطة</strong>
+                      <span id="mapSub">اضغط لتثبيت الدبوس</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="field-error" id="mapError" style="margin-top:8px;">حدّد موقع الصالون على الخريطة</div>
+              </div>
+            </section>
+
+            <!-- Step 3: Review -->
+            <section class="step-pane" data-step="3">
+              <div class="review-hero" id="reviewHero">
+                <img id="reviewCover" src="assets/salon-cover.png" alt="" />
+                <div class="overlay">
+                  <div class="review-logo" id="reviewLogo">ص</div>
+                  <div>
+                    <h3 id="reviewName">—</h3>
+                    <p id="reviewKindLabel">صالون</p>
+                  </div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="section-title"><span class="dot"></span> ملخص التسجيل</div>
+                <div class="review-row">
+                  <span class="k">القسم</span>
+                  <span class="v"><span class="kind-chip" id="reviewChip">—</span></span>
+                </div>
+                <div class="review-row">
+                  <span class="k">الهاتف</span>
+                  <span class="v" id="reviewPhone" dir="ltr">—</span>
+                </div>
+                <div class="review-row">
+                  <span class="k">العنوان</span>
+                  <span class="v" id="reviewAddress">—</span>
+                </div>
+                <div class="review-row">
+                  <span class="k">ساعات العمل</span>
+                  <span class="v" id="reviewHours">—</span>
+                </div>
+                <div class="review-row">
+                  <span class="k">الموقع</span>
+                  <span class="v" id="reviewMap">—</span>
+                </div>
+                <div class="review-row" id="reviewDescRow" style="display:none">
+                  <span class="k">الوصف</span>
+                  <span class="v" id="reviewDesc">—</span>
+                </div>
+              </div>
+              <div class="intro" style="margin-bottom:0">
+                <div class="intro-ico" aria-hidden="true">
+                  <svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20 6L9 17l-5-5"/>
+                  </svg>
+                </div>
+                <p id="reviewFooterHint">بعد الإرسال ستُراجع الإدارة البيانات قبل ظهور الصالون للزبائن.</p>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <footer class="footer" id="footer">
+          <div class="footer-hint" id="footerHint">الخطوة 1 من 4 — صورة الواجهة والشعار</div>
+          <div class="footer-actions">
+            <button type="button" class="btn-secondary" id="btnBack" disabled>رجوع</button>
+            <button type="button" class="btn-primary" id="btnNext">
+              <span class="spinner"></span>
+              <span id="btnNextLabel">التالي</span>
+            </button>
+          </div>
+        </footer>
+
+        <div class="success-overlay" id="successOverlay">
+          <div class="confetti" id="confetti"></div>
+          <div class="success-check">✓</div>
+          <h2>تم إرسال طلبك!</h2>
+          <p id="successMsg">سيُراجع فريق الغيث بيانات صالونك قريباً. ستصلك إشعار عند الموافقة.</p>
+          <button type="button" class="restart" id="btnRestart">تجربة من جديد</button>
+        </div>
+
+        <div class="sheet-backdrop" id="sheetBackdrop"></div>
+        <div class="time-sheet" id="timeSheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+          <div class="sheet-handle"></div>
+          <div class="sheet-title" id="sheetTitle">اختر الوقت</div>
+          <div class="picker-cols">
+            <div class="picker-col" id="colHour" data-col="hour"></div>
+            <div class="picker-col" id="colMin" data-col="min"></div>
+            <div class="picker-col" id="colAmPm" data-col="ampm"></div>
+          </div>
+          <div class="sheet-actions">
+            <button type="button" class="sheet-cancel" id="sheetCancel">إلغاء</button>
+            <button type="button" class="sheet-confirm" id="sheetConfirm">تأكيد</button>
+          </div>
+        </div>
+
+        <div class="toast" id="toast"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const TOTAL = 4;
+      const CIRC = 2 * Math.PI * 18;
+
+      const ICONS = {
+        women:
+          '<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8.2 7.8L20 18M8.2 16.2L14 12"/><path d="M14 12l6-6"/></svg>',
+        men:
+          '<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M20 4L8.2 7.8M20 20L8.2 16.2"/><path d="M14 9.5v5"/></svg>',
+        plus:
+          '<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+      };
+
+      const state = {
+        step: 0,
+        kind: "women", // من قسم الدخول في التطبيق — ليس اختيار داخل النموذج
+        cover: false,
+        logo: false,
+        logoLetter: "ص",
+        openTime: null,
+        closeTime: null,
+        mapPinned: false,
+        mapLat: null,
+        mapLng: null,
+        timeTarget: "open",
+        picker: { hour: 9, min: 0, ampm: "ص" },
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const track = $("stepsTrack");
+      const panes = [...document.querySelectorAll(".step-pane")];
+      const dots = [...$("stepDots").children];
+      const ringFill = $("ringFill");
+      const ringNum = $("ringNum");
+
+      function kindLabel() {
+        return state.kind === "men" ? "صالون رجالي" : "صالون نسائي";
+      }
+
+      const stepMeta = [
+        { title: "سجّل الصالون", hint: "الخطوة 1 من 4 — صورة الواجهة والشعار", next: "التالي" },
+        { title: "البيانات الأساسية", hint: "الخطوة 2 من 4 — الاسم والهاتف والعنوان", next: "التالي" },
+        { title: "الوقت والموقع", hint: "الخطوة 3 من 4 — ساعات العمل والخريطة", next: "التالي" },
+        { title: "مراجعة وإرسال", hint: "الخطوة 4 من 4 — تأكد ثم أرسل للمراجعة", next: "إرسال للمراجعة" },
+      ];
+
+      /* —— Context from catalog card (outside form) —— */
+      function applyContext(kind) {
+        state.kind = kind === "men" ? "men" : "women";
+        document.documentElement.setAttribute("data-kind", state.kind);
+        document.querySelectorAll(".context-btn").forEach((el) => {
+          el.classList.toggle("on", el.dataset.kind === state.kind);
+        });
+        const label = kindLabel();
+        $("navSub").textContent = "قسم " + label + " · من حساب الزبون";
+        $("introIco").innerHTML = ICONS[state.kind];
+        $("introText").innerHTML =
+          "بيانات <strong>" +
+          (state.kind === "men" ? "الصالون الرجالي" : "الصالون النسائي") +
+          "</strong> تُراجع من الإدارة قبل الظهور في قسم " +
+          label +
+          ".";
+        $("reviewFooterHint").innerHTML =
+          "بعد الإرسال ستُراجع الإدارة البيانات قبل ظهور الصالون للزبائن في قسم <strong>" +
+          label +
+          "</strong>.";
+        $("nameInput").placeholder =
+          state.kind === "men" ? "مثال: صالون الأناقة للرجال" : "مثال: صالون لمسة أنيقة";
+        $("descInput").placeholder =
+          state.kind === "men"
+            ? "حلاقة، لحية، عناية رجالية…"
+            : "خدمات التجميل والعناية التي تقدّمها…";
+        if (state.step === TOTAL - 1) fillReview();
+      }
+
+      /* —— Navigation —— */
+      function syncTrack() {
+        const w = track.parentElement.clientWidth || 0;
+        track.style.transform = "translate3d(" + (-state.step * w) + "px,0,0)";
+      }
+
+      function goTo(step) {
+        state.step = Math.max(0, Math.min(TOTAL - 1, step));
+        syncTrack();
+        panes.forEach((p, i) => p.classList.toggle("active", i === state.step));
+        dots.forEach((d, i) => {
+          d.classList.toggle("on", i === state.step);
+          d.classList.toggle("done", i < state.step);
+        });
+        const progress = (state.step + 1) / TOTAL;
+        ringFill.style.strokeDashoffset = String(CIRC * (1 - progress));
+        ringNum.textContent = (state.step + 1) + "/" + TOTAL;
+
+        const meta = stepMeta[state.step];
+        $("navTitle").textContent = meta.title;
+        $("footerHint").textContent = meta.hint;
+        $("btnNextLabel").textContent = meta.next;
+        $("btnBack").disabled = state.step === 0;
+        $("btnNext").classList.remove("loading");
+        $("btnNext").disabled = false;
+
+        if (state.step === TOTAL - 1) fillReview();
+        panes[state.step].scrollTop = 0;
+      }
+
+      function toast(msg) {
+        const t = $("toast");
+        t.textContent = msg;
+        t.classList.add("show");
+        clearTimeout(toast._tm);
+        toast._tm = setTimeout(() => t.classList.remove("show"), 1800);
+      }
+
+      /* —— Validation —— */
+      function validateStep(step) {
+        if (step === 0) {
+          if (!state.cover) {
+            $("coverError").classList.add("show");
+            $("coverPick").style.animation = "none";
+            void $("coverPick").offsetWidth;
+            $("coverPick").style.animation = "shake 0.4s ease";
+            return false;
+          }
+          $("coverError").classList.remove("show");
+          return true;
+        }
+        if (step === 1) {
+          let ok = true;
+          const name = $("nameInput").value.trim();
+          const phone = $("phoneInput").value.trim().replace(/\s/g, "");
+          const address = $("addressInput").value.trim();
+
+          $("fieldName").classList.toggle("invalid", !name);
+          $("fieldName").classList.toggle("valid", !!name);
+          if (!name) ok = false;
+
+          const phoneOk = /^07\d{9}$/.test(phone);
+          $("fieldPhone").classList.toggle("invalid", !phoneOk);
+          $("fieldPhone").classList.toggle("valid", phoneOk);
+          if (!phoneOk) ok = false;
+
+          $("fieldAddress").classList.toggle("invalid", !address);
+          $("fieldAddress").classList.toggle("valid", !!address);
+          if (!address) ok = false;
+
+          return ok;
+        }
+        if (step === 2) {
+          let ok = true;
+          if (!state.openTime || !state.closeTime) {
+            $("hoursError").classList.add("show");
+            ok = false;
+          } else {
+            $("hoursError").classList.remove("show");
+          }
+          if (!state.mapPinned) {
+            $("mapError").classList.add("show");
+            ok = false;
+          } else {
+            $("mapError").classList.remove("show");
+          }
+          return ok;
+        }
+        return true;
+      }
+
+      /* —— Live field validation —— */
+      function bindLiveValidation() {
+        $("nameInput").addEventListener("input", () => {
+          const v = $("nameInput").value.trim();
+          $("fieldName").classList.toggle("invalid", false);
+          $("fieldName").classList.toggle("valid", v.length > 0);
+        });
+        $("phoneInput").addEventListener("input", () => {
+          const v = $("phoneInput").value.trim().replace(/\s/g, "");
+          $("fieldPhone").classList.toggle("invalid", false);
+          $("fieldPhone").classList.toggle("valid", /^07\d{9}$/.test(v));
+        });
+        $("addressInput").addEventListener("input", () => {
+          const v = $("addressInput").value.trim();
+          $("fieldAddress").classList.toggle("invalid", false);
+          $("fieldAddress").classList.toggle("valid", v.length > 0);
+        });
+      }
+
+      /* —— Cover / Logo —— */
+      function setCover(on) {
+        state.cover = on;
+        $("coverPick").classList.toggle("has-image", on);
+        if (on) {
+          $("coverPick").classList.add("picked-flash");
+          setTimeout(() => $("coverPick").classList.remove("picked-flash"), 550);
+          $("coverError").classList.remove("show");
+          toast("تم اختيار صورة الواجهة");
+        }
+      }
+
+      function setLogo(on) {
+        state.logo = on;
+        $("logoPick").classList.toggle("has-logo", on);
+        if (on) {
+          const name = $("nameInput").value.trim();
+          state.logoLetter = name ? name.charAt(0) : (state.kind === "men" ? "ر" : "ن");
+          $("logoAvatar").innerHTML = '<span class="monogram">' + state.logoLetter + "</span>";
+          $("logoLabel").textContent = "تم اختيار الشعار";
+          toast("تم اختيار الشعار");
+        } else {
+          $("logoAvatar").innerHTML = ICONS.plus;
+          $("logoLabel").textContent = "أضف الشعار";
+        }
+      }
+
+      /* —— Map —— */
+      function toggleMap() {
+        state.mapPinned = !state.mapPinned;
+        const box = $("mapBox");
+        box.classList.toggle("pinned", state.mapPinned);
+        if (state.mapPinned) {
+          state.mapLat = 33.3152 + (Math.random() * 0.02 - 0.01);
+          state.mapLng = 44.3661 + (Math.random() * 0.02 - 0.01);
+          $("mapTitle").textContent = "تم تحديد الموقع";
+          const addr = $("addressInput").value.trim();
+          $("mapSub").textContent = addr || state.mapLat.toFixed(4) + "°, " + state.mapLng.toFixed(4) + "°";
+          $("mapError").classList.remove("show");
+          toast("تم تثبيت الدبوس");
+        } else {
+          state.mapLat = state.mapLng = null;
+          $("mapTitle").textContent = "تحديد الموقع على الخريطة";
+          $("mapSub").textContent = "اضغط لتثبيت الدبوس";
+        }
+      }
+
+      /* —— Arabic time picker —— */
+      const HOURS = Array.from({ length: 12 }, (_, i) => i + 1);
+      const MINS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+      const AMPMS = ["ص", "م"];
+
+      function pad2(n) { return String(n).padStart(2, "0"); }
+
+      function formatArabicTime(t) {
+        if (!t) return "اختر الوقت";
+        return t.hour + ":" + pad2(t.min) + " " + t.ampm;
+      }
+
+      function buildPickerCol(col, items, key) {
+        col.innerHTML = "";
+        items.forEach((item) => {
+          const el = document.createElement("div");
+          el.className = "picker-item";
+          el.dataset.val = String(item);
+          el.textContent = key === "min" ? pad2(item) : String(item);
+          el.addEventListener("click", () => {
+            state.picker[key] = item;
+            syncPickerActive(col, item);
+            el.scrollIntoView({ block: "center", behavior: "smooth" });
+          });
+          col.appendChild(el);
+        });
+      }
+
+      function syncPickerActive(col, val) {
+        [...col.querySelectorAll(".picker-item")].forEach((el) => {
+          el.classList.toggle("active", el.dataset.val === String(val));
+        });
+      }
+
+      function scrollPickerTo(col, val) {
+        const el = [...col.querySelectorAll(".picker-item")].find((e) => e.dataset.val === String(val));
+        if (el) {
+          requestAnimationFrame(() => {
+            el.scrollIntoView({ block: "center" });
+            syncPickerActive(col, val);
+          });
+        }
+      }
+
+      function openTimeSheet(target) {
+        state.timeTarget = target;
+        const existing = target === "open" ? state.openTime : state.closeTime;
+        state.picker = existing
+          ? { ...existing }
+          : { hour: target === "open" ? 9 : 9, min: 0, ampm: target === "open" ? "ص" : "م" };
+        $("sheetTitle").textContent = target === "open" ? "وقت الفتح" : "وقت الإغلاق";
+        scrollPickerTo($("colHour"), state.picker.hour);
+        scrollPickerTo($("colMin"), state.picker.min);
+        scrollPickerTo($("colAmPm"), state.picker.ampm);
+        $("sheetBackdrop").classList.add("open");
+        $("timeSheet").classList.add("open");
+      }
+
+      function closeTimeSheet() {
+        $("sheetBackdrop").classList.remove("open");
+        $("timeSheet").classList.remove("open");
+      }
+
+      function confirmTime() {
+        const t = { ...state.picker };
+        if (state.timeTarget === "open") {
+          state.openTime = t;
+          $("openTimeVal").textContent = formatArabicTime(t);
+          $("openTimeBtn").classList.add("set");
+        } else {
+          state.closeTime = t;
+          $("closeTimeVal").textContent = formatArabicTime(t);
+          $("closeTimeBtn").classList.add("set");
+        }
+        if (state.openTime && state.closeTime) $("hoursError").classList.remove("show");
+        closeTimeSheet();
+        toast("تم ضبط الوقت: " + formatArabicTime(t));
+      }
+
+      function onPickerScroll(col, key) {
+        let ticking = false;
+        col.addEventListener("scroll", () => {
+          if (ticking) return;
+          ticking = true;
+          requestAnimationFrame(() => {
+            const mid = col.scrollTop + col.clientHeight / 2;
+            let best = null, bestDist = Infinity;
+            [...col.querySelectorAll(".picker-item")].forEach((el) => {
+              const c = el.offsetTop + el.offsetHeight / 2;
+              const d = Math.abs(c - mid);
+              if (d < bestDist) { bestDist = d; best = el; }
+            });
+            if (best) {
+              const raw = best.dataset.val;
+              state.picker[key] = key === "ampm" ? raw : Number(raw);
+              syncPickerActive(col, state.picker[key]);
+            }
+            ticking = false;
+          });
+        });
+      }
+
+      /* —— Review —— */
+      function fillReview() {
+        const name = $("nameInput").value.trim() || "صالون بدون اسم";
+        const label = kindLabel();
+        $("reviewName").textContent = name;
+        $("reviewKindLabel").textContent = label;
+        $("reviewChip").textContent = label;
+        $("reviewLogo").textContent = name.charAt(0);
+        $("reviewPhone").textContent = $("phoneInput").value.trim() || "—";
+        $("reviewAddress").textContent = $("addressInput").value.trim() || "—";
+        $("reviewHours").textContent =
+          formatArabicTime(state.openTime) + " ← " + formatArabicTime(state.closeTime);
+        $("reviewMap").textContent = state.mapPinned
+          ? (state.mapLat.toFixed(4) + "°, " + state.mapLng.toFixed(4) + "°")
+          : "غير محدد";
+        const desc = $("descInput").value.trim();
+        if (desc) {
+          $("reviewDescRow").style.display = "";
+          $("reviewDesc").textContent = desc;
+        } else {
+          $("reviewDescRow").style.display = "none";
+        }
+        $("reviewCover").style.display = state.cover ? "block" : "none";
+      }
+
+      /* —— Submit / Success —— */
+      function spawnConfetti() {
+        const box = $("confetti");
+        box.innerHTML = "";
+        const colors = ["#F5A01D", "#145B66", "#1A6B78", "#DB8E15", "#FFB830", "#0F4F5C", "#178A82"];
+        for (let i = 0; i < 36; i++) {
+          const el = document.createElement("i");
+          el.style.left = Math.random() * 100 + "%";
+          el.style.background = colors[i % colors.length];
+          el.style.animationDelay = (Math.random() * 0.8) + "s";
+          el.style.animationDuration = (1.6 + Math.random() * 1.2) + "s";
+          el.style.width = (6 + Math.random() * 6) + "px";
+          el.style.height = (8 + Math.random() * 10) + "px";
+          box.appendChild(el);
+        }
+      }
+
+      function submit() {
+        const btn = $("btnNext");
+        btn.classList.add("loading");
+        btn.disabled = true;
+        $("btnNextLabel").textContent = "جارٍ الإرسال…";
+        setTimeout(() => {
+          const label = state.kind === "men" ? "الصالون الرجالي" : "الصالون النسائي";
+          $("successMsg").textContent =
+            "سيُراجع فريق الغيث بيانات " + label + " («" +
+            ($("nameInput").value.trim() || "صالونك") +
+            "») قريباً. ستصلك إشعار عند الموافقة.";
+          spawnConfetti();
+          $("successOverlay").classList.add("show");
+          $("footer").style.visibility = "hidden";
+        }, 1400);
+      }
+
+      function resetAll() {
+        const keepKind = state.kind;
+        state.step = 0;
+        state.cover = false;
+        state.logo = false;
+        state.openTime = null;
+        state.closeTime = null;
+        state.mapPinned = false;
+        state.mapLat = state.mapLng = null;
+        setCover(false);
+        setLogo(false);
+        $("nameInput").value = "";
+        $("descInput").value = "";
+        $("phoneInput").value = "";
+        $("addressInput").value = "";
+        document.querySelectorAll(".field").forEach((f) => f.classList.remove("invalid", "valid"));
+        $("openTimeVal").textContent = "اختر الوقت";
+        $("closeTimeVal").textContent = "اختر الوقت";
+        $("openTimeBtn").classList.remove("set");
+        $("closeTimeBtn").classList.remove("set");
+        $("mapBox").classList.remove("pinned");
+        $("mapTitle").textContent = "تحديد الموقع على الخريطة";
+        $("mapSub").textContent = "اضغط لتثبيت الدبوس";
+        $("successOverlay").classList.remove("show");
+        $("footer").style.visibility = "";
+        $("confetti").innerHTML = "";
+        applyContext(keepKind);
+        goTo(0);
+      }
+
+      /* —— Wire up —— */
+      document.querySelectorAll(".context-btn").forEach((btn) => {
+        btn.addEventListener("click", () => applyContext(btn.dataset.kind));
+      });
+
+      $("coverPick").addEventListener("click", () => setCover(!state.cover));
+      $("coverPick").addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setCover(!state.cover); }
+      });
+      $("logoPick").addEventListener("click", () => setLogo(!state.logo));
+
+      $("openTimeBtn").addEventListener("click", () => openTimeSheet("open"));
+      $("closeTimeBtn").addEventListener("click", () => openTimeSheet("close"));
+      $("sheetCancel").addEventListener("click", closeTimeSheet);
+      $("sheetBackdrop").addEventListener("click", closeTimeSheet);
+      $("sheetConfirm").addEventListener("click", confirmTime);
+
+      $("mapBox").addEventListener("click", toggleMap);
+      $("mapBox").addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleMap(); }
+      });
+
+      $("btnNext").addEventListener("click", () => {
+        if (!validateStep(state.step)) return;
+        if (state.step === TOTAL - 1) {
+          submit();
+          return;
+        }
+        goTo(state.step + 1);
+      });
+
+      $("btnBack").addEventListener("click", () => {
+        if (state.step > 0) goTo(state.step - 1);
+      });
+      $("navBack").addEventListener("click", () => {
+        if (state.step > 0) goTo(state.step - 1);
+        else toast("هذه شاشة البداية");
+      });
+      $("btnRestart").addEventListener("click", resetAll);
+
+      buildPickerCol($("colHour"), HOURS, "hour");
+      buildPickerCol($("colMin"), MINS, "min");
+      buildPickerCol($("colAmPm"), AMPMS, "ampm");
+      onPickerScroll($("colHour"), "hour");
+      onPickerScroll($("colMin"), "min");
+      onPickerScroll($("colAmPm"), "ampm");
+
+      bindLiveValidation();
+      window.addEventListener("resize", syncTrack);
+      applyContext("women");
+      goTo(0);
+    })();
+  </script>
+</body>
+</html>

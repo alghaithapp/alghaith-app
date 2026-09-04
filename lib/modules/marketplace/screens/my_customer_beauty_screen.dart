@@ -5,10 +5,21 @@ import '../../../services/supabase_service.dart';
 import '../../../widgets/app_image.dart';
 import '../beauty_publish_flow.dart';
 import 'customer_beauty_form_screen.dart';
+import 'customer_doctor_form_screen.dart';
+import 'customer_lab_form_screen.dart';
+import 'customer_pharmacy_form_screen.dart';
+import 'customer_salon_form_screen.dart';
 
 /// منشورات الصحة والجمال للزبون — قائمة بكل التخصصات المسجّلة.
 class MyCustomerBeautyScreen extends StatefulWidget {
-  const MyCustomerBeautyScreen({super.key});
+  final String? serviceSubCategoryFilter;
+  final String? titleAr;
+
+  const MyCustomerBeautyScreen({
+    super.key,
+    this.serviceSubCategoryFilter,
+    this.titleAr,
+  });
 
   @override
   State<MyCustomerBeautyScreen> createState() => _MyCustomerBeautyScreenState();
@@ -16,6 +27,25 @@ class MyCustomerBeautyScreen extends StatefulWidget {
 
 class _MyCustomerBeautyScreenState extends State<MyCustomerBeautyScreen> {
   late Future<List<Map<String, dynamic>>> _future;
+
+  String get _filter => (widget.serviceSubCategoryFilter ?? '').trim();
+  bool get _isDoctorsOnly => _filter == 'أطباء وعيادات';
+
+  String get _emptyMessage {
+    switch (_filter) {
+      case 'أطباء وعيادات':
+        return 'لا يوجد تسجيل طبيب أو عيادة بعد.';
+      case 'صيدلية':
+        return 'لا يوجد تسجيل صيدلية بعد.';
+      case 'مختبرات طبية':
+        return 'لا يوجد تسجيل مختبر بعد.';
+      case 'صالون نسائي':
+      case 'صالون رجالي':
+        return 'لا يوجد تسجيل صالون بعد.';
+      default:
+        return 'لا توجد منشورات بعد. سجّل نشاطك من قسم الصحة والجمال.';
+    }
+  }
 
   @override
   void initState() {
@@ -25,7 +55,17 @@ class _MyCustomerBeautyScreenState extends State<MyCustomerBeautyScreen> {
 
   void _reload() {
     setState(() {
-      _future = SupabaseService.loadMyCustomerBeautyListings();
+      _future = SupabaseService.loadMyCustomerBeautyListings().then((rows) {
+        if (_filter.isEmpty) return rows;
+        return rows.where((row) {
+          final sub = (row['service_sub_category'] ??
+                  row['serviceSubCategory'] ??
+                  '')
+              .toString()
+              .trim();
+          return sub == _filter;
+        }).toList();
+      });
     });
   }
 
@@ -35,12 +75,34 @@ class _MyCustomerBeautyScreenState extends State<MyCustomerBeautyScreen> {
             'صيدلية')
         .toString()
         .trim();
+    final category = sub.isEmpty ? 'صيدلية' : sub;
+    final isSalon = category == 'صالون نسائي' || category == 'صالون رجالي';
+    final isPharmacy = category == 'صيدلية';
+    final isDoctor = category == 'أطباء وعيادات';
+    final isLab = category == 'مختبرات طبية';
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => CustomerBeautyFormScreen(
-          serviceSubCategory: sub.isEmpty ? 'صيدلية' : sub,
-          existing: existing,
-        ),
+        builder: (_) {
+          if (isSalon) {
+            return CustomerSalonFormScreen(
+              serviceSubCategory: category,
+              existing: existing,
+            );
+          }
+          if (isPharmacy) {
+            return CustomerPharmacyFormScreen(existing: existing);
+          }
+          if (isDoctor) {
+            return CustomerDoctorFormScreen(existing: existing);
+          }
+          if (isLab) {
+            return CustomerLabFormScreen(existing: existing);
+          }
+          return CustomerBeautyFormScreen(
+            serviceSubCategory: category,
+            existing: existing,
+          );
+        },
       ),
     );
     if (saved == true && mounted) _reload();
@@ -77,9 +139,11 @@ class _MyCustomerBeautyScreenState extends State<MyCustomerBeautyScreen> {
         appBar: AppBar(
           backgroundColor: AppColors.scaffold,
           foregroundColor: const Color(0xFF0F172A),
-          title: const Text(
-            'منشوراتي — صحة وجمال',
-            style: TextStyle(
+          title: Text(
+            widget.titleAr?.trim().isNotEmpty == true
+                ? widget.titleAr!.trim()
+                : 'منشوراتي — صحة وجمال',
+            style: const TextStyle(
               fontFamily: 'Cairo',
               fontWeight: FontWeight.w900,
             ),
@@ -97,7 +161,7 @@ class _MyCustomerBeautyScreenState extends State<MyCustomerBeautyScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
-                    'لا توجد منشورات بعد. سجّل نشاطك من قسم الصحة والجمال.',
+                    _emptyMessage,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: 'Cairo',
@@ -169,9 +233,19 @@ class _MyCustomerBeautyScreenState extends State<MyCustomerBeautyScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  sub.isEmpty
-                                      ? BeautyPublishFlow.entityLabel('صيدلية')
-                                      : sub,
+                                  _isDoctorsOnly
+                                      ? BeautyPublishFlow.entityLabel(
+                                          sub.isEmpty ? 'أطباء وعيادات' : sub,
+                                          listingKind: (profile['listingKind'] ??
+                                                  profile['listing_kind'] ??
+                                                  '')
+                                              .toString(),
+                                        )
+                                      : sub.isEmpty
+                                          ? BeautyPublishFlow.entityLabel(
+                                              'صيدلية',
+                                            )
+                                          : sub,
                                   style: const TextStyle(
                                     fontFamily: 'Cairo',
                                     fontSize: 13,

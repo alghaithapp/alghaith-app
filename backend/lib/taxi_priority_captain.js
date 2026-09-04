@@ -3,7 +3,12 @@
  * أول PRIORITY_EXCLUSIVE_MS يُشعَّر هذا الرقم فقط، ثم إشعار واحد لكل كباتن
  * الاقتصادي المتاحين دفعة واحدة (بدون رادار نطاق متوسّع).
  * توصيل البازار يبقى حصرياً عبر قائمة designated ولا يستخدم هذه النافذة.
+ *
+ * TEMP: عطّل الأولوية مؤقتاً — الطلب يصل للجميع من البداية.
+ * أعد `PRIORITY_CAPTAIN_ENABLED` إلى true لإعادة تفعيل نافذة الـ 25 ثانية.
  */
+
+const PRIORITY_CAPTAIN_ENABLED = false;
 
 const DEFAULT_PRIORITY_PHONE = '+9647714520553';
 const PRIORITY_EXCLUSIVE_MS = 25 * 1000;
@@ -46,6 +51,7 @@ function normalizeTaxiType(value) {
  * — ليس توصيل بازار
  */
 function usesEconomicPriorityWindow(requestPayload = {}, taxiType) {
+  if (!PRIORITY_CAPTAIN_ENABLED) return false;
   const payload =
     requestPayload && typeof requestPayload === 'object' ? requestPayload : {};
   if (String(payload.serviceKind || '').trim() === 'taxi_delivery') return false;
@@ -60,6 +66,7 @@ function priorityExclusiveUntilIso(createdAt) {
 }
 
 function isInEconomicPriorityWindow(requestPayload, taxiType, createdAt, nowMs = Date.now()) {
+  if (!PRIORITY_CAPTAIN_ENABLED) return false;
   if (!usesEconomicPriorityWindow(requestPayload, taxiType)) return false;
   if (requestPayload?.priorityRadarOpened === true) return false;
   const start = Date.parse(createdAt || requestPayload?.createdAt);
@@ -68,6 +75,7 @@ function isInEconomicPriorityWindow(requestPayload, taxiType, createdAt, nowMs =
 }
 
 module.exports = {
+  PRIORITY_CAPTAIN_ENABLED,
   DEFAULT_PRIORITY_PHONE,
   PRIORITY_EXCLUSIVE_MS,
   normalizePhoneLast10,

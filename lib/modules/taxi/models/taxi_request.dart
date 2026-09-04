@@ -314,24 +314,26 @@ class TaxiRequest {
 
   bool get isBazaarDelivery => serviceKind == 'taxi_delivery';
 
-  /// هل الطلب ما زال محصوراً بكابتن الأولوية (ويُخفى عن هذا الكابتن)؟
+  /// هل الطلب ما زال محصوراً بكابتن الأولوية (ويُخفى عن غير ذلك الكابتن)؟
   bool isHiddenByEconomicPriorityFor(String? driverPhone) {
     if (isBazaarDelivery) return false;
     if (taxiType != TaxiType.economic) return false;
     if (priorityRadarOpened) return false;
-    final myKey = _phoneLast10(driverPhone);
     final priorityKey = _phoneLast10(priorityCaptainPhone);
+    // بدون كابتن أولوية في الحمولة = لا حصرية (مثلاً عند إيقاف الأولوية مؤقتاً).
+    if (priorityKey.isEmpty) return false;
+    final myKey = _phoneLast10(driverPhone);
     DateTime? until = priorityExclusiveUntil;
     if (until == null && createdAt != null) {
       until = createdAt!.toUtc().add(const Duration(seconds: 25));
     }
-    // حمولة Socket ناقصة بدون وقت: أخفِ عن غير كابتن الأولوية (أو الجميع إن لم يُعرف الرقم).
+    // حمولة Socket ناقصة بدون وقت: أخفِ عن غير كابتن الأولوية.
     if (until == null) {
-      if (priorityKey.isEmpty || myKey.isEmpty) return true;
+      if (myKey.isEmpty) return true;
       return myKey != priorityKey;
     }
     if (DateTime.now().toUtc().isAfter(until.toUtc())) return false;
-    if (myKey.isEmpty || priorityKey.isEmpty) return true;
+    if (myKey.isEmpty) return true;
     return myKey != priorityKey;
   }
 

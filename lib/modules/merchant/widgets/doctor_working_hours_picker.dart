@@ -33,6 +33,10 @@ class DoctorShiftHours {
   factory DoctorShiftHours.fromMap(Map<String, dynamic>? map) {
     final sources = <Map<String, dynamic>?>[
       map,
+      if (map != null && map['beauty_meta'] is Map)
+        Map<String, dynamic>.from(map['beauty_meta'] as Map),
+      if (map != null && map['beautyMeta'] is Map)
+        Map<String, dynamic>.from(map['beautyMeta'] as Map),
       if (map != null && map['professional_info'] is Map)
         Map<String, dynamic>.from(map['professional_info'] as Map),
       if (map != null && map['professionalInfo'] is Map)
@@ -123,10 +127,12 @@ class DoctorWorkingHoursPicker extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.showTitle = true,
   });
 
   final DoctorShiftHours value;
   final ValueChanged<DoctorShiftHours> onChanged;
+  final bool showTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -141,15 +147,17 @@ class DoctorWorkingHoursPicker extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'أوقات الدوام',
-          style: TextStyle(
-            fontFamily: 'Cairo',
-            fontWeight: FontWeight.w800,
-            fontSize: 15,
+        if (showTitle) ...[
+          const Text(
+            'أوقات الدوام',
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontWeight: FontWeight.w800,
+              fontSize: 15,
+            ),
           ),
-        ),
-        const SizedBox(height: 8),
+          const SizedBox(height: 8),
+        ],
         Row(
           children: [
             Expanded(

@@ -302,6 +302,7 @@ class DriverPresenceService {
         lat: pos.latitude,
         lng: pos.longitude,
         taxiType: taxiType,
+        available: !hasActiveTrip,
       );
     } catch (error) {
       debugPrint('DriverPresence: presence location failed: $error');
