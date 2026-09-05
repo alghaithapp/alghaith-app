@@ -961,7 +961,7 @@ class _ServiceChipsRow extends StatelessWidget {
         );
       case 'cars_request':
         return const _ServiceChipStyle(
-          label: 'طلب سيارة',
+          label: 'طلب سيارة أجرة',
           icon: Icons.airport_shuttle_rounded,
         );
       case 'professionals':

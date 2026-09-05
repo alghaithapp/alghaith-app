@@ -6,6 +6,7 @@ const BUSY_TAXI_STATUS_KEYS = [
   'accepted',
   'arrived',
   'picked_up',
+  'in_progress',
   'cancel_requested',
   'on_way',
   'return_waiting',
@@ -31,6 +32,8 @@ function collectPhoneVariants(phone) {
 async function getBusyDriverLast10Set() {
   const { assertSupabaseAdmin } = require('../supabase_repo/common');
   const supabase = assertSupabaseAdmin();
+  const busy = new Set();
+
   const { data, error } = await supabase
     .from('taxi_requests')
     .select('driver_phone')
@@ -38,37 +41,47 @@ async function getBusyDriverLast10Set() {
     .not('driver_phone', 'is', null)
     .limit(2000);
   if (error) {
-    console.error('getBusyDriverLast10Set error:', error.message);
-    return new Set();
+    console.error('getBusyDriverLast10Set trips error:', error.message);
+  } else {
+    for (const row of data || []) {
+      const key = phoneLast10(row.driver_phone);
+      if (key) busy.add(key);
+    }
   }
-  const busy = new Set();
-  for (const row of data || []) {
-    const key = phoneLast10(row.driver_phone);
-    if (key) busy.add(key);
+
+  // طبقة ثانية: من وضع نفسه غير متاح أثناء رحلة (حتى لو تأخر تحديث status_key).
+  try {
+    const { data: locRows, error: locError } = await supabase
+      .from('driver_locations')
+      .select('phone')
+      .eq('available', false)
+      .eq('is_online', true)
+      .not('phone', 'is', null)
+      .limit(2000);
+    if (locError) {
+      console.error('getBusyDriverLast10Set locations error:', locError.message);
+    } else {
+      for (const row of locRows || []) {
+        const key = phoneLast10(row.phone);
+        if (key) busy.add(key);
+      }
+    }
+  } catch (e) {
+    console.error('getBusyDriverLast10Set locations exception:', e?.message || e);
   }
+
   return busy;
 }
 
 async function isDriverOnActiveTrip(driverPhone) {
-  const variants = collectPhoneVariants(driverPhone);
-  if (variants.length === 0) return false;
-  const { assertSupabaseAdmin } = require('../supabase_repo/common');
-  const supabase = assertSupabaseAdmin();
-  const { data, error } = await supabase
-    .from('taxi_requests')
-    .select('id')
-    .in('driver_phone', variants)
-    .in('status_key', BUSY_TAXI_STATUS_KEYS)
-    .limit(1);
-  if (error) {
-    console.error('isDriverOnActiveTrip error:', error.message);
-    return false;
-  }
-  return Array.isArray(data) && data.length > 0;
+  const key = phoneLast10(driverPhone);
+  if (!key) return false;
+  const busy = await getBusyDriverLast10Set();
+  return busy.has(key);
 }
 
 /**
- * يزيل من القائمة أي هاتف لكابتن لديه رحلة نشطة.
+ * يزيل من القائمة أي هاتف لكابتن لديه رحلة نشطة أو available=false.
  * @param {Array<string|{phone?:string,driverPhone?:string}>} entries
  */
 async function filterOutBusyDrivers(entries) {

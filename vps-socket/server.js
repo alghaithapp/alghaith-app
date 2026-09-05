@@ -134,7 +134,8 @@ async function watchTaxiRequests(io) {
             io.to(room).emit('taxi:pool_new', payloadOut);
           }
         } else {
-          io.to(`drivers:${taxiType}`).emit('taxi:pool_new', payloadOut);
+          // لا تبث لغرفة drivers:<type> — تصل للكباتن المشغولين برحلة.
+          // البث للكباتن الأحرار يتم من الباكند (غرف شخصية بعد فلتر الانشغال).
         }
         const customerPhone = normalizeRoomPhone(row.phone);
         if (customerPhone) {
@@ -247,6 +248,8 @@ async function emitPendingCatchup(socket, supabase, room) {
       if (taxiTypeFilter) {
         if (type !== taxiTypeFilter) continue;
         if (exclusive) continue; // الحصري يذهب للغرفة الشخصية فقط
+        // لا catch-up جماعي لغرفة النوع — يُعاد ملء القائمة عبر HTTP بعد فلتر الانشغال.
+        continue;
       } else if (personalNorm) {
         if (exclusive) {
           if (personalNorm !== priorityNorm) continue;

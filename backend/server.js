@@ -142,39 +142,73 @@ app.use((req, res, next) => {
 
 // ── Per-route rate limiters ─────────────────────────────────────────────
 // كل مسار بحد خاص حسب احتياجه، بدل limiter عام يمنع كل شيء.
+// مهم: لا تُكدّس حدود /db فوق /db/chat|/db/taxi|/db/admin — كان ذلك
+// يجعل ضغط التكسي يستنزف حد الإدارة ويظهر 429 على /db/admin/roles.
 
 const minute = 60 * 1000;
+const ipKeyGenerator =
+  rateLimitLib.ipKeyGenerator || ((ip) => String(ip || 'unknown'));
+
+function rateLimitKey(req) {
+  const authorization = String(req.headers.authorization || '').trim();
+  if (authorization.startsWith('Bearer ')) {
+    try {
+      const session = verifySessionToken(authorization.slice('Bearer '.length).trim());
+      const phone = String(session?.phone || '').trim();
+      if (phone) return `phone:${phone}`;
+    } catch (_) {
+      // توكن غير صالح — نرجع لمفتاح IP
+    }
+  }
+  return `ip:${ipKeyGenerator(req.ip || req.socket?.remoteAddress || 'unknown')}`;
+}
 
 function createLimiter(maxReqs, windowMs = minute) {
-  const options = {
+  return rateLimit({
     windowMs,
     max: Number.parseInt(process.env[`RATE_LIMIT_${maxReqs}`] || String(maxReqs), 10),
     standardHeaders: true,
     legacyHeaders: false,
     validate: { xForwardedForHeader: false },
+    keyGenerator: rateLimitKey,
     message: { message: 'Too many requests. Try again later.' },
-  };
-
-  return rateLimit(options);
+  });
 }
 
+const healthLimiter = createLimiter(500);
+const appLimiter = createLimiter(400);
+const chatLimiter = createLimiter(600);
+const taxiLimiter = createLimiter(1200);
+const mapsLimiter = createLimiter(300);
+const authLimiter = createLimiter(60);
+const adminDbLimiter = createLimiter(2400);
+const dbLimiter = createLimiter(900);
+
 // مسارات سريعة للصحة والمعلومات العامة
-app.use('/health', createLimiter(500));
-app.use('/app', createLimiter(400));
+app.use('/health', healthLimiter);
+app.use('/app', appLimiter);
 
 // مسارات المحادثة — تحتاج حد أعلى بسبب الـ polling
-app.use('/db/chat', createLimiter(600));
+app.use('/db/chat', chatLimiter);
 
 // مسارات التكسي والخرائط
-app.use('/db/taxi', createLimiter(1200));
-app.use('/maps', createLimiter(300));
+app.use('/db/taxi', taxiLimiter);
+app.use('/maps', mapsLimiter);
 
 // مسارات المصادقة — حد منخفض للحماية من brute force
-app.use('/auth', createLimiter(60));
+app.use('/auth', authLimiter);
 
-// المسارات الأخرى (الطلبات، المتاجر، المستخدمين، إلخ)
-// رُفع من 300 إلى 600 لدعم polling طلبات التجار (~20ث) مع هامش آمن.
-app.use('/db', createLimiter(600));
+// باقي /db: إدارة بحد مستقل، وباقي المسارات بدون احتساب chat/taxi مرتين.
+app.use('/db', (req, res, next) => {
+  const path = String(req.path || '');
+  if (path.startsWith('/chat') || path.startsWith('/taxi')) {
+    return next();
+  }
+  if (path.startsWith('/admin')) {
+    return adminDbLimiter(req, res, next);
+  }
+  return dbLimiter(req, res, next);
+});
 
 // ── Session verification ────────────────────────────────────────────────
 // تستخدم دوال verifySessionToken من lib/session.js

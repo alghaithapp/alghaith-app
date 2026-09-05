@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { AdminPermissions } from '../../admin-types';
 import { DEFAULT_ADMIN_PERMISSIONS } from '../../admin-types';
 import { ApiError, loadMyAdminRole } from '../../admin-api';
@@ -77,10 +77,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (error) {
       const status = error instanceof ApiError ? error.status : 0;
-      const message =
+      let message =
         error instanceof Error && error.message.trim()
           ? error.message
           : 'تعذّر التحقق من صلاحية الإدارة.';
+
+      if (status === 429 || /too many requests/i.test(message)) {
+        message = 'الخادم مشغول مؤقتاً (طلبات كثيرة). انتظر لحظات ثم أعد المحاولة.';
+      }
 
       // امسح الجلسة فقط عند توكن باطل/ملغى — أخطاء الشبكة تُعرض مع إعادة المحاولة.
       if (status === 401 || status === 403) {
@@ -98,8 +102,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [token]);
 
   useEffect(() => {
-    refreshRole();
+    void refreshRole();
   }, [refreshRole]);
+
+  // إعادة محاولة تلقائية مرة واحدة عند 429 حتى لا تُغلق اللوحة بسبب ضغط مؤقت.
+  const rateLimitRetryRef = useRef(false);
+  useEffect(() => {
+    if (!token) {
+      rateLimitRetryRef.current = false;
+      return;
+    }
+    if (role || !authError) return;
+    if (!/طلبات كثيرة|Too many requests/i.test(authError)) return;
+    if (rateLimitRetryRef.current) return;
+    rateLimitRetryRef.current = true;
+    const timer = window.setTimeout(() => {
+      void refreshRole();
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [token, role, authError, refreshRole]);
 
   const setToken = useCallback((next: string | null) => {
     writeStoredToken(next);

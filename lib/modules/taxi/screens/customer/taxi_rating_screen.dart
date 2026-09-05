@@ -81,12 +81,10 @@ class _TaxiRatingScreenState extends State<TaxiRatingScreen> {
       // تحديث السجل في الخلفية — لا نُبقي الشاشة منتظرة (سبب تأخير الاختفاء).
       unawaited(provider.loadHistory());
       if (!mounted) return;
+      // أغلق شاشة التقييم فقط — لا تخرج المستخدم من خدمة طلب التكسي.
+      final messenger = ScaffoldMessenger.of(context);
       Navigator.of(context).pop();
-      final nav = Navigator.of(context);
-      if (nav.canPop()) {
-        nav.pop();
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(
           content: Text('شكراً لتقييمك!', style: TextStyle(fontFamily: 'Cairo')),
         ),

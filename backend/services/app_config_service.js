@@ -169,13 +169,9 @@ async function getTaxiDeliveryConfig() {
     mapsUrl:
       String(merged.mapsUrl || TAXI_DELIVERY_DEFAULTS.mapsUrl).trim() ||
       TAXI_DELIVERY_DEFAULTS.mapsUrl,
-    designatedDriverPhones: (() => {
-      const list = normalizeDesignatedDriverPhones(merged.designatedDriverPhones);
-      if (list.length > 0) return list;
-      return normalizeDesignatedDriverPhones(
-        TAXI_DELIVERY_DEFAULTS.designatedDriverPhones,
-      );
-    })(),
+    designatedDriverPhones: normalizeDesignatedDriverPhones(
+      merged.designatedDriverPhones,
+    ),
   };
 }
 

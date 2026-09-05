@@ -23,7 +23,7 @@ export const EXTRA_SUBCATEGORY_LABELS: Record<string, string> = {
   farm: 'مزرعة',
   car_sell: 'بيع سيارة',
   car_buy: 'شراء سيارة',
-  car_request: 'طلب سيارة',
+  car_request: 'طلب سيارة أجرة',
   taxi_request: 'طلب تكسي',
   china: 'الصين',
   iran: 'إيران',

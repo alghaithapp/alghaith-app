@@ -122,6 +122,9 @@ function throwHttpError(status: number, payload: unknown, fallback: string): nev
   if (/aborted|AbortError|timeout|مهلة/i.test(msg)) {
     msg = 'الخادم مشغول أو بطيء حالياً. حدّث الصفحة وحاول مرة أخرى.';
   }
+  if (status === 429 || /too many requests/i.test(msg)) {
+    msg = 'الخادم مشغول مؤقتاً (طلبات كثيرة). انتظر لحظات ثم أعد المحاولة.';
+  }
   const code = record && typeof record.code === 'string' ? record.code : undefined;
   throw new ApiError(msg, status, code);
 }

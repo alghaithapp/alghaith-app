@@ -184,7 +184,7 @@ class _TaxiOpenTripScreenState extends State<TaxiOpenTripScreen> {
         dropoffLng: 0,
         distanceKm: 0,
         taxiType: 'economic',
-        confirmedFare: 1000,
+        confirmedFare: 1500,
         tripMode: 'open',
       );
       if (!mounted) return;

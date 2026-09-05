@@ -547,6 +547,156 @@ router.delete('/customer/used', async (req, res) => {
   }
 });
 
+// ── Customer car sell listings (بيع سيارة من حساب الزبون) ───────────────
+
+router.post('/customer/cars', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { saveCustomerCarListing } = require('../supabase_repo/customer_cars');
+    const row = await saveCustomerCarListing(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('save customer car error:', error);
+    const message = error?.message || 'Failed to save car listing.';
+    const status = /Unauthorized|أدخل/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.put('/customer/cars', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { saveCustomerCarListing } = require('../supabase_repo/customer_cars');
+    const row = await saveCustomerCarListing(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('update customer car error:', error);
+    const message = error?.message || 'Failed to update car listing.';
+    const status = /Unauthorized|أدخل|Not a car/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.get('/customer/my-cars', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      listMyCustomerCarListings,
+    } = require('../supabase_repo/customer_cars');
+    const rows = await listMyCustomerCarListings(phone);
+    return res.json(rows);
+  } catch (error) {
+    console.error('list my customer cars error:', error);
+    return res
+      .status(500)
+      .json({ message: error?.message || 'Failed to load car listings.' });
+  }
+});
+
+router.delete('/customer/cars', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const listingId = String(
+      req.query?.id || req.body?.id || req.body?.listingId || '',
+    ).trim();
+    if (!listingId) {
+      return res.status(400).json({ message: 'Listing id is required.' });
+    }
+    const {
+      deleteCustomerCarListing,
+    } = require('../supabase_repo/customer_cars');
+    const result = await deleteCustomerCarListing(phone, listingId);
+    return res.json(result);
+  } catch (error) {
+    console.error('delete customer car error:', error);
+    const message = error?.message || 'Failed to delete car listing.';
+    const status = /Unauthorized/.test(message) ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+// ── Customer car request listings (طلب سيارة من حساب الزبون) ────────────
+
+router.post('/customer/car-requests', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      saveCustomerCarRequestListing,
+    } = require('../supabase_repo/customer_cars');
+    const row = await saveCustomerCarRequestListing(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('save customer car-request error:', error);
+    const message = error?.message || 'Failed to save car request.';
+    const status = /Unauthorized|أدخل|اختر/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.put('/customer/car-requests', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      saveCustomerCarRequestListing,
+    } = require('../supabase_repo/customer_cars');
+    const row = await saveCustomerCarRequestListing(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('update customer car-request error:', error);
+    const message = error?.message || 'Failed to update car request.';
+    const status = /Unauthorized|أدخل|اختر|Not a car/.test(message)
+      ? 400
+      : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.get('/customer/my-car-requests', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      listMyCustomerCarRequestListings,
+    } = require('../supabase_repo/customer_cars');
+    const rows = await listMyCustomerCarRequestListings(phone);
+    return res.json(rows);
+  } catch (error) {
+    console.error('list my customer car-requests error:', error);
+    return res
+      .status(500)
+      .json({ message: error?.message || 'Failed to load car requests.' });
+  }
+});
+
+router.delete('/customer/car-requests', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const listingId = String(
+      req.query?.id || req.body?.id || req.body?.listingId || '',
+    ).trim();
+    if (!listingId) {
+      return res.status(400).json({ message: 'Listing id is required.' });
+    }
+    const {
+      deleteCustomerCarRequestListing,
+    } = require('../supabase_repo/customer_cars');
+    const result = await deleteCustomerCarRequestListing(phone, listingId);
+    return res.json(result);
+  } catch (error) {
+    console.error('delete customer car-request error:', error);
+    const message = error?.message || 'Failed to delete car request.';
+    const status = /Unauthorized/.test(message) ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
 // ── Customer real estate listings (قسم العقارات — نشر مباشر) ─────────────
 
 router.post('/customer/real-estate', async (req, res) => {

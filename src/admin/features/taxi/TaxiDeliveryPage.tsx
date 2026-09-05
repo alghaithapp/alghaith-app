@@ -200,7 +200,8 @@ export function TaxiDeliveryPage() {
       <div className="adm-card" style={{ marginBottom: 20 }}>
         <h2 style={{ margin: '0 0 12px', fontSize: '1.05rem' }}>سائقو التكسي المخصّصون</h2>
         <p style={{ color: 'var(--adm-muted)', fontSize: '0.9rem', marginTop: 0 }}>
-          فقط هذه الأرقام تستلم إشعارات وطلبات «تكسي البازار». السائق يبقى كابتن تكسي عادياً لباقي الطلبات.
+          فقط هذه الأرقام ترى زر «البازار» في تطبيق الكابتن وتستلم إشعارات وطلبات تكسي
+          البازار. باقي الكباتن لا يرون الزر ولا تصلهم طلبات البازار.
         </p>
 
         <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>

@@ -9,6 +9,8 @@ function isProtectedCustomerPublishCategory(category, listingMode = '') {
   if (cat === 'restaurant') return true;
   if (cat === 'used' && mode === 'customer_used') return true;
   if (cat === 'offers' && mode === 'customer_offer') return true;
+  if (cat === 'cars' && mode === 'customer_car') return true;
+  if (cat === 'cars' && mode === 'customer_car_request') return true;
   if (cat === 'professionals') return true;
   return false;
 }

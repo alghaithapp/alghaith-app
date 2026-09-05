@@ -28,7 +28,7 @@ class DummyData {
     ),
     ServiceCategory(
       id: 'car_request',
-      titleAr: 'طلب سيارة',
+      titleAr: 'طلب سيارة أجرة',
       titleEn: 'Request Car',
       image: 'assets/images/car_request.png',
     ),

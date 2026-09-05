@@ -822,7 +822,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
   const clientFare = Number(data.confirmedFare) || 0;
   let fareEconomic, fareSuper, fare;
   if (tripMode === 'open') {
-    // الرحلة المفتوحة: الأجرة بادئتها 1,000 د.ع (العداد) — لا سعر مسبق ثابت.
+    // الرحلة المفتوحة: الأجرة بادئتها 1,500 د.ع (العداد) — لا سعر مسبق ثابت.
     const { OPEN_TRIP_PRICING } = require('../../../services/taxi_open_trip_service');
     fare = clientFare > 0 ? clientFare : OPEN_TRIP_PRICING.base;
     fareEconomic = fare;
@@ -1764,9 +1764,11 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
       } catch (_) {
         // استخدم الافتراضي 250
       }
+      const { roundFareToNearestStep } = require('../../../services/taxi_pricing_service');
       let finalFare;
       if (isDriver && hasCollectedFare) {
-        finalFare = Math.round(parsedCollectedFare);
+        // حتى لو أرسل الكابتن رقم العداد الحي، يُقرَّب دائماً لأقرب خطوة.
+        finalFare = roundFareToNearestStep(parsedCollectedFare, roundingStep);
       } else {
         finalFare = _finalizeOpenFare({
           km: Number(nextPayload.tripDistanceKm) || 0,
@@ -1775,6 +1777,8 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
           roundingStep,
         });
       }
+      // طبقة أمان أخيرة — لا تُحفظ أجرة مفتوحة بدون تقريب.
+      finalFare = roundFareToNearestStep(finalFare, roundingStep);
       nextPayload.meterFare = finalFare;
       nextPayload.fare = finalFare;
       nextPayload.fareEconomic = finalFare;
@@ -2464,6 +2468,13 @@ const PENDING_RECOVERY_THROTTLE_MS = 5_000;
  */
 async function recoverPendingRequestPushes(normalizedDriver, taxiType, lat, lng) {
   try {
+    try {
+      const { isDriverOnActiveTrip } = require('../../../lib/taxi_driver_busy');
+      if (await isDriverOnActiveTrip(normalizedDriver)) {
+        return;
+      }
+    } catch (_) {}
+
     const now = Date.now();
     const last = _lastPendingRecovery.get(normalizedDriver) || 0;
     if (now - last < PENDING_RECOVERY_THROTTLE_MS) return;

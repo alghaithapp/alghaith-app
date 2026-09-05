@@ -382,7 +382,9 @@ class MarketplaceCatalog {
         ..add('real_estate')
         ..add('used')
         ..add('offers')
-        ..add('beauty'); // نشر من حساب الزبون داخل أقسام الصحة والجمال
+        ..add('beauty') // نشر من حساب الزبون داخل أقسام الصحة والجمال
+        ..add('restaurant') // نشر من حساب الزبون داخل قسم المطاعم والكوفيات
+        ..add('cars'); // بيع وطلب السيارات من حساب الزبون
 
   /// الأقسام المتاحة للتجار للتسجيل فيها (باستثناء الأقسام الإدارية أو الخاصة).
   static List<ServiceCategory> get merchantAvailableCategories => categories
@@ -521,7 +523,7 @@ class MarketplaceCatalog {
       image: 'assets/images/cat_taxi_bazaar_delivery.png',
       browseMode: SubCategoryBrowseMode.catalog,
     ),
-    MarketplaceSubCategory(id: 'car_request', titleAr: 'طلب سيارة', titleEn: 'Request Car', image: 'assets/images/car_request.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'car_request', titleAr: 'طلب سيارة أجرة', titleEn: 'Request Car', image: 'assets/images/car_request.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'car_buy', titleAr: 'شراء سيارة', titleEn: 'Buy Car', image: 'assets/images/car_buy.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'car_sell', titleAr: 'بيع سيارة', titleEn: 'Sell Car', image: 'assets/images/car_sell.png', browseMode: SubCategoryBrowseMode.catalog),
   ];
@@ -753,7 +755,8 @@ class MarketplaceCatalog {
     return carServiceSubCategoryIds.contains((id ?? '').trim());
   }
 
-  /// أقسام السيارات للزبون (بدون بيع — النشر من حساب التاجر).
+  /// أقسام السيارات للزبون.
+  /// «بيع سيارة» مخفي — النشر يتم من داخل «شراء سيارة» (مكان المشترين).
   static List<MarketplaceSubCategory> get carsCustomerSubCategories =>
       _carsSubCategories
           .where((sub) => sub.id != 'car_sell')

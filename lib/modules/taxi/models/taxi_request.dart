@@ -305,7 +305,7 @@ class TaxiRequest {
     this.tripMode = '',
     this.meterStartedAt,
     this.tripDistanceKm = 0,
-    this.tripMeterBase = 1000,
+    this.tripMeterBase = 1500,
     this.tripPerKm = 300,
     this.tripPerMin = 45,
     this.tripFreeKm = 0.1,
@@ -367,7 +367,7 @@ class TaxiRequest {
   /// أول 100 متر مجاناً — العداد لا يضيف قيمة للمسافة قبل تجاوزها.
   double get meterFreeDistanceKm => tripFreeKm > 0 ? tripFreeKm : 0.1;
 
-  int get openTripBaseFare => tripMeterBase > 0 ? tripMeterBase : 1000;
+  int get openTripBaseFare => tripMeterBase > 0 ? tripMeterBase : 1500;
   int get openTripPerKm => tripPerKm > 0 ? tripPerKm : 300;
   int get openTripPerMin => tripPerMin > 0 ? tripPerMin : 45;
 
@@ -754,7 +754,7 @@ class TaxiRequest {
       meterStartedAt: _parseDate(map['meterStartedAt']),
       tripDistanceKm: (map['tripDistanceKm'] as num?)?.toDouble() ?? 0,
       tripMeterBase:
-          (map['tripMeterBase'] as num?)?.toInt() ?? 1000,
+          (map['tripMeterBase'] as num?)?.toInt() ?? 1500,
       tripPerKm: (map['tripPerKm'] as num?)?.toInt() ?? 300,
       tripPerMin: (map['tripPerMin'] as num?)?.toInt() ?? 45,
       tripFreeKm: (map['tripFreeKm'] as num?)?.toDouble() ?? 0.1,

@@ -571,7 +571,51 @@ class CustomerService extends ChangeNotifier {
       isApproved: (row['is_approved'] as bool?) ??
           (row['isApproved'] as bool?) ??
           false,
+      carYear: () {
+        final direct = (row['car_year'] as num?)?.toInt() ??
+            (row['carYear'] as num?)?.toInt();
+        if (direct != null) return direct;
+        final parsed = _parseCarMetaFromDescription(
+          row['description_ar']?.toString() ?? '',
+        );
+        return int.tryParse(parsed.year);
+      }(),
+      carColor: () {
+        final direct =
+            row['car_color']?.toString() ?? row['carColor']?.toString();
+        if (direct != null && direct.trim().isNotEmpty) return direct.trim();
+        return _parseCarMetaFromDescription(
+          row['description_ar']?.toString() ?? '',
+        ).color;
+      }(),
+      paymentMethod: () {
+        final direct =
+            row['payment_method']?.toString() ?? row['paymentMethod']?.toString();
+        if (direct != null && direct.trim().isNotEmpty) return direct.trim();
+        return _parseCarMetaFromDescription(
+          row['description_ar']?.toString() ?? '',
+        ).payment;
+      }(),
     );
+  }
+
+  ({String year, String color, String payment}) _parseCarMetaFromDescription(
+    String raw,
+  ) {
+    var year = '';
+    var color = '';
+    var payment = '';
+    for (final line in raw.split('\n')) {
+      final t = line.trim();
+      if (t.startsWith('السنة:')) {
+        year = t.substring('السنة:'.length).trim();
+      } else if (t.startsWith('اللون:')) {
+        color = t.substring('اللون:'.length).trim();
+      } else if (t.startsWith('طريقة البيع:')) {
+        payment = t.substring('طريقة البيع:'.length).trim();
+      }
+    }
+    return (year: year, color: color, payment: payment);
   }
 
   Future<void> _persistCustomerOrder(ActiveOrder order) async {

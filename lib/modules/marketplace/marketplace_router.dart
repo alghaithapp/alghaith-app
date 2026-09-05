@@ -16,6 +16,8 @@ import 'screens/offers_catalog_screen.dart';
 import 'screens/shopping_stores_screen.dart';
 import 'screens/shopping_shared_widgets.dart';
 import 'screens/used_products_screen.dart';
+import 'screens/customer_car_sell_screen.dart';
+import 'screens/customer_car_request_screen.dart';
 
 class MarketplaceRouter {
   const MarketplaceRouter._();
@@ -136,7 +138,20 @@ class MarketplaceRouter {
         );
         return;
       }
-      if (sub.id == 'car_sell') {
+      if (sub.id == 'car_buy' || sub.id == 'car_sell') {
+        Navigator.of(context).push(
+          CupertinoPageRoute(
+            builder: (_) => const CustomerCarSellScreen(),
+          ),
+        );
+        return;
+      }
+      if (sub.id == 'car_request') {
+        Navigator.of(context).push(
+          CupertinoPageRoute(
+            builder: (_) => const CustomerCarRequestScreen(),
+          ),
+        );
         return;
       }
     }

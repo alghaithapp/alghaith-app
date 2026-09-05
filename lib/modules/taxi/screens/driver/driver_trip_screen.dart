@@ -16,6 +16,7 @@ import '../../widgets/taxi_party_avatar.dart';
 import '../../widgets/taxi_party_contact_buttons.dart';
 import '../../widgets/taxi_trip_kind_badge.dart';
 import '../../utils/taxi_labels.dart';
+import '../../utils/taxi_fare_calculator.dart';
 import '../../widgets/taxi_trip_stage_strip.dart';
 import '../../utils/taxi_stop_wait_options.dart';
 
@@ -189,7 +190,8 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
   int _suggestedCompleteFare(TaxiRequest req) {
     if (req.statusKey == 'return_arrived' && req.isBazaarDelivery) return 0;
     if (req.isOpenTrip && (req.isPickedUp || req.statusKey == 'in_progress')) {
-      return req.openTripFareNow;
+      // نفس تقريب نهاية الرحلة على السيرفر (أقرب 250).
+      return TaxiFareCalculator.roundFareToNearestStep(req.openTripFareNow);
     }
     if (req.isBazaarDelivery &&
         (req.statusKey == 'picked_up' || req.statusKey == 'in_progress')) {
