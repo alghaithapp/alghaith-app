@@ -1,20 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../modules/auth/providers/auth_provider_context.dart';
 import '../modules/auth/services/auth_service.dart';
-import '../providers/app_provider.dart';
 import '../providers/app_shell_context.dart';
+import '../providers/app_shell_provider.dart';
 import '../modules/merchant/providers/merchant_provider_context.dart';
-import '../modules/merchant/services/merchant_service.dart';
-import '../utils/account_role_switch.dart';
+import '../modules/marketplace/screens/customer_store_shell.dart';
 import '../modules/notifications/widgets/in_app_notification_banner.dart';
 
-/// يراقب طلبات حساب التاجر حتى عندما يكون المستخدم في واجهة أخرى
-/// (مثل واجهة الزبون)، ويعرض بانراً قابلاً للنقر ينقله لواجهة التاجر
-/// عند وصول طلب جديد.
+/// يراقب طلبات المتجر/المطعم حتى عندما يكون المستخدم في واجهة الزبون،
+/// ويعرض بانراً يفتح «إدارة متجري/مطعمي» (تبويب الطلبات) دون تبديل دور التاجر.
 class MerchantOrderCrossRoleAlert extends StatefulWidget {
   const MerchantOrderCrossRoleAlert({
     super.key,
@@ -33,14 +30,14 @@ class MerchantOrderCrossRoleAlert extends StatefulWidget {
 class _MerchantOrderCrossRoleAlertState
     extends State<MerchantOrderCrossRoleAlert> {
   Timer? _timer;
-  // معرّفات الطلبات المعلّقة التي رأيناها سابقاً (لاكتشاف الجديد فقط).
   Set<String> _knownPendingIds = {};
   bool _baselineReady = false;
   bool _showingBanner = false;
-  bool _switching = false;
+  bool _opening = false;
+  AppShellProvider? _shell;
 
-  bool _isEligible(AuthService auth, MerchantService merchant) {
-    return merchant.canUseMerchantAccount && auth.userRole != 'merchant';
+  bool _isEligible(AuthService auth) {
+    return auth.hasPhoneSession && auth.userRole != 'merchant';
   }
 
   @override
@@ -51,30 +48,60 @@ class _MerchantOrderCrossRoleAlertState
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final shell = context.shellProvider;
+    if (!identical(_shell, shell)) {
+      _shell?.removeListener(_onShellChanged);
+      _shell = shell;
+      _shell?.addListener(_onShellChanged);
+    }
+  }
+
+  @override
   void dispose() {
     _timer?.cancel();
+    _shell?.removeListener(_onShellChanged);
     super.dispose();
   }
 
+  void _onShellChanged() {
+    if (!mounted || _opening) return;
+    final mode = context.shellProvider.navigation.pendingCustomerStoreManageMode;
+    if (mode == null || mode.isEmpty) return;
+    unawaited(_poll());
+  }
+
   Future<void> _poll() async {
-    if (!mounted || _switching) return;
+    if (!mounted || _opening) return;
     final auth = context.authProvider;
     final merchant = context.merchantProvider;
     final shell = context.shellProvider;
-    if (!_isEligible(auth, merchant)) {
-      // أعد ضبط الأساس حتى لا ننبّه فجأة عند العودة لواجهة الزبون.
+    if (!_isEligible(auth)) {
       _baselineReady = false;
       _knownPendingIds = {};
       return;
     }
 
+    final pendingManage = shell.takePendingCustomerStoreManage();
+    if (pendingManage != null && pendingManage.isNotEmpty) {
+      await _openCustomerStoreManage(
+        openRestaurant: pendingManage == 'restaurant',
+      );
+      return;
+    }
+
+    final phone = auth.authPhone?.trim() ?? '';
+    if (phone.isEmpty) return;
+    merchant.updateAuthPhone(phone);
+
     await merchant.refreshMerchantIncomingOrders();
     if (!mounted) return;
 
-    final pendingIds = merchant.merchantIncomingOrders
+    final pending = merchant.merchantIncomingOrders
         .where((order) => order.statusKey == 'pending')
-        .map((order) => order.id)
-        .toSet();
+        .toList();
+    final pendingIds = pending.map((order) => order.id).toSet();
 
     if (!_baselineReady) {
       _knownPendingIds = pendingIds;
@@ -88,20 +115,31 @@ class _MerchantOrderCrossRoleAlertState
     if (newIds.isEmpty) return;
     if (!shell.inAppAlertsEnabled) return;
 
-    await _showBanner(newIds.length);
+    var openRestaurant = false;
+    for (final order in pending) {
+      if (newIds.contains(order.id) && order.isRestaurantOrder) {
+        openRestaurant = true;
+        break;
+      }
+    }
+
+    await _showBanner(newIds.length, openRestaurant: openRestaurant);
   }
 
-  Future<void> _showBanner(int newCount) async {
+  Future<void> _showBanner(
+    int newCount, {
+    required bool openRestaurant,
+  }) async {
     if (_showingBanner || !mounted) return;
     _showingBanner = true;
 
     final body = newCount > 1
-        ? 'وصلك $newCount طلبات جديدة على متجرك — اضغط للانتقال'
-        : 'وصلك طلب جديد على متجرك — اضغط للانتقال';
+        ? 'وصلك $newCount طلبات جديدة على متجرك — اضغط للإدارة'
+        : 'وصلك طلب جديد على متجرك — اضغط للإدارة';
 
     final tapped = await showInAppNotificationBanner(
       context: context,
-      title: 'طلب جديد في حساب التاجر',
+      title: 'طلب جديد على متجرك',
       body: body,
       accentColor: const Color(0xFFFF6B00),
       icon: Icons.storefront_rounded,
@@ -110,26 +148,22 @@ class _MerchantOrderCrossRoleAlertState
 
     _showingBanner = false;
     if (!mounted || !tapped) return;
-    await _switchToMerchant();
+    await _openCustomerStoreManage(openRestaurant: openRestaurant);
   }
 
-  Future<void> _switchToMerchant() async {
-    if (_switching || !mounted) return;
-    final app = context.read<AppProvider>();
+  Future<void> _openCustomerStoreManage({required bool openRestaurant}) async {
+    if (_opening || !mounted) return;
     final auth = context.authProvider;
-    final merchant = context.merchantProvider;
-    if (!_isEligible(auth, merchant)) return;
-    _switching = true;
+    if (!_isEligible(auth)) return;
+    _opening = true;
     try {
-      await switchAccountRoleWithLoading(
+      await CustomerStoreShell.open(
         context,
-        app,
-        'merchant',
-        loadingMessage: 'جارٍ فتح حساب التاجر...',
-        errorMessage: 'تعذّر فتح حساب التاجر، حاول مرة أخرى',
+        mode: openRestaurant ? 'restaurant' : 'product',
+        initialTabIndex: 1,
       );
     } finally {
-      _switching = false;
+      _opening = false;
     }
   }
 

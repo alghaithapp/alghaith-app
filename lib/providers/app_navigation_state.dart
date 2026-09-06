@@ -31,6 +31,9 @@ class AppNavigationState {
   bool pendingShoppingCustomerPublish = false;
   String? pendingShoppingSubCategoryId;
 
+  /// فتح إدارة متجر/مطعم الزبون (طلبات) من إشعار — بدون دور التاجر.
+  String? pendingCustomerStoreManageMode;
+
   void reset() {
     pendingMainTab = null;
     pendingMerchantTab = null;
@@ -49,6 +52,7 @@ class AppNavigationState {
     pendingBeautySubCategory = null;
     pendingShoppingCustomerPublish = false;
     pendingShoppingSubCategoryId = null;
+    pendingCustomerStoreManageMode = null;
   }
 
   void requestRealEstateCustomerPublish() {
@@ -156,6 +160,22 @@ class AppNavigationState {
     if (!pendingShoppingCustomerPublish) return false;
     pendingShoppingCustomerPublish = false;
     return true;
+  }
+
+  void requestCustomerStoreManage({String mode = 'product'}) {
+    final normalized = mode.trim();
+    pendingCustomerStoreManageMode =
+        normalized == 'restaurant' ? 'restaurant' : 'product';
+  }
+
+  void clearCustomerStoreManage() {
+    pendingCustomerStoreManageMode = null;
+  }
+
+  String? takePendingCustomerStoreManage() {
+    final mode = pendingCustomerStoreManageMode;
+    pendingCustomerStoreManageMode = null;
+    return mode;
   }
 
   void requestMainShellTab(int index) {

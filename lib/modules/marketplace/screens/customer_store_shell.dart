@@ -17,18 +17,26 @@ class CustomerStoreShell extends StatefulWidget {
   const CustomerStoreShell({
     super.key,
     required this.mode,
+    this.initialTabIndex = 0,
   });
 
   /// `product` | `restaurant` | `eden_printing`
   final String mode;
 
+  /// 0 منتجات، ثم الطلبات (إن وُجدت)، ثم الإعدادات.
+  final int initialTabIndex;
+
   static Future<void> open(
     BuildContext context, {
     required String mode,
+    int initialTabIndex = 0,
   }) {
     return Navigator.of(context, rootNavigator: true).push<void>(
       MaterialPageRoute(
-        builder: (_) => CustomerStoreShell(mode: mode),
+        builder: (_) => CustomerStoreShell(
+          mode: mode,
+          initialTabIndex: initialTabIndex,
+        ),
       ),
     );
   }
@@ -38,7 +46,7 @@ class CustomerStoreShell extends StatefulWidget {
 }
 
 class _CustomerStoreShellState extends State<CustomerStoreShell> {
-  int _index = 0;
+  late int _index;
   bool _loading = true;
   String? _error;
 
@@ -89,6 +97,7 @@ class _CustomerStoreShellState extends State<CustomerStoreShell> {
   @override
   void initState() {
     super.initState();
+    _index = widget.initialTabIndex < 0 ? 0 : widget.initialTabIndex;
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
   }
 

@@ -278,6 +278,19 @@ class AppShellProvider extends ChangeNotifier {
   bool takePendingShoppingCustomerPublish() =>
       navigation.takePendingShoppingCustomerPublish();
 
+  void requestCustomerStoreManage({String mode = 'product'}) {
+    navigation.requestCustomerStoreManage(mode: mode);
+    notifyListeners();
+  }
+
+  void clearCustomerStoreManage() {
+    navigation.clearCustomerStoreManage();
+    notifyListeners();
+  }
+
+  String? takePendingCustomerStoreManage() =>
+      navigation.takePendingCustomerStoreManage();
+
   void requestPharmacyCustomerPublish() {
     navigation.requestPharmacyCustomerPublish();
     notifyListeners();
@@ -393,13 +406,26 @@ class AppShellProvider extends ChangeNotifier {
         eventKey.contains(':timeout');
 
     if (isNewOrder) {
-      if (role == 'merchant') requestTabForRole('merchant', 1);
+      if (role == 'merchant') {
+        if (auth.userRole == 'merchant') {
+          requestTabForRole('merchant', 1);
+        } else {
+          // صاحب المتجر بحساب الزبون — افتح إدارة المتجر لا دور التاجر.
+          requestCustomerStoreManage(mode: 'product');
+        }
+      }
       if (role == 'delivery') requestTabForRole('delivery', 1);
       if (role == 'driver') requestTabForRole('driver', 1);
       if (role == 'customer') requestTabForRole('customer', 3);
     } else if (isCancelledOrUpdated) {
       if (role == 'customer') requestTabForRole('customer', 3);
-      if (role == 'merchant') requestTabForRole('merchant', 1);
+      if (role == 'merchant') {
+        if (auth.userRole == 'merchant') {
+          requestTabForRole('merchant', 1);
+        } else {
+          requestCustomerStoreManage(mode: 'product');
+        }
+      }
       if (role == 'delivery') requestTabForRole('delivery', 1);
       if (role == 'driver') requestTabForRole('driver', 1);
     } else if (eventKey.contains('approval:approved') ||
@@ -412,7 +438,13 @@ class AppShellProvider extends ChangeNotifier {
       if (role == 'customer') requestTabForRole('customer', 0);
     } else {
       if (role == 'customer') requestTabForRole('customer', 3);
-      if (role == 'merchant') requestTabForRole('merchant', 1);
+      if (role == 'merchant') {
+        if (auth.userRole == 'merchant') {
+          requestTabForRole('merchant', 1);
+        } else {
+          requestCustomerStoreManage(mode: 'product');
+        }
+      }
       if (role == 'delivery') requestTabForRole('delivery', 1);
       if (role == 'driver') requestTabForRole('driver', 1);
     }
