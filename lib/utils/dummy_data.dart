@@ -49,25 +49,25 @@ class DummyData {
   static final List<ServiceCategory> carRequestVehicleTypes = [
     ServiceCategory(
       id: 'car_4seat',
-      titleAr: 'طلب سيارة 4 راكب',
+      titleAr: 'سيارة 4 راكب',
       titleEn: '4-Seat Car Request',
       image: 'assets/images/car_req_4seat.png',
     ),
     ServiceCategory(
       id: 'car_starx11',
-      titleAr: 'طلب سيارة 11 راكب',
+      titleAr: 'سيارة 11 راكب',
       titleEn: '11-Seat Car Request',
       image: 'assets/images/car_starx11.png',
     ),
     ServiceCategory(
       id: 'car_truck',
-      titleAr: 'طلب سيارة حمل',
+      titleAr: 'سيارة حمل',
       titleEn: 'Truck Request',
       image: 'assets/images/car_truck.png',
     ),
     ServiceCategory(
       id: 'car_bus',
-      titleAr: 'طلب سيارة باص',
+      titleAr: 'باص',
       titleEn: 'Bus Request',
       image: 'assets/images/car_bus.png',
     ),

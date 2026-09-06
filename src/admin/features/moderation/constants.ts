@@ -34,4 +34,6 @@ export const PRODUCT_LISTING_MODE_LABELS: Record<string, string> = {
   buy: 'شراء',
   customer_offer: 'عرض زبون',
   customer_used: 'إعلان زبون مستعمل',
+  customer_car: 'بيع سيارة (زبون)',
+  customer_car_request: 'طلب سيارة أجرة (زبون)',
 };

@@ -205,6 +205,31 @@ router.post('/cancel', async (req, res) => {
   }
 });
 
+// POST /db/taxi/bump-fare - «أنا مستعجل»: +1000 د.ع أثناء انتظار كابتن
+router.post('/bump-fare', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { requestId } = req.body || {};
+    const result = await repo.bumpCustomerTaxiFare(phone, requestId);
+    return res.json(result);
+  } catch (error) {
+    console.error('taxi bump-fare error:', error);
+    const message = error?.message || 'Failed to bump fare.';
+    const status =
+      error?.code === 'NOT_PENDING' ||
+      error?.code === 'OPEN_TRIP' ||
+      error?.code === 'BAZAAR' ||
+      error?.code === 'MAX_BUMPS' ||
+      /يمكن رفع|لا يمكن رفع|الحد الأقصى|غير مصرح|authorized|Request id/i.test(
+        message,
+      )
+        ? 400
+        : 500;
+    return res.status(status).json({ message });
+  }
+});
+
 // POST /db/taxi/request-cancellation - طلب إلغاء بعد القبول (بانتظار موافقة السائق)
 router.post('/request-cancellation', async (req, res) => {
   try {

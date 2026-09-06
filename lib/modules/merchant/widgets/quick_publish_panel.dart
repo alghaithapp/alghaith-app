@@ -60,7 +60,7 @@ String merchantPublishSubtitle(String serviceId) {
     case 'cars':
       return 'انشر سيارات المعرض المعروضة للبيع فقط.';
     case 'cars_request':
-      return 'انشر خدمات طلب سيارة 4 راكب أو 11 أو حمل أو باص.';
+      return 'انشر خدمات سيارة 4 راكب أو 11 أو حمل أو باص.';
     case 'tourism':
       return 'أضف باقاتك وعروض السفر.';
     default:

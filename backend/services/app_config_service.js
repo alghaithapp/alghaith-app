@@ -76,6 +76,8 @@ async function getTaxiConfig() {
     activeTripPollIntervalSeconds: 5,
     driverIncomingPollIntervalSeconds: 5,
     enabledTaxiTypes: ['economic'],
+    hurryBumpStep: 1000,
+    maxHurryBumps: 10,
   });
 }
 

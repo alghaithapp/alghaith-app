@@ -446,6 +446,18 @@ class _RequestCardState extends State<_RequestCard> {
                         fontSize: 12,
                         color: Colors.grey),
                   ),
+                  if (req.hurryBumpCount > 0) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      'مستعجل ×${req.hurryBumpCount}',
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFFC05621),
+                      ),
+                    ),
+                  ],
                   const Spacer(),
                   Text(
                     req.isOpenTrip

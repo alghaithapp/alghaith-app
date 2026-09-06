@@ -3593,11 +3593,20 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
         productService === 'offers' && listingMode === 'customer_offer';
       const isCustomerUsed =
         productService === 'used' && listingMode === 'customer_used';
+      const isCustomerCar =
+        productService === 'cars' &&
+        (listingMode === 'customer_car' || listingMode === 'customer_car_request');
 
-      if (isCustomerOffer || isCustomerUsed) {
+      if (isCustomerOffer || isCustomerUsed || isCustomerCar) {
         // إعلانات الزبون: لا تتطلب ملف تاجر؛ تظهر بعد الموافقة فقط (أعلاه).
-        if (target && String(row.sub_category || '').trim() !== target) {
-          return false;
+        if (target) {
+          if (isCustomerCar) {
+            if (!shoppingSubCategoryMatches(row.sub_category, target)) {
+              return false;
+            }
+          } else if (String(row.sub_category || '').trim() !== target) {
+            return false;
+          }
         }
         return true;
       }
@@ -3661,13 +3670,23 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
         productService === 'offers' && listingMode === 'customer_offer';
       const isCustomerUsed =
         productService === 'used' && listingMode === 'customer_used';
-      const isCustomerListing = isCustomerOffer || isCustomerUsed;
+      const isCustomerCar =
+        productService === 'cars' &&
+        (listingMode === 'customer_car' || listingMode === 'customer_car_request');
+      const isCustomerListing =
+        isCustomerOffer || isCustomerUsed || isCustomerCar;
       const contactPhone = isCustomerListing
         ? String(row.action_label_en || '').trim() || phone
         : phone;
       const publisherLabel = isCustomerListing
         ? String(row.action_label_ar || '').trim() ||
-          (isCustomerUsed ? 'مستعمل' : 'عرض')
+          (isCustomerCar
+            ? listingMode === 'customer_car_request'
+              ? 'طلب سيارة أجرة'
+              : 'بيع سيارة'
+            : isCustomerUsed
+              ? 'مستعمل'
+              : 'عرض')
         : '';
       return serializeProductRowForClient({
         ...row,

@@ -511,14 +511,31 @@ class _DriverIncomingRequestScreenState
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
-                                  'الأجرة التقريبية',
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    color: Colors.white70,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      request.hurryBumpCount > 0
+                                          ? 'الأجرة (مستعجل)'
+                                          : 'الأجرة التقريبية',
+                                      style: const TextStyle(
+                                        fontFamily: 'Cairo',
+                                        color: Colors.white70,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    if (request.hurryBumpCount > 0)
+                                      Text(
+                                        'رفعها الزبون ×${request.hurryBumpCount}',
+                                        style: const TextStyle(
+                                          fontFamily: 'Cairo',
+                                          color: Color(0xFFFBBF24),
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                  ],
                                 ),
                                 Text(
                                   DriverEarningsScreen.moneyLabel(request.fare),

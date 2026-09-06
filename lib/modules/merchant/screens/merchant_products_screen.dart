@@ -220,8 +220,7 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
         _professionalCategoryName(merchant.merchantProfessionalCategoryId) ??
             'التخصص غير محدد';
     final profileImage = merchant.merchantProfileImageBase64 ??
-        merchant.merchantProfileImageUrl ??
-        merchant.merchantLogoImage;
+        merchant.merchantProfileImageUrl;
     final workSamples = merchant.merchantWorkSampleImagesBase64
         .where((sample) => sample.trim().isNotEmpty)
         .toList();

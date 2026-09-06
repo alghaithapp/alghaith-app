@@ -1,6 +1,8 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../services/image_storage_service.dart';
 import '../../../services/supabase_service.dart';
 import '../../../widgets/app_image.dart';
 import '../beauty_publish_flow.dart';
@@ -31,19 +33,57 @@ class _MyCustomerBeautyScreenState extends State<MyCustomerBeautyScreen> {
   String get _filter => (widget.serviceSubCategoryFilter ?? '').trim();
   bool get _isDoctorsOnly => _filter == 'أطباء وعيادات';
 
+  String get _title {
+    final custom = widget.titleAr?.trim();
+    if (custom != null && custom.isNotEmpty) return custom;
+    return 'منشوراتي — صحة وجمال';
+  }
+
   String get _emptyMessage {
     switch (_filter) {
       case 'أطباء وعيادات':
-        return 'لا يوجد تسجيل طبيب أو عيادة بعد.';
+        return 'لا يوجد تسجيل طبيب أو عيادة بعد.\nسجّل من زر الإضافة.';
       case 'صيدلية':
-        return 'لا يوجد تسجيل صيدلية بعد.';
+        return 'لا يوجد تسجيل صيدلية بعد.\nسجّل صيدليتك من زر الإضافة.';
       case 'مختبرات طبية':
-        return 'لا يوجد تسجيل مختبر بعد.';
+        return 'لا يوجد تسجيل مختبر بعد.\nسجّل مختبرك من زر الإضافة.';
       case 'صالون نسائي':
       case 'صالون رجالي':
-        return 'لا يوجد تسجيل صالون بعد.';
+        return 'لا يوجد تسجيل صالون بعد.\nسجّل صالونك من زر الإضافة.';
       default:
-        return 'لا توجد منشورات بعد. سجّل نشاطك من قسم الصحة والجمال.';
+        return 'لا توجد منشورات بعد.\nسجّل نشاطك من زر الإضافة.';
+    }
+  }
+
+  String get _emptyCtaLabel {
+    switch (_filter) {
+      case 'أطباء وعيادات':
+        return 'سجّل طبيب أو عيادة';
+      case 'صيدلية':
+        return 'سجّل صيدلية';
+      case 'مختبرات طبية':
+        return 'سجّل مختبر';
+      case 'صالون نسائي':
+      case 'صالون رجالي':
+        return 'سجّل صالون';
+      default:
+        return 'سجّل نشاطاً';
+    }
+  }
+
+  IconData get _placeholderIcon {
+    switch (_filter) {
+      case 'أطباء وعيادات':
+        return Icons.medical_services_outlined;
+      case 'صيدلية':
+        return Icons.local_pharmacy_outlined;
+      case 'مختبرات طبية':
+        return Icons.science_outlined;
+      case 'صالون نسائي':
+      case 'صالون رجالي':
+        return Icons.content_cut_rounded;
+      default:
+        return Icons.spa_rounded;
     }
   }
 
@@ -67,6 +107,15 @@ class _MyCustomerBeautyScreenState extends State<MyCustomerBeautyScreen> {
         }).toList();
       });
     });
+  }
+
+  Future<void> _openNew() async {
+    final sub = _filter.isEmpty ? 'صيدلية' : _filter;
+    final saved = await BeautyPublishFlow.open(
+      context,
+      serviceSubCategory: sub,
+    );
+    if (saved == true && mounted) _reload();
   }
 
   Future<void> _openForm(Map<String, dynamic> existing) async {
@@ -125,9 +174,89 @@ class _MyCustomerBeautyScreenState extends State<MyCustomerBeautyScreen> {
             .toString();
     final approved =
         profile['is_approved'] == true || profile['isApproved'] == true;
-    if (approved || status == 'approved') return const Color(0xFF2E7D32);
+    if (approved || status == 'approved') return AppColors.success;
     if (status == 'rejected') return const Color(0xFFC62828);
-    return const Color(0xFFB57A00);
+    return const Color(0xFF9A6700);
+  }
+
+  String _subtitle(Map<String, dynamic> profile) {
+    final sub = (profile['service_sub_category'] ??
+            profile['serviceSubCategory'] ??
+            '')
+        .toString()
+        .trim();
+    if (_isDoctorsOnly) {
+      return BeautyPublishFlow.entityLabel(
+        sub.isEmpty ? 'أطباء وعيادات' : sub,
+        listingKind: (profile['listingKind'] ?? profile['listing_kind'] ?? '')
+            .toString(),
+      );
+    }
+    if (sub.isEmpty) return BeautyPublishFlow.entityLabel('صيدلية');
+    return sub;
+  }
+
+  Widget _buildNav(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(14, top + 10, 14, 16),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF178A82), Color(0xFF0F4F5C)],
+        ),
+      ),
+      child: Row(
+        children: [
+          Material(
+            color: Colors.white.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              onTap: () => Navigator.of(context).maybePop(),
+              borderRadius: BorderRadius.circular(12),
+              child: const SizedBox(
+                width: 38,
+                height: 38,
+                child: Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              _title,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w900,
+                fontSize: 18,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          Material(
+            color: Colors.white.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              onTap: _openNew,
+              borderRadius: BorderRadius.circular(12),
+              child: const SizedBox(
+                width: 38,
+                height: 38,
+                child: Icon(Icons.add_rounded, color: Colors.white, size: 22),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -135,165 +264,154 @@ class _MyCustomerBeautyScreenState extends State<MyCustomerBeautyScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: AppColors.scaffold,
-        appBar: AppBar(
-          backgroundColor: AppColors.scaffold,
-          foregroundColor: const Color(0xFF0F172A),
-          title: Text(
-            widget.titleAr?.trim().isNotEmpty == true
-                ? widget.titleAr!.trim()
-                : 'منشوراتي — صحة وجمال',
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
-        body: FutureBuilder<List<Map<String, dynamic>>>(
-          future: _future,
-          builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final items = snap.data ?? const [];
-            if (items.isEmpty) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    _emptyMessage,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 15,
-                      color: Colors.grey.shade600,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-              );
-            }
-            return ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              itemCount: items.length,
-              itemBuilder: (context, index) {
-                final profile = items[index];
-                final name = profile['store_name']?.toString() ??
-                    profile['storeName']?.toString() ??
-                    'نشاط';
-                final sub = (profile['service_sub_category'] ??
-                        profile['serviceSubCategory'] ??
-                        '')
-                    .toString();
-                final image = profile['cover_image_url']?.toString() ??
-                    profile['logo_image_url']?.toString();
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
-                            child: (image ?? '').isNotEmpty
-                                ? AppImage(
-                                    imageData: image,
-                                    width: 72,
-                                    height: 72,
-                                    fit: BoxFit.cover,
-                                  )
-                                : Container(
-                                    width: 72,
-                                    height: 72,
-                                    color: const Color(0xFFE8EEF0),
-                                    child: const Icon(
-                                      Icons.spa_rounded,
-                                      color: AppColors.primary,
-                                    ),
-                                  ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+        backgroundColor: const Color(0xFFF2F2F7),
+        body: Column(
+          children: [
+            _buildNav(context),
+            Expanded(
+              child: FutureBuilder<List<Map<String, dynamic>>>(
+                future: _future,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CupertinoActivityIndicator());
+                  }
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: TextButton(
+                        onPressed: _reload,
+                        child: const Text(
+                          'تعذّر التحميل — أعد المحاولة',
+                          style: TextStyle(fontFamily: 'Cairo'),
+                        ),
+                      ),
+                    );
+                  }
+                  final items = snapshot.data ?? const [];
+                  if (items.isEmpty) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _emptyMessage,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                height: 1.5,
+                                color: Color(0xFF6B7C80),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            ElevatedButton(
+                              onPressed: _openNew,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: Colors.white,
+                              ),
+                              child: Text(
+                                _emptyCtaLabel,
+                                style: const TextStyle(fontFamily: 'Cairo'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+                  return ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
+                    itemCount: items.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final profile = items[index];
+                      final name = profile['store_name']?.toString() ??
+                          profile['storeName']?.toString() ??
+                          'نشاط';
+                      final image = ImageStorageService.normalizeImageRef(
+                        profile['cover_image_url']?.toString() ??
+                            profile['logo_image_url']?.toString() ??
+                            profile['coverImageUrl']?.toString() ??
+                            profile['logoImageUrl']?.toString(),
+                      );
+                      final statusColor = _statusColor(profile);
+                      return Material(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => _openForm(profile),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
                               children: [
-                                Text(
-                                  name,
-                                  style: const TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 17,
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: SizedBox(
+                                    width: 72,
+                                    height: 72,
+                                    child: image == null || image.isEmpty
+                                        ? Container(
+                                            color: const Color(0xFFEEF2F4),
+                                            child: Icon(
+                                              _placeholderIcon,
+                                              color: AppColors.primary,
+                                            ),
+                                          )
+                                        : AppImage(
+                                            imageData: image,
+                                            fit: BoxFit.cover,
+                                          ),
                                   ),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  _isDoctorsOnly
-                                      ? BeautyPublishFlow.entityLabel(
-                                          sub.isEmpty ? 'أطباء وعيادات' : sub,
-                                          listingKind: (profile['listingKind'] ??
-                                                  profile['listing_kind'] ??
-                                                  '')
-                                              .toString(),
-                                        )
-                                      : sub.isEmpty
-                                          ? BeautyPublishFlow.entityLabel(
-                                              'صيدلية',
-                                            )
-                                          : sub,
-                                  style: const TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 13,
-                                    color: Color(0xFF64748B),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        name,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontFamily: 'Cairo',
+                                          fontWeight: FontWeight.w900,
+                                          fontSize: 14,
+                                          color: Color(0xFF1A1A1A),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        '${_subtitle(profile)} · ${_statusLabel(profile)}',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: 'Cairo',
+                                          fontSize: 12,
+                                          color: statusColor,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  _statusLabel(profile),
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: _statusColor(profile),
-                                  ),
+                                const Icon(
+                                  Icons.chevron_left_rounded,
+                                  color: Color(0xFF94A3B8),
                                 ),
                               ],
                             ),
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        height: 44,
-                        child: OutlinedButton(
-                          onPressed: () => _openForm(profile),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.primary,
-                            side: const BorderSide(color: AppColors.primary),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: const Text(
-                            'تعديل',
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            );
-          },
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );

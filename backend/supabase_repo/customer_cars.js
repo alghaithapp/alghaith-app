@@ -410,10 +410,10 @@ async function saveCustomerCarRequestListing(phone, data = {}) {
 
   const typeTitle =
     {
-      car_4seat: 'طلب سيارة 4 راكب',
-      car_starx11: 'طلب سيارة 11 راكب',
-      car_truck: 'طلب سيارة حمل',
-      car_bus: 'طلب سيارة باص',
+      car_4seat: 'سيارة 4 راكب',
+      car_starx11: 'سيارة 11 راكب',
+      car_truck: 'سيارة حمل',
+      car_bus: 'باص',
     }[subCategory] || 'طلب سيارة أجرة';
 
   const payload = {

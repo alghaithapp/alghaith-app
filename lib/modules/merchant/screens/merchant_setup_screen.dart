@@ -509,11 +509,9 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         'clinic_phone': _clinicPhoneController.text.trim(),
         ..._doctorShifts.toPayload(),
       },
-      'profileImageBase64': _isRestaurantSetup
-          ? _logoImageBase64
-          : (_isProfessionalSetup
-              ? professionalProfileImage
-              : _profileImageBase64),
+      'profileImageBase64': _isProfessionalSetup
+          ? professionalProfileImage
+          : _profileImageBase64,
       'phone': _phoneController.text.trim(),
       'whatsapp': _resolveWhatsAppNumber(),
       'address': _addressController.text.trim(),
@@ -598,7 +596,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                       'longitude': _storeLongitude,
                       'openTime': _openTime.trim(),
                       'closeTime': _closeTime.trim(),
-                      'profileImageBase64': _logoImageBase64,
                       'clinicImageBase64': _coverImageBase64,
                     }
                   : null,

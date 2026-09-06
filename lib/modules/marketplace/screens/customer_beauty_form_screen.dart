@@ -103,7 +103,6 @@ class _CustomerBeautyFormScreenState extends State<CustomerBeautyFormScreen> {
       if (cover.isNotEmpty) _coverImageUrl = cover;
       final logo = (existing['logo_image_url']?.toString() ??
               existing['logoImageUrl']?.toString() ??
-              existing['profile_image_base64']?.toString() ??
               '')
           .trim();
       if (logo.isNotEmpty) _logoImageUrl = logo;

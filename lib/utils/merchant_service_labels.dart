@@ -493,7 +493,7 @@ MerchantServiceLabels merchantServiceLabels(String categoryId) {
         dashboardGreetingAr: 'هذه خدمات طلب السيارة على الغيث',
         dashboardGreetingEn: 'Your car-request services on Al-Ghaith',
         dashboardIntroAr:
-            'انشر خدمات طلب سيارة 4 راكب أو 11 راكب أو حمل أو باص.',
+            'انشر خدمات سيارة 4 راكب أو 11 راكب أو حمل أو باص.',
         dashboardIntroEn:
             'Publish 4-seat, 11-seat, truck or bus request services.',
         productsTitleAr: 'خدمات الطلب',

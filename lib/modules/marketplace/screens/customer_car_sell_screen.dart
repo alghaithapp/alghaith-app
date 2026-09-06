@@ -211,6 +211,7 @@ class _CustomerCarSellScreenState extends State<CustomerCarSellScreen> {
                                   final item = items[index];
                                   return _CarListingCard(
                                     item: item,
+                                    isFavorite: customer.isFavoriteId(item.id),
                                     colorSwatch: _colorSwatch(item.carColor),
                                     onOpen: () {
                                       Navigator.of(context).push(
@@ -398,12 +399,14 @@ class _NavIconButton extends StatelessWidget {
 
 class _CarListingCard extends StatelessWidget {
   final ListItem item;
+  final bool isFavorite;
   final Color? colorSwatch;
   final VoidCallback onOpen;
   final VoidCallback onToggleFavorite;
 
   const _CarListingCard({
     required this.item,
+    required this.isFavorite,
     required this.colorSwatch,
     required this.onOpen,
     required this.onToggleFavorite,
@@ -460,7 +463,7 @@ class _CarListingCard extends StatelessWidget {
                     top: 10,
                     left: 10,
                     child: Material(
-                      color: item.isFavorite
+                      color: isFavorite
                           ? Colors.white.withValues(alpha: 0.92)
                           : Colors.black.withValues(alpha: 0.55),
                       borderRadius: BorderRadius.circular(12),
@@ -471,11 +474,11 @@ class _CarListingCard extends StatelessWidget {
                           width: 36,
                           height: 36,
                           child: Icon(
-                            item.isFavorite
+                            isFavorite
                                 ? Icons.favorite_rounded
                                 : Icons.favorite_border_rounded,
                             size: 18,
-                            color: item.isFavorite
+                            color: isFavorite
                                 ? const Color(0xFFEF4444)
                                 : Colors.white,
                           ),

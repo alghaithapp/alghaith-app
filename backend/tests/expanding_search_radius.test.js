@@ -9,9 +9,9 @@ const {
   isWithinSearchTimeout,
 } = require('../lib/expanding_search_radius');
 
-test('أنواع التكسي المشمولة: اقتصادي وستاركس 11', () => {
-  assert.equal(usesExpandingTaxiSearch('economic'), true);
-  assert.equal(usesExpandingTaxiSearch('starx11'), true);
+test('رادار الإشعارات المتكرر متوقف لكل الأنواع', () => {
+  assert.equal(usesExpandingTaxiSearch('economic'), false);
+  assert.equal(usesExpandingTaxiSearch('starx11'), false);
   assert.equal(usesExpandingTaxiSearch('tuktuk'), false);
   assert.equal(usesExpandingTaxiSearch('wazz'), false);
 });

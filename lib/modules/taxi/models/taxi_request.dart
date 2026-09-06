@@ -238,6 +238,13 @@ class TaxiRequest {
   final double tripFreeKm;
   final int meterFare;
 
+  /// «أنا مستعجل»: عدد مرات رفع الأجرة أثناء الانتظار.
+  final int hurryBumpCount;
+  final int hurryBumpTotal;
+  final int? baseFareBeforeHurry;
+  final int hurryBumpStep;
+  final int maxHurryBumps;
+
   const TaxiRequest({
     required this.id,
     required this.requestNumber,
@@ -310,6 +317,11 @@ class TaxiRequest {
     this.tripPerMin = 45,
     this.tripFreeKm = 0.1,
     this.meterFare = 0,
+    this.hurryBumpCount = 0,
+    this.hurryBumpTotal = 0,
+    this.baseFareBeforeHurry,
+    this.hurryBumpStep = 1000,
+    this.maxHurryBumps = 10,
   });
 
   bool get isBazaarDelivery => serviceKind == 'taxi_delivery';
@@ -355,6 +367,13 @@ class TaxiRequest {
 
   /// رحلة مفتوحة (عداد): بدون وجهة، والأجرة بالمسافة + الوقت.
   bool get isOpenTrip => tripMode == 'open' || serviceKind == 'open_trip';
+
+  /// هل يمكن رفع الأجرة بزر «أنا مستعجل»؟
+  bool get canHurryBumpFare =>
+      isPending &&
+      !isOpenTrip &&
+      !isBazaarDelivery &&
+      hurryBumpCount < maxHurryBumps;
 
   /// نوع الرحلة للكابتن: ذهاب فقط / ذهاب وعودة / مفتوحة / بازار.
   String get tripKindLabelAr {
@@ -658,6 +677,11 @@ class TaxiRequest {
       'tripPerMin': tripPerMin,
       'tripFreeKm': tripFreeKm,
       'meterFare': meterFare,
+      'hurryBumpCount': hurryBumpCount,
+      'hurryBumpTotal': hurryBumpTotal,
+      if (baseFareBeforeHurry != null) 'baseFareBeforeHurry': baseFareBeforeHurry,
+      'hurryBumpStep': hurryBumpStep,
+      'maxHurryBumps': maxHurryBumps,
     };
   }
 
@@ -759,6 +783,11 @@ class TaxiRequest {
       tripPerMin: (map['tripPerMin'] as num?)?.toInt() ?? 45,
       tripFreeKm: (map['tripFreeKm'] as num?)?.toDouble() ?? 0.1,
       meterFare: (map['meterFare'] as num?)?.toInt() ?? 0,
+      hurryBumpCount: (map['hurryBumpCount'] as num?)?.toInt() ?? 0,
+      hurryBumpTotal: (map['hurryBumpTotal'] as num?)?.toInt() ?? 0,
+      baseFareBeforeHurry: (map['baseFareBeforeHurry'] as num?)?.toInt(),
+      hurryBumpStep: (map['hurryBumpStep'] as num?)?.toInt() ?? 1000,
+      maxHurryBumps: (map['maxHurryBumps'] as num?)?.toInt() ?? 10,
     );
   }
 
@@ -834,6 +863,11 @@ class TaxiRequest {
     int? tripPerMin,
     double? tripFreeKm,
     int? meterFare,
+    int? hurryBumpCount,
+    int? hurryBumpTotal,
+    int? baseFareBeforeHurry,
+    int? hurryBumpStep,
+    int? maxHurryBumps,
   }) {
     return TaxiRequest(
       id: id ?? this.id,
@@ -910,6 +944,11 @@ class TaxiRequest {
       tripPerMin: tripPerMin ?? this.tripPerMin,
       tripFreeKm: tripFreeKm ?? this.tripFreeKm,
       meterFare: meterFare ?? this.meterFare,
+      hurryBumpCount: hurryBumpCount ?? this.hurryBumpCount,
+      hurryBumpTotal: hurryBumpTotal ?? this.hurryBumpTotal,
+      baseFareBeforeHurry: baseFareBeforeHurry ?? this.baseFareBeforeHurry,
+      hurryBumpStep: hurryBumpStep ?? this.hurryBumpStep,
+      maxHurryBumps: maxHurryBumps ?? this.maxHurryBumps,
     );
   }
 }

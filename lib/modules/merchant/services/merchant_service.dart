@@ -819,10 +819,7 @@ class MerchantService extends ChangeNotifier {
       'logoImageBase64':
           (storeData['logoImageBase64'] as String?)?.trim() ?? '',
       'profileImageBase64':
-          (storeData['profileImageBase64'] as String?)?.trim() ??
-              (storeData['logoImageBase64'] as String?)?.trim() ??
-              (storeData['logoImage'] as String?)?.trim() ??
-              '',
+          (storeData['profileImageBase64'] as String?)?.trim() ?? '',
       'phone': (storeData['phone'] as String?)?.trim() ?? '',
       'whatsapp': (storeData['whatsapp'] as String?)?.trim() ?? '',
       'address': MerchantProfileFields.addressFromMap(storeData).isNotEmpty

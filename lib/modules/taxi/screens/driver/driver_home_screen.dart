@@ -874,6 +874,31 @@ class _IncomingRequestCard extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (request.hurryBumpCount > 0) ...[
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF1E6),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        'مستعجل — رفع الأجرة ×${request.hurryBumpCount}',
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFFC05621),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 Align(
                   alignment: AlignmentDirectional.centerStart,

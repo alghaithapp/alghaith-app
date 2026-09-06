@@ -4598,16 +4598,26 @@ async function getPendingProductsForAdmin(adminPhone, filters = {}) {
     3000
   );
 
+  // ادمج إعلانات customer_listings المعلقة فوق كل merchant_products
+  // دون استبعاد السيارات/المطاعم/التسوق (mergeListingRows مخصّص لكتالوج الزبون فقط).
   let merged = products;
   try {
-    const {
-      listPendingCustomerListings,
-      mergeListingRows,
-    } = require('./customer_listings');
+    const { listPendingCustomerListings } = require('./customer_listings');
     const pendingListings = await listPendingCustomerListings(
       categoryFilter || null,
     );
-    merged = mergeListingRows(pendingListings, products);
+    if (Array.isArray(pendingListings) && pendingListings.length > 0) {
+      const byId = new Map();
+      for (const row of products || []) {
+        const id = String(row?.id || '').trim();
+        if (id) byId.set(id, row);
+      }
+      for (const row of pendingListings) {
+        const id = String(row?.id || '').trim();
+        if (id) byId.set(id, row);
+      }
+      merged = [...byId.values()];
+    }
   } catch (error) {
     console.warn('getPendingProductsForAdmin listings merge:', error?.message || error);
   }
@@ -4729,7 +4739,11 @@ async function applyProductPlacementPatch(existing, placement = {}) {
       placement.listingMode ?? placement.listing_mode ?? '',
     ).trim();
     if (await hasColumn('merchant_products', 'listing_mode')) {
-      patch.listing_mode = listingMode || null;
+      // لا تمسح listing_mode عند إرسال قيمة فارغة من واجهة الموافقة
+      // (كانت تُسقط customer_car / customer_car_request فتختفي من الكتالوج).
+      if (listingMode) {
+        patch.listing_mode = listingMode;
+      }
     }
   }
 

@@ -529,10 +529,10 @@ class MarketplaceCatalog {
   ];
 
   static const List<MarketplaceSubCategory> _carRequestSubCategories = [
-    MarketplaceSubCategory(id: 'car_4seat', titleAr: 'طلب سيارة 4 راكب', titleEn: '4-Seat Car Request', image: 'assets/images/car_req_4seat.png', browseMode: SubCategoryBrowseMode.catalog),
-    MarketplaceSubCategory(id: 'car_starx11', titleAr: 'طلب سيارة 11 راكب', titleEn: '11-Seat Car Request', image: 'assets/images/car_starx11.png', browseMode: SubCategoryBrowseMode.catalog),
-    MarketplaceSubCategory(id: 'car_truck', titleAr: 'طلب سيارة حمل', titleEn: 'Truck Request', image: 'assets/images/car_truck.png', browseMode: SubCategoryBrowseMode.catalog),
-    MarketplaceSubCategory(id: 'car_bus', titleAr: 'طلب سيارة باص', titleEn: 'Bus Request', image: 'assets/images/car_bus.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'car_4seat', titleAr: 'سيارة 4 راكب', titleEn: '4-Seat Car', image: 'assets/images/car_req_4seat.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'car_starx11', titleAr: 'سيارة 11 راكب', titleEn: '11-Seat Car', image: 'assets/images/car_starx11.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'car_truck', titleAr: 'سيارة حمل', titleEn: 'Truck', image: 'assets/images/car_truck.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'car_bus', titleAr: 'باص', titleEn: 'Bus', image: 'assets/images/car_bus.png', browseMode: SubCategoryBrowseMode.catalog),
   ];
 
   static const List<MarketplaceSubCategory> _tourismSubCategories = [

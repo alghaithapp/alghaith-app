@@ -598,10 +598,7 @@ class _MerchantStoreSettingsScreenState
               ? _selectedServiceSubCategory
               : merchant.merchantStore?['service_sub_category'],
         },
-        'profileImageBase64':
-            merchant.merchantActiveServiceId == 'restaurant'
-                ? _logoImageBase64
-                : _profileImageBase64,
+        'profileImageBase64': _profileImageBase64,
         'workSampleImagesBase64':
             merchant.merchantActiveServiceId == 'restaurant'
                 ? const []

@@ -214,6 +214,14 @@ function formatTaxiRequestForClient(row) {
     matchingRadiusKm: usesExpandingTaxiSearch(meta.taxiType || payload.taxiType)
       ? matchingRadiusKm(meta.createdAt || payload.createdAt)
       : null,
+    hurryBumpCount: Math.max(0, Number(payload.hurryBumpCount) || 0),
+    hurryBumpTotal: Math.max(0, Number(payload.hurryBumpTotal) || 0),
+    baseFareBeforeHurry:
+      Number(payload.baseFareBeforeHurry) > 0
+        ? Number(payload.baseFareBeforeHurry)
+        : null,
+    hurryBumpStep: 1000,
+    maxHurryBumps: Math.max(1, Number(payload.maxHurryBumps) || 10),
   };
 }
 
@@ -1021,6 +1029,35 @@ async function createTaxiRequest(customerPhone, data = {}) {
     console.error('taxi socket broadcast pool_new error:', socketError?.message || socketError);
   }
 
+  // صندوق إشعارات الأدمن (الجرس) — مستقل عن السوكت حتى يظهر الطلب حتى لو انقطع البث اللحظي.
+  try {
+    const { assertSupabaseAdmin } = require('../../../supabase_repo/common');
+    const sb = assertSupabaseAdmin();
+    const pickup = String(requestPayload.pickupAddress || '').trim();
+    const dropoff = String(requestPayload.dropoffAddress || '').trim();
+    const route =
+      pickup || dropoff
+        ? ` — ${[pickup, dropoff].filter(Boolean).join(' ← ')}`
+        : '';
+    await sb.from('admin_notifications').insert({
+      type: 'taxi_request',
+      title: 'طلب تكسي جديد',
+      body: `طلب ${saved.requestNumber || saved.id}${route}`,
+      data: {
+        id: saved.id,
+        requestNumber: saved.requestNumber,
+        taxiType,
+        href: `/admin/taxi?id=${encodeURIComponent(String(saved.id || ''))}`,
+      },
+      is_read: false,
+    });
+  } catch (notifError) {
+    console.warn(
+      'taxi admin_notifications insert skipped:',
+      notifError?.message || notifError,
+    );
+  }
+
   // Push + بحث السائقين في الخلفية — الرد للزبون فوراً بعد الحفظ.
   scheduleNewTaxiRequestNotifications(saved, requestPayload, taxiType);
 
@@ -1434,49 +1471,8 @@ async function rejectTaxiRequest(driverPhone, requestId) {
     updated_at: nowIso(),
   });
 
-  // البحث عن سائق بديل تلقائياً (نطاق البحث الحالي بدون الرافض)
-  try {
-    const serviceKind = String(meta.payload.serviceKind || '').trim();
-    if (serviceKind === 'taxi_delivery' || usesExpandingTaxiSearch(meta.taxiType)) {
-      const refreshed = await selectSingle('taxi_requests', 'id', id);
-      const payload = refreshed?.request_payload || nextPayload;
-      void notifyDriversForNewRequest(
-        refreshed || { id, ...payload },
-        { ...payload, id, rejectedByDriverIds: rejectedIds },
-        meta.taxiType || 'economic',
-        serviceKind === 'taxi_delivery'
-          ? 'reject_rematch_delivery'
-          : 'reject_rematch_expand',
-      ).catch((e) => console.error('taxi reject rematch error:', e));
-    } else {
-      const { findNextAvailableDriver } = require('../../../services/taxi_matching_service');
-      findNextAvailableDriver(
-        id,
-        meta.pickupLat,
-        meta.pickupLng,
-        meta.taxiType,
-        rejectedIds
-      ).then(async (nextDriver) => {
-        if (nextDriver?.driverPhone) {
-          const refreshed = await selectSingle('taxi_requests', 'id', id);
-          const formatted = formatTaxiRequestForClient(refreshed);
-          const { notifySingleDriver } = require('../../../push/taxi_push_events');
-          notifySingleDriver(
-            { ...formatted, taxiType: meta.taxiType },
-            nextDriver.driverPhone
-          )
-            .then((waveResult) =>
-              appendDriverPushAudit(id, { trigger: 'reject_rematch', ...waveResult })
-            )
-            .catch((e) => console.error('taxi reject push notify error:', e));
-        }
-      }).catch((e) => {
-        console.error('taxi auto-match background error:', e?.message || e);
-      });
-    }
-  } catch (e) {
-    console.error('taxi auto-match error:', e?.message || e);
-  }
+  // لا إعادة إشعار عند الرفض — الإشعار كان مرة واحدة عند إنشاء الطلب.
+  // الطلب يبقى ظاهراً للكباتن الآخرين عبر القائمة/السوكت بدون FCM مكرر.
 
   return formatTaxiRequestForClient(updatedRow);
   } finally {
@@ -2161,6 +2157,141 @@ async function cancelTaxiRequest(customerPhone, requestId, reason) {
   return formatTaxiRequestForClient(updated);
 }
 
+/**
+ * «أنا مستعجل»: رفع أجرة الطلب المعلّق بمقدار ثابت (افتراضي 500 د.ع) لكل ضغطة.
+ */
+async function bumpCustomerTaxiFare(customerPhone, requestId) {
+  const normalizedPhone = await resolvePhoneKey(customerPhone);
+  const id = String(requestId || '').trim();
+  if (!id) throw new Error('Request id is required.');
+
+  const lock = await acquireLock(`taxi:bump-fare:${id}`, 8_000);
+  if (!lock.ok) {
+    throw new Error('الطلب قيد المعالجة. حاول مرة أخرى.');
+  }
+
+  try {
+    const row = await selectSingle('taxi_requests', 'id', id);
+    if (!row) throw new Error('Request not found.');
+
+    const meta = readTaxiMeta(row);
+    if (!phonesOverlap(normalizedPhone, meta.customerPhone)) {
+      throw new Error('You are not authorized to update this request.');
+    }
+
+    if (String(meta.statusKey || '').trim() !== 'pending') {
+      const err = new Error('يمكن رفع الأجرة فقط أثناء انتظار كابتن.');
+      err.code = 'NOT_PENDING';
+      throw err;
+    }
+
+    const serviceKind = String(meta.payload.serviceKind || '').trim();
+    const tripMode = String(meta.payload.tripMode || '').trim();
+    if (serviceKind === 'open_trip' || tripMode === 'open') {
+      const err = new Error('لا يمكن رفع أجرة الرحلة المفتوحة.');
+      err.code = 'OPEN_TRIP';
+      throw err;
+    }
+    if (serviceKind === 'taxi_delivery') {
+      const err = new Error('لا يمكن رفع أجرة توصيل البازار من هنا.');
+      err.code = 'BAZAAR';
+      throw err;
+    }
+
+    let bumpStep = 1000;
+    let maxBumps = 10;
+    try {
+      const { getTaxiConfig } = require('../../../services/app_config_service');
+      const cfg = await getTaxiConfig();
+      const step = Number(cfg.hurryBumpStep);
+      const max = Number(cfg.maxHurryBumps);
+      if (Number.isFinite(step) && step > 0) bumpStep = Math.round(step);
+      if (Number.isFinite(max) && max > 0) maxBumps = Math.round(max);
+    } catch (_) {}
+
+    const prevCount = Math.max(0, Number(meta.payload.hurryBumpCount) || 0);
+    if (prevCount >= maxBumps) {
+      const err = new Error(
+        `وصلت للحد الأقصى لرفع الأجرة (${maxBumps} مرات).`,
+      );
+      err.code = 'MAX_BUMPS';
+      throw err;
+    }
+
+    const currentFare = Math.max(0, Math.round(Number(meta.fare) || 0));
+    const baseBefore =
+      Number(meta.payload.baseFareBeforeHurry) > 0
+        ? Math.round(Number(meta.payload.baseFareBeforeHurry))
+        : currentFare;
+    const nextCount = prevCount + 1;
+    const nextTotal =
+      Math.max(0, Number(meta.payload.hurryBumpTotal) || 0) + bumpStep;
+    const nextFare = currentFare + bumpStep;
+    const bumpedAt = nowIso();
+
+    const nextPayload = {
+      ...meta.payload,
+      fare: nextFare,
+      confirmedFare: nextFare,
+      baseFareBeforeHurry: baseBefore,
+      hurryBumpCount: nextCount,
+      hurryBumpTotal: nextTotal,
+      hurryBumpStep: bumpStep,
+      maxHurryBumps: maxBumps,
+      hurryBumpedAt: bumpedAt,
+      updatedAt: bumpedAt,
+      statusKey: 'pending',
+      statusAr: meta.payload.statusAr || 'بانتظار سائق',
+    };
+
+    const patch = {
+      request_payload: nextPayload,
+      updated_at: bumpedAt,
+    };
+    if (await hasColumn('taxi_requests', 'fare')) {
+      patch.fare = nextFare;
+    }
+
+    const updated = await updateRow('taxi_requests', 'id', id, patch);
+    if (!updated) throw new Error('تعذّر تحديث الأجرة.');
+
+    const formatted = formatTaxiRequestForClient(updated);
+
+    try {
+      const { socketBroadcast, customerRoom, tripRoom } =
+        require('../../../lib/socket_broadcast');
+      void socketBroadcast({
+        room: customerRoom(meta.customerPhone),
+        event: 'taxi:status',
+        payload: formatted,
+      });
+      void socketBroadcast({
+        room: tripRoom(id),
+        event: 'taxi:status',
+        payload: formatted,
+      });
+    } catch (socketError) {
+      console.error(
+        'taxi bump-fare socket error:',
+        socketError?.message || socketError,
+      );
+    }
+
+    void notifyDriversForNewRequest(
+      updated,
+      { ...nextPayload, id, hurryBump: true },
+      meta.taxiType || 'economic',
+      'hurry_bump',
+    ).catch((e) =>
+      console.error('taxi bump-fare notify error:', e?.message || e),
+    );
+
+    return formatted;
+  } finally {
+    await releaseLock(`taxi:bump-fare:${id}`, lock.token);
+  }
+}
+
 async function requestTripCancellation(customerPhone, requestId, reason) {
   const normalizedPhone = await resolvePhoneKey(customerPhone);
   const id = String(requestId || '').trim();
@@ -2462,109 +2593,12 @@ const _lastPendingRecovery = new Map();
 const PENDING_RECOVERY_THROTTLE_MS = 5_000;
 
 /**
- * استرجاع الطلبات المعلقة للسائق عند حضور التطبيق / الاتصال:
- * إذا فات الكابتن إشعاراً (تطبيق مقفل / تقييد خلفية من OEM) يعيد إرسال
- * إشعار لأي طلب ما زال pending لم يُرفض منه، مع حد زمني قصير ضد التكرار.
+ * استرجاع إشعارات الطلبات المعلقة عند الحضور — مُعطّل (إشعار واحد عند الإنشاء فقط).
  */
-async function recoverPendingRequestPushes(normalizedDriver, taxiType, lat, lng) {
-  try {
-    try {
-      const { isDriverOnActiveTrip } = require('../../../lib/taxi_driver_busy');
-      if (await isDriverOnActiveTrip(normalizedDriver)) {
-        return;
-      }
-    } catch (_) {}
-
-    const now = Date.now();
-    const last = _lastPendingRecovery.get(normalizedDriver) || 0;
-    if (now - last < PENDING_RECOVERY_THROTTLE_MS) return;
-    _lastPendingRecovery.set(normalizedDriver, now);
-    if (_lastPendingRecovery.size > 500) {
-      for (const [phone, at] of _lastPendingRecovery) {
-        if (now - at >= PENDING_RECOVERY_THROTTLE_MS) {
-          _lastPendingRecovery.delete(phone);
-        }
-      }
-    }
-
-    const rows = await selectMany(
-      'taxi_requests',
-      [{ method: 'eq', column: 'status_key', value: 'pending' }],
-      { column: 'created_at', ascending: false },
-      50
-    );
-    const notifyDriverType = normalizeTaxiType(taxiType);
-    const { notifySingleDriver } = require('../../../push/taxi_push_events');
-
-    for (const row of rows || []) {
-      const meta = readTaxiMeta(row);
-      const serviceKind = String(meta.payload.serviceKind || '').trim();
-
-      if (isBazaarDeliveryPayload(meta.payload)) {
-        try {
-          await assertDesignatedBazaarDriver(normalizedDriver);
-        } catch (_) {
-          continue;
-        }
-      }
-
-      const requestType = normalizeTaxiType(
-        row.taxi_type || meta.taxiType || meta.payload?.taxiType
-      );
-      if (requestType !== notifyDriverType) continue;
-
-      // أثناء نافذة الأولوية: لا تُستعاد إشعارات الطلب لغير كابتن الأولوية.
-      if (
-        isInEconomicPriorityWindow(
-          meta.payload,
-          meta.taxiType || row.taxi_type,
-          meta.createdAt || meta.payload?.createdAt,
-        ) &&
-        !isPriorityCaptainPhone(normalizedDriver)
-      ) {
-        continue;
-      }
-
-      const rejectedIds = Array.isArray(meta.payload.rejectedByDriverIds)
-        ? meta.payload.rejectedByDriverIds
-        : [];
-      if (rejectedIds.length > 0) {
-        const variants = getPhoneVariants(normalizedDriver);
-        if (variants.some((v) => rejectedIds.includes(v))) continue;
-      }
-
-      // بلا قطع مسافة — يطابق قائمة incoming-requests.
-
-      // تخطٍّ إن أُرسل لهذا السائق إشعار حديثاً (من سجل الدفع).
-      const audit = Array.isArray(meta.payload.driverPushAudit)
-        ? meta.payload.driverPushAudit
-        : [];
-      let lastPushed = 0;
-      for (const entry of audit) {
-        const targets = Array.isArray(entry?.targets) ? entry.targets : [];
-        for (const target of targets) {
-          if (phonesOverlap(String(target?.phone || '').trim(), normalizedDriver)) {
-            const at = Date.parse(String(entry?.at || ''));
-            if (Number.isFinite(at) && at > lastPushed) lastPushed = at;
-          }
-        }
-      }
-      if (lastPushed > 0 && now - lastPushed < PENDING_RECOVERY_THROTTLE_MS) continue;
-
-      const formatted = formatTaxiRequestForClient(row);
-      const wave = await notifySingleDriver(
-        {
-          ...formatted,
-          taxiType: meta.taxiType || row.taxi_type || notifyDriverType,
-          serviceKind,
-        },
-        normalizedDriver
-      );
-      await appendDriverPushAudit(meta.id, { trigger: 'presence_recovery', ...wave });
-    }
-  } catch (error) {
-    console.error('taxi pending recovery error:', error?.message || error);
-  }
+async function recoverPendingRequestPushes(_normalizedDriver, _taxiType, _lat, _lng) {
+  // مُعطّل: كان يعيد إرسال FCM لكل طلب معلّق عند كل تحديث حضور/موقع.
+  // الإشعار يُرسل مرة واحدة عند إنشاء الطلب فقط.
+  return;
 }
 
 function schedulePendingRequestRecovery(normalizedDriver, taxiType, lat, lng) {
@@ -2842,21 +2876,8 @@ async function releaseEconomicPriorityWindow(requestId) {
     'priority_release',
   );
 
-  // بث للغرفة حتى يظهر الطلب لباقي الكباتن المتصلين بعد انتهاء الحصرية.
-  try {
-    const { socketBroadcast, driverTypeRoom } = require('../../../lib/socket_broadcast');
-    const formatted = formatTaxiRequestForClient(updated);
-    void socketBroadcast({
-      room: driverTypeRoom(nextMeta.taxiType),
-      event: 'taxi:pool_new',
-      payload: formatted,
-    });
-  } catch (socketError) {
-    console.error(
-      'taxi socket broadcast priority_release error:',
-      socketError?.message || socketError,
-    );
-  }
+  // لا تبث لغرفة drivers:<type> — تصل للكباتن المشغولين.
+  // notifyDriversForNewRequest يبث للأحرار فقط عبر الغرف الشخصية + FCM.
   return true;
 }
 
@@ -2881,6 +2902,10 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
 
   let notifyOptions = {};
   let nearbyDrivers = [];
+
+  if (trigger === 'hurry_bump' || requestPayload.hurryBump === true) {
+    notifyOptions = { ...notifyOptions, hurryBump: true, trigger: 'hurry_bump' };
+  }
 
   if (isBazaarDelivery) {
     // بازار: إشعار حصري للسائقين المعتمدين — بدون فلتر مسافة (يصل للإشعار دائماً).
@@ -3034,6 +3059,8 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
       distanceKm: requestPayload.distanceKm,
       serviceKind: isBazaarDelivery ? 'taxi_delivery' : serviceKind || undefined,
       matchingRadiusKm: notifyOptions.matchingRadiusKm,
+      hurryBump: Boolean(notifyOptions.hurryBump),
+      hurryBumpCount: requestPayload.hurryBumpCount,
     },
     nearbyDrivers,
     notifyOptions,
@@ -3092,67 +3119,11 @@ async function markMatchingWave(requestId, requestPayload, createdAt) {
 }
 
 /**
- * موجات البحث المتوسّع لطلبات التكسي المعلّقة (ستاركس 11 / سوبر…).
- * الطلبات الاقتصادية: بعد انتهاء حصرية الكابتن تُشعَّر للكل مرة واحدة ولا تدخل الموجات.
- * يُستدعى من taxi_scheduler كل 30 ثانية.
+ * موجات البحث المتوسّع — مُعطّلة.
+ * الإشعار يُرسل مرة واحدة عند إنشاء الطلب فقط (بدون رادار كل 30ث).
  */
 async function runExpandingSearchWaves() {
-  const rows = await selectMany(
-    'taxi_requests',
-    [{ method: 'eq', column: 'status_key', value: 'pending' }],
-    { column: 'created_at', ascending: true },
-    80,
-  );
-  let count = 0;
-  for (const row of rows || []) {
-    const meta = readTaxiMeta(row);
-    if (!usesExpandingTaxiSearch(meta.taxiType)) continue;
-    if (!(Number(meta.pickupLat) && Number(meta.pickupLng))) continue;
-
-    // اقتصادي: إنهاء حصرية الكابتن بعد 25ث ثم لا موجات رادار لاحقة.
-    if (usesEconomicPriorityWindow(meta.payload, meta.taxiType)) {
-      if (meta.payload?.priorityRadarOpened === true) {
-        continue;
-      }
-      const stillExclusive = isInEconomicPriorityWindow(
-        meta.payload,
-        meta.taxiType,
-        meta.createdAt || meta.payload?.createdAt,
-      );
-      if (stillExclusive) continue;
-      try {
-        const released = await releaseEconomicPriorityWindow(meta.id);
-        if (released) count += 1;
-      } catch (error) {
-        console.error(
-          'taxi priority release wave error:',
-          meta.id,
-          error?.message || error,
-        );
-      }
-      continue;
-    }
-
-    const createdAt = meta.createdAt || meta.payload?.createdAt;
-    const wave = matchingWaveIndex(createdAt);
-    if (Number(meta.payload?.matchingWaveIndex) === wave) continue;
-    try {
-      await notifyDriversForNewRequest(
-        row,
-        { ...meta.payload, id: meta.id },
-        meta.taxiType,
-        `expand_wave_${wave}`,
-      );
-      count += 1;
-    } catch (error) {
-      console.error(
-        'taxi expand wave error:',
-        meta.id,
-        error?.message || error,
-      );
-    }
-  }
-  return count;
+  return 0;
 }
 
 // ── البحث عن سائقين قريبين ────────────────────────────────────────
@@ -5016,6 +4987,7 @@ module.exports = {
   resolveRegisteredTaxiCaptain,
   updateTaxiRequestStatus,
   cancelTaxiRequest,
+  bumpCustomerTaxiFare,
   requestTripCancellation,
   updateDriverTripLocation,
   updateDriverPresenceLocation,

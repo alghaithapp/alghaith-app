@@ -45,6 +45,13 @@ function inboxHref(notification: AdminNotification): string {
   if (notification.type === 'new_driver' && phone) return `/admin/drivers/${encodeURIComponent(phone)}`;
   if (notification.type === 'new_courier' && phone) return `/admin/couriers/${encodeURIComponent(phone)}`;
   if (notification.type === 'new_merchant' && phone) return `/admin/merchants/${encodeURIComponent(phone)}`;
+  if (notification.type === 'taxi_request') {
+    const href = String(data.href || '').trim();
+    if (href) return href;
+    const id = String(data.id || data.requestId || '').trim();
+    if (id) return `/admin/taxi?id=${encodeURIComponent(id)}`;
+    return '/admin/taxi';
+  }
   return '/admin/accounts';
 }
 

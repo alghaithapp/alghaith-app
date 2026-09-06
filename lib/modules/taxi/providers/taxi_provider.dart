@@ -926,6 +926,37 @@ class TaxiProvider extends ChangeNotifier {
     }
   }
 
+  /// رفع أجرة الطلب المعلّق (+1000) — «أنا مستعجل».
+  Future<bool> bumpHurryFare(String requestId) async {
+    final trimmedId = requestId.trim();
+    if (trimmedId.isEmpty) {
+      _error = 'معرّف الطلب غير صالح';
+      notifyListeners();
+      return false;
+    }
+
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+
+    try {
+      final updated = await TaxiApiService.bumpFare(trimmedId);
+      _currentRequest = updated;
+      final idx = _requests.indexWhere((r) => r.id == trimmedId);
+      if (idx >= 0) {
+        _requests[idx] = updated;
+      }
+      unawaited(TaxiActiveTripStore.instance.save(updated));
+      return true;
+    } catch (e) {
+      _error = e.toString().replaceFirst('ApiException: ', '');
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<bool> completeTrip(String requestId) async {
     final trimmedId = requestId.trim();
     if (trimmedId.isEmpty) {

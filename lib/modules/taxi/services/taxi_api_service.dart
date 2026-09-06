@@ -128,6 +128,14 @@ class TaxiApiService {
     return TaxiRequest.fromMap(Map<String, dynamic>.from(result as Map));
   }
 
+  /// «أنا مستعجل»: رفع الأجرة +1000 أثناء انتظار كابتن
+  static Future<TaxiRequest> bumpFare(String requestId) async {
+    final result = await ApiClient.instance.post('$_basePath/bump-fare', body: {
+      'requestId': requestId,
+    });
+    return TaxiRequest.fromMap(Map<String, dynamic>.from(result as Map));
+  }
+
   /// طلب إلغاء بعد قبول السائق (بانتظار موافقته)
   static Future<TaxiRequest?> requestTripCancellation(
     String requestId, {

@@ -141,6 +141,22 @@ async function watchTaxiRequests(io) {
         if (customerPhone) {
           io.to(`customer:${customerPhone}`).emit('taxi:pool_new', payloadOut);
         }
+        // تنبيه لوحة الإدارة (احتياطي إن فشل بث الباكند).
+        io.to('admin:ops').emit('live:ops', {
+          type: 'taxi_request',
+          orderId: row.id,
+          requestNumber:
+            reqPayload.requestNumber ||
+            reqPayload.request_number ||
+            row.id,
+          taxiType,
+          pickupAddress:
+            reqPayload.pickupAddress || reqPayload.pickup_address || '',
+          dropoffAddress:
+            reqPayload.dropoffAddress || reqPayload.dropoff_address || '',
+          fare: reqPayload.fare ?? row.fare,
+          distanceKm: reqPayload.distanceKm ?? reqPayload.distance_km,
+        });
       }
     )
     .on(

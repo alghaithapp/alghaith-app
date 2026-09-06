@@ -282,6 +282,8 @@ class CustomerService extends ChangeNotifier {
     } else {
       target[index].isFavorite = nextFavorite;
     }
+    // حدّث الكائن المعروض في الشاشات التي تحمّل القائمة محلياً (FutureBuilder).
+    item.isFavorite = nextFavorite;
 
     if (nextFavorite) {
       _favoriteItemIds.add(id);

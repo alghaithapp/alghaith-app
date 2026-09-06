@@ -1267,6 +1267,17 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       );
       return;
     }
+    if (!_hasUploadedImage) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'ارفع صورة للمنتج قبل النشر — لا يُستخدم شعار أو صورة الحساب.',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+      return;
+    }
     final blockers = merchant.publishBlockersForService(serviceId);
     if (blockers.isNotEmpty) {
       await showMerchantPublishBlockedDialog(

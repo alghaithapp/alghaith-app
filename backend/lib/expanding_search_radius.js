@@ -1,6 +1,6 @@
 /**
- * بحث متوسّع: أول 30 ثانية ضمن 1 كم من نقطة الانطلاق،
- * ثم +1 كم كل 30 ثانية حتى قبول الطلب أو انتهاء مهلة 5 دقائق.
+ * بحث متوسّع (رادار): مُعطّل — إشعار FCM مرة واحدة عند إنشاء الطلب فقط.
+ * الإبقاء على الدوال للتوافق مع الشاشات/الاختبارات القديمة دون إعادة إرسال.
  */
 
 const WAVE_MS = 30 * 1000;
@@ -8,12 +8,9 @@ const START_RADIUS_KM = 1;
 const STEP_KM = 1;
 const SEARCH_TIMEOUT_MS = 300 * 1000;
 
-function usesExpandingTaxiSearch(taxiType) {
-  const type = String(taxiType || '')
-    .trim()
-    .toLowerCase()
-    .replace(/[\s_-]+/g, '');
-  return type === 'economic' || type === 'super' || type === 'starx11' || type === 'starx';
+/** رادار الإشعارات المتكرر متوقف — لا موجات إعادة إرسال. */
+function usesExpandingTaxiSearch(_taxiType) {
+  return false;
 }
 
 function matchingWaveIndex(createdAt, nowMs = Date.now()) {

@@ -63,8 +63,10 @@ class _MyCustomerCarRequestsScreenState
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('حذف',
-                style: TextStyle(fontFamily: 'Cairo', color: Colors.red)),
+            child: const Text(
+              'حذف',
+              style: TextStyle(fontFamily: 'Cairo', color: Colors.red),
+            ),
           ),
         ],
       ),
@@ -86,149 +88,221 @@ class _MyCustomerCarRequestsScreenState
     }
   }
 
+  Widget _buildNav(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(14, top + 10, 14, 16),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF178A82), Color(0xFF0F4F5C)],
+        ),
+      ),
+      child: Row(
+        children: [
+          Material(
+            color: Colors.white.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              onTap: () => Navigator.of(context).maybePop(),
+              borderRadius: BorderRadius.circular(12),
+              child: const SizedBox(
+                width: 38,
+                height: 38,
+                child: Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
+              ),
+            ),
+          ),
+          const Expanded(
+            child: Text(
+              'خدماتي — طلب سيارة أجرة',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w900,
+                fontSize: 16,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          Material(
+            color: Colors.white.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              onTap: () => _openForm(),
+              borderRadius: BorderRadius.circular(12),
+              child: const SizedBox(
+                width: 38,
+                height: 38,
+                child: Icon(Icons.add_rounded, color: Colors.white, size: 22),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF5F6FA),
-        appBar: AppBar(
-          title: const Text(
-            'خدمات طلب السيارة',
-            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
-          ),
-          backgroundColor: Colors.white,
-          foregroundColor: Colors.black,
-          elevation: 0,
-          actions: [
-            IconButton(
-              onPressed: () => _openForm(),
-              icon: const Icon(Icons.add_rounded),
-            ),
-          ],
-        ),
-        body: FutureBuilder<List<Map<String, dynamic>>>(
-          future: _future,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CupertinoActivityIndicator());
-            }
-            if (snapshot.hasError) {
-              return Center(
-                child: TextButton(
-                  onPressed: _reload,
-                  child: const Text('تعذّر التحميل — أعد المحاولة',
-                      style: TextStyle(fontFamily: 'Cairo')),
-                ),
-              );
-            }
-            final rows = snapshot.data ?? const [];
-            if (rows.isEmpty) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        'لا توجد خدمات بعد.\nانشر خدمة طلب من زر الإضافة.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontFamily: 'Cairo', height: 1.5),
-                      ),
-                      const SizedBox(height: 16),
-                      ElevatedButton(
-                        onPressed: () => _openForm(),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
+        backgroundColor: const Color(0xFFF2F2F7),
+        body: Column(
+          children: [
+            _buildNav(context),
+            Expanded(
+              child: FutureBuilder<List<Map<String, dynamic>>>(
+                future: _future,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CupertinoActivityIndicator());
+                  }
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: TextButton(
+                        onPressed: _reload,
+                        child: const Text(
+                          'تعذّر التحميل — أعد المحاولة',
+                          style: TextStyle(fontFamily: 'Cairo'),
                         ),
-                        child: const Text('انشر خدمة طلب',
-                            style: TextStyle(fontFamily: 'Cairo')),
                       ),
-                    ],
-                  ),
-                ),
-              );
-            }
-            return ListView.separated(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
-              itemCount: rows.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                final row = rows[index];
-                final id = row['id']?.toString() ?? '';
-                final name = row['name_ar']?.toString() ?? 'خدمة';
-                final sub =
-                    (row['sub_category'] ?? row['subCategory'] ?? '').toString();
-                final image = ImageStorageService.normalizeImageRef(
-                  row['image']?.toString() ?? row['image_url']?.toString(),
-                );
-                final approved = row['is_approved'] == true ||
-                    row['approval_status']?.toString() == 'approved';
-                return Material(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => _openForm(row),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Row(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: SizedBox(
-                              width: 72,
-                              height: 72,
-                              child: image == null || image.isEmpty
-                                  ? Container(
-                                      color: const Color(0xFFEEF2F4),
-                                      child: const Icon(
-                                          Icons.airport_shuttle_outlined),
-                                    )
-                                  : AppImage(imageData: image, fit: BoxFit.cover),
+                    );
+                  }
+                  final rows = snapshot.data ?? const [];
+                  if (rows.isEmpty) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(
+                              'لا توجد خدمات بعد.\nانشر خدمة طلب من زر الإضافة.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                height: 1.5,
+                                color: Color(0xFF6B7C80),
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            const SizedBox(height: 16),
+                            ElevatedButton(
+                              onPressed: () => _openForm(),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: Colors.white,
+                              ),
+                              child: const Text(
+                                'انشر خدمة طلب',
+                                style: TextStyle(fontFamily: 'Cairo'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+                  return ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
+                    itemCount: rows.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final row = rows[index];
+                      final id = row['id']?.toString() ?? '';
+                      final name = row['name_ar']?.toString() ?? 'خدمة';
+                      final sub = (row['sub_category'] ?? row['subCategory'] ?? '')
+                          .toString();
+                      final image = ImageStorageService.normalizeImageRef(
+                        row['image']?.toString() ??
+                            row['image_url']?.toString(),
+                      );
+                      final approved = row['is_approved'] == true ||
+                          row['approval_status']?.toString() == 'approved';
+                      return Material(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => _openForm(row),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
                               children: [
-                                Text(
-                                  name,
-                                  style: const TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 14,
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: SizedBox(
+                                    width: 72,
+                                    height: 72,
+                                    child: image == null || image.isEmpty
+                                        ? Container(
+                                            color: const Color(0xFFEEF2F4),
+                                            child: const Icon(
+                                              Icons.airport_shuttle_outlined,
+                                            ),
+                                          )
+                                        : AppImage(
+                                            imageData: image,
+                                            fit: BoxFit.cover,
+                                          ),
                                   ),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '${_typeTitle(sub)} · ${approved ? 'معتمد' : 'بانتظار المراجعة'}',
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 12,
-                                    color: approved
-                                        ? AppColors.success
-                                        : const Color(0xFF9A6700),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        name,
+                                        style: const TextStyle(
+                                          fontFamily: 'Cairo',
+                                          fontWeight: FontWeight.w900,
+                                          fontSize: 14,
+                                          color: Color(0xFF1A1A1A),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        '${_typeTitle(sub)} · ${approved ? 'معتمد' : 'بانتظار المراجعة'}',
+                                        style: TextStyle(
+                                          fontFamily: 'Cairo',
+                                          fontSize: 12,
+                                          color: approved
+                                              ? AppColors.success
+                                              : const Color(0xFF9A6700),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  onPressed:
+                                      id.isEmpty ? null : () => _delete(id),
+                                  icon: const Icon(
+                                    Icons.delete_outline,
+                                    color: Colors.redAccent,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          IconButton(
-                            onPressed: id.isEmpty ? null : () => _delete(id),
-                            icon: const Icon(Icons.delete_outline,
-                                color: Colors.redAccent),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            );
-          },
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );

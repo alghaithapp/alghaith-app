@@ -206,6 +206,10 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
       requestMeta?.payload?.isAdminCustomer ??
       false
   );
+  const isHurryBump =
+    options.hurryBump === true ||
+    requestMeta?.hurryBump === true ||
+    String(options.trigger || '').trim() === 'hurry_bump';
 
   // بناء نص إشعار مفيد للكابتن (الأجرة + المسافة + العنوانين)
   const fareValue = Number(requestMeta.fare) || 0;
@@ -254,12 +258,16 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
   const richBody = detailParts.join(' · ');
 
   const driverPayload = buildPushPayload({
-    title: isDelivery
+    title: isHurryBump
+      ? `⚡ مستعجل — الأجرة ${fareValue.toLocaleString('en-US')} د.ع`
+      : isDelivery
       ? '🚕 طلب تكسي البازار'
       : isAdminCustomer
         ? `🚕 طلب ${taxiTypeAr} · الادمن — ${tripKindAr}`
         : `🚕 طلب ${taxiTypeAr} — ${tripKindAr}`,
-    body: isDelivery
+    body: isHurryBump
+      ? `الزبون رفع الأجرة إلى ${fareValue.toLocaleString('en-US')} د.ع — افتح الطلب`
+      : isDelivery
       ? 'طلب توصيل إلى بازار ومطاعم الغيث — افتح التطبيق لعرض التفاصيل.'
       : isAdminCustomer
         ? 'الادمن — افتح التطبيق لعرض التفاصيل.'
@@ -268,7 +276,7 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
           : 'لديك طلب خدمة توصيل، افتح التطبيق لعرض التفاصيل.',
     data: {
       audience: 'driver',
-      eventKey: 'taxi:pool_new',
+      eventKey: isHurryBump ? 'taxi:hurry_bump' : 'taxi:pool_new',
       orderId: requestId,
       requestId,
       // بيانات الطلب كاملة — لعرض فوري عند فتح الإشعار دون انتظار الخادم.
@@ -467,7 +475,9 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
           body,
           audience: 'driver',
           category: 'taxi',
-          event_key: `taxi:pool_new:${requestId}`,
+          event_key: isHurryBump
+            ? `taxi:hurry_bump:${requestId}`
+            : `taxi:pool_new:${requestId}`,
           is_read: false,
           created_at: nowIso(),
         },
