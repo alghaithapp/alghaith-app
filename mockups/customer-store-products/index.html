@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title>موكاب — المنتجات | الغيث</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #145B66;
+      --primary-dark: #0F4F5C;
+      --primary-light: #1A6B78;
+      --accent: #F5A01D;
+      --accent-dark: #DB8E15;
+      --scaffold: #F2F2F7;
+      --card: #FFFFFF;
+      --text: #1A1A1A;
+      --muted: #6B7C80;
+      --line: #E4EAEC;
+      --soft: #F7F9FA;
+      --radius: 18px;
+      --ok: #1B8A5A;
+      --warn: #C47A12;
+      --danger: #C23B3B;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      min-height: 100%;
+      font-family: "Cairo", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse 90% 55% at 80% -10%, rgba(245, 160, 29, 0.16), transparent 55%),
+        radial-gradient(ellipse 80% 50% at 10% 100%, rgba(20, 91, 102, 0.12), transparent 50%),
+        linear-gradient(180deg, #F7F9FA 0%, #E8EEF0 100%);
+    }
+
+    body {
+      display: flex;
+      justify-content: center;
+      padding: 28px 16px 48px;
+    }
+
+    .stage { width: min(420px, 100%); }
+
+    .stage-note {
+      text-align: center;
+      margin-bottom: 14px;
+    }
+    .stage-note .tag {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(245, 160, 29, 0.16);
+      color: var(--accent-dark);
+      font-size: 0.72rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .stage-note h1 {
+      font-size: 1.15rem;
+      font-weight: 900;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+    .stage-note p {
+      font-size: 0.84rem;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    .demo-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin-bottom: 16px;
+    }
+    .demo-btn {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--primary);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 8px 14px;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(20, 91, 102, 0.06);
+      transition: background 0.15s, border-color 0.15s, transform 0.12s;
+    }
+    .demo-btn:hover { border-color: rgba(20, 91, 102, 0.35); }
+    .demo-btn:active { transform: scale(0.97); }
+    .demo-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .demo-btn:focus-visible {
+      outline: 3px solid rgba(20, 91, 102, 0.3);
+      outline-offset: 2px;
+    }
+
+    .phone {
+      background: #111;
+      border-radius: 38px;
+      padding: 11px;
+      box-shadow: 0 36px 90px rgba(0, 0, 0, 0.28);
+    }
+
+    .screen {
+      height: 820px;
+      border-radius: 28px;
+      overflow: hidden;
+      background: var(--scaffold);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .shell-nav {
+      flex-shrink: 0;
+      background: linear-gradient(155deg, var(--primary-light), var(--primary-dark));
+      color: #fff;
+      padding: 14px 16px 16px;
+    }
+    .shell-nav-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .shell-close {
+      width: 38px;
+      height: 38px;
+      border: none;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      font-size: 1.2rem;
+      line-height: 1;
+      font-family: inherit;
+      flex-shrink: 0;
+    }
+    .shell-close:active { transform: scale(0.96); }
+    .shell-nav h2 {
+      font-size: 1.05rem;
+      font-weight: 900;
+    }
+    .shell-nav .sub {
+      margin-top: 2px;
+      font-size: 0.74rem;
+      opacity: 0.88;
+      font-weight: 600;
+    }
+    .sync-dot {
+      margin-right: auto;
+      width: 34px;
+      height: 34px;
+      border: none;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .sync-dot svg {
+      width: 16px;
+      height: 16px;
+      fill: currentColor;
+      opacity: 0.92;
+    }
+    .sync-dot.spinning svg {
+      animation: spin 0.7s linear;
+    }
+
+    .scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 14px 12px;
+      scrollbar-width: none;
+    }
+    .scroll::-webkit-scrollbar { display: none; }
+
+    .tab-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      animation: fadeUp 0.4s ease both;
+    }
+    .tab-head h3 {
+      font-size: 1.2rem;
+      font-weight: 900;
+      color: var(--primary);
+    }
+    .add-btn {
+      width: 44px;
+      height: 44px;
+      border: none;
+      border-radius: 50%;
+      background: linear-gradient(145deg, var(--accent), var(--accent-dark));
+      color: #fff;
+      font-size: 1.55rem;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(245, 160, 29, 0.35);
+      display: grid;
+      place-items: center;
+      font-family: inherit;
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .add-btn:hover { box-shadow: 0 10px 24px rgba(245, 160, 29, 0.42); }
+    .add-btn:active { transform: scale(0.92); }
+    .add-btn.pulse { animation: softPulse 0.35s ease; }
+    .add-btn:focus-visible {
+      outline: 3px solid rgba(245, 160, 29, 0.45);
+      outline-offset: 2px;
+    }
+
+    /* Soft search — no hard white card feel */
+    .search-wrap {
+      position: relative;
+      margin-bottom: 14px;
+      animation: fadeUp 0.45s ease both;
+      animation-delay: 0.04s;
+    }
+    .search-wrap svg {
+      position: absolute;
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 18px;
+      height: 18px;
+      fill: #8A9CA0;
+      pointer-events: none;
+    }
+    .search-wrap input {
+      width: 100%;
+      border: none;
+      background: rgba(255, 255, 255, 0.55);
+      border-radius: 20px;
+      padding: 11px 44px 11px 14px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text);
+      outline: none;
+      box-shadow: inset 0 0 0 1px rgba(20, 91, 102, 0.06);
+      transition: background 0.15s, box-shadow 0.15s;
+    }
+    .search-wrap input::placeholder { color: #9AABAF; font-weight: 600; }
+    .search-wrap input:focus {
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow:
+        inset 0 0 0 1px rgba(20, 91, 102, 0.18),
+        0 0 0 3px rgba(20, 91, 102, 0.1);
+    }
+
+    /* Distinctive stats rail */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+      padding: 8px;
+      border-radius: 16px;
+      background:
+        linear-gradient(135deg, rgba(20, 91, 102, 0.07), rgba(245, 160, 29, 0.08));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+      animation: fadeUp 0.45s ease both;
+      animation-delay: 0.08s;
+    }
+    .stat {
+      border: none;
+      background: transparent;
+      border-radius: 12px;
+      padding: 8px 4px;
+      text-align: center;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s, box-shadow 0.15s, transform 0.12s;
+      position: relative;
+    }
+    .stat:active { transform: scale(0.96); }
+    .stat .num {
+      display: block;
+      font-size: 1.12rem;
+      font-weight: 900;
+      color: var(--primary);
+      line-height: 1.15;
+    }
+    .stat .lbl {
+      display: block;
+      font-size: 0.64rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+    .stat.active {
+      background: #fff;
+      box-shadow: 0 3px 10px rgba(20, 91, 102, 0.14);
+    }
+    .stat.active .num { color: var(--primary-dark); }
+    .stat[data-filter="available"].active .num { color: var(--ok); }
+    .stat[data-filter="unavailable"].active .num { color: var(--danger); }
+    .stat[data-filter="pending"].active .num { color: var(--warn); }
+    .stat:focus-visible {
+      outline: 3px solid rgba(20, 91, 102, 0.3);
+      outline-offset: 1px;
+    }
+
+    /* Compact teal sections strip */
+    .sections-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: linear-gradient(105deg, var(--primary), var(--primary-light));
+      border: none;
+      border-radius: 12px;
+      padding: 8px 12px;
+      margin-bottom: 12px;
+      cursor: pointer;
+      font-family: inherit;
+      width: 100%;
+      text-align: right;
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(20, 91, 102, 0.22);
+      animation: fadeUp 0.45s ease both;
+      animation-delay: 0.1s;
+      transition: filter 0.15s, transform 0.12s;
+    }
+    .sections-bar:hover { filter: brightness(1.05); }
+    .sections-bar:active { transform: scale(0.99); }
+    .sections-bar .left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #fff;
+    }
+    .sections-bar .ico {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .sections-bar .ico svg {
+      width: 14px;
+      height: 14px;
+      fill: currentColor;
+    }
+    .sections-bar .manage {
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--accent);
+      background: rgba(255, 255, 255, 0.12);
+      padding: 4px 10px;
+      border-radius: 8px;
+    }
+    .sections-bar:focus-visible {
+      outline: 3px solid rgba(245, 160, 29, 0.45);
+      outline-offset: 2px;
+    }
+
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-bottom: 8px;
+    }
+
+    .product {
+      display: flex;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 12px;
+      box-shadow: 0 3px 12px rgba(20, 91, 102, 0.05);
+      animation: fadeUp 0.45s ease both;
+      transition: opacity 0.25s, box-shadow 0.2s;
+    }
+    .product:nth-child(1) { animation-delay: 0.12s; }
+    .product:nth-child(2) { animation-delay: 0.18s; }
+    .product:nth-child(3) { animation-delay: 0.24s; }
+    .product:nth-child(4) { animation-delay: 0.3s; }
+    .product.hidden { display: none; }
+    .product.off { opacity: 0.78; }
+    .product.off .thumb { filter: grayscale(0.35); }
+    .product.flash {
+      animation: cardFlash 0.35s ease;
+    }
+
+    .thumb {
+      width: 72px;
+      height: 72px;
+      border-radius: 14px;
+      flex-shrink: 0;
+      overflow: hidden;
+      position: relative;
+      border: 1px solid rgba(20, 91, 102, 0.08);
+    }
+    .thumb svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .meta {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .meta-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .name {
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: var(--text);
+      line-height: 1.35;
+    }
+    .cat {
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .price {
+      font-size: 0.88rem;
+      font-weight: 900;
+      color: var(--primary);
+      margin-top: 2px;
+    }
+
+    .badge {
+      flex-shrink: 0;
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 8px;
+      line-height: 1.4;
+      white-space: nowrap;
+      transition: background 0.2s, color 0.2s;
+    }
+    .badge.ok {
+      background: rgba(27, 138, 90, 0.12);
+      color: var(--ok);
+    }
+    .badge.off {
+      background: rgba(194, 59, 59, 0.1);
+      color: var(--danger);
+    }
+    .badge.pending {
+      background: rgba(245, 160, 29, 0.16);
+      color: var(--warn);
+    }
+
+    .row-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .icon-actions { display: flex; gap: 6px; }
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border: 1px solid var(--line);
+      background: var(--soft);
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      color: var(--primary);
+      transition: background 0.15s, border-color 0.15s, transform 0.12s;
+    }
+    .icon-btn svg {
+      width: 15px;
+      height: 15px;
+      fill: currentColor;
+    }
+    .icon-btn:hover {
+      background: #fff;
+      border-color: rgba(20, 91, 102, 0.3);
+    }
+    .icon-btn:active { transform: scale(0.94); }
+    .icon-btn.danger { color: var(--danger); }
+    .icon-btn.danger:hover {
+      border-color: rgba(194, 59, 59, 0.35);
+      background: rgba(194, 59, 59, 0.06);
+    }
+    .icon-btn:focus-visible {
+      outline: 2px solid rgba(20, 91, 102, 0.35);
+      outline-offset: 1px;
+    }
+
+    .toggle {
+      position: relative;
+      width: 46px;
+      height: 28px;
+      border: none;
+      border-radius: 999px;
+      background: #C5CED1;
+      cursor: pointer;
+      padding: 0;
+      flex-shrink: 0;
+      transition: background 0.22s ease;
+    }
+    .toggle::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+      transition: transform 0.22s ease;
+    }
+    .toggle.on { background: var(--ok); }
+    .toggle.on::after { transform: translateX(-18px); }
+    .toggle:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    .toggle:focus-visible {
+      outline: 3px solid rgba(27, 138, 90, 0.35);
+      outline-offset: 2px;
+    }
+
+    /* Empty + no-results */
+    .empty {
+      display: none;
+      text-align: center;
+      padding: 36px 16px 28px;
+      animation: fadeUp 0.4s ease both;
+    }
+    .empty.show { display: block; }
+    .empty-illu {
+      width: 140px;
+      height: 120px;
+      margin: 0 auto 16px;
+    }
+    .empty-illu svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .empty h4 {
+      font-size: 1.08rem;
+      font-weight: 900;
+      color: var(--primary);
+      margin-bottom: 6px;
+    }
+    .empty p {
+      font-size: 0.84rem;
+      color: var(--muted);
+      font-weight: 600;
+      line-height: 1.6;
+      margin-bottom: 18px;
+      max-width: 260px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .empty-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border: none;
+      background: linear-gradient(145deg, var(--accent), var(--accent-dark));
+      color: #fff;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 800;
+      padding: 12px 22px;
+      border-radius: 14px;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(245, 160, 29, 0.3);
+    }
+    .empty-cta:active { transform: scale(0.97); }
+
+    .no-results {
+      display: none;
+      text-align: center;
+      padding: 28px 16px 20px;
+      animation: fadeUp 0.35s ease both;
+    }
+    .no-results.show { display: block; }
+    .no-results-illu {
+      width: 110px;
+      height: 90px;
+      margin: 0 auto 12px;
+    }
+    .no-results-illu svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .no-results h4 {
+      font-size: 0.98rem;
+      font-weight: 900;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+    .no-results p {
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-weight: 600;
+      line-height: 1.55;
+      margin-bottom: 14px;
+    }
+    .clear-search {
+      border: 1px solid rgba(20, 91, 102, 0.25);
+      background: #fff;
+      color: var(--primary);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 800;
+      padding: 10px 18px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .clear-search:hover {
+      background: rgba(20, 91, 102, 0.06);
+      border-color: var(--primary);
+    }
+    .clear-search:active { transform: scale(0.97); }
+    .clear-search:focus-visible {
+      outline: 3px solid rgba(20, 91, 102, 0.3);
+      outline-offset: 2px;
+    }
+
+    .tabbar {
+      flex-shrink: 0;
+      background: #fff;
+      border-top: 1px solid var(--line);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 8px 6px 12px;
+      box-shadow: 0 -6px 20px rgba(20, 91, 102, 0.06);
+    }
+    .tab {
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 6px 4px;
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 0.68rem;
+      font-weight: 700;
+      border-radius: 12px;
+      transition: color 0.15s, background 0.15s;
+    }
+    .tab svg {
+      width: 22px;
+      height: 22px;
+      fill: currentColor;
+    }
+    .tab.active {
+      color: var(--primary);
+      background: rgba(20, 91, 102, 0.08);
+    }
+    .tab:focus-visible {
+      outline: 2px solid rgba(20, 91, 102, 0.35);
+      outline-offset: 1px;
+    }
+
+    .toast {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 78px;
+      background: var(--primary-dark);
+      color: #fff;
+      padding: 12px 14px;
+      border-radius: 14px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-align: center;
+      box-shadow: 0 12px 28px rgba(15, 79, 92, 0.28);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 5;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes softPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(-360deg); }
+    }
+    @keyframes cardFlash {
+      0% { box-shadow: 0 0 0 0 rgba(27, 138, 90, 0); }
+      40% { box-shadow: 0 0 0 3px rgba(27, 138, 90, 0.22); }
+      100% { box-shadow: 0 3px 12px rgba(20, 91, 102, 0.05); }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="stage-note">
+      <span class="tag">موكاب — مقترح تصميم</span>
+      <h1>إدارة المنتجات / المنيو</h1>
+      <p>تبويب المنتجات داخل لوحة إدارة المتجر من حساب الزبون</p>
+    </div>
+
+    <div class="demo-bar">
+      <button type="button" class="demo-btn active" id="modeShopping" data-mode="shopping">وضع منتجات</button>
+      <button type="button" class="demo-btn" id="modeRestaurant" data-mode="restaurant">وضع منيو</button>
+      <button type="button" class="demo-btn" id="toggleEmpty">حالة فارغة</button>
+    </div>
+
+    <div class="phone">
+      <div class="screen">
+        <header class="shell-nav">
+          <div class="shell-nav-row">
+            <button class="shell-close" type="button" aria-label="إغلاق">×</button>
+            <div>
+              <h2 id="shellTitle">إدارة متجري</h2>
+              <p class="sub" id="shellSub">سوبرماركت الغيث</p>
+            </div>
+            <button class="sync-dot" type="button" id="syncBtn" aria-label="مزامنة" title="آخر مزامنة الآن">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="scroll">
+          <div class="tab-head">
+            <h3 id="tabTitle">المنتجات</h3>
+            <button class="add-btn" type="button" id="addBtn" aria-label="إضافة منتج">+</button>
+          </div>
+
+          <div class="search-wrap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+            <input type="search" id="searchInput" placeholder="ابحث عن منتج…" autocomplete="off" />
+          </div>
+
+          <div class="stats" role="group" aria-label="فلترة حسب التوفر">
+            <button type="button" class="stat active" data-filter="all">
+              <span class="num" id="countAll">4</span>
+              <span class="lbl">الكل</span>
+            </button>
+            <button type="button" class="stat" data-filter="available">
+              <span class="num" id="countAvailable">2</span>
+              <span class="lbl">متاح</span>
+            </button>
+            <button type="button" class="stat" data-filter="unavailable">
+              <span class="num" id="countUnavailable">1</span>
+              <span class="lbl">غير متاح</span>
+            </button>
+            <button type="button" class="stat" data-filter="pending">
+              <span class="num" id="countPending">1</span>
+              <span class="lbl">بانتظار</span>
+            </button>
+          </div>
+
+          <button type="button" class="sections-bar" id="sectionsBar">
+            <span class="left">
+              <span class="ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M4 6h16v2H4V6zm0 5h16v2H4v-2zm0 5h10v2H4v-2z"/></svg>
+              </span>
+              <span id="sectionsLabel">3 أقسام</span>
+            </span>
+            <span class="manage">إدارة</span>
+          </button>
+
+          <div class="list" id="productList"></div>
+
+          <div class="no-results" id="noResults">
+            <div class="no-results-illu" aria-hidden="true">
+              <svg viewBox="0 0 110 90" xmlns="http://www.w3.org/2000/svg">
+                <ellipse cx="55" cy="78" rx="36" ry="6" fill="#145B66" opacity="0.08"/>
+                <rect x="28" y="22" width="54" height="44" rx="10" fill="#fff" stroke="#145B66" stroke-width="2" opacity="0.9"/>
+                <circle cx="48" cy="42" r="10" fill="none" stroke="#145B66" stroke-width="2.5"/>
+                <path d="M55 49l12 12" stroke="#F5A01D" stroke-width="3" stroke-linecap="round"/>
+                <path d="M38 18l4-8M72 18l-4-8M55 12v-6" stroke="#145B66" stroke-width="2" stroke-linecap="round" opacity="0.35"/>
+              </svg>
+            </div>
+            <h4>لا نتائج لهذا البحث</h4>
+            <p>جرّب كلمة أخرى أو امسح البحث لعرض كل المنتجات.</p>
+            <button type="button" class="clear-search" id="clearSearch">مسح البحث</button>
+          </div>
+
+          <div class="empty" id="emptyState">
+            <div class="empty-illu" aria-hidden="true">
+              <svg viewBox="0 0 140 120" xmlns="http://www.w3.org/2000/svg">
+                <ellipse cx="70" cy="104" rx="42" ry="7" fill="#145B66" opacity="0.1"/>
+                <rect x="38" y="28" width="64" height="58" rx="12" fill="#fff" stroke="#145B66" stroke-width="2.2"/>
+                <rect x="48" y="40" width="20" height="20" rx="5" fill="#E8F4F6"/>
+                <rect x="72" y="42" width="20" height="6" rx="3" fill="#145B66" opacity="0.35"/>
+                <rect x="72" y="52" width="14" height="5" rx="2.5" fill="#145B66" opacity="0.2"/>
+                <rect x="48" y="68" width="44" height="6" rx="3" fill="#145B66" opacity="0.12"/>
+                <circle cx="98" cy="34" r="16" fill="#F5A01D"/>
+                <path d="M98 26v16M90 34h16" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+                <path d="M30 70c8-18 18-22 28-10" fill="none" stroke="#1A6B78" stroke-width="2" stroke-linecap="round" opacity="0.35"/>
+              </svg>
+            </div>
+            <h4 id="emptyTitle">لم تضف منتجات بعد</h4>
+            <p id="emptyDesc">ابدأ بإضافة منتج واحد — سيظهر هنا ويمكنك تعديل توفره وأقسامه لاحقاً.</p>
+            <button type="button" class="empty-cta" id="emptyCta">+ إضافة منتج</button>
+          </div>
+        </div>
+
+        <nav class="tabbar" aria-label="تبويبات المتجر">
+          <button type="button" class="tab active" data-tab="products">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9h-4v4h-2v-4H9V9h4V5h2v4h4v2z"/></svg>
+            <span id="tabProductsLabel">المنتجات</span>
+          </button>
+          <button type="button" class="tab" data-tab="orders">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg>
+            <span>الطلبات</span>
+          </button>
+          <button type="button" class="tab" data-tab="store">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4H4v2h16V4zm1 10v-2l-1-5H4l-1 5v2h1v6h10v-6h4v6h2v-6h1zm-9 4H6v-4h6v4z"/></svg>
+            <span>المتجر</span>
+          </button>
+        </nav>
+
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const thumbs = {
+      milk: `<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="tgMilk" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#E8F4F6"/><stop offset="100%" stop-color="#B8DCE3"/></linearGradient></defs><rect width="72" height="72" fill="url(#tgMilk)"/><rect x="24" y="14" width="24" height="44" rx="4" fill="#145B66" opacity="0.85"/><rect x="28" y="18" width="16" height="8" rx="2" fill="#F5A01D"/><ellipse cx="36" cy="40" rx="7" ry="9" fill="#fff" opacity="0.9"/></svg>`,
+      bread: `<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="tgBread" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFF3E0"/><stop offset="100%" stop-color="#F5D0A0"/></linearGradient></defs><rect width="72" height="72" fill="url(#tgBread)"/><ellipse cx="36" cy="38" rx="22" ry="14" fill="#DB8E15"/><ellipse cx="36" cy="34" rx="18" ry="10" fill="#F5A01D"/><circle cx="28" cy="32" r="2" fill="#C47A12" opacity="0.5"/><circle cx="36" cy="30" r="2" fill="#C47A12" opacity="0.5"/><circle cx="44" cy="33" r="2" fill="#C47A12" opacity="0.5"/></svg>`,
+      oil: `<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="tgOil" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#F0F7E8"/><stop offset="100%" stop-color="#D4E8B8"/></linearGradient></defs><rect width="72" height="72" fill="url(#tgOil)"/><path d="M30 16h12v6l4 6v28a6 6 0 0 1-6 6H32a6 6 0 0 1-6-6V28l4-6V16z" fill="#1B8A5A"/><rect x="32" y="12" width="8" height="6" rx="2" fill="#145B66"/><ellipse cx="36" cy="42" rx="8" ry="10" fill="#F5A01D" opacity="0.85"/></svg>`,
+      honey: `<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="tgHoney" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFF8E1"/><stop offset="100%" stop-color="#FFE082"/></linearGradient></defs><rect width="72" height="72" fill="url(#tgHoney)"/><path d="M26 22h20l4 8v26a6 6 0 0 1-6 6H28a6 6 0 0 1-6-6V30l4-8z" fill="#F5A01D"/><rect x="30" y="16" width="12" height="8" rx="2" fill="#DB8E15"/><path d="M32 38h8M30 46h12M34 54h4" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.7"/><path d="M48 18l6 3-6 3-6-3 6-3z" fill="#C47A12" opacity="0.55"/></svg>`,
+      kabab: `<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="tgKabab" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFE8E0"/><stop offset="100%" stop-color="#F5C4B0"/></linearGradient></defs><rect width="72" height="72" fill="url(#tgKabab)"/><rect x="18" y="34" width="36" height="10" rx="5" fill="#C23B3B"/><rect x="20" y="28" width="32" height="8" rx="4" fill="#A83232"/><rect x="22" y="42" width="28" height="7" rx="3.5" fill="#8B2A2A"/><rect x="34" y="18" width="4" height="40" rx="2" fill="#6B7C80"/></svg>`,
+      soup: `<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="tgSoup" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#E8F0E4"/><stop offset="100%" stop-color="#C5D9B8"/></linearGradient></defs><rect width="72" height="72" fill="url(#tgSoup)"/><ellipse cx="36" cy="48" rx="22" ry="10" fill="#145B66"/><path d="M16 42c0-14 9-22 20-22s20 8 20 22" fill="#1A6B78"/><ellipse cx="36" cy="40" rx="16" ry="5" fill="#F5A01D" opacity="0.85"/><path d="M28 22c2-6 6-8 8-8M40 20c2-5 5-7 8-6" stroke="#6B7C80" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.5"/></svg>`,
+      salad: `<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="tgSalad" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#E6F6EC"/><stop offset="100%" stop-color="#B8E0C4"/></linearGradient></defs><rect width="72" height="72" fill="url(#tgSalad)"/><ellipse cx="36" cy="46" rx="24" ry="12" fill="#fff" opacity="0.7"/><ellipse cx="28" cy="40" rx="10" ry="7" fill="#1B8A5A"/><ellipse cx="42" cy="38" rx="11" ry="8" fill="#2E9B6A"/><circle cx="36" cy="44" r="5" fill="#C23B3B"/><circle cx="48" cy="46" r="3.5" fill="#F5A01D"/><path d="M22 34c4-8 10-10 14-6" stroke="#145B66" stroke-width="2" fill="none" opacity="0.35"/></svg>`,
+      chicken: `<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="tgChicken" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FFF4E5"/><stop offset="100%" stop-color="#F5D4A8"/></linearGradient></defs><rect width="72" height="72" fill="url(#tgChicken)"/><ellipse cx="36" cy="40" rx="20" ry="14" fill="#DB8E15"/><ellipse cx="36" cy="36" rx="16" ry="10" fill="#F5A01D"/><path d="M22 36c-6 2-8 8-4 12M50 36c6 2 8 8 4 12" fill="#C47A12"/><circle cx="30" cy="34" r="2" fill="#8B2A2A" opacity="0.45"/><circle cx="40" cy="32" r="2" fill="#8B2A2A" opacity="0.45"/><rect x="34" y="18" width="4" height="14" rx="2" fill="#6B7C80"/></svg>`,
+    };
+
+    let mode = "shopping";
+    let emptyMode = false;
+    let filter = "all";
+    let toastTimer;
+    let listBuiltFor = null;
+
+    const products = [
+      { id: 1, name: "حليب طازج 1 لتر", cat: "ألبان", price: "2,500", status: "available", thumb: "milk" },
+      { id: 2, name: "خبز تنور", cat: "مخبوزات", price: "500", status: "available", thumb: "bread" },
+      { id: 3, name: "زيت نباتي 1.5 لتر", cat: "زيوت", price: "4,750", status: "unavailable", thumb: "oil" },
+      { id: 4, name: "عسل طبيعي 500غ", cat: "بقالة", price: "12,000", status: "pending", thumb: "honey" },
+    ];
+
+    const restaurantExtras = [
+      { id: 1, name: "كباب لحم مشوي", cat: "مشاوي", price: "8,500", status: "available", thumb: "kabab" },
+      { id: 2, name: "شوربة عدس", cat: "شوربات", price: "2,000", status: "available", thumb: "soup" },
+      { id: 3, name: "سلطة فتوش", cat: "سلطات", price: "3,500", status: "unavailable", thumb: "salad" },
+      { id: 4, name: "كباب دجاج", cat: "مشاوي", price: "7,000", status: "pending", thumb: "chicken" },
+    ];
+
+    const toast = document.getElementById("toast");
+    const listEl = document.getElementById("productList");
+    const emptyEl = document.getElementById("emptyState");
+    const noResults = document.getElementById("noResults");
+    const searchInput = document.getElementById("searchInput");
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 1800);
+    }
+
+    function currentItems() {
+      return mode === "restaurant" ? restaurantExtras : products;
+    }
+
+    function statusLabel(s) {
+      if (s === "available") return "متاح";
+      if (s === "unavailable") return "غير متاح";
+      return "بانتظار موافقة";
+    }
+
+    function statusClass(s) {
+      if (s === "available") return "ok";
+      if (s === "unavailable") return "off";
+      return "pending";
+    }
+
+    function updateCounts() {
+      if (emptyMode) {
+        document.getElementById("countAll").textContent = "0";
+        document.getElementById("countAvailable").textContent = "0";
+        document.getElementById("countUnavailable").textContent = "0";
+        document.getElementById("countPending").textContent = "0";
+        return;
+      }
+      const items = currentItems();
+      const available = items.filter((p) => p.status === "available").length;
+      const unavailable = items.filter((p) => p.status === "unavailable").length;
+      const pending = items.filter((p) => p.status === "pending").length;
+      document.getElementById("countAll").textContent = items.length;
+      document.getElementById("countAvailable").textContent = available;
+      document.getElementById("countUnavailable").textContent = unavailable;
+      document.getElementById("countPending").textContent = pending;
+    }
+
+    function applyFilterVisibility() {
+      const q = searchInput.value.trim().toLowerCase();
+      const cards = listEl.querySelectorAll(".product");
+      let visible = 0;
+      cards.forEach((card) => {
+        const status = card.dataset.status;
+        const name = card.dataset.name.toLowerCase();
+        const matchFilter =
+          filter === "all" ||
+          (filter === "available" && status === "available") ||
+          (filter === "unavailable" && status === "unavailable") ||
+          (filter === "pending" && status === "pending");
+        const matchSearch = !q || name.includes(q);
+        const show = matchFilter && matchSearch;
+        card.classList.toggle("hidden", !show);
+        if (show) visible++;
+      });
+      const showNoResults = !emptyMode && visible === 0 && cards.length > 0;
+      noResults.classList.toggle("show", showNoResults);
+    }
+
+    function buildCardHtml(p) {
+      const isOn = p.status === "available";
+      const isPending = p.status === "pending";
+      return `
+        <article class="product ${p.status === "unavailable" ? "off" : ""}" data-id="${p.id}" data-status="${p.status}" data-name="${p.name}">
+          <div class="thumb" aria-hidden="true">${thumbs[p.thumb]}</div>
+          <div class="meta">
+            <div class="meta-top">
+              <div>
+                <div class="name">${p.name}</div>
+                <div class="cat">${p.cat}</div>
+              </div>
+              <span class="badge ${statusClass(p.status)}">${statusLabel(p.status)}</span>
+            </div>
+            <div class="price">${p.price} د.ع</div>
+            <div class="row-actions">
+              <div class="icon-actions">
+                <button type="button" class="icon-btn" data-action="edit" aria-label="تعديل">
+                  <svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+                </button>
+                <button type="button" class="icon-btn danger" data-action="delete" aria-label="حذف">
+                  <svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                </button>
+              </div>
+              <button type="button" class="toggle ${isOn ? "on" : ""}" data-action="toggle" aria-label="تبديل التوفر" ${isPending ? "disabled" : ""} aria-pressed="${isOn}"></button>
+            </div>
+          </div>
+        </article>`;
+    }
+
+    function renderList(forceRebuild) {
+      if (emptyMode) {
+        listEl.innerHTML = "";
+        listBuiltFor = null;
+        emptyEl.classList.add("show");
+        noResults.classList.remove("show");
+        updateCounts();
+        return;
+      }
+      emptyEl.classList.remove("show");
+
+      const needsRebuild = forceRebuild || listBuiltFor !== mode;
+      if (needsRebuild) {
+        const items = currentItems();
+        listEl.innerHTML = items.map(buildCardHtml).join("");
+        listBuiltFor = mode;
+      }
+      updateCounts();
+      applyFilterVisibility();
+    }
+
+    function updateCardInPlace(card, item) {
+      card.dataset.status = item.status;
+      card.classList.toggle("off", item.status === "unavailable");
+      const badge = card.querySelector(".badge");
+      badge.className = "badge " + statusClass(item.status);
+      badge.textContent = statusLabel(item.status);
+      const toggle = card.querySelector('[data-action="toggle"]');
+      const isOn = item.status === "available";
+      toggle.classList.toggle("on", isOn);
+      toggle.setAttribute("aria-pressed", String(isOn));
+      card.classList.remove("flash");
+      void card.offsetWidth;
+      card.classList.add("flash");
+      updateCounts();
+      applyFilterVisibility();
+    }
+
+    function setMode(next) {
+      mode = next;
+      document.getElementById("modeShopping").classList.toggle("active", mode === "shopping");
+      document.getElementById("modeRestaurant").classList.toggle("active", mode === "restaurant");
+
+      const isR = mode === "restaurant";
+      document.getElementById("shellTitle").textContent = isR ? "إدارة مطعمي" : "إدارة متجري";
+      document.getElementById("shellSub").textContent = isR ? "مطعم الغيث" : "سوبرماركت الغيث";
+      document.getElementById("tabTitle").textContent = isR ? "المنيو" : "المنتجات";
+      document.getElementById("tabProductsLabel").textContent = isR ? "المنيو" : "المنتجات";
+      document.getElementById("addBtn").setAttribute("aria-label", isR ? "إضافة صنف" : "إضافة منتج");
+      searchInput.placeholder = isR ? "ابحث عن صنف…" : "ابحث عن منتج…";
+      document.getElementById("sectionsLabel").textContent = "3 أقسام";
+      document.getElementById("emptyTitle").textContent = isR ? "لم تضف أصنافاً بعد" : "لم تضف منتجات بعد";
+      document.getElementById("emptyDesc").textContent = isR
+        ? "ابدأ بإضافة صنف واحد — سيظهر في المنيو ويمكنك تعديل توفره لاحقاً."
+        : "ابدأ بإضافة منتج واحد — سيظهر هنا ويمكنك تعديل توفره وأقسامه لاحقاً.";
+      document.getElementById("emptyCta").textContent = isR ? "+ إضافة صنف" : "+ إضافة منتج";
+      const noResultsP = noResults.querySelector("p");
+      noResultsP.textContent = isR
+        ? "جرّب كلمة أخرى أو امسح البحث لعرض كل الأصناف."
+        : "جرّب كلمة أخرى أو امسح البحث لعرض كل المنتجات.";
+      renderList(true);
+    }
+
+    function openAdd() {
+      const btn = document.getElementById("addBtn");
+      btn.classList.remove("pulse");
+      void btn.offsetWidth;
+      btn.classList.add("pulse");
+      showToast(mode === "restaurant" ? "فتح نموذج إضافة صنف" : "فتح نموذج إضافة منتج");
+    }
+
+    document.getElementById("addBtn").addEventListener("click", openAdd);
+    document.getElementById("emptyCta").addEventListener("click", openAdd);
+
+    document.getElementById("modeShopping").addEventListener("click", () => setMode("shopping"));
+    document.getElementById("modeRestaurant").addEventListener("click", () => setMode("restaurant"));
+
+    document.getElementById("toggleEmpty").addEventListener("click", (e) => {
+      emptyMode = !emptyMode;
+      e.currentTarget.classList.toggle("active", emptyMode);
+      renderList(true);
+    });
+
+    document.querySelectorAll(".stat").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        filter = btn.dataset.filter;
+        document.querySelectorAll(".stat").forEach((b) => b.classList.toggle("active", b === btn));
+        applyFilterVisibility();
+      });
+    });
+
+    searchInput.addEventListener("input", applyFilterVisibility);
+
+    document.getElementById("clearSearch").addEventListener("click", () => {
+      searchInput.value = "";
+      applyFilterVisibility();
+      searchInput.focus();
+    });
+
+    listEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-action]");
+      if (!btn) return;
+      const card = btn.closest(".product");
+      if (!card) return;
+      const id = Number(card.dataset.id);
+      const items = currentItems();
+      const item = items.find((p) => p.id === id);
+      if (!item) return;
+
+      const action = btn.dataset.action;
+      if (action === "edit") {
+        showToast("فتح تعديل: " + item.name);
+        return;
+      }
+      if (action === "delete") {
+        showToast("حذف: " + item.name);
+        return;
+      }
+      if (action === "toggle" && item.status !== "pending") {
+        item.status = item.status === "available" ? "unavailable" : "available";
+        updateCardInPlace(card, item);
+        showToast(item.status === "available" ? "تم التفعيل" : "تم الإيقاف");
+      }
+    });
+
+    document.getElementById("sectionsBar").addEventListener("click", () => {
+      showToast("فتح إدارة الأقسام");
+    });
+
+    document.getElementById("syncBtn").addEventListener("click", () => {
+      const btn = document.getElementById("syncBtn");
+      btn.classList.add("spinning");
+      setTimeout(() => btn.classList.remove("spinning"), 700);
+      showToast("تمت المزامنة");
+    });
+
+    document.querySelectorAll(".tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        if (tab.dataset.tab !== "products") {
+          showToast("تبويب: " + tab.querySelector("span").textContent);
+        }
+      });
+    });
+
+    renderList(true);
+  </script>
+</body>
+</html>

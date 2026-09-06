@@ -156,7 +156,7 @@ class MarketplaceRouter {
       }
     }
 
-    if (category.id == 'professionals' || category.id == 'gen_services') {
+    if (category.id == 'professionals') {
       Navigator.of(context).push(
         CupertinoPageRoute(
           builder: (_) => ProfessionalsDirectoryScreen(profession: sub),

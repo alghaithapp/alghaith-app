@@ -13,8 +13,6 @@ import '../../../utils/dummy_data.dart';
 import '../../../utils/sync_error_message.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../widgets/app_image.dart';
-import '../../common/screens/operator_setup_screen.dart';
-import '../../../utils/helpers.dart';
 import '../widgets/merchant_publish_blocked_dialog.dart';
 import 'merchant_dashboard_screen.dart';
 import 'merchant_store_sections_screen.dart';
@@ -47,7 +45,7 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
   bool _isRefreshingProducts = false;
   bool _showBazaarApprovedNotice = false;
   bool? _lastBazaarApproved;
-  /// 0 الكل / 1 متاح / 2 غير متاح
+  /// 0 الكل / 1 متاح / 2 غير متاح / 3 بانتظار
   int _availabilityFilter = 0;
 
   bool _ensureCanPublish(MerchantService merchant, String serviceId) {
@@ -508,16 +506,30 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
     final query = _searchController.text.trim().toLowerCase();
     final allItems = merchant.merchantItems;
     final items = allItems.where((item) {
-      if (_availabilityFilter == 1 && !item.isAvailable) return false;
-      if (_availabilityFilter == 2 && item.isAvailable) return false;
+      final isLive = item.isAvailable && !item.isOutOfStock;
+      final isPending = item.isContentPendingApproval;
+      if (_availabilityFilter == 1 && (!isLive || isPending)) return false;
+      if (_availabilityFilter == 2 && (isLive || isPending)) return false;
+      if (_availabilityFilter == 3 && !isPending) return false;
       if (query.isEmpty) return true;
       return item.nameAr.toLowerCase().contains(query) ||
           item.nameEn.toLowerCase().contains(query);
     }).toList();
 
     final total = allItems.length;
-    final available = allItems.where((e) => e.isAvailable).length;
-    final unavailable = total - available;
+    final pending =
+        allItems.where((e) => e.isContentPendingApproval).length;
+    final available = allItems
+        .where((e) =>
+            e.isAvailable &&
+            !e.isOutOfStock &&
+            !e.isContentPendingApproval)
+        .length;
+    final unavailable = allItems
+        .where((e) =>
+            !(e.isAvailable && !e.isOutOfStock) &&
+            !e.isContentPendingApproval)
+        .length;
 
     if (serviceId == 'professionals') {
       return _buildProfessionalProfileTab(
@@ -533,17 +545,16 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
       child: ColoredBox(
         color: _bg,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
           children: [
             _ProductsToolbar(
               title: labels.productsTitleAr,
-              onSearchTap: () {
-                _searchFocusNode.requestFocus();
-              },
+              isSyncing: _isSyncingCatalog,
+              onSync: () => _syncCatalogNow(merchant),
               onAdd: () => _openAddForm(merchant, serviceId),
             ),
-            if (serviceIds.isNotEmpty) ...[
-              const SizedBox(height: 14),
+            if (serviceIds.length > 1) ...[
+              const SizedBox(height: 12),
               const Text(
                 'الخدمة النشطة',
                 style: TextStyle(
@@ -560,7 +571,7 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
                 onSelected: merchant.setMerchantActiveService,
               ),
             ],
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             _SearchField(
               controller: _searchController,
               focusNode: _searchFocusNode,
@@ -571,22 +582,19 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
                 setState(() {});
               },
             ),
-            const SizedBox(height: 14),
-            _StatsCard(
+            const SizedBox(height: 12),
+            _StatsFilterRail(
+              selectedIndex: _availabilityFilter,
               total: total,
               available: available,
               unavailable: unavailable,
-            ),
-            const SizedBox(height: 12),
-            _AvailabilityFilters(
-              selectedIndex: _availabilityFilter,
-              counts: [total, available, unavailable],
+              pending: pending,
               onSelected: (i) => setState(() => _availabilityFilter = i),
             ),
             if (serviceId == 'product' ||
                 serviceId == 'restaurant' ||
                 serviceId == 'bazar_ghaith') ...[
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               if (merchant.isBazaarApproved && _showBazaarApprovedNotice)
                 _BazaarApprovedBanner(
                   onDisplayed: () {
@@ -598,11 +606,7 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
                 )
               else if (!merchant.isBazaarApproved)
                 const _BazaarVisibilityBanner(),
-            ],
-            if (serviceId == 'product' ||
-                serviceId == 'restaurant' ||
-                serviceId == 'bazar_ghaith') ...[
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               _StoreSectionsBanner(
                 isRestaurant: serviceId == 'restaurant',
                 sectionCount: merchant.merchantProductSections.length,
@@ -615,18 +619,32 @@ class _MerchantProductsScreenState extends State<MerchantProductsScreen> {
                 },
               ),
             ],
-            const SizedBox(height: 14),
-            _SyncRow(
-              isSyncing: _isSyncingCatalog,
-              onSync: () => _syncCatalogNow(merchant),
-            ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             if (items.isEmpty)
-              _EmptyProductsCard(message: 'لا توجد ${labels.itemPluralAr} هنا')
+              _EmptyProductsCard(
+                message: query.isNotEmpty
+                    ? 'لا نتائج لهذا البحث'
+                    : 'لم تضف ${labels.itemPluralAr} بعد',
+                subtitle: query.isNotEmpty
+                    ? 'جرّب كلمة أخرى أو امسح البحث لعرض الكل.'
+                    : 'ابدأ بإضافة عنصر واحد — سيظهر هنا ويمكنك تعديل توفره لاحقاً.',
+                showClearSearch: query.isNotEmpty,
+                onClearSearch: query.isNotEmpty
+                    ? () {
+                        _searchController.clear();
+                        _searchFocusNode.unfocus();
+                        setState(() {});
+                      }
+                    : null,
+                onAdd: query.isEmpty
+                    ? () => _openAddForm(merchant, serviceId)
+                    : null,
+                addLabel: labels.addItemAr,
+              )
             else
               ...items.map(
                 (item) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.only(bottom: 10),
                   child: _PremiumProductCard(
                     item: item,
                     sectionLabel: (serviceId == 'product' ||
@@ -684,69 +702,78 @@ class _StoreSectionsBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE8E8E8)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFF3E0),
-              borderRadius: BorderRadius.circular(12),
+    final label = sectionCount == 0
+        ? (isRestaurant ? 'أنشئ أقسام المنيو' : 'أنشئ أقسام المتجر')
+        : '$sectionCount قسم';
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onManage,
+        borderRadius: BorderRadius.circular(12),
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            gradient: const LinearGradient(
+              begin: Alignment.centerRight,
+              end: Alignment.centerLeft,
+              colors: [AppColors.primary, AppColors.primaryLight],
             ),
-            child: const Icon(Icons.category_rounded, color: _brand),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.primary.withValues(alpha: 0.22),
+                blurRadius: 14,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  isRestaurant ? 'أقسام مطعمك' : 'أقسام متجرك',
+          child: Row(
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: const Icon(
+                  Icons.category_rounded,
+                  color: Colors.white,
+                  size: 14,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
                   style: const TextStyle(
                     fontFamily: 'Cairo',
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
                   ),
                 ),
-                Text(
-                  sectionCount == 0
-                      ? (isRestaurant
-                          ? 'أنشئ أقسام المنيو (بيتزا، شاورما…) قبل نشر الأصناف'
-                          : 'لم تُنشئ أقساماً بعد — الزبون يرى منتجاتك دون تنظيم')
-                      : '$sectionCount قسم — يرتب ${isRestaurant ? 'منيوك' : 'منتجاتك'} للزبون',
-                  style: TextStyle(
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  sectionCount == 0 ? 'إنشاء' : 'إدارة',
+                  style: const TextStyle(
                     fontFamily: 'Cairo',
                     fontSize: 12,
-                    color: Colors.grey.shade600,
-                    height: 1.35,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.accent,
                   ),
                 ),
-              ],
-            ),
-          ),
-          FilledButton(
-            onPressed: onManage,
-            style: AppButtonStyles.accentFilled(
-              borderRadius: BorderRadius.circular(12),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            ),
-            child: Text(
-              sectionCount == 0 ? 'إنشاء' : 'إدارة',
-              style: const TextStyle(
-                fontFamily: 'Cairo',
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -758,12 +785,14 @@ class _StoreSectionsBanner extends StatelessWidget {
 
 class _ProductsToolbar extends StatelessWidget {
   final String title;
-  final VoidCallback onSearchTap;
+  final bool isSyncing;
+  final VoidCallback onSync;
   final VoidCallback onAdd;
 
   const _ProductsToolbar({
     required this.title,
-    required this.onSearchTap,
+    required this.isSyncing,
+    required this.onSync,
     required this.onAdd,
   });
 
@@ -771,22 +800,43 @@ class _ProductsToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        _RoundIconButton(
-          icon: Icons.search_rounded,
-          onTap: onSearchTap,
-        ),
         Expanded(
           child: Text(
             title,
-            textAlign: TextAlign.center,
             style: const TextStyle(
               fontFamily: 'Cairo',
-              fontSize: 22,
+              fontSize: 20,
               fontWeight: FontWeight.w900,
-              color: AppColors.textPrimary,
+              color: AppColors.primary,
             ),
           ),
         ),
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: isSyncing ? null : onSync,
+            borderRadius: BorderRadius.circular(10),
+            child: Ink(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: isSyncing
+                  ? const Padding(
+                      padding: EdgeInsets.all(8),
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(
+                      Icons.sync_rounded,
+                      color: AppColors.primary,
+                      size: 18,
+                    ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
         Material(
           color: Colors.transparent,
           child: InkWell(
@@ -795,44 +845,26 @@ class _ProductsToolbar extends StatelessWidget {
             child: Ink(
               width: 44,
               height: 44,
-              decoration: const BoxDecoration(
-                color: AppColors.primary,
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [AppColors.accent, AppColors.accentDark],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.accent.withValues(alpha: 0.35),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
               ),
               child: const Icon(Icons.add_rounded, color: Colors.white, size: 24),
             ),
           ),
         ),
       ],
-    );
-  }
-}
-
-class _RoundIconButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-
-  const _RoundIconButton({required this.icon, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Ink(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFE8EEF0)),
-            boxShadow: _shadowSoft,
-          ),
-          child: Icon(icon, color: AppColors.primary, size: 20),
-        ),
-      ),
     );
   }
 }
@@ -1052,102 +1084,99 @@ class _ServiceChipStyle {
 // Stats & search
 // ─────────────────────────────────────────────────────────────
 
-class _StatsCard extends StatelessWidget {
+class _StatsFilterRail extends StatelessWidget {
+  final int selectedIndex;
   final int total;
   final int available;
   final int unavailable;
+  final int pending;
+  final ValueChanged<int> onSelected;
 
-  const _StatsCard({
+  const _StatsFilterRail({
+    required this.selectedIndex,
     required this.total,
     required this.available,
     required this.unavailable,
+    required this.pending,
+    required this.onSelected,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: _shadowSoft,
+    final tiles = <({String label, int value, Color activeColor})>[
+      (label: 'الكل', value: total, activeColor: AppColors.primaryDark),
+      (label: 'متاح', value: available, activeColor: const Color(0xFF1B8A5A)),
+      (
+        label: 'غير متاح',
+        value: unavailable,
+        activeColor: const Color(0xFFC23B3B)
       ),
-      child: IntrinsicHeight(
-        child: Row(
-          children: [
-            Expanded(
-              child: _StatColumn(
-                label: 'إجمالي المنتجات',
-                value: '$total',
-                valueColor: const Color(0xFF1C1C1E),
-              ),
-            ),
-            const VerticalDivider(width: 1, color: Color(0xFFE5E5EA)),
-            Expanded(
-              child: _StatColumn(
-                label: 'المنتجات المتاحة',
-                value: '$available',
-                valueColor: const Color(0xFF34C759),
-              ),
-            ),
-            const VerticalDivider(width: 1, color: Color(0xFFE5E5EA)),
-            Expanded(
-              child: _StatColumn(
-                label: 'المنتجات غير المتاحة',
-                value: '$unavailable',
-                valueColor: const Color(0xFFFF3B30),
-              ),
-            ),
+      (label: 'بانتظار', value: pending, activeColor: const Color(0xFFC47A12)),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppColors.primary.withValues(alpha: 0.07),
+            AppColors.accent.withValues(alpha: 0.08),
           ],
         ),
       ),
-    );
-  }
-}
-
-class _StatColumn extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color valueColor;
-
-  const _StatColumn({
-    required this.label,
-    required this.value,
-    required this.valueColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: TextStyle(
-            fontFamily: 'Cairo',
-            fontSize: 26,
-            fontWeight: FontWeight.w900,
-            color: valueColor,
-            height: 1,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF8E8E93),
-              height: 1.25,
+      child: Row(
+        children: [
+          for (var i = 0; i < tiles.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Expanded(
+              child: Material(
+                color: selectedIndex == i ? Colors.white : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                elevation: selectedIndex == i ? 2 : 0,
+                shadowColor: AppColors.primary.withValues(alpha: 0.14),
+                child: InkWell(
+                  onTap: () => onSelected(i),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      children: [
+                        Text(
+                          '${tiles[i].value}',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            height: 1.15,
+                            color: selectedIndex == i
+                                ? tiles[i].activeColor
+                                : AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          tiles[i].label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF6B7C80),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ),
-      ],
+          ],
+        ],
+      ),
     );
   }
 }
@@ -1167,143 +1196,62 @@ class _SearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: _shadowSoft,
+    return TextField(
+      controller: controller,
+      focusNode: focusNode,
+      onChanged: onChanged,
+      textDirection: TextDirection.rtl,
+      style: const TextStyle(
+        fontFamily: 'Cairo',
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
       ),
-      child: TextField(
-        controller: controller,
-        focusNode: focusNode,
-        onChanged: onChanged,
-        textDirection: TextDirection.rtl,
-        style: const TextStyle(fontFamily: 'Cairo', fontSize: 14),
-        decoration: InputDecoration(
-          hintText: 'ابحث باسم المنتج العربي أو الإنجليزي',
-          hintStyle: const TextStyle(
-            fontFamily: 'Cairo',
-            fontSize: 13,
-            color: Color(0xFFAEAEB2),
-          ),
-          prefixIcon: const Icon(
-            Icons.search_rounded,
-            color: Color(0xFF8E8E93),
-          ),
-          suffixIcon: IconButton(
-            onPressed: onClose,
-            icon: const Icon(
-              Icons.close_rounded,
-              color: Color(0xFF8E8E93),
-              size: 20,
-            ),
-            tooltip: 'إغلاق البحث',
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide.none,
-          ),
-          filled: true,
-          fillColor: Colors.white,
-          contentPadding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: InputDecoration(
+        hintText: 'ابحث عن منتج…',
+        hintStyle: const TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: Color(0xFF9AABAF),
         ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-// Action row
-// ─────────────────────────────────────────────────────────────
-
-class _AvailabilityFilters extends StatelessWidget {
-  final int selectedIndex;
-  final List<int> counts;
-  final ValueChanged<int> onSelected;
-
-  const _AvailabilityFilters({
-    required this.selectedIndex,
-    required this.counts,
-    required this.onSelected,
-  });
-
-  static const _labels = ['الكل', 'متاح', 'غير متاح'];
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 40,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: _labels.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final selected = selectedIndex == index;
-          final count = index < counts.length ? counts[index] : 0;
-          return GestureDetector(
-            onTap: () => onSelected(index),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: selected ? AppColors.accent : const Color(0xFFE8EEF0),
-                  width: selected ? 1.6 : 1,
+        prefixIcon: const Icon(
+          Icons.search_rounded,
+          color: Color(0xFF8A9CA0),
+          size: 20,
+        ),
+        suffixIcon: controller.text.isEmpty
+            ? null
+            : IconButton(
+                onPressed: onClose,
+                icon: const Icon(
+                  Icons.close_rounded,
+                  color: Color(0xFF8E8E93),
+                  size: 20,
                 ),
+                tooltip: 'مسح البحث',
               ),
-              child: Text(
-                count > 0 ? '${_labels[index]} ($count)' : _labels[index],
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: selected ? AppColors.accent : AppColors.textSecondary,
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _SyncRow extends StatelessWidget {
-  final bool isSyncing;
-  final VoidCallback onSync;
-
-  const _SyncRow({
-    required this.isSyncing,
-    required this.onSync,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: TextButton.icon(
-        onPressed: isSyncing ? null : onSync,
-        icon: isSyncing
-            ? const SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.sync_rounded, size: 18),
-        label: Text(
-          isSyncing ? 'جاري المزامنة...' : 'مزامنة المنتجات',
-          style: const TextStyle(
-            fontFamily: 'Cairo',
-            fontWeight: FontWeight.w700,
-            fontSize: 13,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(20),
+          borderSide: BorderSide(
+            color: AppColors.primary.withValues(alpha: 0.12),
           ),
         ),
-        style: TextButton.styleFrom(
-          foregroundColor: AppColors.primary,
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(20),
+          borderSide: BorderSide(
+            color: AppColors.primary.withValues(alpha: 0.1),
+          ),
         ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(20),
+          borderSide: BorderSide(
+            color: AppColors.primary.withValues(alpha: 0.28),
+            width: 1.5,
+          ),
+        ),
+        filled: true,
+        fillColor: Colors.white.withValues(alpha: 0.82),
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
       ),
     );
   }
@@ -1364,8 +1312,14 @@ class _PremiumProductCard extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFE8EEF0)),
-            boxShadow: _shadowSoft,
+            border: Border.all(color: const Color(0xFFE4EAEC)),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.primary.withValues(alpha: 0.05),
+                blurRadius: 12,
+                offset: const Offset(0, 3),
+              ),
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1516,53 +1470,21 @@ class _PremiumProductCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Row(
                 children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: onEdit,
-                      icon: const Icon(Icons.edit_rounded, size: 16),
-                      label: const Text(
-                        'تعديل',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primary,
-                        side: const BorderSide(color: AppColors.primary),
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
+                  _CardActionButton(
+                    icon: Icons.edit_rounded,
+                    label: 'تعديل',
+                    color: AppColors.primary,
+                    onTap: onEdit,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: onDelete,
-                      icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                      label: const Text(
-                        'حذف',
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFFC62828),
-                        side: BorderSide(
-                          color: const Color(0xFFC62828).withValues(alpha: 0.45),
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
+                  const SizedBox(width: 8),
+                  _CardActionButton(
+                    icon: Icons.delete_outline_rounded,
+                    label: 'حذف',
+                    color: const Color(0xFFC23B3B),
+                    onTap: onDelete,
                   ),
                 ],
               ),
@@ -1574,38 +1496,170 @@ class _PremiumProductCard extends StatelessWidget {
   }
 }
 
+class _CardActionButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _CardActionButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Material(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 16, color: color),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12.5,
+                    color: color,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _EmptyProductsCard extends StatelessWidget {
   final String message;
+  final String subtitle;
+  final bool showClearSearch;
+  final VoidCallback? onClearSearch;
+  final VoidCallback? onAdd;
+  final String? addLabel;
 
-  const _EmptyProductsCard({required this.message});
+  const _EmptyProductsCard({
+    required this.message,
+    required this.subtitle,
+    this.showClearSearch = false,
+    this.onClearSearch,
+    this.onAdd,
+    this.addLabel,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
+      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 22),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: _shadowSoft,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE4EAEC)),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.04),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(
         children: [
-          Icon(
-            Icons.inventory_2_outlined,
-            size: 56,
-            color: const Color(0xFF8E8E93).withValues(alpha: 0.45),
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  AppColors.primary.withValues(alpha: 0.12),
+                  AppColors.accent.withValues(alpha: 0.14),
+                ],
+              ),
+            ),
+            child: Icon(
+              showClearSearch
+                  ? Icons.search_off_rounded
+                  : Icons.inventory_2_outlined,
+              size: 34,
+              color: AppColors.primary,
+            ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           Text(
             message,
+            textAlign: TextAlign.center,
             style: const TextStyle(
               fontFamily: 'Cairo',
               fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF8E8E93),
+              fontWeight: FontWeight.w900,
+              color: AppColors.textPrimary,
             ),
           ),
+          const SizedBox(height: 6),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF6B7C80),
+              height: 1.45,
+            ),
+          ),
+          if (showClearSearch && onClearSearch != null) ...[
+            const SizedBox(height: 14),
+            TextButton(
+              onPressed: onClearSearch,
+              child: const Text(
+                'مسح البحث',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+          if (onAdd != null) ...[
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: onAdd,
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: Text(
+                addLabel ?? 'إضافة',
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.accent,
+                foregroundColor: Colors.white,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

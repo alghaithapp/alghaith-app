@@ -27,6 +27,10 @@ class AppNavigationState {
   bool pendingBeautyCustomerPublish = false;
   String? pendingBeautySubCategory;
 
+  /// بعد تسجيل الدخول من «انشر منتجك» في التسوق.
+  bool pendingShoppingCustomerPublish = false;
+  String? pendingShoppingSubCategoryId;
+
   void reset() {
     pendingMainTab = null;
     pendingMerchantTab = null;
@@ -43,6 +47,8 @@ class AppNavigationState {
     pendingPharmacyCustomerPublish = false;
     pendingBeautyCustomerPublish = false;
     pendingBeautySubCategory = null;
+    pendingShoppingCustomerPublish = false;
+    pendingShoppingSubCategoryId = null;
   }
 
   void requestRealEstateCustomerPublish() {
@@ -134,6 +140,22 @@ class AppNavigationState {
     pendingBeautySubCategory = null;
     pendingPharmacyCustomerPublish = false;
     return (sub == null || sub.isEmpty) ? 'صيدلية' : sub;
+  }
+
+  void requestShoppingCustomerPublish({required String subCategoryId}) {
+    pendingShoppingCustomerPublish = true;
+    pendingShoppingSubCategoryId = subCategoryId.trim();
+  }
+
+  void clearShoppingCustomerPublish() {
+    pendingShoppingCustomerPublish = false;
+    pendingShoppingSubCategoryId = null;
+  }
+
+  bool takePendingShoppingCustomerPublish() {
+    if (!pendingShoppingCustomerPublish) return false;
+    pendingShoppingCustomerPublish = false;
+    return true;
   }
 
   void requestMainShellTab(int index) {

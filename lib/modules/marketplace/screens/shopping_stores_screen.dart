@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:provider/provider.dart';
 
 import '../../../core/catalog/food_venue_types.dart';
 import '../../../core/catalog/marketplace_catalog.dart';
@@ -11,23 +10,18 @@ import '../../../core/eden_printing.dart';
 import '../../../core/storage/catalog_cache.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
-import '../../../providers/app_provider.dart';
 import '../providers/customer_provider_context.dart';
 import '../restaurant_publish_flow.dart';
 import '../beauty_publish_flow.dart';
+import '../shopping_product_publish_flow.dart';
+import 'customer_store_shell.dart';
 import 'my_customer_beauty_screen.dart';
 import '../services/customer_service.dart';
 import '../../../services/supabase_service.dart';
-import '../../../utils/extensions.dart';
 import '../../../utils/guest_gate.dart';
-import '../../../utils/helpers.dart';
 import '../../../services/image_storage_service.dart';
-import '../../../utils/merchant_product_sections.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../widgets/app_image.dart';
-import '../../../widgets/product_image_preview.dart';
-import '../../../widgets/service_navigation_buttons.dart';
-import 'cart_screen.dart';
 import 'shopping_shared_widgets.dart';
 import 'service_provider_detail_screen.dart';
 import 'shopping_store_menu_screen.dart';
@@ -87,6 +81,8 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   final ScrollController _scrollController = ScrollController();
 
   bool _hasMyBeautyListing = false;
+  bool _hasMyShoppingStore = false;
+  bool _hasMyRestaurant = false;
 
   final List<String> _filters = FoodVenueTypes.venueFilterOptions;
 
@@ -161,12 +157,30 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     {'label': 'متاجر', 'key': 'shopping', 'icon': 'shopping'},
   ];
 
+  bool get _isShoppingProductPublishBrowse {
+    final serviceId = widget.serviceId?.trim() ?? '';
+    final channel = widget.marketplaceCategory?.trim() ?? '';
+    return !_isBazaarChannel &&
+        widget.storeKind == MerchantStoreKind.shopping &&
+        (serviceId == 'product' || channel == 'product') &&
+        (widget.subCategory?.id.trim().isNotEmpty ?? false);
+  }
+
+  /// نشر/إدارة مطعم — قسم المطاعم فقط (البازار له زر نشر موحّد).
+  bool get _showRestaurantCustomerPublishCta => _isRestaurantsSection;
+
+  /// نشر منتج تسوق من قسم فرعي، أو زر النشر الموحّد في بازار الغيث.
+  bool get _showShoppingCustomerPublishCta =>
+      _isShoppingProductPublishBrowse || _isBazaarChannel;
+
   @override
   void initState() {
     super.initState();
     _bazaarKindFilter = widget.bazaarKindFilter ?? 'all';
     unawaited(_bootstrapStores());
     unawaited(_refreshMyBeautyListingFlag());
+    unawaited(_refreshMyShoppingStoreFlag());
+    unawaited(_refreshMyRestaurantFlag());
   }
 
   String? get _beautyListingSubCategory {
@@ -221,6 +235,179 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     } catch (_) {
       if (mounted) setState(() => _hasMyBeautyListing = false);
     }
+  }
+
+  Future<void> _refreshMyShoppingStoreFlag() async {
+    if (!_isShoppingProductPublishBrowse && !_isBazaarChannel) return;
+    try {
+      final has = await SupabaseService.hasMyShoppingStore();
+      if (!mounted) return;
+      setState(() => _hasMyShoppingStore = has);
+    } catch (_) {
+      if (mounted) setState(() => _hasMyShoppingStore = false);
+    }
+  }
+
+  Future<void> _refreshMyRestaurantFlag() async {
+    if (!_isRestaurantsSection && !_isBazaarChannel) return;
+    try {
+      final row = await SupabaseService.loadMyCustomerRestaurant();
+      if (!mounted) return;
+      final has = row != null &&
+          ((row['id']?.toString().trim().isNotEmpty ?? false) ||
+              (row['store_name']?.toString().trim().isNotEmpty ?? false) ||
+              (row['storeName']?.toString().trim().isNotEmpty ?? false) ||
+              (row['name']?.toString().trim().isNotEmpty ?? false));
+      setState(() => _hasMyRestaurant = has);
+    } catch (_) {
+      if (mounted) setState(() => _hasMyRestaurant = false);
+    }
+  }
+
+  Future<MarketplaceSubCategory?> _pickShoppingSubCategoryForPublish() async {
+    final subs = MarketplaceCatalog.shoppingSubCategories
+        .where((s) => !MarketplaceCatalog.isAdultOnlyShoppingSubCategory(s.id))
+        .toList();
+    if (subs.isEmpty) return null;
+    return showModalBottomSheet<MarketplaceSubCategory>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Text(
+                  'اختر قسم المنتج',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w900,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.55,
+                ),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: subs.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final sub = subs[index];
+                    return ListTile(
+                      title: Text(
+                        sub.titleAr,
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      trailing: const Icon(Icons.chevron_left_rounded),
+                      onTap: () => Navigator.of(sheetContext).pop(sub),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _openShoppingProductPublish() async {
+    String? subId = widget.subCategory?.id.trim();
+    String? subTitle = widget.subCategory?.titleAr.trim();
+    if (subId == null || subId.isEmpty) {
+      final picked = await _pickShoppingSubCategoryForPublish();
+      if (picked == null || !mounted) return;
+      subId = picked.id;
+      subTitle = picked.titleAr;
+    }
+    if (!mounted) return;
+    final saved = await ShoppingProductPublishFlow.open(
+      context,
+      subCategoryId: subId,
+      subCategoryTitleAr: subTitle,
+    );
+    if (saved == true && mounted) {
+      unawaited(_refreshMyShoppingStoreFlag());
+      unawaited(_bootstrapStores());
+    }
+  }
+
+  /// من بازار الغيث: زر واحد → مطعم/كوفي أو منتج متجر.
+  Future<void> _openBazaarUnifiedPublish() async {
+    final kind = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Text(
+                  'ماذا تريد أن تنشر؟',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w900,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.restaurant_rounded),
+                title: const Text(
+                  'مطعم أو كوفي',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                trailing: const Icon(Icons.chevron_left_rounded),
+                onTap: () => Navigator.of(sheetContext).pop('restaurant'),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.shopping_bag_outlined),
+                title: const Text(
+                  'منتج متجر',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                trailing: const Icon(Icons.chevron_left_rounded),
+                onTap: () => Navigator.of(sheetContext).pop('product'),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+    if (!mounted || kind == null) return;
+    if (kind == 'restaurant') {
+      final saved = await RestaurantPublishFlow.open(context);
+      if (saved == true && mounted) {
+        unawaited(_refreshMyRestaurantFlag());
+        unawaited(_bootstrapStores());
+      }
+      return;
+    }
+    await _openShoppingProductPublish();
   }
 
   void _openMyBeautyListings() {
@@ -1334,9 +1521,8 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final appProvider = context.read<AppProvider>();
     final customer = context.watchCustomerProvider();
-    final primaryRed = const Color(0xFFF5A01D);
+    const primaryRed = Color(0xFFF5A01D);
     final headerTitle = widget.titleAr ??
         (widget.storeKind == MerchantStoreKind.restaurant
             ? FoodVenueTypes.sectionTitleAr
@@ -1810,51 +1996,261 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                     ),
 
                   // زر تسجيل منشأة (مطعم/كوفي) من حساب الزبون — قسم المطاعم فقط
-                  if (_isRestaurantsSection)
+                  if (_showRestaurantCustomerPublishCta)
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
-                        child: Material(
-                          color: AppColors.primary,
-                          borderRadius: BorderRadius.circular(14),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () =>
-                                RestaurantPublishFlow.open(context),
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 12,
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.storefront_rounded,
-                                    color: Colors.white,
-                                    size: 22,
+                        child: Column(
+                          children: [
+                            Material(
+                              color: AppColors.primary,
+                              borderRadius: BorderRadius.circular(14),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () async {
+                                  final saved =
+                                      await RestaurantPublishFlow.open(context);
+                                  if (saved == true) {
+                                    unawaited(_refreshMyRestaurantFlag());
+                                  }
+                                },
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
                                   ),
-                                  SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      'سجّل مطعمك أو كوفي الخاص بك — وابدأ باستقبال الطلبات',
-                                      style: TextStyle(
-                                        fontFamily: 'Cairo',
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w900,
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.storefront_rounded,
                                         color: Colors.white,
-                                        height: 1.4,
+                                        size: 22,
                                       ),
-                                    ),
+                                      SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          'سجّل مطعمك أو كوفي الخاص بك — وابدأ باستقبال الطلبات',
+                                          style: TextStyle(
+                                            fontFamily: 'Cairo',
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w900,
+                                            color: Colors.white,
+                                            height: 1.4,
+                                          ),
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.arrow_back_ios_new_rounded,
+                                        color: Colors.white,
+                                        size: 16,
+                                      ),
+                                    ],
                                   ),
-                                  Icon(
-                                    Icons.arrow_back_ios_new_rounded,
-                                    color: Colors.white,
-                                    size: 16,
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
-                          ),
+                            if (_hasMyRestaurant) ...[
+                              const SizedBox(height: 8),
+                              Material(
+                                color: AppColors.accent,
+                                borderRadius: BorderRadius.circular(14),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () => CustomerStoreShell.open(
+                                    context,
+                                    mode: 'restaurant',
+                                  ),
+                                  child: const Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 12,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.dashboard_customize_rounded,
+                                          color: Colors.white,
+                                          size: 22,
+                                        ),
+                                        SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            'إدارة مطعمي — المنتجات والطلبات والإعدادات',
+                                            style: TextStyle(
+                                              fontFamily: 'Cairo',
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w900,
+                                              color: Colors.white,
+                                              height: 1.4,
+                                            ),
+                                          ),
+                                        ),
+                                        Icon(
+                                          Icons.arrow_back_ios_new_rounded,
+                                          color: Colors.white,
+                                          size: 16,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+
+                  // نشر منتج تسوق + إدارة المتجر — أقسام التسوق
+                  // بازار الغيث: زر نشر موحّد (مطعم أو منتج) + أزرار الإدارة إن وُجدت
+                  if (_showShoppingCustomerPublishCta)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+                        child: Column(
+                          children: [
+                            Material(
+                              color: AppColors.primary,
+                              borderRadius: BorderRadius.circular(14),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: _isBazaarChannel
+                                    ? _openBazaarUnifiedPublish
+                                    : _openShoppingProductPublish,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        _isBazaarChannel
+                                            ? Icons.storefront_rounded
+                                            : Icons.add_shopping_cart_rounded,
+                                        color: Colors.white,
+                                        size: 22,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          _isBazaarChannel
+                                              ? 'انشر منتجك في بازار الغيث'
+                                              : 'انشر منتجك في ${widget.subCategory?.titleAr ?? 'التسوق'}',
+                                          style: const TextStyle(
+                                            fontFamily: 'Cairo',
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w900,
+                                            color: Colors.white,
+                                            height: 1.4,
+                                          ),
+                                        ),
+                                      ),
+                                      const Icon(
+                                        Icons.arrow_back_ios_new_rounded,
+                                        color: Colors.white,
+                                        size: 16,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (_isBazaarChannel && _hasMyRestaurant) ...[
+                              const SizedBox(height: 8),
+                              Material(
+                                color: AppColors.accent,
+                                borderRadius: BorderRadius.circular(14),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () => CustomerStoreShell.open(
+                                    context,
+                                    mode: 'restaurant',
+                                  ),
+                                  child: const Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 12,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.dashboard_customize_rounded,
+                                          color: Colors.white,
+                                          size: 22,
+                                        ),
+                                        SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            'إدارة مطعمي — المنتجات والطلبات والإعدادات',
+                                            style: TextStyle(
+                                              fontFamily: 'Cairo',
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w900,
+                                              color: Colors.white,
+                                              height: 1.4,
+                                            ),
+                                          ),
+                                        ),
+                                        Icon(
+                                          Icons.arrow_back_ios_new_rounded,
+                                          color: Colors.white,
+                                          size: 16,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                            if (_hasMyShoppingStore) ...[
+                              const SizedBox(height: 8),
+                              Material(
+                                color: AppColors.accent,
+                                borderRadius: BorderRadius.circular(14),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () =>
+                                      ShoppingProductPublishFlow.openManageStore(
+                                    context,
+                                  ),
+                                  child: const Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 12,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.dashboard_customize_rounded,
+                                          color: Colors.white,
+                                          size: 22,
+                                        ),
+                                        SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            'إدارة متجري — المنتجات والطلبات والإعدادات',
+                                            style: TextStyle(
+                                              fontFamily: 'Cairo',
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w900,
+                                              color: Colors.white,
+                                              height: 1.4,
+                                            ),
+                                          ),
+                                        ),
+                                        Icon(
+                                          Icons.arrow_back_ios_new_rounded,
+                                          color: Colors.white,
+                                          size: 16,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ),

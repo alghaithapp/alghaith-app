@@ -1,0 +1,1531 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title>موكاب — الطلبات | الغيث</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #145B66;
+      --primary-dark: #0F4F5C;
+      --primary-light: #1A6B78;
+      --accent: #F5A01D;
+      --accent-dark: #DB8E15;
+      --scaffold: #F2F2F7;
+      --card: #FFFFFF;
+      --text: #1A1A1A;
+      --muted: #6B7C80;
+      --line: #E4EAEC;
+      --soft: #F7F9FA;
+      --radius: 18px;
+      --ok: #1B8A5A;
+      --warn: #C47A12;
+      --danger: #C23B3B;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      min-height: 100%;
+      font-family: "Cairo", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse 90% 55% at 80% -10%, rgba(245, 160, 29, 0.16), transparent 55%),
+        radial-gradient(ellipse 80% 50% at 10% 100%, rgba(20, 91, 102, 0.12), transparent 50%),
+        linear-gradient(180deg, #F7F9FA 0%, #E8EEF0 100%);
+    }
+
+    body {
+      display: flex;
+      justify-content: center;
+      padding: 28px 16px 48px;
+    }
+
+    .stage { width: min(420px, 100%); }
+
+    .stage-note {
+      text-align: center;
+      margin-bottom: 14px;
+    }
+    .stage-note .tag {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(245, 160, 29, 0.16);
+      color: var(--accent-dark);
+      font-size: 0.72rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .stage-note h1 {
+      font-size: 1.15rem;
+      font-weight: 900;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+    .stage-note p {
+      font-size: 0.84rem;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    .demo-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin-bottom: 16px;
+    }
+    .demo-btn {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--primary);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 8px 14px;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(20, 91, 102, 0.06);
+      transition: background 0.15s, border-color 0.15s, transform 0.12s;
+    }
+    .demo-btn:hover { border-color: rgba(20, 91, 102, 0.35); }
+    .demo-btn:active { transform: scale(0.97); }
+    .demo-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .demo-btn:focus-visible {
+      outline: 3px solid rgba(20, 91, 102, 0.3);
+      outline-offset: 2px;
+    }
+
+    .phone {
+      background: #111;
+      border-radius: 38px;
+      padding: 11px;
+      box-shadow: 0 36px 90px rgba(0, 0, 0, 0.28);
+    }
+
+    .screen {
+      height: 820px;
+      border-radius: 28px;
+      overflow: hidden;
+      background: var(--scaffold);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .shell-nav {
+      flex-shrink: 0;
+      background: linear-gradient(155deg, var(--primary-light), var(--primary-dark));
+      color: #fff;
+      padding: 14px 16px 16px;
+    }
+    .shell-nav-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .shell-close {
+      width: 38px;
+      height: 38px;
+      border: none;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      font-size: 1.2rem;
+      line-height: 1;
+      font-family: inherit;
+      flex-shrink: 0;
+    }
+    .shell-close:active { transform: scale(0.96); }
+    .shell-nav h2 {
+      font-size: 1.05rem;
+      font-weight: 900;
+    }
+    .shell-nav .sub {
+      margin-top: 2px;
+      font-size: 0.74rem;
+      opacity: 0.88;
+      font-weight: 600;
+    }
+    .sync-dot {
+      margin-right: auto;
+      width: 34px;
+      height: 34px;
+      border: none;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .sync-dot svg {
+      width: 16px;
+      height: 16px;
+      fill: currentColor;
+      opacity: 0.92;
+    }
+    .sync-dot.spinning svg {
+      animation: spin 0.7s linear;
+    }
+
+    .scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 14px 12px;
+      scrollbar-width: none;
+    }
+    .scroll::-webkit-scrollbar { display: none; }
+
+    .tab-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      animation: fadeUp 0.4s ease both;
+    }
+    .tab-head h3 {
+      font-size: 1.2rem;
+      font-weight: 900;
+      color: var(--primary);
+    }
+    .head-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .head-btn {
+      width: 40px;
+      height: 40px;
+      border: 1px solid var(--line);
+      background: #fff;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      color: var(--primary);
+      box-shadow: 0 2px 8px rgba(20, 91, 102, 0.06);
+      transition: background 0.15s, border-color 0.15s, transform 0.12s, color 0.15s;
+    }
+    .head-btn svg {
+      width: 18px;
+      height: 18px;
+      fill: currentColor;
+    }
+    .head-btn:hover {
+      border-color: rgba(20, 91, 102, 0.3);
+    }
+    .head-btn:active { transform: scale(0.94); }
+    .head-btn.active {
+      background: rgba(20, 91, 102, 0.1);
+      border-color: rgba(20, 91, 102, 0.28);
+      color: var(--primary-dark);
+    }
+    .head-btn:focus-visible {
+      outline: 3px solid rgba(20, 91, 102, 0.3);
+      outline-offset: 2px;
+    }
+
+    .search-wrap {
+      position: relative;
+      margin-bottom: 14px;
+      max-height: 0;
+      opacity: 0;
+      overflow: hidden;
+      transition: max-height 0.28s ease, opacity 0.22s ease, margin 0.22s ease;
+    }
+    .search-wrap.open {
+      max-height: 56px;
+      opacity: 1;
+      animation: fadeUp 0.35s ease both;
+    }
+    .search-wrap.always-open {
+      max-height: none;
+      opacity: 1;
+      overflow: visible;
+      animation: fadeUp 0.45s ease both;
+      animation-delay: 0.04s;
+    }
+    .search-wrap svg {
+      position: absolute;
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 18px;
+      height: 18px;
+      fill: #8A9CA0;
+      pointer-events: none;
+    }
+    .search-wrap input {
+      width: 100%;
+      border: none;
+      background: rgba(255, 255, 255, 0.55);
+      border-radius: 20px;
+      padding: 11px 44px 11px 14px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text);
+      outline: none;
+      box-shadow: inset 0 0 0 1px rgba(20, 91, 102, 0.06);
+      transition: background 0.15s, box-shadow 0.15s;
+    }
+    .search-wrap input::placeholder { color: #9AABAF; font-weight: 600; }
+    .search-wrap input:focus {
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow:
+        inset 0 0 0 1px rgba(20, 91, 102, 0.18),
+        0 0 0 3px rgba(20, 91, 102, 0.1);
+    }
+
+    /* Status rail — teal/amber strip, elevated active chip */
+    .status-rail {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 14px;
+      padding: 8px;
+      border-radius: 16px;
+      background:
+        linear-gradient(135deg, rgba(20, 91, 102, 0.1), rgba(245, 160, 29, 0.12));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+      animation: fadeUp 0.45s ease both;
+      animation-delay: 0.08s;
+    }
+    .status-tab {
+      border: none;
+      background: transparent;
+      border-radius: 12px;
+      padding: 9px 4px 8px;
+      text-align: center;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.18s, box-shadow 0.18s, transform 0.12s;
+      position: relative;
+    }
+    .status-tab:active { transform: scale(0.96); }
+    .status-tab .num {
+      display: block;
+      font-size: 1.12rem;
+      font-weight: 900;
+      color: var(--primary);
+      line-height: 1.15;
+      transition: color 0.15s;
+    }
+    .status-tab .lbl {
+      display: block;
+      font-size: 0.64rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+    .status-tab.active {
+      background: #fff;
+      box-shadow: 0 4px 14px rgba(20, 91, 102, 0.16);
+    }
+    .status-tab[data-status="pending"].active .num { color: var(--warn); }
+    .status-tab[data-status="active"].active .num { color: var(--primary-dark); }
+    .status-tab[data-status="completed"].active .num { color: var(--ok); }
+    .status-tab[data-status="cancelled"].active .num { color: var(--danger); }
+    .status-tab:focus-visible {
+      outline: 3px solid rgba(20, 91, 102, 0.3);
+      outline-offset: 1px;
+    }
+    .status-tab .pulse-dot {
+      position: absolute;
+      top: 6px;
+      left: 8px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 0 rgba(245, 160, 29, 0.5);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .status-tab[data-status="pending"] .pulse-dot.has {
+      opacity: 1;
+      animation: softRing 1.6s ease infinite;
+    }
+
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-bottom: 8px;
+    }
+
+    .order {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 13px 13px 12px;
+      box-shadow: 0 3px 12px rgba(20, 91, 102, 0.05);
+      animation: fadeUp 0.45s ease both;
+      cursor: pointer;
+      transition: opacity 0.25s, box-shadow 0.2s, transform 0.15s;
+    }
+    .order:nth-child(1) { animation-delay: 0.12s; }
+    .order:nth-child(2) { animation-delay: 0.18s; }
+    .order:nth-child(3) { animation-delay: 0.24s; }
+    .order:nth-child(4) { animation-delay: 0.3s; }
+    .order.hidden { display: none; }
+    .order.leaving {
+      opacity: 0;
+      transform: translateX(-12px) scale(0.98);
+      pointer-events: none;
+    }
+    .order.flash {
+      animation: cardFlash 0.4s ease;
+    }
+    .order:active { transform: scale(0.995); }
+
+    .order-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .order-id {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+    }
+    .badge {
+      flex-shrink: 0;
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 8px;
+      line-height: 1.4;
+      white-space: nowrap;
+    }
+    .badge.pending {
+      background: rgba(245, 160, 29, 0.16);
+      color: var(--warn);
+    }
+    .badge.active {
+      background: rgba(20, 91, 102, 0.12);
+      color: var(--primary-dark);
+    }
+    .badge.completed {
+      background: rgba(27, 138, 90, 0.12);
+      color: var(--ok);
+    }
+    .badge.cancelled {
+      background: rgba(194, 59, 59, 0.1);
+      color: var(--danger);
+    }
+    .badge.cancel-req {
+      background: rgba(194, 59, 59, 0.12);
+      color: var(--danger);
+    }
+
+    .customer-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .avatar {
+      width: 42px;
+      height: 42px;
+      border-radius: 14px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      font-size: 1rem;
+      font-weight: 900;
+      color: #fff;
+      background: linear-gradient(145deg, var(--primary-light), var(--primary-dark));
+      box-shadow: 0 3px 10px rgba(20, 91, 102, 0.2);
+    }
+    .avatar.amber {
+      background: linear-gradient(145deg, var(--accent), var(--accent-dark));
+      box-shadow: 0 3px 10px rgba(245, 160, 29, 0.28);
+    }
+    .avatar.green {
+      background: linear-gradient(145deg, #2E9B6A, var(--ok));
+      box-shadow: 0 3px 10px rgba(27, 138, 90, 0.22);
+    }
+    .avatar.rose {
+      background: linear-gradient(145deg, #D45A5A, var(--danger));
+      box-shadow: 0 3px 10px rgba(194, 59, 59, 0.2);
+    }
+    .customer-meta { flex: 1; min-width: 0; }
+    .customer-name {
+      font-size: 0.95rem;
+      font-weight: 800;
+      color: var(--text);
+      line-height: 1.3;
+    }
+    .order-price {
+      font-size: 0.92rem;
+      font-weight: 900;
+      color: var(--primary);
+      flex-shrink: 0;
+    }
+
+    .order-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .order-meta span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .order-meta svg {
+      width: 13px;
+      height: 13px;
+      fill: currentColor;
+      opacity: 0.75;
+    }
+
+    .items-preview {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--soft);
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      line-height: 1.45;
+      border: 1px solid rgba(20, 91, 102, 0.05);
+    }
+    .items-preview strong {
+      color: var(--primary);
+      font-weight: 800;
+    }
+
+    .address {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 4px;
+      line-height: 1.45;
+    }
+    .address svg {
+      width: 14px;
+      height: 14px;
+      fill: var(--primary);
+      flex-shrink: 0;
+      margin-top: 2px;
+      opacity: 0.75;
+    }
+
+    .accept-timer {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 10px 0 8px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      background: rgba(245, 160, 29, 0.1);
+      border: 1px solid rgba(245, 160, 29, 0.2);
+    }
+    .accept-timer .bar {
+      flex: 1;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(245, 160, 29, 0.22);
+      overflow: hidden;
+    }
+    .accept-timer .bar i {
+      display: block;
+      height: 100%;
+      width: 68%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-dark));
+      animation: shrinkBar 45s linear both;
+    }
+    .accept-timer .secs {
+      font-size: 0.7rem;
+      font-weight: 800;
+      color: var(--warn);
+      white-space: nowrap;
+    }
+
+    .order-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .btn {
+      flex: 1;
+      border: none;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 800;
+      padding: 11px 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: transform 0.12s, filter 0.15s, background 0.15s, box-shadow 0.15s;
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn:focus-visible {
+      outline: 3px solid rgba(20, 91, 102, 0.3);
+      outline-offset: 2px;
+    }
+    .btn-reject {
+      flex: 0.85;
+      background: #fff;
+      color: var(--danger);
+      border: 1px solid rgba(194, 59, 59, 0.28);
+    }
+    .btn-reject:hover {
+      background: rgba(194, 59, 59, 0.06);
+    }
+    .btn-accept {
+      background: linear-gradient(145deg, var(--primary-light), var(--primary-dark));
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(20, 91, 102, 0.28);
+    }
+    .btn-accept:hover { filter: brightness(1.05); }
+    .btn-ready {
+      background: linear-gradient(145deg, var(--accent), var(--accent-dark));
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(245, 160, 29, 0.3);
+    }
+    .btn-ready:hover { filter: brightness(1.04); }
+    .btn-complete {
+      background: linear-gradient(145deg, #2E9B6A, var(--ok));
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(27, 138, 90, 0.25);
+    }
+    .btn-approve-cancel {
+      background: linear-gradient(145deg, var(--danger), #A83232);
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(194, 59, 59, 0.25);
+    }
+    .btn-deny-cancel {
+      background: #fff;
+      color: var(--primary);
+      border: 1px solid rgba(20, 91, 102, 0.25);
+    }
+
+    /* Empty + no-results */
+    .empty {
+      display: none;
+      text-align: center;
+      padding: 36px 16px 28px;
+      animation: fadeUp 0.4s ease both;
+    }
+    .empty.show { display: block; }
+    .empty-illu {
+      width: 140px;
+      height: 120px;
+      margin: 0 auto 16px;
+    }
+    .empty-illu svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .empty h4 {
+      font-size: 1.08rem;
+      font-weight: 900;
+      color: var(--primary);
+      margin-bottom: 6px;
+    }
+    .empty p {
+      font-size: 0.84rem;
+      color: var(--muted);
+      font-weight: 600;
+      line-height: 1.6;
+      max-width: 260px;
+      margin: 0 auto;
+    }
+
+    .no-results {
+      display: none;
+      text-align: center;
+      padding: 28px 16px 20px;
+      animation: fadeUp 0.35s ease both;
+    }
+    .no-results.show { display: block; }
+    .no-results-illu {
+      width: 110px;
+      height: 90px;
+      margin: 0 auto 12px;
+    }
+    .no-results-illu svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .no-results h4 {
+      font-size: 0.98rem;
+      font-weight: 900;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+    .no-results p {
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-weight: 600;
+      line-height: 1.55;
+      margin-bottom: 14px;
+    }
+    .clear-search {
+      border: 1px solid rgba(20, 91, 102, 0.25);
+      background: #fff;
+      color: var(--primary);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 800;
+      padding: 10px 18px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .clear-search:hover {
+      background: rgba(20, 91, 102, 0.06);
+      border-color: var(--primary);
+    }
+    .clear-search:active { transform: scale(0.97); }
+
+    .tabbar {
+      flex-shrink: 0;
+      background: #fff;
+      border-top: 1px solid var(--line);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 8px 6px 12px;
+      box-shadow: 0 -6px 20px rgba(20, 91, 102, 0.06);
+    }
+    .tab {
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 6px 4px;
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 0.68rem;
+      font-weight: 700;
+      border-radius: 12px;
+      transition: color 0.15s, background 0.15s;
+      position: relative;
+    }
+    .tab svg {
+      width: 22px;
+      height: 22px;
+      fill: currentColor;
+    }
+    .tab.active {
+      color: var(--primary);
+      background: rgba(20, 91, 102, 0.08);
+    }
+    .tab .tab-badge {
+      position: absolute;
+      top: 2px;
+      left: calc(50% + 8px);
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.62rem;
+      font-weight: 900;
+      display: grid;
+      place-items: center;
+      line-height: 1;
+      box-shadow: 0 2px 6px rgba(245, 160, 29, 0.4);
+    }
+    .tab:focus-visible {
+      outline: 2px solid rgba(20, 91, 102, 0.35);
+      outline-offset: 1px;
+    }
+
+    .toast {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 78px;
+      background: var(--primary-dark);
+      color: #fff;
+      padding: 12px 14px;
+      border-radius: 14px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-align: center;
+      box-shadow: 0 12px 28px rgba(15, 79, 92, 0.28);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 5;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .confirm {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 30, 34, 0.45);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 8;
+      padding: 16px;
+      animation: fadeIn 0.2s ease both;
+    }
+    .confirm.show { display: flex; }
+    .confirm-sheet {
+      width: 100%;
+      background: #fff;
+      border-radius: 20px;
+      padding: 18px 16px 16px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.2);
+      animation: sheetUp 0.28s ease both;
+    }
+    .confirm-sheet h4 {
+      font-size: 1.02rem;
+      font-weight: 900;
+      color: var(--primary);
+      margin-bottom: 6px;
+    }
+    .confirm-sheet p {
+      font-size: 0.84rem;
+      color: var(--muted);
+      font-weight: 600;
+      line-height: 1.55;
+      margin-bottom: 16px;
+    }
+    .confirm-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes sheetUp {
+      from { opacity: 0; transform: translateY(24px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(-360deg); }
+    }
+    @keyframes cardFlash {
+      0% { box-shadow: 0 0 0 0 rgba(27, 138, 90, 0); }
+      40% { box-shadow: 0 0 0 3px rgba(27, 138, 90, 0.22); }
+      100% { box-shadow: 0 3px 12px rgba(20, 91, 102, 0.05); }
+    }
+    @keyframes softRing {
+      0% { box-shadow: 0 0 0 0 rgba(245, 160, 29, 0.55); }
+      70% { box-shadow: 0 0 0 6px rgba(245, 160, 29, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(245, 160, 29, 0); }
+    }
+    @keyframes shrinkBar {
+      from { width: 68%; }
+      to { width: 12%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="stage-note">
+      <span class="tag">موكاب — مقترح تصميم</span>
+      <h1>إدارة الطلبات الواردة</h1>
+      <p>تبويب الطلبات داخل لوحة إدارة المتجر من حساب الزبون</p>
+    </div>
+
+    <div class="demo-bar">
+      <button type="button" class="demo-btn active" id="sortNewest" data-sort="newest">أحدث أولاً</button>
+      <button type="button" class="demo-btn" id="sortOldest" data-sort="oldest">أقدم أولاً</button>
+      <button type="button" class="demo-btn" id="toggleEmpty">حالة فارغة</button>
+    </div>
+
+    <div class="phone">
+      <div class="screen">
+        <header class="shell-nav">
+          <div class="shell-nav-row">
+            <button class="shell-close" type="button" aria-label="إغلاق">×</button>
+            <div>
+              <h2>إدارة متجري</h2>
+              <p class="sub">سوبرماركت الغيث</p>
+            </div>
+            <button class="sync-dot" type="button" id="syncBtn" aria-label="مزامنة" title="آخر مزامنة الآن">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="scroll">
+          <div class="tab-head">
+            <h3>الطلبات</h3>
+            <div class="head-actions">
+              <button type="button" class="head-btn" id="searchToggle" aria-label="بحث" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+              </button>
+              <button type="button" class="head-btn" id="sortToggle" aria-label="ترتيب" title="تبديل الترتيب">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="search-wrap always-open" id="searchWrap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+            <input type="search" id="searchInput" placeholder="ابحث برقم الطلب أو اسم الزبون…" autocomplete="off" />
+          </div>
+
+          <div class="status-rail" role="tablist" aria-label="فلترة حسب الحالة">
+            <button type="button" class="status-tab active" role="tab" aria-selected="true" data-status="pending">
+              <span class="pulse-dot" id="pendingDot"></span>
+              <span class="num" id="countPending">1</span>
+              <span class="lbl">واردة</span>
+            </button>
+            <button type="button" class="status-tab" role="tab" aria-selected="false" data-status="active">
+              <span class="num" id="countActive">2</span>
+              <span class="lbl">جارية</span>
+            </button>
+            <button type="button" class="status-tab" role="tab" aria-selected="false" data-status="completed">
+              <span class="num" id="countCompleted">1</span>
+              <span class="lbl">مكتملة</span>
+            </button>
+            <button type="button" class="status-tab" role="tab" aria-selected="false" data-status="cancelled">
+              <span class="num" id="countCancelled">1</span>
+              <span class="lbl">ملغاة</span>
+            </button>
+          </div>
+
+          <div class="list" id="orderList"></div>
+
+          <div class="no-results" id="noResults">
+            <div class="no-results-illu" aria-hidden="true">
+              <svg viewBox="0 0 110 90" xmlns="http://www.w3.org/2000/svg">
+                <ellipse cx="55" cy="78" rx="36" ry="6" fill="#145B66" opacity="0.08"/>
+                <rect x="28" y="22" width="54" height="44" rx="10" fill="#fff" stroke="#145B66" stroke-width="2" opacity="0.9"/>
+                <circle cx="48" cy="42" r="10" fill="none" stroke="#145B66" stroke-width="2.5"/>
+                <path d="M55 49l12 12" stroke="#F5A01D" stroke-width="3" stroke-linecap="round"/>
+                <path d="M38 18l4-8M72 18l-4-8M55 12v-6" stroke="#145B66" stroke-width="2" stroke-linecap="round" opacity="0.35"/>
+              </svg>
+            </div>
+            <h4>لا نتائج لهذا البحث</h4>
+            <p>جرّب رقم طلب أو اسم زبون آخر، أو امسح البحث.</p>
+            <button type="button" class="clear-search" id="clearSearch">مسح البحث</button>
+          </div>
+
+          <div class="empty" id="emptyState">
+            <div class="empty-illu" aria-hidden="true">
+              <svg viewBox="0 0 140 120" xmlns="http://www.w3.org/2000/svg">
+                <ellipse cx="70" cy="104" rx="42" ry="7" fill="#145B66" opacity="0.1"/>
+                <rect x="36" y="30" width="68" height="52" rx="12" fill="#fff" stroke="#145B66" stroke-width="2.2"/>
+                <rect x="48" y="44" width="44" height="5" rx="2.5" fill="#145B66" opacity="0.2"/>
+                <rect x="48" y="56" width="32" height="5" rx="2.5" fill="#145B66" opacity="0.12"/>
+                <rect x="48" y="68" width="38" height="5" rx="2.5" fill="#145B66" opacity="0.08"/>
+                <circle cx="102" cy="36" r="16" fill="#F5A01D"/>
+                <path d="M102 28v16M94 36h16" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity="0"/>
+                <path d="M96 36h12M102 30v12" stroke="#fff" stroke-width="0"/>
+                <path d="M95 36h14" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+                <circle cx="102" cy="36" r="3" fill="#fff"/>
+                <path d="M28 72c10-16 22-20 34-8" fill="none" stroke="#1A6B78" stroke-width="2" stroke-linecap="round" opacity="0.35"/>
+              </svg>
+            </div>
+            <h4 id="emptyTitle">لا طلبات واردة حالياً</h4>
+            <p id="emptyDesc">عندما يصل طلب جديد سيظهر هنا مع إمكانية القبول أو الرفض فوراً.</p>
+          </div>
+        </div>
+
+        <nav class="tabbar" aria-label="تبويبات المتجر">
+          <button type="button" class="tab" data-tab="products">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9h-4v4h-2v-4H9V9h4V5h2v4h4v2z"/></svg>
+            <span>المنتجات</span>
+          </button>
+          <button type="button" class="tab active" data-tab="orders">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg>
+            <span>الطلبات</span>
+            <span class="tab-badge" id="tabOrdersBadge">1</span>
+          </button>
+          <button type="button" class="tab" data-tab="store">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4H4v2h16V4zm1 10v-2l-1-5H4l-1 5v2h1v6h10v-6h4v6h2v-6h1zm-9 4H6v-4h6v4z"/></svg>
+            <span>المتجر</span>
+          </button>
+        </nav>
+
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+        <div class="confirm" id="confirm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+          <div class="confirm-sheet">
+            <h4 id="confirmTitle">رفض الطلب؟</h4>
+            <p id="confirmDesc">سيتم إشعار الزبون برفض الطلب. يمكنك التراجع لاحقاً من السجل فقط.</p>
+            <div class="confirm-actions">
+              <button type="button" class="btn btn-deny-cancel" id="confirmCancel">إلغاء</button>
+              <button type="button" class="btn btn-approve-cancel" id="confirmOk">رفض الطلب</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const emptyCopy = {
+      pending: {
+        title: "لا طلبات واردة حالياً",
+        desc: "عندما يصل طلب جديد سيظهر هنا مع إمكانية القبول أو الرفض فوراً.",
+      },
+      active: {
+        title: "لا طلبات جارية",
+        desc: "الطلبات المقبولة وقيد التحضير أو التوصيل ستظهر في هذا التبويب.",
+      },
+      completed: {
+        title: "لا طلبات مكتملة",
+        desc: "بعد إكمال التوصيل ستُعرض الطلبات هنا للمراجعة السريعة.",
+      },
+      cancelled: {
+        title: "لا طلبات ملغاة",
+        desc: "الطلبات المرفوضة أو الملغاة ستُحفظ هنا للرجوع إليها.",
+      },
+    };
+
+    const avatarTone = { أ: "amber", س: "", م: "green", خ: "rose", ع: "amber" };
+
+    let statusFilter = "pending";
+    let sortNewest = true;
+    let emptyMode = false;
+    let toastTimer;
+    let pendingRejectId = null;
+    let nextId = 5;
+
+    let orders = [
+      {
+        id: 1,
+        code: "#4821",
+        customer: "أحمد علي",
+        price: "18,500",
+        itemsCount: 2,
+        minsAgo: 3,
+        items: "رز بسمتي · زيت نباتي",
+        address: "الكرادة — شارع 62 قرب المخبز",
+        status: "pending",
+        cancelRequest: false,
+        createdAt: Date.now() - 3 * 60000,
+      },
+      {
+        id: 2,
+        code: "#4818",
+        customer: "سارة محمد",
+        price: "24,000",
+        itemsCount: 3,
+        minsAgo: 18,
+        items: "حليب · خبز تنور · عسل طبيعي",
+        address: "الجادرية — مجمع الزهور",
+        status: "active",
+        cancelRequest: false,
+        fulfillment: "delivery",
+        createdAt: Date.now() - 18 * 60000,
+      },
+      {
+        id: 3,
+        code: "#4805",
+        customer: "مريم حسن",
+        price: "9,750",
+        itemsCount: 1,
+        minsAgo: 95,
+        items: "زيتون أسود 500غ",
+        address: "المنصور — حي المتنبي",
+        status: "completed",
+        cancelRequest: false,
+        createdAt: Date.now() - 95 * 60000,
+      },
+      {
+        id: 4,
+        code: "#4799",
+        customer: "خالد يوسف",
+        price: "15,200",
+        itemsCount: 2,
+        minsAgo: 140,
+        items: "طحينية · تمر إخلاص",
+        address: "الأعظمية — شارع الرشيد",
+        status: "cancelled",
+        cancelRequest: false,
+        createdAt: Date.now() - 140 * 60000,
+      },
+      {
+        id: 5,
+        code: "#4820",
+        customer: "علي كريم",
+        price: "11,000",
+        itemsCount: 2,
+        minsAgo: 7,
+        items: "لبن رائب · جبنة بيضاء",
+        address: "زيونة — قرب مول بغداد",
+        status: "active",
+        cancelRequest: true,
+        fulfillment: "delivery",
+        createdAt: Date.now() - 7 * 60000,
+        hiddenUntilFilter: true,
+      },
+    ];
+    nextId = 6;
+
+    const toast = document.getElementById("toast");
+    const listEl = document.getElementById("orderList");
+    const emptyEl = document.getElementById("emptyState");
+    const noResults = document.getElementById("noResults");
+    const searchInput = document.getElementById("searchInput");
+    const confirmEl = document.getElementById("confirm");
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 1800);
+    }
+
+    function initial(name) {
+      return (name || "?").trim().charAt(0);
+    }
+
+    function avatarClass(name) {
+      const ch = initial(name);
+      return avatarTone[ch] || "";
+    }
+
+    function statusLabel(o) {
+      if (o.cancelRequest && o.status === "active") return "طلب إلغاء";
+      if (o.status === "pending") return "وارد";
+      if (o.status === "active") return o.fulfillment === "delivery" ? "جاري التوصيل" : "جاري";
+      if (o.status === "completed") return "مكتمل";
+      return "ملغى";
+    }
+
+    function statusBadgeClass(o) {
+      if (o.cancelRequest && o.status === "active") return "cancel-req";
+      if (o.status === "pending") return "pending";
+      if (o.status === "active") return "active";
+      if (o.status === "completed") return "completed";
+      return "cancelled";
+    }
+
+    function timeLabel(mins) {
+      if (mins < 60) return "منذ " + mins + " د";
+      const h = Math.floor(mins / 60);
+      return "منذ " + h + " س";
+    }
+
+    function visibleOrders() {
+      if (emptyMode) return [];
+      return orders.filter((o) => {
+        if (o.status === "active" && o.cancelRequest && statusFilter === "active") return true;
+        if (o.cancelRequest && statusFilter !== "active" && o.status === "active") return false;
+        return o.status === statusFilter;
+      });
+    }
+
+    function sortedOrders(list) {
+      return [...list].sort((a, b) =>
+        sortNewest ? b.createdAt - a.createdAt : a.createdAt - b.createdAt
+      );
+    }
+
+    function updateCounts() {
+      if (emptyMode) {
+        document.getElementById("countPending").textContent = "0";
+        document.getElementById("countActive").textContent = "0";
+        document.getElementById("countCompleted").textContent = "0";
+        document.getElementById("countCancelled").textContent = "0";
+        document.getElementById("tabOrdersBadge").style.display = "none";
+        document.getElementById("pendingDot").classList.remove("has");
+        return;
+      }
+      const pending = orders.filter((o) => o.status === "pending").length;
+      const active = orders.filter((o) => o.status === "active").length;
+      const completed = orders.filter((o) => o.status === "completed").length;
+      const cancelled = orders.filter((o) => o.status === "cancelled").length;
+      document.getElementById("countPending").textContent = pending;
+      document.getElementById("countActive").textContent = active;
+      document.getElementById("countCompleted").textContent = completed;
+      document.getElementById("countCancelled").textContent = cancelled;
+      const badge = document.getElementById("tabOrdersBadge");
+      if (pending > 0) {
+        badge.textContent = String(pending);
+        badge.style.display = "grid";
+      } else {
+        badge.style.display = "none";
+      }
+      document.getElementById("pendingDot").classList.toggle("has", pending > 0);
+    }
+
+    function buildActions(o) {
+      if (o.status === "pending") {
+        return `
+          <div class="accept-timer" aria-hidden="true">
+            <div class="bar"><i></i></div>
+            <span class="secs">قبول خلال ~ دقيقة</span>
+          </div>
+          <div class="order-actions">
+            <button type="button" class="btn btn-reject" data-action="reject">رفض</button>
+            <button type="button" class="btn btn-accept" data-action="accept">قبول الطلب</button>
+          </div>`;
+      }
+      if (o.status === "active" && o.cancelRequest) {
+        return `
+          <div class="order-actions">
+            <button type="button" class="btn btn-deny-cancel" data-action="deny-cancel">رفض الإلغاء</button>
+            <button type="button" class="btn btn-approve-cancel" data-action="approve-cancel">الموافقة على الإلغاء</button>
+          </div>`;
+      }
+      if (o.status === "active") {
+        const label = o.fulfillment === "delivery" ? "جاهز للتوصيل" : "إكمال";
+        const cls = o.fulfillment === "delivery" ? "btn-ready" : "btn-complete";
+        const action = o.fulfillment === "delivery" ? "ready" : "complete";
+        return `
+          <div class="order-actions">
+            <button type="button" class="btn ${cls}" data-action="${action}">${label}</button>
+          </div>`;
+      }
+      return "";
+    }
+
+    function buildCardHtml(o, index) {
+      const delay = 0.1 + index * 0.05;
+      return `
+        <article class="order" data-id="${o.id}" style="animation-delay:${delay}s"
+          data-code="${o.code}" data-customer="${o.customer}" data-items="${o.items}">
+          <div class="order-top">
+            <span class="order-id">${o.code}</span>
+            <span class="badge ${statusBadgeClass(o)}">${statusLabel(o)}</span>
+          </div>
+          <div class="customer-row">
+            <div class="avatar ${avatarClass(o.customer)}" aria-hidden="true">${initial(o.customer)}</div>
+            <div class="customer-meta">
+              <div class="customer-name">${o.customer}</div>
+            </div>
+            <div class="order-price">${o.price} د.ع</div>
+          </div>
+          <div class="order-meta">
+            <span>
+              <svg viewBox="0 0 24 24"><path d="M7 18c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.15.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1 1 0 0 0 20 4H5.21l-.94-2H1zm16 16c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+              ${o.itemsCount} أصناف
+            </span>
+            <span>
+              <svg viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67V7z"/></svg>
+              ${timeLabel(o.minsAgo)}
+            </span>
+          </div>
+          <div class="items-preview"><strong>الأصناف:</strong> ${o.items}</div>
+          <div class="address">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>
+            <span>${o.address}</span>
+          </div>
+          ${buildActions(o)}
+        </article>`;
+    }
+
+    function applySearchVisibility() {
+      const q = searchInput.value.trim().toLowerCase();
+      const cards = listEl.querySelectorAll(".order");
+      let visible = 0;
+      cards.forEach((card) => {
+        const hay = (
+          (card.dataset.code || "") +
+          " " +
+          (card.dataset.customer || "") +
+          " " +
+          (card.dataset.items || "")
+        ).toLowerCase();
+        const show = !q || hay.includes(q);
+        card.classList.toggle("hidden", !show);
+        if (show) visible++;
+      });
+      const hasCards = cards.length > 0;
+      noResults.classList.toggle("show", hasCards && visible === 0 && !emptyMode);
+      emptyEl.classList.toggle("show", !hasCards || emptyMode);
+    }
+
+    function updateEmptyCopy() {
+      const copy = emptyCopy[statusFilter] || emptyCopy.pending;
+      document.getElementById("emptyTitle").textContent = copy.title;
+      document.getElementById("emptyDesc").textContent = copy.desc;
+    }
+
+    function renderList(animate) {
+      updateCounts();
+      updateEmptyCopy();
+
+      if (emptyMode) {
+        listEl.innerHTML = "";
+        emptyEl.classList.add("show");
+        noResults.classList.remove("show");
+        return;
+      }
+
+      const list = sortedOrders(visibleOrders());
+      if (list.length === 0) {
+        listEl.innerHTML = "";
+        emptyEl.classList.add("show");
+        noResults.classList.remove("show");
+        return;
+      }
+
+      emptyEl.classList.remove("show");
+      listEl.innerHTML = list.map((o, i) => buildCardHtml(o, animate ? i : 0)).join("");
+      if (!animate) {
+        listEl.querySelectorAll(".order").forEach((el) => {
+          el.style.animation = "none";
+        });
+      }
+      applySearchVisibility();
+    }
+
+    function setStatusFilter(next) {
+      statusFilter = next;
+      document.querySelectorAll(".status-tab").forEach((btn) => {
+        const on = btn.dataset.status === next;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-selected", String(on));
+      });
+      renderList(true);
+    }
+
+    function setSort(newest) {
+      sortNewest = newest;
+      document.getElementById("sortNewest").classList.toggle("active", newest);
+      document.getElementById("sortOldest").classList.toggle("active", !newest);
+      document.getElementById("sortToggle").classList.toggle("active", !newest);
+      renderList(false);
+      showToast(newest ? "ترتيب: الأحدث أولاً" : "ترتيب: الأقدم أولاً");
+    }
+
+    function findOrder(id) {
+      return orders.find((o) => o.id === id);
+    }
+
+    function acceptOrder(id) {
+      const o = findOrder(id);
+      if (!o || o.status !== "pending") return;
+      o.status = "active";
+      o.fulfillment = "delivery";
+      o.cancelRequest = false;
+      statusFilter = "active";
+      document.querySelectorAll(".status-tab").forEach((btn) => {
+        const on = btn.dataset.status === "active";
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-selected", String(on));
+      });
+      renderList(false);
+      const card = listEl.querySelector(`[data-id="${id}"]`);
+      if (card) {
+        card.classList.add("flash");
+      }
+      showToast("تم قبول الطلب " + o.code);
+    }
+
+    function rejectOrder(id) {
+      const o = findOrder(id);
+      if (!o) return;
+      const card = listEl.querySelector(`[data-id="${id}"]`);
+      if (card) {
+        card.classList.add("leaving");
+        setTimeout(() => {
+          o.status = "cancelled";
+          o.cancelRequest = false;
+          renderList(false);
+          showToast("تم رفض الطلب " + o.code);
+        }, 220);
+      } else {
+        o.status = "cancelled";
+        renderList(false);
+        showToast("تم رفض الطلب " + o.code);
+      }
+    }
+
+    function openRejectConfirm(id) {
+      pendingRejectId = id;
+      const o = findOrder(id);
+      document.getElementById("confirmTitle").textContent = "رفض الطلب؟";
+      document.getElementById("confirmDesc").textContent =
+        "رفض " + (o ? o.code + " — " + o.customer : "الطلب") + ". سيتم إشعار الزبون فوراً.";
+      document.getElementById("confirmOk").textContent = "رفض الطلب";
+      confirmEl.classList.add("show");
+    }
+
+    document.querySelectorAll(".status-tab").forEach((btn) => {
+      btn.addEventListener("click", () => setStatusFilter(btn.dataset.status));
+    });
+
+    document.getElementById("sortNewest").addEventListener("click", () => setSort(true));
+    document.getElementById("sortOldest").addEventListener("click", () => setSort(false));
+    document.getElementById("sortToggle").addEventListener("click", () => setSort(!sortNewest));
+
+    document.getElementById("searchToggle").addEventListener("click", () => {
+      const wrap = document.getElementById("searchWrap");
+      const open = wrap.classList.contains("always-open") || wrap.classList.contains("open");
+      if (open) {
+        searchInput.focus();
+        document.getElementById("searchToggle").classList.add("active");
+      }
+      showToast("البحث جاهز");
+    });
+
+    document.getElementById("toggleEmpty").addEventListener("click", (e) => {
+      emptyMode = !emptyMode;
+      e.currentTarget.classList.toggle("active", emptyMode);
+      renderList(true);
+    });
+
+    searchInput.addEventListener("input", applySearchVisibility);
+
+    document.getElementById("clearSearch").addEventListener("click", () => {
+      searchInput.value = "";
+      applySearchVisibility();
+      searchInput.focus();
+    });
+
+    document.getElementById("confirmCancel").addEventListener("click", () => {
+      confirmEl.classList.remove("show");
+      pendingRejectId = null;
+    });
+
+    document.getElementById("confirmOk").addEventListener("click", () => {
+      const id = pendingRejectId;
+      confirmEl.classList.remove("show");
+      pendingRejectId = null;
+      if (id != null) rejectOrder(id);
+    });
+
+    confirmEl.addEventListener("click", (e) => {
+      if (e.target === confirmEl) {
+        confirmEl.classList.remove("show");
+        pendingRejectId = null;
+      }
+    });
+
+    listEl.addEventListener("click", (e) => {
+      const actionBtn = e.target.closest("[data-action]");
+      const card = e.target.closest(".order");
+      if (!card) return;
+      const id = Number(card.dataset.id);
+      const o = findOrder(id);
+      if (!o) return;
+
+      if (actionBtn) {
+        e.stopPropagation();
+        const action = actionBtn.dataset.action;
+        if (action === "accept") {
+          actionBtn.style.transform = "scale(0.94)";
+          setTimeout(() => { actionBtn.style.transform = ""; }, 120);
+          acceptOrder(id);
+          return;
+        }
+        if (action === "reject") {
+          openRejectConfirm(id);
+          return;
+        }
+        if (action === "ready") {
+          o.fulfillment = "pickup";
+          renderList(false);
+          const updated = listEl.querySelector(`[data-id="${id}"]`);
+          if (updated) updated.classList.add("flash");
+          showToast("الطلب جاهز للتوصيل");
+          return;
+        }
+        if (action === "complete") {
+          o.status = "completed";
+          o.cancelRequest = false;
+          statusFilter = "completed";
+          document.querySelectorAll(".status-tab").forEach((btn) => {
+            const on = btn.dataset.status === "completed";
+            btn.classList.toggle("active", on);
+            btn.setAttribute("aria-selected", String(on));
+          });
+          renderList(false);
+          showToast("تم إكمال الطلب " + o.code);
+          return;
+        }
+        if (action === "approve-cancel") {
+          o.status = "cancelled";
+          o.cancelRequest = false;
+          statusFilter = "cancelled";
+          document.querySelectorAll(".status-tab").forEach((btn) => {
+            const on = btn.dataset.status === "cancelled";
+            btn.classList.toggle("active", on);
+            btn.setAttribute("aria-selected", String(on));
+          });
+          renderList(false);
+          showToast("تمت الموافقة على الإلغاء");
+          return;
+        }
+        if (action === "deny-cancel") {
+          o.cancelRequest = false;
+          renderList(false);
+          const updated = listEl.querySelector(`[data-id="${id}"]`);
+          if (updated) updated.classList.add("flash");
+          showToast("تم رفض طلب الإلغاء — الطلب مستمر");
+          return;
+        }
+        return;
+      }
+
+      showToast("فتح تفاصيل الطلب " + o.code);
+    });
+
+    document.getElementById("syncBtn").addEventListener("click", () => {
+      const btn = document.getElementById("syncBtn");
+      btn.classList.add("spinning");
+      setTimeout(() => btn.classList.remove("spinning"), 700);
+      showToast("تمت المزامنة");
+    });
+
+    document.querySelectorAll(".tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        if (tab.dataset.tab === "orders") return;
+        document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        showToast("تبويب: " + tab.querySelector("span").textContent);
+        setTimeout(() => {
+          document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+          document.querySelector('.tab[data-tab="orders"]').classList.add("active");
+        }, 900);
+      });
+    });
+
+    // Seed cancel-request into active list for demo richness without cluttering pending
+    const cancelDemo = orders.find((o) => o.cancelRequest);
+    if (cancelDemo) {
+      // keep it in active bucket only
+    }
+
+    renderList(true);
+  </script>
+</body>
+</html>

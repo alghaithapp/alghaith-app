@@ -2228,6 +2228,41 @@ class MerchantService extends ChangeNotifier {
     await _confirmMerchantProfileOnServerAfterSave();
   }
 
+  /// يجهّز مساحة إدارة المتجر من واجهة الزبون (منتجات/طلبات/إعدادات)
+  /// دون تبديل دور التطبيق الرئيسي إلى تاجر.
+  Future<void> prepareCustomerStoreWorkspace(String serviceId) async {
+    final normalized = normalizeMerchantServiceId(serviceId.trim());
+    if (normalized.isEmpty) return;
+
+    await hydrateMerchantProfileFromCloud();
+
+    if (_merchantStore == null) {
+      _merchantStore = <String, dynamic>{
+        'name': 'متجري',
+        'store_name': 'متجري',
+        'category': normalized,
+        'activeServiceId': normalized,
+        'serviceIds': <String>[normalized],
+        'service_ids': <String>[normalized],
+      };
+    }
+
+    var ids = merchantServiceIds;
+    if (!ids.contains(normalized)) {
+      ids = <String>[...ids, normalized];
+      _merchantStore!['serviceIds'] = ids;
+      _merchantStore!['service_ids'] = ids;
+      final enabled = Map<String, bool>.from(merchantServiceEnabledMap);
+      enabled[normalized] = true;
+      _writeServiceEnabledMap(enabled);
+    }
+
+    await setMerchantActiveService(normalized);
+    await _restoreMerchantItems();
+    await refreshMerchantIncomingOrders();
+    notifyListeners();
+  }
+
   void resetMerchantProfileServerStatus() {
     _merchantProfileOnServer = null;
     notifyListeners();

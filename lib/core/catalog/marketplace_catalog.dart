@@ -290,20 +290,6 @@ class MarketplaceCatalog {
       storeSubtitleAr: 'حدد موقعك والمبلغ التقريبي',
       subCategories: _salaryCashoutSubCategories,
     ),
-    MarketplaceCategoryDefinition(
-      id: 'gen_services',
-      titleAr: 'خدمات عامة',
-      titleEn: 'General Services',
-      image: 'assets/images/cat_gen_services.png',
-      entryMode: CategoryEntryMode.professionals,
-      apiServiceId: 'professionals',
-      apiProductCategory: 'professionals',
-      hubTitleAr: 'خدمات عامة',
-      hubSubtitleAr: 'تصفح الخدمات العامة',
-      storeTitleAr: 'خدمات عامة',
-      storeSubtitleAr: 'اختر الخدمة التي تحتاجها',
-      subCategories: _genServicesSubCategories,
-    ),
   ];
 
   static MarketplaceCategoryDefinition? find(String id) {
@@ -327,7 +313,6 @@ class MarketplaceCatalog {
     'used',
     'eden_printing',
     'global_shopping',
-    'gen_services',
     'salary_cashout',
   };
 
@@ -623,7 +608,6 @@ class MarketplaceCatalog {
 
     final staticById = {
       for (final item in _professionalsSubCategories) item.id: item,
-      for (final item in _genServicesSubCategories) item.id: item,
     };
 
     final merged = <MarketplaceSubCategory>[];
@@ -671,6 +655,8 @@ class MarketplaceCatalog {
     MarketplaceSubCategory(id: 'scaffolding', titleAr: 'سكلات - عدد - أليات', titleEn: 'Scaffolding, Tools & Machinery', image: 'assets/images/prof_scaffolding.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'car_services', titleAr: 'خدمات سيارات', titleEn: 'Car Services', image: 'assets/images/prof_car_services.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'home_appliance_repair', titleAr: 'صيانة أجهزة المنزل والعدد اليدوي', titleEn: 'Home Appliance & Hand Tools Repair', image: 'assets/images/prof_home_appliance_repair.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'photography', titleAr: 'استوديوهات تصوير', titleEn: 'Photography Studio', image: 'assets/images/prof_photography.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'wedding', titleAr: 'تجهيز الأعراس والمناسبات', titleEn: 'Wedding & Events', image: 'assets/images/prof_wedding.png', browseMode: SubCategoryBrowseMode.catalog),
   ];
 
   /// اختصاصات فرعية لخدمات السيارات (تُختار عند تسجيل مهني "خدمات سيارات").
@@ -684,11 +670,6 @@ class MarketplaceCatalog {
     MarketplaceSubCategory(id: 'car_wash', titleAr: 'غسل وحمام سيارات', titleEn: 'Car Wash', image: 'assets/images/prof_car_services.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'car_accessories', titleAr: 'كماليات', titleEn: 'Accessories', image: 'assets/images/prof_car_services.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'car_polish', titleAr: 'بوليش', titleEn: 'Polish', image: 'assets/images/prof_car_services.png', browseMode: SubCategoryBrowseMode.catalog),
-  ];
-
-  static const List<MarketplaceSubCategory> _genServicesSubCategories = [
-    MarketplaceSubCategory(id: 'photography', titleAr: 'استوديوهات تصوير', titleEn: 'Photography Studio', image: 'assets/images/prof_photography.png', browseMode: SubCategoryBrowseMode.professionals),
-    MarketplaceSubCategory(id: 'wedding', titleAr: 'تجهيز الأعراس والمناسبات', titleEn: 'Wedding & Events', image: 'assets/images/prof_wedding.png', browseMode: SubCategoryBrowseMode.professionals),
   ];
 
   static const List<MarketplaceSubCategory> _usedSubCategories = [

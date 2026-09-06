@@ -77,6 +77,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
         return const MerchantDashboardScreen();
       case 1:
         return MerchantOrdersScreen(
+          showBack: false,
           onNavigateHome: () => setState(() => _currentIndex = 0),
         );
       case 2:

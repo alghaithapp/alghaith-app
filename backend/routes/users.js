@@ -619,6 +619,106 @@ router.delete('/customer/cars', async (req, res) => {
   }
 });
 
+// ── Customer shopping products (التسوق من حساب الزبون) ─────────────────
+
+router.post('/customer/shopping-products', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      saveCustomerShoppingProduct,
+    } = require('../supabase_repo/customer_shopping');
+    const row = await saveCustomerShoppingProduct(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('save customer shopping product error:', error);
+    const message = error?.message || 'Failed to save shopping product.';
+    const status = /Unauthorized|أدخل|اختر|Not a shopping/.test(message)
+      ? 400
+      : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.put('/customer/shopping-products', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      saveCustomerShoppingProduct,
+    } = require('../supabase_repo/customer_shopping');
+    const row = await saveCustomerShoppingProduct(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('update customer shopping product error:', error);
+    const message = error?.message || 'Failed to update shopping product.';
+    const status = /Unauthorized|أدخل|اختر|Not a shopping/.test(message)
+      ? 400
+      : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.get('/customer/my-shopping-products', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const subCategoryId = String(
+      req.query?.subCategoryId || req.query?.sub_category || '',
+    ).trim();
+    const {
+      listMyCustomerShoppingProducts,
+    } = require('../supabase_repo/customer_shopping');
+    const rows = await listMyCustomerShoppingProducts(phone, { subCategoryId });
+    return res.json(rows);
+  } catch (error) {
+    console.error('list my shopping products error:', error);
+    return res
+      .status(500)
+      .json({ message: error?.message || 'Failed to load shopping products.' });
+  }
+});
+
+router.get('/customer/has-shopping-store', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      hasMyCustomerShoppingStore,
+    } = require('../supabase_repo/customer_shopping');
+    const hasStore = await hasMyCustomerShoppingStore(phone);
+    return res.json({ hasStore: Boolean(hasStore) });
+  } catch (error) {
+    console.error('has shopping store error:', error);
+    return res
+      .status(500)
+      .json({ message: error?.message || 'Failed to check shopping store.' });
+  }
+});
+
+router.delete('/customer/shopping-products', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const productId = String(
+      req.query?.id || req.body?.id || req.body?.productId || '',
+    ).trim();
+    if (!productId) {
+      return res.status(400).json({ message: 'Product id is required.' });
+    }
+    const {
+      deleteCustomerShoppingProduct,
+    } = require('../supabase_repo/customer_shopping');
+    const result = await deleteCustomerShoppingProduct(phone, productId);
+    return res.json(result);
+  } catch (error) {
+    console.error('delete customer shopping product error:', error);
+    const message = error?.message || 'Failed to delete shopping product.';
+    const status = /Unauthorized/.test(message) ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
 // ── Customer car request listings (طلب سيارة من حساب الزبون) ────────────
 
 router.post('/customer/car-requests', async (req, res) => {

@@ -18,10 +18,25 @@ import 'widgets/shared_dashboard_widgets.dart';
 
 enum _OrdersSort { newest, oldest }
 
+const _line = Color(0xFFE4EAEC);
+const _muted = Color(0xFF6B7C80);
+const _soft = Color(0xFFF7F9FA);
+const _warn = Color(0xFFC47A12);
+const _ok = Color(0xFF1B8A5A);
+const _danger = Color(0xFFC23B3B);
+
 class MerchantOrdersScreen extends StatefulWidget {
   final VoidCallback? onNavigateHome;
 
-  const MerchantOrdersScreen({super.key, this.onNavigateHome});
+  /// When false (e.g. CustomerStoreShell / MerchantShell), skip back chrome.
+  /// Null = auto from [Navigator.canPop].
+  final bool? showBack;
+
+  const MerchantOrdersScreen({
+    super.key,
+    this.onNavigateHome,
+    this.showBack,
+  });
 
   @override
   State<MerchantOrdersScreen> createState() => _MerchantOrdersScreenState();
@@ -29,8 +44,11 @@ class MerchantOrdersScreen extends StatefulWidget {
 
 class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
   int _selectedTab = 0;
-  String _searchQuery = '';
   _OrdersSort _sort = _OrdersSort.newest;
+  final _searchController = TextEditingController();
+  final _searchFocusNode = FocusNode();
+
+  String get _searchQuery => _searchController.text;
 
   @override
   void initState() {
@@ -39,6 +57,13 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
       if (!mounted) return;
       context.merchantProvider.refreshMerchantIncomingOrders();
     });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _searchFocusNode.dispose();
+    super.dispose();
   }
 
   List<ActiveOrder> _ordersForTab(
@@ -116,7 +141,8 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
     final cancelledCount = merchant.merchantIncomingOrders
         .where((o) => o.statusKey == 'cancelled')
         .length;
-    final canPop = Navigator.canPop(context);
+    final showBack = widget.showBack ?? Navigator.canPop(context);
+    final queryActive = _searchQuery.trim().isNotEmpty;
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -133,67 +159,68 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
               ),
               slivers: [
                 SliverToBoxAdapter(
-                  child: _OrdersHeader(
-                    showBack: canPop,
-                    onBack: canPop ? () => Navigator.pop(context) : null,
-                    onSearch: () => _openSearchSheet(context),
-                    onSort: () => _openFilterSheet(context),
-                  ),
-                ),
-                SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                    child: _StatusFilters(
-                      selectedIndex: _selectedTab,
-                      counts: [
-                        pendingCount,
-                        inProgressCount,
-                        completedCount,
-                        cancelledCount,
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _OrdersHeader(
+                          showBack: showBack,
+                          onBack:
+                              showBack ? () => Navigator.pop(context) : null,
+                          sortOldest: _sort == _OrdersSort.oldest,
+                          onSearchFocus: () {
+                            _searchFocusNode.requestFocus();
+                          },
+                          onSort: () => _openFilterSheet(context),
+                        ),
+                        const SizedBox(height: 12),
+                        _SoftSearchField(
+                          controller: _searchController,
+                          focusNode: _searchFocusNode,
+                          onChanged: (_) => setState(() {}),
+                          onClear: () {
+                            _searchController.clear();
+                            _searchFocusNode.unfocus();
+                            setState(() {});
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        _StatusFilterRail(
+                          selectedIndex: _selectedTab,
+                          counts: [
+                            pendingCount,
+                            inProgressCount,
+                            completedCount,
+                            cancelledCount,
+                          ],
+                          onSelected: (i) => setState(() => _selectedTab = i),
+                        ),
                       ],
-                      onSelected: (i) => setState(() => _selectedTab = i),
                     ),
                   ),
                 ),
-                if (_searchQuery.isNotEmpty)
-                  SliverToBoxAdapter(
+                if (orders.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'نتائج: "$_searchQuery"',
-                              style: const TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () => setState(() => _searchQuery = ''),
-                            child: const Text(
-                              'مسح',
-                              style: TextStyle(
-                                fontFamily: 'Cairo',
-                                color: AppColors.accent,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
+                      padding: const EdgeInsets.fromLTRB(14, 18, 14, 28),
+                      child: _EmptyOrders(
+                        tabIndex: _selectedTab,
+                        searchActive: queryActive,
+                        onClearSearch: queryActive
+                            ? () {
+                                _searchController.clear();
+                                _searchFocusNode.unfocus();
+                                setState(() {});
+                              }
+                            : null,
                       ),
                     ),
-                  ),
-                if (orders.isEmpty)
-                  const SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: _EmptyOrders(),
                   )
                 else
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
+                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 32),
                     sliver: SliverList.separated(
                       itemCount: orders.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 10),
@@ -309,75 +336,6 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
     }
   }
 
-  Future<void> _openSearchSheet(BuildContext context) async {
-    final controller = TextEditingController(text: _searchQuery);
-    final result = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 20,
-          bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'بحث في الطلبات',
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              decoration: InputDecoration(
-                hintText: 'رقم الطلب أو اسم الزبون',
-                hintStyle: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
-                filled: true,
-                fillColor: const Color(0xFFF7FAFB),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
-                ),
-                prefixIcon: const Icon(Icons.search_rounded),
-              ),
-              style: const TextStyle(fontFamily: 'Cairo'),
-            ),
-            const SizedBox(height: 14),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-              style: AppButtonStyles.accentFilled(
-                borderRadius: BorderRadius.circular(14),
-                minimumSize: const Size.fromHeight(48),
-              ),
-              child: const Text(
-                'بحث',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    controller.dispose();
-    if (result != null) setState(() => _searchQuery = result);
-  }
-
   Future<void> _openFilterSheet(BuildContext context) async {
     final picked = await showModalBottomSheet<_OrdersSort>(
       context: context,
@@ -397,18 +355,25 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
                 fontFamily: 'Cairo',
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
+                color: AppColors.primary,
               ),
             ),
             const SizedBox(height: 10),
             ListTile(
-              title: const Text('الأحدث أولاً', style: TextStyle(fontFamily: 'Cairo')),
+              title: const Text(
+                'الأحدث أولاً',
+                style: TextStyle(fontFamily: 'Cairo'),
+              ),
               trailing: _sort == _OrdersSort.newest
                   ? const Icon(Icons.check, color: AppColors.accent)
                   : null,
               onTap: () => Navigator.pop(ctx, _OrdersSort.newest),
             ),
             ListTile(
-              title: const Text('الأقدم أولاً', style: TextStyle(fontFamily: 'Cairo')),
+              title: const Text(
+                'الأقدم أولاً',
+                style: TextStyle(fontFamily: 'Cairo'),
+              ),
               trailing: _sort == _OrdersSort.oldest
                   ? const Icon(Icons.check, color: AppColors.accent)
                   : null,
@@ -438,7 +403,7 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
             hintText: 'اكتب سبب الرفض للزبون',
             hintStyle: const TextStyle(fontFamily: 'Cairo'),
             filled: true,
-            fillColor: const Color(0xFFF7FAFB),
+            fillColor: _soft,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
               borderSide: BorderSide.none,
@@ -471,54 +436,58 @@ class _MerchantOrdersScreenState extends State<MerchantOrdersScreen> {
   }
 }
 
+// ─────────────────────────────────────────────────────────────
+// Header / search / status rail
+// ─────────────────────────────────────────────────────────────
+
 class _OrdersHeader extends StatelessWidget {
   final bool showBack;
   final VoidCallback? onBack;
-  final VoidCallback onSearch;
+  final bool sortOldest;
+  final VoidCallback onSearchFocus;
   final VoidCallback onSort;
 
   const _OrdersHeader({
     required this.showBack,
     required this.onBack,
-    required this.onSearch,
+    required this.sortOldest,
+    required this.onSearchFocus,
     required this.onSort,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      child: Row(
-        children: [
-          if (showBack) ...[
-            _HeaderIconButton(
-              icon: Icons.arrow_back_ios_new_rounded,
-              onTap: onBack!,
-            ),
-            const SizedBox(width: 8),
-          ],
+    return Row(
+      children: [
+        if (showBack) ...[
           _HeaderIconButton(
-            icon: Icons.search_rounded,
-            onTap: onSearch,
+            icon: Icons.arrow_back_ios_new_rounded,
+            onTap: onBack!,
           ),
-          const Expanded(
-            child: Text(
-              'الطلبات',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-          _HeaderIconButton(
-            icon: Icons.tune_rounded,
-            onTap: onSort,
-          ),
+          const SizedBox(width: 8),
         ],
-      ),
+        const Expanded(
+          child: Text(
+            'الطلبات',
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
+              color: AppColors.primary,
+            ),
+          ),
+        ),
+        _HeaderIconButton(
+          icon: Icons.search_rounded,
+          onTap: onSearchFocus,
+        ),
+        const SizedBox(width: 8),
+        _HeaderIconButton(
+          icon: Icons.sort_rounded,
+          onTap: onSort,
+          active: sortOldest,
+        ),
+      ],
     );
   }
 }
@@ -526,8 +495,13 @@ class _OrdersHeader extends StatelessWidget {
 class _HeaderIconButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
+  final bool active;
 
-  const _HeaderIconButton({required this.icon, required this.onTap});
+  const _HeaderIconButton({
+    required this.icon,
+    required this.onTap,
+    this.active = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -535,92 +509,201 @@ class _HeaderIconButton extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         child: Ink(
-          width: 44,
-          height: 44,
+          width: 40,
+          height: 40,
           decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFE8EEF0)),
+            color: active
+                ? AppColors.primary.withValues(alpha: 0.1)
+                : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: active
+                  ? AppColors.primary.withValues(alpha: 0.28)
+                  : _line,
+            ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
+                color: AppColors.primary.withValues(alpha: 0.06),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
               ),
             ],
           ),
-          child: Icon(icon, color: AppColors.primary, size: 20),
+          child: Icon(icon, color: AppColors.primary, size: 18),
         ),
       ),
     );
   }
 }
 
-class _StatusFilters extends StatelessWidget {
+class _SoftSearchField extends StatelessWidget {
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+
+  const _SoftSearchField({
+    required this.controller,
+    required this.focusNode,
+    required this.onChanged,
+    required this.onClear,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      focusNode: focusNode,
+      onChanged: onChanged,
+      textDirection: TextDirection.rtl,
+      style: const TextStyle(
+        fontFamily: 'Cairo',
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+      ),
+      decoration: InputDecoration(
+        hintText: 'ابحث برقم الطلب أو اسم الزبون…',
+        hintStyle: const TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: Color(0xFF9AABAF),
+        ),
+        prefixIcon: const Icon(
+          Icons.search_rounded,
+          color: Color(0xFF8A9CA0),
+          size: 20,
+        ),
+        suffixIcon: controller.text.isEmpty
+            ? null
+            : IconButton(
+                onPressed: onClear,
+                icon: const Icon(
+                  Icons.close_rounded,
+                  color: Color(0xFF8E8E93),
+                  size: 20,
+                ),
+                tooltip: 'مسح البحث',
+              ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(20),
+          borderSide: BorderSide(
+            color: AppColors.primary.withValues(alpha: 0.12),
+          ),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(20),
+          borderSide: BorderSide(
+            color: AppColors.primary.withValues(alpha: 0.1),
+          ),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(20),
+          borderSide: BorderSide(
+            color: AppColors.primary.withValues(alpha: 0.28),
+            width: 1.5,
+          ),
+        ),
+        filled: true,
+        fillColor: Colors.white.withValues(alpha: 0.82),
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+      ),
+    );
+  }
+}
+
+class _StatusFilterRail extends StatelessWidget {
   final int selectedIndex;
   final List<int> counts;
   final ValueChanged<int> onSelected;
 
-  const _StatusFilters({
+  const _StatusFilterRail({
     required this.selectedIndex,
     required this.counts,
     required this.onSelected,
   });
 
-  static const _labels = ['جديدة', 'جارية', 'مكتملة', 'ملغاة'];
+  static const _tiles = <({String label, Color activeColor})>[
+    (label: 'واردة', activeColor: _warn),
+    (label: 'جارية', activeColor: AppColors.primaryDark),
+    (label: 'مكتملة', activeColor: _ok),
+    (label: 'ملغاة', activeColor: _danger),
+  ];
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 42,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: _labels.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final selected = selectedIndex == index;
-          final count = index < counts.length ? counts[index] : 0;
-          return GestureDetector(
-            onTap: () => onSelected(index),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: selected ? AppColors.accent : const Color(0xFFE8EEF0),
-                  width: selected ? 1.6 : 1,
-                ),
-                boxShadow: selected
-                    ? [
-                        BoxShadow(
-                          color: AppColors.accent.withValues(alpha: 0.12),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppColors.primary.withValues(alpha: 0.1),
+            AppColors.accent.withValues(alpha: 0.12),
+          ],
+        ),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < _tiles.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Expanded(
+              child: Material(
+                color: selectedIndex == i ? Colors.white : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                elevation: selectedIndex == i ? 2 : 0,
+                shadowColor: AppColors.primary.withValues(alpha: 0.16),
+                child: InkWell(
+                  onTap: () => onSelected(i),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 9),
+                    child: Column(
+                      children: [
+                        Text(
+                          '${i < counts.length ? counts[i] : 0}',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            height: 1.15,
+                            color: selectedIndex == i
+                                ? _tiles[i].activeColor
+                                : AppColors.primary,
+                          ),
                         ),
-                      ]
-                    : null,
-              ),
-              child: Text(
-                count > 0 ? '${_labels[index]} ($count)' : _labels[index],
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: selected ? AppColors.accent : AppColors.textSecondary,
+                        const SizedBox(height: 2),
+                        Text(
+                          _tiles[i].label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: _muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
-          );
-        },
+          ],
+        ],
       ),
     );
   }
 }
+
+// ─────────────────────────────────────────────────────────────
+// Order card
+// ─────────────────────────────────────────────────────────────
 
 class _OrderCard extends StatelessWidget {
   final ActiveOrder order;
@@ -647,6 +730,21 @@ class _OrderCard extends StatelessWidget {
     required this.onConfirmReturn,
   });
 
+  Color get _avatarTone {
+    switch (order.statusKey) {
+      case 'pending':
+        return AppColors.accent;
+      case 'completed':
+        return _ok;
+      case 'cancelled':
+      case 'rejected':
+      case 'cancel_requested':
+        return _danger;
+      default:
+        return AppColors.primary;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final itemsCount =
@@ -655,11 +753,8 @@ class _OrderCard extends StatelessWidget {
         ? order.customerNameAr.trim()
         : 'عميل';
     final itemsPreview = order.itemsNameAr.trim();
-    final meta = [
-      if (itemsCount > 0)
-        itemsCount == 1 ? '1 صنف' : '$itemsCount أصناف',
-      if (elapsed.isNotEmpty) elapsed,
-    ].join(' · ');
+    final address = _writtenAddress(order);
+    final avatarColor = _avatarTone;
 
     return Material(
       color: Colors.white,
@@ -669,15 +764,15 @@ class _OrderCard extends StatelessWidget {
         onTap: onOpen,
         borderRadius: BorderRadius.circular(18),
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(13, 13, 13, 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFE8EEF0)),
+            border: Border.all(color: _line),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
+                color: AppColors.primary.withValues(alpha: 0.05),
                 blurRadius: 12,
-                offset: const Offset(0, 4),
+                offset: const Offset(0, 3),
               ),
             ],
           ),
@@ -693,9 +788,10 @@ class _OrderCard extends StatelessWidget {
                           : '#$orderNumber',
                       style: const TextStyle(
                         fontFamily: 'Cairo',
-                        fontWeight: FontWeight.w900,
-                        fontSize: 16,
-                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12.5,
+                        color: _muted,
+                        letterSpacing: 0.2,
                       ),
                     ),
                   ),
@@ -705,24 +801,42 @@ class _OrderCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Row(
                 children: [
-                  CircleAvatar(
-                    radius: 22,
-                    backgroundColor:
-                        AppColors.primary.withValues(alpha: 0.12),
+                  Container(
+                    width: 42,
+                    height: 42,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color.lerp(avatarColor, Colors.white, 0.15)!,
+                          Color.lerp(avatarColor, Colors.black, 0.12)!,
+                        ],
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: avatarColor.withValues(alpha: 0.22),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
                     child: Text(
                       customer.isNotEmpty ? customer[0] : '؟',
                       style: const TextStyle(
                         fontFamily: 'Cairo',
                         fontWeight: FontWeight.w900,
-                        color: AppColors.primary,
+                        color: Colors.white,
                         fontSize: 16,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       customer,
@@ -741,57 +855,90 @@ class _OrderCard extends StatelessWidget {
                     style: const TextStyle(
                       fontFamily: 'Cairo',
                       fontWeight: FontWeight.w900,
-                      fontSize: 16,
+                      fontSize: 15,
                       color: AppColors.primary,
                     ),
                   ),
                 ],
               ),
-              if (meta.isNotEmpty) ...[
+              if (itemsCount > 0 || elapsed.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(
-                  meta,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary,
-                  ),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    if (itemsCount > 0)
+                      _MetaChip(
+                        icon: Icons.shopping_bag_outlined,
+                        label: itemsCount == 1
+                            ? '1 صنف'
+                            : '$itemsCount أصناف',
+                      ),
+                    if (elapsed.isNotEmpty)
+                      _MetaChip(
+                        icon: Icons.schedule_rounded,
+                        label: elapsed,
+                      ),
+                  ],
                 ),
               ],
               if (itemsPreview.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  itemsPreview,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.grey.shade600,
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: _soft,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.05),
+                    ),
+                  ),
+                  child: Text.rich(
+                    TextSpan(
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                        height: 1.45,
+                      ),
+                      children: [
+                        const TextSpan(
+                          text: 'الأصناف: ',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        TextSpan(text: itemsPreview),
+                      ],
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
-              if (_writtenAddress(order).isNotEmpty) ...[
+              if (address.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
+                    const Icon(
                       Icons.location_on_outlined,
-                      size: 16,
-                      color: Colors.grey.shade500,
+                      size: 15,
+                      color: AppColors.primary,
                     ),
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
-                        _writtenAddress(order),
-                        style: TextStyle(
+                        address,
+                        style: const TextStyle(
                           fontFamily: 'Cairo',
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: Colors.grey.shade700,
+                          color: _muted,
                           height: 1.4,
                         ),
                       ),
@@ -826,6 +973,33 @@ class _OrderCard extends StatelessWidget {
   }
 }
 
+class _MetaChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _MetaChip({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 13, color: _muted.withValues(alpha: 0.85)),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: const TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: _muted,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _StatusChip extends StatelessWidget {
   final String statusKey;
   final String label;
@@ -835,19 +1009,19 @@ class _StatusChip extends StatelessWidget {
   String get _shortLabel {
     switch (statusKey) {
       case 'pending':
-        return 'طلب جديد';
+        return 'وارد';
       case 'accepted':
       case 'preparing':
         return 'قيد التحضير';
       case 'delivering':
-        return 'للتوصيل';
+        return 'جاري التوصيل';
       case 'return_pending':
         return 'إرجاع للمتجر';
       case 'completed':
         return 'مكتمل';
       case 'cancelled':
       case 'rejected':
-        return 'ملغي';
+        return 'ملغى';
       case 'cancel_requested':
         return 'طلب إلغاء';
       default:
@@ -857,21 +1031,20 @@ class _StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final filled = statusKey == 'pending';
     final color = switch (statusKey) {
-      'pending' => AppColors.accent,
+      'pending' => _warn,
       'accepted' || 'delivering' || 'adjustment_pending' || 'preparing' =>
-        AppColors.primary,
-      'completed' => AppColors.success,
-      'cancelled' || 'rejected' => AppColors.error,
-      'cancel_requested' || 'return_pending' => Colors.orange,
+        AppColors.primaryDark,
+      'completed' => _ok,
+      'cancelled' || 'rejected' => _danger,
+      'cancel_requested' || 'return_pending' => _danger,
       _ => AppColors.textSecondary,
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
-        color: filled ? color : color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         _shortLabel,
@@ -879,7 +1052,7 @@ class _StatusChip extends StatelessWidget {
           fontFamily: 'Cairo',
           fontSize: 11,
           fontWeight: FontWeight.w800,
-          color: filled ? Colors.white : color,
+          color: color,
         ),
       ),
     );
@@ -920,23 +1093,35 @@ class _PendingCountdownState extends State<_PendingCountdown> {
     final urgent = remaining <= 120;
     final minutes = (remaining ~/ 60).toString().padLeft(2, '0');
     final seconds = (remaining % 60).toString().padLeft(2, '0');
-    final color = urgent ? AppColors.error : AppColors.accent;
+    final color = urgent ? _danger : _warn;
+    final progress = (remaining / 600).clamp(0.0, 1.0);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.2)),
       ),
       child: Row(
         children: [
-          Icon(Icons.timer_outlined, size: 16, color: color),
-          const SizedBox(width: 6),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 5,
+                backgroundColor: color.withValues(alpha: 0.22),
+                valueColor: AlwaysStoppedAnimation<Color>(color),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
           Text(
-            'متبقي للقبول $minutes:$seconds',
+            'متبقي $minutes:$seconds',
             style: TextStyle(
               fontFamily: 'Cairo',
               fontWeight: FontWeight.w800,
-              fontSize: 12,
+              fontSize: 11,
               color: color,
             ),
           ),
@@ -971,11 +1156,13 @@ class _CardActions extends StatelessWidget {
       return Row(
         children: [
           Expanded(
+            flex: 85,
             child: OutlinedButton(
               onPressed: onReject,
               style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.grey.shade800,
-                side: BorderSide(color: Colors.grey.shade400),
+                foregroundColor: _danger,
+                side: BorderSide(color: _danger.withValues(alpha: 0.28)),
+                backgroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 11),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -983,26 +1170,34 @@ class _CardActions extends StatelessWidget {
               ),
               child: const Text(
                 'رفض',
-                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
-            flex: 2,
+            flex: 115,
             child: FilledButton(
               onPressed: onAccept,
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 11),
+                elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
+                shadowColor: AppColors.primary.withValues(alpha: 0.28),
               ),
               child: const Text(
                 'قبول الطلب',
-                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ),
@@ -1010,18 +1205,26 @@ class _CardActions extends StatelessWidget {
       );
     }
     if (order.statusKey == 'accepted') {
+      final delivery = order.requiresDelivery;
       return SizedBox(
         width: double.infinity,
         child: FilledButton(
           onPressed: onComplete,
           style: FilledButton.styleFrom(
-            backgroundColor: AppColors.primary,
+            backgroundColor: delivery ? AppColors.accent : _ok,
             foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.symmetric(vertical: 11),
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
           child: Text(
-            order.requiresDelivery ? 'جاهز للتوصيل' : 'إكمال الطلب',
-            style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800),
+            delivery ? 'جاهز للتوصيل' : 'إكمال الطلب',
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontWeight: FontWeight.w800,
+            ),
           ),
         ),
       );
@@ -1035,6 +1238,10 @@ class _CardActions extends StatelessWidget {
             backgroundColor: const Color(0xFFE65100),
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(vertical: 11),
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
           child: const Text(
             'تأكيد استلام الإرجاع',
@@ -1049,9 +1256,22 @@ class _CardActions extends StatelessWidget {
           Expanded(
             child: OutlinedButton(
               onPressed: onRejectCancel,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                side: BorderSide(
+                  color: AppColors.primary.withValues(alpha: 0.25),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
               child: const Text(
                 'رفض الإلغاء',
-                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),
@@ -1059,7 +1279,15 @@ class _CardActions extends StatelessWidget {
           Expanded(
             child: FilledButton(
               onPressed: onApproveCancel,
-              style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+              style: FilledButton.styleFrom(
+                backgroundColor: _danger,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
               child: const Text(
                 'موافقة الإلغاء',
                 style: TextStyle(
@@ -1078,29 +1306,132 @@ class _CardActions extends StatelessWidget {
 }
 
 class _EmptyOrders extends StatelessWidget {
-  const _EmptyOrders();
+  final int tabIndex;
+  final bool searchActive;
+  final VoidCallback? onClearSearch;
+
+  const _EmptyOrders({
+    required this.tabIndex,
+    required this.searchActive,
+    this.onClearSearch,
+  });
+
+  static const _copy = <({String title, String desc})>[
+    (
+      title: 'لا طلبات واردة حالياً',
+      desc: 'عندما يصل طلب جديد سيظهر هنا مع إمكانية القبول أو الرفض فوراً.',
+    ),
+    (
+      title: 'لا طلبات جارية',
+      desc: 'الطلبات المقبولة وقيد التحضير أو التوصيل ستظهر في هذا التبويب.',
+    ),
+    (
+      title: 'لا طلبات مكتملة',
+      desc: 'بعد إكمال التوصيل ستُعرض الطلبات هنا للمراجعة السريعة.',
+    ),
+    (
+      title: 'لا طلبات ملغاة',
+      desc: 'الطلبات المرفوضة أو الملغاة ستُحفظ هنا للرجوع إليها.',
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
+    final copy = searchActive
+        ? (
+            title: 'لا نتائج لهذا البحث',
+            desc: 'جرّب رقم طلب أو اسم زبون آخر، أو امسح البحث.',
+          )
+        : _copy[tabIndex.clamp(0, _copy.length - 1)];
+
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.receipt_long_outlined,
-            size: 52,
-            color: Colors.black.withValues(alpha: 0.2),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'لا توجد طلبات هنا',
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontWeight: FontWeight.w800,
-              color: AppColors.textSecondary,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 22),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: _line),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withValues(alpha: 0.04),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
             ),
-          ),
-        ],
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    AppColors.primary.withValues(alpha: 0.12),
+                    AppColors.accent.withValues(alpha: 0.14),
+                  ],
+                ),
+              ),
+              child: Icon(
+                searchActive
+                    ? Icons.search_off_rounded
+                    : Icons.receipt_long_outlined,
+                size: 34,
+                color: AppColors.primary,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              copy.title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 15,
+                fontWeight: FontWeight.w900,
+                color: AppColors.primary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              copy.desc,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: _muted,
+                height: 1.45,
+              ),
+            ),
+            if (searchActive && onClearSearch != null) ...[
+              const SizedBox(height: 14),
+              OutlinedButton(
+                onPressed: onClearSearch,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: BorderSide(
+                    color: AppColors.primary.withValues(alpha: 0.25),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text(
+                  'مسح البحث',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

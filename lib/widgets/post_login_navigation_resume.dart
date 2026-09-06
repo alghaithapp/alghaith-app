@@ -7,6 +7,7 @@ import '../modules/auth/services/auth_service.dart';
 import '../modules/marketplace/beauty_publish_flow.dart';
 import '../modules/marketplace/professional_publish_flow.dart';
 import '../modules/marketplace/restaurant_publish_flow.dart';
+import '../modules/marketplace/shopping_product_publish_flow.dart';
 import '../modules/real_estate/real_estate_publish_flow.dart';
 import '../providers/app_provider.dart';
 import '../providers/app_shell_provider.dart';
@@ -60,11 +61,13 @@ class _PostLoginNavigationResumeState extends State<PostLoginNavigationResume> {
     final pendingRestaurant = shell.navigation.pendingRestaurantCustomerPublish;
     final pendingBeauty = shell.navigation.pendingBeautyCustomerPublish;
     final pendingPharmacy = shell.navigation.pendingPharmacyCustomerPublish;
+    final pendingShopping = shell.navigation.pendingShoppingCustomerPublish;
     if (!pendingRe &&
         !pendingPro &&
         !pendingRestaurant &&
         !pendingBeauty &&
-        !pendingPharmacy) {
+        !pendingPharmacy &&
+        !pendingShopping) {
       return;
     }
 
@@ -82,6 +85,9 @@ class _PostLoginNavigationResumeState extends State<PostLoginNavigationResume> {
       } else if (pendingRestaurant &&
           shell.takePendingRestaurantCustomerPublish()) {
         await RestaurantPublishFlow.resumeAfterLogin(context);
+      } else if (pendingShopping &&
+          shell.takePendingShoppingCustomerPublish()) {
+        await ShoppingProductPublishFlow.resumeAfterLogin(context);
       } else if (pendingBeauty || pendingPharmacy) {
         final sub = shell.takePendingBeautyCustomerPublish() ??
             (shell.takePendingPharmacyCustomerPublish() ? 'صيدلية' : null);

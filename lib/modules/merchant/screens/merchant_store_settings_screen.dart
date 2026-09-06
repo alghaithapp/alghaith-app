@@ -35,10 +35,14 @@ class MerchantStoreSettingsScreen extends StatefulWidget {
   const MerchantStoreSettingsScreen({
     super.key,
     this.requireCompletion = false,
+    this.embeddedInShell = false,
   });
 
   /// عند true: لا يُسمح بمغادرة الصفحة حتى اكتمال البيانات الإلزامية.
   final bool requireCompletion;
+
+  /// داخل CustomerStoreShell — بدون زر رجوع مكرر.
+  final bool embeddedInShell;
 
   @override
   State<MerchantStoreSettingsScreen> createState() =>
@@ -804,22 +808,19 @@ class _MerchantStoreSettingsScreenState
           if (context.mounted) Navigator.of(context).pop();
         }
       },
-      child: Scaffold(
-      backgroundColor: const Color(0xFFF4F4F6),
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.requireCompletion,
-        title: Text(
-          widget.requireCompletion
-              ? 'إكمال بيانات الحساب'
-              : labels.storeSettingsTitleAr,
-          style:
-              const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
-        ),
-        leading: widget.requireCompletion
-            ? null
-            : IconButton(
-                icon: const Icon(Icons.arrow_back),
-                onPressed: _isSaving
+      child: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          backgroundColor: AppColors.scaffold,
+          body: Column(
+            children: [
+              _SettingsHeader(
+                title: widget.requireCompletion
+                    ? 'إكمال بيانات الحساب'
+                    : labels.storeSettingsTitleAr,
+                showBack:
+                    !widget.requireCompletion && !widget.embeddedInShell,
+                onBack: _isSaving
                     ? null
                     : () async {
                         if (await _handleLeaveRequest(merchant)) {
@@ -827,15 +828,10 @@ class _MerchantStoreSettingsScreenState
                         }
                       },
               ),
-      ),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          16,
-          16,
-          24 + MediaQuery.viewPaddingOf(context).bottom,
-        ),
-        children: [
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+                  children: [
           if (completionBlockers.isNotEmpty) ...[
             Container(
               width: double.infinity,
@@ -893,31 +889,27 @@ class _MerchantStoreSettingsScreenState
             ),
             const SizedBox(height: 12),
           ],
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-            ),
+          _SettingsCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'إدارة الخدمات',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Cairo',
                     fontWeight: FontWeight.w900,
                     fontSize: 15,
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
+                const Text(
                   'يمكنك إضافة خدمة جديدة، تشغيلها أو إيقافها، أو حذفها (مع بقاء خدمة واحدة على الأقل).',
-                  style: const TextStyle(
-                    color: Colors.grey,
+                  style: TextStyle(
+                    color: Color(0xFF6B7C80),
                     fontSize: 12,
                     height: 1.5,
                     fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -937,12 +929,12 @@ class _MerchantStoreSettingsScreenState
                         vertical: 10,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF7F8FC),
+                        color: const Color(0xFFF7F9FA),
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
                           color: selected
-                              ? AppColors.accent.withValues(alpha: 0.45)
-                              : const Color(0xFFE6E8F0),
+                              ? AppColors.primary.withValues(alpha: 0.45)
+                              : const Color(0xFFE4EAEC),
                         ),
                       ),
                       child: Row(
@@ -1171,7 +1163,8 @@ class _MerchantStoreSettingsScreenState
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: const Color(0xFFE4EAEC)),
               ),
               child: Wrap(
                 spacing: 10,
@@ -1477,37 +1470,19 @@ class _MerchantStoreSettingsScreenState
               style: const TextStyle(fontFamily: 'Cairo'),
             ),
           ),
-          const SizedBox(height: 12),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.accent,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18)),
-              padding: const EdgeInsets.symmetric(vertical: 14),
-            ),
-            onPressed: _isSaving ? null : () => _saveStoreSettings(merchant),
-            child: _isSaving
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Text(
-                    'حفظ التغييرات',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                    ),
-                  ),
+          const SizedBox(height: 8),
+                  ],
+                ),
+              ),
+              _SettingsFooterCta(
+                saving: _isSaving,
+                bottomInset: MediaQuery.viewPaddingOf(context).bottom,
+                onPressed: () => _saveStoreSettings(merchant),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
-    ),
     );
   }
 
@@ -1745,7 +1720,8 @@ class _SectionTitle extends StatelessWidget {
       style: const TextStyle(
         fontFamily: 'Cairo',
         fontWeight: FontWeight.w900,
-        fontSize: 17,
+        fontSize: 14.5,
+        color: AppColors.textPrimary,
       ),
     );
   }
@@ -1874,23 +1850,226 @@ class _Field extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: TextField(
-        controller: controller,
-        maxLines: maxLines,
-        keyboardType: keyboardType,
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hintText,
-          hintStyle: const TextStyle(
-            fontFamily: 'Cairo',
-            fontSize: 12,
-            color: Color(0xFF9CA3AF),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF6B7C80),
+            ),
           ),
-          filled: true,
-          fillColor: Colors.white,
-          border: OutlineInputBorder(
+          const SizedBox(height: 6),
+          TextField(
+            controller: controller,
+            maxLines: maxLines,
+            keyboardType: keyboardType,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontWeight: FontWeight.w600,
+            ),
+            decoration: InputDecoration(
+              hintText: hintText,
+              hintStyle: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF9AA8AB),
+              ),
+              filled: true,
+              fillColor: const Color(0xFFF7F9FA),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide:
+                    const BorderSide(color: Color(0xFFE4EAEC), width: 1.5),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide:
+                    const BorderSide(color: Color(0xFFE4EAEC), width: 1.5),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide:
+                    const BorderSide(color: AppColors.primary, width: 1.5),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsCard extends StatelessWidget {
+  final Widget child;
+
+  const _SettingsCard({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE4EAEC)),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.04),
+            blurRadius: 22,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+}
+
+class _SettingsHeader extends StatelessWidget {
+  final String title;
+  final bool showBack;
+  final VoidCallback? onBack;
+
+  const _SettingsHeader({
+    required this.title,
+    required this.showBack,
+    this.onBack,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.viewPaddingOf(context).top;
+    return Container(
+      padding: EdgeInsets.fromLTRB(16, top + 8, 16, 16),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.primaryLight, AppColors.primaryDark],
+        ),
+      ),
+      child: Row(
+        children: [
+          if (showBack) ...[
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onBack,
+                borderRadius: BorderRadius.circular(12),
+                child: Ink(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: Colors.white.withValues(alpha: 0.16),
+                  ),
+                  child: const Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    color: Colors.white,
+                    size: 16,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 17,
+                fontWeight: FontWeight.w900,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsFooterCta extends StatelessWidget {
+  final bool saving;
+  final double bottomInset;
+  final VoidCallback onPressed;
+
+  const _SettingsFooterCta({
+    required this.saving,
+    required this.bottomInset,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.fromLTRB(14, 12, 14, 12 + bottomInset),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            AppColors.scaffold.withValues(alpha: 0),
+            AppColors.scaffold.withValues(alpha: 0.92),
+            AppColors.scaffold,
+          ],
+          stops: const [0, 0.28, 0.55],
+        ),
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide.none,
+            gradient: const LinearGradient(
+              colors: [AppColors.accentDark, AppColors.accent],
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.accent.withValues(alpha: 0.38),
+                blurRadius: 28,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: ElevatedButton(
+            onPressed: saving ? null : onPressed,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.transparent,
+              shadowColor: Colors.transparent,
+              disabledBackgroundColor: Colors.transparent,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 15),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            child: saving
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Text(
+                    'حفظ التغييرات',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
           ),
         ),
       ),

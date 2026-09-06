@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title>موكاب — انشر منتجك | الغيث</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #145B66;
+      --primary-dark: #0F4F5C;
+      --primary-light: #1A6B78;
+      --accent: #F5A01D;
+      --accent-dark: #DB8E15;
+      --scaffold: #F2F2F7;
+      --card: #FFFFFF;
+      --text: #1A1A1A;
+      --muted: #6B7C80;
+      --line: #E4EAEC;
+      --soft: #F7F9FA;
+      --radius: 18px;
+      --ok: #1B8A5A;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      min-height: 100%;
+      font-family: "Cairo", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse 90% 55% at 80% -10%, rgba(245, 160, 29, 0.16), transparent 55%),
+        radial-gradient(ellipse 80% 50% at 10% 100%, rgba(20, 91, 102, 0.12), transparent 50%),
+        linear-gradient(180deg, #F7F9FA 0%, #E8EEF0 100%);
+    }
+
+    body {
+      display: flex;
+      justify-content: center;
+      padding: 28px 16px 48px;
+    }
+
+    .stage { width: min(420px, 100%); }
+
+    .stage-note {
+      text-align: center;
+      margin-bottom: 14px;
+    }
+    .stage-note .tag {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(245, 160, 29, 0.16);
+      color: var(--accent-dark);
+      font-size: 0.72rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .stage-note h1 {
+      font-size: 1.15rem;
+      font-weight: 900;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+    .stage-note p {
+      font-size: 0.84rem;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    .phone {
+      background: #111;
+      border-radius: 38px;
+      padding: 11px;
+      box-shadow: 0 36px 90px rgba(0,0,0,0.28);
+    }
+
+    .screen {
+      height: 820px;
+      border-radius: 28px;
+      overflow: hidden;
+      background: var(--scaffold);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .nav {
+      flex-shrink: 0;
+      background: linear-gradient(155deg, var(--primary-light), var(--primary-dark));
+      color: #fff;
+      padding: 14px 16px 18px;
+    }
+    .nav-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .back {
+      width: 38px;
+      height: 38px;
+      border: none;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.16);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      font-size: 1.25rem;
+      line-height: 1;
+      font-family: inherit;
+    }
+    .nav h2 {
+      font-size: 1.05rem;
+      font-weight: 900;
+    }
+    .nav .sub {
+      margin-top: 2px;
+      font-size: 0.74rem;
+      opacity: 0.88;
+      font-weight: 600;
+    }
+
+    .scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 14px 110px;
+      scrollbar-width: none;
+    }
+    .scroll::-webkit-scrollbar { display: none; }
+
+    .intro {
+      background: linear-gradient(135deg, rgba(20,91,102,0.08), rgba(245,160,29,0.1));
+      border: 1px solid rgba(20,91,102,0.1);
+      border-radius: 16px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      animation: fadeUp 0.45s ease both;
+    }
+    .intro p {
+      font-size: 0.8rem;
+      line-height: 1.55;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .intro strong { color: var(--primary); font-weight: 800; }
+
+    .section-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: rgba(20, 91, 102, 0.08);
+      border: 1.5px solid rgba(20, 91, 102, 0.16);
+      color: var(--primary);
+      font-size: 0.78rem;
+      font-weight: 800;
+      margin-bottom: 14px;
+      animation: fadeUp 0.45s ease both;
+      animation-delay: 0.04s;
+    }
+    .section-badge .lock {
+      width: 22px;
+      height: 22px;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .section-badge .lock svg {
+      width: 12px;
+      height: 12px;
+      fill: currentColor;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 8px 22px rgba(20, 91, 102, 0.04);
+      animation: fadeUp 0.5s ease both;
+    }
+    .card:nth-of-type(1) { animation-delay: 0.06s; }
+    .card:nth-of-type(2) { animation-delay: 0.12s; }
+    .card:nth-of-type(3) { animation-delay: 0.18s; }
+
+    .section-title {
+      font-size: 0.9rem;
+      font-weight: 900;
+      color: var(--text);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .section-title .hint-pill {
+      font-size: 0.65rem;
+      font-weight: 800;
+      color: var(--accent-dark);
+      background: rgba(245, 160, 29, 0.16);
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+
+    .field { margin-bottom: 10px; }
+    .field:last-child { margin-bottom: 0; }
+    .field label {
+      display: block;
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .field label .opt {
+      font-weight: 700;
+      color: #9AA8AB;
+    }
+    .field input,
+    .field textarea {
+      width: 100%;
+      border: 1.5px solid var(--line);
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      background: var(--soft);
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+      color: var(--text);
+    }
+    .field textarea { min-height: 86px; resize: vertical; }
+    .field input:focus,
+    .field textarea:focus {
+      border-color: var(--primary);
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(20, 91, 102, 0.1);
+    }
+    .field input::placeholder,
+    .field textarea::placeholder {
+      color: #9AA8AB;
+      font-weight: 600;
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 8px;
+    }
+    .row-2 .field { margin-bottom: 10px; }
+
+    .price-wrap {
+      position: relative;
+    }
+    .price-wrap input {
+      padding-left: 42px;
+    }
+    .price-suffix {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .cover {
+      position: relative;
+      aspect-ratio: 16 / 10;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1.5px dashed rgba(20, 91, 102, 0.28);
+      background:
+        linear-gradient(145deg, rgba(20,91,102,0.12), rgba(245,160,29,0.14)),
+        var(--soft);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: border-color 0.2s, transform 0.15s, box-shadow 0.2s;
+    }
+    .cover:hover,
+    .cover:focus-visible {
+      border-color: var(--primary);
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(20, 91, 102, 0.1);
+    }
+    .cover:active { transform: scale(0.99); }
+    .cover.has-image {
+      border-style: solid;
+      border-color: var(--primary);
+    }
+    .cover-inner { text-align: center; color: var(--primary); padding: 12px; }
+    .cover-inner .ico {
+      width: 52px;
+      height: 52px;
+      margin: 0 auto 10px;
+      border-radius: 16px;
+      background: rgba(255,255,255,0.9);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 6px 16px rgba(20,91,102,0.1);
+      animation: softPulse 2.4s ease-in-out infinite;
+    }
+    .cover-inner .ico svg {
+      width: 26px;
+      height: 26px;
+      stroke: var(--primary);
+      fill: none;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .cover-inner .t1 { font-weight: 900; font-size: 0.88rem; }
+    .cover-inner .t2 { font-size: 0.72rem; color: var(--muted); font-weight: 600; margin-top: 2px; }
+
+    .cover-preview {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 30% 35%, rgba(245,160,29,0.35), transparent 45%),
+        linear-gradient(160deg, #1A6B78 0%, #145B66 45%, #0F4F5C 100%);
+    }
+    .cover.has-image .cover-preview { display: block; }
+    .cover.has-image .cover-inner { display: none; }
+    .cover-preview .badge {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      background: rgba(255,255,255,0.94);
+      color: var(--primary);
+      font-size: 0.7rem;
+      font-weight: 800;
+      padding: 6px 10px;
+      border-radius: 999px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+    }
+    .cover-preview .product-shape {
+      position: absolute;
+      inset: 18% 22%;
+      border-radius: 18px;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.22), transparent),
+        linear-gradient(135deg, #F5A01D, #DB8E15);
+      box-shadow: 0 16px 36px rgba(0,0,0,0.22);
+    }
+    .cover-preview .product-shape::after {
+      content: "";
+      position: absolute;
+      inset: 18%;
+      border-radius: 12px;
+      border: 2px solid rgba(255,255,255,0.35);
+    }
+
+    .map-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      border-radius: 14px;
+      border: 1.5px solid var(--line);
+      background: var(--soft);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+      font-family: inherit;
+      width: 100%;
+      text-align: right;
+      color: inherit;
+    }
+    .map-row:hover,
+    .map-row:focus-visible {
+      border-color: var(--primary);
+      background: #fff;
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(20, 91, 102, 0.08);
+    }
+    .map-row.set {
+      border-color: rgba(27, 138, 90, 0.35);
+      background: rgba(27, 138, 90, 0.06);
+    }
+    .map-ico {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--primary-dark), var(--primary-light));
+      color: #fff;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .map-row.set .map-ico {
+      background: linear-gradient(135deg, #157A4E, #1B8A5A);
+    }
+    .map-ico svg {
+      width: 20px;
+      height: 20px;
+      fill: currentColor;
+    }
+    .map-text { flex: 1; min-width: 0; }
+    .map-text .a { font-weight: 900; font-size: 0.86rem; }
+    .map-text .b { font-size: 0.72rem; color: var(--muted); font-weight: 600; margin-top: 2px; }
+    .map-row.set .map-text .b { color: var(--ok); }
+    .map-chevron {
+      color: var(--muted);
+      font-weight: 900;
+      font-size: 1.1rem;
+      line-height: 1;
+    }
+
+    .cta-bar {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+      background: linear-gradient(180deg, rgba(242,242,247,0), var(--scaffold) 28%);
+    }
+    .cta {
+      width: 100%;
+      border: none;
+      border-radius: 16px;
+      padding: 14px 16px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 900;
+      color: #fff;
+      cursor: pointer;
+      background: linear-gradient(135deg, var(--accent-dark), var(--accent));
+      box-shadow: 0 10px 28px rgba(245, 160, 29, 0.38);
+      transition: transform 0.12s, filter 0.12s;
+    }
+    .cta:hover { filter: brightness(1.03); }
+    .cta:active { transform: scale(0.98); }
+    .cta:focus-visible {
+      outline: 3px solid rgba(20, 91, 102, 0.35);
+      outline-offset: 2px;
+    }
+
+    .toast {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 86px;
+      background: var(--primary-dark);
+      color: #fff;
+      padding: 12px 14px;
+      border-radius: 14px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-align: center;
+      box-shadow: 0 12px 28px rgba(15, 79, 92, 0.28);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 5;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes softPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="stage-note">
+      <span class="tag">موكاب — مقترح تصميم</span>
+      <h1>انشر منتجك</h1>
+      <p>نموذج نشر منتج تسوق من حساب الزبون — أول منتج مع إعداد المتجر</p>
+    </div>
+
+    <div class="phone">
+      <div class="screen">
+        <header class="nav">
+          <div class="nav-row">
+            <button class="back" type="button" aria-label="رجوع">›</button>
+            <div>
+              <h2>انشر منتجك</h2>
+              <p class="sub">قسم البقالة</p>
+            </div>
+          </div>
+        </header>
+
+        <div class="scroll">
+          <div class="intro">
+            <p>أضف <strong>منتجك</strong> ليظهر للزبائن في هذا القسم. أكمل بيانات المتجر مرة واحدة ثم أضف منتجاتك بسهولة.</p>
+          </div>
+
+          <div class="section-badge" title="القسم محدد مسبقاً">
+            <span class="lock" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M7 10V8a5 5 0 0 1 10 0v2h1.5A1.5 1.5 0 0 1 20 11.5v8A1.5 1.5 0 0 1 18.5 21h-13A1.5 1.5 0 0 1 4 19.5v-8A1.5 1.5 0 0 1 5.5 10H7zm2 0h6V8a3 3 0 0 0-6 0v2z"/></svg>
+            </span>
+            القسم: بقالة
+          </div>
+
+          <div class="card">
+            <div class="section-title">
+              بيانات المتجر
+              <span class="hint-pill">أول مرة</span>
+            </div>
+            <div class="field">
+              <label for="storeName">اسم المتجر</label>
+              <input id="storeName" type="text" placeholder="مثال: بقالة أبو علي" />
+            </div>
+            <div class="field">
+              <label for="storeAddress">العنوان</label>
+              <input id="storeAddress" type="text" placeholder="المحافظة · المنطقة · أقرب نقطة دالة" />
+            </div>
+            <button type="button" class="map-row" id="mapBtn" aria-pressed="false">
+              <div class="map-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>
+              </div>
+              <div class="map-text">
+                <div class="a" id="mapTitle">حدّد الموقع على الخريطة</div>
+                <div class="b" id="mapHint">غير محدد — مطلوب لظهورك للقريبين</div>
+              </div>
+              <div class="map-chevron" aria-hidden="true">‹</div>
+            </button>
+          </div>
+
+          <div class="card">
+            <div class="section-title">صورة المنتج</div>
+            <div class="cover" id="cover" role="button" tabindex="0" aria-label="إضافة صورة المنتج">
+              <div class="cover-inner">
+                <div class="ico" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <rect x="3" y="5" width="18" height="14" rx="2.5"/>
+                    <circle cx="9" cy="11" r="2"/>
+                    <path d="M3 16l5-4 4 3 3-2 6 5"/>
+                  </svg>
+                </div>
+                <div class="t1">إضافة صورة المنتج</div>
+                <div class="t2">صورة واضحة للمنتج تظهر للزبائن</div>
+              </div>
+              <div class="cover-preview" aria-hidden="true">
+                <div class="product-shape"></div>
+                <div class="badge">تم اختيار صورة</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="section-title">تفاصيل المنتج</div>
+            <div class="field">
+              <label for="productName">اسم المنتج</label>
+              <input id="productName" type="text" placeholder="مثال: رز بسمتي ٥ كغ" />
+            </div>
+            <div class="row-2">
+              <div class="field">
+                <label for="price">السعر</label>
+                <div class="price-wrap">
+                  <input id="price" type="text" inputmode="numeric" placeholder="مثال: 12500" />
+                  <span class="price-suffix">د.ع</span>
+                </div>
+              </div>
+              <div class="field">
+                <label for="qty">الكمية <span class="opt">(اختياري)</span></label>
+                <input id="qty" type="text" inputmode="numeric" placeholder="مثال: 10" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="desc">الوصف</label>
+              <textarea id="desc" rows="3" placeholder="اكتب وصفاً مختصراً يساعد الزبون على اختيار المنتج"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+        <div class="cta-bar">
+          <button class="cta" type="button" id="saveBtn">حفظ المنتج</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const mapBtn = document.getElementById('mapBtn');
+    const mapTitle = document.getElementById('mapTitle');
+    const mapHint = document.getElementById('mapHint');
+    const cover = document.getElementById('cover');
+    const saveBtn = document.getElementById('saveBtn');
+    const toast = document.getElementById('toast');
+    let locationSet = false;
+    let imageSet = false;
+    let toastTimer;
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 1800);
+    }
+
+    function setLocation(on) {
+      locationSet = on;
+      mapBtn.classList.toggle('set', on);
+      mapBtn.setAttribute('aria-pressed', String(on));
+      mapTitle.textContent = on ? 'تم تحديد الموقع' : 'حدّد الموقع على الخريطة';
+      mapHint.textContent = on
+        ? 'السماوة · شارع الجمهورية — اضغط للتغيير'
+        : 'غير محدد — مطلوب لظهورك للقريبين';
+    }
+
+    mapBtn.addEventListener('click', () => {
+      setLocation(!locationSet);
+      showToast(locationSet ? 'تم حفظ موقع المتجر' : 'أزل تحديد الموقع');
+    });
+
+    function toggleImage() {
+      imageSet = !imageSet;
+      cover.classList.toggle('has-image', imageSet);
+      showToast(imageSet ? 'تمت إضافة صورة المنتج' : 'تمت إزالة الصورة');
+    }
+
+    cover.addEventListener('click', toggleImage);
+    cover.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleImage();
+      }
+    });
+
+    saveBtn.addEventListener('click', () => {
+      const name = document.getElementById('productName').value.trim();
+      const price = document.getElementById('price').value.trim();
+      if (!name || !price) {
+        showToast('أكمل اسم المنتج والسعر');
+        return;
+      }
+      showToast('تم حفظ المنتج بنجاح');
+    });
+  </script>
+</body>
+</html>
