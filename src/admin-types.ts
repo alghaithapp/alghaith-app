@@ -72,7 +72,14 @@ export const MERCHANT_SIGNUP_CATEGORIES = TOGGLEABLE_HOME_CATEGORIES.filter(
     category.id !== 'salary_cashout' &&
     category.id !== 'real_estate' &&
     category.id !== 'used' &&
-    category.id !== 'offers',
+    category.id !== 'offers' &&
+    category.id !== 'restaurant' &&
+    category.id !== 'beauty' &&
+    category.id !== 'cars' &&
+    category.id !== 'professionals' &&
+    category.id !== 'product' &&
+    category.id !== 'tourism' &&
+    category.id !== 'global_shopping',
 );
 
 /** أقسام منتجات تُدار من حساب الزبون — لا تُختار في منتجات التاجر. */

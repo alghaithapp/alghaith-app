@@ -86,6 +86,7 @@ module.exports = {
   isEdenPrintingOwnerPhone,
   resolveEdenPrintingStoreForPhone,
   getEdenPrintingStoreNameForPhone,
+  profileHasEdenPrintingService,
   assertCanPublishEdenPrinting,
   getPhoneVariants,
 };

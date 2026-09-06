@@ -696,6 +696,23 @@ router.get('/customer/has-shopping-store', async (req, res) => {
   }
 });
 
+router.get('/customer/has-printing-store', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      hasMyCustomerPrintingStore,
+    } = require('../supabase_repo/customer_printing');
+    const hasStore = await hasMyCustomerPrintingStore(phone);
+    return res.json({ hasStore: Boolean(hasStore) });
+  } catch (error) {
+    console.error('has printing store error:', error);
+    return res
+      .status(500)
+      .json({ message: error?.message || 'Failed to check printing store.' });
+  }
+});
+
 router.delete('/customer/shopping-products', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);

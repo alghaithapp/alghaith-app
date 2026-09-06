@@ -162,7 +162,7 @@ class _MerchantAccountView extends StatelessWidget {
             const SizedBox(height: 14),
             _RoleSwitchCard(
               title: 'تبديل بين الحسابات',
-              subtitle: 'الانتقال إلى واجهة الزبون أو المندوب أو التاجر',
+              subtitle: 'الانتقال إلى واجهة الزبون أو المندوب أو التكسي',
               icon: Icons.swap_horiz_rounded,
               color: const Color(0xFFE040FB),
               onTap: () => showRoleSwitcher(context, appProvider),

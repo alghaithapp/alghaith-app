@@ -158,7 +158,7 @@ class _DeliveryAccountScreenState extends State<DeliveryAccountScreen> {
                   icon: Icons.swap_horiz_rounded,
                   iconColor: AppColors.primary,
                   title: 'تبديل بين الحسابات',
-                  subtitle: 'الزبون أو التاجر أو المندوب',
+                  subtitle: 'الزبون أو المندوب أو التكسي',
                   onTap: () => showRoleSwitcher(context, app),
                   grouped: true,
                 ),

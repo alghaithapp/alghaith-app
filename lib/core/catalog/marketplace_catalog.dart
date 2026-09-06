@@ -357,6 +357,7 @@ class MarketplaceCatalog {
   }
 
   /// أقسام لا يختارها التاجر عند التسجيل (إدارية أو مُدارة من المنصة).
+  /// لا يحذف بيانات/منتجات موجودة — يمنع الاختيار الجديد فقط.
   static Set<String> get merchantExcludedCategoryIds =>
       Set<String>.from(AppConfigService.instance.professionalExcludedCategoryIds)
         ..add('professionals')
@@ -369,7 +370,11 @@ class MarketplaceCatalog {
         ..add('offers')
         ..add('beauty') // نشر من حساب الزبون داخل أقسام الصحة والجمال
         ..add('restaurant') // نشر من حساب الزبون داخل قسم المطاعم والكوفيات
-        ..add('cars'); // بيع وطلب السيارات من حساب الزبون
+        ..add('cars') // بيع وطلب السيارات من حساب الزبون
+        ..add('product') // تسوق: نشر/إدارة من حساب الزبون
+        ..add('tourism') // السياحة تبقى في الرئيسية للزبون فقط
+        ..add('global_shopping') // التسوق من الخارج: صفحة قريباً — ليس من حساب التاجر
+        ..add('eden_printing'); // مطابع: نشر/إدارة من قسم الزبون
 
   /// الأقسام المتاحة للتجار للتسجيل فيها (باستثناء الأقسام الإدارية أو الخاصة).
   static List<ServiceCategory> get merchantAvailableCategories => categories

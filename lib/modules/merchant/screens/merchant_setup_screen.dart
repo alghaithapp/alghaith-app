@@ -2297,22 +2297,30 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   }
 
   Widget _buildInitialActivitySelection() {
-    // الخيارات الرئيسية — بطاقات كبيرة بارزة (المطاعم تُسجَّل الآن من قسم
-    // المطاعم بحساب الزبون، فأُزيلت من تسجيل التاجر).
-    final mainOptions = [
-      _BusinessTypeOption(
-        id: 'product',
-        icon: Icons.shopping_bag_rounded,
-        titleAr: 'متجر',
-        subtitleAr: 'بيع منتجات ومستلزمات',
-        color: const Color(0xFF007A7A),
-      ),
-    ];
-
-    // الخيارات الأخرى — قائمة مدمجة أصغر
-    final otherOptions = [
-      _BusinessTypeOption(id: 'tourism', icon: Icons.travel_explore_rounded, titleAr: 'السياحة والسفر', color: const Color(0xFF00897B)),
-      _BusinessTypeOption(id: 'bazar_ghaith', icon: Icons.auto_awesome_rounded, titleAr: 'بازار الغيث', color: const Color(0xFFF5A01D), requiresApproval: true),
+    // التسوق/المطاعم/البازار/السياحة وغيرها تُدار من حساب الزبون
+    // (نشر من الرئيسية + موافقة الإدارة للبازار) — لا تُعرض هنا.
+    final available = MarketplaceCatalog.merchantAvailableCategories;
+    final mainOptions = <_BusinessTypeOption>[
+      for (final cat in available)
+        _BusinessTypeOption(
+          id: cat.id,
+          icon: cat.id == 'global_shopping'
+              ? Icons.public_rounded
+              : cat.id == 'eden_printing'
+                  ? Icons.print_rounded
+                  : Icons.storefront_rounded,
+          titleAr: cat.titleAr,
+          subtitleAr: cat.id == 'global_shopping'
+              ? 'متاجر وتسوق من الخارج'
+              : cat.id == 'eden_printing'
+                  ? 'مطابع ودعاية وإعلان'
+                  : null,
+          color: cat.id == 'global_shopping'
+              ? const Color(0xFF5C6BC0)
+              : cat.id == 'eden_printing'
+                  ? const Color(0xFF6D4C41)
+                  : const Color(0xFF007A7A),
+        ),
     ];
 
     return SingleChildScrollView(
@@ -2356,238 +2364,159 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
           ),
           const SizedBox(height: 28),
 
-          // البطاقات الرئيسية الثلاث
-          Row(
-            children: mainOptions.map((opt) => Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: GestureDetector(
+          if (mainOptions.isNotEmpty) ...[
+            if (mainOptions.length <= 3)
+              Row(
+                children: mainOptions
+                    .map(
+                      (opt) => Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: GestureDetector(
+                            onTap: () => _selectService(opt.id),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 20,
+                                horizontal: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: opt.color.withValues(alpha: 0.2),
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: opt.color.withValues(alpha: 0.1),
+                                    blurRadius: 12,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 52,
+                                    height: 52,
+                                    decoration: BoxDecoration(
+                                      color: opt.color.withValues(alpha: 0.12),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      opt.icon,
+                                      color: opt.color,
+                                      size: 26,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    opt.titleAr,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w900,
+                                      fontFamily: 'Cairo',
+                                      color: opt.color,
+                                    ),
+                                  ),
+                                  if (opt.subtitleAr != null) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      opt.subtitleAr!,
+                                      textAlign: TextAlign.center,
+                                      maxLines: 2,
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontFamily: 'Cairo',
+                                        color: Colors.grey.shade500,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              )
+            else
+              ...mainOptions.map(
+                (opt) => GestureDetector(
                   onTap: () => _selectService(opt.id),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 8),
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: opt.color.withValues(alpha: 0.2)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: opt.color.withValues(alpha: 0.1),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.grey.shade100),
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                    child: Row(
                       children: [
                         Container(
-                          width: 52,
-                          height: 52,
+                          width: 38,
+                          height: 38,
                           decoration: BoxDecoration(
-                            color: opt.color.withValues(alpha: 0.12),
+                            color: opt.color.withValues(alpha: 0.1),
                             shape: BoxShape.circle,
                           ),
-                          child: Icon(opt.icon, color: opt.color, size: 26),
+                          child: Icon(opt.icon, color: opt.color, size: 20),
                         ),
-                        const SizedBox(height: 10),
-                        Text(
-                          opt.titleAr,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w900,
-                            fontFamily: 'Cairo',
-                            color: opt.color,
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            opt.titleAr,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              fontFamily: 'Cairo',
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          opt.subtitleAr ?? '',
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontFamily: 'Cairo',
-                            color: Colors.grey.shade500,
-                            height: 1.4,
-                          ),
+                        Icon(
+                          CupertinoIcons.chevron_left,
+                          color: Colors.grey.shade300,
+                          size: 16,
                         ),
                       ],
                     ),
                   ),
                 ),
               ),
-            )).toList(),
-          ),
-
-          const SizedBox(height: 28),
-
-          // قسم "خدمات أخرى"
-          Text(
-            'خدمات أخرى',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w900,
-              fontFamily: 'Cairo',
-              color: Colors.grey.shade500,
-            ),
-          ),
-          const SizedBox(height: 10),
-          ...otherOptions.map((opt) => GestureDetector(
-            onTap: () => _selectService(opt.id),
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            const SizedBox(height: 28),
+          ] else ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.grey.shade100),
+                color: const Color(0xFFF5A01D).withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: const Color(0xFFF5A01D).withValues(alpha: 0.25),
+                ),
               ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: opt.color.withValues(alpha: 0.1),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(opt.icon, color: opt.color, size: 20),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          opt.titleAr,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            fontFamily: 'Cairo',
-                          ),
-                        ),
-                        if (opt.requiresApproval)
-                          Text(
-                            'يتطلب موافقة الإدارة',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontFamily: 'Cairo',
-                              color: Colors.orange.shade700,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Icon(CupertinoIcons.chevron_left, color: Colors.grey.shade300, size: 16),
-                ],
+              child: Text(
+                'لتسجيل متجر أو مطعم أو مطبعة أو النشر في بازار الغيث: استخدم حساب الزبون من الصفحة الرئيسية (والبازار بموافقة الإدارة من لوحة التحكم).',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w700,
+                  color: Colors.grey.shade800,
+                  height: 1.55,
+                ),
               ),
             ),
-          )),
+          ],
         ],
       ),
-    );
-  }
-
-  // ── دالة وهمية لإرضاء المترجم — تم استبدالها بـ _buildInitialActivitySelection الجديدة ──
-  Widget _buildInitialActivitySelectionOld_unused() {
-    return Column(
-      children: [
-        Expanded(
-          child: ListView.builder(
-            itemCount: 0,
-            itemBuilder: (context, index) {
-              final cat = MarketplaceCatalog.categories[index];
-              return GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _selectedServiceIds
-                      ..clear()
-                      ..add(cat.id);
-                    if (cat.id == 'professionals') {
-                      _selectedProfessionalCategoryId = null;
-                    }
-                  });
-                },
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.grey.shade200),
-                  ),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 50,
-                            height: 50,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF007A7A).withValues(alpha: 0.1),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              _categoryIcon(cat.id),
-                              color: const Color(0xFF007A7A),
-                              size: 26,
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Text(
-                              cat.titleAr,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                fontFamily: 'Cairo',
-                              ),
-                            ),
-                          ),
-                          const Icon(
-                            CupertinoIcons.chevron_left,
-                            color: Colors.grey,
-                            size: 18,
-                          ),
-                        ],
-                      ),
-                      if (cat.id == 'bazar_ghaith') ...[
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: Colors.orange.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Row(
-                            children: [
-                              Icon(Icons.info_outline_rounded,
-                                  color: Color(0xFFF5A01D), size: 18),
-                              SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'تنبيه: يلزم حصولك على موافقة الإدارة لتتمكن من النشر في قسم بازار ومطاعم الغيث.',
-                                  style: TextStyle(
-                                    fontFamily: 'Cairo',
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFFF5A01D),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 20),
-      ],
     );
   }
 

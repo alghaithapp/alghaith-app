@@ -426,6 +426,7 @@ class SupabaseService {
       _db.loadMyCustomerShoppingProducts(subCategoryId: subCategoryId);
 
   static Future<bool> hasMyShoppingStore() => _db.hasMyShoppingStore();
+  static Future<bool> hasMyPrintingStore() => _db.hasMyPrintingStore();
 
   static Future<void> deleteCustomerShoppingProduct(String productId) =>
       _db.deleteCustomerShoppingProduct(productId);

@@ -14,6 +14,7 @@ import '../providers/customer_provider_context.dart';
 import '../restaurant_publish_flow.dart';
 import '../beauty_publish_flow.dart';
 import '../shopping_product_publish_flow.dart';
+import '../printing_publish_flow.dart';
 import 'customer_store_shell.dart';
 import 'my_customer_beauty_screen.dart';
 import '../services/customer_service.dart';
@@ -83,6 +84,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   bool _hasMyBeautyListing = false;
   bool _hasMyShoppingStore = false;
   bool _hasMyRestaurant = false;
+  bool _hasMyPrintingStore = false;
 
   final List<String> _filters = FoodVenueTypes.venueFilterOptions;
 
@@ -173,6 +175,9 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   bool get _showShoppingCustomerPublishCta =>
       _isShoppingProductPublishBrowse || _isBazaarChannel;
 
+  /// نشر/إدارة مطبعة من قسم مطابع وإعلانات.
+  bool get _showPrintingCustomerPublishCta => _isEdenPrintingChannel;
+
   @override
   void initState() {
     super.initState();
@@ -181,6 +186,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     unawaited(_refreshMyBeautyListingFlag());
     unawaited(_refreshMyShoppingStoreFlag());
     unawaited(_refreshMyRestaurantFlag());
+    unawaited(_refreshMyPrintingStoreFlag());
   }
 
   String? get _beautyListingSubCategory {
@@ -261,6 +267,17 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
       setState(() => _hasMyRestaurant = has);
     } catch (_) {
       if (mounted) setState(() => _hasMyRestaurant = false);
+    }
+  }
+
+  Future<void> _refreshMyPrintingStoreFlag() async {
+    if (!_isEdenPrintingChannel) return;
+    try {
+      final has = await SupabaseService.hasMyPrintingStore();
+      if (!mounted) return;
+      setState(() => _hasMyPrintingStore = has);
+    } catch (_) {
+      if (mounted) setState(() => _hasMyPrintingStore = false);
     }
   }
 
@@ -2076,6 +2093,115 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                         Expanded(
                                           child: Text(
                                             'إدارة مطعمي — المنتجات والطلبات والإعدادات',
+                                            style: TextStyle(
+                                              fontFamily: 'Cairo',
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w900,
+                                              color: Colors.white,
+                                              height: 1.4,
+                                            ),
+                                          ),
+                                        ),
+                                        Icon(
+                                          Icons.arrow_back_ios_new_rounded,
+                                          color: Colors.white,
+                                          size: 16,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+
+                  // نشر/إدارة مطبعة — قسم مطابع وإعلانات
+                  if (_showPrintingCustomerPublishCta)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+                        child: Column(
+                          children: [
+                            Material(
+                              color: AppColors.primary,
+                              borderRadius: BorderRadius.circular(14),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () async {
+                                  await PrintingPublishFlow.open(context);
+                                  if (mounted) {
+                                    unawaited(_refreshMyPrintingStoreFlag());
+                                  }
+                                },
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.print_rounded,
+                                        color: Colors.white,
+                                        size: 22,
+                                      ),
+                                      SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          'انشر مطبعتك أو أعمالك الإعلانية هنا',
+                                          style: TextStyle(
+                                            fontFamily: 'Cairo',
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w900,
+                                            color: Colors.white,
+                                            height: 1.4,
+                                          ),
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.arrow_back_ios_new_rounded,
+                                        color: Colors.white,
+                                        size: 16,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (_hasMyPrintingStore) ...[
+                              const SizedBox(height: 8),
+                              Material(
+                                color: AppColors.accent,
+                                borderRadius: BorderRadius.circular(14),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () async {
+                                    await PrintingPublishFlow.openManage(
+                                      context,
+                                    );
+                                    if (mounted) {
+                                      unawaited(_refreshMyPrintingStoreFlag());
+                                    }
+                                  },
+                                  child: const Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 12,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.dashboard_customize_rounded,
+                                          color: Colors.white,
+                                          size: 22,
+                                        ),
+                                        SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            'إدارة مطبعتي — النماذج والإعدادات',
                                             style: TextStyle(
                                               fontFamily: 'Cairo',
                                               fontSize: 13.5,

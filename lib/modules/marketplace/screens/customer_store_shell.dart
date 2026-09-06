@@ -6,16 +6,20 @@ import '../../merchant/providers/merchant_provider_context.dart';
 import '../../merchant/screens/merchant_orders_screen.dart';
 import '../../merchant/screens/merchant_products_screen.dart';
 import '../../merchant/screens/merchant_store_settings_screen.dart';
+import '../../../utils/merchant_service_labels.dart';
 import '../../../widgets/safe_bottom_bar.dart';
 
-/// لوحة إدارة المتجر/المطعم من حساب الزبون (منتجات، طلبات، إعدادات).
+/// لوحة إدارة المتجر/المطعم/المطبعة من حساب الزبون (منتجات، طلبات، إعدادات).
+///
+/// تُعيد استخدام شاشات التاجر داخلياً (نفس جداول المنتجات/الملف) دون تبديل
+/// دور التطبيق إلى تاجر — الواجهة تبقى داخل مسار الزبون.
 class CustomerStoreShell extends StatefulWidget {
   const CustomerStoreShell({
     super.key,
     required this.mode,
   });
 
-  /// `product` أو `restaurant`
+  /// `product` | `restaurant` | `eden_printing`
   final String mode;
 
   static Future<void> open(
@@ -38,14 +42,49 @@ class _CustomerStoreShellState extends State<CustomerStoreShell> {
   bool _loading = true;
   String? _error;
 
-  String get _serviceId =>
-      widget.mode == 'restaurant' ? 'restaurant' : 'product';
+  String get _serviceId {
+    switch (widget.mode) {
+      case 'restaurant':
+        return 'restaurant';
+      case 'eden_printing':
+        return 'eden_printing';
+      default:
+        return 'product';
+    }
+  }
 
-  String get _title =>
-      widget.mode == 'restaurant' ? 'إدارة مطعمي' : 'إدارة متجري';
+  String get _title {
+    switch (widget.mode) {
+      case 'restaurant':
+        return 'إدارة مطعمي';
+      case 'eden_printing':
+        return 'إدارة مطبعتي';
+      default:
+        return 'إدارة متجري';
+    }
+  }
 
-  String get _productsLabel =>
-      widget.mode == 'restaurant' ? 'المنيو' : 'المنتجات';
+  String get _productsLabel {
+    switch (widget.mode) {
+      case 'restaurant':
+        return 'المنيو';
+      case 'eden_printing':
+        return 'نماذجي';
+      default:
+        return 'المنتجات';
+    }
+  }
+
+  bool get _showOrdersTab => merchantServiceUsesOrderFlow(_serviceId);
+
+  List<Widget> get _tabs {
+    final tabs = <Widget>[
+      const MerchantProductsScreen(),
+      if (_showOrdersTab) const MerchantOrdersScreen(showBack: false),
+      const MerchantStoreSettingsScreen(embeddedInShell: true),
+    ];
+    return tabs;
+  }
 
   @override
   void initState() {
@@ -84,6 +123,9 @@ class _CustomerStoreShellState extends State<CustomerStoreShell> {
 
   @override
   Widget build(BuildContext context) {
+    final tabs = _tabs;
+    final navIndex = _index.clamp(0, tabs.length - 1);
+
     return Scaffold(
       backgroundColor: const Color(0xFFF2F2F7),
       body: _loading
@@ -166,12 +208,8 @@ class _CustomerStoreShellState extends State<CustomerStoreShell> {
                     ),
                     Expanded(
                       child: IndexedStack(
-                        index: _index,
-                        children: const [
-                          MerchantProductsScreen(),
-                          MerchantOrdersScreen(showBack: false),
-                          MerchantStoreSettingsScreen(embeddedInShell: true),
-                        ],
+                        index: navIndex,
+                        children: tabs,
                       ),
                     ),
                   ],
@@ -180,7 +218,7 @@ class _CustomerStoreShellState extends State<CustomerStoreShell> {
           ? null
           : SafeBottomBar(
               child: BottomNavigationBar(
-                currentIndex: _index,
+                currentIndex: navIndex,
                 onTap: (i) => setState(() => _index = i),
                 type: BottomNavigationBarType.fixed,
                 selectedItemColor: AppColors.primary,
@@ -201,11 +239,12 @@ class _CustomerStoreShellState extends State<CustomerStoreShell> {
                     activeIcon: const Icon(Icons.inventory_2_rounded),
                     label: _productsLabel,
                   ),
-                  const BottomNavigationBarItem(
-                    icon: Icon(Icons.receipt_long_outlined),
-                    activeIcon: Icon(Icons.receipt_long_rounded),
-                    label: 'الطلبات',
-                  ),
+                  if (_showOrdersTab)
+                    const BottomNavigationBarItem(
+                      icon: Icon(Icons.receipt_long_outlined),
+                      activeIcon: Icon(Icons.receipt_long_rounded),
+                      label: 'الطلبات',
+                    ),
                   const BottomNavigationBarItem(
                     icon: Icon(Icons.storefront_outlined),
                     activeIcon: Icon(Icons.storefront_rounded),

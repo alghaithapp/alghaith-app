@@ -977,6 +977,15 @@ class DatabaseRepository {
     return false;
   }
 
+  Future<bool> hasMyPrintingStore() async {
+    final result =
+        await ApiClient.instance.get('/db/customer/has-printing-store');
+    if (result is Map) {
+      return result['hasStore'] == true;
+    }
+    return false;
+  }
+
   Future<void> deleteCustomerShoppingProduct(String productId) async {
     await ApiClient.instance.delete(
       '/db/customer/shopping-products',

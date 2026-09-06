@@ -194,22 +194,8 @@ void showRoleSwitcher(BuildContext context, AppProvider provider) {
                 errorMsg: 'تعذر الانتقال إلى حساب الزبون حالياً.',
                 isDark: isDark,
               ),
-            if (currentRole != 'customer' && currentRole != 'merchant')
-              const SizedBox(height: 12),
-            if (currentRole != 'merchant')
-              _buildRoleItem(
-                ctx,
-                provider,
-                title: 'حساب التاجر',
-                subtitle: 'إدارة متجرك، منتجاتك، وتتبع مبيعاتك',
-                roleKey: 'merchant',
-                icon: Icons.storefront_rounded,
-                color: const Color(0xFFFF3D00),
-                loadingMsg: 'يرجى الانتظار... جارٍ التحويل إلى حساب التاجر',
-                errorMsg: 'تعذر الانتقال إلى حساب التاجر حالياً.',
-                isDark: isDark,
-              ),
-            if (currentRole != 'delivery' && (currentRole != 'customer' || currentRole != 'merchant'))
+            // حساب التاجر مخفي من التبديل — النشر/الإدارة من أقسام الزبون.
+            if (currentRole != 'customer' && currentRole != 'delivery')
               const SizedBox(height: 12),
             if (currentRole != 'delivery')
               _buildRoleItem(
@@ -227,7 +213,7 @@ void showRoleSwitcher(BuildContext context, AppProvider provider) {
                 errorMsg: 'تعذر الانتقال إلى حساب المندوب حالياً.',
                 isDark: isDark,
               ),
-            if (currentRole != 'driver' && (currentRole != 'customer' || currentRole != 'merchant'))
+            if (currentRole != 'driver' && currentRole != 'delivery')
               const SizedBox(height: 12),
             if (currentRole != 'driver')
               _buildRoleItem(

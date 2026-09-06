@@ -250,7 +250,7 @@ class _QuickActionsCard extends StatelessWidget {
           _QuickActionRow(
             icon: Icons.swap_horiz_rounded,
             title: 'تبديل بين الحسابات',
-            subtitle: 'التاجر · المندوب · الزبون',
+            subtitle: 'المندوب · التكسي · الزبون',
             onTap: () => showRoleSwitcher(context, provider),
             showDivider: true,
           ),

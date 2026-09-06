@@ -2237,9 +2237,11 @@ class MerchantService extends ChangeNotifier {
     await hydrateMerchantProfileFromCloud();
 
     if (_merchantStore == null) {
+      final defaultName =
+          normalized == 'eden_printing' ? 'مطبعتي' : 'متجري';
       _merchantStore = <String, dynamic>{
-        'name': 'متجري',
-        'store_name': 'متجري',
+        'name': defaultName,
+        'store_name': defaultName,
         'category': normalized,
         'activeServiceId': normalized,
         'serviceIds': <String>[normalized],

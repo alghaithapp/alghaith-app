@@ -1838,20 +1838,47 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
   const {
     EDEN_PRINTING_CATEGORY,
     isEdenPrintingCategory,
-    isEdenPrintingOwnerPhone,
     getEdenPrintingStoreNameForPhone,
+    profileHasEdenPrintingService,
     assertCanPublishEdenPrinting,
   } = require('../lib/eden_printing');
 
   let merchantProfile = await getMerchantProfile(phoneKey);
-  if (!merchantProfile && isEdenPrintingCategory(targetCategoryEarly)) {
-    const pinnedStoreName = getEdenPrintingStoreNameForPhone(phoneKey);
-    merchantProfile = await ensureMerchantProfileRecord(phoneKey, {
-      store_name: pinnedStoreName || 'مطبعة',
-      primary_service_id: EDEN_PRINTING_CATEGORY,
-      is_approved: true,
-      approval_status: 'approved',
-    });
+  if (isEdenPrintingCategory(targetCategoryEarly)) {
+    if (!merchantProfile) {
+      const pinnedStoreName = getEdenPrintingStoreNameForPhone(phoneKey);
+      merchantProfile = await ensureMerchantProfileRecord(phoneKey, {
+        store_name: pinnedStoreName || 'مطبعة',
+        primary_service_id: EDEN_PRINTING_CATEGORY,
+        is_approved: true,
+        approval_status: 'approved',
+      });
+    } else if (!profileHasEdenPrintingService(merchantProfile)) {
+      const serviceIdsRaw = Array.isArray(merchantProfile.service_ids)
+        ? merchantProfile.service_ids.map((id) => String(id).trim()).filter(Boolean)
+        : [];
+      const nextServiceIds = serviceIdsRaw.includes(EDEN_PRINTING_CATEGORY)
+        ? serviceIdsRaw
+        : [...serviceIdsRaw, EDEN_PRINTING_CATEGORY];
+      const patch = {
+        service_ids: nextServiceIds,
+        is_approved: true,
+        approval_status: 'approved',
+      };
+      if (!String(merchantProfile.primary_service_id || '').trim()) {
+        patch.primary_service_id = EDEN_PRINTING_CATEGORY;
+        patch.active_service_id = EDEN_PRINTING_CATEGORY;
+      }
+      try {
+        await saveMerchantProfile(phoneKey, patch);
+        merchantProfile = (await getMerchantProfile(phoneKey)) || merchantProfile;
+      } catch (error) {
+        console.warn(
+          'ensure eden_printing service on profile:',
+          error?.message || error,
+        );
+      }
+    }
   }
   assertCanPublishEdenPrinting(phoneKey, targetCategoryEarly, merchantProfile);
   if (
