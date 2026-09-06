@@ -15,18 +15,15 @@ import '../../services/taxi_places_service.dart';
 import '../../utils/taxi_distance_calculator.dart';
 import '../../utils/taxi_labels.dart';
 import '../../utils/taxi_rating_navigation.dart';
-import '../../utils/taxi_stop_wait_options.dart';
 import '../../widgets/taxi_customer_trip_actions.dart';
 import '../../widgets/taxi_cancel_dialog.dart';
 import '../../widgets/taxi_map_widget.dart';
 import '../../widgets/taxi_open_trip_meter.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import '../../widgets/taxi_party_contact_buttons.dart';
-import '../../widgets/taxi_plate_badge.dart';
 import '../../widgets/taxi_trip_chat_sheet.dart';
 import '../../widgets/taxi_trip_stage_strip.dart';
 import '../../widgets/taxi_waiting_car_lottie.dart';
-import '../../../../widgets/app_image.dart';
 
 /// شاشة رحلة الزبون الموحدة: انتظار الكابتن ثم التتبع على نفس الخريطة والورقة.
 class TaxiLiveTrackingScreen extends StatefulWidget {
@@ -447,7 +444,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
           ),
           content: Text(
             completed
-                ? 'شكراً لاستخدامك تكسي الغيث. يمكنك تقييم الرحلة من سجل الطلبات.'
+                ? 'شكراً لأستخدامك تكسي الغيث. يمكنك تقييم الرحلة من سجل الطلبات.'
                 : 'تم إنهاء الطلب. يمكنك طلب رحلة جديدة في أي وقت.',
             style: const TextStyle(fontFamily: 'Cairo'),
           ),
@@ -708,9 +705,9 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                         : (request != null &&
                                 request.isOpenTrip &&
                                 request.isPickedUp
-                            ? 0.40
-                            : 0.32),
-                    minChildSize: searching ? 0.42 : 0.22,
+                            ? 0.42
+                            : 0.48),
+                    minChildSize: searching ? 0.42 : 0.36,
                     maxChildSize: 0.88,
                     builder: (context, scrollController) {
                       final bottomInset =
@@ -764,11 +761,11 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                               )
                             : ListView(
                                 controller: scrollController,
-                                padding: const EdgeInsets.fromLTRB(
-                                  20,
-                                  12,
-                                  20,
-                                  24,
+                                padding: EdgeInsets.fromLTRB(
+                                  16,
+                                  8,
+                                  16,
+                                  12 + bottomInset,
                                 ),
                                 children:
                                     _trackingSheetChildren(request),
@@ -822,7 +819,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
               Icon(Icons.circle, size: 8, color: AppColors.accent),
               SizedBox(width: 8),
               Text(
-                'الغيث تكسي',
+                'تكسي الغيث',
                 style: TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 12,
@@ -1036,7 +1033,6 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
     return Row(
       children: [
         Expanded(
-          flex: 3,
           child: SizedBox(
             height: 46,
             child: Material(
@@ -1101,7 +1097,6 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
         ),
         const SizedBox(width: 8),
         Expanded(
-          flex: 2,
           child: SizedBox(
             height: 46,
             child: OutlinedButton(
@@ -1456,10 +1451,10 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
             statusKey == 'return_arrived');
 
     String bannerText = '';
-    IconData bannerIcon = Icons.schedule;
+    _TrackingBannerTone bannerTone = _TrackingBannerTone.info;
     if (statusKey == 'arrived') {
       bannerText = 'وصل الكابتن إلى موقعك وهو بانتظارك';
-      bannerIcon = Icons.check_circle_rounded;
+      bannerTone = _TrackingBannerTone.warn;
     } else if (statusKey == 'return_waiting') {
       final code = (request.tripCode ?? '').trim();
       if (request.outboundHalfDue == 0) {
@@ -1470,97 +1465,97 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
         bannerText =
             'ادفع ${request.outboundHalfDue} د.ع · العودة مجانية حتى 2 صباحاً';
       }
-      bannerIcon = Icons.pin_rounded;
+      bannerTone = _TrackingBannerTone.info;
     } else if (statusKey == 'return_arrived') {
       bannerText = 'العودة مجانية — اكتملت تقريباً';
-      bannerIcon = Icons.check_circle_rounded;
+      bannerTone = _TrackingBannerTone.ok;
     } else if (statusKey == 'picked_up') {
-      bannerText = 'الوصول للوجهة خلال ${request.liveEtaLabelAr}';
-      bannerIcon = Icons.navigation_rounded;
+      bannerText = request.hasLiveEta
+          ? 'الوصول للوجهة خلال ${request.liveEtaLabelAr}'
+          : 'أنت في الطريق إلى الوجهة';
+      bannerTone = _TrackingBannerTone.info;
     } else if (request.hasLiveEta) {
       bannerText = 'وصول الكابتن خلال ${request.liveEtaLabelAr}';
+      bannerTone = _TrackingBannerTone.info;
     }
+
+    final hint = taxiCustomerNextHint(request);
+    final fareLabel = request.isOpenTrip
+        ? 'عداد'
+        : request.isBazaarDelivery
+            ? '${request.fare} د.ع + عودة مجانية'
+            : '${request.fare} د.ع';
 
     return [
       Center(
         child: Container(
-          width: 48,
-          height: 6,
+          width: 36,
+          height: 4,
           decoration: BoxDecoration(
-            color: const Color(0xFFCFC4C5),
-            borderRadius: BorderRadius.circular(3),
+            color: const Color(0xFFD0D5DD),
+            borderRadius: BorderRadius.circular(99),
           ),
         ),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 10),
       Align(
         alignment: AlignmentDirectional.centerStart,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: AppColors.primary,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(
-            _statusLabel(request.statusKey),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: Colors.white,
-            ),
-          ),
-        ),
+        child: _trackingStatusPill(statusKey),
       ),
-      const SizedBox(height: 12),
-      TaxiTripStageStrip(statusKey: request.statusKey),
-      if (taxiCustomerNextHint(request).isNotEmpty) ...[
+      const SizedBox(height: 8),
+      TaxiTripStageStrip(statusKey: statusKey),
+      if (hint.isNotEmpty) ...[
         const SizedBox(height: 8),
         Text(
-          taxiCustomerNextHint(request),
+          hint,
           style: const TextStyle(
             fontFamily: 'Cairo',
             fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textSecondary,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
             height: 1.4,
           ),
         ),
       ],
-      const SizedBox(height: 12),
-      if (request.isOpenTrip && request.isPickedUp) ...[
-        TaxiOpenTripMeter(request: request),
-        const SizedBox(height: 12),
+      if (showBanner && bannerText.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        _trackingBanner(bannerText, bannerTone),
       ],
+      if (request.isOpenTrip && request.isPickedUp) ...[
+        const SizedBox(height: 8),
+        TaxiOpenTripMeter(request: request),
+      ],
+      const SizedBox(height: 10),
       Row(
         children: [
           TaxiPartyAvatar(
             photoUrl: request.driverPhoto,
             displayName: request.driverName ?? TaxiLabels.theCaptain,
-            radius: 26,
+            radius: 21,
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   request.driverName ?? TaxiLabels.theCaptain,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontFamily: 'Cairo',
-                    fontSize: 16,
+                    fontSize: 14,
                     fontWeight: FontWeight.w800,
                     color: AppColors.textPrimary,
+                    height: 1.25,
                   ),
                 ),
                 if (request.driverRating > 0) ...[
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   Row(
                     children: [
                       const Icon(Icons.star_rounded,
-                          color: Color(0xFFF59E0B), size: 16),
+                          color: AppColors.accent, size: 14),
                       const SizedBox(width: 3),
                       Text(
                         request.driverRatingCount > 0
@@ -1569,8 +1564,8 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                         style: const TextStyle(
                           fontFamily: 'Cairo',
                           fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF555555),
                         ),
                       ),
                     ],
@@ -1580,22 +1575,39 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
             ),
           ),
           if (request.plateNumberDisplay.isNotEmpty)
-            TaxiPlateBadge(plateNumber: request.plateNumberDisplay),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.scaffold,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: const Color(0xFFE4EAEC)),
+              ),
+              child: Text(
+                request.plateNumberDisplay,
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.primaryDark,
+                  letterSpacing: 0.4,
+                ),
+              ),
+            ),
         ],
       ),
       if (request.hasDriverLocation && _driverLocationAge(request) != null) ...[
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Text(
           _driverLocationAge(request)!,
-          style: TextStyle(
+          style: const TextStyle(
             fontFamily: 'Cairo',
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: Colors.orange.shade700,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFFB45309),
           ),
         ),
       ],
-      const SizedBox(height: 10),
+      const SizedBox(height: 8),
       TaxiPartyContactButtons(
         requestId: request.id,
         otherPartyName: TaxiLabels.captainTitle(request.driverName),
@@ -1605,130 +1617,60 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
         halfSheetChat: request.statusKey == 'arrived',
       ),
       if (!request.hasDriverLocation) ...[
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
           decoration: BoxDecoration(
-            color: Colors.orange.shade50,
+            color: const Color(0xFFFFF4E5),
             borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFF5D5A0)),
           ),
           child: const Text(
             'جاري تحديث موقع الكابتن...',
             textAlign: TextAlign.center,
-            style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: Colors.orange),
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFFB45309),
+            ),
           ),
         ),
       ],
       if (_routeIsApproximate && !_routeLoading) ...[
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         const Text(
           'المسار تقريبي — تعذّر جلب مسار القيادة الدقيق',
           textAlign: TextAlign.center,
-          style: TextStyle(fontFamily: 'Cairo', fontSize: 12),
-        ),
-      ],
-      const SizedBox(height: 16),
-      if (showBanner && bannerText.isNotEmpty) ...[
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: AppColors.primary.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(bannerIcon, color: AppColors.primary, size: 18),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  bannerText,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ),
-            ],
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF555555),
           ),
         ),
-        const SizedBox(height: 12),
       ],
       if (!request.isOpenTrip) ...[
-        _TripTimeline(
-          pickupAddress: request.pickupAddress,
-          dropoffAddress: request.dropoffAddress,
-          stopWaitLabel: request.waypoints.isNotEmpty
-              ? TaxiStopWaitOptions.durationBadge(request.waitingMinutes)
-              : '',
+        const SizedBox(height: 8),
+        _searchRouteCard(
+          pickup: request.pickupAddress.trim(),
+          dropoff: request.dropoffAddress.trim(),
+          isOpen: false,
         ),
-        const SizedBox(height: 12),
       ],
-      if (request.hasCarImage) ...[
-        ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: AspectRatio(
-            aspectRatio: 16 / 9,
-            child: AppImage(
-              imageData: request.carImage,
-              width: double.infinity,
-              height: double.infinity,
-              fit: BoxFit.cover,
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-      ],
-      Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF3F3F3),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.directions_car_filled_rounded, color: AppColors.accent),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                request.vehicleModelDisplay,
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            Text(
-              request.isOpenTrip
-                  ? 'عداد'
-                  : request.isBazaarDelivery
-                      ? '${request.fare} د.ع + عودة مجانية'
-                      : '${request.fare} د.ع',
-              style: const TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primary,
-              ),
-            ),
-          ],
-        ),
-      ),
       if (request.isBazaarDelivery &&
           (request.tripCode ?? '').trim().isNotEmpty &&
           (request.isReturnWaiting ||
               request.isPickedUp ||
               request.isInReturnPhase)) ...[
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: AppColors.primary.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Column(
             children: [
@@ -1741,14 +1683,14 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                   color: AppColors.primary,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 2),
               Text(
                 request.tripCode!.trim(),
                 style: const TextStyle(
                   fontFamily: 'Cairo',
-                  fontSize: 32,
+                  fontSize: 28,
                   fontWeight: FontWeight.w900,
-                  letterSpacing: 8,
+                  letterSpacing: 6,
                   color: AppColors.primary,
                 ),
               ),
@@ -1756,10 +1698,45 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
           ),
         ),
       ],
+      const SizedBox(height: 10),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.scaffold,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFE4EAEC)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                request.vehicleModelDisplay,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF555555),
+                ),
+              ),
+            ),
+            Text(
+              fareLabel,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 14,
+                fontWeight: FontWeight.w900,
+                color: AppColors.primary,
+              ),
+            ),
+          ],
+        ),
+      ),
       if (request.canCustomerCancel ||
           request.canCustomerCompleteTrip ||
           request.canCustomerStartMeter) ...[
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         TaxiCustomerTripActions(
           request: request,
           onTripEnded: () {
@@ -1771,77 +1748,83 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
       ],
     ];
   }
-}
 
-class _TripTimeline extends StatelessWidget {
-  final String pickupAddress;
-  final String dropoffAddress;
-  final String stopWaitLabel;
+  Widget _trackingStatusPill(String statusKey) {
+    Color bg = AppColors.primary.withValues(alpha: 0.10);
+    Color fg = AppColors.primaryDark;
+    if (statusKey == 'arrived' || statusKey == 'return_arrived') {
+      bg = AppColors.accent.withValues(alpha: 0.16);
+      fg = AppColors.accentDark;
+    } else if (statusKey == 'picked_up' ||
+        statusKey == 'in_progress' ||
+        statusKey == 'return_on_way') {
+      bg = AppColors.primary.withValues(alpha: 0.12);
+      fg = AppColors.primary;
+    } else if (statusKey == 'completed' || statusKey == 'done') {
+      bg = AppColors.success.withValues(alpha: 0.12);
+      fg = AppColors.success;
+    }
 
-  const _TripTimeline({
-    required this.pickupAddress,
-    required this.dropoffAddress,
-    this.stopWaitLabel = '',
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 22,
-          child: Column(
-            children: [
-              const Icon(Icons.location_on_rounded, size: 20, color: Color(0xFF22C55E)),
-              Container(
-                width: 2,
-                height: 24,
-                margin: const EdgeInsets.symmetric(vertical: 3),
-                color: AppColors.accent.withValues(alpha: 0.5),
-              ),
-              const Icon(Icons.location_on_rounded, size: 20, color: AppColors.accent),
-            ],
-          ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        _statusLabel(statusKey),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
+          color: fg,
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                pickupAddress.trim().isNotEmpty ? pickupAddress : 'غير محدد',
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                dropoffAddress.trim().isNotEmpty ? dropoffAddress : 'غير محدد',
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              if (stopWaitLabel.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(
-                  stopWaitLabel,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFFB45309),
-                  ),
-                ),
-              ],
-            ],
-          ),
+      ),
+    );
+  }
+
+  Widget _trackingBanner(String text, _TrackingBannerTone tone) {
+    final Color bg;
+    final Color fg;
+    final Color border;
+    switch (tone) {
+      case _TrackingBannerTone.warn:
+        bg = AppColors.accent.withValues(alpha: 0.14);
+        fg = AppColors.accentDark;
+        border = AppColors.accent.withValues(alpha: 0.35);
+      case _TrackingBannerTone.ok:
+        bg = AppColors.success.withValues(alpha: 0.10);
+        fg = AppColors.success;
+        border = AppColors.success.withValues(alpha: 0.22);
+      case _TrackingBannerTone.info:
+        bg = AppColors.primary.withValues(alpha: 0.08);
+        fg = AppColors.primaryDark;
+        border = AppColors.primary.withValues(alpha: 0.15);
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: border),
+      ),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 12.5,
+          fontWeight: FontWeight.w800,
+          color: fg,
+          height: 1.45,
         ),
-      ],
+      ),
     );
   }
 }
+
+enum _TrackingBannerTone { info, warn, ok }

@@ -372,7 +372,7 @@ class _PushNotificationLifecycleScopeState
       case 'taxi:trip_completed':
         return (
           title: 'اكتملت الرحلة',
-          body: 'شكراً لاستخدامك تكسي الغيث — قيّم تجربتك مع الكابتن.',
+          body: 'شكراً لأستخدامك تكسي الغيث — قيّم تجربتك مع الكابتن.',
           icon: Icons.check_circle_rounded,
         );
       case 'taxi:trip_cancelled':
