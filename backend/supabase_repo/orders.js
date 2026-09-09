@@ -536,10 +536,20 @@ function mapOrderRow(row) {
     statusAr: p.statusAr ?? '',
     statusEn: p.statusEn ?? '',
     price: Number(p.price ?? 0),
-    itemsCount: p.itemsCount ?? (Array.isArray(p.items) ? p.items.length : 0),
+    itemsCount:
+      p.itemsCount ??
+      (Array.isArray(p.lineItems)
+        ? p.lineItems.length
+        : Array.isArray(p.items)
+          ? p.items.length
+          : 0),
     itemsNameAr: p.itemsNameAr ?? '',
     itemsNameEn: p.itemsNameEn ?? '',
-    lineItems: Array.isArray(p.items) ? p.items : [],
+    lineItems: Array.isArray(p.lineItems)
+      ? p.lineItems
+      : Array.isArray(p.items)
+        ? p.items
+        : [],
     image: p.image ?? null,
     iconName: p.iconName ?? null,
     deliveryStatusKey: meta.deliveryStatusKey || '',

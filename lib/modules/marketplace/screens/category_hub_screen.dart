@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../marketplace_router.dart';
-import '../widgets/marketplace_category_tile.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 
@@ -57,57 +56,17 @@ class CategoryHubScreen extends StatelessWidget {
                     hubSubtitle: hubSubtitle,
                     category: category,
                   )
-                : category.id == 'beauty' || category.id == 'product'
-                    ? _VerticalBannerHubBody(
-                        subs: subs,
-                        hubSubtitle: hubSubtitle,
-                        category: category,
-                      )
-                : CustomScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-                          child: Text(
-                            hubSubtitle,
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 14,
-                              color: CupertinoColors.systemGrey,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SliverPadding(
-                        padding: MarketplaceCategoryTileGrid.hubPadding,
-                        sliver: SliverGrid(
-                          gridDelegate:
-                              MarketplaceCategoryTileGrid.gridDelegate,
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) {
-                              final sub = subs[index];
-                              return MarketplaceCategoryTile(
-                                imageData: sub.image,
-                                onTap: () => MarketplaceRouter.openSubCategory(
-                                  context,
-                                  category,
-                                  sub,
-                                ),
-                              );
-                            },
-                            childCount: subs.length,
-                          ),
-                        ),
-                      ),
-                    ],
+                : _VerticalBannerHubBody(
+                    subs: subs,
+                    hubSubtitle: hubSubtitle,
+                    category: category,
                   ),
       ),
     );
   }
 }
 
-/// كروت مستطيلة بعرض الشاشة — واحد أسفل الآخر (الصحة والجمال، التسوق).
+/// كروت مستطيلة بعرض الشاشة — واحد أسفل الآخر (كل أقسام الـ hub ما عدا السيارات).
 class _VerticalBannerHubBody extends StatelessWidget {
   const _VerticalBannerHubBody({
     required this.subs,

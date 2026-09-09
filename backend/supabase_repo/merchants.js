@@ -138,6 +138,19 @@ function merchantMatchesSubCategoryFilter(profile, subCategoryId) {
   const profileSubCat = resolveProfileSubCategory(profile);
   if (profileSubCat === target) return true;
 
+  // قسم المطاعم: الفلترة بـ restaurant_category (مطاعم / كوفيات / مخابز).
+  const restaurantCategory = String(profile?.restaurant_category || '').trim();
+  if (restaurantCategory === target) return true;
+  if (target === 'كوفيات' && restaurantCategory === 'مرطبات') return true;
+  if (
+    target === 'مخابز ومعجنات' &&
+    (restaurantCategory === 'مخابز ومعجنات' ||
+      restaurantCategory === 'bakery' ||
+      profileSubCat === 'bakery')
+  ) {
+    return true;
+  }
+
   // لوازم مكتبية ومدرسية: المتاجر المسجّلة في القسم أو فئاته القديمة.
   if (target === 'school') {
     if (
@@ -704,6 +717,24 @@ const LEGACY_SCHOOL_SUB_CATEGORY_ALIASES = {
 function normalizeShoppingSubCategoryId(sub) {
   const value = String(sub || '').trim();
   if (!value) return '';
+  // اكسسوارات دُمجت داخل كوزمتك.
+  if (value === 'accessories') return 'cosmetics';
+  if (value === 'used_accessories') return 'used_cosmetics';
+  // ملابس رجالية/نسائية/أطفال دُمجت داخل الملابس.
+  if (
+    value === 'women_clothing' ||
+    value === 'men_clothing' ||
+    value === 'kids_clothing'
+  ) {
+    return 'clothing';
+  }
+  if (
+    value === 'used_women_clothing' ||
+    value === 'used_men_clothing' ||
+    value === 'used_kids_clothing'
+  ) {
+    return 'used_clothing';
+  }
   return LEGACY_SCHOOL_SUB_CATEGORY_ALIASES[value] || value;
 }
 
@@ -722,6 +753,40 @@ function shoppingSubCategoryMatches(productSub, filterSub) {
       rawProduct === 'school' ||
       SCHOOL_SUPPLIES_SUB_CATEGORY_IDS.has(product) ||
       SCHOOL_SUPPLIES_SUB_CATEGORY_IDS.has(rawProduct)
+    );
+  }
+  // كوزمتك: يشمل المنتجات القديمة المصنّفة اكسسوارات.
+  if (rawFilter === 'cosmetics' || filter === 'cosmetics') {
+    return (
+      product === 'cosmetics' ||
+      rawProduct === 'cosmetics' ||
+      rawProduct === 'accessories' ||
+      product === 'accessories'
+    );
+  }
+  if (
+    (rawFilter === 'used_cosmetics' || filter === 'used_cosmetics') &&
+    (rawProduct === 'used_accessories' || product === 'used_cosmetics')
+  ) {
+    return true;
+  }
+  // الملابس: يشمل الرجالية والنسائية والأطفال القديمة.
+  if (rawFilter === 'clothing' || filter === 'clothing') {
+    return (
+      product === 'clothing' ||
+      rawProduct === 'clothing' ||
+      rawProduct === 'women_clothing' ||
+      rawProduct === 'men_clothing' ||
+      rawProduct === 'kids_clothing'
+    );
+  }
+  if (rawFilter === 'used_clothing' || filter === 'used_clothing') {
+    return (
+      product === 'used_clothing' ||
+      rawProduct === 'used_clothing' ||
+      rawProduct === 'used_women_clothing' ||
+      rawProduct === 'used_men_clothing' ||
+      rawProduct === 'used_kids_clothing'
     );
   }
   if (rawProduct === 'school' && filter.startsWith('school_')) return true;
@@ -828,6 +893,11 @@ function productMatchesStoreListing({
       return false;
     }
     return true;
+  }
+
+  // قناة المطاعم: القسم الفرعي يُصفّى عبر restaurant_category في الملف، لا عبر المنتج.
+  if (channel === 'restaurant' || requestedCategory === 'restaurant') {
+    return productService === 'restaurant';
   }
 
   if (target) return shoppingSubCategoryMatches(sub, target);
@@ -1226,7 +1296,7 @@ function sanitizeMerchantProfessionalsPayload(data = {}, existingProfile = null)
   /** هل يحاول هذا الحفظ إضافة مطعم/كوفي جديداً من مسار تاجر عام (يُمنع)؟
    *  التعديلات على حساب مطعم موجود تمرّ — لا كسر للمطاعم الحالية. */
   function isNewRestaurantMerchantWrite(data = {}, existingProfile = null) {
-    const RE_VENUES = new Set(['مطاعم', 'كوفيات', 'مرطبات']);
+    const RE_VENUES = new Set(['مطاعم', 'كوفيات', 'مرطبات', 'مخابز ومعجنات', 'bakery']);
     const RE_CUISINES = new Set(['مشويات', 'وجبات سريعة']);
 
     const wantsRestaurantService =
@@ -1263,6 +1333,13 @@ function sanitizeMerchantProfessionalsPayload(data = {}, existingProfile = null)
       String(existingProfile?.primary_service_id || '').trim() === 'restaurant'
     ) {
       return false;
+    }
+
+    // حساب موجود مسبقاً: امنع فقط إضافة خدمة المطعم فعلياً.
+    // حقول قديمة/عرضية مثل restaurant_category على متجر تسوق أو صيدلية
+    // لا يجب أن تمنع حفظ الملف (كانت تكسر «إدارة متجري»).
+    if (existingProfile) {
+      return wantsRestaurantService;
     }
     return true;
   }
@@ -2558,6 +2635,7 @@ function enrichProfessionalProfileRow(row) {
 }
 
 async function listProfessionalProfiles(professionId = '') {
+  const { professionalCategoryMatches } = require('../lib/professional_categories');
   const target = String(professionId || '').trim();
   const {
     listCustomerProfessionalDirectoryRows,
@@ -2591,7 +2669,7 @@ async function listProfessionalProfiles(professionId = '') {
       }
       const name = String(info.name ?? row.store_name ?? '').trim();
       if (!name) return false;
-      if (target && categoryId !== target) return false;
+      if (target && !professionalCategoryMatches(categoryId, target)) return false;
       return true;
     })
     .map((row) => enrichProfessionalProfileRow(row));
@@ -4231,15 +4309,15 @@ async function decrementStockForAcceptedOrder(orderPayload = {}) {
 
     const current = Math.max(0, Number.parseInt(String(row.stock_quantity), 10) || 0);
     const next = Math.max(0, current - qty);
+    // updateRow only — upsert with partial patch nulls merchant_user_id (NOT NULL).
     const patch = {
-      id: productId,
       stock_quantity: next,
       updated_at: nowIso(),
     };
     if (next <= 0) {
       patch.is_available = false;
     }
-    await saveRow('merchant_products', patch, 'id');
+    await updateRow('merchant_products', 'id', productId, patch);
     updates.push({ productId, from: current, to: next, qty });
   }
 
@@ -4253,25 +4331,34 @@ async function decrementStockForPosSale(items = []) {
   if (!(await hasColumn('merchant_products', 'stock_quantity'))) {
     return { skipped: true, reason: 'no_stock_column', updates: [] };
   }
-  const updates = [];
-  for (const line of items || []) {
-    const productId = String(line.productId || line.product_id || line.id || '').trim();
-    if (!productId) continue;
-    const qty = Math.max(1, Number.parseInt(String(line.quantity ?? line.qty ?? 1), 10) || 1);
-    const row = await selectSingle('merchant_products', 'id', productId);
-    if (!row) continue;
-    if (row.stock_quantity === null || row.stock_quantity === undefined) continue;
-    const current = Math.max(0, Number.parseInt(String(row.stock_quantity), 10) || 0);
-    const next = Math.max(0, current - qty);
-    const patch = {
-      id: productId,
-      stock_quantity: next,
-      updated_at: nowIso(),
-    };
-    if (next <= 0) patch.is_available = false;
-    await saveRow('merchant_products', patch, 'id');
-    updates.push({ productId, from: current, to: next, qty });
-  }
+  const lines = (items || [])
+    .map((line) => {
+      const productId = String(line.productId || line.product_id || line.id || '').trim();
+      if (!productId) return null;
+      const qty = Math.max(1, Number.parseInt(String(line.quantity ?? line.qty ?? 1), 10) || 1);
+      return { productId, qty };
+    })
+    .filter(Boolean);
+
+  const updates = (
+    await Promise.all(
+      lines.map(async ({ productId, qty }) => {
+        const row = await selectSingle('merchant_products', 'id', productId);
+        if (!row) return null;
+        if (row.stock_quantity === null || row.stock_quantity === undefined) return null;
+        const current = Math.max(0, Number.parseInt(String(row.stock_quantity), 10) || 0);
+        const next = Math.max(0, current - qty);
+        const patch = {
+          stock_quantity: next,
+          updated_at: nowIso(),
+        };
+        if (next <= 0) patch.is_available = false;
+        await updateRow('merchant_products', 'id', productId, patch);
+        return { productId, from: current, to: next, qty };
+      }),
+    )
+  ).filter(Boolean);
+
   return { skipped: false, updates };
 }
 

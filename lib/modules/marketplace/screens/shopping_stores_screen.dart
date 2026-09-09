@@ -387,7 +387,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
               ListTile(
                 leading: const Icon(Icons.restaurant_rounded),
                 title: const Text(
-                  'مطعم أو كوفي',
+                  'مطعم أو كوفي أو مخبز',
                   style: TextStyle(
                     fontFamily: 'Cairo',
                     fontWeight: FontWeight.w800,
@@ -675,11 +675,27 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   }
 
   bool _storeMatchesCuisineFilter(Map store) {
-    if (!widget.showCuisineFilters) return true;
-
     final profile = _asStoreProfile(store);
     final rawCategory =
         profile['restaurantCategory'] ?? profile['restaurant_category'];
+    final serviceSub = _serviceSubCategoryFromProfile(profile);
+
+    // من هب المطاعم: القسم الفرعي = نوع المنشأة.
+    if (widget.storeKind == MerchantStoreKind.restaurant) {
+      final subId = widget.subCategory?.id.trim() ?? '';
+      if (subId.isEmpty) {
+        if (!widget.showCuisineFilters) return true;
+      } else {
+        final venue = FoodVenueTypes.parseStoredVenue(
+          restaurantCategory: rawCategory?.toString(),
+          serviceSubCategory: serviceSub,
+        ).venue;
+        return venue == FoodVenueTypes.normalizeVenue(subId);
+      }
+    }
+
+    if (!widget.showCuisineFilters) return true;
+
     if (!FoodVenueTypes.matchesVenueFilter(rawCategory?.toString(), _selectedFilter)) {
       return false;
     }
@@ -690,7 +706,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
     return FoodVenueTypes.matchesCuisineFilter(
       restaurantCategory: rawCategory?.toString(),
-      serviceSubCategory: _serviceSubCategoryFromProfile(profile),
+      serviceSubCategory: serviceSub,
       venueFilter: _selectedFilter,
       cuisineFilter: _selectedCuisineFilter,
     );
@@ -883,7 +899,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                               Expanded(
                                 child: Text(
                                   isRestaurant
-                                      ? 'بحث عن مطعم أو كوفي أو مرطبات'
+                                      ? 'بحث عن مطعم أو كوفي أو مخبز'
                                       : 'بحث عن متجر',
                                   style: const TextStyle(
                                     fontFamily: 'Cairo',
@@ -908,7 +924,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                             style: const TextStyle(fontFamily: 'Cairo'),
                             decoration: InputDecoration(
                               hintText: isRestaurant
-                                  ? 'اكتب اسم المطعم أو الكافيه أو النوع (مطاعم، كافيهات)...'
+                                  ? 'اكتب اسم المطعم أو الكافيه أو المخبز أو النوع (مطاعم، كافيهات، مخابز)...'
                                   : 'اكتب اسم المتجر...',
                               hintStyle: TextStyle(
                                 fontFamily: 'Cairo',
@@ -1094,6 +1110,8 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
   bool _storeHasVisibleProducts(Map<String, dynamic> store) {
     if (_isContactOnlyService) return true;
+    // متاجر المطاعم/الكافيهات/المخابز تُصفّى حسب نوع المنشأة لا حسب sub_category للمنتج.
+    if (widget.storeKind == MerchantStoreKind.restaurant) return true;
     final profile = store['profile'];
     // المتاجر المثبتة للمطابع تظهر فقط داخل قناة مطابع وإعلانات.
     if (_isEdenPrintingChannel &&
@@ -2046,7 +2064,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                       SizedBox(width: 10),
                                       Expanded(
                                         child: Text(
-                                          'سجّل مطعمك أو كوفي الخاص بك — وابدأ باستقبال الطلبات',
+                                          'سجّل مطعمك أو كوفي أو مخبزك — وابدأ باستقبال الطلبات',
                                           style: TextStyle(
                                             fontFamily: 'Cairo',
                                             fontSize: 13.5,

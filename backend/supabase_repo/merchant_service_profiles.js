@@ -497,6 +497,23 @@ async function loadServiceProfilesByPhone() {
   return map;
 }
 
+async function deleteMerchantServiceProfile(phone, serviceId, serviceSubCategory = '') {
+  if (!(await serviceProfilesTableReady())) return { deleted: false };
+  const phoneKey = await resolvePhoneKey(phone);
+  const sid = String(serviceId || '').trim();
+  if (!sid) return { deleted: false };
+  const sub = normalizeSubCategory(serviceSubCategory);
+  const supabase = assertSupabaseAdmin();
+  const { error } = await supabase
+    .from(TABLE)
+    .delete()
+    .eq('phone', phoneKey)
+    .eq('service_id', sid)
+    .eq('service_sub_category', sub);
+  if (error) throw new Error(error.message);
+  return { deleted: true };
+}
+
 module.exports = {
   serviceProfilesTableReady,
   serviceProfileKey,
@@ -504,6 +521,7 @@ module.exports = {
   listMerchantServiceProfiles,
   getMerchantServiceProfile,
   saveMerchantServiceProfile,
+  deleteMerchantServiceProfile,
   mergeServiceProfileIntoMerchantShell,
   serializeServiceProfilesForClient,
   resolveServiceSubCategoryFromData,

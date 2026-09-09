@@ -2259,7 +2259,21 @@ class MerchantService extends ChangeNotifier {
       _writeServiceEnabledMap(enabled);
     }
 
-    await setMerchantActiveService(normalized);
+    // التبديل محلياً أولاً؛ فشل المزامنة مع السيرفر لا يمنع فتح لوحة الإدارة
+    // (مثلاً حقول قديمة مثل restaurant_category كانت ترفض الحفظ).
+    try {
+      await setMerchantActiveService(normalized);
+    } catch (error) {
+      debugPrint('CUSTOMER_STORE_WORKSPACE_PERSIST: $error');
+      if (_merchantStore != null && merchantActiveServiceId != normalized) {
+        _merchantStore = {
+          ..._storeWithSwitchedActiveService(normalized),
+          'serviceIds': ids,
+          'service_ids': ids,
+        };
+        _syncServiceProfilesToStore();
+      }
+    }
     await _restoreMerchantItems();
     await refreshMerchantIncomingOrders();
     notifyListeners();

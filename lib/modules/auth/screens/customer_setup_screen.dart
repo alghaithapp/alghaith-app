@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/utils/phone_utils.dart';
 import '../../../providers/app_provider.dart';
 import '../../marketplace/providers/customer_provider_context.dart';
 import '../../../services/image_storage_service.dart';
@@ -51,9 +52,16 @@ class _CustomerSetupScreenState extends State<CustomerSetupScreen> {
     if (_phoneController.text.isEmpty && customer.customerPhone.isNotEmpty) {
       _phoneController.text = customer.customerPhone;
     }
+    // حساب جديد: اترك تفاصيل العنوان فارغة ليملأها الزبون.
+    // لا تملأ برقم هاتف إن وُجد بالخطأ في address (autofill / بيانات قديمة).
+    final restoredAddress = customer.customerAddress.trim();
+    final isReturningCustomer = customer.customerName.trim().isNotEmpty;
     if (_addressController.text.isEmpty &&
-        customer.customerAddress.isNotEmpty) {
-      _addressController.text = customer.customerAddress;
+        isReturningCustomer &&
+        restoredAddress.isNotEmpty &&
+        !PhoneUtils.looksLikePhoneNumber(restoredAddress) &&
+        !PhoneUtils.overlap(restoredAddress, customer.customerPhone)) {
+      _addressController.text = restoredAddress;
     }
     final ids = IraqAdminAreaPicker.idsFromNames(
       governorate: customer.customerGovernorate,
@@ -139,7 +147,11 @@ class _CustomerSetupScreenState extends State<CustomerSetupScreen> {
       return;
     }
 
-    final detail = _addressController.text.trim();
+    var detail = _addressController.text.trim();
+    if (PhoneUtils.looksLikePhoneNumber(detail) ||
+        PhoneUtils.overlap(detail, phone)) {
+      detail = '';
+    }
     final address = detail.isEmpty
         ? selectedArea.areaLabel
         : '${selectedArea.areaLabel} — $detail';
@@ -283,6 +295,7 @@ class _CustomerSetupScreenState extends State<CustomerSetupScreen> {
                     controller: _phoneController,
                     keyboardType: TextInputType.phone,
                     icon: CupertinoIcons.phone_fill,
+                    autofillHints: const [AutofillHints.telephoneNumber],
                   ),
                   const SizedBox(height: 16),
                   IraqAdminAreaPicker(
@@ -312,6 +325,7 @@ class _CustomerSetupScreenState extends State<CustomerSetupScreen> {
                     controller: _addressController,
                     maxLines: 2,
                     icon: CupertinoIcons.location_solid,
+                    autofillHints: const [AutofillHints.fullStreetAddress],
                   ),
                   const SizedBox(height: 28),
                   SizedBox(
@@ -397,6 +411,7 @@ class _Field extends StatelessWidget {
   final TextInputType keyboardType;
   final int maxLines;
   final IconData icon;
+  final Iterable<String>? autofillHints;
 
   const _Field({
     required this.label,
@@ -404,6 +419,7 @@ class _Field extends StatelessWidget {
     required this.icon,
     this.keyboardType = TextInputType.text,
     this.maxLines = 1,
+    this.autofillHints,
   });
 
   @override
@@ -428,6 +444,7 @@ class _Field extends StatelessWidget {
           controller: controller,
           keyboardType: keyboardType,
           maxLines: maxLines,
+          autofillHints: autofillHints,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           prefix: Padding(
             padding: const EdgeInsets.only(right: 14),

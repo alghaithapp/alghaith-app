@@ -1,18 +1,21 @@
-/// أنواع منشآت قسم المطاعم والكوفيات في السوق.
-/// (دُمجت «المرطبات» مع «الكوفيات» — النوعان المعتمدان: مطاعم + كوفيات)
+/// أنواع منشآت قسم المطاعم والكافيهات والمخابز في السوق.
 class FoodVenueTypes {
   FoodVenueTypes._();
 
-  static const String sectionTitleAr = 'مطاعم وكافيهات';
+  static const String sectionTitleAr = 'مطاعم وكافيهات ومخابز';
   /// تسمية العرض في الواجهة — القيمة المخزنة [cafes] تبقى «كوفيات» للتوافق.
   static const String cafesDisplayAr = 'كافيهات';
-  static const String sectionTitleEn = 'Restaurants & Cafés';
-  static const String sectionSubtitleAr = '';
+  static const String bakeriesDisplayAr = 'المخابز والمعجنات';
+  static const String restaurantsDisplayAr = 'المطاعم';
+  static const String sectionTitleEn = 'Restaurants, Cafés & Bakeries';
+  static const String sectionSubtitleAr = 'مطاعم · كافيهات · مخابز ومعجنات';
   static const String sectionSubtitleEn = '';
 
   static const String filterAll = 'الكل';
   static const String restaurants = 'مطاعم';
   static const String cafes = 'كوفيات';
+  /// قيمة مخزنة لـ restaurant_category بعد نقل القسم من التسوق.
+  static const String bakeries = 'مخابز ومعجنات';
 
   /// قيمة قديمة مخزنة قبل الدمج — تُعرض وتُحفظ كـ «كوفيات».
   static const String beverages = 'مرطبات';
@@ -24,11 +27,13 @@ class FoodVenueTypes {
     filterAll,
     restaurants,
     cafes,
+    bakeries,
   ];
 
   static const List<String> merchantVenueOptions = [
     restaurants,
     cafes,
+    bakeries,
   ];
 
   static const List<String> restaurantCuisineOptions = [
@@ -47,12 +52,13 @@ class FoodVenueTypes {
     return trimmed == grills || trimmed == fastFood;
   }
 
-  /// يوحّد القيم المخزنة: «مرطبات» القديمة تصبح «كوفيات».
+  /// يوحّد القيم المخزنة: «مرطبات» القديمة تصبح «كوفيات»، وbakery → مخابز.
   static String normalizeVenue(String? value) {
     final trimmed = value?.trim() ?? '';
     if (trimmed.isEmpty) return '';
     if (isLegacyCuisineValue(trimmed)) return restaurants;
     if (trimmed == beverages) return cafes;
+    if (trimmed == 'bakery') return bakeries;
     if (merchantVenueOptions.contains(trimmed)) return trimmed;
     return trimmed;
   }
@@ -79,7 +85,14 @@ class FoodVenueTypes {
         restaurantCuisineOptions.contains(cuisine)) {
       return (venue: restaurants, cuisine: cuisine);
     }
-    return (venue: venue, cuisine: venue == restaurants ? cuisine : '');
+    // المخابز قد تُحفظ كـ bakery في service_sub_category قديماً.
+    if (venue.isEmpty && (cuisine == 'bakery' || cuisine == bakeries)) {
+      return (venue: bakeries, cuisine: '');
+    }
+    return (
+      venue: venue,
+      cuisine: venue == restaurants ? cuisine : '',
+    );
   }
 
   static bool matchesVenueFilter(String? restaurantCategory, String filter) {
@@ -118,15 +131,18 @@ class FoodVenueTypes {
     }
     if (parsed.venue == restaurants) return 'مطعم';
     if (parsed.venue == cafes) return 'كوفي';
+    if (parsed.venue == bakeries) return bakeriesDisplayAr;
     return parsed.venue;
   }
 
   static String displayFilterLabel(String value) {
     if (value == cafes) return cafesDisplayAr;
+    if (value == bakeries) return bakeriesDisplayAr;
+    if (value == restaurants) return restaurantsDisplayAr;
     return value;
   }
 
-  /// فلاتر شاشة المطاعم كما في الموكاب المعتمد (نوعان: مطاعم + كافيهات).
+  /// فلاتر شاشة المطاعم كما في الموكاب المعتمد.
   static const String filterOpenNow = 'مفتوح الآن';
   static const String filterGrillsChip = 'مشاوي';
 
@@ -135,5 +151,6 @@ class FoodVenueTypes {
     filterOpenNow,
     filterGrillsChip,
     cafes,
+    bakeries,
   ];
 }

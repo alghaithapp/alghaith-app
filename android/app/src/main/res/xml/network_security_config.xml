@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cleartext فقط لمنفذ نشر السوكيت على الـ VPS حتى يُصلح TLS على Traefik. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">155.117.43.250</domain>
+    </domain-config>
+</network-security-config>

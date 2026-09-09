@@ -23,8 +23,9 @@ const PROFESSIONALS_SERVICE_ID = 'professionals';
 
 async function resolveProfessionalCategory(professionId) {
   const { getProfessionalCategoriesConfig } = require('./admin');
+  const { normalizeProfessionalCategoryId } = require('../lib/professional_categories');
   const config = await getProfessionalCategoriesConfig();
-  const id = String(professionId || '').trim();
+  const id = normalizeProfessionalCategoryId(professionId);
   const match = config.items.find((item) => item.id === id && item.enabled !== false);
   if (!match) return null;
   return {
@@ -473,6 +474,7 @@ function serviceProfileToDirectoryRow(serviceRow, merchantShell = {}) {
 }
 
 async function listCustomerProfessionalDirectoryRows(professionId = '') {
+  const { professionalCategoryMatches } = require('../lib/professional_categories');
   const target = String(professionId || '').trim();
 
   const {
@@ -504,7 +506,7 @@ async function listCustomerProfessionalDirectoryRows(professionId = '') {
         row.professional_category_id ?? row.service_sub_category ?? '',
       ).trim();
       if (!categoryId) return false;
-      if (target && categoryId !== target) return false;
+      if (target && !professionalCategoryMatches(categoryId, target)) return false;
       const shell = merchantByPhone.get(String(row.phone || '').trim()) || {};
       if (isMerchantFrozen(shell)) return false;
       if (row.is_open === false) return false;
@@ -534,6 +536,54 @@ async function listCustomerProfessionalDirectoryRows(professionId = '') {
   return [...map.values()];
 }
 
+async function deleteCustomerProfessionalProfile(phone, professionId = '') {
+  const phoneKey = await resolvePhoneKey(phone);
+  const target = String(professionId || '').trim();
+  if (!target) throw new Error('اختر التخصص المراد حذفه.');
+
+  const {
+    deleteCustomerProfessional,
+  } = require('./customer_professional_store');
+  await deleteCustomerProfessional(phoneKey, target);
+
+  try {
+    const { deleteMerchantServiceProfile } = require('./merchant_service_profiles');
+    await deleteMerchantServiceProfile(phoneKey, PROFESSIONALS_SERVICE_ID, target);
+  } catch (error) {
+    console.warn('delete professional service profile:', error?.message || error);
+  }
+
+  // إن لم تبقَ ملفات مهنية، أزل professionals من shell إن وُجد.
+  try {
+    const remaining = await listMyCustomerProfessionalProfiles(phoneKey);
+    if (!remaining.length) {
+      const profile = (await getMerchantProfile(phoneKey)) || {};
+      const ids = normalizeArray(profile.service_ids ?? profile.serviceIds)
+        .map((id) => String(id).trim())
+        .filter((id) => id && id !== PROFESSIONALS_SERVICE_ID);
+      const { saveMerchantProfile } = require('./merchants');
+      const patch = { service_ids: ids };
+      if (String(profile.primary_service_id || '').trim() === PROFESSIONALS_SERVICE_ID) {
+        patch.primary_service_id = ids[0] || null;
+        patch.active_service_id = ids[0] || null;
+      }
+      await saveMerchantProfile(phoneKey, {
+        ...patch,
+        allowCustomerProfessional: true,
+      });
+    }
+  } catch (error) {
+    console.warn('cleanup professional shell after delete:', error?.message || error);
+  }
+
+  try {
+    const { invalidateCachePrefix } = require('../lib/response_cache');
+    await invalidateCachePrefix('marketplace:');
+  } catch (_) {}
+
+  return { ok: true, deleted: true, professionId: target };
+}
+
 module.exports = {
   saveCustomerProfessionalProfile,
   getMyCustomerProfessionalProfile,
@@ -543,5 +593,6 @@ module.exports = {
   listCustomerProfessionalDirectoryRows,
   isCustomerProfessionalServiceRow,
   serializeCustomerProfessionalProfile,
+  deleteCustomerProfessionalProfile,
   PROFESSIONALS_SERVICE_ID,
 };

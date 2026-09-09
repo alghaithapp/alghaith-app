@@ -18,6 +18,7 @@ import '../../services/taxi_places_service.dart';
 import '../../services/taxi_api_service.dart';
 import '../../utils/taxi_distance_calculator.dart';
 import '../../widgets/taxi_map_widget.dart';
+import '../../widgets/taxi_collapse_panel_controls.dart';
 import 'taxi_waiting_screen.dart';
 
 /// طلب تكسي البازار من مكان الزبون إلى بازار ومطاعم الغيث (وجهة مقفلة).
@@ -37,6 +38,7 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
   int _fare = 0;
   bool _loadingLocation = true;
   bool _loadingRoute = false;
+  bool _panelCollapsed = false;
   String _destinationName = 'بازار ومطاعم الغيث';
   LatLng _dropoffCoord = const LatLng(32.9488919, 44.7766857);
 
@@ -338,7 +340,20 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    child: Container(
+                    child: _panelCollapsed
+                        ? Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                            child: TaxiCollapsedTripBar(
+                              pickupAddress: _pickupController.text.trim(),
+                              dropoffAddress: _destinationName,
+                              fareLabel: _fare > 0
+                                  ? '${_fare.toLocaleString()} د.ع'
+                                  : '—',
+                              onExpand: () =>
+                                  setState(() => _panelCollapsed = false),
+                            ),
+                          )
+                        : Container(
                       decoration: const BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.vertical(
@@ -364,13 +379,21 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
                                 child: Container(
                                   width: 42,
                                   height: 4,
-                                  margin: const EdgeInsets.only(bottom: 12),
+                                  margin: const EdgeInsets.only(bottom: 10),
                                   decoration: BoxDecoration(
                                     color: const Color(0xFFD7DEE0),
                                     borderRadius: BorderRadius.circular(99),
                                   ),
                                 ),
                               ),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TaxiCollapsePanelButton(
+                                  onTap: () =>
+                                      setState(() => _panelCollapsed = true),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 12,
@@ -510,7 +533,10 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
                               SizedBox(
                                 width: double.infinity,
                                 child: FilledButton(
-                                  onPressed: hasActive || _fare <= 0
+                                  onPressed: hasActive ||
+                                          _loadingLocation ||
+                                          _loadingRoute ||
+                                          _fare <= 0
                                       ? null
                                       : _confirm,
                                   style: FilledButton.styleFrom(
@@ -528,7 +554,11 @@ class _TaxiBazaarDeliveryScreenState extends State<TaxiBazaarDeliveryScreen> {
                                   child: Text(
                                     hasActive
                                         ? 'لديك رحلة نشطة'
-                                        : 'تأكيد الطلب',
+                                        : (_loadingLocation || _loadingRoute)
+                                            ? 'جاري حساب الأجرة…'
+                                            : (_fare <= 0
+                                                ? 'حدّد نقطة الانطلاق أولاً'
+                                                : 'تأكيد الطلب'),
                                     style: const TextStyle(
                                       fontFamily: 'Cairo',
                                       fontWeight: FontWeight.w900,

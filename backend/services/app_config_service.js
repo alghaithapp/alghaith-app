@@ -288,7 +288,20 @@ async function getMapDefaults() {
 // ── Home Categories ───────────────────────────────────────────────
 async function getHomeCategories() {
   const configs = await _getConfigs();
-  const defaultOrder = ['restaurant', 'cars', 'product', 'eden_printing', 'global_shopping'];
+  const defaultOrder = [
+    'product',
+    'cars',
+    'restaurant',
+    'real_estate',
+    'eden_printing',
+    'used',
+    'beauty',
+    'professionals',
+    'tourism',
+    'salary_cashout',
+    'global_shopping',
+    'offers',
+  ];
   const raw = configs['home_categories'];
   if (!raw || typeof raw !== 'object') return { order: defaultOrder, categories: {} };
   return {

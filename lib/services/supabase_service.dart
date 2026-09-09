@@ -526,6 +526,20 @@ class SupabaseService {
   static Future<bool> hasMyCustomerProfessionalProfile({String? professionId}) =>
       _db.hasMyCustomerProfessionalProfile(professionId: professionId);
 
+  static Future<void> deleteCustomerProfessionalProfile({
+    required String professionId,
+  }) =>
+      _db.deleteCustomerProfessionalProfile(professionId: professionId);
+
+  static Future<void> deleteCustomerRestaurant() =>
+      _db.deleteCustomerRestaurant();
+
+  static Future<void> deleteCustomerShoppingStore() =>
+      _db.deleteCustomerShoppingStore();
+
+  static Future<void> deleteCustomerBeauty({required String subCategory}) =>
+      _db.deleteCustomerBeauty(subCategory: subCategory);
+
   static Future<void> saveUserState(String phone, Map<String, dynamic> state) =>
       _db.saveUserState(phone, state);
 

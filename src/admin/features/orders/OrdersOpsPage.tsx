@@ -269,6 +269,7 @@ export function OrdersOpsPage() {
                 <th>الزبون</th>
                 <th>تواصل</th>
                 <th>التاجر</th>
+                <th>المطلوب</th>
                 <th>الحالة</th>
                 <th>التوصيل</th>
                 <th>المندوب</th>
@@ -292,7 +293,7 @@ export function OrdersOpsPage() {
               ))}
               {orders.length === 0 && (
                 <tr>
-                  <td colSpan={9} style={{ color: 'var(--adm-muted)' }}>
+                  <td colSpan={10} style={{ color: 'var(--adm-muted)' }}>
                     لا توجد طلبات في النافذة الحالية
                   </td>
                 </tr>

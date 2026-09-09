@@ -231,8 +231,10 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
   const tripModeRaw = String(
     requestMeta.tripMode || requestMeta.payload?.tripMode || '',
   ).trim();
+  const isOpenTrip =
+    serviceKindRaw === 'open_trip' || tripModeRaw === 'open';
   let tripKindAr = 'ذهاب فقط';
-  if (serviceKindRaw === 'open_trip' || tripModeRaw === 'open') {
+  if (isOpenTrip) {
     tripKindAr = 'رحلة مفتوحة';
   } else if (isDelivery) {
     tripKindAr = 'توصيل بازار';
@@ -250,7 +252,8 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
   if (distanceValue > 0) {
     detailParts.push(`المسافة: ${distanceValue.toFixed(1)} كم`);
   }
-  if (fareValue > 0) {
+  // رحلة مفتوحة: لا نعرض 1500 في الإشعار — الأجرة تُحسب عند الإنهاء.
+  if (fareValue > 0 && !isOpenTrip) {
     detailParts.push(`الأجرة: ${fareValue.toLocaleString('en-US')} د.ع`);
   }
   if (pickupText) detailParts.push(`من: ${pickupText}`);
@@ -259,14 +262,18 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
 
   const driverPayload = buildPushPayload({
     title: isHurryBump
-      ? `⚡ مستعجل — الأجرة ${fareValue.toLocaleString('en-US')} د.ع`
+      ? isOpenTrip
+        ? `⚡ مستعجل — رحلة مفتوحة`
+        : `⚡ مستعجل — الأجرة ${fareValue.toLocaleString('en-US')} د.ع`
       : isDelivery
       ? '🚕 طلب تكسي البازار'
       : isAdminCustomer
         ? `🚕 طلب ${taxiTypeAr} · الادمن — ${tripKindAr}`
         : `🚕 طلب ${taxiTypeAr} — ${tripKindAr}`,
     body: isHurryBump
-      ? `الزبون رفع الأجرة إلى ${fareValue.toLocaleString('en-US')} د.ع — افتح الطلب`
+      ? isOpenTrip
+        ? 'الزبون مستعجل — افتح الطلب'
+        : `الزبون رفع الأجرة إلى ${fareValue.toLocaleString('en-US')} د.ع — افتح الطلب`
       : isDelivery
       ? 'طلب توصيل إلى بازار ومطاعم الغيث — افتح التطبيق لعرض التفاصيل.'
       : isAdminCustomer

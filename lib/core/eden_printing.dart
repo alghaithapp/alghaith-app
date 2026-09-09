@@ -6,7 +6,7 @@ class EdenPrintingStore {
     required this.ownerPhone,
     required this.ownerPhoneCore,
     this.coverImageAsset = 'assets/images/cat_eden_printing.png',
-    this.headerImageAsset = 'assets/images/cat_eden_printing1.png',
+    this.headerImageAsset = 'assets/images/cat_eden_printing.png',
     this.description = 'معرض نماذج أعمال — طباعة وإعلانات',
     this.address = '',
     this.kindLabel = 'مطبعة',

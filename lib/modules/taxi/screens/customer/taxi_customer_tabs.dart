@@ -113,7 +113,7 @@ class _TaxiCurrentRequestTabState extends State<TaxiCurrentRequestTab> {
                               (request.statusAr.contains('تحويل') ||
                                   request.statusAr.contains('كابتن آخر'))
                           ? request.statusAr
-                          : _statusLabel(request.statusKey),
+                          : request.statusLabelAr,
                       style: TextStyle(
                         fontFamily: 'Cairo',
                         fontSize: 20,
@@ -510,35 +510,6 @@ class _TaxiCurrentRequestTabState extends State<TaxiCurrentRequestTab> {
         return const Color(0xFFE65100);
       default:
         return Colors.grey;
-    }
-  }
-
-  String _statusLabel(String key) {
-    switch (key) {
-      case 'pending':
-        return 'بانتظار كابتن';
-      case 'accepted':
-        return 'تم قبول الطلب';
-      case 'on_way':
-        return 'الكابتن في الطريق إليك';
-      case 'arrived':
-        return 'الكابتن في مكان الالتقاء';
-      case 'picked_up':
-        return 'أنت في الرحلة';
-      case 'return_waiting':
-        return 'بانتظار العودة — احفظ الكود';
-      case 'return_on_way':
-        return 'الكابتن في طريق العودة';
-      case 'return_arrived':
-        return 'وصل الكابتن — العودة مجانية';
-      case 'completed':
-        return 'اكتملت الرحلة';
-      case 'cancelled':
-        return 'ملغية';
-      case 'cancel_requested':
-        return 'بانتظار موافقة الكابتن على الإلغاء';
-      default:
-        return key;
     }
   }
 }

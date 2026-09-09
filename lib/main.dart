@@ -15,6 +15,8 @@ import 'core/ui/app_system_ui.dart';
 import 'modules/notifications/services/push_notification_service.dart';
 import 'services/feature_config.dart';
 import 'services/app_config_service.dart';
+import 'services/taxi_alert_bridge.dart';
+import 'services/shared_location_taxi_bridge.dart';
 import 'modules/notifications/services/push_notification_inbox.dart';
 import 'modules/taxi/providers/taxi_provider.dart';
 import 'modules/taxi/models/taxi_request.dart';
@@ -45,7 +47,6 @@ import 'services/supabase_service.dart';
 import 'core/network/api_client.dart';
 import 'modules/chat/utils/chat_navigation.dart';
 import 'services/incoming_call_coordinator.dart';
-import 'services/taxi_alert_bridge.dart';
 import 'services/taxi_request_coordinator.dart';
 import 'widgets/main_shell.dart';
 import 'modules/notifications/widgets/push_notification_lifecycle_scope.dart';
@@ -272,6 +273,7 @@ class _AlGhaithAppState extends State<AlGhaithApp> {
     super.initState();
     PushNotificationService.setRootNavigatorKey(_navigatorKey);
     unawaited(TaxiAlertBridge.ensureInitialized());
+    unawaited(SharedLocationTaxiBridge.ensureInitialized());
     PushNotificationInbox.onTaxiNotificationTapped = (data) {
       final nav = _navigatorKey.currentState;
       if (nav == null || !nav.mounted) return;

@@ -48,13 +48,16 @@ Future<bool> handleDriverAcceptRequest(
 
   if (ok) {
     unawaited(taxi.refreshDriverTaxiRequests());
+    final confirming = taxi.isBackendActionPending(request.id);
     messenger.showSnackBar(
-      const SnackBar(
+      SnackBar(
         content: Text(
-          'تم قبول الطلب بنجاح',
-          style: TextStyle(fontFamily: 'Cairo'),
+          confirming
+              ? 'جاري تأكيد القبول… الاتصال ضعيف'
+              : 'تم قبول الطلب بنجاح',
+          style: const TextStyle(fontFamily: 'Cairo'),
         ),
-        backgroundColor: Colors.green,
+        backgroundColor: confirming ? Colors.orange : Colors.green,
       ),
     );
     if (navigateToTrip && context.mounted) {

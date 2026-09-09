@@ -749,6 +749,36 @@ a.adm-btn-support-chat {
   line-height: 1.4;
 }
 
+.adm-orders-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--adm-text);
+}
+
+.adm-orders-items li + li {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed color-mix(in srgb, var(--adm-border) 70%, transparent);
+}
+
+.adm-orders-items-summary {
+  font-size: 12px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.adm-orders-cell--items {
+  min-width: 160px;
+  max-width: 260px;
+}
+
+.adm-order-card-field--items {
+  grid-column: 1 / -1;
+}
+
 .adm-orders-dispute-flag {
   display: inline-block;
   margin-top: 4px;

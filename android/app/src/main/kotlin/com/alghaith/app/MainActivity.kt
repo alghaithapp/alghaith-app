@@ -2,6 +2,7 @@ package com.alghaith.app
 
 import android.content.Intent
 import android.media.MediaRecorder
+import android.net.Uri
 import android.os.Bundle
 import androidx.core.view.WindowCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -14,18 +15,22 @@ class MainActivity : FlutterActivity() {
     private var recorder: MediaRecorder? = null
     private var outputPath: String? = null
     private var pendingTaxiAlert: Map<String, String>? = null
+    private var pendingSharedLocationUri: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         super.onCreate(savedInstanceState)
         captureTaxiIntent(intent)
+        captureSharedLocationIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         captureTaxiIntent(intent)
+        captureSharedLocationIntent(intent)
         deliverPendingTaxiAlert()
+        deliverPendingSharedLocation()
     }
 
     private fun captureTaxiIntent(intent: Intent?) {
@@ -41,6 +46,43 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun captureSharedLocationIntent(intent: Intent?) {
+        if (intent == null) return
+        val action = intent.action ?: return
+        if (action != Intent.ACTION_VIEW && action != Intent.ACTION_SEND) return
+
+        val uri: Uri? = when (action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> {
+                val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+                val stream = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                when {
+                    !text.isNullOrBlank() -> Uri.parse(text.trim().lineSequence().firstOrNull()?.trim() ?: text.trim())
+                    stream != null -> stream
+                    else -> null
+                }
+            }
+            else -> null
+        }
+        val raw = uri?.toString()?.trim().orEmpty()
+        if (raw.isEmpty()) return
+        if (!looksLikeLocationUri(raw)) return
+        pendingSharedLocationUri = raw
+    }
+
+    private fun looksLikeLocationUri(raw: String): Boolean {
+        val lower = raw.lowercase()
+        return lower.startsWith("geo:") ||
+            lower.contains("maps.google.") ||
+            lower.contains("google.com/maps") ||
+            lower.contains("maps.apple.com") ||
+            lower.contains("goo.gl/maps") ||
+            lower.contains("maps.app.goo.gl") ||
+            lower.startsWith("google.navigation:") ||
+            lower.startsWith("comgooglemaps:") ||
+            Regex("""-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+""").containsMatchIn(raw)
+    }
+
     private fun deliverPendingTaxiAlert() {
         val payload = pendingTaxiAlert ?: return
         val engine = flutterEngine ?: return
@@ -48,6 +90,15 @@ class MainActivity : FlutterActivity() {
             engine.dartExecutor.binaryMessenger,
             TAXI_ALERT_CHANNEL
         ).invokeMethod("onTaxiIncomingAlert", JSONObject(payload as Map<*, *>).toString())
+    }
+
+    private fun deliverPendingSharedLocation() {
+        val uri = pendingSharedLocationUri ?: return
+        val engine = flutterEngine ?: return
+        MethodChannel(
+            engine.dartExecutor.binaryMessenger,
+            SHARED_LOCATION_CHANNEL
+        ).invokeMethod("onSharedLocation", uri)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -70,8 +121,23 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        // Flutter جاهز — سلّم أي تنبيه معلّق.
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SHARED_LOCATION_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "consumePendingSharedLocation" -> {
+                    val uri = pendingSharedLocationUri
+                    pendingSharedLocationUri = null
+                    result.success(uri)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        // Flutter جاهز — سلّم أي تنبيه/موقع معلّق.
         deliverPendingTaxiAlert()
+        deliverPendingSharedLocation()
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -176,5 +242,6 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val TAXI_ALERT_CHANNEL = "com.alghaith.taxi_alert"
+        private const val SHARED_LOCATION_CHANNEL = "com.alghaith.shared_location"
     }
 }

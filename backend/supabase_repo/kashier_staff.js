@@ -305,24 +305,55 @@ async function getPosMerchantOverview(merchantPhone) {
 
 async function listPosEnabledMerchants({ limit = 50 } = {}) {
   const supabase = assertSupabaseAdmin();
+  const capped = Math.min(Math.max(Number(limit) || 50, 1), 100);
   const { data, error } = await supabase
     .from('merchant_profiles')
     .select('phone, store_name, pos_enabled, pos_config')
     .eq('pos_enabled', true)
     .order('store_name', { ascending: true })
-    .limit(Math.min(Math.max(Number(limit) || 50, 1), 100));
+    .limit(capped);
   if (error) throw error;
-  return (data || []).map((row) => {
+  const rows = data || [];
+  const phones = rows.map((row) => String(row.phone || '').trim()).filter(Boolean);
+
+  const productCounts = new Map();
+  const salesTotals = new Map();
+  if (phones.length) {
+    const [{ data: products }, { data: sales }] = await Promise.all([
+      supabase.from('merchant_products').select('phone').in('phone', phones),
+      supabase
+        .from('kashier_pos_sales')
+        .select('merchant_phone, total')
+        .in('merchant_phone', phones)
+        .order('created_at', { ascending: false })
+        .limit(Math.min(phones.length * 400, 8000)),
+    ]);
+    for (const row of products || []) {
+      const phone = String(row.phone || '').trim();
+      if (!phone) continue;
+      productCounts.set(phone, (productCounts.get(phone) || 0) + 1);
+    }
+    for (const row of sales || []) {
+      const phone = String(row.merchant_phone || '').trim();
+      if (!phone) continue;
+      salesTotals.set(phone, (salesTotals.get(phone) || 0) + Number(row.total || 0));
+    }
+  }
+
+  return rows.map((row) => {
+    const phone = String(row.phone || '').trim();
     const raw = row.pos_config && typeof row.pos_config === 'object' ? row.pos_config : {};
     const hints =
       raw.adminPinHints && typeof raw.adminPinHints === 'object' ? raw.adminPinHints : {};
     return {
-      phone: String(row.phone || '').trim(),
+      phone,
       storeName: String(row.store_name || '').trim(),
       adminPinHints: {
         grocery: String(hints.grocery || '').trim(),
         household: String(hints.household || '').trim(),
       },
+      productsTotal: productCounts.get(phone) || 0,
+      posSalesTotal: salesTotals.get(phone) || 0,
     };
   });
 }
@@ -348,22 +379,32 @@ async function listShiftsToday(merchantPhone) {
 async function getOpenShift(merchantPhone, department) {
   const phone = await resolvePhoneKey(merchantPhone);
   const supabase = assertSupabaseAdmin();
-  let query = supabase
-    .from('kashier_shifts')
-    .select('*')
-    .eq('merchant_phone', phone)
-    .is('closed_at', null)
-    .order('opened_at', { ascending: false })
-    .limit(1);
+  const loadOpen = async (deptFilter) => {
+    let query = supabase
+      .from('kashier_shifts')
+      .select('*')
+      .eq('merchant_phone', phone)
+      .is('closed_at', null)
+      .order('opened_at', { ascending: false })
+      .limit(1);
+    if (deptFilter && deptFilter !== 'both') {
+      query = query.eq('department', deptFilter);
+    }
+    const { data, error } = await query.maybeSingle();
+    if (error) {
+      if (/does not exist|relation|schema cache/i.test(String(error.message || ''))) return null;
+      throw error;
+    }
+    return data || null;
+  };
+
+  const deptSpecific = await loadOpen(department);
+  if (deptSpecific) return deptSpecific;
+  // Fallback: any open shift for this store (dept mismatch / offline reopen).
   if (department && department !== 'both') {
-    query = query.eq('department', department);
+    return loadOpen(null);
   }
-  const { data, error } = await query.maybeSingle();
-  if (error) {
-    if (/does not exist|relation|schema cache/i.test(String(error.message || ''))) return null;
-    throw error;
-  }
-  return data || null;
+  return null;
 }
 
 async function openShift({ merchantPhone, staffId, department, cashierName, openingCash }) {
@@ -426,52 +467,94 @@ async function closeShift({ merchantPhone, department, closingCash, notes }) {
   return data;
 }
 
+function emptyOrderCounts() {
+  return {
+    pending: 0,
+    preparing: 0,
+    delivering: 0,
+    completed: 0,
+    cancelled: 0,
+    awaitingSettlement: 0,
+  };
+}
+
+function emptySalesByDepartment() {
+  return {
+    grocery: { total: 0, count: 0 },
+    household: { total: 0, count: 0 },
+  };
+}
+
+function summarizeSalesByDepartment(salesRows) {
+  const byDept = emptySalesByDepartment();
+  for (const row of salesRows || []) {
+    const dept = String(row.department || '').trim() === 'household' ? 'household' : 'grocery';
+    byDept[dept].total += Number(row.total || 0);
+    byDept[dept].count += 1;
+  }
+  return byDept;
+}
+
+function countOrdersActive(orderCounts) {
+  return (
+    Number(orderCounts.pending || 0) +
+    Number(orderCounts.preparing || 0) +
+    Number(orderCounts.delivering || 0) +
+    Number(orderCounts.awaitingSettlement || 0)
+  );
+}
+
 async function getKashierReports(merchantPhone, department) {
   const phone = await resolvePhoneKey(merchantPhone);
   const supabase = assertSupabaseAdmin();
   const openDay = await getOpenShift(phone, department);
   const shifts = await listShiftsToday(phone);
-  if (!openDay?.opened_at) {
-    return {
-      todaySalesTotal: 0,
-      todaySalesCount: 0,
-      sales: [],
-      orders: {
-        pending: 0,
-        preparing: 0,
-        delivering: 0,
-        completed: 0,
-        cancelled: 0,
-        awaitingSettlement: 0,
-      },
-      shifts,
-      openShift: null,
-    };
+
+  // Prefer open shift window; if none (offline shift / missing table), still show today.
+  const dayStart = new Date();
+  dayStart.setHours(0, 0, 0, 0);
+  const iso = openDay?.opened_at || dayStart.toISOString();
+
+  let salesRows = [];
+  let orders = [];
+  try {
+    const [{ data: sales, error: salesError }, { data: orderRows, error: ordersError }] =
+      await Promise.all([
+        supabase
+          .from('kashier_pos_sales')
+          .select('*')
+          .eq('merchant_phone', phone)
+          .gte('created_at', iso)
+          .order('created_at', { ascending: false })
+          .limit(300),
+        supabase
+          .from('customer_orders')
+          .select('id, status_key, order_payload, created_at')
+          .eq('merchant_phone', phone)
+          .gte('created_at', iso)
+          .limit(400),
+      ]);
+    if (salesError && !/does not exist|relation|schema cache/i.test(String(salesError.message || ''))) {
+      throw salesError;
+    }
+    if (ordersError && !/does not exist|relation|schema cache/i.test(String(ordersError.message || ''))) {
+      throw ordersError;
+    }
+    salesRows = sales || [];
+    orders = orderRows || [];
+  } catch (err) {
+    if (!/does not exist|relation|schema cache/i.test(String(err?.message || ''))) {
+      throw err;
+    }
   }
-  const iso = openDay.opened_at;
-  const [{ data: sales }, { data: orders }] = await Promise.all([
-    supabase
-      .from('kashier_pos_sales')
-      .select('*')
-      .eq('merchant_phone', phone)
-      .gte('created_at', iso)
-      .order('created_at', { ascending: false })
-      .limit(300),
-    supabase
-      .from('customer_orders')
-      .select('id, status_key, order_payload, created_at')
-      .eq('merchant_phone', phone)
-      .gte('created_at', iso)
-      .limit(400),
-  ]);
 
-  const salesRows = sales || [];
-  const filteredSales = department && department !== 'both'
-    ? salesRows.filter((s) => String(s.department || '') === department || !s.department)
-    : salesRows;
+  const filteredSales =
+    department && department !== 'both'
+      ? salesRows.filter((s) => String(s.department || '') === department || !s.department)
+      : salesRows;
 
-  const orderCounts = { pending: 0, preparing: 0, delivering: 0, completed: 0, cancelled: 0, awaitingSettlement: 0 };
-  for (const row of orders || []) {
+  const orderCounts = emptyOrderCounts();
+  for (const row of orders) {
     const payload = row.order_payload && typeof row.order_payload === 'object' ? row.order_payload : {};
     const status = String(row.status_key || payload.statusKey || '');
     if (status === 'delivered_awaiting_settlement') orderCounts.awaitingSettlement += 1;
@@ -479,9 +562,15 @@ async function getKashierReports(merchantPhone, department) {
     else if (status === 'accepted') orderCounts.preparing += 1;
   }
 
+  const todaySalesTotal = filteredSales.reduce((sum, row) => sum + Number(row.total || 0), 0);
+  const todaySalesCount = filteredSales.length;
+
   return {
-    todaySalesTotal: filteredSales.reduce((sum, row) => sum + Number(row.total || 0), 0),
-    todaySalesCount: filteredSales.length,
+    todaySalesTotal,
+    todaySalesCount,
+    avgTicket: todaySalesCount > 0 ? Math.round(todaySalesTotal / todaySalesCount) : 0,
+    salesByDepartment: summarizeSalesByDepartment(filteredSales),
+    ordersActive: countOrdersActive(orderCounts),
     sales: filteredSales,
     orders: orderCounts,
     shifts,

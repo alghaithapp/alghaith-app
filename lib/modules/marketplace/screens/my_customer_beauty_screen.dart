@@ -157,6 +157,83 @@ class _MyCustomerBeautyScreenState extends State<MyCustomerBeautyScreen> {
     if (saved == true && mounted) _reload();
   }
 
+  Future<void> _deleteListing(Map<String, dynamic> profile) async {
+    final sub = (profile['service_sub_category'] ??
+            profile['serviceSubCategory'] ??
+            '')
+        .toString()
+        .trim();
+    if (sub.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تعذر تحديد التخصص للحذف.',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final name = profile['store_name']?.toString() ??
+        profile['storeName']?.toString() ??
+        sub;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'حذف المنشور',
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
+        ),
+        content: Text(
+          'هل تريد حذف «$name» نهائياً؟\nلن يظهر للزبائن بعد الحذف.',
+          style: const TextStyle(fontFamily: 'Cairo', height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'حذف',
+              style: TextStyle(fontFamily: 'Cairo', color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    try {
+      await SupabaseService.deleteCustomerBeauty(subCategory: sub);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'تم حذف المنشور.',
+              style: TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+        _reload();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            e.toString().replaceFirst('Exception: ', ''),
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+    }
+  }
+
   String _statusLabel(Map<String, dynamic> profile) {
     final status =
         (profile['approval_status'] ?? profile['approvalStatus'] ?? '')
@@ -340,69 +417,79 @@ class _MyCustomerBeautyScreenState extends State<MyCustomerBeautyScreen> {
                       return Material(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(16),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(16),
-                          onTap: () => _openForm(profile),
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Row(
-                              children: [
-                                ClipRRect(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: InkWell(
                                   borderRadius: BorderRadius.circular(12),
-                                  child: SizedBox(
-                                    width: 72,
-                                    height: 72,
-                                    child: image == null || image.isEmpty
-                                        ? Container(
-                                            color: const Color(0xFFEEF2F4),
-                                            child: Icon(
-                                              _placeholderIcon,
-                                              color: AppColors.primary,
-                                            ),
-                                          )
-                                        : AppImage(
-                                            imageData: image,
-                                            fit: BoxFit.cover,
-                                          ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                  onTap: () => _openForm(profile),
+                                  child: Row(
                                     children: [
-                                      Text(
-                                        name,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontFamily: 'Cairo',
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: 14,
-                                          color: Color(0xFF1A1A1A),
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: SizedBox(
+                                          width: 72,
+                                          height: 72,
+                                          child: image == null || image.isEmpty
+                                              ? Container(
+                                                  color: const Color(0xFFEEF2F4),
+                                                  child: Icon(
+                                                    _placeholderIcon,
+                                                    color: AppColors.primary,
+                                                  ),
+                                                )
+                                              : AppImage(
+                                                  imageData: image,
+                                                  fit: BoxFit.cover,
+                                                ),
                                         ),
                                       ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        '${_subtitle(profile)} · ${_statusLabel(profile)}',
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontFamily: 'Cairo',
-                                          fontSize: 12,
-                                          color: statusColor,
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              name,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontFamily: 'Cairo',
+                                                fontWeight: FontWeight.w900,
+                                                fontSize: 14,
+                                                color: Color(0xFF1A1A1A),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              '${_subtitle(profile)} · ${_statusLabel(profile)}',
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontFamily: 'Cairo',
+                                                fontSize: 12,
+                                                color: statusColor,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
-                                const Icon(
-                                  Icons.chevron_left_rounded,
-                                  color: Color(0xFF94A3B8),
+                              ),
+                              IconButton(
+                                tooltip: 'حذف',
+                                onPressed: () => _deleteListing(profile),
+                                icon: const Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: Colors.redAccent,
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
                       );

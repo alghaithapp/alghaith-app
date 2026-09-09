@@ -551,9 +551,18 @@ class _RequestCardState extends State<_RequestCard> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: GestureDetector(
-                    onTap: _isAccepting || _isRejecting
+                    onTap: _isAccepting ||
+                            _isRejecting ||
+                            context
+                                .read<TaxiProvider>()
+                                .isBackendActionPending(req.id)
                         ? null
                         : () {
+                            if (context
+                                .read<TaxiProvider>()
+                                .isBackendActionPending(req.id)) {
+                              return;
+                            }
                             setState(() => _isAccepting = true);
                             unawaited(() async {
                               await handleDriverAcceptRequest(context, req);
@@ -575,7 +584,10 @@ class _RequestCardState extends State<_RequestCard> {
                           ),
                         ],
                       ),
-                      child: _isAccepting
+                      child: _isAccepting ||
+                              context
+                                  .watch<TaxiProvider>()
+                                  .isBackendActionPending(req.id)
                           ? const Center(
                               child: SizedBox(
                                 width: 18,

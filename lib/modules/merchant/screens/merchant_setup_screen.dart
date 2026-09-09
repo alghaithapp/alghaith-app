@@ -725,7 +725,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
           !FoodVenueTypes.merchantVenueOptions
               .contains(_selectedRestaurantCategory)) {
         return failWith(
-          'يرجى اختيار نوع المنشأة (مطاعم، كوفيات، أو مرطبات)',
+          'يرجى اختيار نوع المنشأة (مطاعم، كافيهات، أو مخابز ومعجنات)',
         );
       }
       if (_selectedRestaurantCategory == FoodVenueTypes.restaurants &&
@@ -1427,7 +1427,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                               _sectionTitle('نوع المنشأة'),
                               const SizedBox(height: 6),
                               const Text(
-                                'حدد نوع نشاطك (مطعم، كوفي، أو مرطبات) ليظهر في القسم والفلتر المناسب للزبائن.',
+                                'حدد نوع نشاطك (مطعم، كوفي، أو مخبز) ليظهر في القسم والفلتر المناسب للزبائن.',
                                 style: TextStyle(
                                   color: Colors.grey,
                                   fontSize: 12,

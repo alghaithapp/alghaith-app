@@ -5,8 +5,9 @@ const { getUserState, saveUserState } = require('./users');
 const MAX_PLACES = 10;
 
 /**
- * أماكن عامة (معالم الصويرة) تُدمج مع أماكن الزبون المحفوظة —
- * تظهر دائماً لكل الزبائن في خدمة التاكسي.
+ * أماكن عامة (معالم الصويرة) — كانت تُدمج سابقاً مع المفضلة بالخطأ.
+ * تبقى كمرجع؛ البحث في الانطلاق/الوصول يعتمد على taxi_catalog / Google.
+ * «العناوين المحفوظة» = أماكن الزبون فقط.
  */
 const DEFAULT_PLACES = [
   {
@@ -72,7 +73,8 @@ const DEFAULT_PLACES = [
     lat: 32.9836556,
     lng: 44.8463691,
     sortOrder: 7,
-  },,
+  },
+,
   {
     id: 'd_مسجد_الإمام_الحسن_ع',
     label: 'مسجد الإمام الحسن (ع)',
@@ -1703,20 +1705,8 @@ function readPlaces(state) {
 async function getTaxiFavoritePlaces(phone) {
   const phoneKey = await resolvePhoneKey(phone);
   const state = (await getUserState(phoneKey)) || {};
-  const userPlaces = readPlaces(state);
-  const userIds = new Set(userPlaces.map((item) => item.id));
-  const hiddenDefaultIds = new Set(
-    (Array.isArray(state.hiddenDefaultPlaces) ? state.hiddenDefaultPlaces : [])
-      .map((id) => String(id).trim())
-      .filter(Boolean)
-  );
-  const defaults = DEFAULT_PLACES.map((item) =>
-    normalizePlace({ ...item, updatedAt: item.updatedAt })
-  ).filter(
-    (item) => !userIds.has(item.id) && !hiddenDefaultIds.has(item.id)
-  );
-  // الأماكن العامة أولاً ثم أماكن الزبون.
-  return [...defaults, ...userPlaces];
+  // أماكن الزبون فقط — المعالم العامة تظهر عند البحث في حقول العنوان.
+  return readPlaces(state);
 }
 
 async function saveTaxiFavoritePlace(phone, data = {}) {
@@ -1730,6 +1720,11 @@ async function saveTaxiFavoritePlace(phone, data = {}) {
   }
   if (!next.lat || !next.lng) {
     throw new Error('Valid coordinates are required.');
+  }
+
+  // لا تسمح بحفظ معرّفات المعالم العامة كـ «محفوظة» للمستخدم.
+  if (_isCatalogDefaultPlaceId(next.id)) {
+    next.id = uuidv4();
   }
 
   const existingIndex = places.findIndex((item) => item.id === next.id);
@@ -1758,23 +1753,19 @@ async function deleteTaxiFavoritePlace(phone, placeId) {
   const state = (await getUserState(phoneKey)) || {};
   const places = readPlaces(state).filter((item) => item.id !== id);
 
-  // إن كان المكان عاماً (في DEFAULT_PLACES) فأخفِه لهذا الزبون فقط.
-  const isDefault = DEFAULT_PLACES.some((item) => item.id === id);
-  const hiddenDefaultIds = new Set(
-    (Array.isArray(state.hiddenDefaultPlaces) ? state.hiddenDefaultPlaces : [])
-      .map((entry) => String(entry).trim())
-      .filter(Boolean)
-  );
-  if (isDefault) {
-    hiddenDefaultIds.add(id);
-  }
-
   await saveUserState(phoneKey, {
     ...state,
     taxiFavoritePlaces: places,
-    hiddenDefaultPlaces: [...hiddenDefaultIds],
   });
   return places;
+}
+
+function _isCatalogDefaultPlaceId(id) {
+  const key = String(id || '').trim();
+  if (!key) return false;
+  if (key.startsWith('default_')) return true;
+  if (key.startsWith('d_')) return true;
+  return DEFAULT_PLACES.some((item) => item.id === key);
 }
 
 module.exports = {

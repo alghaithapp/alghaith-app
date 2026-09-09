@@ -544,7 +544,7 @@ class _MeterTip extends StatelessWidget {
           const SizedBox(width: 10),
           const Expanded(
             child: Text(
-              'بعد صعودك للسيارة، تأكد أن الكابتن بدأ العداد (صعد زبون). إن لم يبدأ، ذكّره فوراً.',
+              'بعد صعودك للسيارة تأكد من تشغيل العداد',
               style: TextStyle(
                 fontFamily: 'Cairo',
                 fontSize: 12.5,

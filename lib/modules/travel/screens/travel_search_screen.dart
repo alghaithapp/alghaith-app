@@ -111,7 +111,7 @@ class _TravelSearchScreenState extends State<TravelSearchScreen> {
         padding: const EdgeInsets.all(20),
         children: [
           if (_isFlights) ...[
-            _field('من (رمز المطار)', _originCtrl, hint: 'BGW - بغداد'),
+            _field('من (رمز المطار)', _originCtrl, hint: 'مثال: IST'),
             const SizedBox(height: 14),
             _field('إلى (رمز المطار)', _destCtrl, hint: 'IST - إسطنبول'),
             const SizedBox(height: 14),
@@ -119,7 +119,7 @@ class _TravelSearchScreenState extends State<TravelSearchScreen> {
             const SizedBox(height: 14),
             _dateTile('تاريخ العودة (اختياري)', _returnDate, () => _pickDate(isDepart: false)),
           ] else ...[
-            _field('المدينة أو اسم الفندق', _queryCtrl, hint: 'بغداد، أربيل، إسطنبول...'),
+            _field('المدينة أو اسم الفندق', _queryCtrl, hint: 'الصويرة، الكوت، إسطنبول...'),
             const SizedBox(height: 14),
             _dateTile('تاريخ الدخول', _checkIn, () => _pickDate(isDepart: true)),
             const SizedBox(height: 14),

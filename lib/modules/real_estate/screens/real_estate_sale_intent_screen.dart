@@ -52,24 +52,20 @@ class RealEstateSaleIntentScreen extends StatelessWidget {
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-              sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                  childAspectRatio: 0.88,
-                ),
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final option = options[index];
-                    return _IntentImageCard(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              sliver: SliverList.separated(
+                itemCount: options.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 14),
+                itemBuilder: (context, index) {
+                  final option = options[index];
+                  return SizedBox(
+                    height: 150,
+                    child: _IntentImageCard(
                       option: option,
                       onTap: () => _openIntent(context, option),
-                    );
-                  },
-                  childCount: options.length,
-                ),
+                    ),
+                  );
+                },
               ),
             ),
           ],
@@ -93,19 +89,24 @@ class _IntentImageCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
+        width: double.infinity,
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(
+            color: const Color(0xFF1A1A1A),
+            width: 1.5,
+          ),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.06),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
             ),
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(15),
           child: AppImage(
             imageData: option.image,
             width: double.infinity,

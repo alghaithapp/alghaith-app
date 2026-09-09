@@ -1438,12 +1438,15 @@ class _EmptyOrders extends StatelessWidget {
 }
 
 /// العنوان الكتابي للطلب — يتجاهل القيمة الافتراضية للطلب العابر
-/// ("بغداد، العراق") التي لا تعني عنواناً حقيقياً.
+/// التي لا تعني عنواناً حقيقياً.
 String _writtenAddress(ActiveOrder order) {
   final raw = order.addressAr.trim();
   if (raw.isEmpty) return '';
-  final fallbackNormalized = 'بغداد، العراق'.replaceAll('، ', '،');
   final rawNormalized = raw.replaceAll('، ', '،');
-  if (rawNormalized == fallbackNormalized) return '';
+  const fallbacks = {
+    'بغداد، العراق',
+    'الصويرة، العراق',
+  };
+  if (fallbacks.contains(rawNormalized)) return '';
   return raw;
 }

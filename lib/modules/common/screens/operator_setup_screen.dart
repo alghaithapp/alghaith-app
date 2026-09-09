@@ -654,7 +654,7 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
             ),
             _Field(
               label: _isCarTaxi ? 'رقم لوحة السيارة' : 'رقم لوحة المركبة',
-              hintText: 'مثال: 12345 بغداد',
+              hintText: 'مثال: 12345 الصويرة',
               controller: _plateController,
             ),
           ],

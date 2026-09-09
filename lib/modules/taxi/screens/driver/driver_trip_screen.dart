@@ -167,11 +167,17 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
       case 'in_progress':
         return req.isBazaarDelivery
             ? 'وصلت للبازار — تحصيل أجرة الذهاب'
-            : 'تم الوصول — إنهاء الرحلة';
+            : req.isRoundTrip
+                ? 'وصلت للوجهة — بدء انتظار العودة'
+                : 'تم الوصول — إنهاء الرحلة';
       case 'return_waiting':
-        return req.isBazaarDelivery ? 'بدء العودة المجانية' : 'بدء العودة';
+        return req.isBazaarDelivery
+            ? 'بدء العودة المجانية'
+            : 'بدء العودة لنقطة الانطلاق';
       case 'return_on_way':
-        return 'وصلت لموقع الزبون';
+        return req.isRoundTrip && !req.isBazaarDelivery
+            ? 'وصلت لنقطة انطلاق الزبون'
+            : 'وصلت لموقع الزبون';
       case 'return_arrived':
         return req.isBazaarDelivery
             ? 'إنهاء — العودة مجانية'
@@ -225,7 +231,7 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
   }
 
   Future<void> _advance(TaxiProvider taxi) async {
-    if (_isBusy) return;
+    if (_isBusy || taxi.isBackendActionPending(widget.request.id)) return;
 
     final id = widget.request.id;
     final req = widget.request;
@@ -233,9 +239,10 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
 
     // حوار الأجرة فقط يحتاج انتظار المستخدم — بعده الواجهة تتقدّم فوراً.
     int? collectedFare;
-    final needsFare = statusAtTap == 'picked_up' ||
-        statusAtTap == 'in_progress' ||
-        statusAtTap == 'return_arrived';
+    // ذهاب وعودة: التحصيل عند نهاية العودة فقط (ليس عند الوصول للوجهة).
+    final needsFare = statusAtTap == 'return_arrived' ||
+        ((statusAtTap == 'picked_up' || statusAtTap == 'in_progress') &&
+            !req.isRoundTrip);
     if (needsFare) {
       setState(() => _isBusy = true);
       try {
@@ -246,11 +253,7 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
       }
     }
 
-    // منع الضغط المزدوج اللحظي دون إبقاء الزر في وضع تحميل أثناء الشبكة.
     setState(() => _isBusy = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() => _isBusy = false);
-    });
 
     unawaited(() async {
       try {
@@ -281,6 +284,8 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                   ),
                 );
               }
+            } else if (req.isRoundTrip) {
+              await taxi.markTaxiReturnWaiting(id);
             } else {
               await taxi.completeTaxiRequest(id, collectedFare: collectedFare);
             }
@@ -301,6 +306,8 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
       } catch (error) {
         debugPrint('_advance error: $error');
         if (!mounted) return;
+        // أخطاء التأكيد العابر لا تُظهر فشلاً — الزر يبقى مقفولاً حتى ينتهي التأكيد.
+        if (taxi.isBackendActionPending(id)) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -313,14 +320,19 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
             backgroundColor: Colors.red,
           ),
         );
+      } finally {
+        if (mounted) {
+          setState(() => _isBusy = taxi.isBackendActionPending(id));
+        }
       }
     }());
   }
 
   @override
   Widget build(BuildContext context) {
-    final taxi = context.read<TaxiProvider>();
+    final taxi = context.watch<TaxiProvider>();
     final req = widget.request;
+    final actionLocked = _isBusy || taxi.isBackendActionPending(req.id);
     final isCancelRequested = req.statusKey == 'cancel_requested';
     final showNav = req.statusKey == 'accepted' ||
         req.statusKey == 'on_way' ||
@@ -540,8 +552,8 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                       icon: Icons.check_rounded,
                       color: Colors.red.shade600,
                       filled: true,
-                      isLoading: false,
-                      onTap: _isBusy ? null : () => _advance(taxi),
+                      isLoading: actionLocked,
+                      onTap: actionLocked ? null : () => _advance(taxi),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -552,7 +564,7 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                       color: AppColors.success,
                       filled: true,
                       isLoading: false,
-                      onTap: _isBusy
+                      onTap: actionLocked
                           ? null
                           : () {
                               final messenger = ScaffoldMessenger.of(context);
@@ -593,7 +605,7 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                             color: AppColors.primary,
                             filled: false,
                             isLoading: false,
-                            onTap: _isBusy
+                            onTap: actionLocked
                                 ? null
                                 : () => _openNavigationFor(req),
                           ),
@@ -602,13 +614,14 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                       ],
                       Expanded(
                         child: _DriverActionButton(
-                          label: _nextActionLabel,
+                          label: actionLocked
+                              ? 'جاري التأكيد…'
+                              : _nextActionLabel,
                           icon: _nextActionIcon,
                           color: AppColors.primary,
                           filled: true,
-                          // لا نُظهر تحميل الشبكة — الحالة تتغيّر فوراً والتزامن في الخلفية.
-                          isLoading: false,
-                          onTap: _isBusy ? null : () => _advance(taxi),
+                          isLoading: actionLocked,
+                          onTap: actionLocked ? null : () => _advance(taxi),
                         ),
                       ),
                     ],
@@ -619,14 +632,14 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                       children: [
                         Expanded(
                           child: _DriverTransferButton(
-                            enabled: !_isBusy,
+                            enabled: !actionLocked,
                             onTap: () => _confirmTransfer(taxi, req),
                           ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: _DriverCancelTripButton(
-                            enabled: !_isBusy,
+                            enabled: !actionLocked,
                             onTap: () => _confirmDriverCancel(taxi, req),
                           ),
                         ),

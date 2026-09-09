@@ -339,22 +339,17 @@ router.post('/sales', async (req, res) => {
     if (items.length === 0) {
       return res.status(400).json({ message: 'items are required.' });
     }
+    const { resolvePhoneKey, assertSupabaseAdmin } = require('../supabase_repo/common');
+    const merchantPhone = await resolvePhoneKey(phone);
     const total = Number(body.total || 0);
     const paymentMethod = String(body.paymentMethod || body.payment_method || 'cash').trim() || 'cash';
     const cashierName = String(body.cashierName || body.cashier_name || '').trim();
     const saleId = String(body.id || `sale-${Date.now()}`).trim();
-
     const { decrementStockForPosSale } = require('../supabase_repo/merchants');
-    const stockResult = await decrementStockForPosSale(
-      items.map((item) => ({
-        productId: item.productId || item.id,
-        quantity: item.quantity ?? item.qty,
-      })),
-    );
 
     const saleRow = {
       id: saleId,
-      merchant_phone: phone,
+      merchant_phone: merchantPhone,
       total,
       payment_method: paymentMethod,
       items: items.map((item) => ({
@@ -365,18 +360,26 @@ router.post('/sales', async (req, res) => {
       })),
       cashier_name: cashierName || req.kashierStaff?.displayName || null,
       department: staffDepartment(req) || body.department || null,
-      created_at: new Date().toISOString(),
+      created_at: body.createdAt || body.created_at || new Date().toISOString(),
     };
 
-    try {
-      const { assertSupabaseAdmin } = require('../supabase_repo/common');
-      const supabase = assertSupabaseAdmin();
-      const { error } = await supabase.from('kashier_pos_sales').upsert(saleRow, { onConflict: 'id' });
-      if (error && !/does not exist|relation/i.test(error.message || '')) {
-        console.warn('kashier sale persist warning:', error.message);
+    const supabase = assertSupabaseAdmin();
+    const [stockResult, upsertResult] = await Promise.all([
+      decrementStockForPosSale(
+        items.map((item) => ({
+          productId: item.productId || item.id,
+          quantity: item.quantity ?? item.qty,
+        })),
+      ),
+      supabase.from('kashier_pos_sales').upsert(saleRow, { onConflict: 'id' }),
+    ]);
+    const { error } = upsertResult;
+    if (error) {
+      if (/does not exist|relation/i.test(error.message || '')) {
+        console.warn('kashier sale persist skipped (table missing):', error.message);
+      } else {
+        throw new Error(error.message || 'Failed to persist sale.');
       }
-    } catch (persistErr) {
-      console.warn('kashier sale persist skipped:', persistErr?.message || persistErr);
     }
 
     return res.json({

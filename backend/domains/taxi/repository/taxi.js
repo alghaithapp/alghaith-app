@@ -1659,10 +1659,11 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
     arrived: ['picked_up', 'cancelled', 'cancel_requested'],
     // بعد الاستلام: إكمال، أو إلغاء استرداد إن تعطّل الكابتن.
     // تكسي البازار: من الاستلام → بانتظار العودة (دفع النصف عند البازار).
+    // ذهاب وعودة عادية: بعد الوصول للوجهة → مراحل العودة لنقطة الانطلاق (لا إكمال مباشر).
     picked_up: isBazaarDelivery
       ? ['return_waiting', 'cancelled']
       : isRoundTrip
-        ? ['completed', 'return_waiting', 'cancelled']
+        ? ['return_waiting', 'cancelled']
         : ['completed', 'cancelled'],
     pending: ['cancelled'],
     cancel_requested: ['cancelled', 'accepted'],
@@ -1688,12 +1689,18 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
   }
 
   // الزبون لا يُنهي إلا من مرحلة الاستلام (أو العودة المكتملة).
+  // ذهاب وعودة: الإنهاء فقط بعد العودة لنقطة الانطلاق.
   if (isCustomer && !isDriver && statusKey === 'completed') {
     const customerCompletable = isBazaarDelivery
       ? new Set(['return_arrived', 'return_waiting'])
-      : new Set(['picked_up', 'return_arrived', 'in_progress']);
+      : isRoundTrip
+        ? new Set(['return_arrived'])
+        : new Set(['picked_up', 'return_arrived', 'in_progress']);
     if (!customerCompletable.has(currentStatusRaw) && currentStatus !== 'picked_up') {
       throw new Error('لا يمكن إنهاء الرحلة إلا بعد استلام الزبون.');
+    }
+    if (isRoundTrip && !isBazaarDelivery && currentStatus !== 'return_arrived') {
+      throw new Error('لا يمكن إنهاء رحلة الذهاب والعودة إلا بعد العودة لنقطة الانطلاق.');
     }
   }
 
@@ -1882,6 +1889,8 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
       nextPayload.statusAr = code
         ? `وصلت للبازار — ادفع ${due} د.ع. احفظ الكود ${code} للعودة المجانية حتى 2 صباحاً`
         : 'وصلت للبازار — بانتظار العودة المجانية حتى 2 صباحاً';
+    } else if (isRoundTrip) {
+      nextPayload.statusAr = 'وصلت للوجهة — بانتظار بدء العودة لنقطة الانطلاق';
     } else {
       nextPayload.statusAr = 'بانتظار الزبون للعودة';
     }
@@ -1890,13 +1899,17 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
   if (statusKey === 'return_on_way') {
     nextPayload.statusAr = isBazaarDelivery
       ? 'الكابتن في طريق العودة المجانية من البازار'
-      : 'في طريق العودة';
+      : isRoundTrip
+        ? 'في طريق العودة إلى نقطة انطلاق الزبون'
+        : 'في طريق العودة';
     nextPayload.returnStartedAt = nowIso();
   }
   if (statusKey === 'return_arrived') {
     nextPayload.statusAr = isBazaarDelivery
       ? 'وصل الكابتن لموقعك — العودة مجانية'
-      : 'وصل لنقطة الانطلاق للعودة';
+      : isRoundTrip
+        ? 'وصلت لنقطة انطلاق الزبون — أنهِ الرحلة'
+        : 'وصل لنقطة الانطلاق للعودة';
     nextPayload.returnArrivedAt = nowIso();
   }
 
@@ -2817,7 +2830,7 @@ function scheduleNewTaxiRequestNotifications(saved, requestPayload, taxiType) {
     console.error('taxi create push error:', error?.message || error);
   });
 
-  // بعد 25 ثانية: إشعار لكل كباتن الاقتصادي دفعة واحدة (بدون رادار متوسّع).
+  // بعد 15 ثانية: إشعار لكل كباتن الاقتصادي دفعة واحدة (بدون رادار متوسّع).
   if (usesEconomicPriorityWindow(requestPayload, taxiType)) {
     const requestId = String(saved.id || requestPayload.id || '').trim();
     setTimeout(() => {

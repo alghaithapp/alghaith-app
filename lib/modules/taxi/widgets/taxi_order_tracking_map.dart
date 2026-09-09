@@ -104,15 +104,19 @@ class TaxiOrderTrackingMap extends StatelessWidget {
                     followDriver: request.hasAssignedDriver &&
                         !request.isCompleted &&
                         !request.isCancelled,
-                    followFocusLocation: const {
+                    followFocusLocation: request.isInReturnPhase &&
+                            request.returnDestinationLat.abs() > 0.001
+                        ? LatLng(
+                            request.returnDestinationLat,
+                            request.returnDestinationLng,
+                          )
+                        : (const {
                               'picked_up',
                               'in_progress',
-                              'return_on_way',
-                              'return_arrived',
                             }.contains(request.statusKey) &&
                             !request.isOpenTrip
                         ? dropoff
-                        : pickup,
+                        : pickup),
                     zoom: 14,
                     height: height,
                   ),

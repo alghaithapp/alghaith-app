@@ -512,9 +512,18 @@ class _BazaarRequestCardState extends State<_BazaarRequestCard> {
               const SizedBox(width: 10),
               Expanded(
                 child: FilledButton(
-                  onPressed: _accepting || _rejecting
+                  onPressed: _accepting ||
+                          _rejecting ||
+                          context
+                              .watch<TaxiProvider>()
+                              .isBackendActionPending(req.id)
                       ? null
                       : () {
+                          if (context
+                              .read<TaxiProvider>()
+                              .isBackendActionPending(req.id)) {
+                            return;
+                          }
                           setState(() => _accepting = true);
                           unawaited(() async {
                             await handleDriverAcceptRequest(context, req);
@@ -527,7 +536,10 @@ class _BazaarRequestCardState extends State<_BazaarRequestCard> {
                           }());
                         },
                   style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
-                  child: _accepting
+                  child: _accepting ||
+                          context
+                              .watch<TaxiProvider>()
+                              .isBackendActionPending(req.id)
                       ? const SizedBox(
                           width: 16,
                           height: 16,

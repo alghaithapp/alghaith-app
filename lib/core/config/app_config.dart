@@ -18,10 +18,13 @@ class AppConfig {
     defaultValue: 'https://lively-wind-9d98.alghaithapp.workers.dev',
   );
 
-  /// رابط خادم Socket.io على VPS (WebSocket عبر DNS + HTTPS فقط)
+  /// رابط خادم Socket.io على VPS.
+  /// مؤقتاً: المنفذ المنشور 10035 (HTTP) لأن 443 على الـ IP يخدمه Traefik
+  /// بدون مسار لـ socket.alghaithst.com. بعد إصلاح TLS على المضيف أعد
+  /// القيمة إلى https://socket.alghaithst.com
   static const String vpsSocketUrl = String.fromEnvironment(
     'VPS_SOCKET_URL',
-    defaultValue: 'https://socket.alghaithst.com',
+    defaultValue: 'http://155.117.43.250:10035',
   );
 
   static const String mapboxPublicToken = String.fromEnvironment(
@@ -168,18 +171,19 @@ class AppConfig {
   static const double straightLineRoadFactor = 1.3;
 
   /// نطاق افتراضي لسعر الكيلومتر (المنصة).
-  static const int deliveryFeeMinPerKmIqd = 500;
+  static const int deliveryFeeMinPerKmIqd = 400;
   static const int deliveryFeeMaxPerKmIqd = 1500;
   static const int deliveryFeeDefaultRatePerKmIqd = 700;
 
   /// أجرة مندوب التوصيل للمتاجر/المطاعم (غير بازار الغيث):
-  /// max(minFee, distanceKm × ratePerKm).
+  /// max(minFee, تقريب للأعلى لأقرب 250 من distanceKm × ratePerKm).
   static int calculateMerchantRateDeliveryFee(
     double distanceKm, {
     required int ratePerKm,
     int? minFee,
     int? minPerKm,
     int? maxPerKm,
+    int? roundingStep,
   }) {
     if (!distanceKm.isFinite || distanceKm <= 0) return 0;
     final minRate = minPerKm ?? deliveryFeeMinPerKmIqd;
@@ -189,8 +193,11 @@ class AppConfig {
         maxRate >= safeMinRate ? maxRate : deliveryFeeMaxPerKmIqd;
     final clampedRate = ratePerKm.clamp(safeMinRate, safeMaxRate);
     final min = minFee ?? deliveryFeeMinIqd;
+    final step = (roundingStep ?? deliveryFeeRoundingStepIqd);
+    final safeStep = step > 0 ? step : deliveryFeeRoundingStepIqd;
     final raw = (distanceKm * clampedRate).ceil();
-    return raw < min ? min : raw;
+    final rounded = ((raw + safeStep - 1) ~/ safeStep) * safeStep;
+    return rounded < min ? min : rounded;
   }
 
   /// المعادلة القديمة (شريحة أولى + إضافي) — تُ留ى للتوافق إن لزم.

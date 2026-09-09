@@ -103,12 +103,8 @@ class _UsedProductsScreenState extends State<UsedProductsScreen> {
         return 'إنشائية';
       case 'used_shoes_bags':
         return 'أحذية';
-      case 'used_kids_clothing':
-        return 'أطفال';
-      case 'used_women_clothing':
-        return 'نسائية';
-      case 'used_men_clothing':
-        return 'رجالية';
+      case 'used_clothing':
+        return 'ملابس';
       case 'used_other':
         return 'متنوعات';
       default:

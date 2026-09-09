@@ -11,6 +11,7 @@ const {
   selectMany,
   saveRow,
   updateRow,
+  deleteRow,
   assertSupabaseAdmin,
 } = require('./common');
 
@@ -115,14 +116,26 @@ async function listCustomerProfessionalsByPhone(phone) {
 
 async function listCustomerProfessionalsDirectory(professionId = '') {
   try {
+    const {
+      normalizeProfessionalCategoryId,
+      LEGACY_PROFESSIONAL_CATEGORY_ALIASES,
+    } = require('../lib/professional_categories');
     const clauses = [
       { method: 'eq', column: 'is_approved', value: true },
       { method: 'eq', column: 'is_open', value: true },
       { method: 'eq', column: 'is_frozen', value: false },
     ];
-    const target = String(professionId || '').trim();
+    const target = normalizeProfessionalCategoryId(professionId);
     if (target) {
-      clauses.push({ method: 'eq', column: 'profession_id', value: target });
+      const legacyIds = Object.entries(LEGACY_PROFESSIONAL_CATEGORY_ALIASES)
+        .filter(([, to]) => to === target)
+        .map(([from]) => from);
+      const ids = [target, ...legacyIds];
+      if (ids.length === 1) {
+        clauses.push({ method: 'eq', column: 'profession_id', value: target });
+      } else {
+        clauses.push({ method: 'in', column: 'profession_id', value: ids });
+      }
     }
     const rows = await selectMany(
       'customer_professional_profiles',
@@ -139,6 +152,23 @@ async function listCustomerProfessionalsDirectory(professionId = '') {
   }
 }
 
+async function deleteCustomerProfessional(ownerPhone, professionId) {
+  const phoneKey = await resolvePhoneKey(ownerPhone);
+  const id = professionalRowId(phoneKey, professionId);
+  const profession = String(professionId || '').trim();
+  if (!profession) throw new Error('اختر التخصص المراد حذفه.');
+
+  try {
+    await deleteRow('customer_professional_profiles', 'id', id);
+  } catch (error) {
+    if (!/relation|does not exist|42P01/i.test(String(error?.message || ''))) {
+      throw error;
+    }
+  }
+
+  return { ok: true, deleted: true, id, profession_id: profession };
+}
+
 module.exports = {
   MIRROR,
   professionalRowId,
@@ -148,4 +178,5 @@ module.exports = {
   upsertCustomerProfessional,
   listCustomerProfessionalsByPhone,
   listCustomerProfessionalsDirectory,
+  deleteCustomerProfessional,
 };

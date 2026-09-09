@@ -11,6 +11,7 @@ import '../modules/marketplace/shopping_product_publish_flow.dart';
 import '../modules/real_estate/real_estate_publish_flow.dart';
 import '../providers/app_provider.dart';
 import '../providers/app_shell_provider.dart';
+import '../services/shared_location_taxi_bridge.dart';
 
 /// يستأنف التنقّل المعلّق بعد اكتمال تسجيل الدخول (مثل نشر عقار أو ملف مهني).
 class PostLoginNavigationResume extends StatefulWidget {
@@ -55,6 +56,9 @@ class _PostLoginNavigationResumeState extends State<PostLoginNavigationResume> {
 
     if (!auth.hasPhoneSession || auth.isGuestMode || auth.isLoggingIn) return;
     if (auth.isRestoring && !app.isReady) return;
+
+    // موقع مشترك من واتساب/خرائط — يُستأنف بعد الدخول.
+    unawaited(SharedLocationTaxiBridge.retryPendingIfAny());
 
     final pendingRe = shell.navigation.pendingRealEstateCustomerPublish;
     final pendingPro = shell.navigation.pendingProfessionalCustomerPublish;

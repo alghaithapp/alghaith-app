@@ -135,9 +135,18 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
     final approachingCustomer = request != null &&
         request.hasAssignedDriver &&
         const {'accepted', 'on_way', 'arrived'}.contains(status);
+    final inReturnLeg = request != null &&
+        const {'return_on_way', 'return_arrived'}.contains(status);
     final inTripToDropoff = request != null &&
-        const {'picked_up', 'in_progress', 'return_on_way', 'return_arrived'}
-            .contains(status);
+        const {'picked_up', 'in_progress'}.contains(status);
+    final returnDest = request != null &&
+            request.returnDestinationLat.abs() > 0.001 &&
+            request.returnDestinationLng.abs() > 0.001
+        ? LatLng(
+            request.returnDestinationLat,
+            request.returnDestinationLng,
+          )
+        : pickup;
 
     LatLng? from;
     LatLng? to;
@@ -145,16 +154,25 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
 
     if (approachingCustomer && pickup != null) {
       // قدوم الكابتن إلى الزبون: مسار من موقع الكابتن الحي → نقطة الانطلاق.
-      if (request!.hasDriverLocation) {
+      if (request.hasDriverLocation) {
         from = LatLng(request.driverLat!, request.driverLng!);
       } else {
         from = null;
       }
       to = pickup;
       phase = 'approach';
+    } else if (inReturnLeg && returnDest != null) {
+      // ذهاب وعودة: مسار العودة → نقطة انطلاق الزبون.
+      if (request.hasDriverLocation) {
+        from = LatLng(request.driverLat!, request.driverLng!);
+      } else if (dropoff != null) {
+        from = dropoff;
+      }
+      to = returnDest;
+      phase = 'return';
     } else if (inTripToDropoff && dropoff != null) {
       // بعد الصعود: مسار نحو الوجهة (إن وُجدت).
-      if (request!.hasDriverLocation) {
+      if (request.hasDriverLocation) {
         from = LatLng(request.driverLat!, request.driverLng!);
       } else if (pickup != null) {
         from = pickup;
@@ -473,34 +491,6 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
       return 'آخر تحديث لموقع الكابتن: قبل ${age.inHours} ساعة';
     }
     return 'آخر تحديث لموقع الكابتن: قبل ${age.inMinutes} دقيقة';
-  }
-
-  String _statusLabel(String statusKey) {
-    switch (statusKey) {
-      case 'pending':
-      case 'new':
-        return _transferred ? 'تم تحويل الرحلة — نبحث عن كابتن آخر' : 'نبحث عن أقرب كابتن';
-      case 'accepted':
-        return '${TaxiLabels.theCaptain} قبل طلبك';
-      case 'on_way':
-        return 'الكابتن في الطريق إليك';
-      case 'arrived':
-        return 'وصل الكابتن إلى موقعك';
-      case 'picked_up':
-        return 'أنت في الرحلة الآن';
-      case 'return_waiting':
-        return 'وصلت للبازار — احفظ كود العودة';
-      case 'return_on_way':
-        return 'الكابتن في طريق العودة إليك';
-      case 'return_arrived':
-        return 'وصل الكابتن — العودة مجانية';
-      case 'completed':
-        return 'اكتملت الرحلة';
-      case 'cancel_requested':
-        return 'بانتظار موافقة الكابتن على الإلغاء';
-      default:
-        return 'متابعة الرحلة';
-    }
   }
 
   String get _searchHeadline {
@@ -1448,6 +1438,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
         (request.hasLiveEta ||
             statusKey == 'arrived' ||
             statusKey == 'return_waiting' ||
+            statusKey == 'return_on_way' ||
             statusKey == 'return_arrived');
 
     String bannerText = '';
@@ -1456,23 +1447,36 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
       bannerText = 'وصل الكابتن إلى موقعك وهو بانتظارك';
       bannerTone = _TrackingBannerTone.warn;
     } else if (statusKey == 'return_waiting') {
-      final code = (request.tripCode ?? '').trim();
-      if (request.outboundHalfDue == 0) {
-        bannerText = code.isNotEmpty
-            ? 'العودة مجانية — الكود $code حتى 2 صباحاً'
-            : 'العودة مجانية حتى 2 صباحاً';
+      if (request.isBazaarDelivery) {
+        final code = (request.tripCode ?? '').trim();
+        if (request.outboundHalfDue == 0) {
+          bannerText = code.isNotEmpty
+              ? 'العودة مجانية — الكود $code حتى 2 صباحاً'
+              : 'العودة مجانية حتى 2 صباحاً';
+        } else {
+          bannerText =
+              'ادفع ${request.outboundHalfDue} د.ع · العودة مجانية حتى 2 صباحاً';
+        }
       } else {
-        bannerText =
-            'ادفع ${request.outboundHalfDue} د.ع · العودة مجانية حتى 2 صباحاً';
+        bannerText = 'وصلت للوجهة — بانتظار بدء العودة لنقطة الانطلاق';
       }
       bannerTone = _TrackingBannerTone.info;
+    } else if (statusKey == 'return_on_way') {
+      bannerText = request.isBazaarDelivery
+          ? 'الكابتن في طريق العودة إليك'
+          : 'في طريق العودة إلى نقطة الانطلاق';
+      bannerTone = _TrackingBannerTone.info;
     } else if (statusKey == 'return_arrived') {
-      bannerText = 'العودة مجانية — اكتملت تقريباً';
+      bannerText = request.isBazaarDelivery
+          ? 'العودة مجانية — اكتملت تقريباً'
+          : 'وصلت لنقطة الانطلاق — أنهِ الرحلة';
       bannerTone = _TrackingBannerTone.ok;
     } else if (statusKey == 'picked_up') {
       bannerText = request.hasLiveEta
           ? 'الوصول للوجهة خلال ${request.liveEtaLabelAr}'
-          : 'أنت في الطريق إلى الوجهة';
+          : (request.isRoundTrip
+              ? 'في الطريق إلى الوجهة — بعدها العودة'
+              : 'أنت في الطريق إلى الوجهة');
       bannerTone = _TrackingBannerTone.info;
     } else if (request.hasLiveEta) {
       bannerText = 'وصول الكابتن خلال ${request.liveEtaLabelAr}';
@@ -1500,10 +1504,13 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
       const SizedBox(height: 10),
       Align(
         alignment: AlignmentDirectional.centerStart,
-        child: _trackingStatusPill(statusKey),
+        child: _trackingStatusPill(request),
       ),
       const SizedBox(height: 8),
-      TaxiTripStageStrip(statusKey: statusKey),
+      TaxiTripStageStrip(
+        statusKey: statusKey,
+        isRoundTrip: request.isRoundTrip && !request.isBazaarDelivery,
+      ),
       if (hint.isNotEmpty) ...[
         const SizedBox(height: 8),
         Text(
@@ -1749,7 +1756,8 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
     ];
   }
 
-  Widget _trackingStatusPill(String statusKey) {
+  Widget _trackingStatusPill(TaxiRequest request) {
+    final statusKey = request.statusKey;
     Color bg = AppColors.primary.withValues(alpha: 0.10);
     Color fg = AppColors.primaryDark;
     if (statusKey == 'arrived' || statusKey == 'return_arrived') {
@@ -1757,6 +1765,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
       fg = AppColors.accentDark;
     } else if (statusKey == 'picked_up' ||
         statusKey == 'in_progress' ||
+        statusKey == 'return_waiting' ||
         statusKey == 'return_on_way') {
       bg = AppColors.primary.withValues(alpha: 0.12);
       fg = AppColors.primary;
@@ -1772,7 +1781,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
-        _statusLabel(statusKey),
+        request.statusLabelAr,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(

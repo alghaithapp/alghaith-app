@@ -61,6 +61,10 @@ class TaxiProvider extends ChangeNotifier {
   static const Duration _injectedGracePeriod = Duration(seconds: 60);
   final Map<String, DateTime> _cancelledIncomingIds = {};
 
+  /// إجراءات كابتن بانتظار تأكيد الباكند (قبول / تحديث مرحلة) — يمنع إعادة النقر.
+  final Set<String> _pendingBackendActionIds = {};
+  static const int _backendActionMaxAttempts = 3;
+
   /// يُستدعى عند ظهور طلبات واردة جديدة بعد أول لقطة (Polling / Realtime).
   void Function(List<TaxiRequest> requests)? onNewIncomingRequests;
 
@@ -267,6 +271,29 @@ class TaxiProvider extends ChangeNotifier {
   DriverReadinessStatus? get readinessStatus => _readinessStatus;
 
   String? get error => _error;
+
+  /// هل يوجد إجراء (قبول/تحديث حالة) بانتظار تأكيد السيرفر لهذا الطلب؟
+  bool isBackendActionPending(String? requestId) {
+    final id = (requestId ?? '').trim();
+    if (id.isEmpty) return false;
+    return _pendingBackendActionIds.contains(id);
+  }
+
+  void _beginBackendAction(String requestId) {
+    final id = requestId.trim();
+    if (id.isEmpty) return;
+    if (_pendingBackendActionIds.add(id)) {
+      notifyListeners();
+    }
+  }
+
+  void _endBackendAction(String requestId) {
+    final id = requestId.trim();
+    if (id.isEmpty) return;
+    if (_pendingBackendActionIds.remove(id)) {
+      notifyListeners();
+    }
+  }
 
   List<TaxiFavoritePlace> get favoritePlaces =>
       List<TaxiFavoritePlace>.unmodifiable(_favoritePlaces);
@@ -550,6 +577,12 @@ class TaxiProvider extends ChangeNotifier {
       return false;
     }
 
+    if (_pendingBackendActionIds.contains(trimmedId)) {
+      _error = 'جاري تأكيد القبول… الاتصال ضعيف';
+      notifyListeners();
+      return false;
+    }
+
     TaxiRequest? pending = _findTaxiRequest(trimmedId);
     if (pending == null) {
       for (final r in _incomingRequests) {
@@ -584,6 +617,7 @@ class TaxiProvider extends ChangeNotifier {
     );
 
     _error = null;
+    _beginBackendAction(trimmedId);
     _currentRequest = optimistic;
     unawaited(TaxiActiveTripStore.instance.save(optimistic));
     _incomingRequests.removeWhere((r) => r.id == trimmedId);
@@ -595,34 +629,7 @@ class TaxiProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // قبول عبر السوكت أولاً (مسار أقصر عبر VPS→باكند)، ثم HTTP كاحتياطي.
-      TaxiRequest? accepted;
-      try {
-        final token = _trimmedOrNull(ApiClient.instance.sessionToken);
-        if (token != null &&
-            token.isNotEmpty &&
-            TaxiSocketService.instance.isConnected) {
-          final result = await TaxiSocketService.instance.sendDriverAction(
-            token: token,
-            requestId: trimmedId,
-            statusKey: 'accepted',
-            statusAr: 'مقبول',
-            statusEn: 'Accepted',
-            driverName: driverName,
-            vehicleModel: vehicleModel,
-            plateNumber: plateNumber,
-            driverPhoto: driverPhoto,
-            carImage: carImage,
-          );
-          final data = result['data'];
-          if (data is Map) {
-            accepted = TaxiRequest.fromMap(Map<String, dynamic>.from(data));
-          }
-        }
-      } catch (_) {
-        accepted = null;
-      }
-      accepted ??= await TaxiApiService.acceptRequest(
+      final accepted = await _acceptRequestWithRetries(
         trimmedId,
         driverName: driverName,
         vehicleModel: vehicleModel,
@@ -635,14 +642,42 @@ class TaxiProvider extends ChangeNotifier {
       _incomingRequests.removeWhere((r) => r.id == trimmedId);
       _injectedIncomingRequests.remove(trimmedId);
       _syncedDriverAssignedRequests = _dedupeTaxiByStatusSource([
-        ..._syncedDriverAssignedRequests.where((r) => r.id != accepted!.id),
+        ..._syncedDriverAssignedRequests.where((r) => r.id != accepted.id),
         accepted,
       ]);
+      _error = null;
+      _endBackendAction(trimmedId);
       unawaited(refreshTaxiRequests());
       notifyListeners();
       return true;
     } catch (e) {
-      _error = _driverAcceptErrorMessage(e);
+      final message = _driverAcceptErrorMessage(e);
+      final gone = _isTaxiRequestGoneError(message);
+      final transient = _isTransientTaxiApiError(e) && !gone;
+
+      if (transient) {
+        // لا نعيد الطلب للوارد — نبقي الرحلة ونعيد المحاولة في الخلفية.
+        _error = 'جاري تأكيد القبول… الاتصال ضعيف';
+        notifyListeners();
+        unawaited(
+          _retryAcceptInBackground(
+            trimmedId,
+            previousIncoming: previousIncoming,
+            previousInjected: previousInjected,
+            previousCurrent: previousCurrent,
+            previousAssigned: previousAssigned,
+            driverName: driverName,
+            vehicleModel: vehicleModel,
+            plateNumber: plateNumber,
+            driverPhoto: driverPhoto,
+            carImage: carImage,
+          ),
+        );
+        // true حتى تبقى واجهة الرحلة ولا يعود زر القبول.
+        return true;
+      }
+
+      _error = message;
       _incomingRequests = previousIncoming;
       _injectedIncomingRequests
         ..clear()
@@ -654,11 +689,176 @@ class TaxiProvider extends ChangeNotifier {
       } else {
         unawaited(TaxiActiveTripStore.instance.clear());
       }
-      if (_isTaxiRequestGoneError(_error)) {
+      if (gone) {
         removeIncomingRequest(trimmedId, cancelled: true);
       }
+      _endBackendAction(trimmedId);
       notifyListeners();
       return false;
+    }
+  }
+
+  Future<TaxiRequest> _acceptRequestWithRetries(
+    String trimmedId, {
+    String? driverName,
+    String? vehicleModel,
+    String? plateNumber,
+    String? driverPhoto,
+    String? carImage,
+  }) async {
+    Object? lastError;
+    for (var attempt = 0; attempt < _backendActionMaxAttempts; attempt++) {
+      if (attempt > 0) {
+        await Future<void>.delayed(Duration(milliseconds: 700 * attempt));
+      }
+      try {
+        return await _acceptRequestOnce(
+          trimmedId,
+          driverName: driverName,
+          vehicleModel: vehicleModel,
+          plateNumber: plateNumber,
+          driverPhoto: driverPhoto,
+          carImage: carImage,
+        );
+      } catch (e) {
+        lastError = e;
+        final message = _driverAcceptErrorMessage(e);
+        if (_isTaxiRequestGoneError(message) || !_isTransientTaxiApiError(e)) {
+          rethrow;
+        }
+      }
+    }
+    throw lastError ?? Exception('تعذر قبول الطلب');
+  }
+
+  Future<TaxiRequest> _acceptRequestOnce(
+    String trimmedId, {
+    String? driverName,
+    String? vehicleModel,
+    String? plateNumber,
+    String? driverPhoto,
+    String? carImage,
+  }) async {
+    TaxiRequest? accepted;
+    try {
+      final token = _trimmedOrNull(ApiClient.instance.sessionToken);
+      if (token != null &&
+          token.isNotEmpty &&
+          TaxiSocketService.instance.isConnected) {
+        final result = await TaxiSocketService.instance.sendDriverAction(
+          token: token,
+          requestId: trimmedId,
+          statusKey: 'accepted',
+          statusAr: 'مقبول',
+          statusEn: 'Accepted',
+          driverName: driverName,
+          vehicleModel: vehicleModel,
+          plateNumber: plateNumber,
+          driverPhoto: driverPhoto,
+          carImage: carImage,
+        );
+        final data = result['data'];
+        if (data is Map) {
+          accepted = TaxiRequest.fromMap(Map<String, dynamic>.from(data));
+        }
+      }
+    } catch (_) {
+      accepted = null;
+    }
+    accepted ??= await TaxiApiService.acceptRequest(
+      trimmedId,
+      driverName: driverName,
+      vehicleModel: vehicleModel,
+      plateNumber: plateNumber,
+      driverPhoto: driverPhoto,
+      carImage: carImage,
+    );
+    return accepted;
+  }
+
+  Future<void> _retryAcceptInBackground(
+    String trimmedId, {
+    required List<TaxiRequest> previousIncoming,
+    required Map<String, DateTime> previousInjected,
+    required TaxiRequest? previousCurrent,
+    required List<TaxiRequest> previousAssigned,
+    String? driverName,
+    String? vehicleModel,
+    String? plateNumber,
+    String? driverPhoto,
+    String? carImage,
+  }) async {
+    try {
+      final accepted = await _acceptRequestWithRetries(
+        trimmedId,
+        driverName: driverName,
+        vehicleModel: vehicleModel,
+        plateNumber: plateNumber,
+        driverPhoto: driverPhoto,
+        carImage: carImage,
+      );
+      if (_currentRequest?.id != trimmedId &&
+          previousCurrent?.id != trimmedId) {
+        // الكابتن انتقل لرحلة أخرى — لا نفرض الاستعادة.
+        _endBackendAction(trimmedId);
+        return;
+      }
+      _currentRequest = accepted;
+      unawaited(TaxiActiveTripStore.instance.save(accepted));
+      _incomingRequests.removeWhere((r) => r.id == trimmedId);
+      _injectedIncomingRequests.remove(trimmedId);
+      _syncedDriverAssignedRequests = _dedupeTaxiByStatusSource([
+        ..._syncedDriverAssignedRequests.where((r) => r.id != accepted.id),
+        accepted,
+      ]);
+      _error = null;
+      _endBackendAction(trimmedId);
+      unawaited(refreshTaxiRequests());
+      notifyListeners();
+    } catch (e) {
+      final message = _driverAcceptErrorMessage(e);
+      final gone = _isTaxiRequestGoneError(message);
+      if (gone || !_isTransientTaxiApiError(e)) {
+        _error = message;
+        if (_currentRequest?.id == trimmedId) {
+          _incomingRequests = previousIncoming;
+          _injectedIncomingRequests
+            ..clear()
+            ..addAll(previousInjected);
+          _currentRequest = previousCurrent;
+          _syncedDriverAssignedRequests = previousAssigned;
+          if (previousCurrent != null) {
+            unawaited(TaxiActiveTripStore.instance.save(previousCurrent));
+          } else {
+            unawaited(TaxiActiveTripStore.instance.clear());
+          }
+        }
+        if (gone) {
+          removeIncomingRequest(trimmedId, cancelled: true);
+        }
+        _endBackendAction(trimmedId);
+        notifyListeners();
+        return;
+      }
+
+      // ما زال مؤقتاً بعد كل المحاولات: تحقّق من الخادم دون إعادة زر القبول.
+      try {
+        await loadDriverActiveRequest();
+        if (_currentRequest?.id == trimmedId) {
+          _error = null;
+          _endBackendAction(trimmedId);
+          notifyListeners();
+          return;
+        }
+      } catch (_) {}
+
+      // أبقِ الرحلة محلياً ولا تُرجعها للوارد — الزر لن يظهر ثانية.
+      _incomingRequests.removeWhere((r) => r.id == trimmedId);
+      _injectedIncomingRequests.remove(trimmedId);
+      _error =
+          'تعذر تأكيد القبول بسبب ضعف الاتصال. الرحلة محفوظة محلياً — تحقق من الشبكة.';
+      _endBackendAction(trimmedId);
+      notifyListeners();
     }
   }
 
@@ -2021,43 +2221,163 @@ class TaxiProvider extends ChangeNotifier {
   }) async {
     final phone = _trimmedOrNull(_authPhone);
     if (phone == null) throw Exception('رقم الهاتف غير متوفر');
+    final trimmedId = requestId.trim();
+    if (trimmedId.isEmpty) throw Exception('معرّف الطلب غير صالح');
+
+    if (_pendingBackendActionIds.contains(trimmedId)) {
+      throw Exception('جاري تأكيد التحديث… الاتصال ضعيف');
+    }
 
     // التحديث التفاؤلي الفوري: الواجهة تتغيّر قبل انتظار الشبكة.
-    final before = _findTaxiRequest(requestId);
+    final before = _findTaxiRequest(trimmedId);
     final prevKey = before?.statusKey;
     final prevAr = before?.statusAr;
     final isFinal = _finalTaxiStatusKeys.contains(statusKey);
 
-    _applyLocalStatusChange(requestId, statusKey, statusAr);
-    if (isFinal && _currentRequest?.id == requestId) {
+    _beginBackendAction(trimmedId);
+    _applyLocalStatusChange(trimmedId, statusKey, statusAr);
+    if (isFinal && _currentRequest?.id == trimmedId) {
       _currentRequest = null;
       unawaited(TaxiActiveTripStore.instance.clear());
     }
     notifyListeners();
 
     try {
-      // الإرسال عبر الـ Socket أولاً، مع بديل HTTP عند الحاجة.
-      final socketSent = await _sendStatusViaSocket(
+      await _pushStatusWithRetries(
         phone,
-        requestId,
-        statusKey,
-        statusAr,
-        statusEn,
+        trimmedId,
+        statusKey: statusKey,
+        statusAr: statusAr,
+        statusEn: statusEn,
         collectedFare: collectedFare,
       );
-      if (!socketSent) {
-        await _updateStatusWithRetry(
+      _error = null;
+      _endBackendAction(trimmedId);
+    } catch (e) {
+      final transient = _isTransientTaxiApiError(e);
+      if (transient) {
+        _error = 'جاري تأكيد التحديث… الاتصال ضعيف';
+        notifyListeners();
+        unawaited(
+          _retryStatusInBackground(
+            phone,
+            trimmedId,
+            statusKey: statusKey,
+            statusAr: statusAr,
+            statusEn: statusEn,
+            collectedFare: collectedFare,
+            isFinal: isFinal,
+            prevKey: prevKey,
+            prevAr: prevAr,
+            before: before,
+          ),
+        );
+        // لا نرمي — الواجهة تبقى على الحالة الجديدة دون إعادة الزر السابق.
+        unawaited(_refreshAfterOptimisticStatus(trimmedId, isFinal: isFinal));
+        return;
+      }
+
+      // فشل حاسم: غير النهائية تتراجع؛ النهائية تبقى تفاؤلياً.
+      if (!isFinal) {
+        if (prevKey != null && prevKey.isNotEmpty) {
+          _applyLocalStatusChange(trimmedId, prevKey, prevAr ?? '');
+          if (_currentRequest == null &&
+              before != null &&
+              _activeTaxiStatusKeys.contains(prevKey)) {
+            _currentRequest = before.copyWith(
+              statusKey: prevKey,
+              statusAr: prevAr ?? before.statusAr,
+            );
+          }
+        }
+      } else {
+        debugPrint('taxi status: final optimistic kept after error: $e');
+      }
+      _error = e.toString().replaceFirst('ApiException: ', '');
+      _endBackendAction(trimmedId);
+      notifyListeners();
+      rethrow;
+    }
+
+    // مزامنة القوائم من الخادم في الخلفية — لا تؤخّر زر الكابتن.
+    unawaited(_refreshAfterOptimisticStatus(trimmedId, isFinal: isFinal));
+  }
+
+  Future<void> _pushStatusWithRetries(
+    String phone,
+    String requestId, {
+    required String statusKey,
+    required String statusAr,
+    required String statusEn,
+    int? collectedFare,
+  }) async {
+    Object? lastError;
+    for (var attempt = 0; attempt < _backendActionMaxAttempts; attempt++) {
+      if (attempt > 0) {
+        await Future<void>.delayed(Duration(milliseconds: 700 * attempt));
+      }
+      try {
+        final socketSent = await _sendStatusViaSocket(
           phone,
           requestId,
-          statusKey: statusKey,
-          statusAr: statusAr,
-          statusEn: statusEn,
+          statusKey,
+          statusAr,
+          statusEn,
           collectedFare: collectedFare,
         );
+        if (!socketSent) {
+          await _updateStatusWithRetry(
+            phone,
+            requestId,
+            statusKey: statusKey,
+            statusAr: statusAr,
+            statusEn: statusEn,
+            collectedFare: collectedFare,
+          );
+        }
+        return;
+      } catch (e) {
+        lastError = e;
+        if (!_isTransientTaxiApiError(e)) rethrow;
       }
+    }
+    throw lastError ?? Exception('تعذر تحديث حالة الرحلة');
+  }
+
+  Future<void> _retryStatusInBackground(
+    String phone,
+    String requestId, {
+    required String statusKey,
+    required String statusAr,
+    required String statusEn,
+    int? collectedFare,
+    required bool isFinal,
+    String? prevKey,
+    String? prevAr,
+    TaxiRequest? before,
+  }) async {
+    try {
+      await _pushStatusWithRetries(
+        phone,
+        requestId,
+        statusKey: statusKey,
+        statusAr: statusAr,
+        statusEn: statusEn,
+        collectedFare: collectedFare,
+      );
+      _error = null;
+      _endBackendAction(requestId);
+      unawaited(_refreshAfterOptimisticStatus(requestId, isFinal: isFinal));
+      notifyListeners();
     } catch (e) {
-      // غير النهائية: أعد الحالة السابقة فوراً حتى يصحّح الكابتن ويعيد المحاولة.
-      // النهائية: أبقِ التحديث التفاؤلي حتى لا تعود الرحلة «نشطة» بعد إنهاء ظاهر.
+      if (_isTransientTaxiApiError(e)) {
+        // أبقِ الحالة التفاؤلية — لا تُرجع الزر السابق.
+        _error =
+            'تعذر تأكيد التحديث بسبب ضعف الاتصال. الحالة محفوظة محلياً — تحقق من الشبكة.';
+        _endBackendAction(requestId);
+        notifyListeners();
+        return;
+      }
       if (!isFinal) {
         if (prevKey != null && prevKey.isNotEmpty) {
           _applyLocalStatusChange(requestId, prevKey, prevAr ?? '');
@@ -2069,16 +2389,12 @@ class TaxiProvider extends ChangeNotifier {
               statusAr: prevAr ?? before.statusAr,
             );
           }
-          notifyListeners();
         }
-      } else {
-        debugPrint('taxi status: final optimistic kept after error: $e');
       }
-      rethrow;
+      _error = e.toString().replaceFirst('ApiException: ', '');
+      _endBackendAction(requestId);
+      notifyListeners();
     }
-
-    // مزامنة القوائم من الخادم في الخلفية — لا تؤخّر زر الكابتن.
-    unawaited(_refreshAfterOptimisticStatus(requestId, isFinal: isFinal));
   }
 
   Future<void> _refreshAfterOptimisticStatus(

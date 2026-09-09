@@ -169,24 +169,20 @@ class _RealEstateDealHubScreenState extends State<RealEstateDealHubScreen> {
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-              sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                  childAspectRatio: 0.88,
-                ),
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final deal = deals[index];
-                    return _DealCard(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              sliver: SliverList.separated(
+                itemCount: deals.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 14),
+                itemBuilder: (context, index) {
+                  final deal = deals[index];
+                  return SizedBox(
+                    height: 150,
+                    child: _DealCard(
                       deal: deal,
                       onTap: () => _openDeal(context, deal),
-                    );
-                  },
-                  childCount: deals.length,
-                ),
+                    ),
+                  );
+                },
               ),
             ),
           ],
@@ -256,19 +252,24 @@ class _DealCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
+        width: double.infinity,
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(
+            color: const Color(0xFF1A1A1A),
+            width: 1.5,
+          ),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.06),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
             ),
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(15),
           child: AppImage(
             imageData: deal.image,
             width: double.infinity,

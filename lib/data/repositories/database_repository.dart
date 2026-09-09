@@ -1193,6 +1193,30 @@ class DatabaseRepository {
     return false;
   }
 
+  Future<void> deleteCustomerProfessionalProfile({
+    required String professionId,
+  }) async {
+    await ApiClient.instance.delete(
+      '/db/customer/professionals',
+      queryParameters: {'professionId': professionId.trim()},
+    );
+  }
+
+  Future<void> deleteCustomerRestaurant() async {
+    await ApiClient.instance.delete('/db/customer/restaurant');
+  }
+
+  Future<void> deleteCustomerShoppingStore() async {
+    await ApiClient.instance.delete('/db/customer/shopping-store');
+  }
+
+  Future<void> deleteCustomerBeauty({required String subCategory}) async {
+    await ApiClient.instance.delete(
+      '/db/customer/beauty',
+      queryParameters: {'subCategory': subCategory.trim()},
+    );
+  }
+
   Future<Map<String, dynamic>> replyMerchantReview(
     String phone,
     String reviewId,

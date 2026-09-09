@@ -2,37 +2,122 @@
  * بث الأحداث لحظياً عبر خادم Socket.io (VPS).
  *
  * المتغيرات:
- *   SOCKET_URL            — افتراضي https://socket.alghaithst.com
- *   SOCKET_BROADCAST_KEY  — يجب أن يطابق BROADCAST_KEY في خادم VPS.
+ *   SOCKET_BROADCAST_URL  — أساس HTTPS (أو مسار HTTP مؤقت للمنفذ المنشور على الـ VPS)
+ *   SOCKET_URL            — توافق قديم؛ يُستخدم إن لم تُضبط SOCKET_BROADCAST_URL
+ *   SOCKET_BROADCAST_KEY  — يجب أن يطابق BROADCAST_KEY في خادم VPS (≥ 24 حرفاً).
  *
- * يُستدعى من مسارات التكسي لإعلام العملاء/الكباتن فوراً
- * (أسرع من الاستطلاع) دون إفشال الطلب الأصلي إن فشل البث.
+ * يُستدعى من مسارات التكسي/الطلبات لإعلام العملاء فوراً
+ * دون إفشال الطلب الأصلي إن فشل البث.
  */
 
-const SOCKET_URL = String(
-  process.env.SOCKET_URL || 'https://socket.alghaithst.com'
-).replace(/\/+$/, '');
-const SOCKET_BROADCAST_KEY = String(process.env.SOCKET_BROADCAST_KEY || '').trim();
+const crypto = require('crypto');
+
+const MIN_KEY_LENGTH = 24;
+/** مفاتيح معروفة/قديمة — مرفوضة حتى لو طُبّقت يدوياً في البيئة */
+const BLOCKED_KEYS = new Set(['alghaith-socket-broadcast-key']);
+
+/**
+ * عناوين HTTP مسموحة مؤقتاً لبث الخادم→السوكيت عندما يكون
+ * https://socket.alghaithst.com خلف Traefik بدون مسار صحيح.
+ * لا تُستخدم من تطبيق الموبايل كافتراضي عام.
+ */
+const ALLOWED_HTTP_BROADCAST_HOSTS = new Set([
+  '155.117.43.250',
+  '127.0.0.1',
+  'localhost',
+]);
+
+let _warnedMissingConfig = false;
+
+function timingSafeEqualString(a, b) {
+  const left = crypto.createHash('sha256').update(String(a ?? ''), 'utf8').digest();
+  const right = crypto.createHash('sha256').update(String(b ?? ''), 'utf8').digest();
+  return crypto.timingSafeEqual(left, right);
+}
+
+function getBroadcastConfig(env = process.env) {
+  const key = String(env.SOCKET_BROADCAST_KEY || '').trim();
+  const baseUrl = String(
+    env.SOCKET_BROADCAST_URL || env.SOCKET_URL || '',
+  )
+    .trim()
+    .replace(/\/+$/, '');
+
+  if (!key || key.length < MIN_KEY_LENGTH) {
+    return { ok: false, reason: 'SOCKET_BROADCAST_KEY missing or shorter than 24 chars' };
+  }
+  if (BLOCKED_KEYS.has(key)) {
+    return {
+      ok: false,
+      reason: 'SOCKET_BROADCAST_KEY is a known/compromised default — rotate it',
+    };
+  }
+  if (!baseUrl) {
+    return { ok: false, reason: 'SOCKET_BROADCAST_URL missing' };
+  }
+
+  let url;
+  try {
+    url = new URL(baseUrl.includes('/api/') ? baseUrl : `${baseUrl}/api/broadcast`);
+  } catch {
+    return { ok: false, reason: 'SOCKET_BROADCAST_URL is not a valid URL' };
+  }
+
+  if (url.protocol === 'https:') {
+    return { ok: true, key, url };
+  }
+
+  if (
+    url.protocol === 'http:' &&
+    ALLOWED_HTTP_BROADCAST_HOSTS.has(url.hostname)
+  ) {
+    return { ok: true, key, url };
+  }
+
+  return {
+    ok: false,
+    reason:
+      'SOCKET_BROADCAST_URL must use https:// (or allowed http host for VPS publish port)',
+  };
+}
 
 /**
  * يبث حدثاً إلى غرفة معينة في خادم Socket.io.
  * fire-and-forget — أي فشل يُسجّل فقط ولا يعطل العملية.
  */
 async function socketBroadcast({ room, event, payload }) {
-  if (!SOCKET_BROADCAST_KEY) return;
+  const config = getBroadcastConfig();
+  if (!config.ok) {
+    if (!_warnedMissingConfig) {
+      _warnedMissingConfig = true;
+      console.warn(`[socket_broadcast] disabled: ${config.reason}`);
+    }
+    return;
+  }
   const r = String(room || '').trim();
   const e = String(event || '').trim();
   if (!r || !e) return;
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
-    await fetch(`${SOCKET_URL}/api/broadcast`, {
+    const timer = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch(config.url.toString(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: SOCKET_BROADCAST_KEY, room: r, event: e, payload: payload || {} }),
+      body: JSON.stringify({
+        key: config.key,
+        room: r,
+        event: e,
+        payload: payload || {},
+      }),
       signal: controller.signal,
     });
     clearTimeout(timer);
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      console.warn(
+        `socket broadcast ${e} -> ${r}: HTTP ${res.status}${text ? ` ${text.slice(0, 120)}` : ''}`,
+      );
+    }
   } catch (error) {
     console.warn(`socket broadcast ${e} -> ${r}:`, error?.message || error);
   }
@@ -109,6 +194,9 @@ function broadcastChatMessage(threadType, threadId, message) {
 }
 
 module.exports = {
+  MIN_KEY_LENGTH,
+  timingSafeEqualString,
+  getBroadcastConfig,
   socketBroadcast,
   driverTypeRoom,
   driverRoom,

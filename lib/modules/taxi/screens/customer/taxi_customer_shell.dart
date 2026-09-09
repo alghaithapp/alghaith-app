@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/providers/auth_provider_context.dart';
+import '../../../../utils/guest_gate.dart';
 import '../../../../widgets/safe_bottom_bar.dart';
 import '../../providers/taxi_provider.dart';
 import '../../services/taxi_socket_service.dart';
@@ -22,6 +23,19 @@ import 'taxi_request_screen.dart';
 class TaxiCustomerShell extends StatefulWidget {
   const TaxiCustomerShell({super.key});
 
+  /// يفتح خدمة التكسي بعد التحقق من تسجيل الدخول برقم الهاتف.
+  static Future<T?> open<T extends Object?>(BuildContext context) {
+    if (!GuestGate.requireAccount(
+      context,
+      message: 'سجّل دخولك لطلب التكسي.',
+    )) {
+      return Future<T?>.value(null);
+    }
+    return Navigator.of(context, rootNavigator: true).push<T>(
+      CupertinoPageRoute(builder: (_) => const TaxiCustomerShell()),
+    );
+  }
+
   @override
   State<TaxiCustomerShell> createState() => _TaxiCustomerShellState();
 }
@@ -29,6 +43,7 @@ class TaxiCustomerShell extends StatefulWidget {
 class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
   /// 0 = شاشة طلب الرحلة (الخريطة)، 1–4 = التبويبات السفلية.
   int _currentIndex = 0;
+  bool _loginPromptShown = false;
 
   @override
   void initState() {
@@ -38,6 +53,18 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
 
   Future<void> _bootstrap() async {
     if (!mounted) return;
+    // دفاع إضافي إن فُتحت الشاشة بدون بوابة الدخول.
+    if (!context.authProvider.hasPhoneSession) {
+      if (!_loginPromptShown) {
+        _loginPromptShown = true;
+        GuestGate.requireAccount(
+          context,
+          message: 'سجّل دخولك لطلب التكسي.',
+        );
+      }
+      return;
+    }
+
     final provider = context.read<TaxiProvider>();
     final phone = context.authProvider.authPhone;
     provider.startPolling(phone: phone);
@@ -128,6 +155,86 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
 
   @override
   Widget build(BuildContext context) {
+    if (!context.authProvider.hasPhoneSession) {
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          backgroundColor: const Color(0xFFF2F2F7),
+          appBar: AppBar(
+            backgroundColor: Colors.white,
+            elevation: 0,
+            title: const Text(
+              'طلب تكسي',
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.local_taxi_rounded,
+                    size: 64,
+                    color: AppColors.primary.withValues(alpha: 0.85),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'سجّل دخولك برقم هاتفك لطلب رحلة تكسي',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'لا يمكن تحديد نقاط الانطلاق أو الوصول قبل تسجيل الدخول.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 13.5,
+                      color: CupertinoColors.systemGrey,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: ElevatedButton(
+                      onPressed: () => GuestGate.exitGuestToLogin(context),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.accent,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      child: const Text(
+                        'تسجيل الدخول',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontWeight: FontWeight.w900,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: _TaxiRatingPrompt(

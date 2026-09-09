@@ -436,7 +436,7 @@ MerchantServiceLabels merchantServiceLabels(String categoryId) {
         deliveryAreasLabelEn: 'Delivery areas',
         deliveryFeeLabelAr: 'رسوم التوصيل',
         deliveryFeeLabelEn: 'Delivery fee',
-        businessDescriptionAr: 'مطاعم وكوفيات ومرطبات',
+        businessDescriptionAr: 'مطاعم وكافيهات ومخابز',
         businessDescriptionEn: 'Restaurants, cafés and beverages',
       );
     case 'cars':

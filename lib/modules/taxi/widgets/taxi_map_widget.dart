@@ -360,7 +360,7 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget>
     return gmaps.BitmapDescriptor.bytes(data, imagePixelRatio: dpr);
   }
 
-  // المركز الأساسي: موقع الانطلاق، أو موقع السائق، أو نقطة افتراضية (بغداد)
+  // المركز الأساسي: موقع الانطلاق، أو موقع السائق، أو نقطة افتراضية (الصويرة)
   gmaps.LatLng get _center => widget.pickupLocation != null
       ? _toGmaps(widget.pickupLocation!)
       : widget.driverLocation != null

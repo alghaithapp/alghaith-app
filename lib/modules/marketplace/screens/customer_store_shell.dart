@@ -121,7 +121,8 @@ class _CustomerStoreShellState extends State<CustomerStoreShell> {
         _loading = false;
         _error = null;
       });
-    } catch (_) {
+    } catch (error, stack) {
+      debugPrint('CUSTOMER_STORE_SHELL_BOOTSTRAP: $error\n$stack');
       if (!mounted) return;
       setState(() {
         _loading = false;

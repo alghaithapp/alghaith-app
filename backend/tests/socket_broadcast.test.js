@@ -31,7 +31,7 @@ test('accepts https DNS url and appends /api/broadcast', () => {
   assert.equal(config.url.pathname, '/api/broadcast');
 });
 
-test('rejects known compromised default key and plain http', () => {
+test('rejects known compromised default key and plain http to public DNS', () => {
   assert.equal(
     getBroadcastConfig({
       SOCKET_BROADCAST_KEY: 'alghaith-socket-broadcast-key',
@@ -42,8 +42,28 @@ test('rejects known compromised default key and plain http', () => {
   assert.equal(
     getBroadcastConfig({
       SOCKET_BROADCAST_KEY: 'x'.repeat(MIN_KEY_LENGTH),
-      SOCKET_BROADCAST_URL: 'http://155.117.43.250:10035',
+      SOCKET_BROADCAST_URL: 'http://example.com:10035',
     }).ok,
     false,
   );
+});
+
+test('allows http broadcast to published VPS IP port while Traefik owns 443', () => {
+  const config = getBroadcastConfig({
+    SOCKET_BROADCAST_KEY: 'x'.repeat(MIN_KEY_LENGTH),
+    SOCKET_BROADCAST_URL: 'http://155.117.43.250:10035',
+  });
+  assert.equal(config.ok, true);
+  assert.equal(config.url.protocol, 'http:');
+  assert.equal(config.url.port, '10035');
+  assert.equal(config.url.pathname, '/api/broadcast');
+});
+
+test('falls back to SOCKET_URL when SOCKET_BROADCAST_URL missing', () => {
+  const config = getBroadcastConfig({
+    SOCKET_BROADCAST_KEY: 'x'.repeat(MIN_KEY_LENGTH),
+    SOCKET_URL: 'https://socket.alghaithst.com',
+  });
+  assert.equal(config.ok, true);
+  assert.equal(config.url.hostname, 'socket.alghaithst.com');
 });

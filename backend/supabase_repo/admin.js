@@ -5051,6 +5051,7 @@ async function loadModerationPendingSummaryLite() {
     usedCount,
     merchantPending,
     professionalPending,
+    pendingMerchantAccounts,
     driverPending,
     courierPending,
   ] = await Promise.all([
@@ -5102,6 +5103,16 @@ async function loadModerationPendingSummaryLite() {
         .eq('primary_service_id', 'professionals')
         .eq('approval_status', 'pending'),
     ),
+    softSelect('pendingMerchantAccounts', (sb) =>
+      sb
+        .from('merchant_profiles')
+        .select(
+          'phone,store_name,full_name,primary_service_id,service_sub_category,approval_status,is_approved,created_at',
+        )
+        .eq('approval_status', 'pending')
+        .order('created_at', { ascending: false })
+        .limit(40),
+    ),
     softCount('drivers', (sb) =>
       sb
         .from('driver_profiles')
@@ -5135,6 +5146,49 @@ async function loadModerationPendingSummaryLite() {
     });
   }
 
+  let healthBeautyCount = 0;
+  let tourismCount = 0;
+  for (const row of pendingMerchantAccounts) {
+    if (!isMerchantAccountPendingSummary(row)) continue;
+    const phone = String(row.phone || '').trim();
+    if (!phone) continue;
+    const primary = String(
+      row.primary_service_id || row.primaryServiceId || '',
+    ).trim();
+    const name = String(
+      row.store_name || row.storeName || row.full_name || row.fullName || phone,
+    ).trim();
+
+    if (primary === 'professionals') {
+      items.push({
+        key: `professional:${phone}`,
+        type: 'professional',
+        label: name,
+        reviewPath: `/admin/professionals/${encodeURIComponent(phone)}`,
+      });
+      continue;
+    }
+    if (primary === 'tourism') {
+      tourismCount += 1;
+      items.push({
+        key: `tourism:${phone}`,
+        type: 'tourism',
+        label: name,
+        reviewPath: '/admin/moderation/tourism',
+      });
+      continue;
+    }
+    if (isHealthBeautyMerchantSummary(row)) {
+      healthBeautyCount += 1;
+      items.push({
+        key: `health-beauty:${phone}`,
+        type: 'health_beauty',
+        label: name,
+        reviewPath: `/admin/merchants/${encodeURIComponent(phone)}`,
+      });
+    }
+  }
+
   const counts = {
     products: Math.max(
       0,
@@ -5143,9 +5197,12 @@ async function loadModerationPendingSummaryLite() {
     realEstate: realEstateCount,
     cars: carsCount,
     used: usedCount,
-    accounts: Math.max(0, merchantPending - professionalPending),
-    tourism: 0,
-    healthBeauty: 0,
+    accounts: Math.max(
+      0,
+      merchantPending - professionalPending - healthBeautyCount - tourismCount,
+    ),
+    tourism: tourismCount,
+    healthBeauty: healthBeautyCount,
     professionals: professionalPending,
     drivers: driverPending,
     couriers: courierPending,
@@ -5157,6 +5214,8 @@ async function loadModerationPendingSummaryLite() {
     counts.cars +
     counts.used +
     counts.accounts +
+    counts.tourism +
+    counts.healthBeauty +
     counts.professionals +
     counts.drivers +
     counts.couriers;
@@ -5167,6 +5226,8 @@ async function loadModerationPendingSummaryLite() {
     `c${counts.cars}`,
     `u${counts.used}`,
     `a${counts.accounts}`,
+    `t${counts.tourism}`,
+    `hb${counts.healthBeauty}`,
     `pro${counts.professionals}`,
     `d${counts.drivers}`,
     `co${counts.couriers}`,

@@ -84,6 +84,51 @@ export function OrderMoneyCell({ order }: { order: AdminOpsOrder }) {
   );
 }
 
+function formatOrderLineLabel(item: {
+  nameAr?: string;
+  nameEn?: string;
+  quantity?: number;
+  price?: number;
+}): string {
+  const name = String(item.nameAr || item.nameEn || 'صنف').trim() || 'صنف';
+  const qty = Number(item.quantity) > 0 ? Number(item.quantity) : 1;
+  const price = Number(item.price) || 0;
+  if (price > 0) {
+    return `${name} × ${qty} — ${formatAdminMoney(price * qty)}`;
+  }
+  return `${name} × ${qty}`;
+}
+
+export function OrderItemsCell({ order }: { order: AdminOpsOrder }) {
+  const lines = Array.isArray(order.lineItems) ? order.lineItems : [];
+  const summary = String(order.itemsNameAr || order.itemsNameEn || '').trim();
+
+  if (lines.length === 0 && !summary) {
+    return <span className="adm-orders-cell-meta">لا توجد أصناف مسجّلة</span>;
+  }
+
+  if (lines.length > 0) {
+    return (
+      <ul className="adm-orders-items">
+        {lines.map((item, index) => (
+          <li key={`${item.productId || item.nameAr || 'item'}-${index}`}>
+            {formatOrderLineLabel(item)}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  return (
+    <div className="adm-orders-items-summary">
+      {summary}
+      {order.itemsCount ? (
+        <div className="adm-orders-cell-meta">{order.itemsCount} صنف</div>
+      ) : null}
+    </div>
+  );
+}
+
 function OrderRouteButton({ order }: { order: AdminOpsOrder }) {
   const href = googleMapsDirUrl({
     originLat: order.merchantLatitude,
@@ -267,6 +312,9 @@ export function OrderOpsTableRow({
           </div>
         ) : null}
       </td>
+      <td className="adm-orders-cell adm-orders-cell--items">
+        <OrderItemsCell order={order} />
+      </td>
       <td className="adm-orders-cell adm-orders-cell--status">
         {statusBadge(order.statusKey, order.statusAr)}
         {order.cancelledByAr ? (
@@ -340,6 +388,10 @@ export function OrderOpsCard({
               {order.merchantPhone}
             </span>
           ) : null}
+        </div>
+        <div className="adm-order-card-field adm-order-card-field--items">
+          <span className="adm-order-card-label">المطلوب</span>
+          <OrderItemsCell order={order} />
         </div>
         <div className="adm-order-card-field">
           <span className="adm-order-card-label">المندوب</span>

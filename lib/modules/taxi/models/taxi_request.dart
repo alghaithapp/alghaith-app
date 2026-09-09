@@ -469,9 +469,11 @@ class TaxiRequest {
   bool get canCustomerRequestCancel =>
       isAccepted || isOnWay || isArrived;
 
-  /// يمكن للزبون إنهاء الرحلة إذا نسي الكابتن (بعد الاستلام فقط).
+  /// يمكن للزبون إنهاء الرحلة إذا نسي الكابتن.
+  /// ذهاب وعودة: بعد العودة لنقطة الانطلاق فقط. ذهاب فقط: بعد الركوب.
   bool get canCustomerCompleteTrip =>
-      isReturnArrived || (!isBazaarDelivery && isPickedUp);
+      isReturnArrived ||
+      (!isBazaarDelivery && !isRoundTrip && isPickedUp);
 
   /// يمكن للزبون بدء عداد الرحلة المفتوحة إذا نسي الكابتن بعد الوصول.
   bool get canCustomerStartMeter =>
@@ -531,11 +533,15 @@ class TaxiRequest {
       case 'return_waiting':
         return isBazaarDelivery
             ? 'وصلت للبازار — احفظ كود العودة المجانية'
-            : 'بانتظار العودة';
+            : 'وصلت للوجهة — بانتظار بدء العودة';
       case 'return_on_way':
-        return 'الكابتن في طريق العودة إليك';
+        return isBazaarDelivery
+            ? 'الكابتن في طريق العودة إليك'
+            : 'في طريق العودة إلى نقطة الانطلاق';
       case 'return_arrived':
-        return 'وصل الكابتن — العودة مجانية';
+        return isBazaarDelivery
+            ? 'وصل الكابتن — العودة مجانية'
+            : 'وصلت لنقطة الانطلاق — أنهِ الرحلة';
       default:
         return statusAr.isNotEmpty ? statusAr : statusKey;
     }
@@ -569,13 +575,17 @@ class TaxiRequest {
       case 'return_waiting':
         return isBazaarDelivery
             ? 'بانتظار العودة — حصّل أجرة الذهاب'
-            : 'بانتظار الزبون للعودة';
+            : isRoundTrip
+                ? 'وصلت للوجهة — بانتظار بدء العودة'
+                : 'بانتظار الزبون للعودة';
       case 'return_on_way':
-        return 'في طريق العودة المجانية';
+        return isBazaarDelivery
+            ? 'في طريق العودة المجانية'
+            : 'في طريق العودة لنقطة الانطلاق';
       case 'return_arrived':
         return isBazaarDelivery
             ? 'وصلت — العودة مجانية، أنهِ الرحلة'
-            : 'وصلت لمكان العودة';
+            : 'وصلت لنقطة انطلاق الزبون — أنهِ الرحلة';
       default:
         return statusAr.isNotEmpty ? statusAr : statusKey;
     }

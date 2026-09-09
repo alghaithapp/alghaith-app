@@ -728,6 +728,72 @@ async function listCustomerPharmacyStores({ compact = false } = {}) {
   return listCustomerBeautyStores({ compact, subCategory: PHARMACY_SUB });
 }
 
+async function deleteCustomerBeauty(phone, subCategory = '') {
+  const { deleteRow } = require('./common');
+  const phoneKey = await resolvePhoneKey(phone);
+  const sub = normalizeSubCategory(subCategory);
+  if (!sub || !ALLOWED_SUBS.has(sub)) {
+    throw new Error('اختر التخصص المراد حذفه.');
+  }
+
+  const existing = await getCustomerBeautyProfile(phoneKey, sub);
+  const id = existing?.id || beautyIdForPhone(phoneKey, sub);
+  try {
+    await deleteRow('customer_pharmacy_profiles', 'id', id);
+  } catch (error) {
+    if (!/relation|does not exist|42P01/i.test(String(error?.message || ''))) {
+      throw error;
+    }
+  }
+
+  // legacy pharmacy id
+  if (sub === PHARMACY_SUB) {
+    try {
+      await deleteRow('customer_pharmacy_profiles', 'id', pharmacyIdForPhone(phoneKey));
+    } catch (_) {}
+  }
+
+  try {
+    const { deleteMerchantServiceProfile } = require('./merchant_service_profiles');
+    await deleteMerchantServiceProfile(phoneKey, BEAUTY_SERVICE_ID, sub);
+  } catch (error) {
+    console.warn('delete beauty service profile:', error?.message || error);
+  }
+
+  try {
+    const remaining = await listMyCustomerBeautyProfiles(phoneKey);
+    if (!remaining.length) {
+      const { getMerchantProfile, saveMerchantProfile } = require('./merchants');
+      const profile = (await getMerchantProfile(phoneKey)) || {};
+      const ids = (Array.isArray(profile.service_ids) ? profile.service_ids : [])
+        .map((x) => String(x).trim())
+        .filter((x) => x && x !== BEAUTY_SERVICE_ID && x !== 'pharmacy');
+      const patch = {
+        service_ids: ids,
+        allowCustomerPharmacy: true,
+      };
+      if (
+        ['beauty', 'pharmacy'].includes(
+          String(profile.primary_service_id || '').trim(),
+        )
+      ) {
+        patch.primary_service_id = ids[0] || null;
+        patch.active_service_id = ids[0] || null;
+      }
+      await saveMerchantProfile(phoneKey, patch);
+    }
+  } catch (error) {
+    console.warn('cleanup beauty shell after delete:', error?.message || error);
+  }
+
+  try {
+    const { invalidateCachePrefix } = require('../lib/response_cache');
+    await invalidateCachePrefix('marketplace:');
+  } catch (_) {}
+
+  return { ok: true, deleted: true, subCategory: sub };
+}
+
 module.exports = {
   BEAUTY_SERVICE_ID,
   PHARMACY_SUB,
@@ -742,6 +808,7 @@ module.exports = {
   listMyCustomerBeautyProfiles,
   listCustomerPharmacyStores,
   listCustomerBeautyStores,
+  deleteCustomerBeauty,
   getCustomerPharmacyProfile: (phone) =>
     getCustomerBeautyProfile(phone, PHARMACY_SUB),
   getCustomerBeautyProfile,

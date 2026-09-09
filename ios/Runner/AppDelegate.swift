@@ -31,11 +31,13 @@ import AVFoundation
     guard let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "com.alghaith.audio_recorder") else {
       return
     }
-    let channel = FlutterMethodChannel(
+    let messenger = registrar.messenger()
+
+    let audioChannel = FlutterMethodChannel(
       name: "com.alghaith.audio_recorder",
-      binaryMessenger: registrar.messenger()
+      binaryMessenger: messenger
     )
-    channel.setMethodCallHandler { [weak self] (call: FlutterMethodCall, result: @escaping FlutterResult) in
+    audioChannel.setMethodCallHandler { [weak self] (call: FlutterMethodCall, result: @escaping FlutterResult) in
       guard let self = self else {
         result(FlutterError(code: "NO_SELF", message: "AppDelegate unavailable", details: nil))
         return
@@ -51,6 +53,33 @@ import AVFoundation
         result(FlutterMethodNotImplemented)
       }
     }
+
+    let sharedLocationChannel = FlutterMethodChannel(
+      name: "com.alghaith.shared_location",
+      binaryMessenger: messenger
+    )
+    sharedLocationChannel.setMethodCallHandler { (call: FlutterMethodCall, result: @escaping FlutterResult) in
+      switch call.method {
+      case "consumePendingSharedLocation":
+        let pending = SceneDelegate.pendingSharedLocationUri
+        SceneDelegate.pendingSharedLocationUri = nil
+        result(pending)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+
+    // سلّم أي موقع معلّق بعد جاهزية المحرك.
+    SceneDelegate.deliverIfPossible()
+  }
+
+  override func application(
+    _ app: UIApplication,
+    open url: URL,
+    options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+  ) -> Bool {
+    SceneDelegate.storeAndDeliver(url: url)
+    return super.application(app, open: url, options: options)
   }
 
   override func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {

@@ -540,6 +540,11 @@ class AuthService extends ChangeNotifier {
     final payload = <String, dynamic>{};
     final displayName = _trimmedOrNull(_customerName);
     final address = _trimmedOrNull(_customerAddress);
+    final safeAddress = (address != null &&
+            !PhoneUtils.looksLikePhoneNumber(address) &&
+            !PhoneUtils.overlap(address, _customerPhone ?? _authPhone ?? ''))
+        ? address
+        : null;
 
     if (displayName != null) {
       payload['display_name'] = displayName;
@@ -548,8 +553,8 @@ class AuthService extends ChangeNotifier {
     if (_customerAvatarBase64 != null) {
       payload['avatar_base64'] = _customerAvatarBase64;
     }
-    if (address != null) {
-      payload['address'] = address;
+    if (safeAddress != null) {
+      payload['address'] = safeAddress;
     }
     final governorate = _trimmedOrNull(_customerGovernorate);
     final district = _trimmedOrNull(_customerDistrict);
@@ -924,9 +929,15 @@ class AuthService extends ChangeNotifier {
       _customerPhone = snapshot.customerPhone.isNotEmpty
           ? snapshot.customerPhone
           : _customerPhone;
-      _customerAddress = snapshot.customerAddress.isNotEmpty
-          ? snapshot.customerAddress
-          : _customerAddress;
+      final snapshotAddress = snapshot.customerAddress.trim();
+      if (snapshotAddress.isNotEmpty &&
+          !PhoneUtils.looksLikePhoneNumber(snapshotAddress) &&
+          !PhoneUtils.overlap(
+            snapshotAddress,
+            _customerPhone ?? _authPhone ?? '',
+          )) {
+        _customerAddress = snapshotAddress;
+      }
 
       _customerLatitude =
           snapshot.customerLatitude ?? _customerLatitude;
@@ -1110,9 +1121,17 @@ class AuthService extends ChangeNotifier {
         _customerName =
             _trimmedOrNull(customerProfile['display_name']?.toString()) ??
                 _customerName;
-        _customerAddress =
-            _trimmedOrNull(customerProfile['address']?.toString()) ??
-                _customerAddress;
+        final remoteAddress =
+            _trimmedOrNull(customerProfile['address']?.toString());
+        // لا تحفظ رقم الهاتف كعنوان عند استعادة الملف
+        if (remoteAddress != null &&
+            !PhoneUtils.looksLikePhoneNumber(remoteAddress) &&
+            !PhoneUtils.overlap(
+              remoteAddress,
+              _customerPhone ?? _authPhone ?? '',
+            )) {
+          _customerAddress = remoteAddress;
+        }
         _customerGovernorate =
             _trimmedOrNull(customerProfile['governorate']?.toString()) ??
                 _customerGovernorate;

@@ -118,18 +118,19 @@ class MarketplaceCatalog {
       showCuisineFilters: true,
     ),
     MarketplaceCategoryDefinition(
-      id: 'restaurant',
-      titleAr: FoodVenueTypes.sectionTitleAr,
-      titleEn: FoodVenueTypes.sectionTitleEn,
-      image: 'assets/images/cat_restaurant.png',
-      entryMode: CategoryEntryMode.directStores,
-      apiServiceId: 'restaurant',
-      apiProductCategory: 'restaurant',
-      hubTitleAr: FoodVenueTypes.sectionTitleAr,
-      hubSubtitleAr: FoodVenueTypes.sectionSubtitleAr,
-      storeTitleAr: FoodVenueTypes.sectionTitleAr,
-      storeSubtitleAr: FoodVenueTypes.sectionSubtitleAr,
-      showCuisineFilters: true,
+      id: 'product',
+      titleAr: 'التسوق',
+      titleEn: 'Shopping',
+      image: 'assets/images/cat_shopping.png',
+      entryMode: CategoryEntryMode.subCategoryHub,
+      apiServiceId: 'product',
+      apiProductCategory: 'product',
+      hubTitleAr: 'أقسام التسوق',
+      hubSubtitleAr: 'تصفح المتاجر حسب القسم',
+      storeTitleAr: 'المتاجر',
+      storeSubtitleAr: 'اختر متجرك واطلب',
+      defaultSubBrowseMode: SubCategoryBrowseMode.stores,
+      subCategories: _shoppingSubCategories,
     ),
     MarketplaceCategoryDefinition(
       id: 'cars',
@@ -147,63 +148,20 @@ class MarketplaceCatalog {
       subCategories: _carsSubCategories,
     ),
     MarketplaceCategoryDefinition(
-      id: 'product',
-      titleAr: 'التسوق',
-      titleEn: 'Shopping',
-      image: 'assets/images/cat_shopping.png',
+      id: 'restaurant',
+      titleAr: FoodVenueTypes.sectionTitleAr,
+      titleEn: FoodVenueTypes.sectionTitleEn,
+      image: 'assets/images/cat_restaurant_home.png',
       entryMode: CategoryEntryMode.subCategoryHub,
-      apiServiceId: 'product',
-      apiProductCategory: 'product',
-      hubTitleAr: 'أقسام التسوق',
-      hubSubtitleAr: 'تصفح المتاجر حسب القسم',
-      storeTitleAr: 'المتاجر',
-      storeSubtitleAr: 'اختر متجرك واطلب',
+      apiServiceId: 'restaurant',
+      apiProductCategory: 'restaurant',
+      hubTitleAr: FoodVenueTypes.sectionTitleAr,
+      hubSubtitleAr: FoodVenueTypes.sectionSubtitleAr,
+      storeTitleAr: FoodVenueTypes.sectionTitleAr,
+      storeSubtitleAr: FoodVenueTypes.sectionSubtitleAr,
+      showCuisineFilters: false,
       defaultSubBrowseMode: SubCategoryBrowseMode.stores,
-      subCategories: _shoppingSubCategories,
-    ),
-    MarketplaceCategoryDefinition(
-      id: 'professionals',
-      titleAr: 'المهنيين',
-      titleEn: 'Professionals',
-      image: 'assets/images/cat_professionals.png',
-      entryMode: CategoryEntryMode.professionals,
-      apiServiceId: 'professionals',
-      apiProductCategory: 'professionals',
-      hubTitleAr: 'المهنيين',
-      hubSubtitleAr: 'تواصل مع مهنيين موثوقين',
-      storeTitleAr: 'المهنيين',
-      storeSubtitleAr: 'اختر المهنة المناسبة',
-      subCategories: _professionalsSubCategories,
-    ),
-    MarketplaceCategoryDefinition(
-      id: 'beauty',
-      titleAr: 'الصحة والجمال',
-      titleEn: 'Health & Beauty',
-      image: 'assets/images/cat_beauty.png',
-      entryMode: CategoryEntryMode.subCategoryHub,
-      apiServiceId: 'beauty',
-      apiProductCategory: 'beauty',
-      hubTitleAr: 'الصحة والجمال',
-      hubSubtitleAr: 'صالونات، عيادات تجميل، وصيدليات',
-      storeTitleAr: 'الصحة والجمال',
-      storeSubtitleAr: 'اختر مزود الخدمة',
-      defaultSubBrowseMode: SubCategoryBrowseMode.catalog,
-      subCategories: _healthSubCategories,
-    ),
-    MarketplaceCategoryDefinition(
-      id: 'tourism',
-      titleAr: 'السياحة والسفر',
-      titleEn: 'Tourism & Travel',
-      image: 'assets/images/cat_tourism.png',
-      entryMode: CategoryEntryMode.subCategoryHub,
-      apiServiceId: 'tourism',
-      apiProductCategory: 'tourism',
-      hubTitleAr: 'السياحة والسفر',
-      hubSubtitleAr: 'فنادق، طيران، وكروبات سياحية',
-      storeTitleAr: 'السياحة والسفر',
-      storeSubtitleAr: 'استكشف العروض السياحية',
-      defaultSubBrowseMode: SubCategoryBrowseMode.catalog,
-      subCategories: _tourismSubCategories,
+      subCategories: _restaurantSubCategories,
     ),
     MarketplaceCategoryDefinition(
       id: 'real_estate',
@@ -219,19 +177,19 @@ class MarketplaceCatalog {
       storeSubtitleAr: 'تصفح العروض العقارية',
       subCategories: _realEstateSubCategories,
     ),
-      MarketplaceCategoryDefinition(
-      id: 'offers',
-      titleAr: 'العروض والخصومات',
-      titleEn: 'Offers',
-      image: 'assets/images/cat_offers.png',
-      entryMode: CategoryEntryMode.offers,
-      apiServiceId: 'offers',
-      apiProductCategory: 'offers',
-      hubTitleAr: 'العروض والخصومات',
-      hubSubtitleAr: 'أفضل الأسعار من التجار',
-      storeTitleAr: 'العروض',
-      storeSubtitleAr: 'منتجات مخفّضة من المتاجر',
-      subCategories: _offersSubCategories,
+    MarketplaceCategoryDefinition(
+      id: 'eden_printing',
+      titleAr: 'مطابع وإعلانات',
+      titleEn: 'Printing & Advertising',
+      image: 'assets/images/cat_eden_printing.png',
+      entryMode: CategoryEntryMode.directStores,
+      apiServiceId: 'eden_printing',
+      apiProductCategory: 'eden_printing',
+      hubTitleAr: 'مطابع وإعلانات',
+      hubSubtitleAr: 'مطابع ودعاية وإعلان',
+      storeTitleAr: 'مطابع وإعلانات',
+      storeSubtitleAr: 'اختر المطبعة أو متجر الإعلانات',
+      subCategories: [],
     ),
     MarketplaceCategoryDefinition(
       id: 'used',
@@ -249,18 +207,62 @@ class MarketplaceCatalog {
       subCategories: _usedSubCategories,
     ),
     MarketplaceCategoryDefinition(
-      id: 'eden_printing',
-      titleAr: 'مطابع وإعلانات',
-      titleEn: 'Printing & Advertising',
-      image: 'assets/images/cat_eden_printing.png',
-      entryMode: CategoryEntryMode.directStores,
-      apiServiceId: 'eden_printing',
-      apiProductCategory: 'eden_printing',
-      hubTitleAr: 'مطابع وإعلانات',
-      hubSubtitleAr: 'مطابع ودعاية وإعلان',
-      storeTitleAr: 'مطابع وإعلانات',
-      storeSubtitleAr: 'اختر المطبعة أو متجر الإعلانات',
-      subCategories: [],
+      id: 'beauty',
+      titleAr: 'الصحة والجمال',
+      titleEn: 'Health & Beauty',
+      image: 'assets/images/cat_beauty.png',
+      entryMode: CategoryEntryMode.subCategoryHub,
+      apiServiceId: 'beauty',
+      apiProductCategory: 'beauty',
+      hubTitleAr: 'الصحة والجمال',
+      hubSubtitleAr: 'صالونات، عيادات تجميل، وصيدليات',
+      storeTitleAr: 'الصحة والجمال',
+      storeSubtitleAr: 'اختر مزود الخدمة',
+      defaultSubBrowseMode: SubCategoryBrowseMode.catalog,
+      subCategories: _healthSubCategories,
+    ),
+    MarketplaceCategoryDefinition(
+      id: 'professionals',
+      titleAr: 'المهنيين والعمال',
+      titleEn: 'Professionals & Workers',
+      image: 'assets/images/cat_professionals.png',
+      entryMode: CategoryEntryMode.professionals,
+      apiServiceId: 'professionals',
+      apiProductCategory: 'professionals',
+      hubTitleAr: 'المهنيين والعمال',
+      hubSubtitleAr: 'تواصل مع مهنيين وعمال موثوقين',
+      storeTitleAr: 'المهنيين والعمال',
+      storeSubtitleAr: 'اختر المهنة المناسبة',
+      subCategories: _professionalsSubCategories,
+    ),
+    MarketplaceCategoryDefinition(
+      id: 'tourism',
+      titleAr: 'السياحة والسفر',
+      titleEn: 'Tourism & Travel',
+      image: 'assets/images/cat_tourism.png',
+      entryMode: CategoryEntryMode.subCategoryHub,
+      apiServiceId: 'tourism',
+      apiProductCategory: 'tourism',
+      hubTitleAr: 'السياحة والسفر',
+      hubSubtitleAr: 'فنادق، طيران، وكروبات سياحية',
+      storeTitleAr: 'السياحة والسفر',
+      storeSubtitleAr: 'استكشف العروض السياحية',
+      defaultSubBrowseMode: SubCategoryBrowseMode.catalog,
+      subCategories: _tourismSubCategories,
+    ),
+    MarketplaceCategoryDefinition(
+      id: 'salary_cashout',
+      titleAr: 'صرف مستحقات الرواتب وشحن بطاقة',
+      titleEn: 'Salary Cashout & Card Top-up',
+      image: 'assets/images/cat_salary_cashout.png',
+      entryMode: CategoryEntryMode.salaryCashout,
+      apiServiceId: 'salary_cashout',
+      apiProductCategory: 'salary_cashout',
+      hubTitleAr: 'صرف مستحقات الرواتب وشحن بطاقة',
+      hubSubtitleAr: 'الخدمتان قريباً — اختر لمعرفة التفاصيل',
+      storeTitleAr: 'صرف مستحقات الرواتب',
+      storeSubtitleAr: 'حدد موقعك والمبلغ التقريبي',
+      subCategories: _salaryCashoutSubCategories,
     ),
     MarketplaceCategoryDefinition(
       id: 'global_shopping',
@@ -277,18 +279,18 @@ class MarketplaceCatalog {
       subCategories: _globalShoppingSubCategories,
     ),
     MarketplaceCategoryDefinition(
-      id: 'salary_cashout',
-      titleAr: 'صرف مستحقات الرواتب وشحن بطاقة',
-      titleEn: 'Salary Cashout & Card Top-up',
-      image: 'assets/images/cat_salary_cashout.png',
-      entryMode: CategoryEntryMode.salaryCashout,
-      apiServiceId: 'salary_cashout',
-      apiProductCategory: 'salary_cashout',
-      hubTitleAr: 'صرف مستحقات الرواتب وشحن بطاقة',
-      hubSubtitleAr: 'الخدمتان قريباً — اختر لمعرفة التفاصيل',
-      storeTitleAr: 'صرف مستحقات الرواتب',
-      storeSubtitleAr: 'حدد موقعك والمبلغ التقريبي',
-      subCategories: _salaryCashoutSubCategories,
+      id: 'offers',
+      titleAr: 'العروض والخصومات',
+      titleEn: 'Offers',
+      image: 'assets/images/cat_offers.png',
+      entryMode: CategoryEntryMode.offers,
+      apiServiceId: 'offers',
+      apiProductCategory: 'offers',
+      hubTitleAr: 'العروض والخصومات',
+      hubSubtitleAr: 'أفضل الأسعار من التجار',
+      storeTitleAr: 'العروض',
+      storeSubtitleAr: 'منتجات مخفّضة من المتاجر',
+      subCategories: _offersSubCategories,
     ),
   ];
 
@@ -302,18 +304,18 @@ class MarketplaceCatalog {
   /// الأقسام الظاهرة للزبون في الصفحة الرئيسية (شبكة الأقسام).
   /// البازار يُعرض عبر البانر العلوي وليس ضمن هذه القائمة.
   static const Set<String> customerHomeCategoryIds = {
-    'restaurant',
-    'cars',
     'product',
-    'professionals',
-    'beauty',
-    'tourism',
+    'cars',
+    'restaurant',
     'real_estate',
-    'offers',
-    'used',
     'eden_printing',
-    'global_shopping',
+    'used',
+    'beauty',
+    'professionals',
+    'tourism',
     'salary_cashout',
+    'global_shopping',
+    'offers',
   };
 
   /// الأقسام القابلة للتحكّم من لوحة الأدمن (تُستثنى البازار لأنه بانر علوي).
@@ -386,19 +388,40 @@ class MarketplaceCatalog {
   static List<MarketplaceSubCategory> get shoppingSubCategories =>
       _shoppingSubCategories;
 
+  /// أقسام المطاعم والكافيهات والمخابز.
+  static const List<MarketplaceSubCategory> _restaurantSubCategories = [
+    MarketplaceSubCategory(
+      id: FoodVenueTypes.restaurants,
+      titleAr: FoodVenueTypes.restaurantsDisplayAr,
+      titleEn: 'Restaurants',
+      image: 'assets/images/cat_restaurant.png',
+      browseMode: SubCategoryBrowseMode.stores,
+    ),
+    MarketplaceSubCategory(
+      id: FoodVenueTypes.cafes,
+      titleAr: FoodVenueTypes.cafesDisplayAr,
+      titleEn: 'Cafés',
+      image: 'assets/images/shop_cafes.png',
+      browseMode: SubCategoryBrowseMode.stores,
+    ),
+    MarketplaceSubCategory(
+      id: FoodVenueTypes.bakeries,
+      titleAr: FoodVenueTypes.bakeriesDisplayAr,
+      titleEn: 'Bakeries',
+      image: 'assets/images/shop_bakery.png',
+      browseMode: SubCategoryBrowseMode.stores,
+    ),
+  ];
+
   static const List<MarketplaceSubCategory> _shoppingSubCategories = [
     MarketplaceSubCategory(id: 'food_items', titleAr: 'مواد غذائية', titleEn: 'Food Items', image: 'assets/images/shop_food_items.png'),
     MarketplaceSubCategory(id: 'home_goods', titleAr: 'مواد منزلية', titleEn: 'Home Goods', image: 'assets/images/shop_home_goods.png'),
     MarketplaceSubCategory(id: 'grocery', titleAr: 'بقالة', titleEn: 'Grocery', image: 'assets/images/shop_grocery.png'),
     MarketplaceSubCategory(id: 'meat', titleAr: 'لحوم', titleEn: 'Meat', image: 'assets/images/shop_meat.png'),
-    MarketplaceSubCategory(id: 'bakery', titleAr: 'مخابز ومعجنات', titleEn: 'Bakeries', image: 'assets/images/shop_bakery.png'),
     MarketplaceSubCategory(id: 'electrical_appliances', titleAr: 'أجهزة كهربائية', titleEn: 'Electrical Appliances', image: 'assets/images/shop_electronics.png'),
-    MarketplaceSubCategory(id: 'women_clothing', titleAr: 'ملابس نسائية', titleEn: 'Women Clothing', image: 'assets/images/shop_women_clothing.png'),
-    MarketplaceSubCategory(id: 'men_clothing', titleAr: 'ملابس رجالية', titleEn: 'Men Clothing', image: 'assets/images/shop_men_clothing.png'),
-    MarketplaceSubCategory(id: 'kids_clothing', titleAr: 'ملابس أطفال', titleEn: 'Kids Clothing', image: 'assets/images/shop_kids_clothing.png'),
+    MarketplaceSubCategory(id: 'clothing', titleAr: 'الملابس', titleEn: 'Clothing', image: 'assets/images/shop_clothing.png'),
     MarketplaceSubCategory(id: 'shoes_bags', titleAr: 'أحذية وحقائب', titleEn: 'Shoes & Bags', image: 'assets/images/shop_shoes_bags.png'),
     MarketplaceSubCategory(id: 'cosmetics', titleAr: 'كوزمتك', titleEn: 'Cosmetics', image: 'assets/images/shop_cosmetics.png'),
-    MarketplaceSubCategory(id: 'accessories', titleAr: 'اكسسوارات', titleEn: 'Accessories', image: 'assets/images/shop_accessories.png'),
     MarketplaceSubCategory(id: 'gifts', titleAr: 'زهور وهدايا', titleEn: 'Flowers & Gifts', image: 'assets/images/shop_gifts.png'),
     MarketplaceSubCategory(id: 'school', titleAr: 'لوازم مكتبية ومدرسية', titleEn: 'Office & School Supplies', image: 'assets/images/shop_school.png', browseMode: SubCategoryBrowseMode.stores),
     MarketplaceSubCategory(id: 'construction', titleAr: 'مواد إنشائية', titleEn: 'Construction', image: 'assets/images/shop_construction.png'),
@@ -448,8 +471,8 @@ class MarketplaceCatalog {
   static String? shoppingSubCategoryTitle(String? id) {
     final schoolTitle = schoolSuppliesSubCategoryTitle(id);
     if (schoolTitle != null) return schoolTitle;
-    final value = id?.trim();
-    if (value == null || value.isEmpty) return null;
+    final value = normalizeShoppingSubCategoryId(id);
+    if (value.isEmpty) return null;
     for (final sub in _shoppingSubCategories) {
       if (sub.id == value) return sub.titleAr;
     }
@@ -461,6 +484,20 @@ class MarketplaceCatalog {
     if (value == null || value.isEmpty) return '';
     if (value == 'books_magazines' || schoolSuppliesSubCategoryIds.contains(value)) {
       return 'school';
+    }
+    // اكسسوارات دُمجت داخل كوزمتك.
+    if (value == 'accessories') return 'cosmetics';
+    if (value == 'used_accessories') return 'used_cosmetics';
+    // ملابس رجالية/نسائية/أطفال دُمجت داخل الملابس.
+    if (value == 'women_clothing' ||
+        value == 'men_clothing' ||
+        value == 'kids_clothing') {
+      return 'clothing';
+    }
+    if (value == 'used_women_clothing' ||
+        value == 'used_men_clothing' ||
+        value == 'used_kids_clothing') {
+      return 'used_clothing';
     }
     return value;
   }
@@ -534,7 +571,8 @@ class MarketplaceCatalog {
   static const List<MarketplaceSubCategory> _healthSubCategories = [
     MarketplaceSubCategory(id: 'أطباء وعيادات', titleAr: 'أطباء وعيادات', titleEn: 'Doctors & Clinics', image: 'assets/images/health_doctors.png', browseMode: SubCategoryBrowseMode.stores),
     MarketplaceSubCategory(id: 'صيدلية', titleAr: 'صيدلية', titleEn: 'Pharmacy', image: 'assets/images/health_pharmacies.png', browseMode: SubCategoryBrowseMode.stores),
-    MarketplaceSubCategory(id: 'مختبرات طبية', titleAr: 'مختبرات طبية', titleEn: 'Medical Labs', image: 'assets/images/health_hospitals.png', browseMode: SubCategoryBrowseMode.stores),
+    // مختبرات طبية / صورة مستشفيات — مخفي مؤقتاً حتى يتوفر مسجّلون.
+    // MarketplaceSubCategory(id: 'مختبرات طبية', titleAr: 'مختبرات طبية', titleEn: 'Medical Labs', image: 'assets/images/health_hospitals.png', browseMode: SubCategoryBrowseMode.stores),
     MarketplaceSubCategory(id: 'صالون نسائي', titleAr: 'صالون نسائي', titleEn: 'Female Salon', image: 'assets/images/health_salon.png', browseMode: SubCategoryBrowseMode.stores),
     MarketplaceSubCategory(id: 'صالون رجالي', titleAr: 'صالون رجالي', titleEn: 'Male Salon', image: 'assets/images/cat_pharmacy.png', browseMode: SubCategoryBrowseMode.stores),
   ];
@@ -598,7 +636,7 @@ class MarketplaceCatalog {
   ];
 
   static const List<MarketplaceSubCategory> _edenPrintingSubCategories = [
-    MarketplaceSubCategory(id: 'printing', titleAr: 'طباعة', titleEn: 'Printing', image: 'assets/images/cat_eden_printing1.png'),
+    MarketplaceSubCategory(id: 'printing', titleAr: 'طباعة', titleEn: 'Printing', image: 'assets/images/cat_eden_printing.png'),
   ];
 
   static const List<MarketplaceSubCategory> _globalShoppingSubCategories = [
@@ -607,6 +645,13 @@ class MarketplaceCatalog {
   ];
 
   /// أقسام المهنيين — مصدر واحد للزبون والتاجر (+ تخصيص من لوحة الأدمن).
+  static const Set<String> _legacyProfessionIds = {
+    'cleaner',
+    'loading_worker',
+    'carpenter',
+    'aluminum_glass',
+  };
+
   static List<MarketplaceSubCategory> get professionalsSubCategories {
     final dynamicItems = AppConfigService.instance.professionalCategoryItems;
     if (dynamicItems.isEmpty) return _professionalsSubCategories;
@@ -618,7 +663,7 @@ class MarketplaceCatalog {
     final merged = <MarketplaceSubCategory>[];
     for (final entry in dynamicItems) {
       final id = entry['id']?.toString().trim() ?? '';
-      if (id.isEmpty) continue;
+      if (id.isEmpty || _legacyProfessionIds.contains(id)) continue;
       final existing = staticById[id];
       if (existing != null) {
         final labelAr = entry['labelAr']?.toString().trim();
@@ -647,16 +692,20 @@ class MarketplaceCatalog {
     MarketplaceSubCategory(id: 'plumber', titleAr: 'سباك', titleEn: 'Plumber', image: 'assets/images/prof_plumber.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'electrician', titleAr: 'كهربائي', titleEn: 'Electrician', image: 'assets/images/prof_electrician.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'ac_tech', titleAr: 'فني تكييف', titleEn: 'AC Technician', image: 'assets/images/prof_ac.png', browseMode: SubCategoryBrowseMode.catalog),
-    MarketplaceSubCategory(id: 'carpenter', titleAr: 'نجار', titleEn: 'Carpenter', image: 'assets/images/prof_carpenter.png', browseMode: SubCategoryBrowseMode.catalog),
-    MarketplaceSubCategory(id: 'cleaner', titleAr: 'تنظيف منازل', titleEn: 'Home Cleaner', image: 'assets/images/prof_cleaner.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(
+      id: 'carpenter_aluminum_pvc',
+      titleAr: 'نجار والمنيوم و PVC',
+      titleEn: 'Carpenter, Aluminum & PVC',
+      image: 'assets/images/prof_carpenter.png',
+      browseMode: SubCategoryBrowseMode.catalog,
+    ),
+    MarketplaceSubCategory(id: 'jobs_workers', titleAr: 'الوظائف والعمال', titleEn: 'Jobs & Workers', image: 'assets/images/prof_jobs_workers.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'blacksmith', titleAr: 'حداد', titleEn: 'Blacksmith', image: 'assets/images/prof_blacksmith.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'painter', titleAr: 'صباغ', titleEn: 'Painter', image: 'assets/images/prof_painter.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'builder', titleAr: 'بناء', titleEn: 'Builder', image: 'assets/images/prof_builder.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'cctv_tech', titleAr: 'فني كاميرات مراقبة', titleEn: 'CCTV Technician', image: 'assets/images/prof_cctv.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'network_tech', titleAr: 'فني إنترنت وشبكات', titleEn: 'Network Technician', image: 'assets/images/prof_network.png', browseMode: SubCategoryBrowseMode.catalog),
-    MarketplaceSubCategory(id: 'loading_worker', titleAr: 'عامل تحميل وتنزيل', titleEn: 'Loading Worker', image: 'assets/images/prof_loading.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'gardener', titleAr: 'عامل حدائق', titleEn: 'Gardener', image: 'assets/images/prof_gardener.png', browseMode: SubCategoryBrowseMode.catalog),
-    MarketplaceSubCategory(id: 'aluminum_glass', titleAr: 'فني ألمنيوم وزجاج', titleEn: 'Aluminum & Glass', image: 'assets/images/prof_aluminum_glass.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'scaffolding', titleAr: 'سكلات - عدد - أليات', titleEn: 'Scaffolding, Tools & Machinery', image: 'assets/images/prof_scaffolding.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'car_services', titleAr: 'خدمات سيارات', titleEn: 'Car Services', image: 'assets/images/prof_car_services.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'home_appliance_repair', titleAr: 'صيانة أجهزة المنزل والعدد اليدوي', titleEn: 'Home Appliance & Hand Tools Repair', image: 'assets/images/prof_home_appliance_repair.png', browseMode: SubCategoryBrowseMode.catalog),
@@ -682,9 +731,7 @@ class MarketplaceCatalog {
     MarketplaceSubCategory(id: 'used_electrical_appliances', titleAr: 'أجهزة كهربائية مستعملة', titleEn: 'Used Electrical Appliances', image: 'assets/images/shop_electronics.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'used_construction', titleAr: 'مواد إنشائية مستعملة', titleEn: 'Used Construction', image: 'assets/images/shop_construction.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'used_shoes_bags', titleAr: 'أحذية وحقائب مستعملة', titleEn: 'Used Shoes & Bags', image: 'assets/images/shop_shoes_bags.png', browseMode: SubCategoryBrowseMode.catalog),
-    MarketplaceSubCategory(id: 'used_kids_clothing', titleAr: 'ملابس أطفال مستعملة', titleEn: 'Used Kids Clothing', image: 'assets/images/shop_kids_clothing.png', browseMode: SubCategoryBrowseMode.catalog),
-    MarketplaceSubCategory(id: 'used_women_clothing', titleAr: 'ملابس نسائية مستعملة', titleEn: 'Used Women Clothing', image: 'assets/images/shop_women_clothing.png', browseMode: SubCategoryBrowseMode.catalog),
-    MarketplaceSubCategory(id: 'used_men_clothing', titleAr: 'ملابس رجالية مستعملة', titleEn: 'Used Men Clothing', image: 'assets/images/shop_men_clothing.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'used_clothing', titleAr: 'ملابس مستعملة', titleEn: 'Used Clothing', image: 'assets/images/shop_clothing.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'used_other', titleAr: 'متنوعات مستعملة', titleEn: 'Other Used Items', image: 'assets/images/cat_used.png', browseMode: SubCategoryBrowseMode.catalog),
   ];
 

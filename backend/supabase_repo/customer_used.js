@@ -35,9 +35,7 @@ const ALLOWED_USED_SUB_CATEGORIES = new Set([
   'used_electrical_appliances',
   'used_construction',
   'used_shoes_bags',
-  'used_kids_clothing',
-  'used_women_clothing',
-  'used_men_clothing',
+  'used_clothing',
   'used_other',
 ]);
 

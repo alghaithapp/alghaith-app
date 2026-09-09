@@ -138,7 +138,12 @@ class CustomerService extends ChangeNotifier {
     if (name != null && name.trim().isNotEmpty) _customerName = name.trim();
     if (phone != null && phone.trim().isNotEmpty) _customerPhone = phone.trim();
     if (address != null && address.trim().isNotEmpty) {
-      _customerAddress = address.trim();
+      final cleaned = address.trim();
+      // تجاهل رقم الهاتف إن وُضع بالخطأ في حقل العنوان
+      if (!PhoneUtils.looksLikePhoneNumber(cleaned) &&
+          !PhoneUtils.overlap(cleaned, _customerPhone)) {
+        _customerAddress = cleaned;
+      }
     }
     if (governorate != null && governorate.trim().isNotEmpty) {
       _customerGovernorate = governorate.trim();
@@ -186,7 +191,11 @@ class CustomerService extends ChangeNotifier {
       _customerPhone = _normalizeStoredPhone(phone);
     }
     if (address != null && address.trim().isNotEmpty) {
-      _customerAddress = address.trim();
+      final cleaned = address.trim();
+      if (!PhoneUtils.looksLikePhoneNumber(cleaned) &&
+          !PhoneUtils.overlap(cleaned, _customerPhone)) {
+        _customerAddress = cleaned;
+      }
     }
     if (governorate != null) _customerGovernorate = governorate.trim();
     if (district != null) _customerDistrict = district.trim();

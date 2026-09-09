@@ -57,18 +57,40 @@ export function productSubCategoryOptions(category: string) {
 
 export function resolveSubCategoryLabel(category: string, subCategory: string) {
   if (!subCategory) return '';
-  if (category === 'product') return SHOPPING_SUBCATEGORY_LABELS[subCategory] ?? subCategory;
-  if (category === 'beauty') return BEAUTY_SUBCATEGORY_LABELS[subCategory] ?? subCategory;
-  if (category === 'offers') return OFFERS_SUBCATEGORY_LABELS[subCategory] ?? subCategory;
+  const clothingLegacy = new Set([
+    'women_clothing',
+    'men_clothing',
+    'kids_clothing',
+  ]);
+  const usedClothingLegacy = new Set([
+    'used_women_clothing',
+    'used_men_clothing',
+    'used_kids_clothing',
+  ]);
+  const normalized =
+    subCategory === 'accessories'
+      ? 'cosmetics'
+      : subCategory === 'used_accessories'
+        ? 'used_cosmetics'
+        : clothingLegacy.has(subCategory)
+          ? 'clothing'
+          : usedClothingLegacy.has(subCategory)
+            ? 'used_clothing'
+            : subCategory;
+  if (category === 'product') return SHOPPING_SUBCATEGORY_LABELS[normalized] ?? normalized;
+  if (category === 'beauty') return BEAUTY_SUBCATEGORY_LABELS[normalized] ?? normalized;
+  if (category === 'offers') return OFFERS_SUBCATEGORY_LABELS[normalized] ?? normalized;
   if (category === 'used') {
-    if (subCategory === 'used_other') return 'متنوعات';
+    if (normalized === 'used_other') return 'متنوعات';
+    if (normalized === 'used_cosmetics') return 'كوزمتك مستعملة';
+    if (normalized === 'used_clothing') return 'ملابس مستعملة';
     return (
-      SHOPPING_SUBCATEGORY_LABELS[subCategory.replace(/^used_/, '')] ??
-      EXTRA_SUBCATEGORY_LABELS[subCategory] ??
-      subCategory
+      SHOPPING_SUBCATEGORY_LABELS[normalized.replace(/^used_/, '')] ??
+      EXTRA_SUBCATEGORY_LABELS[normalized] ??
+      normalized
     );
   }
-  return EXTRA_SUBCATEGORY_LABELS[subCategory] ?? subCategory;
+  return EXTRA_SUBCATEGORY_LABELS[normalized] ?? normalized;
 }
 
 export function resolveProductPlacement(item: PendingProductSummary) {

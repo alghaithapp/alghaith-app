@@ -14,12 +14,12 @@ import 'taxi_driver_background_sync.dart';
 typedef DriverProfileReader = Map<String, dynamic>? Function();
 typedef DriverProfileWriter = Future<void> Function(Map<String, dynamic> profile);
 
-/// يُبقي السائق «متصل» ويحدّث موقعه بالخلفية (Foreground Service على أندرويد).
+/// يُبقي السائق «متصل» ويحدّث موقعه عند الإمكان.
 ///
 /// ملاحظة: السائق يبقى متصلاً على الخادم بمجرد الضغط على "اتصال" حتى لو أغلق التطبيق.
 /// يتم قطع الاتصال فقط عندما يضغط السائق "غير متصل" يدوياً، أو بعد 24 ساعة من الخمول
 /// (عبر آلية expireStaleOnlineDrivers في الخادم).
-/// لم نعد نرسل heartbeat دورياً لأن حالة الاتصال ثابتة على الخادم.
+/// لا نعرض إشعار نظام دائماً أثناء الاتصال.
 class DriverPresenceService {
   DriverPresenceService._();
   static final DriverPresenceService instance = DriverPresenceService._();
@@ -47,16 +47,13 @@ class DriverPresenceService {
 
   LocationSettings _locationSettings() {
     if (!kIsWeb && Platform.isAndroid) {
+      // بدون ForegroundNotificationConfig: لا يظهر إشعار «أنت متصل» في شريط النظام.
+      // الاتصال على الخادم يبقى عبر زر «متصل»؛ التتبع يعمل أثناء فتح التطبيق وفي الخلفية
+      // قدر ما يسمح نظام التشغيل بدون خدمة أمامية دائمة.
       return AndroidSettings(
         accuracy: LocationAccuracy.high,
         distanceFilter: 30,
         intervalDuration: const Duration(seconds: 20),
-        foregroundNotificationConfig: const ForegroundNotificationConfig(
-          notificationTitle: 'الغيث — سائق تكسي',
-          notificationText: 'أنت متصل وتستقبل طلبات التكسي',
-          notificationChannelName: 'تتبع موقع السائق',
-          enableWakeLock: true,
-        ),
       );
     }
     if (!kIsWeb && Platform.isIOS) {
@@ -64,7 +61,7 @@ class DriverPresenceService {
         accuracy: LocationAccuracy.high,
         activityType: ActivityType.automotiveNavigation,
         distanceFilter: 30,
-        showBackgroundLocationIndicator: true,
+        showBackgroundLocationIndicator: false,
         allowBackgroundLocationUpdates: true,
         pauseLocationUpdatesAutomatically: false,
       );

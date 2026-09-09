@@ -226,12 +226,6 @@ class DummyData {
 
   static final List<ServiceCategory> healthSubCategories = [
     ServiceCategory(
-      id: 'hospitals',
-      titleAr: 'مستشفيات',
-      titleEn: 'Hospitals',
-      image: 'assets/images/health_hospitals.png',
-    ),
-    ServiceCategory(
       id: 'doctors',
       titleAr: 'أطباء وعيادات',
       titleEn: 'Doctors & Clinics',

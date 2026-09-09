@@ -113,11 +113,7 @@ class MarketplaceRouter {
     if (category.id == 'cars') {
       if (sub.id == 'taxi_request') {
         if (!FeatureConfig().taxiCustomerEnabled) return;
-        Navigator.of(context, rootNavigator: true).push(
-          CupertinoPageRoute(
-            builder: (_) => const TaxiCustomerShell(),
-          ),
-        );
+        TaxiCustomerShell.open(context);
         return;
       }
       if (sub.id == 'taxi_delivery') {

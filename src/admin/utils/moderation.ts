@@ -1,4 +1,5 @@
 import type { MerchantSummary } from '../../admin-types';
+import { isHealthBeautyMerchant } from '../features/health-beauty/constants';
 
 const ACCOUNT_APPROVAL_SERVICES = new Set([
   'professionals',
@@ -34,14 +35,9 @@ export function merchantModerationReviewPath(m: MerchantSummary): string {
   if (service === 'tourism') {
     return `/admin/moderation/tourism`;
   }
-  if (service === 'beauty' || service === 'pharmacy') {
-    if (m.serviceSubCategory === 'صيدلية' || service === 'pharmacy') {
-      return `/admin/health-beauty/pharmacies`;
-    }
-    if (m.serviceSubCategory === 'مختبرات طبية') {
-      return `/admin/health-beauty/labs`;
-    }
-    return `/admin/health-beauty/doctors`;
+  // صحة وجمال: صفحة تفاصيل التاجر (موافقة/رفض) — وليس قائمة فرعية قد لا تطابق الصنف.
+  if (service === 'beauty' || service === 'pharmacy' || isHealthBeautyMerchant(m)) {
+    return `/admin/merchants/${encodeURIComponent(m.phone)}`;
   }
   return `/admin/merchants/${encodeURIComponent(m.phone)}`;
 }
@@ -52,8 +48,8 @@ export function merchantModerationListPath(m: MerchantSummary): string {
     return '/admin/moderation/professionals';
   }
   if (service === 'tourism') return '/admin/moderation/tourism';
-  if (service === 'beauty' || service === 'pharmacy') {
-    return '/admin/health-beauty';
+  if (service === 'beauty' || service === 'pharmacy' || isHealthBeautyMerchant(m)) {
+    return '/admin/moderation/health-beauty';
   }
   return '/admin/moderation/products';
 }

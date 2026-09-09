@@ -328,11 +328,60 @@ async function deleteCustomerShoppingProduct(phone, productId) {
   return { ok: true, deleted: true };
 }
 
+async function deleteCustomerShoppingStore(phone) {
+  const phoneKey = await resolvePhoneKey(phone);
+  const products = await listMyCustomerShoppingProducts(phoneKey);
+  for (const row of products) {
+    const id = String(row.id || '').trim();
+    if (!id) continue;
+    try {
+      await deleteRow('merchant_products', 'id', id);
+    } catch (error) {
+      console.warn(
+        'delete shopping product during store delete:',
+        error?.message || error,
+      );
+    }
+  }
+
+  try {
+    const { deleteMerchantServiceProfile } = require('./merchant_service_profiles');
+    await deleteMerchantServiceProfile(phoneKey, PRODUCT_SERVICE, '');
+  } catch (error) {
+    console.warn('delete shopping service profile:', error?.message || error);
+  }
+
+  try {
+    const { getMerchantProfile, saveMerchantProfile } = require('./merchants');
+    const profile = (await getMerchantProfile(phoneKey)) || {};
+    const ids = (Array.isArray(profile.service_ids) ? profile.service_ids : [])
+      .map((id) => String(id).trim())
+      .filter((id) => id && id !== PRODUCT_SERVICE);
+    const patch = { service_ids: ids };
+    if (String(profile.primary_service_id || '').trim() === PRODUCT_SERVICE) {
+      patch.primary_service_id = ids[0] || null;
+      patch.active_service_id = ids[0] || null;
+    }
+    await saveMerchantProfile(phoneKey, patch);
+  } catch (error) {
+    console.warn('cleanup shopping shell after delete:', error?.message || error);
+  }
+
+  try {
+    const { invalidateCachePrefix } = require('../lib/response_cache');
+    await invalidateCachePrefix('marketplace:shopping-stores:');
+    await invalidateCachePrefix('marketplace:catalog-products:');
+  } catch (_) {}
+
+  return { ok: true, deleted: true, productsDeleted: products.length };
+}
+
 module.exports = {
   CUSTOMER_PRODUCT_LISTING_MODE,
   saveCustomerShoppingProduct,
   listMyCustomerShoppingProducts,
   hasMyCustomerShoppingStore,
   deleteCustomerShoppingProduct,
+  deleteCustomerShoppingStore,
   ensureCustomerShoppingMerchantProfile,
 };

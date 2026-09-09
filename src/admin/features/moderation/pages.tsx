@@ -63,6 +63,16 @@ export function PendingTourismAccountsPage() {
   );
 }
 
+export function PendingHealthBeautyAccountsPage() {
+  return (
+    <PendingAccountsPage
+      title="حسابات الصحة والجمال المعلقة"
+      healthBeautyOnly
+      emptyHint="لا توجد حسابات صحة وجمال معلقة حالياً."
+    />
+  );
+}
+
 export function ModerationProfessionalsPage() {
   return (
     <ProfessionalsListPage

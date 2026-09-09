@@ -736,6 +736,23 @@ router.delete('/customer/shopping-products', async (req, res) => {
   }
 });
 
+router.delete('/customer/shopping-store', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      deleteCustomerShoppingStore,
+    } = require('../supabase_repo/customer_shopping');
+    const result = await deleteCustomerShoppingStore(phone);
+    return res.json(result);
+  } catch (error) {
+    console.error('delete customer shopping store error:', error);
+    const message = error?.message || 'Failed to delete shopping store.';
+    const status = /Unauthorized/.test(message) ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
 // ── Customer car request listings (طلب سيارة من حساب الزبون) ────────────
 
 router.post('/customer/car-requests', async (req, res) => {
@@ -1007,6 +1024,33 @@ router.get('/customer/my-professional/has', async (req, res) => {
   }
 });
 
+router.delete('/customer/professionals', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const professionId = String(
+      req.query?.professionId ||
+        req.query?.profession_id ||
+        req.body?.professionId ||
+        req.body?.profession_id ||
+        '',
+    ).trim();
+    if (!professionId) {
+      return res.status(400).json({ message: 'Profession id is required.' });
+    }
+    const {
+      deleteCustomerProfessionalProfile,
+    } = require('../supabase_repo/customer_professionals');
+    const result = await deleteCustomerProfessionalProfile(phone, professionId);
+    return res.json(result);
+  } catch (error) {
+    console.error('delete customer professional error:', error);
+    const message = error?.message || 'Failed to delete professional profile.';
+    const status = /Unauthorized|اختر/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
 // ── Customer restaurant (قسم مطاعم ومرطبات — نشر مباشر كمتجر كامل) ────────
 
 router.post('/customer/restaurant', async (req, res) => {
@@ -1057,6 +1101,23 @@ router.get('/customer/my-restaurant', async (req, res) => {
     return res
       .status(500)
       .json({ message: error?.message || 'Failed to load restaurant.' });
+  }
+});
+
+router.delete('/customer/restaurant', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const {
+      deleteCustomerRestaurant,
+    } = require('../supabase_repo/customer_restaurants');
+    const result = await deleteCustomerRestaurant(phone);
+    return res.json(result);
+  } catch (error) {
+    console.error('delete customer restaurant error:', error);
+    const message = error?.message || 'Failed to delete restaurant.';
+    const status = /Unauthorized/.test(message) ? 403 : 500;
+    return res.status(status).json({ message });
   }
 });
 
@@ -1168,6 +1229,32 @@ router.get('/customer/my-beauty-listings', async (req, res) => {
     return res
       .status(500)
       .json({ message: error?.message || 'Failed to load beauty listings.' });
+  }
+});
+
+router.delete('/customer/beauty', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const sub = String(
+      req.query?.sub ||
+        req.query?.subCategory ||
+        req.body?.sub ||
+        req.body?.subCategory ||
+        req.body?.service_sub_category ||
+        '',
+    ).trim();
+    if (!sub) {
+      return res.status(400).json({ message: 'Sub category is required.' });
+    }
+    const { deleteCustomerBeauty } = require('../supabase_repo/customer_pharmacies');
+    const result = await deleteCustomerBeauty(phone, sub);
+    return res.json(result);
+  } catch (error) {
+    console.error('delete customer beauty error:', error);
+    const message = error?.message || 'Failed to delete beauty listing.';
+    const status = /Unauthorized|اختر/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
   }
 });
 

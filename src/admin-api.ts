@@ -1799,6 +1799,13 @@ export async function loadAdminKashierOverview(token: string, merchantPhone: str
     products?: { grocery?: number; household?: number; total?: number };
     orders?: Record<string, number>;
     posSalesTotal?: number;
+    recentSales?: Array<{
+      id?: string;
+      total?: number;
+      department?: string;
+      created_at?: string;
+      cashier_name?: string;
+    }>;
     staff?: Array<{ username: string; role: string; department: string; display_name: string }>;
     shiftsToday?: number;
   }>(
@@ -1814,6 +1821,8 @@ export async function loadAdminKashierStores(token: string) {
       phone: string;
       storeName: string;
       adminPinHints?: { grocery?: string; household?: string };
+      productsTotal?: number;
+      posSalesTotal?: number;
     }>;
   }>(DATABASE_API_BASE_URL, '/db/admin/kashier/stores', { token });
 }

@@ -8,13 +8,13 @@ import '../../utils/guest_gate.dart';
 import '../auth/providers/auth_provider_context.dart';
 import 'screens/customer_restaurant_form_screen.dart';
 
-/// فتح نشر/تعديل منشأة (مطعم/كوفي) من حساب الزبون داخل قسم المطاعم —
+/// فتح نشر/تعديل منشأة (مطعم/كوفي/مخبز) من حساب الزبون داخل قسم المطاعم —
 /// لا يفتح حساب التاجر الكامل، ويحفظ عبر نفس جداول المطاعم الحالية.
 class RestaurantPublishFlow {
   const RestaurantPublishFlow._();
 
   static const _loginMessage =
-      'سجّل دخولك لنشر مطعمك أو كوفي الخاص بك.';
+      'سجّل دخولك لنشر مطعمك أو كوفي أو مخبزك.';
 
   /// من قسم المطاعم: تسجيل دخول أولاً إن لزم، ثم نموذج النشر/التعديل.
   static Future<bool?> open(BuildContext context) async {

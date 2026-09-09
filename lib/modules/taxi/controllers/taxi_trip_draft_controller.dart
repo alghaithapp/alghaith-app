@@ -532,6 +532,24 @@ class TaxiTripDraftController extends ChangeNotifier {
     unawaited(refreshRouteWithStops());
   }
 
+  /// هل يوجد توقف واحد على الأقل بإحداثيات وعنوان؟
+  bool get hasConfiguredStops => buildWaypoints().isNotEmpty;
+
+  /// اكتملت مرحلة التوقفات وجاهزون لتحديد الوصول.
+  bool get isStopPhaseComplete =>
+      hasConfiguredStops &&
+      TaxiStopWaitOptions.optionForMinutes(stopWaitMinutes) != null;
+
+  int get firstIncompleteStopIndex {
+    for (var i = 0; i < stops.length; i++) {
+      if (stops[i].coord == null ||
+          stops[i].controller.text.trim().isEmpty) {
+        return i;
+      }
+    }
+    return stops.isEmpty ? 0 : stops.length - 1;
+  }
+
   List<TaxiWaypoint> buildWaypoints() {
     final result = <TaxiWaypoint>[];
     for (final stop in stops) {

@@ -105,7 +105,7 @@ export function ModerationOverviewPage() {
     { to: '/admin/moderation/offers', label: 'عروض زبائن', count: stats.offers },
     { to: '/admin/moderation/accounts', label: 'حسابات متاجر', count: stats.accounts },
     { to: '/admin/moderation/tourism', label: 'سياحة', count: stats.tourism },
-    { to: '/admin/health-beauty', label: 'صحة وجمال', count: stats.healthBeauty },
+    { to: '/admin/moderation/health-beauty', label: 'صحة وجمال', count: stats.healthBeauty },
     { to: '/admin/moderation/professionals', label: 'مهنيين', count: stats.professionals },
     { to: '/admin/moderation/drivers', label: 'سائقين', count: stats.drivers },
     { to: '/admin/moderation/couriers', label: 'مندوبين', count: stats.couriers },

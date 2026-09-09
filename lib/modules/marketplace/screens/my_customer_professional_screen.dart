@@ -55,6 +55,93 @@ class _MyCustomerProfessionalScreenState
     if (saved == true && mounted) _reload();
   }
 
+  String? _professionIdOf(Map<String, dynamic> profile) {
+    final fromFields = (profile['professional_category_id'] ??
+            profile['service_sub_category'] ??
+            '')
+        .toString()
+        .trim();
+    if (fromFields.isNotEmpty) return fromFields;
+    final info = profile['professional_info'] ?? profile['professionalInfo'];
+    if (info is Map) {
+      final id = info['professionId']?.toString().trim();
+      if (id != null && id.isNotEmpty) return id;
+    }
+    return null;
+  }
+
+  Future<void> _deleteProfile(Map<String, dynamic> profile) async {
+    final professionId = _professionIdOf(profile);
+    if (professionId == null || professionId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تعذر تحديد التخصص للحذف.',
+            style: TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'حذف الملف المهني',
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
+        ),
+        content: Text(
+          'هل تريد حذف ملف «${_professionLabel(profile)}» نهائياً؟\nلن يظهر في دليل المهنيين بعد الحذف.',
+          style: const TextStyle(fontFamily: 'Cairo', height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'حذف',
+              style: TextStyle(fontFamily: 'Cairo', color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    try {
+      await SupabaseService.deleteCustomerProfessionalProfile(
+        professionId: professionId,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'تم حذف الملف المهني.',
+              style: TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+        _reload();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            e.toString().replaceFirst('Exception: ', ''),
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+    }
+  }
+
   String _professionLabel(Map<String, dynamic> profile) {
     final info = profile['professional_info'] ?? profile['professionalInfo'];
     if (info is Map) {
@@ -175,21 +262,47 @@ class _MyCustomerProfessionalScreenState
             ),
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: 46,
-            child: FilledButton(
-              onPressed: () => _openForm(profile),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 46,
+                  child: FilledButton(
+                    onPressed: () => _openForm(profile),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text(
+                      'تعديل الملف',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              child: const Text(
-                'تعديل الملف',
-                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
+              const SizedBox(width: 10),
+              SizedBox(
+                height: 46,
+                width: 46,
+                child: OutlinedButton(
+                  onPressed: () => _deleteProfile(profile),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.redAccent,
+                    side: const BorderSide(color: Color(0xFFFFCDD2)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    padding: EdgeInsets.zero,
+                  ),
+                  child: const Icon(Icons.delete_outline_rounded),
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),

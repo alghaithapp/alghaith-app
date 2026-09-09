@@ -474,7 +474,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     return '${months[local.month - 1]} ${local.year} • $hour:$minute $period';
   }
 
-  void _openTaxiActivity(TaxiRequest request) {
+  Future<void> _openTaxiActivity(TaxiRequest request) async {
     if (request.isPending) {
       Navigator.of(context).push(
         MaterialPageRoute(
@@ -509,9 +509,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       return;
     }
 
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const TaxiCustomerShell()),
-    );
+    await TaxiCustomerShell.open(context);
   }
 
   Widget _buildOrderCard(ActiveOrder order) {

@@ -337,15 +337,20 @@ async function listCustomerRestaurantStores({ subCategoryId = '', compact = fals
     const target = String(subCategoryId || '').trim();
     return (rows || [])
       .filter((row) => {
-        if (target && String(row.restaurant_category || '').trim() !== target) {
-          // أيضاً قد يطابق cuisine
-          if (String(row.restaurant_cuisine || row.service_sub_category || '').trim() !== target) {
-            return false;
-          }
+        if (!target) return true;
+        const venue = String(row.restaurant_category || '').trim();
+        const cuisine = String(
+          row.restaurant_cuisine || row.service_sub_category || '',
+        ).trim();
+        if (venue === target || cuisine === target) return true;
+        if (target === 'كوفيات' && venue === 'مرطبات') return true;
+        if (
+          target === 'مخابز ومعجنات' &&
+          (venue === 'bakery' || cuisine === 'bakery')
+        ) {
+          return true;
         }
-        // الظهور العام: موافق أو لديه منيو معتمد لاحقاً — حالياً نُظهر المفتوح غير المجمد
-        // والقوائم العامة ستفلتر المنتجات كما كان.
-        return true;
+        return false;
       })
       .map((row) => {
         const serialized = serializeCustomerRestaurant(row);
@@ -405,6 +410,88 @@ async function listCustomerRestaurantStores({ subCategoryId = '', compact = fals
   }
 }
 
+async function deleteCustomerRestaurant(phone) {
+  const phoneKey = await resolvePhoneKey(phone);
+  const {
+    deleteRow,
+    getPhoneVariants,
+    phonesOverlap,
+    selectMany,
+  } = require('./common');
+
+  const existing = await getCustomerRestaurantProfile(phoneKey);
+  if (existing?.id) {
+    try {
+      await deleteRow('customer_restaurant_profiles', 'id', existing.id);
+    } catch (error) {
+      if (!/relation|does not exist|42P01/i.test(String(error?.message || ''))) {
+        throw error;
+      }
+    }
+  } else {
+    try {
+      await deleteRow(
+        'customer_restaurant_profiles',
+        'id',
+        restaurantIdForPhone(phoneKey),
+      );
+    } catch (_) {}
+  }
+
+  // احذف منتجات/منيو المطعم لهذا الرقم.
+  try {
+    const variants = getPhoneVariants(phoneKey);
+    const products = await selectMany(
+      'merchant_products',
+      [],
+      { column: 'created_at', ascending: false },
+      3000,
+    );
+    for (const row of products || []) {
+      const cat = String(row.category || row.service_id || '').trim();
+      if (cat !== RESTAURANT_SERVICE_ID) continue;
+      if (!variants.some((v) => phonesOverlap(row.phone, v))) continue;
+      const id = String(row.id || '').trim();
+      if (id) await deleteRow('merchant_products', 'id', id);
+    }
+  } catch (error) {
+    console.warn('delete restaurant products:', error?.message || error);
+  }
+
+  try {
+    const { deleteMerchantServiceProfile } = require('./merchant_service_profiles');
+    await deleteMerchantServiceProfile(phoneKey, RESTAURANT_SERVICE_ID, '');
+  } catch (error) {
+    console.warn('delete restaurant service profile:', error?.message || error);
+  }
+
+  try {
+    const { getMerchantProfile, saveMerchantProfile } = require('./merchants');
+    const profile = (await getMerchantProfile(phoneKey)) || {};
+    const ids = (Array.isArray(profile.service_ids) ? profile.service_ids : [])
+      .map((id) => String(id).trim())
+      .filter((id) => id && id !== RESTAURANT_SERVICE_ID);
+    const patch = {
+      service_ids: ids,
+      allowCustomerRestaurant: true,
+    };
+    if (String(profile.primary_service_id || '').trim() === RESTAURANT_SERVICE_ID) {
+      patch.primary_service_id = ids[0] || null;
+      patch.active_service_id = ids[0] || null;
+    }
+    await saveMerchantProfile(phoneKey, patch);
+  } catch (error) {
+    console.warn('cleanup restaurant shell after delete:', error?.message || error);
+  }
+
+  try {
+    const { invalidateCachePrefix } = require('../lib/response_cache');
+    await invalidateCachePrefix('marketplace:');
+  } catch (_) {}
+
+  return { ok: true, deleted: true };
+}
+
 module.exports = {
   RESTAURANT_SERVICE_ID,
   ALLOWED_VENUES,
@@ -415,4 +502,5 @@ module.exports = {
   serializeCustomerRestaurant,
   listCustomerRestaurantStores,
   getCustomerRestaurantProfile,
+  deleteCustomerRestaurant,
 };

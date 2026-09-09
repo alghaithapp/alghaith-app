@@ -64,6 +64,17 @@ class PhoneUtils {
     return RegExp(r'^\+9647\d{9}$').hasMatch(normalized);
   }
 
+  /// رقم هاتف بالخطأ داخل حقل عنوان (autofill أو بيانات قديمة).
+  static bool looksLikePhoneNumber(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return false;
+    if (isValidIraqiMobile(trimmed)) return true;
+    final digits = digitsOnly(trimmed);
+    if (digits.length < 10 || digits.length > 15) return false;
+    // نص مكوّن تقريباً من أرقام/رموز هاتف فقط
+    return RegExp(r'^[\d+\s\-().٠-٩۰-۹]+$').hasMatch(trimmed);
+  }
+
   static bool overlap(String left, String right) {
     final leftVariants = variants(left).toSet();
     for (final candidate in variants(right)) {

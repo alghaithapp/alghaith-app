@@ -11,16 +11,19 @@ import { AdminAvatar, pickMerchantAvatarUrl } from '../../components/AdminAvatar
 import { WhatsAppButton } from '../../components/WhatsAppButton';
 import { formatPrimaryServiceLabel } from '../../utils/serviceLabels';
 import { merchantWhatsAppRole } from '../../utils/whatsapp';
+import { isHealthBeautyMerchant } from '../health-beauty/constants';
 
 type Props = {
   title?: string;
   serviceFilter?: string;
+  healthBeautyOnly?: boolean;
   emptyHint?: string;
 };
 
 export function PendingAccountsPage({
   title = 'حسابات بانتظار الموافقة',
   serviceFilter,
+  healthBeautyOnly = false,
   emptyHint = 'لا توجد حسابات معلقة حالياً.',
 }: Props) {
   const token = useAdminToken();
@@ -33,7 +36,9 @@ export function PendingAccountsPage({
 
   const pending = useMemo(() => {
     let base = data.filter(isMerchantAccountPending);
-    if (serviceFilter) {
+    if (healthBeautyOnly) {
+      base = base.filter(isHealthBeautyMerchant);
+    } else if (serviceFilter) {
       base = base.filter((m) => m.primaryServiceId === serviceFilter);
     } else {
       base = base.filter((m) =>
@@ -45,9 +50,11 @@ export function PendingAccountsPage({
     const hay = q.trim().toLowerCase();
     if (!hay) return base;
     return base.filter((m) =>
-      `${m.phone} ${m.storeName} ${m.fullName}`.toLowerCase().includes(hay),
+      `${m.phone} ${m.storeName} ${m.fullName} ${m.serviceSubCategory ?? ''}`
+        .toLowerCase()
+        .includes(hay),
     );
-  }, [data, q, serviceFilter]);
+  }, [data, q, serviceFilter, healthBeautyOnly]);
 
   return (
     <div>
@@ -84,6 +91,11 @@ export function PendingAccountsPage({
                     <span>
                       القسم: <strong>{formatPrimaryServiceLabel(m.primaryServiceId)}</strong>
                     </span>
+                    {m.serviceSubCategory ? (
+                      <span>
+                        التصنيف: <strong>{m.serviceSubCategory}</strong>
+                      </span>
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -95,9 +107,9 @@ export function PendingAccountsPage({
                 />
                 <Link
                   to={merchantModerationReviewPath(m)}
-                  className="adm-btn adm-btn-secondary"
+                  className="adm-btn adm-btn-primary"
                 >
-                  مراجعة
+                  مراجعة والموافقة
                 </Link>
               </div>
             </article>
@@ -105,7 +117,7 @@ export function PendingAccountsPage({
         </div>
       )}
 
-      {!serviceFilter && (
+      {!serviceFilter && !healthBeautyOnly && (
         <div className="adm-card" style={{ marginTop: 16 }}>
           <p style={{ margin: 0, color: 'var(--adm-muted)', fontSize: '0.9rem', lineHeight: 1.7 }}>
             متاجر التسوق والمطاعم لا تحتاج موافقة على الحساب — راجع{' '}

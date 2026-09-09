@@ -17,6 +17,7 @@ import '../../widgets/taxi_map_widget.dart';
 import '../../widgets/taxi_open_trip_meter.dart';
 import '../../widgets/taxi_place_suggestions_panel.dart';
 import '../../widgets/taxi_search_bottom_sheet.dart';
+import '../../widgets/taxi_collapse_panel_controls.dart';
 import '../customer/taxi_live_tracking_screen.dart';
 import '../customer/taxi_waiting_screen.dart';
 
@@ -35,6 +36,7 @@ class _TaxiOpenTripScreenState extends State<TaxiOpenTripScreen> {
   late final TaxiTripDraftController _draft;
   bool _gettingLocation = false;
   bool _isRequesting = false;
+  bool _panelCollapsed = false;
 
   @override
   void initState() {
@@ -292,7 +294,20 @@ class _TaxiOpenTripScreenState extends State<TaxiOpenTripScreen> {
                   Positioned(
                     left: 0,
                     right: 0,
-                    bottom: 0,                    child: Container(
+                    bottom: 0,
+                    child: _panelCollapsed
+                        ? Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                            child: TaxiCollapsedTripBar(
+                              pickupAddress:
+                                  _draft.pickupController.text.trim(),
+                              dropoffAddress: 'رحلة مفتوحة',
+                              fareLabel: 'بالعداد',
+                              onExpand: () =>
+                                  setState(() => _panelCollapsed = false),
+                            ),
+                          )
+                        : Container(
                       decoration: const BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -312,6 +327,14 @@ class _TaxiOpenTripScreenState extends State<TaxiOpenTripScreen> {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TaxiCollapsePanelButton(
+                                  onTap: () =>
+                                      setState(() => _panelCollapsed = true),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
                               if (hasActive)
                                 _buildActiveTripCard(active, activeOpenTrip)
                               else ...[

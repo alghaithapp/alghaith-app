@@ -48,22 +48,43 @@ class _CustomerRestaurantFormScreenState
 
   bool get _isEdit => widget.existing != null;
   bool get _isRestaurant => _venue == FoodVenueTypes.restaurants;
+  bool get _isBakery => _venue == FoodVenueTypes.bakeries;
+  bool get _isCafe => _venue == FoodVenueTypes.cafes;
 
   String get _formTitle {
-    if (_isEdit) return _isRestaurant ? 'تعديل مطعمك' : 'تعديل كوفي الخاص بك';
-    return _isRestaurant ? 'سجّل مطعمك' : 'سجّل كوفي الخاص بك';
+    if (_isEdit) {
+      if (_isRestaurant) return 'تعديل مطعمك';
+      if (_isBakery) return 'تعديل المخبز';
+      return 'تعديل كوفي الخاص بك';
+    }
+    if (_isRestaurant) return 'سجّل مطعمك';
+    if (_isBakery) return 'سجّل مخبزاً';
+    return 'سجّل كوفي الخاص بك';
   }
 
-  String get _introKind => _isRestaurant ? 'مطعمك' : 'كوفي الخاص بك';
+  String get _introKind {
+    if (_isRestaurant) return 'مطعمك';
+    if (_isBakery) return 'مخبزك';
+    return 'كوفي الخاص بك';
+  }
 
-  String get _dataSectionTitle =>
-      _isRestaurant ? 'بيانات المطعم' : 'بيانات الكافيه';
+  String get _dataSectionTitle {
+    if (_isRestaurant) return 'بيانات المطعم';
+    if (_isBakery) return 'بيانات المخبز';
+    return 'بيانات الكافيه';
+  }
 
-  String get _nameLabel => _isRestaurant ? 'اسم المطعم' : 'اسم الكافيه';
+  String get _nameLabel {
+    if (_isRestaurant) return 'اسم المطعم';
+    if (_isBakery) return 'اسم المخبز';
+    return 'اسم الكافيه';
+  }
 
-  String get _namePlaceholder => _isRestaurant
-      ? 'مثال: مشويات أبو أحمد'
-      : 'مثال: كافيه الربيع';
+  String get _namePlaceholder {
+    if (_isRestaurant) return 'مثال: مشويات أبو أحمد';
+    if (_isBakery) return 'مثال: مخابز الريم';
+    return 'مثال: كافيه الربيع';
+  }
 
   String get _ctaLabel => _isEdit ? 'حفظ التعديلات' : 'إرسال للمراجعة';
 
@@ -168,7 +189,7 @@ class _CustomerRestaurantFormScreenState
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_venue == null) {
-      _showError('اختر النوع (مطاعم أو كافيهات).');
+      _showError('اختر النوع (مطاعم أو كافيهات أو مخابز).');
       return;
     }
     if (_venue == FoodVenueTypes.restaurants) {
@@ -212,12 +233,14 @@ class _CustomerRestaurantFormScreenState
       Navigator.of(context).pop(true);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            _isRestaurant
-                ? 'تم إرسال مطعمك. سيظهر في قسم المطاعم والكافيهات بعد موافقة الإدارة.'
-                : 'تم إرسال كوفي الخاص بك. سيظهر في قسم المطاعم والكافيهات بعد موافقة الإدارة.',
-            style: const TextStyle(fontFamily: 'Cairo'),
-          ),
+            content: Text(
+              _isRestaurant
+                  ? 'تم إرسال مطعمك. سيظهر في قسم المطاعم والكافيهات بعد موافقة الإدارة.'
+                  : _isBakery
+                      ? 'تم إرسال مخبزك. سيظهر ضمن المخابز والمعجنات بعد موافقة الإدارة.'
+                      : 'تم إرسال كوفي الخاص بك. سيظهر في قسم المطاعم والكافيهات بعد موافقة الإدارة.',
+              style: const TextStyle(fontFamily: 'Cairo'),
+            ),
         ),
       );
     } catch (e) {
@@ -243,7 +266,7 @@ class _CustomerRestaurantFormScreenState
   void _setVenue(String venue) {
     setState(() {
       _venue = venue;
-      if (venue == FoodVenueTypes.cafes) _cuisine = null;
+      if (venue != FoodVenueTypes.restaurants) _cuisine = null;
     });
   }
 
@@ -280,7 +303,7 @@ class _CustomerRestaurantFormScreenState
                               Expanded(
                                 child: _VenueOption(
                                   emoji: '🍽️',
-                                  label: FoodVenueTypes.restaurants,
+                                  label: FoodVenueTypes.restaurantsDisplayAr,
                                   hint: 'وجبات وتوصيل',
                                   active: _venue == FoodVenueTypes.restaurants,
                                   onTap: () =>
@@ -295,6 +318,17 @@ class _CustomerRestaurantFormScreenState
                                   hint: 'مشروبات وضيافة',
                                   active: _venue == FoodVenueTypes.cafes,
                                   onTap: () => _setVenue(FoodVenueTypes.cafes),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _VenueOption(
+                                  emoji: '🥖',
+                                  label: 'مخابز',
+                                  hint: 'معجنات وطازج',
+                                  active: _venue == FoodVenueTypes.bakeries,
+                                  onTap: () =>
+                                      _setVenue(FoodVenueTypes.bakeries),
                                 ),
                               ),
                             ],

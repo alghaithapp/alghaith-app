@@ -51,18 +51,18 @@ export interface HomeCategoriesConfig {
 export const DEFAULT_HOME_CATEGORY_IDS = new Set(['restaurant', 'cars', 'product', 'professionals', 'beauty', 'tourism', 'real_estate', 'offers', 'used', 'eden_printing', 'global_shopping']);
 
 export const TOGGLEABLE_HOME_CATEGORIES = [
-  { id: 'restaurant', titleAr: 'مطاعم · كوفيات · مرطبات' },
   { id: 'product', titleAr: 'التسوق' },
   { id: 'cars', titleAr: 'السيارات' },
-  { id: 'global_shopping', titleAr: 'التسوق من الخارج' },
-  { id: 'professionals', titleAr: 'المهنيين' },
-  { id: 'beauty', titleAr: 'الصحة والجمال' },
-  { id: 'tourism', titleAr: 'السياحة والسفر' },
+  { id: 'restaurant', titleAr: 'مطاعم · كافيهات · مخابز' },
   { id: 'real_estate', titleAr: 'العقارات' },
-  { id: 'offers', titleAr: 'العروض والخصومات' },
-  { id: 'used', titleAr: 'المنتجات المستعملة' },
   { id: 'eden_printing', titleAr: 'مطابع وإعلانات' },
+  { id: 'used', titleAr: 'المنتجات المستعملة' },
+  { id: 'beauty', titleAr: 'الصحة والجمال' },
+  { id: 'professionals', titleAr: 'المهنيين والعمال' },
+  { id: 'tourism', titleAr: 'السياحة والسفر' },
   { id: 'salary_cashout', titleAr: 'صرف مستحقات الرواتب وشحن بطاقة' },
+  { id: 'global_shopping', titleAr: 'التسوق من الخارج' },
+  { id: 'offers', titleAr: 'العروض والخصومات' },
 ] as const;
 
 /** أقسام يمكن اختيارها عند تسجيل التاجر (باستثناء الأقسام المُدارة من المنصة). */
@@ -141,14 +141,10 @@ export const SHOPPING_PRODUCT_SUBCATEGORIES = [
   { id: 'home_goods', labelAr: 'مواد منزلية' },
   { id: 'grocery', labelAr: 'بقالة' },
   { id: 'meat', labelAr: 'لحوم' },
-  { id: 'bakery', labelAr: 'مخابز ومعجنات' },
   { id: 'electrical_appliances', labelAr: 'أجهزة كهربائية' },
-  { id: 'women_clothing', labelAr: 'ملابس نسائية' },
-  { id: 'men_clothing', labelAr: 'ملابس رجالية' },
-  { id: 'kids_clothing', labelAr: 'ملابس أطفال' },
+  { id: 'clothing', labelAr: 'الملابس' },
   { id: 'shoes_bags', labelAr: 'أحذية وحقائب' },
   { id: 'cosmetics', labelAr: 'كوزمتك' },
-  { id: 'accessories', labelAr: 'اكسسوارات' },
   { id: 'gifts', labelAr: 'زهور وهدايا' },
   { id: 'school', labelAr: 'لوازم مكتبية ومدرسية' },
   { id: 'construction', labelAr: 'مواد إنشائية' },
@@ -586,6 +582,17 @@ export interface AdminOpsOrder {
   price: number;
   deliveryFeeIqd?: number;
   itemsSubtotalIqd?: number;
+  itemsCount?: number;
+  itemsNameAr?: string;
+  itemsNameEn?: string;
+  lineItems?: Array<{
+    productId?: string;
+    nameAr?: string;
+    nameEn?: string;
+    quantity?: number;
+    price?: number;
+    image?: string | null;
+  }>;
   createdAt?: string | null;
   disputeOpen?: boolean;
   disputeNote?: string;
@@ -1107,16 +1114,14 @@ export const PROFESSIONAL_CATEGORIES: Array<{ id: string; label: string }> = [
   { id: 'plumber', label: 'سباك' },
   { id: 'electrician', label: 'كهربائي' },
   { id: 'ac_tech', label: 'فني تكييف' },
-  { id: 'carpenter', label: 'نجار' },
-  { id: 'cleaner', label: 'تنظيف منازل' },
+  { id: 'carpenter_aluminum_pvc', label: 'نجار والمنيوم و PVC' },
+  { id: 'jobs_workers', label: 'الوظائف والعمال' },
   { id: 'blacksmith', label: 'حداد' },
   { id: 'painter', label: 'صباغ' },
   { id: 'builder', label: 'بناء' },
   { id: 'cctv_tech', label: 'فني كاميرات مراقبة' },
   { id: 'network_tech', label: 'فني إنترنت وشبكات' },
-  { id: 'loading_worker', label: 'عامل تحميل وتنزيل' },
   { id: 'gardener', label: 'عامل حدائق' },
-  { id: 'aluminum_glass', label: 'فني ألمنيوم وزجاج' },
   { id: 'scaffolding', label: 'سكلات - عدد - أليات' },
   { id: 'car_services', label: 'خدمات سيارات' },
   { id: 'home_appliance_repair', label: 'صيانة أجهزة المنزل والعدد اليدوي' },

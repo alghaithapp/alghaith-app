@@ -13,7 +13,7 @@ import '../professional_publish_flow.dart';
 import 'my_customer_professional_screen.dart';
 import 'shopping_shared_widgets.dart';
 
-enum _ProfessionalsFilter { all, available, baghdad, nearby }
+enum _ProfessionalsFilter { all, available, nearby }
 
 class ProfessionalsDirectoryScreen extends StatefulWidget {
   final ServiceCategory profession;
@@ -126,8 +126,6 @@ class _ProfessionalsDirectoryScreenState
         return true;
       case _ProfessionalsFilter.available:
         return MerchantProfileFields.isAcceptingCustomerCalls(profile);
-      case _ProfessionalsFilter.baghdad:
-        return address.contains('بغداد') || address.contains('baghdad');
       case _ProfessionalsFilter.nearby:
         return MerchantProfileFields.hasMapLocation(profile) ||
             address.trim().isNotEmpty;
@@ -357,7 +355,6 @@ class _ProfessionalsDirectoryScreenState
                             'متاح الآن',
                             _ProfessionalsFilter.available,
                           ),
-                          _filterChip('بغداد', _ProfessionalsFilter.baghdad),
                           _filterChip('قريب', _ProfessionalsFilter.nearby),
                         ],
                       ),

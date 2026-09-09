@@ -6,16 +6,26 @@ const DEFAULT_PROFESSIONAL_CATEGORIES = [
   { id: 'plumber', labelAr: 'سباك', labelEn: 'Plumber', enabled: true, builtin: true },
   { id: 'electrician', labelAr: 'كهربائي', labelEn: 'Electrician', enabled: true, builtin: true },
   { id: 'ac_tech', labelAr: 'فني تكييف', labelEn: 'AC Technician', enabled: true, builtin: true },
-  { id: 'carpenter', labelAr: 'نجار', labelEn: 'Carpenter', enabled: true, builtin: true },
-  { id: 'cleaner', labelAr: 'تنظيف منازل', labelEn: 'Home Cleaner', enabled: true, builtin: true },
+  {
+    id: 'carpenter_aluminum_pvc',
+    labelAr: 'نجار والمنيوم و PVC',
+    labelEn: 'Carpenter, Aluminum & PVC',
+    enabled: true,
+    builtin: true,
+  },
+  {
+    id: 'jobs_workers',
+    labelAr: 'الوظائف والعمال',
+    labelEn: 'Jobs & Workers',
+    enabled: true,
+    builtin: true,
+  },
   { id: 'blacksmith', labelAr: 'حداد', labelEn: 'Blacksmith', enabled: true, builtin: true },
   { id: 'painter', labelAr: 'صباغ', labelEn: 'Painter', enabled: true, builtin: true },
   { id: 'builder', labelAr: 'بناء', labelEn: 'Builder', enabled: true, builtin: true },
   { id: 'cctv_tech', labelAr: 'فني كاميرات مراقبة', labelEn: 'CCTV Technician', enabled: true, builtin: true },
   { id: 'network_tech', labelAr: 'فني إنترنت وشبكات', labelEn: 'Network Technician', enabled: true, builtin: true },
-  { id: 'loading_worker', labelAr: 'عامل تحميل وتنزيل', labelEn: 'Loading Worker', enabled: true, builtin: true },
   { id: 'gardener', labelAr: 'عامل حدائق', labelEn: 'Gardener', enabled: true, builtin: true },
-  { id: 'aluminum_glass', labelAr: 'فني ألمنيوم وزجاج', labelEn: 'Aluminum & Glass', enabled: true, builtin: true },
   { id: 'scaffolding', labelAr: 'سكلات - عدد - أليات', labelEn: 'Scaffolding, Tools & Machinery', enabled: true, builtin: true },
   { id: 'car_services', labelAr: 'خدمات سيارات', labelEn: 'Car Services', enabled: true, builtin: true },
   {
@@ -30,6 +40,27 @@ const DEFAULT_PROFESSIONAL_CATEGORIES = [
 ];
 
 const SLUG_RE = /^[a-z][a-z0-9_]{1,48}$/;
+
+/** أقسام قديمة دُمجت — تُعرض وتُحفظ تحت المعرّف الجديد. */
+const LEGACY_PROFESSIONAL_CATEGORY_ALIASES = {
+  carpenter: 'carpenter_aluminum_pvc',
+  aluminum_glass: 'carpenter_aluminum_pvc',
+  cleaner: 'jobs_workers',
+  loading_worker: 'jobs_workers',
+};
+
+function normalizeProfessionalCategoryId(id) {
+  const value = String(id || '').trim();
+  if (!value) return '';
+  return LEGACY_PROFESSIONAL_CATEGORY_ALIASES[value] || value;
+}
+
+function professionalCategoryMatches(storedId, filterId) {
+  const filter = normalizeProfessionalCategoryId(filterId);
+  if (!filter) return true;
+  const stored = normalizeProfessionalCategoryId(storedId);
+  return Boolean(stored) && stored === filter;
+}
 
 function normalizeCategoryEntry(raw = {}, fallbackBuiltin = false) {
   const id = String(raw.id || '').trim().toLowerCase();
@@ -58,9 +89,22 @@ function mergeProfessionalCategories(storedItems = []) {
   for (const raw of stored) {
     const normalized = normalizeCategoryEntry(raw, false);
     if (!normalized) continue;
-    const existing = byId.get(normalized.id);
+    // لا تُبقِ أقسام النجار/الألمنيوم القديمة في القائمة المعروضة.
+    const id = normalizeProfessionalCategoryId(normalized.id);
+    if (id !== normalized.id) {
+      const mergedTarget = byId.get(id);
+      if (mergedTarget) {
+        byId.set(id, {
+          ...mergedTarget,
+          enabled: normalized.enabled !== false && mergedTarget.enabled !== false,
+          sortOrder: normalized.sortOrder ?? mergedTarget.sortOrder,
+        });
+      }
+      continue;
+    }
+    const existing = byId.get(id);
     if (existing) {
-      byId.set(normalized.id, {
+      byId.set(id, {
         ...existing,
         labelAr: normalized.labelAr || existing.labelAr,
         labelEn: normalized.labelEn || existing.labelEn,
@@ -69,7 +113,7 @@ function mergeProfessionalCategories(storedItems = []) {
       });
       continue;
     }
-    byId.set(normalized.id, normalized);
+    byId.set(id, { ...normalized, id });
   }
 
   const items = [...byId.values()].sort((a, b) => {
@@ -128,7 +172,7 @@ function buildCategoryMaps(items) {
 }
 
 function labelForCategoryId(categoryId, items = DEFAULT_PROFESSIONAL_CATEGORIES) {
-  const id = String(categoryId || '').trim();
+  const id = normalizeProfessionalCategoryId(categoryId);
   if (!id) return '—';
   const match = items.find((item) => item.id === id);
   if (match) return match.labelAr;
@@ -138,7 +182,10 @@ function labelForCategoryId(categoryId, items = DEFAULT_PROFESSIONAL_CATEGORIES)
 
 module.exports = {
   DEFAULT_PROFESSIONAL_CATEGORIES,
+  LEGACY_PROFESSIONAL_CATEGORY_ALIASES,
   SLUG_RE,
+  normalizeProfessionalCategoryId,
+  professionalCategoryMatches,
   mergeProfessionalCategories,
   normalizeAdminCategoriesPayload,
   buildCategoryMaps,

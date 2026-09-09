@@ -53,10 +53,10 @@ function normalizeRoomPhone(value) {
   return `+${core}`;
 }
 
-const PRIORITY_EXCLUSIVE_MS = 25 * 1000;
+const PRIORITY_EXCLUSIVE_MS = 15 * 1000;
 const DEFAULT_PRIORITY_PHONE = '+9647714520553';
-/** TEMP: عطّل أولوية الكابتن مؤقتاً — بث للجميع من البداية. أعد إلى true للتفعيل. */
-const PRIORITY_CAPTAIN_ENABLED = false;
+/** كاظم عباس موسى — أول 15 ثانية حصرياً ثم الجميع. */
+const PRIORITY_CAPTAIN_ENABLED = true;
 
 function getPriorityCaptainPhone() {
   return (
@@ -128,7 +128,7 @@ async function watchTaxiRequests(io) {
         const exclusive = isEconomicPriorityExclusive(row);
         const payloadOut = formatPoolPayload(row);
         if (exclusive) {
-          // أول 25 ثانية: كابتن الأولوية فقط — لا بث لغرفة النوع.
+          // أول 15 ثانية: كابتن الأولوية فقط — لا بث لغرفة النوع.
           const room = driverPersonalRoom(getPriorityCaptainPhone());
           if (room) {
             io.to(room).emit('taxi:pool_new', payloadOut);

@@ -204,9 +204,10 @@ class _DriverIncomingRequestScreenState
 
   Future<void> _onAccept() async {
     if (_resolved || _accepting || _rejecting) return;
+    final taxi = context.read<TaxiProvider>();
+    if (taxi.isBackendActionPending(widget.request.id)) return;
     setState(() => _accepting = true);
     await TaxiRequestCoordinator.stopAlertSound();
-    final taxi = context.read<TaxiProvider>();
     // لا نفتح شاشة الرحلة هنا — وإلا تُدفع فوق هذه النافذة وpop يغلق الرحلة لا التنبيه.
     final future = handleDriverAcceptRequest(
       context,
@@ -278,7 +279,9 @@ class _DriverIncomingRequestScreenState
     final tripDistanceLabel = request.billedDistanceKm > 0
         ? 'الرحلة ${TaxiDistanceCalculator.formatDistanceKm(request.billedDistanceKm)}'
         : null;
-    final busy = _accepting || _rejecting;
+    final taxi = context.watch<TaxiProvider>();
+    final confirming = taxi.isBackendActionPending(request.id);
+    final busy = _accepting || _rejecting || confirming;
     final title = 'طلب تكسي جديد';
 
     return PopScope(
@@ -594,7 +597,7 @@ class _DriverIncomingRequestScreenState
                           Expanded(
                             flex: 2,
                             child: _AcceptButton(
-                              busy: _accepting,
+                              busy: _accepting || confirming,
                               enabled: !busy,
                               onPressed: _onAccept,
                             ),

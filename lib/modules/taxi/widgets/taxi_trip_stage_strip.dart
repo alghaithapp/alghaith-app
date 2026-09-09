@@ -6,10 +6,15 @@ import '../models/taxi_request.dart';
 /// شريط مراحل الرحلة للزبون — الحقيقة على الشاشة لا على الإشعار فقط.
 class TaxiTripStageStrip extends StatelessWidget {
   final String statusKey;
+  final bool isRoundTrip;
 
-  const TaxiTripStageStrip({super.key, required this.statusKey});
+  const TaxiTripStageStrip({
+    super.key,
+    required this.statusKey,
+    this.isRoundTrip = false,
+  });
 
-  static const _labels = [
+  static const _oneWayLabels = [
     'انتظار',
     'وافق',
     'وصل',
@@ -17,7 +22,46 @@ class TaxiTripStageStrip extends StatelessWidget {
     'اكتملت',
   ];
 
+  /// ذهاب وعودة: بعد الوجهة تظهر مرحلة العودة لنقطة انطلاق الزبون.
+  static const _roundTripLabels = [
+    'انتظار',
+    'وافق',
+    'وصل',
+    'الذهاب',
+    'العودة',
+    'اكتملت',
+  ];
+
+  List<String> get _labels =>
+      isRoundTrip ? _roundTripLabels : _oneWayLabels;
+
   int get _index {
+    if (isRoundTrip) {
+      switch (statusKey) {
+        case 'pending':
+        case 'new':
+          return 0;
+        case 'accepted':
+        case 'on_way':
+          return 1;
+        case 'arrived':
+          return 2;
+        case 'picked_up':
+        case 'in_progress':
+          return 3;
+        case 'return_waiting':
+        case 'return_on_way':
+        case 'return_arrived':
+          return 4;
+        case 'completed':
+        case 'done':
+        case 'finished':
+          return 5;
+        default:
+          return 0;
+      }
+    }
+
     switch (statusKey) {
       case 'pending':
       case 'new':
@@ -68,13 +112,14 @@ class TaxiTripStageStrip extends StatelessWidget {
       );
     }
 
+    final labels = _labels;
     final current = _index;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            for (var i = 0; i < _labels.length; i++) ...[
+            for (var i = 0; i < labels.length; i++) ...[
               if (i > 0)
                 Expanded(
                   child: Container(
@@ -91,14 +136,14 @@ class TaxiTripStageStrip extends StatelessWidget {
         const SizedBox(height: 8),
         Row(
           children: [
-            for (var i = 0; i < _labels.length; i++)
+            for (var i = 0; i < labels.length; i++)
               Expanded(
                 child: Text(
-                  _labels[i],
+                  labels[i],
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: 'Cairo',
-                    fontSize: 11,
+                    fontSize: isRoundTrip ? 10 : 11,
                     fontWeight:
                         i == current ? FontWeight.w800 : FontWeight.w600,
                     color: i <= current
@@ -140,15 +185,28 @@ String taxiCustomerNextHint(TaxiRequest request) {
       return 'الكابتن وصل وهو بانتظارك الآن.';
     case 'picked_up':
     case 'in_progress':
-      return request.isBazaarDelivery
-          ? 'أنت في الطريق إلى البازار.'
-          : 'أنت في الطريق إلى وجهتك.';
+      if (request.isBazaarDelivery) {
+        return 'أنت في الطريق إلى البازار.';
+      }
+      if (request.isRoundTrip) {
+        return 'أنت في الطريق إلى وجهتك. بعدها العودة لنقطة الانطلاق.';
+      }
+      return 'أنت في الطريق إلى وجهتك.';
     case 'return_waiting':
-      return 'احفظ كود العودة. العودة مجانية.';
+      if (request.isBazaarDelivery) {
+        return 'احفظ كود العودة. العودة مجانية.';
+      }
+      return 'وصلت للوجهة. بانتظار بدء العودة إلى نقطة انطلاقك.';
     case 'return_on_way':
-      return 'الكابتن في طريق العودة إليك.';
+      if (request.isBazaarDelivery) {
+        return 'الكابتن في طريق العودة إليك.';
+      }
+      return 'الكابتن يعيدك إلى نقطة الانطلاق.';
     case 'return_arrived':
-      return 'الكابتن وصل للعودة.';
+      if (request.isBazaarDelivery) {
+        return 'الكابتن وصل للعودة.';
+      }
+      return 'وصلت لنقطة الانطلاق. أنهِ الرحلة.';
     case 'cancel_requested':
       return 'بانتظار رد الكابتن على طلب الإلغاء.';
     default:

@@ -1,17 +1,17 @@
 /**
  * كابتن أولوية لطلبات التكسي الاقتصادي (بما فيها طلبات الأدمن باسم زبون).
- * أول PRIORITY_EXCLUSIVE_MS يُشعَّر هذا الرقم فقط، ثم إشعار واحد لكل كباتن
+ * أول PRIORITY_EXCLUSIVE_MS يُشعَّر «كاظم» فقط، ثم إشعار واحد لكل كباتن
  * الاقتصادي المتاحين دفعة واحدة (بدون رادار نطاق متوسّع).
  * توصيل البازار يبقى حصرياً عبر قائمة designated ولا يستخدم هذه النافذة.
  *
- * TEMP: عطّل الأولوية مؤقتاً — الطلب يصل للجميع من البداية.
- * أعد `PRIORITY_CAPTAIN_ENABLED` إلى true لإعادة تفعيل نافذة الـ 25 ثانية.
+ * يمكن تجاوز الرقم عبر PRIORITY_TAXI_CAPTAIN_PHONE في البيئة.
  */
 
-const PRIORITY_CAPTAIN_ENABLED = false;
+const PRIORITY_CAPTAIN_ENABLED = true;
 
+/** كاظم عباس موسى — كابتن الأولوية الافتراضي. */
 const DEFAULT_PRIORITY_PHONE = '+9647714520553';
-const PRIORITY_EXCLUSIVE_MS = 25 * 1000;
+const PRIORITY_EXCLUSIVE_MS = 15 * 1000;
 
 function normalizePhoneLast10(phone) {
   const digits = String(phone || '').replace(/\D/g, '');

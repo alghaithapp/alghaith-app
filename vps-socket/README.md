@@ -52,7 +52,10 @@ $env:ALGHAITH_VPS_PASSWORD = '****'
 | Railway | VPS |
 |---------|-----|
 | `SOCKET_BROADCAST_KEY` | `BROADCAST_KEY` |
-| `SOCKET_BROADCAST_URL=https://socket.alghaithst.com` | — |
+| `SOCKET_BROADCAST_URL=http://155.117.43.250:10035` | منفذ النشر الحالي (Traefik يملك 80/443 على الـ IP العام) |
+
+> **ملاحظة تشغيل (2026-09):** الضيف `192.168.122.6` يشغّل السوكيت؛ المضيف يوجّه `:10035` إليه.
+> `https://socket.alghaithst.com` ما زال خلف Traefik (شهادة ذاتية + 404) — لا تستخدمه للبث حتى يُضبط مسار Host على المضيف.
 
 ## إعداد DNS + HTTPS
 

@@ -19,6 +19,7 @@ import '../../../utils/merchant_profile_fields.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../services/image_storage_service.dart';
 import '../../../services/app_config_service.dart';
+import '../../../services/supabase_service.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/iraq_admin_area_picker.dart';
 import '../../../core/data/iraq_admin_areas.dart';
@@ -355,7 +356,7 @@ class _MerchantStoreSettingsScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'يرجى اختيار نوع المنشأة (مطاعم، كوفيات، أو مرطبات)',
+              'يرجى اختيار نوع المنشأة (مطاعم، كافيهات، أو مخابز ومعجنات)',
               style: TextStyle(fontFamily: 'Cairo'),
             ),
           ),
@@ -1470,6 +1471,34 @@ class _MerchantStoreSettingsScreenState
               style: const TextStyle(fontFamily: 'Cairo'),
             ),
           ),
+          if (widget.embeddedInShell &&
+              (merchant.merchantActiveServiceId == 'restaurant' ||
+                  merchant.merchantActiveServiceId == 'product')) ...[
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: _isSaving
+                  ? null
+                  : () => _confirmDeleteCustomerStore(merchant),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.redAccent,
+                side: const BorderSide(color: Color(0xFFFFCDD2)),
+                minimumSize: const Size.fromHeight(48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              icon: const Icon(Icons.delete_outline_rounded),
+              label: Text(
+                merchant.merchantActiveServiceId == 'restaurant'
+                    ? 'حذف مطعمي نهائياً'
+                    : 'حذف متجري نهائياً',
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
                   ],
                 ),
@@ -1484,6 +1513,74 @@ class _MerchantStoreSettingsScreenState
         ),
       ),
     );
+  }
+
+  Future<void> _confirmDeleteCustomerStore(MerchantService merchant) async {
+    final isRestaurant = merchant.merchantActiveServiceId == 'restaurant';
+    final title = isRestaurant ? 'حذف المطعم' : 'حذف المتجر';
+    final body = isRestaurant
+        ? 'هل تريد حذف مطعمك/كوفيك نهائياً مع المنيو؟\nلن يظهر للزبائن بعد الحذف.'
+        : 'هل تريد حذف متجرك نهائياً مع كل منتجاته؟\nلن يظهر للزبائن بعد الحذف.';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          title,
+          style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900),
+        ),
+        content: Text(
+          body,
+          style: const TextStyle(fontFamily: 'Cairo', height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'حذف',
+              style: TextStyle(fontFamily: 'Cairo', color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isSaving = true);
+    try {
+      if (isRestaurant) {
+        await SupabaseService.deleteCustomerRestaurant();
+      } else {
+        await SupabaseService.deleteCustomerShoppingStore();
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isRestaurant ? 'تم حذف المطعم.' : 'تم حذف المتجر.',
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+      Navigator.of(context, rootNavigator: true).pop();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error.toString().replaceFirst('Exception: ', ''),
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   Future<void> _confirmRemoveService(

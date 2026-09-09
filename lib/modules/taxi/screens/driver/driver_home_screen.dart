@@ -205,7 +205,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
                 child: _IncomingRequestCard(
                   request: pendingRequests.first,
-                  isAccepting: _isAccepting,
+                  isAccepting: _isAccepting ||
+                      taxiProvider
+                          .isBackendActionPending(pendingRequests.first.id),
                   isRejecting: _isRejecting,
                   onReject: () {
                     setState(() => _isRejecting = true);
@@ -218,6 +220,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                     }());
                   },
                   onAccept: () {
+                    if (taxiProvider
+                        .isBackendActionPending(pendingRequests.first.id)) {
+                      return;
+                    }
                     setState(() => _isAccepting = true);
                     unawaited(() async {
                       await handleDriverAcceptRequest(
