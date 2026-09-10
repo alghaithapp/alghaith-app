@@ -1,6 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import '../../core/theme/app_colors.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../../providers/app_shell_context.dart';
 
 class LanguageSelectionScreen extends StatelessWidget {

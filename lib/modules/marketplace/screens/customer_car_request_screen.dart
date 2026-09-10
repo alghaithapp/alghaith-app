@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
 import '../../../services/supabase_service.dart';
@@ -15,9 +16,14 @@ import 'customer_car_request_form_screen.dart';
 import 'my_customer_car_requests_screen.dart';
 import 'product_details_screen.dart';
 
-/// شاشة «طلب سيارة أجرة» — نفس أسلوب شراء سيارة.
+/// شاشة كتالوج طلب مركبة/آلية حسب الهب (أجرة / حمل / معدات).
 class CustomerCarRequestScreen extends StatefulWidget {
-  const CustomerCarRequestScreen({super.key});
+  final String hubId;
+
+  const CustomerCarRequestScreen({
+    super.key,
+    this.hubId = 'car_request',
+  });
 
   @override
   State<CustomerCarRequestScreen> createState() =>
@@ -34,6 +40,13 @@ class _CustomerCarRequestScreenState extends State<CustomerCarRequestScreen> {
   final _searchController = TextEditingController();
   String _query = '';
 
+  String get _hubId =>
+      MarketplaceCatalog.isCarRequestHub(widget.hubId)
+          ? widget.hubId.trim()
+          : 'car_request';
+
+  String get _hubTitle => MarketplaceCatalog.titleForCarRequestHub(_hubId);
+
   @override
   void initState() {
     super.initState();
@@ -49,7 +62,7 @@ class _CustomerCarRequestScreenState extends State<CustomerCarRequestScreen> {
   Future<List<ListItem>> _load() async {
     final rows = await SupabaseService.loadCatalog(
       category: 'cars',
-      subCategoryId: 'car_request',
+      subCategoryId: _hubId,
     );
     if (!mounted) return const [];
     final customer = context.read<CustomerService>();
@@ -61,13 +74,15 @@ class _CustomerCarRequestScreenState extends State<CustomerCarRequestScreen> {
   Future<void> _openPublish() async {
     if (!GuestGate.requireAccount(
       context,
-      message: 'سجّل دخولك لنشر خدمة طلب سيارة أجرة.',
+      message: 'سجّل دخولك لنشر خدمة $_hubTitle.',
     )) {
       return;
     }
     HapticFeedback.lightImpact();
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const CustomerCarRequestFormScreen()),
+      MaterialPageRoute(
+        builder: (_) => CustomerCarRequestFormScreen(hubId: _hubId),
+      ),
     );
     if (saved == true && mounted) _reload();
   }
@@ -80,7 +95,9 @@ class _CustomerCarRequestScreenState extends State<CustomerCarRequestScreen> {
       return;
     }
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const MyCustomerCarRequestsScreen()),
+      MaterialPageRoute(
+        builder: (_) => MyCustomerCarRequestsScreen(hubId: _hubId),
+      ),
     );
     if (mounted) _reload();
   }
@@ -266,14 +283,16 @@ class _CustomerCarRequestScreenState extends State<CustomerCarRequestScreen> {
             icon: Icons.arrow_forward_ios_rounded,
             onTap: () => Navigator.of(context).maybePop(),
           ),
-          const Expanded(
+          Expanded(
             child: Text(
-              'طلب سيارة أجرة',
+              _hubTitle,
               textAlign: TextAlign.center,
-              style: TextStyle(
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
                 fontFamily: 'Cairo',
                 fontWeight: FontWeight.w900,
-                fontSize: 18,
+                fontSize: 16,
                 color: Colors.white,
               ),
             ),
@@ -310,18 +329,21 @@ class _CustomerCarRequestScreenState extends State<CustomerCarRequestScreen> {
               ),
             ],
           ),
-          child: const Row(
+          child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.add_rounded, color: Colors.white, size: 22),
-              SizedBox(width: 8),
-              Text(
-                'انشر خدمة طلب سيارة أجرة',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontWeight: FontWeight.w900,
-                  fontSize: 16,
-                  color: Colors.white,
+              const Icon(Icons.add_rounded, color: Colors.white, size: 22),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  'انشر خدمة $_hubTitle',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w900,
+                    fontSize: 15,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ],

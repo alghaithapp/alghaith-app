@@ -29,8 +29,20 @@ class DummyData {
     ServiceCategory(
       id: 'car_request',
       titleAr: 'طلب سيارة أجرة',
-      titleEn: 'Request Car',
+      titleEn: 'Taxi Hire Request',
       image: 'assets/images/car_request.png',
+    ),
+    ServiceCategory(
+      id: 'car_cargo_request',
+      titleAr: 'طلب سيارة حمل',
+      titleEn: 'Cargo Truck Request',
+      image: 'assets/images/car_cargo_request.png',
+    ),
+    ServiceCategory(
+      id: 'car_machinery_request',
+      titleAr: 'طلبات آليات ومعدات إنشائية وزراعية',
+      titleEn: 'Machinery & Equipment Requests',
+      image: 'assets/images/car_machinery_request.png',
     ),
     ServiceCategory(
       id: 'car_sell',
@@ -58,12 +70,6 @@ class DummyData {
       titleAr: 'سيارة 11 راكب',
       titleEn: '11-Seat Car Request',
       image: 'assets/images/car_starx11.png',
-    ),
-    ServiceCategory(
-      id: 'car_truck',
-      titleAr: 'سيارة حمل',
-      titleEn: 'Truck Request',
-      image: 'assets/images/car_truck.png',
     ),
     ServiceCategory(
       id: 'car_bus',

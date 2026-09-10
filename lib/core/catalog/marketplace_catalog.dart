@@ -549,16 +549,52 @@ class MarketplaceCatalog {
       image: 'assets/images/cat_taxi_bazaar_delivery.png',
       browseMode: SubCategoryBrowseMode.catalog,
     ),
-    MarketplaceSubCategory(id: 'car_request', titleAr: 'طلب سيارة أجرة', titleEn: 'Request Car', image: 'assets/images/car_request.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'car_request', titleAr: 'طلب سيارة أجرة', titleEn: 'Taxi Hire Request', image: 'assets/images/car_request.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'car_cargo_request', titleAr: 'طلب سيارة حمل', titleEn: 'Cargo Truck Request', image: 'assets/images/car_cargo_request.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(
+      id: 'car_machinery_request',
+      titleAr: 'طلبات آليات ومعدات إنشائية وزراعية',
+      titleEn: 'Machinery & Equipment Requests',
+      image: 'assets/images/car_machinery_request.png',
+      browseMode: SubCategoryBrowseMode.catalog,
+    ),
     MarketplaceSubCategory(id: 'car_buy', titleAr: 'شراء سيارة', titleEn: 'Buy Car', image: 'assets/images/car_buy.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'car_sell', titleAr: 'بيع سيارة', titleEn: 'Sell Car', image: 'assets/images/car_sell.png', browseMode: SubCategoryBrowseMode.catalog),
   ];
 
-  static const List<MarketplaceSubCategory> _carRequestSubCategories = [
+  /// أنواع «طلب سيارة أجرة» فقط: 4 راكب / 11 / باص.
+  static const List<MarketplaceSubCategory> _carTaxiRequestTypes = [
     MarketplaceSubCategory(id: 'car_4seat', titleAr: 'سيارة 4 راكب', titleEn: '4-Seat Car', image: 'assets/images/car_req_4seat.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'car_starx11', titleAr: 'سيارة 11 راكب', titleEn: '11-Seat Car', image: 'assets/images/car_starx11.png', browseMode: SubCategoryBrowseMode.catalog),
-    MarketplaceSubCategory(id: 'car_truck', titleAr: 'سيارة حمل', titleEn: 'Truck', image: 'assets/images/car_truck.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'car_bus', titleAr: 'باص', titleEn: 'Bus', image: 'assets/images/car_bus.png', browseMode: SubCategoryBrowseMode.catalog),
+  ];
+
+  static const List<MarketplaceSubCategory> _carCargoRequestTypes = [
+    MarketplaceSubCategory(id: 'car_truck', titleAr: 'سيارة حمل', titleEn: 'Truck', image: 'assets/images/car_cargo_request.png', browseMode: SubCategoryBrowseMode.catalog),
+  ];
+
+  static const List<MarketplaceSubCategory> _carMachineryRequestTypes = [
+    MarketplaceSubCategory(
+      id: 'car_machinery_construction',
+      titleAr: 'معدات إنشائية',
+      titleEn: 'Construction Equipment',
+      image: 'assets/images/car_machinery_request.png',
+      browseMode: SubCategoryBrowseMode.catalog,
+    ),
+    MarketplaceSubCategory(
+      id: 'car_machinery_agriculture',
+      titleAr: 'معدات زراعية',
+      titleEn: 'Agricultural Equipment',
+      image: 'assets/images/car_machinery_request.png',
+      browseMode: SubCategoryBrowseMode.catalog,
+    ),
+  ];
+
+  /// توافق قديم — كانت تشمل الحمل أيضاً.
+  static const List<MarketplaceSubCategory> _carRequestSubCategories = [
+    ..._carTaxiRequestTypes,
+    ..._carCargoRequestTypes,
+    ..._carMachineryRequestTypes,
   ];
 
   static const List<MarketplaceSubCategory> _tourismSubCategories = [
@@ -768,12 +804,36 @@ class MarketplaceCatalog {
   static bool isContactListingCategory(String? categoryId) =>
       !usesShoppingCart(categoryId);
 
-  static const Set<String> carServiceSubCategoryIds = {
+  static const Set<String> carTaxiRequestTypeIds = {
     'car_4seat',
-    'car_truck',
-    'car_bus',
     'car_starx11',
+    'car_bus',
   };
+
+  static const Set<String> carCargoRequestTypeIds = {
+    'car_truck',
+  };
+
+  static const Set<String> carMachineryRequestTypeIds = {
+    'car_machinery_construction',
+    'car_machinery_agriculture',
+  };
+
+  /// كل أنواع طلب المركبات/الآليات القابلة للنشر.
+  static const Set<String> carServiceSubCategoryIds = {
+    ...carTaxiRequestTypeIds,
+    ...carCargoRequestTypeIds,
+    ...carMachineryRequestTypeIds,
+  };
+
+  static const Set<String> carRequestHubIds = {
+    'car_request',
+    'car_cargo_request',
+    'car_machinery_request',
+  };
+
+  static bool isCarRequestHub(String? id) =>
+      carRequestHubIds.contains((id ?? '').trim());
 
   /// بيع أو شراء سيارة — يظهر فيها السعر وطريقة البيع.
   /// التاجر ينشر تحت «بيع سيارة» فقط؛ الزبون يتصفح «شراء سيارة».
@@ -782,9 +842,31 @@ class MarketplaceCatalog {
     return key == 'car_sell' || key == 'car_buy';
   }
 
-  /// طلب سيارة (4 راكب / 11 / حمل / باص) — بدون سعر أو طريقة بيع.
+  /// طلب مركبة/آلية (أجرة / حمل / معدات) — بدون سعر أو طريقة بيع.
   static bool isCarRequestSubCategory(String? id) {
     return carServiceSubCategoryIds.contains((id ?? '').trim());
+  }
+
+  static List<MarketplaceSubCategory> publishTypesForCarRequestHub(
+    String? hubId,
+  ) {
+    switch ((hubId ?? '').trim()) {
+      case 'car_cargo_request':
+        return carsCargoRequestPublishSubCategories;
+      case 'car_machinery_request':
+        return carsMachineryRequestPublishSubCategories;
+      case 'car_request':
+      default:
+        return carsRequestPublishSubCategories;
+    }
+  }
+
+  static String titleForCarRequestHub(String? hubId) {
+    final id = (hubId ?? '').trim();
+    for (final sub in _carsSubCategories) {
+      if (sub.id == id) return sub.titleAr;
+    }
+    return 'طلب سيارة أجرة';
   }
 
   /// أقسام السيارات للزبون.
@@ -812,14 +894,25 @@ class MarketplaceCatalog {
     ),
   ];
 
-  /// نشر خدمات طلب السيارة: 4 راكب / 11 / حمل / باص.
+  /// نشر «طلب سيارة أجرة»: 4 راكب / 11 / باص فقط.
   static List<MarketplaceSubCategory> get carsRequestPublishSubCategories =>
+      _carTaxiRequestTypes;
+
+  static List<MarketplaceSubCategory> get carsCargoRequestPublishSubCategories =>
+      _carCargoRequestTypes;
+
+  static List<MarketplaceSubCategory>
+      get carsMachineryRequestPublishSubCategories =>
+          _carMachineryRequestTypes;
+
+  /// كل أنواع الطلب (أجرة + حمل + آليات) — لنماذج التاجر وإدارة المنشورات.
+  static List<MarketplaceSubCategory> get carsAllRequestPublishSubCategories =>
       _carRequestSubCategories;
 
   /// توافق قديم — لا تستخدم للنشر المختلط.
   @Deprecated('Use carsSellPublishSubCategories or carsRequestPublishSubCategories')
   static List<MarketplaceSubCategory> get carsPublishSubCategories => [
-    ...carsRequestPublishSubCategories,
+    ...carsAllRequestPublishSubCategories,
     ...carsSellPublishSubCategories,
   ];
 

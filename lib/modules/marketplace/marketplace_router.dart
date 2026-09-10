@@ -142,10 +142,10 @@ class MarketplaceRouter {
         );
         return;
       }
-      if (sub.id == 'car_request') {
+      if (MarketplaceCatalog.isCarRequestHub(sub.id)) {
         Navigator.of(context).push(
           CupertinoPageRoute(
-            builder: (_) => const CustomerCarRequestScreen(),
+            builder: (_) => CustomerCarRequestScreen(hubId: sub.id),
           ),
         );
         return;

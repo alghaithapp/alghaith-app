@@ -809,17 +809,17 @@ function shoppingSubCategoryMatches(productSub, filterSub) {
   ) {
     return true;
   }
-  // طلب سيارة (صفحة الزبون) يعرض كل أنواع الطلب المنشورة من التاجر.
-  const carRequestTypes = new Set([
-    'car_4seat',
-    'car_starx11',
-    'car_truck',
-    'car_bus',
-  ]);
-  if (
-    (rawFilter === 'car_request' || filter === 'car_request') &&
-    (carRequestTypes.has(rawProduct) || carRequestTypes.has(product))
-  ) {
+  // طلب سيارات الأجرة / الحمل / الآليات — كل هب يعرض أنواعه فقط.
+  const carRequestHubTypes = {
+    car_request: new Set(['car_4seat', 'car_starx11', 'car_bus']),
+    car_cargo_request: new Set(['car_truck']),
+    car_machinery_request: new Set([
+      'car_machinery_construction',
+      'car_machinery_agriculture',
+    ]),
+  };
+  const hubTypes = carRequestHubTypes[rawFilter] || carRequestHubTypes[filter];
+  if (hubTypes && (hubTypes.has(rawProduct) || hubTypes.has(product))) {
     return true;
   }
 

@@ -9,7 +9,12 @@ import '../../../widgets/app_image.dart';
 import 'customer_car_request_form_screen.dart';
 
 class MyCustomerCarRequestsScreen extends StatefulWidget {
-  const MyCustomerCarRequestsScreen({super.key});
+  final String hubId;
+
+  const MyCustomerCarRequestsScreen({
+    super.key,
+    this.hubId = 'car_request',
+  });
 
   @override
   State<MyCustomerCarRequestsScreen> createState() =>
@@ -20,28 +25,52 @@ class _MyCustomerCarRequestsScreenState
     extends State<MyCustomerCarRequestsScreen> {
   late Future<List<Map<String, dynamic>>> _future;
 
+  String get _hubId =>
+      MarketplaceCatalog.isCarRequestHub(widget.hubId)
+          ? widget.hubId.trim()
+          : 'car_request';
+
+  String get _hubTitle => MarketplaceCatalog.titleForCarRequestHub(_hubId);
+
+  Set<String> get _allowedTypeIds => MarketplaceCatalog
+      .publishTypesForCarRequestHub(_hubId)
+      .map((t) => t.id)
+      .toSet();
+
   @override
   void initState() {
     super.initState();
-    _future = SupabaseService.loadMyCustomerCarRequestListings();
+    _future = _load();
+  }
+
+  Future<List<Map<String, dynamic>>> _load() async {
+    final rows = await SupabaseService.loadMyCustomerCarRequestListings();
+    return rows.where((row) {
+      final sub =
+          (row['sub_category'] ?? row['subCategory'] ?? '').toString().trim();
+      return _allowedTypeIds.contains(sub);
+    }).toList();
   }
 
   void _reload() {
     setState(() {
-      _future = SupabaseService.loadMyCustomerCarRequestListings();
+      _future = _load();
     });
   }
 
   String _typeTitle(String? id) {
-    final match = MarketplaceCatalog.carsRequestPublishSubCategories
+    final match = MarketplaceCatalog.carsAllRequestPublishSubCategories
         .where((t) => t.id == id);
-    return match.isEmpty ? 'طلب سيارة أجرة' : match.first.titleAr;
+    return match.isEmpty ? _hubTitle : match.first.titleAr;
   }
 
   Future<void> _openForm([Map<String, dynamic>? existing]) async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => CustomerCarRequestFormScreen(existing: existing),
+        builder: (_) => CustomerCarRequestFormScreen(
+          existing: existing,
+          hubId: _hubId,
+        ),
       ),
     );
     if (saved == true && mounted) _reload();
@@ -119,14 +148,16 @@ class _MyCustomerCarRequestsScreenState
               ),
             ),
           ),
-          const Expanded(
+          Expanded(
             child: Text(
-              'خدماتي — طلب سيارة أجرة',
+              'خدماتي — $_hubTitle',
               textAlign: TextAlign.center,
-              style: TextStyle(
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
                 fontFamily: 'Cairo',
                 fontWeight: FontWeight.w900,
-                fontSize: 16,
+                fontSize: 14,
                 color: Colors.white,
               ),
             ),

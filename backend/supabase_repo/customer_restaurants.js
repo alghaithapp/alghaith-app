@@ -18,16 +18,21 @@ const { ensureAppUser } = require('./users');
 const { normalizeMerchantImageField } = require('../services/image_refs');
 
 const RESTAURANT_SERVICE_ID = 'restaurant';
-const ALLOWED_VENUES = new Set(['مطاعم', 'كوفيات']);
+const ALLOWED_VENUES = new Set(['مطاعم', 'كوفيات', 'مخابز ومعجنات']);
 const RESTAURANT_CUISINES = new Set(['مشويات', 'وجبات سريعة']);
 const MIRROR =
   String(process.env.CUSTOMER_RESTAURANTS_MIRROR_MERCHANT || '1').trim() !== '0';
 
 function normalizeVenue(raw) {
   const value = String(raw ?? '').trim();
-  if (value === 'مطاعم') return 'مطاعم';
+  if (value === 'مطاعم' || value === 'مشويات' || value === 'وجبات سريعة') {
+    return 'مطاعم';
+  }
   if (value === 'كوفيات' || value === 'مرطبات') return 'كوفيات';
-  return '';
+  if (value === 'مخابز ومعجنات' || value === 'bakery' || value === 'مخابز') {
+    return 'مخابز ومعجنات';
+  }
+  return ALLOWED_VENUES.has(value) ? value : '';
 }
 
 function restaurantIdForPhone(phone) {
@@ -140,9 +145,12 @@ async function saveCustomerRestaurant(phone, data = {}) {
   ).trim();
   if (!name) throw new Error('أدخل اسم المطعم أو المنشأة.');
 
-  const venue = normalizeVenue(data.restaurantCategory ?? data.restaurant_category);
+  const rawVenue = String(
+    data.restaurantCategory ?? data.restaurant_category ?? '',
+  ).trim();
+  const venue = normalizeVenue(rawVenue);
   if (!venue) {
-    throw new Error('اختر نوع المنشأة (مطاعم أو كوفيات).');
+    throw new Error('اختر نوع المنشأة (مطاعم أو كافيهات أو مخابز ومعجنات).');
   }
 
   let cuisine = String(
@@ -152,6 +160,10 @@ async function saveCustomerRestaurant(phone, data = {}) {
       data.service_sub_category ??
       '',
   ).trim();
+  // قيم قديمة كانت تُحفظ كفئة رئيسية (مشويات/وجبات سريعة) → تخصص مطبخ تحت «مطاعم».
+  if (!cuisine && RESTAURANT_CUISINES.has(rawVenue)) {
+    cuisine = rawVenue;
+  }
   if (venue === 'مطاعم') {
     if (cuisine && !RESTAURANT_CUISINES.has(cuisine)) {
       throw new Error('اختر تخصص المطبخ (مشويات أو وجبات سريعة).');

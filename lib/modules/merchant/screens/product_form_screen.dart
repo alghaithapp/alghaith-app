@@ -172,7 +172,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         ? DummyData.shoppingSubCategories
         : const <ServiceCategory>[];
     final carsSubCategories = showCarsSubCategoryPicker
-        ? MarketplaceCatalog.carsRequestPublishSubCategories
+        ? MarketplaceCatalog.carsAllRequestPublishSubCategories
             .map(
               (sub) => ServiceCategory(
                 id: sub.id,
@@ -372,7 +372,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                             if (showShoppingSubCategoryPicker) {
                               return 'اختر قسمًا فرعيًا للمنتج';
                             }
-                            return 'اختر نوع طلب السيارة (4 راكب، حمل، باص، …)';
+                            return 'اختر نوع الطلب (أجرة، حمل، معدات، …)';
                           }
                           return null;
                         },

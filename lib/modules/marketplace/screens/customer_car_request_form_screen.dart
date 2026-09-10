@@ -14,11 +14,16 @@ import '../../../utils/helpers.dart';
 import '../../../widgets/app_image.dart';
 import '../providers/customer_provider_context.dart';
 
-/// نشر خدمة طلب سيارة من حساب الزبون — Wizard من 4 خطوات.
+/// نشر خدمة طلب مركبة/آلية من حساب الزبون — Wizard من 4 خطوات.
 class CustomerCarRequestFormScreen extends StatefulWidget {
   final Map<String, dynamic>? existing;
+  final String hubId;
 
-  const CustomerCarRequestFormScreen({super.key, this.existing});
+  const CustomerCarRequestFormScreen({
+    super.key,
+    this.existing,
+    this.hubId = 'car_request',
+  });
 
   @override
   State<CustomerCarRequestFormScreen> createState() =>
@@ -43,39 +48,63 @@ class _CustomerCarRequestFormScreenState
   String? _typeId;
   bool _saving = false;
   int _step = 0;
+  late final String _hubId;
 
   bool get _isEdit => widget.existing != null;
 
   List<MarketplaceSubCategory> get _types =>
-      MarketplaceCatalog.carsRequestPublishSubCategories;
+      MarketplaceCatalog.publishTypesForCarRequestHub(_hubId);
 
-  static const _stepMeta = [
-    (
-      title: 'صورة المركبة',
-      hint: 'الخطوة 1 من 4 — أضف صورة واضحة للخدمة',
-      next: 'التالي',
-    ),
-    (
-      title: 'نوع الطلب',
-      hint: 'الخطوة 2 من 4 — اختر النوع والاسم والمكان',
-      next: 'التالي',
-    ),
-    (
-      title: 'التفاصيل والتواصل',
-      hint: 'الخطوة 3 من 4 — السنة واللون ورقم التواصل',
-      next: 'التالي',
-    ),
-    (
-      title: 'مراجعة وإرسال',
-      hint: 'الخطوة 4 من 4 — تأكد ثم أرسل للمراجعة',
-      next: 'إرسال للمراجعة',
-    ),
-  ];
+  String get _hubTitle => MarketplaceCatalog.titleForCarRequestHub(_hubId);
+
+  List<({String title, String hint, String next})> get _stepMeta => [
+        (
+          title: _hubId == 'car_machinery_request' ? 'صورة المعدة' : 'صورة المركبة',
+          hint: 'الخطوة 1 من 4 — أضف صورة واضحة للخدمة',
+          next: 'التالي',
+        ),
+        (
+          title: 'نوع الطلب',
+          hint: 'الخطوة 2 من 4 — اختر النوع والاسم والمكان',
+          next: 'التالي',
+        ),
+        (
+          title: 'التفاصيل والتواصل',
+          hint: 'الخطوة 3 من 4 — السنة واللون ورقم التواصل',
+          next: 'التالي',
+        ),
+        (
+          title: 'مراجعة وإرسال',
+          hint: 'الخطوة 4 من 4 — تأكد ثم أرسل للمراجعة',
+          next: 'إرسال للمراجعة',
+        ),
+      ];
+
+  static String _hubIdForExistingType(String? typeId) {
+    final id = (typeId ?? '').trim();
+    if (MarketplaceCatalog.carCargoRequestTypeIds.contains(id)) {
+      return 'car_cargo_request';
+    }
+    if (MarketplaceCatalog.carMachineryRequestTypeIds.contains(id)) {
+      return 'car_machinery_request';
+    }
+    return 'car_request';
+  }
 
   @override
   void initState() {
     super.initState();
     final existing = widget.existing;
+    final existingSub = existing == null
+        ? ''
+        : (existing['sub_category'] ?? existing['subCategory'] ?? '')
+            .toString()
+            .trim();
+    _hubId = existingSub.isNotEmpty
+        ? _hubIdForExistingType(existingSub)
+        : (MarketplaceCatalog.isCarRequestHub(widget.hubId)
+            ? widget.hubId.trim()
+            : 'car_request');
     if (existing != null) {
       _nameController.text =
           existing['name_ar']?.toString() ?? existing['nameAr']?.toString() ?? '';
@@ -91,9 +120,7 @@ class _CustomerCarRequestFormScreenState
           existing['car_year']?.toString() ?? existing['carYear']?.toString() ?? '';
       _colorController.text =
           existing['car_color']?.toString() ?? existing['carColor']?.toString() ?? '';
-      final sub =
-          (existing['sub_category'] ?? existing['subCategory'] ?? '').toString();
-      if (_types.any((t) => t.id == sub)) _typeId = sub;
+      if (_types.any((t) => t.id == existingSub)) _typeId = existingSub;
       _imageUrl = ImageStorageService.normalizeImageRef(
         existing['image']?.toString() ?? existing['image_url']?.toString(),
       );
@@ -263,7 +290,7 @@ class _CustomerCarRequestFormScreenState
 
   String get _typeTitle {
     final match = _types.where((t) => t.id == _typeId);
-    return match.isEmpty ? 'طلب سيارة أجرة' : match.first.titleAr;
+    return match.isEmpty ? _hubTitle : match.first.titleAr;
   }
 
   @override
@@ -548,9 +575,9 @@ class _CustomerCarRequestFormScreenState
           if (_descController.text.trim().isNotEmpty)
             _reviewLine('الوصف', _descController.text.trim()),
           const SizedBox(height: 8),
-          const Text(
-            'ستُراجع الخدمة من الإدارة قبل ظهورها في «طلب سيارة أجرة».',
-            style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: _muted),
+          Text(
+            'ستُراجع الخدمة من الإدارة قبل ظهورها في «$_hubTitle».',
+            style: const TextStyle(fontFamily: 'Cairo', fontSize: 12, color: _muted),
           ),
         ],
       ),

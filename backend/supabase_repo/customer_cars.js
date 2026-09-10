@@ -330,8 +330,10 @@ const CUSTOMER_CAR_REQUEST_LISTING_MODE = 'customer_car_request';
 const CAR_REQUEST_SUBS = new Set([
   'car_4seat',
   'car_starx11',
-  'car_truck',
   'car_bus',
+  'car_truck',
+  'car_machinery_construction',
+  'car_machinery_agriculture',
 ]);
 
 function isCustomerOrOwnedCarRequestRow(row, phoneKey) {
@@ -412,9 +414,11 @@ async function saveCustomerCarRequestListing(phone, data = {}) {
     {
       car_4seat: 'سيارة 4 راكب',
       car_starx11: 'سيارة 11 راكب',
-      car_truck: 'سيارة حمل',
       car_bus: 'باص',
-    }[subCategory] || 'طلب سيارة أجرة';
+      car_truck: 'سيارة حمل',
+      car_machinery_construction: 'معدات إنشائية',
+      car_machinery_agriculture: 'معدات زراعية',
+    }[subCategory] || 'طلب خدمة';
 
   const payload = {
     id: productId,
