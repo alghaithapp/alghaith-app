@@ -75,7 +75,7 @@ async function getTaxiConfig() {
     pendingPollIntervalSeconds: 3,
     activeTripPollIntervalSeconds: 5,
     driverIncomingPollIntervalSeconds: 5,
-    enabledTaxiTypes: ['economic'],
+    enabledTaxiTypes: ['economic', 'starx11'],
     hurryBumpStep: 1000,
     maxHurryBumps: 10,
   });
@@ -87,24 +87,31 @@ async function getVoiceCallsEnabled() {
   return merged.enabled !== false;
 }
 
+function normalizeEnabledTaxiTypes(rawEnabled, cfg = {}) {
+  const list = Array.isArray(rawEnabled)
+    ? rawEnabled.map((t) => String(t || '').trim().toLowerCase()).filter(Boolean)
+    : [];
+  const enabled = list.length > 0 ? [...new Set(list)] : ['economic', 'starx11'];
+  // ستاركس مفعّلة ما لم تُعطَّل صراحة من الإعدادات.
+  if (cfg.disableStarx11 === true) {
+    return enabled.filter((t) => t !== 'starx11' && t !== 'starx');
+  }
+  if (!enabled.includes('starx11') && !enabled.includes('starx')) {
+    enabled.push('starx11');
+  }
+  return enabled.map((t) => (t === 'starx' ? 'starx11' : t));
+}
+
 async function isTaxiTypeEnabled(taxiType) {
   const type = String(taxiType || '').trim().toLowerCase();
-  // ستاركس 11 راكب: «قريباً» للزبائن — فعّل لاحقاً من enabledTaxiTypes.
-  if (type === 'starx11') return false;
-  const cfg = await getTaxiConfig();
-  const enabled = cfg.enabledTaxiTypes;
-  if (!Array.isArray(enabled) || enabled.length === 0) return true;
-  if (enabled.includes(type)) return true;
-  return false;
+  const normalized = type === 'starx' ? 'starx11' : type;
+  const enabled = await getEnabledTaxiTypes();
+  return enabled.includes(normalized);
 }
 
 async function getEnabledTaxiTypes() {
   const cfg = await getTaxiConfig();
-  const enabled = cfg.enabledTaxiTypes;
-  if (!Array.isArray(enabled) || enabled.length === 0) {
-    return ['economic'];
-  }
-  return [...enabled];
+  return normalizeEnabledTaxiTypes(cfg.enabledTaxiTypes, cfg);
 }
 
 const TAXI_DELIVERY_DEFAULTS = {

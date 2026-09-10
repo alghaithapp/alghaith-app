@@ -4,8 +4,8 @@ import '../models/taxi_request.dart';
 class TaxiTypeAvailability {
   TaxiTypeAvailability._();
 
-  /// ستاركس 11 راكب — معروض «قريباً» ولا يُرسل طلب به حتى التفعيل.
-  static const bool starx11ComingSoon = true;
+  /// ستاركس 11 راكب — مفعّلة للزبائن.
+  static const bool starx11ComingSoon = false;
 
   static bool isCustomerSelectable(TaxiType type) {
     if (starx11ComingSoon && type == TaxiType.starx11) return false;
