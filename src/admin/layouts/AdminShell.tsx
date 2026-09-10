@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
 import {
@@ -352,7 +352,15 @@ export function AdminShell() {
             <SupportChatAlertsBanner />
             {canAccessAdminPage(role, 'moderation') ? <ModerationAlertsBanner /> : null}
             {canAccessAdminPath(location.pathname, role) ? (
-              <Outlet />
+              <Suspense
+                fallback={
+                  <p style={{ color: 'var(--adm-muted)', padding: 16 }}>
+                    جاري تحميل الصفحة...
+                  </p>
+                }
+              >
+                <Outlet />
+              </Suspense>
             ) : (
               <p className="adm-error">ليست لديك صلاحية لعرض هذه الصفحة حسب دورك.</p>
             )}

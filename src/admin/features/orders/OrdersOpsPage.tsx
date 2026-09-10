@@ -110,12 +110,12 @@ export function OrdersOpsPage() {
     void refresh();
   }, [refresh]);
 
-  // تحديث تلقائي صامت كل 15 ثانية — لا يلمع «جاري التحميل»، تظهر الطلبات
-  // المقبولة (مندوب/كابتن) فوراً دون تشويش.
+  // تحديث تلقائي صامت كل 30 ثانية — أبطأ عند إخفاء التبويب.
   useEffect(() => {
     const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       void refresh({ silent: true });
-    }, 15000);
+    }, 30000);
     return () => window.clearInterval(timer);
   }, [refresh]);
 

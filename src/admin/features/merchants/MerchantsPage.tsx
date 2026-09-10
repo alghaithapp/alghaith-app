@@ -44,8 +44,8 @@ export function MerchantsPage() {
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 15;
   const { data = [], isLoading } = useQuery({
-    queryKey: ['merchants'],
-    queryFn: () => loadMerchants(token),
+    queryKey: ['merchants', 'lite'],
+    queryFn: () => loadMerchants(token, { lite: true }),
   });
 
   const filtered = useMemo(() => {

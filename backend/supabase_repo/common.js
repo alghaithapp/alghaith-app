@@ -377,6 +377,11 @@ async function selectMany(table, filters = [], orderBy = null, limit = null, off
   const supabase = assertSupabaseAdmin();
   let query = supabase.from(table).select();
   for (const filter of filters) {
+    const method = String(filter?.method || '').trim();
+    if (method === 'or') {
+      query = query.or(String(filter.value || ''));
+      continue;
+    }
     query = query[filter.method](filter.column, filter.value);
   }
   if (orderBy) {

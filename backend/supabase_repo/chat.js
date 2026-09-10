@@ -1240,16 +1240,18 @@ function formatSupportThreadForAdmin(row, allRows) {
   };
 }
 
-async function getSupportThreadsForAdmin(adminPhone) {
+async function getSupportThreadsForAdmin(adminPhone, query = {}) {
   await assertAdminAccess(adminPhone);
   const supabase = assertSupabaseAdmin();
+  const lite =
+    query.lite === true || query.lite === '1' || query.lite === 'true';
 
   let result = await supabase
     .from('chat_messages')
     .select(`${INBOX_COLUMNS_BASE}, read_at`)
     .eq('thread_type', 'support')
     .order('created_at', { ascending: false })
-    .limit(500);
+    .limit(lite ? 200 : 500);
 
   if (result.error && isMissingColumnError(result.error, 'read_at')) {
     result = await supabase
@@ -1257,7 +1259,7 @@ async function getSupportThreadsForAdmin(adminPhone) {
       .select(INBOX_COLUMNS_BASE)
       .eq('thread_type', 'support')
       .order('created_at', { ascending: false })
-      .limit(500);
+      .limit(lite ? 200 : 500);
   }
   if (result.error && isMissingColumnError(result.error, 'sender_name')) {
     result = await supabase
@@ -1267,7 +1269,7 @@ async function getSupportThreadsForAdmin(adminPhone) {
       )
       .eq('thread_type', 'support')
       .order('created_at', { ascending: false })
-      .limit(500);
+      .limit(lite ? 200 : 500);
   }
   if (result.error) throw new Error(mapChatDbError(result.error));
 
@@ -1279,7 +1281,15 @@ async function getSupportThreadsForAdmin(adminPhone) {
     threads.set(key, formatSupportThreadForAdmin(row, rows));
   }
 
-  const summaries = Array.from(threads.values());
+  const summaries = Array.from(threads.values()).sort(
+    (a, b) => new Date(b.last_at).getTime() - new Date(a.last_at).getTime()
+  );
+
+  // استطلاع الشارات: بدون enrich لكل محادثة (N+1 ثقيل).
+  if (lite) {
+    return summaries.slice(0, 60);
+  }
+
   const enriched = await Promise.all(
     summaries.map(async (summary) => {
       const context = await buildThreadContext(

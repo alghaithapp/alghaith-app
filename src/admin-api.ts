@@ -260,16 +260,29 @@ export async function verifyCode(phone: string, code: string): Promise<AdminSess
   });
 }
 
-export async function loadAdminReports(token: string): Promise<AdminReports> {
-  // التقرير الكامل للوحة الإحصائيات. عند ضغط القاعدة يرجع الخادم lite تلقائياً.
-  return request<AdminReports>(DATABASE_API_BASE_URL, '/db/admin/reports?mode=full', {
-    token,
-    timeoutMs: 30000,
-  });
+export async function loadAdminReports(
+  token: string,
+  mode: 'lite' | 'full' = 'full',
+): Promise<AdminReports> {
+  return request<AdminReports>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/reports?mode=${mode === 'lite' ? 'lite' : 'full'}`,
+    {
+      token,
+      timeoutMs: mode === 'lite' ? 12000 : 30000,
+    },
+  );
 }
 
-export async function loadMerchants(token: string): Promise<MerchantSummary[]> {
-  return request<MerchantSummary[]>(DATABASE_API_BASE_URL, '/db/admin/merchants', { token });
+export async function loadMerchants(
+  token: string,
+  opts: { lite?: boolean } = {},
+): Promise<MerchantSummary[]> {
+  const qs = opts.lite ? '?lite=1' : '';
+  return request<MerchantSummary[]>(DATABASE_API_BASE_URL, `/db/admin/merchants${qs}`, {
+    token,
+    timeoutMs: opts.lite ? 20000 : 45000,
+  });
 }
 
 export async function loadProfessionals(token: string): Promise<ProfessionalSummary[]> {
@@ -1191,8 +1204,16 @@ export interface SupportCustomerContext {
   refreshedAt: string;
 }
 
-export async function loadSupportThreads(token: string): Promise<SupportChatThread[]> {
-  return request<SupportChatThread[]>(DATABASE_API_BASE_URL, '/db/admin/support-threads', { token });
+export async function loadSupportThreads(
+  token: string,
+  opts: { lite?: boolean } = {},
+): Promise<SupportChatThread[]> {
+  const qs = opts.lite ? '?lite=1' : '';
+  return request<SupportChatThread[]>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/support-threads${qs}`,
+    { token, timeoutMs: opts.lite ? 12000 : 30000 },
+  );
 }
 
 export async function loadSupportMessages(
@@ -1387,6 +1408,13 @@ export async function loadAdminTaxiTripsFiltered(
     period?: 'today' | 'week' | 'month' | 'all';
     page?: number;
     limit?: number;
+    /** استطلاع خفيف للتنبيهات — بدون إحصاءات ثقيلة */
+    lite?: boolean;
+    includeStats?: boolean;
+    /** عدّادات فقط بدون قائمة */
+    statsOnly?: boolean;
+    /** سجلات إشعارات الدفع (ثقيلة — عند التوسيع فقط) */
+    includePushAudit?: boolean;
   } = {},
 ) {
   const qs = new URLSearchParams();
@@ -1396,12 +1424,18 @@ export async function loadAdminTaxiTripsFiltered(
   if (params.period) qs.set('period', params.period);
   if (params.page) qs.set('page', String(params.page));
   if (params.limit) qs.set('limit', String(params.limit));
+  if (params.lite) qs.set('lite', '1');
+  if (params.includeStats === false) qs.set('includeStats', '0');
+  if (params.statsOnly) qs.set('statsOnly', '1');
+  if (params.includePushAudit) qs.set('includePushAudit', '1');
   const query = qs.toString() ? `?${qs}` : '';
   return request<{
     items: AdminTaxiTrip[];
     total: number;
     page: number;
     limit: number;
+    deferred?: boolean;
+    message?: string;
     stats?: {
       period?: 'today' | 'week' | 'month' | 'all';
       total: number;
@@ -1412,7 +1446,7 @@ export async function loadAdminTaxiTripsFiltered(
       activeLive?: number;
       completed: number;
       cancelled: number;
-      completedFareTotal: number;
+      completedFareTotal?: number;
       avgCompletedFare?: number;
       completionRate?: number;
       cancelRate?: number;
@@ -1424,7 +1458,10 @@ export async function loadAdminTaxiTripsFiltered(
   }>(
     DATABASE_API_BASE_URL,
     `/db/admin/taxi/trips${query}`,
-    { token },
+    {
+      token,
+      timeoutMs: params.lite || params.statsOnly ? 15000 : params.includeStats === false ? 20000 : 45000,
+    },
   );
 }
 
@@ -1862,8 +1899,16 @@ export async function enableAdminKashierStore(
   });
 }
 
-export async function loadAdminLiveOverview(token: string) {
-  return request<AdminLiveOverview>(DATABASE_API_BASE_URL, '/db/admin/live/overview', { token });
+export async function loadAdminLiveOverview(
+  token: string,
+  opts: { skipPush?: boolean } = {},
+) {
+  const qs = opts.skipPush === false ? '' : '?skipPush=1';
+  return request<AdminLiveOverview>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/live/overview${qs}`,
+    { token, timeoutMs: 25000 },
+  );
 }
 
 export async function adminUnifiedSearch(token: string, q: string) {
@@ -1874,8 +1919,15 @@ export async function adminUnifiedSearch(token: string, q: string) {
   );
 }
 
-export async function loadSupportTickets(token: string, status?: string) {
-  const query = status ? `?status=${encodeURIComponent(status)}` : '';
+export async function loadSupportTickets(
+  token: string,
+  status?: string,
+  opts: { limit?: number } = {},
+) {
+  const qs = new URLSearchParams();
+  if (status) qs.set('status', status);
+  if (opts.limit) qs.set('limit', String(opts.limit));
+  const query = qs.toString() ? `?${qs}` : '';
   return request<SupportTicket[]>(DATABASE_API_BASE_URL, `/db/admin/support-tickets${query}`, {
     token,
   });

@@ -145,7 +145,9 @@ router.get('/admin/merchants', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const merchants = await getAllMerchants(phone);
+    const merchants = await getAllMerchants(phone, {
+      lite: parseQueryValue(req.query.lite),
+    });
     return res.json(merchants);
   } catch (error) {
     console.error('admin merchants error:', error);
@@ -232,18 +234,7 @@ router.get('/admin/taxi/trips', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    if (
-      deferAdminPollIfCircuit(res, {
-        items: [],
-        total: 0,
-        page: Number(req.query.page ?? 1) || 1,
-        limit: Number(req.query.limit ?? 100) || 100,
-        stats: { pending: 0, active: 0, completed: 0, cancelled: 0, completedFareTotal: 0 },
-        deferred: true,
-      })
-    ) {
-      return;
-    }
+    // لا نُرجع قائمة فارغة صامتة عند ضغط الدائرة — لوحة التشغيل تحتاج بيانات حقيقية.
     const adminOps = require('../supabase_repo/admin_ops');
     const trips = await adminOps.getAdminTaxiTripsFiltered(phone, {
       status: parseQueryValue(req.query.status),
@@ -252,18 +243,23 @@ router.get('/admin/taxi/trips', async (req, res) => {
       period: parseQueryValue(req.query.period),
       page: Number(req.query.page ?? 1),
       limit: Number(req.query.limit ?? 100),
+      lite: parseQueryValue(req.query.lite),
+      includeStats: parseQueryValue(req.query.includeStats),
+      statsOnly: parseQueryValue(req.query.statsOnly),
+      includePushAudit: parseQueryValue(req.query.includePushAudit),
     });
     return res.json(trips);
   } catch (error) {
     console.error('admin taxi trips error:', error);
     if (isBusyAdminError(error)) {
-      return res.json({
+      return res.status(503).json({
+        message: 'الخادم مشغول أو بطيء حالياً. حدّث الصفحة وحاول مرة أخرى.',
+        deferred: true,
         items: [],
         total: 0,
         page: 1,
         limit: 25,
         stats: {},
-        deferred: true,
       });
     }
     const message = error?.message || 'Failed to load taxi trips.';
@@ -1641,7 +1637,9 @@ router.get('/admin/support-threads', async (req, res) => {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     if (deferAdminPollIfCircuit(res, [])) return;
-    const threads = await getSupportThreadsForAdmin(phone);
+    const threads = await getSupportThreadsForAdmin(phone, {
+      lite: parseQueryValue(req.query.lite),
+    });
     return res.json(threads);
   } catch (error) {
     console.error('admin support threads error:', error);
@@ -1775,6 +1773,7 @@ router.get('/admin/orders', async (req, res) => {
       orderNumber: parseQueryValue(req.query.orderNumber),
       merchantPhone: parseQueryValue(req.query.merchantPhone),
       limit: Number(req.query.limit ?? 80),
+      lite: parseQueryValue(req.query.lite),
     });
     return res.json(orders);
   } catch (error) {
@@ -2012,7 +2011,10 @@ router.get('/admin/live/overview', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const overview = await adminOps.getAdminLiveOverview(phone);
+    const overview = await adminOps.getAdminLiveOverview(phone, {
+      skipPush: parseQueryValue(req.query.skipPush),
+      lite: parseQueryValue(req.query.lite),
+    });
     return res.json(overview);
   } catch (error) {
     return adminOpsError(res, error, 'Failed to load live overview.');

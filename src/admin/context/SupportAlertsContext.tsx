@@ -20,7 +20,7 @@ import {
   showDesktopNotification,
 } from '../utils/browserNotifications';
 
-const POLL_MS = 10_000;
+const POLL_MS = 30_000;
 
 type SupportChatAlert = {
   key: string;
@@ -108,7 +108,7 @@ export function SupportAlertsProvider({ children }: { children: React.ReactNode 
     if (!token) return;
     try {
       if (canChat) {
-        const threads = await loadSupportThreads(token);
+        const threads = await loadSupportThreads(token, { lite: true });
         const unread = threads.reduce((sum, row) => sum + (Number(row.unread_count) || 0), 0);
         if (!chatBaselineRef.current) {
           chatBaselineRef.current = true;
@@ -136,7 +136,7 @@ export function SupportAlertsProvider({ children }: { children: React.ReactNode 
         setUnreadChatCount(unread);
       }
       if (canTickets) {
-        const tickets = await loadSupportTickets(token, 'pending');
+        const tickets = await loadSupportTickets(token, 'pending', { limit: 25 });
         if (!ticketBaselineRef.current) {
           tickets.forEach((t) => seenTicketIdsRef.current.add(t.id));
           ticketBaselineRef.current = true;

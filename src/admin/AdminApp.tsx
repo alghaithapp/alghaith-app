@@ -1,69 +1,253 @@
-import React from 'react';
+import React, { lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import './styles/theme.css';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AdminShell } from './layouts/AdminShell';
 import { LoginPage } from './features/auth/LoginPage';
-import { DashboardPage } from './features/dashboard/DashboardPage';
-import { AccountsPage } from './features/accounts/AccountsPage';
-import { RegisterCustomerPage } from './features/customers/RegisterCustomerPage';
-import { MerchantsPage } from './features/merchants/MerchantsPage';
-import { MerchantDetailPage } from './features/merchants/MerchantDetailPage';
-import { RegisterMerchantPage } from './features/merchants/RegisterMerchantPage';
-import { RegisterDoctorPage } from './features/doctors/RegisterDoctorPage';
-import { RegisterPharmacyPage } from './features/pharmacies/RegisterPharmacyPage';
-import { RegisterLabPage } from './features/labs/RegisterLabPage';
-import { RegisterProfessionalPage } from './features/professionals/RegisterProfessionalPage';
-import { ProfessionalCategoriesPage } from './features/professionals/ProfessionalCategoriesPage';
-import { ProfessionalsLayout } from './features/professionals/ProfessionalsLayout';
-import { ProfessionalsOverviewPage } from './features/professionals/ProfessionalsOverviewPage';
-import { AllProfessionalsPage, PendingProfessionalsPage } from './features/professionals/pages';
-import { ProfessionalDetailPage } from './features/professionals/ProfessionalDetailPage';
-import { PushNotificationsPage } from './features/notifications/PushNotificationsPage';
-import { MaintenancePage } from './features/settings/MaintenancePage';
-import { FeatureFlagsPage } from './features/settings/FeatureFlagsPage';
-import { HomeCategoriesPage } from './features/settings/HomeCategoriesPage';
-import { AppUpdatePage } from './features/settings/AppUpdatePage';
-import { OpsSettingsPage } from './features/settings/OpsSettingsPage';
-import { AuditLogsPage } from './features/audit/AuditLogsPage';
-import { TaxiPlacesPage } from './features/taxi/TaxiPlacesPage';
-import { TaxiOpsPage } from './features/taxi/TaxiOpsPage';
-import { TaxiDeliveryPage } from './features/taxi/TaxiDeliveryPage';
-import { PhoneTaxiPage } from './features/taxi/PhoneTaxiPage';
-import { TaxiRatingsPage } from './features/taxi/TaxiRatingsPage';
-import { TaxiDriverCancellationsPage } from './features/taxi/TaxiDriverCancellationsPage';
-import { SupportChatPage } from './features/support-chat/SupportChatPage';
-import { DeliveryAssigneeCancellationsPage } from './features/orders/DeliveryAssigneeCancellationsPage';
-import { OrdersOpsPage } from './features/orders/OrdersOpsPage';
-import { KashierOpsPage } from './features/kashier/KashierOpsPage';
-import { LiveOpsPage } from './features/live/LiveOpsPage';
-import { UnifiedSearchPage } from './features/search/UnifiedSearchPage';
-import { SupportTicketsPage } from './features/tickets/SupportTicketsPage';
-import {
-  OperatorsListPage,
-  OperatorDetailPage,
-  RegisterDriverPage,
-  RegisterCourierPage,
-} from './features/operators/pages';
-import { AdminsPage } from './features/admins/AdminsPage';
-import { HealthBeautyLayout } from './features/health-beauty/HealthBeautyLayout';
-import { HealthBeautyOverviewPage } from './features/health-beauty/HealthBeautyOverviewPage';
-import { DoctorsListPage, LabsListPage, PharmaciesListPage } from './features/health-beauty/pages';
-import { ModerationLayout } from './features/moderation/ModerationLayout';
-import { ModerationOverviewPage } from './features/moderation/ModerationOverviewPage';
-import { PendingAccountsPage } from './features/moderation/PendingAccountsPage';
-import {
-  PendingCatalogProductsPage,
-  PendingCarsPage,
-  PendingCouriersPage,
-  PendingDriversPage,
-  PendingHealthBeautyAccountsPage,
-  PendingOffersPage,
-  PendingRealEstatePage,
-  PendingTourismAccountsPage,
-  PendingUsedPage,
-  ModerationProfessionalsPage,
-} from './features/moderation/pages';
+
+/** تحميل الصفحة عند فتح مسارها فقط — لا يُحمَّل كل JS اللوحة دفعة واحدة. */
+function lazyNamed<T extends Record<string, unknown>, K extends keyof T>(
+  loader: () => Promise<T>,
+  exportName: K,
+) {
+  return lazy(async () => {
+    const mod = await loader();
+    return { default: mod[exportName] as React.ComponentType };
+  });
+}
+
+const DashboardPage = lazyNamed(
+  () => import('./features/dashboard/DashboardPage'),
+  'DashboardPage',
+);
+const AccountsPage = lazyNamed(
+  () => import('./features/accounts/AccountsPage'),
+  'AccountsPage',
+);
+const RegisterCustomerPage = lazyNamed(
+  () => import('./features/customers/RegisterCustomerPage'),
+  'RegisterCustomerPage',
+);
+const MerchantsPage = lazyNamed(
+  () => import('./features/merchants/MerchantsPage'),
+  'MerchantsPage',
+);
+const MerchantDetailPage = lazyNamed(
+  () => import('./features/merchants/MerchantDetailPage'),
+  'MerchantDetailPage',
+);
+const RegisterMerchantPage = lazyNamed(
+  () => import('./features/merchants/RegisterMerchantPage'),
+  'RegisterMerchantPage',
+);
+const RegisterDoctorPage = lazyNamed(
+  () => import('./features/doctors/RegisterDoctorPage'),
+  'RegisterDoctorPage',
+);
+const RegisterPharmacyPage = lazyNamed(
+  () => import('./features/pharmacies/RegisterPharmacyPage'),
+  'RegisterPharmacyPage',
+);
+const RegisterLabPage = lazyNamed(
+  () => import('./features/labs/RegisterLabPage'),
+  'RegisterLabPage',
+);
+const RegisterProfessionalPage = lazyNamed(
+  () => import('./features/professionals/RegisterProfessionalPage'),
+  'RegisterProfessionalPage',
+);
+const ProfessionalCategoriesPage = lazyNamed(
+  () => import('./features/professionals/ProfessionalCategoriesPage'),
+  'ProfessionalCategoriesPage',
+);
+const ProfessionalsLayout = lazyNamed(
+  () => import('./features/professionals/ProfessionalsLayout'),
+  'ProfessionalsLayout',
+);
+const ProfessionalsOverviewPage = lazyNamed(
+  () => import('./features/professionals/ProfessionalsOverviewPage'),
+  'ProfessionalsOverviewPage',
+);
+const AllProfessionalsPage = lazyNamed(
+  () => import('./features/professionals/pages'),
+  'AllProfessionalsPage',
+);
+const ProfessionalDetailPage = lazyNamed(
+  () => import('./features/professionals/ProfessionalDetailPage'),
+  'ProfessionalDetailPage',
+);
+const PushNotificationsPage = lazyNamed(
+  () => import('./features/notifications/PushNotificationsPage'),
+  'PushNotificationsPage',
+);
+const MaintenancePage = lazyNamed(
+  () => import('./features/settings/MaintenancePage'),
+  'MaintenancePage',
+);
+const FeatureFlagsPage = lazyNamed(
+  () => import('./features/settings/FeatureFlagsPage'),
+  'FeatureFlagsPage',
+);
+const HomeCategoriesPage = lazyNamed(
+  () => import('./features/settings/HomeCategoriesPage'),
+  'HomeCategoriesPage',
+);
+const AppUpdatePage = lazyNamed(
+  () => import('./features/settings/AppUpdatePage'),
+  'AppUpdatePage',
+);
+const OpsSettingsPage = lazyNamed(
+  () => import('./features/settings/OpsSettingsPage'),
+  'OpsSettingsPage',
+);
+const AuditLogsPage = lazyNamed(
+  () => import('./features/audit/AuditLogsPage'),
+  'AuditLogsPage',
+);
+const TaxiPlacesPage = lazyNamed(
+  () => import('./features/taxi/TaxiPlacesPage'),
+  'TaxiPlacesPage',
+);
+const TaxiOpsPage = lazyNamed(
+  () => import('./features/taxi/TaxiOpsPage'),
+  'TaxiOpsPage',
+);
+const TaxiDeliveryPage = lazyNamed(
+  () => import('./features/taxi/TaxiDeliveryPage'),
+  'TaxiDeliveryPage',
+);
+const PhoneTaxiPage = lazyNamed(
+  () => import('./features/taxi/PhoneTaxiPage'),
+  'PhoneTaxiPage',
+);
+const TaxiRatingsPage = lazyNamed(
+  () => import('./features/taxi/TaxiRatingsPage'),
+  'TaxiRatingsPage',
+);
+const TaxiDriverCancellationsPage = lazyNamed(
+  () => import('./features/taxi/TaxiDriverCancellationsPage'),
+  'TaxiDriverCancellationsPage',
+);
+const SupportChatPage = lazyNamed(
+  () => import('./features/support-chat/SupportChatPage'),
+  'SupportChatPage',
+);
+const DeliveryAssigneeCancellationsPage = lazyNamed(
+  () => import('./features/orders/DeliveryAssigneeCancellationsPage'),
+  'DeliveryAssigneeCancellationsPage',
+);
+const OrdersOpsPage = lazyNamed(
+  () => import('./features/orders/OrdersOpsPage'),
+  'OrdersOpsPage',
+);
+const KashierOpsPage = lazyNamed(
+  () => import('./features/kashier/KashierOpsPage'),
+  'KashierOpsPage',
+);
+const LiveOpsPage = lazyNamed(
+  () => import('./features/live/LiveOpsPage'),
+  'LiveOpsPage',
+);
+const UnifiedSearchPage = lazyNamed(
+  () => import('./features/search/UnifiedSearchPage'),
+  'UnifiedSearchPage',
+);
+const SupportTicketsPage = lazyNamed(
+  () => import('./features/tickets/SupportTicketsPage'),
+  'SupportTicketsPage',
+);
+const OperatorsListPage = lazyNamed(
+  () => import('./features/operators/pages'),
+  'OperatorsListPage',
+);
+const OperatorDetailPage = lazyNamed(
+  () => import('./features/operators/pages'),
+  'OperatorDetailPage',
+);
+const RegisterDriverPage = lazyNamed(
+  () => import('./features/operators/pages'),
+  'RegisterDriverPage',
+);
+const RegisterCourierPage = lazyNamed(
+  () => import('./features/operators/pages'),
+  'RegisterCourierPage',
+);
+const AdminsPage = lazyNamed(
+  () => import('./features/admins/AdminsPage'),
+  'AdminsPage',
+);
+const HealthBeautyLayout = lazyNamed(
+  () => import('./features/health-beauty/HealthBeautyLayout'),
+  'HealthBeautyLayout',
+);
+const HealthBeautyOverviewPage = lazyNamed(
+  () => import('./features/health-beauty/HealthBeautyOverviewPage'),
+  'HealthBeautyOverviewPage',
+);
+const DoctorsListPage = lazyNamed(
+  () => import('./features/health-beauty/pages'),
+  'DoctorsListPage',
+);
+const LabsListPage = lazyNamed(
+  () => import('./features/health-beauty/pages'),
+  'LabsListPage',
+);
+const PharmaciesListPage = lazyNamed(
+  () => import('./features/health-beauty/pages'),
+  'PharmaciesListPage',
+);
+const ModerationLayout = lazyNamed(
+  () => import('./features/moderation/ModerationLayout'),
+  'ModerationLayout',
+);
+const ModerationOverviewPage = lazyNamed(
+  () => import('./features/moderation/ModerationOverviewPage'),
+  'ModerationOverviewPage',
+);
+const PendingAccountsPage = lazyNamed(
+  () => import('./features/moderation/PendingAccountsPage'),
+  'PendingAccountsPage',
+);
+const PendingCatalogProductsPage = lazyNamed(
+  () => import('./features/moderation/pages'),
+  'PendingCatalogProductsPage',
+);
+const PendingCarsPage = lazyNamed(
+  () => import('./features/moderation/pages'),
+  'PendingCarsPage',
+);
+const PendingCouriersPage = lazyNamed(
+  () => import('./features/moderation/pages'),
+  'PendingCouriersPage',
+);
+const PendingDriversPage = lazyNamed(
+  () => import('./features/moderation/pages'),
+  'PendingDriversPage',
+);
+const PendingHealthBeautyAccountsPage = lazyNamed(
+  () => import('./features/moderation/pages'),
+  'PendingHealthBeautyAccountsPage',
+);
+const PendingOffersPage = lazyNamed(
+  () => import('./features/moderation/pages'),
+  'PendingOffersPage',
+);
+const PendingRealEstatePage = lazyNamed(
+  () => import('./features/moderation/pages'),
+  'PendingRealEstatePage',
+);
+const PendingTourismAccountsPage = lazyNamed(
+  () => import('./features/moderation/pages'),
+  'PendingTourismAccountsPage',
+);
+const PendingUsedPage = lazyNamed(
+  () => import('./features/moderation/pages'),
+  'PendingUsedPage',
+);
+const ModerationProfessionalsPage = lazyNamed(
+  () => import('./features/moderation/pages'),
+  'ModerationProfessionalsPage',
+);
 
 function ProtectedRoutes() {
   const { token, role, isLoading, authError, refreshRole } = useAuth();

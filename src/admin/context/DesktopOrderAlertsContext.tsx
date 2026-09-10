@@ -28,7 +28,7 @@ import {
 import { useAdminOpsRealtime, type AdminLiveOpsEvent } from './AdminOpsRealtimeContext';
 import { useAdminToken, useAuth } from './AuthContext';
 
-const POLL_MS = 15_000;
+const POLL_MS = 30_000;
 const POLL_FAST_MS = 8_000;
 const MAX_SEEN = 200;
 
@@ -230,7 +230,7 @@ export function DesktopOrderAlertsProvider({ children }: { children: React.React
 
     const pollOrders = async () => {
       if (!canWatchOrders) return;
-      const rows = await loadAdminOrders(token, { limit: '25' });
+      const rows = await loadAdminOrders(token, { limit: '25', lite: '1' });
       if (cancelled) return;
       const ids = rows.map((row) => String(row.id || '').trim()).filter(Boolean);
       if (!orderBaselineReadyRef.current) {
@@ -270,6 +270,7 @@ export function DesktopOrderAlertsProvider({ children }: { children: React.React
       const result = await loadAdminTaxiTripsFiltered(token, {
         status: 'pending',
         limit: 25,
+        lite: true,
       });
       if (cancelled) return;
       const rows = result.items || [];
@@ -308,6 +309,8 @@ export function DesktopOrderAlertsProvider({ children }: { children: React.React
       }
     };
 
+    // Socket للإشعارات الفورية + استطلاع HTTP احتياطي أبطأ عند الاتصال
+    // حتى لا تُفقد الطلبات إن انقطع البث أو تأخر.
     const poll = async () => {
       await Promise.allSettled([pollOrders(), pollTaxi()]);
     };

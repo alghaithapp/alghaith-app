@@ -749,24 +749,31 @@ function enrichMerchantSummaryFromState(summary, state) {
   return next;
 }
 
-async function getAllMerchants(adminPhone) {
+async function getAllMerchants(adminPhone, query = {}) {
   await assertAdminAccess(adminPhone);
   await syncMissingMerchantProfilesFromAppState();
+  const lite =
+    query.lite === true || query.lite === '1' || query.lite === 'true';
 
-  const [merchants, orders] = await Promise.all([
-    selectMany('merchant_profiles', [], { column: 'store_name', ascending: true }),
-    // تحديث: نحدد عدد الطلبات إلى 500 لتقليل وقت التحميل
-    selectMany('customer_orders', [], { column: 'updated_at', ascending: false }, 500),
-  ]);
+  const merchants = await selectMany(
+    'merchant_profiles',
+    [],
+    { column: 'store_name', ascending: true },
+  );
+  const orders = lite
+    ? []
+    : await selectMany('customer_orders', [], { column: 'updated_at', ascending: false }, 500);
   await syncProfileSubCategoriesFromAppState(merchants);
   const userPhones = merchants.map((m) => m.phone).filter(Boolean);
 
-  const allProducts = await selectMany(
-    'merchant_products',
-    [],
-    { column: 'created_at', ascending: false },
-    5000
-  );
+  const allProducts = lite
+    ? []
+    : await selectMany(
+        'merchant_products',
+        [],
+        { column: 'created_at', ascending: false },
+        5000,
+      );
   const productStatsByPhone = new Map();
   for (const row of allProducts) {
     const phone = String(row.phone || '').trim();
@@ -5049,6 +5056,7 @@ async function loadModerationPendingSummaryLite() {
     realEstateCount,
     carsCount,
     usedCount,
+    offersCount,
     merchantPending,
     professionalPending,
     pendingMerchantAccounts,
@@ -5088,6 +5096,13 @@ async function loadModerationPendingSummaryLite() {
         .from('merchant_products')
         .select('*', { count: 'exact', head: true })
         .eq('category', 'used')
+        .eq('approval_status', 'pending'),
+    ),
+    softCount('offers', (sb) =>
+      sb
+        .from('merchant_products')
+        .select('*', { count: 'exact', head: true })
+        .eq('category', 'offers')
         .eq('approval_status', 'pending'),
     ),
     softCount('merchants', (sb) =>
@@ -5137,6 +5152,7 @@ async function loadModerationPendingSummaryLite() {
     if (category === 'real_estate') reviewPath = '/admin/moderation/real-estate';
     else if (category === 'cars') reviewPath = '/admin/moderation/cars';
     else if (category === 'used') reviewPath = '/admin/moderation/used';
+    else if (category === 'offers') reviewPath = '/admin/moderation/offers';
     const name = String(product.name_ar || product.name || 'محتوى جديد').trim();
     items.push({
       key: `product:${id}`,
@@ -5192,11 +5208,12 @@ async function loadModerationPendingSummaryLite() {
   const counts = {
     products: Math.max(
       0,
-      productsCount - realEstateCount - carsCount - usedCount,
+      productsCount - realEstateCount - carsCount - usedCount - offersCount,
     ),
     realEstate: realEstateCount,
     cars: carsCount,
     used: usedCount,
+    offers: offersCount,
     accounts: Math.max(
       0,
       merchantPending - professionalPending - healthBeautyCount - tourismCount,
@@ -5213,6 +5230,7 @@ async function loadModerationPendingSummaryLite() {
     counts.realEstate +
     counts.cars +
     counts.used +
+    counts.offers +
     counts.accounts +
     counts.tourism +
     counts.healthBeauty +
@@ -5225,6 +5243,7 @@ async function loadModerationPendingSummaryLite() {
     `re${counts.realEstate}`,
     `c${counts.cars}`,
     `u${counts.used}`,
+    `o${counts.offers}`,
     `a${counts.accounts}`,
     `t${counts.tourism}`,
     `hb${counts.healthBeauty}`,

@@ -114,7 +114,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 height: 52,
                 child: Center(
                   child: Text(
-                    '??????',
+                    'طلباتي',
                     style: TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 18,
@@ -132,10 +132,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
               children: [
-                _filterChip('????', _OrdersFilter.all),
-                _filterChip('??? ???????', _OrdersFilter.inProgress),
-                _filterChip('??????', _OrdersFilter.completed),
-                _filterChip('?????', _OrdersFilter.cancelled),
+                _filterChip('الكل', _OrdersFilter.all),
+                _filterChip('قيد التنفيذ', _OrdersFilter.inProgress),
+                _filterChip('مكتملة', _OrdersFilter.completed),
+                _filterChip('ملغاة', _OrdersFilter.cancelled),
               ],
             ),
           ),
@@ -144,8 +144,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
               onRefresh: _refreshAll,
               child: _buildFeed(
                 items: items,
-                emptyTitle: '?? ???? ?????',
-                emptySubtitle: '????? ??????? ?????? ?????? ???? ???',
+                emptyTitle: 'لا توجد طلبات',
+                emptySubtitle: 'طلبات المتاجر ورحلات التكسي تظهر هنا',
               ),
             ),
           ),
@@ -356,10 +356,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
             ? const Color(0xFF2E7D32)
             : AppColors.primary;
     final title = request.taxiTypeLabelAr.trim().isEmpty
-        ? '????'
+        ? 'تكسي'
         : request.taxiTypeLabelAr;
     final subtitle =
-        '${request.pickupAddress} ? ${request.dropoffAddress}';
+        '${request.pickupAddress} ← ${request.dropoffAddress}';
     final rawId = request.id.trim();
     final idLabel = rawId.isEmpty
         ? 'TAXI'
@@ -413,7 +413,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               ),
               const SizedBox(width: 8),
               Text(
-                '${request.fare.toLocaleString()} ?.?',
+                '${request.fare.toLocaleString()} د.ع',
                 style: const TextStyle(
                   fontFamily: 'Cairo',
                   fontWeight: FontWeight.w900,
@@ -455,23 +455,23 @@ class _OrdersScreenState extends State<OrdersScreen> {
   String _formatActivityDate(DateTime at) {
     final local = at.toLocal();
     const months = [
-      '?????',
-      '??????',
-      '????',
-      '?????',
-      '????',
-      '?????',
-      '?????',
-      '?????',
-      '??????',
-      '??????',
-      '??????',
-      '??????',
+      'يناير',
+      'فبراير',
+      'مارس',
+      'أبريل',
+      'مايو',
+      'يونيو',
+      'يوليو',
+      'أغسطس',
+      'سبتمبر',
+      'أكتوبر',
+      'نوفمبر',
+      'ديسمبر',
     ];
     final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
     final minute = local.minute.toString().padLeft(2, '0');
-    final period = local.hour >= 12 ? '?' : '?';
-    return '${months[local.month - 1]} ${local.year} � $hour:$minute $period';
+    final period = local.hour >= 12 ? 'م' : 'ص';
+    return '${months[local.month - 1]} ${local.year} • $hour:$minute $period';
   }
 
   Future<void> _openTaxiActivity(TaxiRequest request) async {
@@ -494,8 +494,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
               waitingMinutes: request.waitingMinutes,
             ),
             resumeExisting: true,
-            transferred: request.statusAr.contains('?????') ||
-                request.statusAr.contains('????? ???'),
+            transferred: request.statusAr.contains('تحويل') ||
+                request.statusAr.contains('كابتن آخر'),
           ),
         ),
       );
@@ -520,10 +520,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final statusColor = _statusPillColor(order.statusKey);
     final storeName = (order.merchantStoreName ?? '').trim().isNotEmpty
         ? order.merchantStoreName!.trim()
-        : (order.isRestaurantOrder ? '????' : '????');
+        : (order.isRestaurantOrder ? 'مطعم' : 'متجر');
     final itemsLabel = order.itemsCount <= 0
-        ? '???? ?????'
-        : '${order.itemsCount} ${order.itemsCount == 1 ? '???' : '?????'}';
+        ? 'بدون أصناف'
+        : '${order.itemsCount} ${order.itemsCount == 1 ? 'صنف' : 'أصناف'}';
 
     final below = <Widget>[];
     if (order.statusKey == 'pending') {
@@ -541,12 +541,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
           runSpacing: 8,
           children: [
             _actionChip(
-              label: '?????? ??? ???????',
+              label: 'موافقة على التعديل',
               color: Colors.green,
               onTap: () => _confirmAdjustmentResponse(order, true),
             ),
             _actionChip(
-              label: '??? ???????',
+              label: 'رفض التعديل',
               color: Colors.red,
               onTap: () => _confirmAdjustmentResponse(order, false),
             ),
@@ -559,7 +559,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: _actionChip(
-            label: '????? ?????',
+            label: 'إلغاء الطلب',
             color: Colors.red,
             onTap: () => _confirmCancelRequest(order),
           ),
@@ -571,7 +571,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         const Align(
           alignment: AlignmentDirectional.centerStart,
           child: Text(
-            '????? ????? ??????? ?????? ?? ?????? ??????',
+            'أُلغي الطلب وسيُرجع المنتج أو الطعام للمتجر',
             style: TextStyle(
               fontFamily: 'Cairo',
               fontSize: 12,
@@ -587,7 +587,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         const Align(
           alignment: AlignmentDirectional.centerStart,
           child: Text(
-            '??????? ?????? ?????? ??? ???????',
+            'بانتظار موافقة التاجر على الإلغاء',
             style: TextStyle(
               fontFamily: 'Cairo',
               fontSize: 12,
@@ -605,7 +605,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           runSpacing: 8,
           children: [
             _actionChip(
-              label: '????? ?????',
+              label: 'إعادة الطلب',
               color: AppColors.primary,
               onTap: () {
                 final ok = checkout.reorderFromPreviousOrder(order);
@@ -613,8 +613,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   SnackBar(
                     content: Text(
                       ok
-                          ? '??? ????? ??? ????? ??? ?????.'
-                          : '???? ????? ????? ???? (???? ?? ?????? ?? ???? ??? ???).',
+                          ? 'تمت إضافة نفس الطلب إلى السلة.'
+                          : 'تعذر إعادة الطلب الآن (تحقق من المتجر أو وجود طلب نشط).',
                     ),
                   ),
                 );
@@ -622,7 +622,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
             ),
             if (isCompleted && !order.isRated)
               _actionChip(
-                label: '??? ??????',
+                label: 'قيم التاجر',
                 color: Colors.amber.shade700,
                 onTap: () => _showRatingDialog(order),
               ),
@@ -630,7 +630,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 (order.courierPhone?.trim().isNotEmpty ?? false) &&
                 !checkout.isCourierRated(order.id))
               _actionChip(
-                label: '??? ???????',
+                label: 'قيم المندوب',
                 color: const Color(0xFF4FA01A),
                 onTap: () => _showCourierRatingDialog(order),
               ),
@@ -645,7 +645,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Text(
-                  '?? ????? ??????? ?',
+                  'تم تقييم المندوب ✓',
                   style: TextStyle(
                     fontFamily: 'Cairo',
                     fontWeight: FontWeight.w700,
@@ -663,7 +663,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Text(
-                  '?? ??????? ?',
+                  'تم التقييم ✓',
                   style: TextStyle(
                     fontFamily: 'Cairo',
                     fontWeight: FontWeight.w700,
@@ -723,7 +723,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 ),
               ),
               Text(
-                '${order.price.toLocaleString()} ?.?',
+                '${order.price.toLocaleString()} د.ع',
                 style: TextStyle(
                   fontFamily: 'Cairo',
                   fontWeight: FontWeight.w900,
@@ -802,21 +802,21 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final confirmed = await showCupertinoDialog<bool>(
       context: context,
       builder: (dialogContext) => CupertinoAlertDialog(
-        title: Text(approve ? '?????? ??? ???????' : '??? ???????'),
+        title: Text(approve ? 'موافقة على التعديل' : 'رفض التعديل'),
         content: Text(
           approve
-              ? '???? ???? ????? ????? ${order.price.toLocaleString()} ?.? ???? ???????.'
-              : '???? ????? ????? ??????? ??? ???????.',
+              ? 'سيتم قبول الطلب بمبلغ ${order.price.toLocaleString()} د.ع وبدء التجهيز.'
+              : 'سيتم إلغاء الطلب بالكامل ولن يُنفَّذ.',
         ),
         actions: [
           CupertinoDialogAction(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('?????'),
+            child: const Text('تراجع'),
           ),
           CupertinoDialogAction(
             isDestructiveAction: !approve,
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(approve ? '??????' : '??? ???????'),
+            child: Text(approve ? 'موافقة' : 'رفض التعديل'),
           ),
         ],
       ),
@@ -830,8 +830,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
       SnackBar(
         content: Text(
           ok
-              ? (approve ? '?? ???? ????? ???????.' : '?? ????? ?????.')
-              : '???? ????? ???????. ???? ??????.',
+              ? (approve ? 'تم قبول الطلب المعدّل.' : 'تم إلغاء الطلب.')
+              : 'تعذر تنفيذ العملية. حاول مجدداً.',
         ),
       ),
     );
@@ -841,14 +841,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final isRestaurant = order.isRestaurantOrder;
     final reason = await showCancelReasonPickerDialog(
       context,
-      title: '????? ?????',
+      title: 'إلغاء الطلب',
       subtitle: order.statusKey == 'delivering' &&
               (order.deliveryStatusKey == 'picked_up' ||
                   order.deliveryStatusKey == 'on_way')
           ? (isRestaurant
-              ? '????? ?? ???????. ?????? ?????? ?????? ??? ???????. ???? ??? ???????.'
-              : '????? ?? ???????. ?????? ?????? ?????? ??? ???????. ???? ??? ???????.')
-          : '???? ????? ????? ?????? ???? ?????? ??????. ???? ??? ???????.',
+              ? 'الطلب مع المندوب. سيُرجع الطعام للمتجر بعد الإلغاء. اختر سبب الإلغاء.'
+              : 'الطلب مع المندوب. سيُرجع المنتج للمتجر بعد الإلغاء. اختر سبب الإلغاء.')
+          : 'سيتم إلغاء الطلب مباشرة بدون موافقة التاجر. اختر سبب الإلغاء.',
       options: isRestaurant
           ? CancelReasonPresets.restaurant
           : CancelReasonPresets.store,
@@ -864,8 +864,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
       SnackBar(
         content: Text(
           ok
-              ? '?? ????? ?????.'
-              : '???? ????? ?????. ???? ?? ???? ????? ?? ??? ????????.',
+              ? 'تم إلغاء الطلب.'
+              : 'تعذر إلغاء الطلب. تحقق من حالة الطلب أو أعد المحاولة.',
           style: const TextStyle(fontFamily: 'Cairo'),
         ),
       ),
@@ -882,10 +882,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
   Future<void> _showRatingDialog(ActiveOrder order) async {
     final result = await showStoreRatingSheet(
       context,
-      storeName: order.merchantStoreName ?? '??????',
+      storeName: order.merchantStoreName ?? 'المتجر',
       orderLabel: order.orderNumber.isEmpty
           ? null
-          : '??? #${order.orderNumber}',
+          : 'طلب #${order.orderNumber}',
     );
     if (result == null || !mounted) return;
 
@@ -899,7 +899,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            '????? ???????!',
+            'شكراً لتقييمك!',
             style: TextStyle(fontFamily: 'Cairo'),
           ),
         ),
@@ -909,7 +909,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            '???? ????? ???????. ???? ??????.',
+            'تعذر إرسال التقييم. حاول مجدداً.',
             style: TextStyle(fontFamily: 'Cairo'),
           ),
         ),
@@ -923,13 +923,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
     final result = await showStoreRatingSheet(
       context,
-      storeName: '????? ???????',
+      storeName: 'مندوب التوصيل',
       orderLabel: order.orderNumber.isEmpty
           ? null
-          : '??? #${order.orderNumber}',
-      title: '???? ???????',
-      subtitle: '??? ???? ????? ???????? ?????? ??????? ??? ????? ??????.',
-      commentHint: '????: ??? ????? ????? ??????',
+          : 'طلب #${order.orderNumber}',
+      title: 'قيّم المندوب',
+      subtitle: 'كيف كانت تجربة التوصيل؟ تقييمك يساعدنا على تحسين الخدمة.',
+      commentHint: 'مثال: وصل الطلب بسرعة وبأمان',
       headerIcon: Icons.delivery_dining_rounded,
     );
     if (result == null || !mounted) return;
@@ -945,7 +945,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            ok ? '????? ?????? ???????!' : '???? ????? ???????.',
+            ok ? 'شكراً لتقييم المندوب!' : 'تعذر إرسال التقييم.',
             style: const TextStyle(fontFamily: 'Cairo'),
           ),
         ),
@@ -955,7 +955,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            '???? ????? ???????. ???? ??????.',
+            'تعذر إرسال التقييم. حاول مجدداً.',
             style: TextStyle(fontFamily: 'Cairo'),
           ),
         ),

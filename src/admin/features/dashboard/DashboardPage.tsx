@@ -80,10 +80,19 @@ function StatusBars({ data }: { data: AdminReports }) {
 
 export function DashboardPage() {
   const token = useAdminToken();
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['admin-reports'],
-    queryFn: () => loadAdminReports(token),
+  const liteQuery = useQuery({
+    queryKey: ['admin-reports', 'lite'],
+    queryFn: () => loadAdminReports(token, 'lite'),
   });
+  const fullQuery = useQuery({
+    queryKey: ['admin-reports', 'full'],
+    queryFn: () => loadAdminReports(token, 'full'),
+  });
+
+  const data = fullQuery.data || liteQuery.data;
+  const isLoading = !data && (liteQuery.isLoading || fullQuery.isLoading);
+  const error = fullQuery.error || (!data ? liteQuery.error : null);
+  const isCompleting = Boolean(liteQuery.data && !fullQuery.data && fullQuery.isFetching);
 
   if (isLoading) return <p style={{ color: 'var(--adm-muted)' }}>جاري التحميل...</p>;
   if (error) return <p className="adm-error">{error instanceof Error ? error.message : 'خطأ'}</p>;
@@ -125,6 +134,7 @@ export function DashboardPage() {
           <h1>الإحصائيات</h1>
           <p style={{ margin: '4px 0 0', color: 'var(--adm-muted)', fontSize: 13 }}>
             الأعداد من قاعدة البيانات كاملة — المبيعات لآخر 30 يوماً من الطلبات المكتملة.
+            {isCompleting ? ' جاري اكتمال الرسوم البيانية…' : ''}
           </p>
         </div>
       </div>

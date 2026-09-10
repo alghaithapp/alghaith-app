@@ -25,7 +25,7 @@ class DeliveryEarningsScreen extends StatelessWidget {
       backgroundColor: const Color(0xFFF2F2F7),
       navigationBar: CupertinoNavigationBar(
         middle: Text(
-          '????? ???????',
+          'أرباح المندوب',
           style:
               const TextStyle(fontWeight: FontWeight.bold, fontFamily: 'Cairo'),
         ),
@@ -51,23 +51,23 @@ class DeliveryEarningsScreen extends StatelessWidget {
               childAspectRatio: 1.45,
               children: [
                 _StatCard(
-                  label: '?????? ???? ???????',
-                  value: '${total.toPrice()} ?.?',
+                  label: 'إجمالي رسوم التوصيل',
+                  value: '${total.toPrice()} د.ع',
                   color: const Color(0xFF4FA01A),
                 ),
                 _StatCard(
-                  label: '????? ?????',
-                  value: '${today.toPrice()} ?.?',
+                  label: 'أرباح اليوم',
+                  value: '${today.toPrice()} د.ع',
                   color: Colors.deepOrange,
                 ),
                 _StatCard(
-                  label: '????? 7 ????',
-                  value: '${week.toPrice()} ?.?',
+                  label: 'أرباح 7 أيام',
+                  value: '${week.toPrice()} د.ع',
                   color: Colors.green,
                 ),
                 _StatCard(
-                  label: '????? 30 ???',
-                  value: '${month.toPrice()} ?.?',
+                  label: 'أرباح 30 يوم',
+                  value: '${month.toPrice()} د.ع',
                   color: Colors.blue,
                 ),
               ],
@@ -84,14 +84,14 @@ class DeliveryEarningsScreen extends StatelessWidget {
                 children: [
                   Expanded(
                     child: _InfoKpi(
-                      label: '??? ??????? ????????',
+                      label: 'عدد الطلبات المكتملة',
                       value: '${completed.length}',
                     ),
                   ),
                   Expanded(
                     child: _InfoKpi(
-                      label: '????? ???? ???????',
-                      value: '${averageFee.toPrice()} ?.?',
+                      label: 'متوسط رسوم التوصيل',
+                      value: '${averageFee.toPrice()} د.ع',
                     ),
                   ),
                 ],
@@ -99,7 +99,7 @@ class DeliveryEarningsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             Text(
-              '??? ??????? ????????',
+              'آخر الطلبات المكتملة',
               style: const TextStyle(
                 fontFamily: 'Cairo',
                 fontWeight: FontWeight.w900,
@@ -115,7 +115,7 @@ class DeliveryEarningsScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Text(
-                  '?? ???? ????? ?????? ???',
+                  'لا توجد طلبات مكتملة بعد',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontFamily: 'Cairo',
@@ -209,7 +209,7 @@ class _CompletedOrderTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '??? #${order.orderNumber}',
+                  'طلب #${order.orderNumber}',
                   style: const TextStyle(
                     fontFamily: 'Cairo',
                     fontWeight: FontWeight.w900,
@@ -218,7 +218,7 @@ class _CompletedOrderTile extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   order.deliveredAt != null && order.deliveredAt!.trim().isNotEmpty
-                      ? '?? ???????: ${order.deliveredAt}'
+                      ? 'تم التسليم: ${order.deliveredAt}'
                       : order.itemsNameAr,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -232,7 +232,7 @@ class _CompletedOrderTile extends StatelessWidget {
             ),
           ),
           Text(
-            '${deliveryFee.toPrice()} ?.?',
+            '${deliveryFee.toPrice()} د.ع',
             style: const TextStyle(
               fontFamily: 'Cairo',
               fontWeight: FontWeight.w900,

@@ -1,101 +1,45 @@
 import React, { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import {
-  loadCouriers,
-  loadDrivers,
-  loadMerchants,
-  loadPendingProducts,
-  loadProfessionals,
-} from '../../../admin-api';
+import { loadModerationPendingSummary } from '../../../admin-api';
 import { useAdminToken } from '../../context/AuthContext';
-import {
-  countPendingMerchantAccounts,
-  isMerchantAccountPending,
-} from '../../utils/moderation';
-import { isHealthBeautyMerchant } from '../health-beauty/constants';
-
-function countPendingOperators<T extends { isApproved: boolean; approvalStatus: string }>(
-  rows: T[],
-) {
-  return rows.filter(
-    (r) => r.approvalStatus === 'pending' || (!r.isApproved && r.approvalStatus !== 'rejected'),
-  ).length;
-}
 
 export function ModerationOverviewPage() {
   const token = useAdminToken();
-  const { data: pendingProducts = [], isLoading: productsLoading } = useQuery({
-    queryKey: ['pending-products'],
-    queryFn: () => loadPendingProducts(token),
-  });
-  const { data: merchants = [], isLoading: merchantsLoading } = useQuery({
-    queryKey: ['merchants'],
-    queryFn: () => loadMerchants(token),
-  });
-  const { data: professionals = [], isLoading: prosLoading } = useQuery({
-    queryKey: ['professionals'],
-    queryFn: () => loadProfessionals(token),
-  });
-  const { data: drivers = [], isLoading: driversLoading } = useQuery({
-    queryKey: ['drivers'],
-    queryFn: () => loadDrivers(token),
-  });
-  const { data: couriers = [], isLoading: couriersLoading } = useQuery({
-    queryKey: ['couriers'],
-    queryFn: () => loadCouriers(token),
+  const { data, isLoading: loading } = useQuery({
+    queryKey: ['moderation-pending-summary'],
+    queryFn: () => loadModerationPendingSummary(token),
+    staleTime: 20_000,
   });
 
   const stats = useMemo(() => {
-    const pendingRealEstate = pendingProducts.filter((p) => p.category === 'real_estate').length;
-    const pendingCars = pendingProducts.filter((p) => p.category === 'cars').length;
-    const pendingUsed = pendingProducts.filter((p) => p.category === 'used').length;
-    const pendingOffers = pendingProducts.filter((p) => p.category === 'offers').length;
-    const pendingCatalog = pendingProducts.filter(
-      (p) => !['real_estate', 'cars', 'used', 'offers'].includes(p.category),
-    ).length;
-
-    const healthBeautyPending = merchants.filter(
-      (m) => isHealthBeautyMerchant(m) && isMerchantAccountPending(m),
-    ).length;
-
-    const accounts = countPendingMerchantAccounts(merchants, {
-      excludeServices: ['professionals', 'tourism', 'beauty', 'pharmacy'],
-    });
-    const tourism = countPendingMerchantAccounts(merchants, { serviceId: 'tourism' });
-    const professionalsPending = countPendingOperators(professionals);
-    const driversPending = countPendingOperators(drivers);
-    const couriersPending = countPendingOperators(couriers);
-
+    const counts = data?.counts;
+    const products = Number(counts?.products || 0);
+    const realEstate = Number(counts?.realEstate || 0);
+    const cars = Number(counts?.cars || 0);
+    const used = Number(counts?.used || 0);
+    const offers = Number(counts?.offers || 0);
+    const accounts = Number(counts?.accounts || 0);
+    const tourism = Number(counts?.tourism || 0);
+    const healthBeauty = Number(counts?.healthBeauty || 0);
+    const professionals = Number(counts?.professionals || 0);
+    const drivers = Number(counts?.drivers || 0);
+    const couriers = Number(counts?.couriers || 0);
     return {
+      products,
+      realEstate,
+      cars,
+      used,
+      offers,
       accounts,
       tourism,
-      healthBeauty: healthBeautyPending,
-      professionals: professionalsPending,
-      products: pendingCatalog,
-      realEstate: pendingRealEstate,
-      cars: pendingCars,
-      used: pendingUsed,
-      offers: pendingOffers,
-      drivers: driversPending,
-      couriers: couriersPending,
-      total:
-        accounts +
-        tourism +
-        healthBeautyPending +
-        professionalsPending +
-        pendingCatalog +
-        pendingRealEstate +
-        pendingCars +
-        pendingUsed +
-        pendingOffers +
-        driversPending +
-        couriersPending,
+      healthBeauty,
+      professionals,
+      drivers,
+      couriers,
+      total: Number(data?.total || 0),
     };
-  }, [pendingProducts, merchants, professionals, drivers, couriers]);
-
-  const loading =
-    productsLoading || merchantsLoading || prosLoading || driversLoading || couriersLoading;
+  }, [data]);
 
   const links = [
     { to: '/admin/moderation/products', label: 'منتجات وطعام', count: stats.products },
@@ -120,7 +64,9 @@ export function ModerationOverviewPage() {
         </div>
         <div className="adm-stat-card">
           <div className="adm-stat-value">
-            {loading ? '…' : stats.products + stats.realEstate + stats.cars + stats.used + stats.offers}
+            {loading
+              ? '…'
+              : stats.products + stats.realEstate + stats.cars + stats.used + stats.offers}
           </div>
           <div className="adm-stat-label">منتجات وإعلانات</div>
         </div>

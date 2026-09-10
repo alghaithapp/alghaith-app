@@ -59,7 +59,7 @@ export function LiveOpsPage() {
 
   useEffect(() => {
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 10000);
+    const timer = window.setInterval(() => void refresh(), 20000);
     return () => window.clearInterval(timer);
   }, [refresh]);
 
