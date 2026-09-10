@@ -23,10 +23,10 @@ class _MerchantCouriersScreenState extends State<MerchantCouriersScreen> {
   final _nameController = TextEditingController();
 
   static const _avatarGradients = [
-    [Color(0xFF145B66), Color(0xFF1A8A9A)],
-    [Color(0xFFDB8E15), Color(0xFFF5A01D)],
+    [Color(0xFF68C828), Color(0xFF7AD63A)],
+    [Color(0xFFD00C00), Color(0xFFF01008)],
     [Color(0xFF5C6BC0), Color(0xFF7986CB)],
-    [Color(0xFF00897B), Color(0xFF26A69A)],
+    [Color(0xFF4FA01A), Color(0xFF68C828)],
   ];
 
   @override

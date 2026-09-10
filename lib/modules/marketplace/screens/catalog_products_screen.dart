@@ -421,7 +421,7 @@ class _CatalogProductCard extends StatelessWidget {
                       style: const TextStyle(
                         fontWeight: FontWeight.w900,
                         fontSize: 18,
-                        color: Color(0xFFF5A01D),
+                        color: Color(0xFFF01008),
                         fontFamily: 'Cairo',
                       ),
                     ),
@@ -436,13 +436,13 @@ class _CatalogProductCard extends StatelessWidget {
                         style: const TextStyle(
                           fontWeight: FontWeight.w900,
                           fontSize: 18,
-                          color: Color(0xFFF5A01D),
+                          color: Color(0xFFF01008),
                           fontFamily: 'Cairo',
                         ),
                       ),
                       CupertinoButton(
                         padding: const EdgeInsets.symmetric(horizontal: 18),
-                        color: const Color(0xFFF5A01D),
+                        color: const Color(0xFFF01008),
                         borderRadius: BorderRadius.circular(20),
                         onPressed: item.isAvailable ? onAdd : null,
                         child: Text(

@@ -83,7 +83,7 @@ class _AdMobNativeAdState extends State<AdMobNativeAd> {
         cornerRadius: 12,
         callToActionTextStyle: NativeTemplateTextStyle(
           textColor: Colors.white,
-          backgroundColor: const Color(0xFF0EA5E9),
+          backgroundColor: const Color(0xFF68C828),
           style: NativeTemplateFontStyle.bold,
           size: 13.0,
         ),

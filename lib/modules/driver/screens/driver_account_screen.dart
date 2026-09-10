@@ -1,4 +1,4 @@
-﻿import 'dart:io';
+import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -263,7 +263,7 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
           trailing: shell.unreadNotificationCount > 0
               ? CircleAvatar(
                   radius: 12,
-                  backgroundColor: const Color(0xFFF5A01D),
+                  backgroundColor: const Color(0xFFF01008),
                   child: Text(
                     '${shell.unreadNotificationCount}',
                     style: const TextStyle(

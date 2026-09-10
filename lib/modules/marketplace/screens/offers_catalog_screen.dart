@@ -66,6 +66,9 @@ class _OffersCatalogScreenState extends State<OffersCatalogScreen> {
         discountPercent: discount,
         offerTitle: offerTitle,
         endDate: endRaw,
+        createdAt: row['created_at']?.toString() ??
+            row['createdAt']?.toString() ??
+            '',
         daysLeft: daysLeft,
       );
     }).where((entry) {
@@ -108,9 +111,13 @@ class _OffersCatalogScreenState extends State<OffersCatalogScreen> {
         break;
       case _OffersSortChip.newest:
         list = [...list]..sort((a, b) {
-            final ae = a.endDate;
-            final be = b.endDate;
-            return be.compareTo(ae);
+            final aAt = DateTime.tryParse(a.createdAt) ??
+                DateTime.fromMillisecondsSinceEpoch(0);
+            final bAt = DateTime.tryParse(b.createdAt) ??
+                DateTime.fromMillisecondsSinceEpoch(0);
+            final byCreated = bAt.compareTo(aAt);
+            if (byCreated != 0) return byCreated;
+            return b.item.id.compareTo(a.item.id);
           });
         break;
       case _OffersSortChip.all:
@@ -526,6 +533,7 @@ class _OfferItem {
   final int discountPercent;
   final String offerTitle;
   final String endDate;
+  final String createdAt;
   final int? daysLeft;
 
   const _OfferItem({
@@ -534,6 +542,7 @@ class _OfferItem {
     required this.discountPercent,
     required this.offerTitle,
     required this.endDate,
+    required this.createdAt,
     required this.daysLeft,
   });
 

@@ -523,10 +523,10 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.orange.withValues(alpha: 0.08),
+                  color: AppColors.accent.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: Colors.orange.withValues(alpha: 0.3),
+                    color: AppColors.accent.withValues(alpha: 0.3),
                   ),
                 ),
                 child: const Text(
@@ -535,7 +535,7 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                     fontFamily: 'Cairo',
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: Colors.orange,
+                    color: AppColors.accent,
                   ),
                 ),
               ),
@@ -813,7 +813,7 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                 : (taxi.error ?? 'تعذر إلغاء الرحلة'),
             style: const TextStyle(fontFamily: 'Cairo'),
           ),
-          backgroundColor: ok ? Colors.orange : Colors.red,
+          backgroundColor: ok ? AppColors.accent : Colors.red,
         ),
       );
     }());
@@ -1649,11 +1649,11 @@ class _TripTypeBadge extends StatelessWidget {
 
     if (request.isOpenTrip) {
       label = 'رحلة مفتوحة · عداد';
-      color = const Color(0xFF0D9488);
+      color = const Color(0xFF68C828);
       icon = Icons.speed_rounded;
     } else if (request.waypoints.isNotEmpty) {
       label = 'رحلة بنقاط توقف';
-      color = const Color(0xFFF5A01D);
+      color = const Color(0xFFF01008);
       icon = Icons.multiple_stop_rounded;
     } else {
       label = 'رحلة عادية';

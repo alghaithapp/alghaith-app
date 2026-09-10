@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -261,7 +261,7 @@ class _DeliveryMapPreviewScreenState extends State<DeliveryMapPreviewScreen> {
                   if (hasCustomer) ...[
                     const SizedBox(height: 6),
                     DeliveryMapInfoLine(
-                      color: const Color(0xFFF5A01D),
+                      color: const Color(0xFFF01008),
                       label: 'الزبون',
                       value:
                           '${widget.order.addressAr} · ${customerLat!.toStringAsFixed(5)}, ${customerLng!.toStringAsFixed(5)}',

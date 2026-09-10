@@ -1,4 +1,4 @@
-﻿import 'package:flutter/cupertino.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../../models/app_models.dart';
@@ -7,7 +7,7 @@ import '../../../widgets/app_image.dart';
 
 // ── Constants ──────────────────────────────────────────────────
 
-const Color cartBrandRed = Color(0xFFF5A01D);
+const Color cartBrandRed = Color(0xFFF01008);
 const LinearGradient cartBrandRedGradient = LinearGradient(
   colors: [cartBrandRed, Color(0xFFFF3D00)],
   begin: Alignment.centerLeft,

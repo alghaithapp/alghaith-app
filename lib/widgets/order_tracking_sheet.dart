@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../core/theme/app_colors.dart';
 import 'package:provider/provider.dart';
 
 import '../models/app_models.dart';
@@ -72,7 +73,7 @@ class _OrderTrackingSheetState extends State<OrderTrackingSheet> {
               width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.orange.withValues(alpha: 0.10),
+                color: AppColors.accent.withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Column(
@@ -332,7 +333,7 @@ class _TimelineStep extends StatelessWidget {
     final color = isDone
         ? Colors.green
         : isActive
-            ? Colors.orange
+            ? AppColors.accent
             : CupertinoColors.systemGrey4;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 
-/// ألوان هوية الغيث — تركوازي + برتقالي (بانر الأجهزة الكهربائية).
+/// ألوان هوية الغيث — أخضر زاهي + أحمر (من صور الأقسام الرئيسية).
 abstract final class AppColors {
-  /// تركوازي غامق — عناوين، شريط علوي، عناصر رئيسية.
-  static const Color primary = Color(0xFF145B66);
-  static const Color primaryDark = Color(0xFF0F4F5C);
-  static const Color primaryLight = Color(0xFF1A6B78);
+  /// أخضر زاهي — عناوين، شريط علوي، عناصر رئيسية.
+  static const Color primary = Color(0xFF68C828);
+  static const Color primaryDark = Color(0xFF4FA01A);
+  static const Color primaryLight = Color(0xFF7AD63A);
 
-  /// برتقالي ذهبي — أزرار، تبويب نشط، شارات، CTA.
-  static const Color accent = Color(0xFFF5A01D);
-  static const Color accentDark = Color(0xFFDB8E15);
-  static const Color accentLight = Color(0xFFFFB830);
+  /// أحمر زاهي — أزرار، تبويب نشط، شارات، CTA.
+  static const Color accent = Color(0xFFF01008);
+  static const Color accentDark = Color(0xFFD00C00);
+  static const Color accentLight = Color(0xFFFF3A30);
 
   static const Color scaffold = Color(0xFFF2F2F7);
   static const Color card = Colors.white;

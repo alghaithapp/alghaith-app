@@ -1,5 +1,6 @@
-﻿import 'package:flutter/cupertino.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../core/theme/app_colors.dart';
 
 import '../../../providers/app_shell_context.dart';
 import '../../../utils/app_update_checker.dart';
@@ -45,7 +46,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               value: inAppAlerts,
               onChanged: shell.setInAppAlertsEnabled,
               icon: CupertinoIcons.bell_fill,
-              color: Colors.orange,
+              color: AppColors.accent,
             ),
             const SizedBox(height: 12),
             _buildSwitchItem(
@@ -83,14 +84,14 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               title: 'عن التطبيق',
               subtitle: 'معلومات سريعة عن الغيث وما يقدمه.',
               icon: CupertinoIcons.info_circle_fill,
-              color: Colors.teal,
+              color: AppColors.primary,
               onTap: () {
                 Navigator.of(context).push(
                   CupertinoPageRoute(
                     builder: (_) => StaticInfoScreen(
                       title: 'عن التطبيق',
                       icon: CupertinoIcons.info_circle_fill,
-                      color: Colors.teal,
+                      color: AppColors.primary,
                       paragraphs: const [
                         'تطبيق الغيث منصة خدمات وتسوق محلية تجمع الطعام والسيارات والمتاجر والعقارات في مكان واحد.',
                         'هذه النسخة تركز على التدفق الحقيقي للتطبيق وتخفي الأجزاء غير الجاهزة حتى تكتمل.',
@@ -167,7 +168,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           const SizedBox(width: 8),
           CupertinoSwitch(
             value: value,
-            activeTrackColor: Colors.orange,
+            activeTrackColor: AppColors.accent,
             onChanged: onChanged,
           ),
         ],
@@ -260,7 +261,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           const SizedBox(height: 10),
           _SupportButton(
             label: 'مراسلة فريق الدعم',
-            color: const Color(0xFF0F766E),
+            color: AppColors.primaryDark,
             iconWidget: const Icon(Icons.chat_bubble_rounded, size: 34),
             onTap: () => ChatNavigation.openSupportChat(context),
           ),

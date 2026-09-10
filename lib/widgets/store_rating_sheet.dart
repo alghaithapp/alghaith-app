@@ -4,7 +4,7 @@ import '../core/theme/app_colors.dart';
 
 const _muted = Color(0xFF6B7C80);
 const _line = Color(0xFFD7E0E3);
-const _star = Color(0xFFF5A01D);
+const _star = Color(0xFFF5C518);
 
 /// نتيجة ورقة تقييم المتجر.
 class StoreRatingResult {

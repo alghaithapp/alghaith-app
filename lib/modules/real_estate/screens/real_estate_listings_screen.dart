@@ -8,9 +8,11 @@ import '../../../modules/marketplace/screens/shopping_shared_widgets.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/dummy_data.dart';
 import '../../../utils/extensions.dart';
+import '../../../utils/guest_gate.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/internal_contact_buttons.dart';
+import 'my_customer_real_estate_screen.dart';
 import 'real_estate_detail_screen.dart';
 
 class RealEstateListingsScreen extends StatefulWidget {
@@ -191,7 +193,7 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
                     alignment: Alignment.center,
                     children: [
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 52),
+                        padding: const EdgeInsets.symmetric(horizontal: 96),
                         child: Text(
                           headerTitle,
                           textAlign: TextAlign.center,
@@ -209,6 +211,35 @@ class _RealEstateListingsScreenState extends State<RealEstateListingsScreen> {
                         children: [
                           const ShopBackButton(onPrimary: true),
                           const Spacer(),
+                          Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: () {
+                                if (!GuestGate.requireAccount(
+                                  context,
+                                  message: 'سجّل دخولك لإدارة عقاراتك.',
+                                )) {
+                                  return;
+                                }
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        const MyCustomerRealEstateScreen(),
+                                  ),
+                                );
+                              },
+                              borderRadius: BorderRadius.circular(16),
+                              child: const SizedBox(
+                                width: 48,
+                                height: 48,
+                                child: Icon(
+                                  Icons.home_work_outlined,
+                                  color: AppColors.accent,
+                                  size: 22,
+                                ),
+                              ),
+                            ),
+                          ),
                           Material(
                             color: Colors.transparent,
                             child: InkWell(

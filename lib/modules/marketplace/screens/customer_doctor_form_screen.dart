@@ -748,7 +748,7 @@ class _CustomerDoctorFormScreenState extends State<CustomerDoctorFormScreen> {
                           color: AppColors.primary,
                         ),
                       ),
-                      backgroundColor: const Color(0xFFE8F6F6),
+                      backgroundColor: const Color(0xFFE8F8D8),
                       deleteIconColor: AppColors.primary,
                       side: BorderSide.none,
                       onDeleted: () {
@@ -775,7 +775,7 @@ class _CustomerDoctorFormScreenState extends State<CustomerDoctorFormScreen> {
               final on = _selectedWorkingDays.contains(d.id);
               return Material(
                 color: on
-                    ? const Color(0xFF0D9488).withValues(alpha: 0.12)
+                    ? const Color(0xFF68C828).withValues(alpha: 0.12)
                     : _soft,
                 borderRadius: BorderRadius.circular(12),
                 child: InkWell(
@@ -794,7 +794,7 @@ class _CustomerDoctorFormScreenState extends State<CustomerDoctorFormScreen> {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: on ? const Color(0xFF0D9488) : _line,
+                        color: on ? const Color(0xFF68C828) : _line,
                         width: 1.5,
                       ),
                     ),
@@ -805,7 +805,7 @@ class _CustomerDoctorFormScreenState extends State<CustomerDoctorFormScreen> {
                         fontFamily: 'Cairo',
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
-                        color: on ? const Color(0xFF0F766E) : _muted,
+                        color: on ? AppColors.primaryDark : _muted,
                       ),
                     ),
                   ),
@@ -872,7 +872,7 @@ class _CustomerDoctorFormScreenState extends State<CustomerDoctorFormScreen> {
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFFE8F0F1), Color(0xFFD4E4E6)],
+                    colors: [Color(0xFFF4FBEA), Color(0xFFE8F8D8)],
                   ),
                   boxShadow: _latitude != null
                       ? [
@@ -1267,7 +1267,7 @@ class _DoctorFormHeader extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment(-0.6, -1),
           end: Alignment(0.8, 1),
-          colors: [Color(0xFF178A82), AppColors.primaryDark],
+          colors: [Color(0xFF58B810), AppColors.primaryDark],
         ),
       ),
       child: Column(

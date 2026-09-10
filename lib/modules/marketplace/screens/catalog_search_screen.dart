@@ -1,4 +1,4 @@
-﻿import 'package:flutter/cupertino.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../../models/app_models.dart';
@@ -182,7 +182,7 @@ class _CatalogResultCard extends StatelessWidget {
                   style: const TextStyle(
                     fontFamily: 'Cairo',
                     fontWeight: FontWeight.w800,
-                    color: const Color(0xFFF5A01D),
+                    color: const Color(0xFFF01008),
                   ),
                 ),
               ],
@@ -200,7 +200,7 @@ class _CatalogResultCard extends StatelessWidget {
           ),
           CupertinoButton(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            color: const Color(0xFFF5A01D),
+            color: const Color(0xFFF01008),
             minimumSize: const Size(82, 44),
             onPressed: onAdd,
             child: const Text(

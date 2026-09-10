@@ -1,4 +1,4 @@
-﻿import 'dart:math' as math;
+import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -948,7 +948,7 @@ class ShopGuestBanner extends StatelessWidget {
         child: Row(
           children: [
             const Icon(CupertinoIcons.lock_shield_fill,
-                color: Color(0xFFF5A01D), size: 32),
+                color: Color(0xFFF01008), size: 32),
             const SizedBox(width: 15),
             const Expanded(
               child: Text(
@@ -964,7 +964,7 @@ class ShopGuestBanner extends StatelessWidget {
             ElevatedButton(
               onPressed: onLogin,
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFF5A01D),
+                backgroundColor: const Color(0xFFF01008),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
                 padding:

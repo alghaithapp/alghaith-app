@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../models/app_notification.dart';
@@ -43,7 +43,7 @@ class MerchantNotificationsScreen extends StatelessWidget {
                 style: TextStyle(
                   fontFamily: 'Cairo',
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFFF5A01D),
+                  color: Color(0xFFF01008),
                 ),
               ),
             ),
@@ -94,7 +94,7 @@ class _MerchantNotificationTile extends StatelessWidget {
           border: Border.all(
             color: item.read
                 ? Colors.transparent
-                : const Color(0xFFF5A01D).withValues(alpha: 0.2),
+                : const Color(0xFFF01008).withValues(alpha: 0.2),
           ),
         ),
         child: Row(
@@ -105,7 +105,7 @@ class _MerchantNotificationTile extends StatelessWidget {
                   : const Color(0xFFFFEBEE),
               child: Icon(
                 Icons.campaign_rounded,
-                color: item.read ? Colors.grey : const Color(0xFFF5A01D),
+                color: item.read ? Colors.grey : const Color(0xFFF01008),
               ),
             ),
             const SizedBox(width: 12),
@@ -139,7 +139,7 @@ class _MerchantNotificationTile extends StatelessWidget {
                 width: 8,
                 height: 8,
                 decoration: const BoxDecoration(
-                  color: Color(0xFFF5A01D),
+                  color: Color(0xFFF01008),
                   shape: BoxShape.circle,
                 ),
               ),

@@ -1,6 +1,7 @@
-﻿import 'dart:io';
+import 'dart:io';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_colors.dart';
 import 'package:provider/provider.dart';
 
 import '../../../models/app_models.dart';
@@ -691,7 +692,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                                       border: Border.all(
                                         color: _pizzaSize ==
                                                 PizzaSize.options[i].id
-                                            ? const Color(0xFFF5A01D)
+                                            ? const Color(0xFFF01008)
                                             : const Color(0xFFE8E8E8),
                                         width: _pizzaSize ==
                                                 PizzaSize.options[i].id
@@ -806,7 +807,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                     SizedBox(
                       width: double.infinity,
                       child: CupertinoButton(
-                        color: Colors.orange,
+                        color: AppColors.accent,
                         borderRadius: BorderRadius.circular(16),
                         onPressed: _isPublishing
                             ? null
@@ -937,7 +938,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(Icons.add_photo_alternate_outlined,
-                            color: Color(0xFFF5A01D)),
+                            color: Color(0xFFF01008)),
                         SizedBox(height: 4),
                         Text(
                           'إضافة',
@@ -1113,7 +1114,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               ),
             ),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF145B66),
+              backgroundColor: const Color(0xFF68C828),
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
@@ -1176,7 +1177,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   ),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFF5A01D),
+                  backgroundColor: const Color(0xFFF01008),
                   foregroundColor: Colors.black87,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(

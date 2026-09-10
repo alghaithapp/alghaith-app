@@ -1,4 +1,4 @@
-﻿import 'dart:math' as math;
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' hide TextDirection;
@@ -16,7 +16,7 @@ import 'widgets/shared_dashboard_widgets.dart';
 import 'merchant_orders_screen.dart';
 
 const _bg = Color(0xFFF2F2F7);
-const _brand = Color(0xFFF5A01D);
+const _brand = Color(0xFFF01008);
 
 const _shadowSoft = [
   BoxShadow(

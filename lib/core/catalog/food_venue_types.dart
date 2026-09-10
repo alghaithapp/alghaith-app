@@ -95,10 +95,19 @@ class FoodVenueTypes {
     );
   }
 
-  static bool matchesVenueFilter(String? restaurantCategory, String filter) {
+  static bool matchesVenueFilter(
+    String? restaurantCategory,
+    String filter, {
+    String? serviceSubCategory,
+  }) {
     if (filter == filterAll) return true;
-    final parsed = parseStoredVenue(restaurantCategory: restaurantCategory);
-    return parsed.venue == filter;
+    final parsed = parseStoredVenue(
+      restaurantCategory: restaurantCategory,
+      serviceSubCategory: serviceSubCategory,
+    );
+    final expected = normalizeVenue(filter);
+    if (expected.isEmpty) return true;
+    return parsed.venue == expected;
   }
 
   static bool matchesCuisineFilter({
@@ -107,13 +116,16 @@ class FoodVenueTypes {
     required String venueFilter,
     required String cuisineFilter,
   }) {
-    if (cuisineFilter == filterAll) return true;
     final parsed = parseStoredVenue(
       restaurantCategory: restaurantCategory,
       serviceSubCategory: serviceSubCategory,
     );
-    if (parsed.venue != restaurants) return true;
-    if (venueFilter != filterAll && venueFilter != restaurants) return true;
+    if (venueFilter != filterAll) {
+      final expected = normalizeVenue(venueFilter);
+      if (expected.isNotEmpty && parsed.venue != expected) return false;
+    }
+    if (cuisineFilter == filterAll) return true;
+    if (parsed.venue != restaurants) return false;
     return parsed.cuisine == cuisineFilter;
   }
 

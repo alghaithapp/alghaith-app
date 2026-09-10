@@ -1,5 +1,6 @@
-﻿import 'package:flutter/cupertino.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../core/theme/app_colors.dart';
 import 'package:provider/provider.dart';
 import '../../marketplace/providers/customer_checkout_context.dart';
 
@@ -16,7 +17,7 @@ class AddressesScreen extends StatelessWidget {
         middle: Text("عناويني", style: const TextStyle(fontWeight: FontWeight.bold, fontFamily: 'Cairo')),
         trailing: CupertinoButton(
           padding: EdgeInsets.zero,
-          child: const Icon(CupertinoIcons.add_circled_solid, color: Colors.orange),
+          child: const Icon(CupertinoIcons.add_circled_solid, color: AppColors.accent),
           onPressed: () => _showAddAddressDialog(context),
         ),
       ),
@@ -33,7 +34,7 @@ class AddressesScreen extends StatelessWidget {
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(15)),
                     child: Row(
                       children: [
-                        const Icon(CupertinoIcons.location_solid, color: Colors.orange),
+                        const Icon(CupertinoIcons.location_solid, color: AppColors.accent),
                         const SizedBox(width: 15),
                         Expanded(child: Text(checkout.addresses[index], style: const TextStyle(fontFamily: 'Cairo'))),
                         CupertinoButton(

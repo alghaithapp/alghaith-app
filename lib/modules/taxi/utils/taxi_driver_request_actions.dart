@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_colors.dart';
 import 'package:provider/provider.dart';
 
 import '../../driver/providers/driver_provider_context.dart';
@@ -25,7 +26,7 @@ Future<bool> handleDriverAcceptRequest(
           'يجب رفع صورتك الشخصية في ملف الكابتن قبل قبول الرحلات.',
           style: TextStyle(fontFamily: 'Cairo'),
         ),
-        backgroundColor: Colors.orange,
+        backgroundColor: AppColors.accent,
       ),
     );
     return false;
@@ -57,7 +58,7 @@ Future<bool> handleDriverAcceptRequest(
               : 'تم قبول الطلب بنجاح',
           style: const TextStyle(fontFamily: 'Cairo'),
         ),
-        backgroundColor: confirming ? Colors.orange : Colors.green,
+        backgroundColor: confirming ? AppColors.accent : Colors.green,
       ),
     );
     if (navigateToTrip && context.mounted) {

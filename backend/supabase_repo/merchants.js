@@ -139,17 +139,25 @@ function merchantMatchesSubCategoryFilter(profile, subCategoryId) {
   if (profileSubCat === target) return true;
 
   // قسم المطاعم: الفلترة بـ restaurant_category (مطاعم / كوفيات / مخابز).
-  const restaurantCategory = String(profile?.restaurant_category || '').trim();
-  if (restaurantCategory === target) return true;
-  if (target === 'كوفيات' && restaurantCategory === 'مرطبات') return true;
-  if (
-    target === 'مخابز ومعجنات' &&
-    (restaurantCategory === 'مخابز ومعجنات' ||
-      restaurantCategory === 'bakery' ||
-      profileSubCat === 'bakery')
-  ) {
-    return true;
-  }
+    const restaurantCategory = String(profile?.restaurant_category || '').trim();
+    if (restaurantCategory === target) return true;
+    if (target === 'كوفيات' && restaurantCategory === 'مرطبات') return true;
+    if (target === 'مطاعم') {
+      // قسم «المطاعم» الفرعي يشمل كل المتاجر المطعمية الحقيقية:
+      // الفئة «مطاعم»/«مشاوي»/«وجبات سريعة»/الفارغة — عدا الكوفيات والمرطبات والمخابز.
+      const nonRestaurant = new Set(['كوفيات', 'مرطبات', 'مخابز ومعجنات', 'bakery', 'مخابز']);
+      if (!restaurantCategory) return true;
+      if (!nonRestaurant.has(restaurantCategory)) return true;
+      return false;
+    }
+    if (
+      target === 'مخابز ومعجنات' &&
+      (restaurantCategory === 'مخابز ومعجنات' ||
+        restaurantCategory === 'bakery' ||
+        profileSubCat === 'bakery')
+    ) {
+      return true;
+    }
 
   // لوازم مكتبية ومدرسية: المتاجر المسجّلة في القسم أو فئاته القديمة.
   if (target === 'school') {
@@ -3562,6 +3570,80 @@ async function getMarketplaceStats() {
   };
 }
 
+function listingStorePhone(store = {}) {
+  return String(
+    store.phone ||
+      store.merchantPhone ||
+      store.profile?.phone ||
+      store.profile?.merchantPhone ||
+      '',
+  ).trim();
+}
+
+function listingStorePhoneKey(store = {}) {
+  const phone = listingStorePhone(store);
+  if (!phone) return '';
+  const digits = phone.replace(/\D/g, '');
+  return digits.slice(-9) || phone;
+}
+
+/** دمج متجر زبون فوق تاجر دون مسح فئة المطعم الصحيحة بقيمة فارغة. */
+function mergeRestaurantListingStores(merchantStore, customerStore) {
+  if (!merchantStore) return customerStore;
+  if (!customerStore) return merchantStore;
+  const merchantProfile = merchantStore.profile || {};
+  const customerProfile = customerStore.profile || {};
+  const merchantVenue = String(
+    merchantProfile.restaurant_category || merchantProfile.restaurantCategory || '',
+  ).trim();
+  const customerVenue = String(
+    customerProfile.restaurant_category || customerProfile.restaurantCategory || '',
+  ).trim();
+  const merchantCuisine = String(
+    merchantProfile.service_sub_category ||
+      merchantProfile.serviceSubCategory ||
+      merchantProfile.restaurant_cuisine ||
+      merchantProfile.restaurantCuisine ||
+      '',
+  ).trim();
+  const customerCuisine = String(
+    customerProfile.service_sub_category ||
+      customerProfile.serviceSubCategory ||
+      customerProfile.restaurant_cuisine ||
+      customerProfile.restaurantCuisine ||
+      '',
+  ).trim();
+  const venue = customerVenue || merchantVenue;
+  const cuisine = customerCuisine || merchantCuisine;
+  return {
+    ...merchantStore,
+    ...customerStore,
+    phone: listingStorePhone(merchantStore) || listingStorePhone(customerStore),
+    profile: {
+      ...merchantProfile,
+      ...customerProfile,
+      restaurant_category: venue,
+      restaurantCategory: venue,
+      service_sub_category: cuisine || customerProfile.service_sub_category || null,
+      serviceSubCategory: cuisine || customerProfile.serviceSubCategory || null,
+      // إن كان ملف الزبون بلا فئة، أبقِ مصدر التاجر الظاهر للتشخيص.
+      source: customerVenue ? customerProfile.source : merchantProfile.source || customerProfile.source,
+    },
+    // منتجات التاجر أوضح للقائمة؛ لا تستبدلها بمصفوفة الزبون الفارغة.
+    products:
+      Array.isArray(merchantStore.products) && merchantStore.products.length > 0
+        ? merchantStore.products
+        : customerStore.products || [],
+    productCount:
+      Number(merchantStore.productCount) > 0
+        ? merchantStore.productCount
+        : customerStore.productCount || 0,
+    hasRestaurantProducts:
+      Boolean(merchantStore.hasRestaurantProducts) ||
+      Boolean(customerStore.hasRestaurantProducts),
+  };
+}
+
 async function listRestaurantStores(subCategoryId = '', { compact = false } = {}) {
   const fromMerchant = await listMerchantStoresByService({
     serviceId: 'restaurant',
@@ -3581,13 +3663,13 @@ async function listRestaurantStores(subCategoryId = '', { compact = false } = {}
 
   const map = new Map();
   for (const store of fromMerchant || []) {
-    const phone = String(store.phone || store.merchantPhone || '').trim();
-    if (phone) map.set(phone, store);
+    const key = listingStorePhoneKey(store);
+    if (key) map.set(key, store);
   }
   for (const store of fromCustomer || []) {
-    const phone = String(store.phone || '').trim();
-    if (!phone) continue;
-    map.set(phone, { ...(map.get(phone) || {}), ...store });
+    const key = listingStorePhoneKey(store);
+    if (!key) continue;
+    map.set(key, mergeRestaurantListingStores(map.get(key), store));
   }
   return [...map.values()];
 }

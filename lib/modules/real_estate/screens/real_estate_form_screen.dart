@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
@@ -349,7 +349,7 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(16),
                             gradient: const LinearGradient(
-                              colors: [Color(0xFFE07A12), AppColors.accent],
+                              colors: [Color(0xFFD00C00), AppColors.accent],
                             ),
                             boxShadow: [
                               BoxShadow(
@@ -579,7 +579,7 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                         colors: [
-                          Color(0xFF1A6B78),
+                          Color(0xFF7AD63A),
                           AppColors.primary,
                           AppColors.primaryDark,
                         ],

@@ -1,4 +1,4 @@
-﻿import 'package:flutter/cupertino.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,7 +6,7 @@ import '../../../models/merchant_product_section.dart';
 import '../../../core/theme/app_theme.dart';
 import '../providers/merchant_provider_context.dart';
 
-const _brand = Color(0xFFF5A01D);
+const _brand = Color(0xFFF01008);
 
 /// إدارة أقسام المتجر أو مطعم التاجر (يُنشئها التاجر).
 class MerchantStoreSectionsScreen extends StatefulWidget {

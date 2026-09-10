@@ -61,6 +61,68 @@ const TRIP_VIEW_CHIPS: Array<{ value: string; label: string }> = [
   { value: '', label: 'الكل' },
 ];
 
+type TripStatsPeriod = 'today' | 'week' | 'month' | 'all';
+
+const TRIP_PERIOD_CHIPS: Array<{ value: TripStatsPeriod; label: string }> = [
+  { value: 'today', label: 'اليوم' },
+  { value: 'week', label: 'آخر 7 أيام' },
+  { value: 'month', label: 'هذا الشهر' },
+  { value: 'all', label: 'الكل' },
+];
+
+const PERIOD_LABELS: Record<TripStatsPeriod, string> = {
+  today: 'اليوم',
+  week: 'آخر 7 أيام',
+  month: 'هذا الشهر',
+  all: 'كل الوقت',
+};
+
+type TaxiTripStats = {
+  period: TripStatsPeriod;
+  total: number;
+  tripsToday: number;
+  pending: number;
+  pendingInPeriod: number;
+  active: number;
+  activeLive: number;
+  completed: number;
+  cancelled: number;
+  completedFareTotal: number;
+  avgCompletedFare: number;
+  completionRate: number;
+  cancelRate: number;
+  cancelledByCustomer: number;
+  cancelledByDriver: number;
+  cancelledByAdmin: number;
+  settled: number;
+};
+
+const EMPTY_TRIP_STATS: TaxiTripStats = {
+  period: 'week',
+  total: 0,
+  tripsToday: 0,
+  pending: 0,
+  pendingInPeriod: 0,
+  active: 0,
+  activeLive: 0,
+  completed: 0,
+  cancelled: 0,
+  completedFareTotal: 0,
+  avgCompletedFare: 0,
+  completionRate: 0,
+  cancelRate: 0,
+  cancelledByCustomer: 0,
+  cancelledByDriver: 0,
+  cancelledByAdmin: 0,
+  settled: 0,
+};
+
+function formatPercent(rate?: number) {
+  const value = Number(rate);
+  if (!Number.isFinite(value) || value <= 0) return '0%';
+  return `${Math.round(value * 1000) / 10}%`;
+}
+
 const TRIP_STATUS_ACTIVE = new Set([
   'pending',
   'accepted',
@@ -258,23 +320,7 @@ export function TaxiOpsPage() {
   const [trips, setTrips] = useState<AdminTaxiTrip[]>([]);
   const [tripsPage, setTripsPage] = useState(1);
   const [tripsTotal, setTripsTotal] = useState(0);
-  const [tripStats, setTripStats] = useState<{
-    total: number;
-    tripsToday: number;
-    pending: number;
-    active: number;
-    completed: number;
-    cancelled: number;
-    completedFareTotal: number;
-  }>({
-    total: 0,
-    tripsToday: 0,
-    pending: 0,
-    active: 0,
-    completed: 0,
-    cancelled: 0,
-    completedFareTotal: 0,
-  });
+  const [tripStats, setTripStats] = useState<TaxiTripStats>(EMPTY_TRIP_STATS);
   const TRIPS_PAGE_SIZE = 10;
   const [captains, setCaptains] = useState<AdminTaxiCaptainStats[]>([]);
   const [captainPeriod, setCaptainPeriod] = useState<'today' | 'week' | 'month'>('month');
@@ -282,6 +328,11 @@ export function TaxiOpsPage() {
   const [complaintsPage, setComplaintsPage] = useState(1);
   const [complaintsTotal, setComplaintsTotal] = useState(0);
   const [status, setStatus] = useState(() => params.get('status') || 'active');
+  const [statsPeriod, setStatsPeriod] = useState<TripStatsPeriod>(() => {
+    const raw = params.get('period') || 'week';
+    if (raw === 'today' || raw === 'month' || raw === 'all' || raw === 'week') return raw;
+    return 'week';
+  });
   const [phone, setPhone] = useState(params.get('phone') || '');
   const [requestId, setRequestId] = useState(params.get('id') || '');
   const [loading, setLoading] = useState(true);
@@ -293,6 +344,11 @@ export function TaxiOpsPage() {
 
   const applyTripStatus = useCallback((nextStatus: string) => {
     setStatus(nextStatus);
+    setTripsPage(1);
+  }, []);
+
+  const applyStatsPeriod = useCallback((nextPeriod: TripStatsPeriod) => {
+    setStatsPeriod(nextPeriod);
     setTripsPage(1);
   }, []);
   const [pushHealth, setPushHealth] = useState<{
@@ -328,12 +384,19 @@ export function TaxiOpsPage() {
           status: status || undefined,
           phone: phone || undefined,
           requestId: requestId || undefined,
+          period: statsPeriod,
           page: targetPage,
           limit: TRIPS_PAGE_SIZE,
         });
         setTrips(result.items);
         setTripsTotal(result.total);
-        if (result.stats) setTripStats(result.stats);
+        if (result.stats) {
+          setTripStats({
+            ...EMPTY_TRIP_STATS,
+            ...result.stats,
+            period: (result.stats.period as TripStatsPeriod) || statsPeriod,
+          });
+        }
         if (result.page !== tripsPage) setTripsPage(result.page);
       } catch (e: unknown) {
         setError(e instanceof Error ? e.message : 'تعذّر تحميل الرحلات');
@@ -341,7 +404,7 @@ export function TaxiOpsPage() {
         setLoading(false);
       }
     },
-    [token, status, phone, requestId, tripsPage],
+    [token, status, phone, requestId, tripsPage, statsPeriod],
   );
 
   const refreshCaptains = useCallback(async () => {
@@ -449,7 +512,31 @@ export function TaxiOpsPage() {
 
       {tab === 'trips' && (
         <>
-          <div className="adm-grid adm-grid-3" style={{ marginBottom: 16 }}>
+          <div
+            style={{
+              display: 'flex',
+              gap: 6,
+              marginBottom: 12,
+              flexWrap: 'wrap',
+              alignItems: 'center',
+            }}
+          >
+            <span style={{ fontSize: 13, color: 'var(--adm-muted)', marginInlineEnd: 4 }}>
+              الفترة:
+            </span>
+            {TRIP_PERIOD_CHIPS.map((chip) => (
+              <button
+                key={chip.value}
+                type="button"
+                className={`adm-btn adm-btn-sm${statsPeriod === chip.value ? ' adm-btn-primary' : ' adm-btn-secondary'}`}
+                onClick={() => applyStatsPeriod(chip.value)}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="adm-grid adm-grid-3" style={{ marginBottom: 12 }}>
             <button
               type="button"
               className="adm-card"
@@ -460,8 +547,49 @@ export function TaxiOpsPage() {
               }}
               onClick={() => applyTripStatus('')}
             >
-              <div className="adm-stat-value">{formatAdminNumber(tripStats.tripsToday)}</div>
-              <div className="adm-stat-label">رحلات اليوم</div>
+              <div className="adm-stat-value">{formatAdminNumber(tripStats.total)}</div>
+              <div className="adm-stat-label">إجمالي الرحلات — {PERIOD_LABELS[statsPeriod]}</div>
+            </button>
+            <button
+              type="button"
+              className="adm-card"
+              style={{
+                textAlign: 'right',
+                cursor: 'pointer',
+                border: status === 'completed' ? '2px solid var(--adm-brand)' : undefined,
+              }}
+              onClick={() => applyTripStatus('completed')}
+            >
+              <div className="adm-stat-value">{formatAdminNumber(tripStats.completed)}</div>
+              <div className="adm-stat-label">مكتملة — {PERIOD_LABELS[statsPeriod]}</div>
+            </button>
+            <button
+              type="button"
+              className="adm-card"
+              style={{
+                textAlign: 'right',
+                cursor: 'pointer',
+                border: status === 'cancelled' ? '2px solid var(--adm-brand)' : undefined,
+              }}
+              onClick={() => applyTripStatus('cancelled')}
+            >
+              <div className="adm-stat-value">{formatAdminNumber(tripStats.cancelled)}</div>
+              <div className="adm-stat-label">ملغاة — {PERIOD_LABELS[statsPeriod]}</div>
+            </button>
+            <button
+              type="button"
+              className="adm-card"
+              style={{
+                textAlign: 'right',
+                cursor: 'pointer',
+                border: status === 'active' ? '2px solid var(--adm-brand)' : undefined,
+              }}
+              onClick={() => applyTripStatus('active')}
+            >
+              <div className="adm-stat-value">
+                {formatAdminNumber(tripStats.pending + tripStats.active)}
+              </div>
+              <div className="adm-stat-label">نشطة الآن (حية)</div>
             </button>
             <button
               type="button"
@@ -482,42 +610,61 @@ export function TaxiOpsPage() {
               style={{
                 textAlign: 'right',
                 cursor: 'pointer',
-                border: status === 'active' ? '2px solid var(--adm-brand)' : undefined,
+                border:
+                  statsPeriod === 'today' && status === ''
+                    ? '2px solid var(--adm-brand)'
+                    : undefined,
               }}
-              onClick={() => applyTripStatus('active')}
-            >
-              <div className="adm-stat-value">{formatAdminNumber(tripStats.active)}</div>
-              <div className="adm-stat-label">قيد التنفيذ</div>
-            </button>
-            <button
-              type="button"
-              className="adm-card"
-              style={{
-                textAlign: 'right',
-                cursor: 'pointer',
-                border: status === 'completed' ? '2px solid var(--adm-brand)' : undefined,
+              onClick={() => {
+                applyStatsPeriod('today');
+                applyTripStatus('');
               }}
-              onClick={() => applyTripStatus('completed')}
             >
-              <div className="adm-stat-value">{formatAdminNumber(tripStats.completed)}</div>
-              <div className="adm-stat-label">مكتملة (7 أيام)</div>
+              <div className="adm-stat-value">{formatAdminNumber(tripStats.tripsToday)}</div>
+              <div className="adm-stat-label">رحلات اليوم</div>
             </button>
-            <button
-              type="button"
-              className="adm-card"
-              style={{
-                textAlign: 'right',
-                cursor: 'pointer',
-                border: status === 'cancelled' ? '2px solid var(--adm-brand)' : undefined,
-              }}
-              onClick={() => applyTripStatus('cancelled')}
-            >
-              <div className="adm-stat-value">{formatAdminNumber(tripStats.cancelled)}</div>
-              <div className="adm-stat-label">ملغاة (7 أيام)</div>
-            </button>
+          </div>
+
+          <div className="adm-grid adm-grid-3" style={{ marginBottom: 12 }}>
+            <div className="adm-card">
+              <div className="adm-stat-value">{formatPercent(tripStats.completionRate)}</div>
+              <div className="adm-stat-label">
+                نسبة الإكمال — {PERIOD_LABELS[statsPeriod]}
+                <div style={{ fontSize: 12, marginTop: 4, color: 'var(--adm-muted)' }}>
+                  مكتملة {formatAdminNumber(tripStats.completed)} من{' '}
+                  {formatAdminNumber(tripStats.settled)} منتهية
+                </div>
+              </div>
+            </div>
+            <div className="adm-card">
+              <div className="adm-stat-value">{formatPercent(tripStats.cancelRate)}</div>
+              <div className="adm-stat-label">
+                نسبة الإلغاء — {PERIOD_LABELS[statsPeriod]}
+                <div style={{ fontSize: 12, marginTop: 4, color: 'var(--adm-muted)' }}>
+                  ملغاة {formatAdminNumber(tripStats.cancelled)} من{' '}
+                  {formatAdminNumber(tripStats.settled)} منتهية
+                </div>
+              </div>
+            </div>
             <div className="adm-card">
               <div className="adm-stat-value">{formatAdminMoney(tripStats.completedFareTotal)}</div>
-              <div className="adm-stat-label">أجور المكتملة (7 أيام)</div>
+              <div className="adm-stat-label">أجور المكتملة — {PERIOD_LABELS[statsPeriod]}</div>
+            </div>
+            <div className="adm-card">
+              <div className="adm-stat-value">{formatAdminMoney(tripStats.avgCompletedFare)}</div>
+              <div className="adm-stat-label">متوسط أجرة المكتملة — {PERIOD_LABELS[statsPeriod]}</div>
+            </div>
+            <div className="adm-card">
+              <div className="adm-stat-value">{formatAdminNumber(tripStats.active)}</div>
+              <div className="adm-stat-label">قيد التنفيذ الآن</div>
+            </div>
+            <div className="adm-card">
+              <div className="adm-stat-value" style={{ fontSize: 18, lineHeight: 1.5 }}>
+                زبون {formatAdminNumber(tripStats.cancelledByCustomer)} · كابتن{' '}
+                {formatAdminNumber(tripStats.cancelledByDriver)} · إدارة{' '}
+                {formatAdminNumber(tripStats.cancelledByAdmin)}
+              </div>
+              <div className="adm-stat-label">تفصيل الإلغاء — {PERIOD_LABELS[statsPeriod]}</div>
             </div>
           </div>
 
@@ -537,9 +684,12 @@ export function TaxiOpsPage() {
                 onClick={() => applyTripStatus(chip.value)}
               >
                 {chip.label}
-                {chip.value === 'active' ? ` (${formatAdminNumber(tripStats.pending + tripStats.active)})` : ''}
+                {chip.value === 'active'
+                  ? ` (${formatAdminNumber(tripStats.pending + tripStats.active)})`
+                  : ''}
                 {chip.value === 'completed' ? ` (${formatAdminNumber(tripStats.completed)})` : ''}
                 {chip.value === 'cancelled' ? ` (${formatAdminNumber(tripStats.cancelled)})` : ''}
+                {chip.value === '' ? ` (${formatAdminNumber(tripStats.total)})` : ''}
               </button>
             ))}
           </div>
@@ -598,10 +748,14 @@ export function TaxiOpsPage() {
           </div>
 
           <p style={{ margin: '0 0 12px', color: 'var(--adm-muted)', fontSize: 13 }}>
+            الفترة المعتمدة: {PERIOD_LABELS[statsPeriod]}.{' '}
             {status === 'active' && 'عرض الرحلات النشطة فقط (بانتظار + قيد التنفيذ).'}
-            {status === 'completed' && 'عرض الرحلات المكتملة خلال آخر 7 أيام.'}
-            {status === 'cancelled' && 'عرض الرحلات الملغاة خلال آخر 7 أيام.'}
-            {status === '' && 'عرض كل الحالات خلال آخر 7 أيام (+ النشطة الأقدم).'}
+            {status === 'completed' && `عرض الرحلات المكتملة ضمن ${PERIOD_LABELS[statsPeriod]}.`}
+            {status === 'cancelled' && `عرض الرحلات الملغاة ضمن ${PERIOD_LABELS[statsPeriod]}.`}
+            {status === '' &&
+              `عرض كل الحالات ضمن ${PERIOD_LABELS[statsPeriod]}${
+                statsPeriod !== 'all' ? ' (+ النشطة الأقدم إن وُجدت)' : ''
+              }.`}
             {status === 'pending' && 'عرض الرحلات بانتظار موافقة كابتن.'}
             {status &&
               !['active', 'completed', 'cancelled', 'pending', ''].includes(status) &&
@@ -729,6 +883,13 @@ export function TaxiOpsPage() {
                           </td>
                           <td>
                             {canOperate ? (
+                              t.statusKey === 'completed' ||
+                              t.statusKey === 'done' ||
+                              t.statusKey === 'cancelled' ? (
+                                <span style={{ color: 'var(--adm-muted)', fontSize: 12 }}>
+                                  —
+                                </span>
+                              ) : (
                             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                               <button
                                 type="button"
@@ -738,11 +899,7 @@ export function TaxiOpsPage() {
                                   borderColor: '#0b6b3a',
                                   color: '#fff',
                                 }}
-                                disabled={
-                                  busyId === t.id ||
-                                  t.statusKey === 'completed' ||
-                                  t.statusKey === 'cancelled'
-                                }
+                                disabled={busyId === t.id}
                                 onClick={() => {
                                   const ok = window.confirm(
                                     `تحويل الرحلة ${t.requestNumber || t.id.slice(0, 8)} مباشرة إلى الكابتن كاظم (07714520553) كمقبولة؟`,
@@ -763,11 +920,7 @@ export function TaxiOpsPage() {
                               <button
                                 type="button"
                                 className="adm-btn adm-btn-sm adm-btn-primary"
-                                disabled={
-                                  busyId === t.id ||
-                                  t.statusKey === 'completed' ||
-                                  t.statusKey === 'cancelled'
-                                }
+                                disabled={busyId === t.id}
                                 onClick={() => setAssignTrip(t)}
                               >
                                 {t.driverPhone || t.driverName ? 'تغيير الكابتن' : 'تعيين كابتن'}
@@ -775,7 +928,7 @@ export function TaxiOpsPage() {
                               <button
                                 type="button"
                                 className="adm-btn adm-btn-sm"
-                                disabled={busyId === t.id || t.statusKey === 'completed'}
+                                disabled={busyId === t.id}
                                 onClick={() =>
                                   void run(t.id, () => adminCompleteTaxiTrip(token, t.id), refreshTrips)
                                 }
@@ -786,7 +939,7 @@ export function TaxiOpsPage() {
                                 type="button"
                                 className="adm-btn adm-btn-sm"
                                 style={{ color: 'var(--adm-danger)' }}
-                                disabled={busyId === t.id || t.statusKey === 'cancelled'}
+                                disabled={busyId === t.id}
                                 onClick={() => {
                                   const reason = window.prompt('سبب الإلغاء') || '';
                                   if (!reason) return;
@@ -800,6 +953,7 @@ export function TaxiOpsPage() {
                                 إلغاء
                               </button>
                             </div>
+                              )
                             ) : (
                               <span style={{ color: 'var(--adm-muted)', fontSize: 12 }}>عرض فقط</span>
                             )}

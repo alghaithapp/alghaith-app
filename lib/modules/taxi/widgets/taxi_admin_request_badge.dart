@@ -11,7 +11,7 @@ class TaxiAdminRequestBadge extends StatelessWidget {
   final bool compact;
   final bool onDark;
 
-  static const _accent = Color(0xFF0EA5E9);
+  static const _accent = Color(0xFF68C828);
 
   @override
   Widget build(BuildContext context) {

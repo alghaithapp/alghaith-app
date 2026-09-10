@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
@@ -168,7 +168,7 @@ class _PushNotificationLifecycleScopeState
       context: context,
       title: title,
       body: body,
-      accentColor: const Color(0xFF0EA5E9),
+      accentColor: const Color(0xFF68C828),
       icon: Icons.local_taxi_rounded,
       autoHide: const Duration(seconds: 6),
       dedupeKey: 'taxi:pool_new:${primary.id}',
@@ -194,7 +194,7 @@ class _PushNotificationLifecycleScopeState
             context: context,
             title: 'تم تعيينك للرحلة',
             body: 'عيّنتك الإدارة لرحلة — افتح التطبيق للمتابعة',
-            accentColor: const Color(0xFF0EA5E9),
+            accentColor: const Color(0xFF68C828),
             icon: Icons.assignment_ind_rounded,
             autoHide: const Duration(seconds: 6),
             dedupeKey: 'taxi:admin_assigned:${data['requestId'] ?? data['orderId'] ?? ''}',
@@ -241,7 +241,7 @@ class _PushNotificationLifecycleScopeState
               context: context,
               title: title,
               body: body,
-              accentColor: const Color(0xFF0EA5E9),
+              accentColor: const Color(0xFF68C828),
               icon: Icons.local_taxi_rounded,
               autoHide: const Duration(seconds: 6),
               dedupeKey: eventKey.isNotEmpty
@@ -306,7 +306,7 @@ class _PushNotificationLifecycleScopeState
           context: context,
           title: stage.title,
           body: stage.body,
-          accentColor: const Color(0xFF0EA5E9),
+          accentColor: const Color(0xFF68C828),
           icon: stage.icon,
           autoHide: const Duration(seconds: 5),
           dedupeKey: eventKey,
@@ -332,7 +332,7 @@ class _PushNotificationLifecycleScopeState
         context: context,
         title: 'تم تحويل الرحلة لكابتن آخر',
         body: 'نبحث الآن عن أقرب سائق متاح لرحلتك',
-        accentColor: const Color(0xFF0EA5E9),
+        accentColor: const Color(0xFF68C828),
         icon: Icons.swap_horiz_rounded,
         dedupeKey: 'taxi:trip_transferred',
       );
@@ -406,7 +406,7 @@ class _PushNotificationLifecycleScopeState
       context: context,
       title: title,
       body: body.isNotEmpty ? body : 'لديك رسالة جديدة من إدارة التطبيق',
-      accentColor: const Color(0xFF007A7A),
+      accentColor: const Color(0xFF4FA01A),
       icon: Icons.campaign_rounded,
       dedupeKey: message.data['eventKey']?.toString().trim().isNotEmpty == true
           ? message.data['eventKey'].toString().trim()

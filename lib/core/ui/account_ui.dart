@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_colors.dart';
+
 const accountBackground = Color(0xFFF2F2F7);
 const accountHeadline = Color(0xFF1A1A1A);
 const accountBodyGray = Color(0xFF6B7280);
-const accountBrandRed = Color(0xFFF5A01D);
+const accountBrandRed = AppColors.accent;
 
 abstract final class AccountUi {
   static const brandGradient = LinearGradient(
-    colors: [Color(0xFFFF8A00), accountBrandRed],
+    colors: [AppColors.accentDark, accountBrandRed],
     begin: Alignment.centerRight,
     end: Alignment.centerLeft,
   );

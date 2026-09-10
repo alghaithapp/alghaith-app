@@ -158,7 +158,7 @@ class TaxiOrderTrackingMap extends StatelessWidget {
                 const _MapLegendDot(color: Colors.blue, label: 'الانطلاق'),
                 if (!request.isOpenTrip) ...[
                   const SizedBox(width: 14),
-                  const _MapLegendDot(color: Colors.orange, label: 'الوجهة'),
+                  const _MapLegendDot(color: AppColors.accent, label: 'الوجهة'),
                 ],
               ],
             ),

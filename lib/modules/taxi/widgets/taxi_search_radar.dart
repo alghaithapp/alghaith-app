@@ -106,7 +106,7 @@ class _OrbitPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    const gold = Color(0xFFF5A01D);
+    const gold = Color(0xFFF01008);
 
     for (var r = 0; r < 3; r++) {
       final t = (progress + r * 0.28) % 1.0;

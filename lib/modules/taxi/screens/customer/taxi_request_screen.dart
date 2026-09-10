@@ -697,8 +697,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                   onStopTap: (index) => _draft.focusStopSearch(index),
                   onRemoveStop: (index) => _draft.removeStopField(index),
                   onAddStop: _draft.addStopField,
-                  showCollapse: _draft.pickupCoord != null &&
-                      _draft.dropoffCoord != null,
+                  showCollapse: true,
                   onCollapse: () => setState(() => _panelCollapsed = true),
                   suggestionsPanel: _draft.suggestions.isNotEmpty
                       ? TaxiPlaceSuggestionsPanel(
@@ -1330,6 +1329,13 @@ class _TaxiRequestPanel extends StatelessWidget {
                 ),
               ),
             ),
+            if (showCollapse && onCollapse != null) ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: _CollapsePanelButton(onTap: onCollapse!),
+              ),
+            ],
             const SizedBox(height: 10),
             // ═══ اختيار نوع الرحلة ═══
             _TripModeSelector(
@@ -1389,18 +1395,13 @@ class _TaxiRequestPanel extends StatelessWidget {
 
             // ═══ حالة C: اكتمل ← ملخص المسار + التوقفات + زر الطلب ═══
             else ...[
-              if (showCollapse && onCollapse != null) ...[
-                Row(
-                  children: [
-                    _CollapsePanelButton(onTap: onCollapse!),
-                    if (showStops && onAddStop != null) ...[
-                      const Spacer(),
-                      _AddStopButton(
-                        onTap: onAddStop!,
-                        enabled: stops.length < 3,
-                      ),
-                    ],
-                  ],
+              if (showStops && onAddStop != null) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: _AddStopButton(
+                    onTap: onAddStop!,
+                    enabled: stops.length < 3,
+                  ),
                 ),
                 const SizedBox(height: 8),
               ],
@@ -1989,7 +1990,7 @@ class _TripModeSelector extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFF145B66).withValues(alpha: 0.07),
+        color: const Color(0xFF68C828).withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -2124,7 +2125,7 @@ class _StopWaitDurationPicker extends StatelessWidget {
                                           fontFamily: 'Cairo',
                                           fontSize: 14,
                                           fontWeight: FontWeight.w700,
-                                          color: Color(0xFF145B66),
+                                          color: Color(0xFF68C828),
                                         ),
                                       ),
                                     ),
@@ -2173,7 +2174,7 @@ class _StopWaitDurationPicker extends StatelessWidget {
         child: Ink(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: const Color(0xFF145B66).withValues(alpha: 0.06),
+            color: const Color(0xFF68C828).withValues(alpha: 0.06),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: AppColors.primary.withValues(alpha: 0.18),
@@ -2189,7 +2190,7 @@ class _StopWaitDurationPicker extends StatelessWidget {
                   fontFamily: 'Cairo',
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF145B66),
+                  color: Color(0xFF68C828),
                 ),
               ),
               const Spacer(),
@@ -2508,7 +2509,7 @@ class _OpenTripAndSavedRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFF145B66).withValues(alpha: 0.07),
+        color: const Color(0xFF68C828).withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(

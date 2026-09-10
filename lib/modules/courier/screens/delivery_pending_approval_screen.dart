@@ -1,7 +1,8 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_colors.dart';
 import 'package:provider/provider.dart';
 
 import '../../notifications/services/push_notification_service.dart';
@@ -126,7 +127,7 @@ class _DeliveryPendingApprovalScreenState
                   ? Icons.error_outline_rounded
                   : Icons.hourglass_top_rounded,
               size: 72,
-              color: isRejected ? Colors.red.shade700 : Colors.orange.shade700,
+              color: isRejected ? Colors.red.shade700 : AppColors.accentDark,
             ),
             const SizedBox(height: 24),
             Text(
@@ -208,7 +209,7 @@ class _DeliveryPendingApprovalScreenState
               ),
               style: FilledButton.styleFrom(
                 backgroundColor:
-                    isRejected ? Colors.red.shade700 : const Color(0xFF007A7A),
+                    isRejected ? Colors.red.shade700 : const Color(0xFF4FA01A),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -228,7 +229,7 @@ class _DeliveryPendingApprovalScreenState
                     TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
               ),
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF007A7A),
+                backgroundColor: const Color(0xFF4FA01A),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),

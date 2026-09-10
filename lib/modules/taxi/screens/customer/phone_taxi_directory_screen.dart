@@ -16,10 +16,10 @@ class PhoneTaxiDirectoryScreen extends StatefulWidget {
 
 class _PhoneTaxiDirectoryScreenState extends State<PhoneTaxiDirectoryScreen> {
   static const _sand = Color(0xFFF3EFE6);
-  static const _tealDeep = Color(0xFF0B3D46);
+  static const _tealDeep = Color(0xFF4FA01A);
   static const _ink = Color(0xFF142428);
   static const _muted = Color(0xFF5B6B70);
-  static const _line = Color(0x1F145B66);
+  static final _line = AppColors.primary.withValues(alpha: 0.12);
   static const _ok = Color(0xFF1F8A5A);
 
   bool _loading = true;
@@ -261,7 +261,7 @@ class _Header extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF0B3D46), AppColors.primary],
+          colors: [Color(0xFF4FA01A), AppColors.primary],
         ),
       ),
       child: SafeArea(
@@ -346,7 +346,7 @@ class _HeroBanner extends StatelessWidget {
           borderRadius: BorderRadius.circular(22),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF0B3D46).withValues(alpha: 0.28),
+              color: const Color(0xFF4FA01A).withValues(alpha: 0.28),
               blurRadius: 36,
               offset: const Offset(0, 18),
             ),
@@ -635,7 +635,7 @@ class _CallCard extends StatelessWidget {
                                     end: Alignment.bottomRight,
                                     colors: [
                                       Color(0xFF1A7582),
-                                      Color(0xFF0B3D46),
+                                      Color(0xFF4FA01A),
                                     ],
                                   ),
                                   boxShadow: [

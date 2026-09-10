@@ -259,7 +259,7 @@ class MarketplaceCatalog {
       apiServiceId: 'salary_cashout',
       apiProductCategory: 'salary_cashout',
       hubTitleAr: 'صرف مستحقات الرواتب وشحن بطاقة',
-      hubSubtitleAr: 'الخدمتان قريباً — اختر لمعرفة التفاصيل',
+      hubSubtitleAr: '',
       storeTitleAr: 'صرف مستحقات الرواتب',
       storeSubtitleAr: 'حدد موقعك والمبلغ التقريبي',
       subCategories: _salaryCashoutSubCategories,
@@ -423,7 +423,6 @@ class MarketplaceCatalog {
     MarketplaceSubCategory(id: 'shoes_bags', titleAr: 'أحذية وحقائب', titleEn: 'Shoes & Bags', image: 'assets/images/shop_shoes_bags.png'),
     MarketplaceSubCategory(id: 'cosmetics', titleAr: 'كوزمتك', titleEn: 'Cosmetics', image: 'assets/images/shop_cosmetics.png'),
     MarketplaceSubCategory(id: 'gifts', titleAr: 'زهور وهدايا', titleEn: 'Flowers & Gifts', image: 'assets/images/shop_gifts.png'),
-    MarketplaceSubCategory(id: 'school', titleAr: 'لوازم مكتبية ومدرسية', titleEn: 'Office & School Supplies', image: 'assets/images/shop_school.png', browseMode: SubCategoryBrowseMode.stores),
     MarketplaceSubCategory(id: 'construction', titleAr: 'مواد إنشائية', titleEn: 'Construction', image: 'assets/images/shop_construction.png'),
     MarketplaceSubCategory(
       id: 'hookah_cigarettes',
@@ -563,9 +562,9 @@ class MarketplaceCatalog {
   ];
 
   static const List<MarketplaceSubCategory> _tourismSubCategories = [
-    MarketplaceSubCategory(id: 'groups', titleAr: 'كروبات سياحية', titleEn: 'Tour Groups', image: 'assets/images/tour_groups.png', browseMode: SubCategoryBrowseMode.catalog),
-    MarketplaceSubCategory(id: 'hotels', titleAr: 'حجز فنادق', titleEn: 'Hotel Booking', image: 'assets/images/tour_hotels.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'flights', titleAr: 'تذاكر طيران', titleEn: 'Flight Tickets', image: 'assets/images/tour_flights.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'hotels', titleAr: 'حجز فنادق', titleEn: 'Hotel Booking', image: 'assets/images/tour_hotels.png', browseMode: SubCategoryBrowseMode.catalog),
+    MarketplaceSubCategory(id: 'groups', titleAr: 'كروبات سياحية', titleEn: 'Tour Groups', image: 'assets/images/tour_groups.png', browseMode: SubCategoryBrowseMode.catalog),
   ];
 
   static const List<MarketplaceSubCategory> _healthSubCategories = [

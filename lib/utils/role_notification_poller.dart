@@ -97,7 +97,7 @@ class _RoleNotificationPollerState extends State<RoleNotificationPoller> {
       case ColorHint.promo:
         return const Color(0xFF6A1B9A);
       case ColorHint.info:
-        return const Color(0xFF007A7A);
+        return const Color(0xFF4FA01A);
     }
   }
 

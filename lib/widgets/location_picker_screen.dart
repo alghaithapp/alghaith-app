@@ -277,7 +277,7 @@ class _CenterLocationPin extends StatelessWidget {
           width: 18,
           height: 18,
           decoration: BoxDecoration(
-            color: const Color(0xFFF5A01D),
+            color: const Color(0xFFF01008),
             shape: BoxShape.circle,
             border: Border.all(color: Colors.white, width: 3),
             boxShadow: const [
@@ -292,7 +292,7 @@ class _CenterLocationPin extends StatelessWidget {
         Container(
           width: 2,
           height: 18,
-          color: const Color(0xFFF5A01D),
+          color: const Color(0xFFF01008),
         ),
       ],
     );

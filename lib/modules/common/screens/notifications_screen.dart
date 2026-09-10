@@ -1,4 +1,4 @@
-﻿import 'package:flutter/cupertino.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -134,7 +134,7 @@ class _NotificationTile extends StatelessWidget {
           border: Border.all(
             color: item.read
                 ? Colors.transparent
-                : const Color(0xFFF5A01D).withValues(alpha: 0.25),
+                : const Color(0xFFF01008).withValues(alpha: 0.25),
             width: item.read ? 0 : 1.5,
           ),
         ),
@@ -147,7 +147,7 @@ class _NotificationTile extends StatelessWidget {
                   : const Color(0xFFFFEBEE),
               child: Icon(
                 CupertinoIcons.bell_fill,
-                color: item.read ? Colors.grey : const Color(0xFFF5A01D),
+                color: item.read ? Colors.grey : const Color(0xFFF01008),
                 size: 24,
               ),
             ),
@@ -202,7 +202,7 @@ class _NotificationTile extends StatelessWidget {
                 height: 8,
                 margin: const EdgeInsets.only(top: 4),
                 decoration: const BoxDecoration(
-                  color: Color(0xFFF5A01D),
+                  color: Color(0xFFF01008),
                   shape: BoxShape.circle,
                 ),
               ),

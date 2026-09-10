@@ -33,7 +33,7 @@ class RoleSwitchNotificationPresenter {
       body: unread.length == 1
           ? 'يوجد إشعار واحد بانتظارك في هذا الحساب.'
           : 'يوجد ${unread.length} إشعارات بانتظارك في هذا الحساب.',
-      accentColor: const Color(0xFFF5A01D),
+      accentColor: const Color(0xFFF01008),
       icon: Icons.notifications_active_rounded,
       autoHide: const Duration(seconds: 5),
     );

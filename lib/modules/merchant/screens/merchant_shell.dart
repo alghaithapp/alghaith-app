@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -34,11 +34,11 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
   int _currentIndex = 0;
   Timer? _refreshTimer;
   bool _isInBackground = false;
-  // تتبع حالة كل طلب لاكتشاف التغييرات
+  // ???? ???? ?? ??? ??????? ?????????
   Map<String, String> _lastOrderStatuses = {};
   Map<String, String?> _lastDeliveryStatuses = {};
   bool _bannerShowing = false;
-  // قائمة الإشعارات المنتظرة (تُعرض واحداً تلو الآخر)
+  // ????? ????????? ???????? (????? ?????? ??? ?????)
   final List<_BannerData> _pendingBanners = [];
   String? _lastActiveServiceId;
 
@@ -113,7 +113,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
       selectedIcon: enabled && pending > 0
           ? Badge(label: Text('$pending'), child: selectedIcon)
           : selectedIcon,
-      label: 'الطلبات',
+      label: '???????',
       enabled: enabled,
     );
   }
@@ -128,7 +128,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
         Icons.payments_rounded,
         color: enabled ? AppColors.accent : _disabledNavColor,
       ),
-      label: 'الأرباح',
+      label: '???????',
       enabled: enabled,
     );
   }
@@ -144,7 +144,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
       final merchant = context.merchantProvider;
-      // حفظ الحالات الأولية لجميع الطلبات
+      // ??? ??????? ??????? ????? ???????
       _lastOrderStatuses = {
         for (final o in merchant.merchantIncomingOrders) o.id: o.statusKey,
       };
@@ -155,7 +155,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
       merchant.refreshMerchantProductsFromCloud().catchError((error) {
         debugPrint('MERCHANT_PRODUCTS_REFRESH: $error');
       });
-      // طلبات فورية عبر الـ Socket: لا انتظار لدورة الاستطلاع (10 ثوانٍ).
+      // ????? ????? ??? ??? Socket: ?? ?????? ????? ????????? (10 ?????).
       final merchantPhone = merchant.merchantPhone.trim();
       if (merchantPhone.isNotEmpty) {
         AppRealtimeService.instance.connectMerchant(
@@ -188,8 +188,8 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // لا نوقف الاستطلاع عند inactive (إشعار النظام/شريط علوي)،
-    // فقط عند الخروج الحقيقي للخلفية.
+    // ?? ???? ????????? ??? inactive (????? ??????/???? ????)?
+    // ??? ??? ?????? ??????? ???????.
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _isInBackground = true;
@@ -230,7 +230,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
         setState(() => _currentIndex = nextIndex);
       }
     }
-    // فتح تفاصيل الطلب إذا كان هناك orderId معلّق من الإشعار
+    // ??? ?????? ????? ??? ??? ???? orderId ????? ?? ???????
     final orderId = _shellProvider.takePendingOrderId('merchant');
     if (orderId != null && orderId.isNotEmpty && !_contactOnlyFor(merchant)) {
       unawaited(_openOrderFromNotification(orderId));
@@ -264,8 +264,8 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
 
   Future<void> _pollForNewOrders() async {
     if (!mounted) return;
-    // عند اتصال السوكيت لا حاجة للاستطلاع — أحداث order:new/order:status
-    // تحدّث القائمة والبانرات لحظياً (نكتفي بتحديث مؤقت الجرس).
+    // ??? ????? ??????? ?? ???? ????????? � ????? order:new/order:status
+    // ????? ??????? ????????? ?????? (????? ?????? ???? ?????).
     if (AppRealtimeService.instance.isConnected) {
       context.read<AppProvider>().tickMerchantNotificationTimers();
       return;
@@ -286,127 +286,127 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
 
     final orders = merchant.merchantIncomingOrders;
 
-    // Self-heal عبر الاستطلاع: يحاكي بانرات المراحل التي قد تفوت
-    // (قبول التعديل، الإلغاء، تغيّر حالة التوصيل...) عبر notification_hub.
+    // Self-heal ??? ?????????: ????? ?????? ??????? ???? ?? ????
+    // (???? ???????? ???????? ????? ???? ???????...) ??? notification_hub.
     try {
       context.shellProvider.notificationHub
           .onMerchantOrdersRefreshed(previousById, orders);
     } catch (_) {
-      // لا يوقف الاستطلاع عند أي خلل في مركز الإشعارات.
+      // ?? ???? ????????? ??? ?? ??? ?? ???? ?????????.
     }
 
     for (final order in orders) {
       final prevStatus = _lastOrderStatuses[order.id];
 
-      // طلب جديد لم يكن موجوداً من قبل
+      // ??? ???? ?? ??? ??????? ?? ???
       if (prevStatus == null && order.statusKey == 'pending') {
         _enqueueBanner(_BannerData(
           type: _BannerType.newOrder,
-          title: 'طلب جديد وصلك!',
+          title: '??? ???? ????!',
           body: order.itemsNameAr.isNotEmpty
               ? order.itemsNameAr
-              : 'اضغط لمراجعة الطلب',
+              : '???? ??????? ?????',
           orderNumber: order.orderNumber,
           orderId: order.id,
         ));
       }
 
-      // طلب إلغاء من الزبون
+      // ??? ????? ?? ??????
       if (prevStatus != null &&
           prevStatus != 'cancel_requested' &&
           order.statusKey == 'cancel_requested') {
         _enqueueBanner(_BannerData(
           type: _BannerType.cancelRequest,
-          title: 'طلب إلغاء ${order.orderNumber}',
-          body: 'الزبون يطلب إلغاء طلبه — اتخذ قراراً',
+          title: '??? ????? ${order.orderNumber}',
+          body: '?????? ???? ????? ???? � ???? ??????',
           orderNumber: order.orderNumber,
           orderId: order.id,
         ));
       }
 
-      // إلغاء الزبون (غير انتهاء المهلة): pending → cancelled
+      // ????? ?????? (??? ?????? ??????): pending ? cancelled
       if (prevStatus != null &&
           prevStatus == 'pending' &&
           order.statusKey == 'cancelled' &&
-          !(order.noteAr.contains('مهلة') || order.noteEn.contains('timeout'))) {
+          !(order.noteAr.contains('????') || order.noteEn.contains('timeout'))) {
         _enqueueBanner(_BannerData(
           type: _BannerType.customerCancelled,
-          title: 'ألغى الزبون الطلب ${order.orderNumber}',
+          title: '???? ?????? ????? ${order.orderNumber}',
           body: order.noteAr.trim().isNotEmpty
               ? order.noteAr
-              : 'ألغى الزبون الطلب قبل القبول',
+              : '???? ?????? ????? ??? ??????',
           orderNumber: order.orderNumber,
           orderId: order.id,
         ));
       }
 
-      // طلب أُلغي تلقائياً بسبب انتهاء المهلة
+      // ??? ????? ???????? ???? ?????? ??????
       if (prevStatus != null &&
           prevStatus == 'pending' &&
           order.statusKey == 'cancelled' &&
-          (order.noteAr.contains('مهلة') || order.noteEn.contains('timeout'))) {
+          (order.noteAr.contains('????') || order.noteEn.contains('timeout'))) {
         _enqueueBanner(_BannerData(
           type: _BannerType.timeout,
-          title: 'انتهت مهلة الطلب ${order.orderNumber}',
-          body: 'لم يُقبل الطلب خلال 20 دقيقة وأُلغي تلقائياً',
+          title: '????? ???? ????? ${order.orderNumber}',
+          body: '?? ????? ????? ???? 20 ????? ?????? ????????',
           orderNumber: order.orderNumber,
           orderId: order.id,
         ));
       }
 
-      // تعديل مقبول: adjustment_pending → accepted
+      // ????? ?????: adjustment_pending ? accepted
       if (prevStatus != null &&
           prevStatus == 'adjustment_pending' &&
           order.statusKey == 'accepted') {
         _enqueueBanner(_BannerData(
           type: _BannerType.adjustmentAccepted,
-          title: 'وافق الزبون على التعديل ${order.orderNumber}',
-          body: 'يمكنك البدء بتجهيز الطلب',
+          title: '???? ?????? ??? ??????? ${order.orderNumber}',
+          body: '????? ????? ?????? ?????',
           orderNumber: order.orderNumber,
           orderId: order.id,
         ));
       }
 
-      // تعديل مرفوض: adjustment_pending → cancelled مع "رفض الزبون الطلب المعدّل"
+      // ????? ?????: adjustment_pending ? cancelled ?? "??? ?????? ????? ???????"
       if (prevStatus != null &&
           prevStatus == 'adjustment_pending' &&
           order.statusKey == 'cancelled' &&
-          (order.noteAr.contains('رفض الزبون الطلب المعدّل') ||
+          (order.noteAr.contains('??? ?????? ????? ???????') ||
               order.noteEn.contains('Customer rejected adjusted order'))) {
         _enqueueBanner(_BannerData(
           type: _BannerType.adjustmentRejected,
-          title: 'رفض الزبون التعديل ${order.orderNumber}',
-          body: 'ألغى الزبون الطلب بعد التعديل',
+          title: '??? ?????? ??????? ${order.orderNumber}',
+          body: '???? ?????? ????? ??? ???????',
           orderNumber: order.orderNumber,
           orderId: order.id,
         ));
       }
 
-      // أي تغيّر في حالة التوصيل (courier_accepted / picked_up / delivered...)
+      // ?? ????? ?? ???? ??????? (courier_accepted / picked_up / delivered...)
       final prevDelivery = _lastDeliveryStatuses[order.id];
       if (prevDelivery != null &&
           prevDelivery != order.deliveryStatusKey) {
         _enqueueBanner(_BannerData(
           type: _BannerType.deliveryUpdate,
-          title: 'تحديث توصيل ${order.orderNumber}',
+          title: '????? ????? ${order.orderNumber}',
           body: (order.deliveryStatusAr?.trim().isNotEmpty == true)
               ? order.deliveryStatusAr!
               : (order.deliveryStatusKey?.isNotEmpty == true
                   ? order.deliveryStatusKey!
-                  : 'حدث تحديث على التوصيل'),
+                  : '??? ????? ??? ???????'),
           orderNumber: order.orderNumber,
           orderId: order.id,
         ));
       }
 
-      // اكتمال الطلب
+      // ?????? ?????
       if (prevStatus != null &&
           prevStatus != 'completed' &&
           order.statusKey == 'completed') {
         _enqueueBanner(_BannerData(
           type: _BannerType.completed,
-          title: 'طلب مكتمل ${order.orderNumber}',
-          body: 'تم إنجاز الطلب بنجاح',
+          title: '??? ????? ${order.orderNumber}',
+          body: '?? ????? ????? ?????',
           orderNumber: order.orderNumber,
           orderId: order.id,
         ));
@@ -478,7 +478,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
       case _BannerType.adjustmentRejected:
         return const Color(0xFFF57C00);
       case _BannerType.deliveryUpdate:
-        return const Color(0xFF007A7A);
+        return const Color(0xFF4FA01A);
       case _BannerType.completed:
         return const Color(0xFF2E7D32);
     }
@@ -509,8 +509,8 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
   Widget build(BuildContext context) {
     final merchant = context.watchMerchantProvider();
     final labels = merchant.merchantActiveLabels;
-    // الطلبات/الأرباح فقط لأنشطة السلة؛ الكتالوج يبقى متاحاً لعقارات وغيرها
-    // (خدمات تواصل فقط) — كان مربوطاً خطأً بـ purchaseTabsEnabled فيُعطَّل.
+    // ???????/??????? ??? ?????? ?????? ???????? ???? ?????? ??????? ??????
+    // (????? ????? ???) � ??? ??????? ???? ?? purchaseTabsEnabled ????????.
     final purchaseTabsEnabled = !_contactOnlyFor(merchant);
     final catalogTabEnabled = !_isPharmacyAccount(merchant);
     var safeIndex = _currentIndex.clamp(0, 4);
@@ -550,7 +550,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
             if (value == 0) {
               context.checkoutProvider.resetHomeCategory();
             }
-            // عند فتح تبويب الطلبات: جلب فوري حتى لا يبقى الطلب مخفياً.
+            // ??? ??? ????? ???????: ??? ???? ??? ?? ???? ????? ??????.
             if (value == 1 && !_contactOnlyFor(merchant)) {
               unawaited(merchant.refreshMerchantIncomingOrders());
             }
@@ -564,7 +564,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
               icon: Icon(Icons.dashboard_outlined),
               selectedIcon:
                   Icon(Icons.dashboard_rounded, color: AppColors.accent),
-              label: 'الرئيسية',
+              label: '????????',
             ),
             _ordersDestination(merchant, enabled: purchaseTabsEnabled),
             NavigationDestination(
@@ -584,7 +584,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
               icon: Icon(Icons.more_horiz_outlined),
               selectedIcon:
                   Icon(Icons.more_horiz_rounded, color: AppColors.accent),
-              label: 'المزيد',
+              label: '??????',
             ),
           ],
         ),
@@ -593,9 +593,9 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
   }
 }
 
-// ─────────────────────────────────────────────
-// نموذج بيانات البانر
-// ─────────────────────────────────────────────
+// ---------------------------------------------
+// ????? ?????? ??????
+// ---------------------------------------------
 enum _BannerType {
   newOrder,
   cancelRequest,

@@ -97,7 +97,7 @@ class TaxiMapWidget extends StatefulWidget {
     this.onMapLongPress,
     this.onPickupDragEnd,
     this.onDropoffDragEnd,
-    this.routeColor = const Color(0xFFF5A01D),
+    this.routeColor = const Color(0xFFF01008),
     this.pickupInfoTitle = 'نقطة الانطلاق',
     this.dropoffInfoTitle = 'الوجهة',
     this.dropoffDraggable = true,

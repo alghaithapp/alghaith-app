@@ -312,7 +312,7 @@ class _SummaryBar extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
         gradient: const LinearGradient(
-          colors: [Color(0xF2145B66), Color(0xFF1A6B78)],
+          colors: [Color(0xF268C828), Color(0xFF7AD63A)],
         ),
         boxShadow: [
           BoxShadow(
@@ -508,7 +508,7 @@ class _ListingCard extends StatelessWidget {
                               colors: [
                                 isRent
                                     ? AppColors.accentDark
-                                    : const Color(0xFF1A6B78),
+                                    : const Color(0xFF7AD63A),
                                 AppColors.primaryDark,
                               ],
                             ),
@@ -697,7 +697,7 @@ class _NewListingFab extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             gradient: const LinearGradient(
-              colors: [Color(0xFFE07A12), AppColors.accent],
+              colors: [Color(0xFFD00C00), AppColors.accent],
             ),
             boxShadow: [
               BoxShadow(
@@ -755,7 +755,7 @@ class _EmptyState extends StatelessWidget {
             Icon(
               Icons.home_work_outlined,
               size: 52,
-              color: Color(0x4D145B66),
+              color: Color(0x4D68C828),
             ),
             SizedBox(height: 12),
             Text(

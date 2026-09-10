@@ -288,7 +288,7 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
               ),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF145B66).withValues(alpha: 0.10),
+                  color: const Color(0xFF68C828).withValues(alpha: 0.10),
                   blurRadius: 30,
                   offset: const Offset(0, 12),
                 ),

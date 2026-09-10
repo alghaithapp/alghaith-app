@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -185,7 +185,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Colors.orange.withValues(alpha: 0.1),
+                        color: AppColors.accent.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: const Text(
@@ -892,7 +892,7 @@ class _StatusPill extends StatelessWidget {
       'accepted' || 'delivering' || 'adjustment_pending' => AppColors.primary,
       'completed' => AppColors.success,
       'cancelled' => AppColors.error,
-      'cancel_requested' => Colors.orange,
+      'cancel_requested' => AppColors.accent,
       _ => AppColors.textSecondary,
     };
     return Container(

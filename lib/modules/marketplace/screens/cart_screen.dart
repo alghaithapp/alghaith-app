@@ -1,7 +1,8 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../core/theme/app_colors.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:http/http.dart' as http;
 
@@ -1168,12 +1169,12 @@ class _CartScreenState extends State<CartScreen> {
       decoration: BoxDecoration(
         color: const Color(0xFFFFF7ED),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.orange.shade100),
+        border: Border.all(color: AppColors.accent.withValues(alpha: 0.15)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.payments_outlined, color: Colors.orange, size: 28),
+          const Icon(Icons.payments_outlined, color: AppColors.accent, size: 28),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -1193,7 +1194,7 @@ class _CartScreenState extends State<CartScreen> {
                   style: TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 12,
-                      color: Colors.orange.shade800),
+                      color: AppColors.accentDark),
                 ),
               ],
             ),

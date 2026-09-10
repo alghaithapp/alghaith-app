@@ -162,7 +162,7 @@ class ServiceNavigationBar extends StatelessWidget
         );
 
   @override
-  Size get preferredSize => const Size.fromHeight(44);
+  Size get preferredSize => const Size.fromHeight(56);
 
   @override
   bool shouldFullyObstruct(BuildContext context) => true;
@@ -186,10 +186,14 @@ class ServiceNavigationBar extends StatelessWidget
       ),
       middle: Text(
         title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
         style: const TextStyle(
           fontWeight: FontWeight.w800,
           fontFamily: 'Cairo',
-          fontSize: 17,
+          fontSize: 15,
+          height: 1.25,
         ),
       ),
       trailing: trailingWidget == null

@@ -8,11 +8,11 @@ class TaxiD {
   TaxiD._();
 
   // ── الألوان (هوية الغيث) ──
-  static const Color primary = AppColors.primary; // #145B66
+  static const Color primary = AppColors.primary; // #68C828
   static const Color primaryDark = AppColors.primaryDark;
   static const Color primaryLight = AppColors.primaryLight;
-  static const Color sky = Color(0xFF0EA5E9);
-  static const Color accent = AppColors.accent; // #F5A01D (استخدام محدود)
+  static const Color sky = Color(0xFF7AD63A);
+  static const Color accent = AppColors.accent; // #F01008
   static const Color background = Color(0xFFF2F2F7);
   static const Color surface = Colors.white;
   static const Color textPrimary = Color(0xFF1A1A1A);
@@ -23,25 +23,21 @@ class TaxiD {
   static const Color error = Color(0xFFC62828);
   static const Color divider = Color(0xFFE9EEF2);
 
-  // ── تركوازي نقي (شاشات التقييم والإشادة) ──
-  static const Color turquoise = Color(0xFF0D9488); // teal-600
-  static const Color turquoiseLight = Color(0xFF14B8A6); // teal-500
-  static const Color turquoiseBright = Color(0xFF2DD4BF); // teal-400
-  static const Color turquoiseSoft = Color(0xFFCCFBF1); // teal-100
-  static const Color turquoisePale = Color(0xFFF0FDFA); // teal-50
+  // ── أخضر الهوية (كان تركوازياً — يُعاد توجيهه للهوية الجديدة) ──
+  static const Color turquoise = AppColors.primaryDark;
+  static const Color turquoiseLight = AppColors.primary;
+  static const Color turquoiseBright = AppColors.primaryLight;
+  static const Color turquoiseSoft = Color(0xFFE8F8D8); // أخضر فاتح ناعم
+  static const Color turquoisePale = Color(0xFFF4FBEA); // أخضر شاحب للخلفيات
 
   static LinearGradient get primaryGradient => const LinearGradient(
-        colors: [Color(0xFF145B66), Color(0xFF0EA5E9)],
+        colors: [Color(0xFF4FA01A), Color(0xFF68C828)],
         begin: Alignment.centerLeft,
         end: Alignment.centerRight,
       );
 
-  /// تدرج تركوازي نقي — من تركوازي عميق إلى فاتح (بلا سكاي أزرق).
-  static LinearGradient get turquoiseGradient => const LinearGradient(
-        colors: [Color(0xFF0D9488), Color(0xFF2DD4BF)],
-        begin: Alignment.centerLeft,
-        end: Alignment.centerRight,
-      );
+  /// تدرج الهوية الأخضر (توافق مع الشاشات التي كانت تستخدم التركواز).
+  static LinearGradient get turquoiseGradient => primaryGradient;
 
   // ── المسافات ──
   static const double s2 = 2, s4 = 4, s8 = 8, s12 = 12;
@@ -65,7 +61,7 @@ class TaxiD {
 
   static List<BoxShadow> get shadowFloating => [
         BoxShadow(
-          color: const Color(0xFF145B66).withValues(alpha: 0.10),
+          color: AppColors.primary.withValues(alpha: 0.10),
           blurRadius: 30,
           offset: const Offset(0, 14),
         ),

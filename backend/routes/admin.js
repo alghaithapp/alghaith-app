@@ -249,6 +249,7 @@ router.get('/admin/taxi/trips', async (req, res) => {
       status: parseQueryValue(req.query.status),
       phone: parseQueryValue(req.query.phone),
       requestId: parseQueryValue(req.query.requestId),
+      period: parseQueryValue(req.query.period),
       page: Number(req.query.page ?? 1),
       limit: Number(req.query.limit ?? 100),
     });

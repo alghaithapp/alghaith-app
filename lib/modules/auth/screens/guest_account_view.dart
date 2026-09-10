@@ -1,5 +1,6 @@
-﻿import 'package:flutter/cupertino.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../core/theme/app_colors.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/ui/account_ui.dart';
@@ -128,7 +129,7 @@ class _GuestIllustration extends StatelessWidget {
             right: 22,
             child: _DecorDot(
               size: 10,
-              color: Colors.orange.withValues(alpha: 0.35),
+              color: AppColors.accent.withValues(alpha: 0.35),
             ),
           ),
           Positioned(
@@ -234,7 +235,7 @@ class _GuestLoginButton extends StatelessWidget {
                 offset: const Offset(0, 10),
               ),
               BoxShadow(
-                color: Colors.orange.withValues(alpha: 0.18),
+                color: AppColors.accent.withValues(alpha: 0.18),
                 blurRadius: 8,
                 offset: const Offset(0, 4),
               ),

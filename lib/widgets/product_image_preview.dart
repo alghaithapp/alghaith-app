@@ -128,7 +128,7 @@ class ProductFavoriteCornerButton extends StatelessWidget {
     super.key,
     required this.isFavorite,
     required this.onTap,
-    this.activeColor = const Color(0xFFF5A01D),
+    this.activeColor = const Color(0xFFF01008),
   });
 
   @override

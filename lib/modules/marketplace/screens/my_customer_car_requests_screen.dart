@@ -97,7 +97,7 @@ class _MyCustomerCarRequestsScreenState
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF178A82), Color(0xFF0F4F5C)],
+          colors: [Color(0xFF58B810), Color(0xFF4FA01A)],
         ),
       ),
       child: Row(

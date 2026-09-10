@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/theme/app_colors.dart';
+
 /// خيارات إلغاء مخصّصة لكل نوع خدمة.
 abstract final class CancelReasonPresets {
   static const taxi = <String>[
@@ -24,7 +26,7 @@ abstract final class CancelReasonPresets {
   ];
 }
 
-const _brand = Color(0xFF145B66);
+const _brand = Color(0xFF68C828);
 const _danger = Color(0xFFC62828);
 const _muted = Color(0xFF6B7C80);
 const _line = Color(0xFFD7E0E3);
@@ -345,7 +347,9 @@ class _CancelOptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? const Color(0x1A145B66) : const Color(0xFFFBFCFD),
+      color: selected
+          ? AppColors.primary.withValues(alpha: 0.10)
+          : const Color(0xFFFBFCFD),
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,

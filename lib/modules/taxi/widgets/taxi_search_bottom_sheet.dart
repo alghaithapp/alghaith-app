@@ -391,8 +391,8 @@ class _SuggestionTile extends StatelessWidget {
   }
 
   Color get _iconColor {
-    if (item.source == 'server') return Colors.teal.shade700;
-    if (item.source == 'saved') return const Color(0xFF0EA5E9);
+    if (item.source == 'server') return AppColors.primaryDark;
+    if (item.source == 'saved') return const Color(0xFF68C828);
     return AppColors.primary;
   }
 

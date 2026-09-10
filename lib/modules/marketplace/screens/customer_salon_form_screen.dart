@@ -588,7 +588,7 @@ class _CustomerSalonFormScreenState extends State<CustomerSalonFormScreen> {
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFFE8F0F1), Color(0xFFD4E4E6)],
+                    colors: [Color(0xFFF4FBEA), Color(0xFFE8F8D8)],
                   ),
                   boxShadow: _latitude != null
                       ? [
@@ -986,7 +986,7 @@ class _SalonFormHeader extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment(-0.6, -1),
           end: Alignment(0.8, 1),
-          colors: [Color(0xFF178A82), AppColors.primaryDark],
+          colors: [Color(0xFF58B810), AppColors.primaryDark],
         ),
       ),
       child: Column(
@@ -1576,8 +1576,8 @@ class _LogoPicker extends StatelessWidget {
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                             colors: [
-                              Color(0x1F145B66),
-                              Color(0x26F5A01D),
+                              Color(0x1F68C828),
+                              Color(0x26F01008),
                             ],
                           ),
                         ),

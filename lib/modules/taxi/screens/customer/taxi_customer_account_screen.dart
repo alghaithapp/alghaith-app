@@ -168,7 +168,7 @@ class _TaxiCustomerAccountScreenState extends State<TaxiCustomerAccountScreen> {
                       fontSize: 12,
                       height: 1.5,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF0F4A53),
+                      color: Color(0xFF4FA01A),
                     ),
                   ),
                 ),

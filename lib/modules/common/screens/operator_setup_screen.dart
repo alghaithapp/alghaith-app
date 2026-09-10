@@ -812,8 +812,8 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
                   ),
                 ),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF145B66),
-                  side: const BorderSide(color: Color(0xFF145B66)),
+                  foregroundColor: const Color(0xFF68C828),
+                  side: const BorderSide(color: Color(0xFF68C828)),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(18),
@@ -913,7 +913,7 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF004D4D), Color(0xFF007A7A)],
+          colors: [Color(0xFF3D8014), Color(0xFF4FA01A)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),

@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../../../services/image_storage_service.dart';
 import '../../../widgets/app_image.dart';
@@ -44,7 +44,7 @@ class MerchantImageUploadSlot extends StatelessWidget {
           borderRadius: BorderRadius.circular(22),
           border: Border.all(
             color: _hasUploadedImage
-                ? const Color(0xFFF5A01D).withValues(alpha: 0.25)
+                ? const Color(0xFFF01008).withValues(alpha: 0.25)
                 : Colors.grey.shade300,
             width: _hasUploadedImage ? 1.5 : 1.2,
           ),

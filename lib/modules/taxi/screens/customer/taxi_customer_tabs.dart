@@ -314,7 +314,7 @@ class _TaxiCurrentRequestTabState extends State<TaxiCurrentRequestTab> {
                         style: TextStyle(
                           fontFamily: 'Cairo',
                           fontSize: 13,
-                          color: Colors.orange.shade800,
+                          color: AppColors.accentDark,
                         ),
                       ),
                     ],
@@ -501,7 +501,7 @@ class _TaxiCurrentRequestTabState extends State<TaxiCurrentRequestTab> {
       case 'arrived':
         return const Color(0xFF2E7D32);
       case 'picked_up':
-        return const Color(0xFF145B66);
+        return const Color(0xFF68C828);
       case 'completed':
         return const Color(0xFF2E7D32);
       case 'cancelled':
@@ -1041,7 +1041,7 @@ class _HistoryTripCard extends StatelessWidget {
                   fontFamily: 'Cairo',
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
-                  color: Colors.orange.shade800,
+                  color: AppColors.accentDark,
                 ),
               )
             else

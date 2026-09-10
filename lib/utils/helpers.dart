@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../core/theme/app_colors.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'dart:io';
@@ -200,7 +201,7 @@ class AppHelpers {
             child: const Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(CupertinoIcons.videocam_fill, color: Colors.orange),
+                Icon(CupertinoIcons.videocam_fill, color: AppColors.accent),
                 SizedBox(width: 10),
                 Text('اختيار من الاستوديو', style: TextStyle(fontFamily: 'Cairo')),
               ],
@@ -248,7 +249,7 @@ class AppHelpers {
             child: const Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(CupertinoIcons.camera_fill, color: Colors.orange),
+                Icon(CupertinoIcons.camera_fill, color: AppColors.accent),
                 SizedBox(width: 10),
                 Text('الكاميرا', style: TextStyle(fontFamily: 'Cairo')),
               ],
@@ -262,7 +263,7 @@ class AppHelpers {
             child: const Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(CupertinoIcons.photo_fill, color: Colors.orange),
+                Icon(CupertinoIcons.photo_fill, color: AppColors.accent),
                 SizedBox(width: 10),
                 Text('الاستوديو / ملفات',
                     style: TextStyle(fontFamily: 'Cairo')),
@@ -310,7 +311,7 @@ class AppHelpers {
             child: const Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(CupertinoIcons.camera_fill, color: Colors.orange),
+                Icon(CupertinoIcons.camera_fill, color: AppColors.accent),
                 SizedBox(width: 10),
                 Text('الكاميرا (صورة واحدة)',
                     style: TextStyle(fontFamily: 'Cairo')),
@@ -325,7 +326,7 @@ class AppHelpers {
             child: const Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(CupertinoIcons.photo_fill, color: Colors.orange),
+                Icon(CupertinoIcons.photo_fill, color: AppColors.accent),
                 SizedBox(width: 10),
                 Text('اختيار صور من الاستوديو',
                     style: TextStyle(fontFamily: 'Cairo')),

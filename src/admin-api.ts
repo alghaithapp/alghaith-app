@@ -1380,12 +1380,20 @@ export async function loadAdminAuditLogs(
 
 export async function loadAdminTaxiTripsFiltered(
   token: string,
-  params: { status?: string; phone?: string; requestId?: string; page?: number; limit?: number } = {},
+  params: {
+    status?: string;
+    phone?: string;
+    requestId?: string;
+    period?: 'today' | 'week' | 'month' | 'all';
+    page?: number;
+    limit?: number;
+  } = {},
 ) {
   const qs = new URLSearchParams();
   if (params.status) qs.set('status', params.status);
   if (params.phone) qs.set('phone', params.phone);
   if (params.requestId) qs.set('requestId', params.requestId);
+  if (params.period) qs.set('period', params.period);
   if (params.page) qs.set('page', String(params.page));
   if (params.limit) qs.set('limit', String(params.limit));
   const query = qs.toString() ? `?${qs}` : '';
@@ -1395,13 +1403,23 @@ export async function loadAdminTaxiTripsFiltered(
     page: number;
     limit: number;
     stats?: {
+      period?: 'today' | 'week' | 'month' | 'all';
       total: number;
       tripsToday: number;
       pending: number;
+      pendingInPeriod?: number;
       active: number;
+      activeLive?: number;
       completed: number;
       cancelled: number;
       completedFareTotal: number;
+      avgCompletedFare?: number;
+      completionRate?: number;
+      cancelRate?: number;
+      cancelledByCustomer?: number;
+      cancelledByDriver?: number;
+      cancelledByAdmin?: number;
+      settled?: number;
     };
   }>(
     DATABASE_API_BASE_URL,

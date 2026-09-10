@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
@@ -192,8 +192,8 @@ class _CustomerSetupScreenState extends State<CustomerSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const brandTeal = Color(0xFF007A7A);
-    const brandOrange = Color(0xFFF5A01D);
+    const brandTeal = Color(0xFF4FA01A);
+    const brandOrange = Color(0xFFF01008);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF2F2F7),
@@ -338,7 +338,7 @@ class _CustomerSetupScreenState extends State<CustomerSetupScreen> {
                         height: 56,
                         decoration: BoxDecoration(
                           gradient: const LinearGradient(
-                            colors: [brandOrange, Color(0xFFE68A19)],
+                            colors: [brandOrange, Color(0xFFFF3A30)],
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                           ),
@@ -424,7 +424,7 @@ class _Field extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const brandTeal = Color(0xFF007A7A);
+    const brandTeal = Color(0xFF4FA01A);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

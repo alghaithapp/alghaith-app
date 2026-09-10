@@ -146,7 +146,6 @@ export const SHOPPING_PRODUCT_SUBCATEGORIES = [
   { id: 'shoes_bags', labelAr: 'أحذية وحقائب' },
   { id: 'cosmetics', labelAr: 'كوزمتك' },
   { id: 'gifts', labelAr: 'زهور وهدايا' },
-  { id: 'school', labelAr: 'لوازم مكتبية ومدرسية' },
   { id: 'construction', labelAr: 'مواد إنشائية' },
   { id: 'hookah_cigarettes', labelAr: 'الأراكيل والسجائر' },
 ] as const;

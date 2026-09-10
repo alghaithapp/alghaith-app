@@ -1,7 +1,8 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_colors.dart';
 import '../../../models/app_notification.dart';
 import '../../common/screens/notifications_screen.dart';
 import '../services/push_notification_service.dart';
@@ -112,25 +113,25 @@ bool _shouldBannerInboxItem(AppNotificationItem item) {
 ({Color color, IconData icon}) _styleForCategory(NotificationCategory category) {
   switch (category) {
     case NotificationCategory.order:
-      return (color: const Color(0xFFF5A01D), icon: Icons.shopping_bag_rounded);
+      return (color: const Color(0xFFF01008), icon: Icons.shopping_bag_rounded);
     case NotificationCategory.delivery:
       return (
-        color: const Color(0xFF0F766E),
+        color: AppColors.primaryDark,
         icon: Icons.delivery_dining_rounded,
       );
     case NotificationCategory.taxi:
-      return (color: const Color(0xFF0EA5E9), icon: Icons.local_taxi_rounded);
+      return (color: AppColors.primary, icon: Icons.local_taxi_rounded);
     case NotificationCategory.admin:
-      return (color: const Color(0xFF007A7A), icon: Icons.campaign_rounded);
+      return (color: AppColors.primaryDark, icon: Icons.campaign_rounded);
     case NotificationCategory.promo:
       return (color: const Color(0xFF7C3AED), icon: Icons.local_offer_rounded);
     case NotificationCategory.review:
       return (color: const Color(0xFFCA8A04), icon: Icons.star_rounded);
     case NotificationCategory.account:
-      return (color: const Color(0xFF145B66), icon: Icons.person_rounded);
+      return (color: AppColors.primary, icon: Icons.person_rounded);
     case NotificationCategory.system:
       return (
-        color: const Color(0xFF145B66),
+        color: const Color(0xFF68C828),
         icon: Icons.notifications_rounded,
       );
   }

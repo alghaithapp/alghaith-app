@@ -1,4 +1,4 @@
-﻿import 'package:flutter/cupertino.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -16,7 +16,7 @@ import 'merchant_profile_screen.dart';
 import 'widgets/shared_dashboard_widgets.dart';
 
 const _bg = Color(0xFFF2F2F7);
-const _brand = Color(0xFFF5A01D);
+const _brand = Color(0xFFF01008);
 
 class MerchantDashboardScreen extends StatelessWidget {
   const MerchantDashboardScreen({super.key});

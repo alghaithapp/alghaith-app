@@ -346,9 +346,25 @@ async function listCustomerRestaurantStores({ subCategoryId = '', compact = fals
         if (target === 'كوفيات' && venue === 'مرطبات') return true;
         if (
           target === 'مخابز ومعجنات' &&
-          (venue === 'bakery' || cuisine === 'bakery')
+          (venue === 'bakery' ||
+            cuisine === 'bakery' ||
+            venue === 'مخابز ومعجنات')
         ) {
           return true;
+        }
+        // نفس قاعدة قائمة التاجر: «مطاعم» تشمل الفارغ و«مشاوي»/«وجبات سريعة»
+        // وتستثني الكوفيات والمرطبات والمخابز فقط.
+        if (target === 'مطاعم') {
+          const nonRestaurant = new Set([
+            'كوفيات',
+            'مرطبات',
+            'مخابز ومعجنات',
+            'bakery',
+            'مخابز',
+          ]);
+          if (!venue) return true;
+          if (!nonRestaurant.has(venue)) return true;
+          return false;
         }
         return false;
       })

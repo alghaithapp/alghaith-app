@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+import '../../../../core/theme/app_colors.dart';
 import 'package:provider/provider.dart';
 
 import '../../../providers/app_provider.dart';
@@ -76,7 +77,7 @@ class _MerchantProfileSyncScreenState extends State<MerchantProfileSyncScreen> {
           Icon(
             Icons.cloud_upload_rounded,
             size: 72,
-            color: Colors.orange.shade800,
+            color: AppColors.accentDark,
           ),
           const SizedBox(height: 24),
           const Text(
@@ -135,7 +136,7 @@ class _MerchantProfileSyncScreenState extends State<MerchantProfileSyncScreen> {
               ),
             ),
             style: FilledButton.styleFrom(
-              backgroundColor: Colors.orange.shade800,
+              backgroundColor: AppColors.accentDark,
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
@@ -160,7 +161,7 @@ class _MerchantProfileSyncScreenState extends State<MerchantProfileSyncScreen> {
               ),
             ),
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF145B66),
+              backgroundColor: const Color(0xFF68C828),
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
@@ -179,7 +180,7 @@ class _MerchantProfileSyncScreenState extends State<MerchantProfileSyncScreen> {
               style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
             ),
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFF5A01D),
+              backgroundColor: const Color(0xFFF01008),
               foregroundColor: const Color(0xFF1A1A1A),
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(

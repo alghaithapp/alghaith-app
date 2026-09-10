@@ -1,5 +1,6 @@
-﻿import 'package:flutter/cupertino.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../core/theme/app_colors.dart';
 import '../../../providers/app_shell_context.dart';
 
 class LanguageSelectionScreen extends StatelessWidget {
@@ -23,9 +24,9 @@ class LanguageSelectionScreen extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(colors: [Colors.orange, Colors.amber]),
+                    gradient: AppColors.accentGradientLinear,
                     borderRadius: BorderRadius.circular(25),
-                    boxShadow: [BoxShadow(color: Colors.orange.withValues(alpha: 0.3), blurRadius: 20)],
+                    boxShadow: [BoxShadow(color: AppColors.accent.withValues(alpha: 0.3), blurRadius: 20)],
                   ),
                   child: const Icon(CupertinoIcons.drop_fill, color: Colors.white, size: 60),
                 ),
@@ -37,7 +38,7 @@ class LanguageSelectionScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 const Text(
                   "بوابتك للخدمات المتكاملة في العراق",
-                  style: TextStyle(color: Colors.orange, fontSize: 16, fontWeight: FontWeight.bold),
+                  style: TextStyle(color: AppColors.accent, fontSize: 16, fontWeight: FontWeight.bold),
                 ),
                 const Spacer(),
                 const Text(

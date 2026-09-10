@@ -97,8 +97,8 @@ class DoctorClinicFields extends StatelessWidget {
                       ),
                     ),
                     onDeleted: () => _toggleSpecialty(id),
-                    backgroundColor: const Color(0xFFE8F6F6),
-                    deleteIconColor: const Color(0xFF007A7A),
+                    backgroundColor: const Color(0xFFE8F8D8),
+                    deleteIconColor: const Color(0xFF4FA01A),
                   ),
                 )
                 .toList(),

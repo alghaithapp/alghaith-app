@@ -117,7 +117,7 @@ class IraqAdminAreaPicker extends StatelessWidget {
               fontFamily: 'Cairo',
               fontWeight: FontWeight.w900,
               fontSize: 16,
-              color: Color(0xFF007A7A),
+              color: Color(0xFF4FA01A),
             ),
           ),
           if (helperText.trim().isNotEmpty) ...[

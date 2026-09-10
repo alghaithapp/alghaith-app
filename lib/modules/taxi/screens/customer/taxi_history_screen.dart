@@ -51,7 +51,7 @@ class _TaxiHistoryScreenState extends State<TaxiHistoryScreen> {
       case 'cancelled':
         return const Color(0xFFC62828);
       case 'accepted':
-        return const Color(0xFF145B66);
+        return const Color(0xFF68C828);
       default:
         return const Color(0xFF666666);
     }
@@ -186,7 +186,7 @@ class _TripCard extends StatelessWidget {
                       fontFamily: 'Cairo',
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFF145B66),
+                      color: Color(0xFF68C828),
                     ),
                   ),
                 ),
@@ -227,7 +227,7 @@ class _TripCard extends StatelessWidget {
                 Row(
                   children: [
                     const Icon(Icons.payments,
-                        size: 16, color: Color(0xFF145B66)),
+                        size: 16, color: Color(0xFF68C828)),
                     const SizedBox(width: 4),
                     Text(
                       '${request.displayedFare} د.ع',
@@ -235,7 +235,7 @@ class _TripCard extends StatelessWidget {
                         fontFamily: 'Cairo',
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF145B66),
+                        color: Color(0xFF68C828),
                       ),
                     ),
                   ],

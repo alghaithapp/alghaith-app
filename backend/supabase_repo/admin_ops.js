@@ -80,6 +80,53 @@ function iraqTodayStartIso() {
   return new Date(Date.UTC(y, m, d) - iraqOffsetMs).toISOString();
 }
 
+/** بداية الشهر الحالي بتوقيت بغداد. */
+function iraqMonthStartIso() {
+  const now = Date.now();
+  const iraqOffsetMs = 3 * 60 * 60 * 1000;
+  const iraqNow = new Date(now + iraqOffsetMs);
+  const y = iraqNow.getUTCFullYear();
+  const m = iraqNow.getUTCMonth();
+  return new Date(Date.UTC(y, m, 1) - iraqOffsetMs).toISOString();
+}
+
+/**
+ * @param {string} raw
+ * @returns {{ period: 'today'|'week'|'month'|'all', sinceIso: string|null }}
+ */
+function resolveTaxiStatsPeriod(raw) {
+  const period = String(raw || 'week').trim().toLowerCase();
+  if (period === 'today') {
+    return { period: 'today', sinceIso: iraqTodayStartIso() };
+  }
+  if (period === 'month') {
+    return { period: 'month', sinceIso: iraqMonthStartIso() };
+  }
+  if (period === 'all') {
+    return { period: 'all', sinceIso: null };
+  }
+  return { period: 'week', sinceIso: sinceDaysIso(7) };
+}
+
+async function countTaxiRequests(filters = []) {
+  const supabase = assertSupabaseAdmin();
+  let q = supabase.from('taxi_requests').select('id', { count: 'exact', head: true });
+  for (const filter of filters) {
+    const method = String(filter.method || '').trim();
+    const column = String(filter.column || '').trim();
+    if (!method || !column) continue;
+    if (method === 'eq') q = q.eq(column, filter.value);
+    else if (method === 'in') q = q.in(column, filter.value);
+    else if (method === 'gte') q = q.gte(column, filter.value);
+    else if (method === 'lt') q = q.lt(column, filter.value);
+    else if (method === 'gt') q = q.gt(column, filter.value);
+    else if (method === 'lte') q = q.lte(column, filter.value);
+  }
+  const { count, error } = await q;
+  if (error) throw new Error(error.message);
+  return Number(count || 0);
+}
+
 function phoneDigitsKey(phone) {
   return String(phone || '').replace(/\D/g, '').slice(-10);
 }
@@ -894,9 +941,12 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
   const requestId = String(query.requestId || '').trim();
   const limit = Math.min(Math.max(Number(query.limit) || 10, 1), 50);
   const page = Math.max(Number(query.page) || 1, 1);
-  const sinceIso = sinceDaysIso(7);
+  const { period, sinceIso } = resolveTaxiStatsPeriod(query.period);
 
-  const baseFilters = [{ method: 'gte', column: 'created_at', value: sinceIso }];
+  const baseFilters = [];
+  if (sinceIso) {
+    baseFilters.push({ method: 'gte', column: 'created_at', value: sinceIso });
+  }
   if (phone) baseFilters.push({ method: 'in', column: 'phone', value: getPhoneVariants(phone) });
   if (requestId) baseFilters.push({ method: 'eq', column: 'id', value: requestId });
 
@@ -908,19 +958,21 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
     listFilters.push({ method: 'eq', column: 'status_key', value: status });
   }
 
+  const listLimit = period === 'all' ? 4000 : 2000;
   const rows = await selectMany(
     'taxi_requests',
     listFilters,
     { column: 'created_at', ascending: false },
-    2000
+    listLimit
   );
 
-  // دمج الرحلات النشطة الأقدم من 7 أيام فقط لعرض التشغيل المباشر،
+  // دمج الرحلات النشطة الأقدم من نافذة الفترة فقط لعرض التشغيل المباشر،
   // وليس عند تصفية المكتملة/الملغاة حتى لا تختلط القوائم.
   const shouldMergeOlderActive =
-    !status ||
-    status === 'active' ||
-    ACTIVE_TAXI_STATUSES.includes(status);
+    Boolean(sinceIso) &&
+    (!status ||
+      status === 'active' ||
+      ACTIVE_TAXI_STATUSES.includes(status));
 
   let activeOlder = [];
   if (shouldMergeOlderActive) {
@@ -962,69 +1014,164 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
   const taxiRepo = require('../domains/taxi/repository/taxi');
   await taxiRepo.attachTaxiPushAudits(items);
 
-  // إحصاءات البطاقات من نافذة 7 أيام (+ النشطة الأقدم) بغض النظر عن فلتر الحالة،
-  // حتى تبقى الأرقام صحيحة عند عرض المكتملة/الملغاة فقط.
-  let statsRows = all;
-  if (status) {
-    const statsRecent = await selectMany(
-      'taxi_requests',
-      baseFilters,
-      { column: 'created_at', ascending: false },
-      2000
-    );
-    const statsOlder = await selectMany(
-      'taxi_requests',
-      [
-        { method: 'in', column: 'status_key', value: ACTIVE_TAXI_STATUSES },
-        { method: 'lt', column: 'created_at', value: sinceIso },
+  // إحصاءات الفترة بعدّادات exact — أدق من سحب كل الصفوف.
+  const periodFilters = [...baseFilters];
+  const activeLiveFilters = [
+    { method: 'in', column: 'status_key', value: ACTIVE_TAXI_STATUSES },
+    ...(phone
+      ? [{ method: 'in', column: 'phone', value: getPhoneVariants(phone) }]
+      : []),
+    ...(requestId
+      ? [{ method: 'eq', column: 'id', value: requestId }]
+      : []),
+  ];
+
+  let tripsToday = 0;
+  let periodTotal = 0;
+  let pending = 0;
+  let activeLive = 0;
+  let completed = 0;
+  let cancelled = 0;
+  try {
+    const [
+      todayCount,
+      totalCount,
+      pendingCount,
+      activeCount,
+      completedCount,
+      cancelledCount,
+    ] = await Promise.all([
+      countTaxiRequests([
+        { method: 'gte', column: 'created_at', value: iraqTodayStartIso() },
         ...(phone
           ? [{ method: 'in', column: 'phone', value: getPhoneVariants(phone) }]
           : []),
         ...(requestId
           ? [{ method: 'eq', column: 'id', value: requestId }]
           : []),
-      ],
-      { column: 'created_at', ascending: false },
-      40
-    );
-    const statsMap = new Map();
-    for (const row of [...statsRecent, ...statsOlder]) {
-      statsMap.set(String(row.id), row);
-    }
-    statsRows = Array.from(statsMap.values()).map(formatTaxiRow);
+      ]),
+      countTaxiRequests(periodFilters),
+      countTaxiRequests([
+        ...periodFilters,
+        { method: 'eq', column: 'status_key', value: 'pending' },
+      ]),
+      countTaxiRequests(activeLiveFilters),
+      countTaxiRequests([
+        ...periodFilters,
+        { method: 'eq', column: 'status_key', value: 'completed' },
+      ]),
+      countTaxiRequests([
+        ...periodFilters,
+        { method: 'eq', column: 'status_key', value: 'cancelled' },
+      ]),
+    ]);
+    tripsToday = todayCount;
+    periodTotal = totalCount;
+    pending = pendingCount;
+    activeLive = activeCount;
+    completed = completedCount;
+    cancelled = cancelledCount;
+  } catch (statsError) {
+    console.error('taxi trip stats counts error:', statsError?.message || statsError);
   }
 
-  const completedTrips = statsRows.filter((t) => t.statusKey === 'completed');
-  const completedFareTotal = completedTrips.reduce(
-    (sum, t) => sum + (Number(t.fare) || 0),
-    0,
-  );
-
-  // رحلات اليوم — عدد مستقل عن فلاتر البحث (بتوقيت بغداد).
-  let tripsToday = statsRows.filter(
-    (t) => iraqDayKey(t.createdAt) === iraqDayKey(new Date().toISOString()),
-  ).length;
+  // أجور المكتملة + تفصيل الملغي — من صفوف خفيفة ضمن الفترة.
+  let completedFareTotal = 0;
+  let avgCompletedFare = 0;
+  let cancelledByCustomer = 0;
+  let cancelledByDriver = 0;
+  let cancelledByAdmin = 0;
   try {
     const supabase = assertSupabaseAdmin();
-    const { count, error } = await supabase
+    let completedQuery = supabase
       .from('taxi_requests')
-      .select('id', { count: 'exact', head: true })
-      .gte('created_at', iraqTodayStartIso());
-    if (!error) tripsToday = Number(count || 0);
+      .select('id, fare, request_payload, status_key')
+      .eq('status_key', 'completed')
+      .order('created_at', { ascending: false })
+      .limit(5000);
+    let cancelledQuery = supabase
+      .from('taxi_requests')
+      .select('id, request_payload, status_key')
+      .eq('status_key', 'cancelled')
+      .order('created_at', { ascending: false })
+      .limit(5000);
+    if (sinceIso) {
+      completedQuery = completedQuery.gte('created_at', sinceIso);
+      cancelledQuery = cancelledQuery.gte('created_at', sinceIso);
+    }
+    if (phone) {
+      completedQuery = completedQuery.in('phone', getPhoneVariants(phone));
+      cancelledQuery = cancelledQuery.in('phone', getPhoneVariants(phone));
+    }
+    if (requestId) {
+      completedQuery = completedQuery.eq('id', requestId);
+      cancelledQuery = cancelledQuery.eq('id', requestId);
+    }
+    const [{ data: completedRows, error: completedErr }, { data: cancelledRows, error: cancelledErr }] =
+      await Promise.all([completedQuery, cancelledQuery]);
+    if (completedErr) throw new Error(completedErr.message);
+    if (cancelledErr) throw new Error(cancelledErr.message);
+
+    let fareSum = 0;
+    let fareCount = 0;
+    for (const row of completedRows || []) {
+      const payload = normalizeObject(row.request_payload);
+      const fare = Number(row.fare ?? payload.fare ?? 0) || 0;
+      if (fare > 0) {
+        fareSum += fare;
+        fareCount += 1;
+      }
+    }
+    completedFareTotal = fareSum;
+    avgCompletedFare = fareCount > 0 ? Math.round(fareSum / fareCount) : 0;
+
+    for (const row of cancelledRows || []) {
+      const payload = normalizeObject(row.request_payload);
+      const by = String(payload.cancelledBy || '').trim().toLowerCase();
+      if (by === 'customer') cancelledByCustomer += 1;
+      else if (by === 'driver') cancelledByDriver += 1;
+      else if (by === 'admin') cancelledByAdmin += 1;
+    }
+  } catch (detailError) {
+    console.error('taxi trip stats detail error:', detailError?.message || detailError);
+  }
+
+  const settled = completed + cancelled;
+  const completionRate = settled > 0 ? completed / settled : 0;
+  const cancelRate = settled > 0 ? cancelled / settled : 0;
+
+  // بطاقة «بانتظار / قيد التنفيذ» للتشغيل المباشر = أعداد حية (كل الأوقات).
+  let pendingLive = pending;
+  try {
+    pendingLive = await countTaxiRequests([
+      { method: 'eq', column: 'status_key', value: 'pending' },
+      ...(phone
+        ? [{ method: 'in', column: 'phone', value: getPhoneVariants(phone) }]
+        : []),
+      ...(requestId
+        ? [{ method: 'eq', column: 'id', value: requestId }]
+        : []),
+    ]);
   } catch (_) {}
 
   const stats = {
-    total: statsRows.length,
+    period,
+    total: periodTotal,
     tripsToday,
-    pending: statsRows.filter((t) => t.statusKey === 'pending').length,
-    active: statsRows.filter(
-      (t) =>
-        ACTIVE_TAXI_STATUSES.includes(t.statusKey) &&
-        t.statusKey !== 'pending',
-    ).length,
-    completed: completedTrips.length,
-    cancelled: statsRows.filter((t) => t.statusKey === 'cancelled').length,
+    pending: pendingLive,
+    pendingInPeriod: pending,
+    active: Math.max(0, activeLive - pendingLive),
+    activeLive,
+    completed,
+    cancelled,
     completedFareTotal,
+    avgCompletedFare,
+    completionRate,
+    cancelRate,
+    cancelledByCustomer,
+    cancelledByDriver,
+    cancelledByAdmin,
+    settled,
   };
 
   return { items, total, page, limit, stats };

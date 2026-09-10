@@ -1,6 +1,7 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../core/theme/app_colors.dart';
 
 import '../../../models/app_models.dart';
 
@@ -290,7 +291,7 @@ class _CustomerOrderNotificationBannerState
         return [const Color(0xFF6A1B9A), const Color(0xFF4A148C)];
       case CustomerBannerType.courierAccepted:
       case CustomerBannerType.pickedUp:
-        return [const Color(0xFF00838F), const Color(0xFF006064)];
+        return [const Color(0xFF4FA01A), const Color(0xFF3D8014)];
       case CustomerBannerType.cancelRejected:
         return [const Color(0xFFF57C00), const Color(0xFFE65100)];
       case CustomerBannerType.adjustmentProposed:
@@ -318,9 +319,9 @@ class _CustomerOrderNotificationBannerState
         return Colors.purple;
       case CustomerBannerType.courierAccepted:
       case CustomerBannerType.pickedUp:
-        return Colors.teal;
+        return AppColors.primary;
       case CustomerBannerType.cancelRejected:
-        return Colors.orange;
+        return AppColors.accent;
       case CustomerBannerType.adjustmentProposed:
         return Colors.deepOrange;
       case CustomerBannerType.adjustmentAccepted:

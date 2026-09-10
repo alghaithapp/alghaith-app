@@ -271,7 +271,7 @@ class TaxiDriverCard extends StatelessWidget {
       case 'بني':
         return Colors.brown;
       case 'برتقالي':
-        return Colors.orange;
+        return AppColors.accent;
       case 'بيج':
         return const Color(0xFFF5F5DC);
       case 'سلفر':

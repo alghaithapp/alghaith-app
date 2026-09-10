@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -14,7 +14,7 @@ import '../merchant_profile_screen.dart';
 import '../order_details_screen.dart';
 import '../widgets/shared_dashboard_widgets.dart';
 
-const _brand = Color(0xFFF5A01D);
+const _brand = Color(0xFFF01008);
 
 class StoreDashboardView extends StatelessWidget {
   final MerchantService merchant;

@@ -28,7 +28,7 @@ class _CustomerCarRequestScreenState extends State<CustomerCarRequestScreen> {
   static const _scaffold = Color(0xFFF2F2F7);
   static const _muted = Color(0xFF6B7C80);
   static const _line = Color(0xFFE4EAEC);
-  static const _accentDark = Color(0xFFDB8E15);
+  static const _accentDark = Color(0xFFD00C00);
 
   late Future<List<ListItem>> _future;
   final _searchController = TextEditingController();
@@ -257,7 +257,7 @@ class _CustomerCarRequestScreenState extends State<CustomerCarRequestScreen> {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF178A82), Color(0xFF0F4F5C)],
+          colors: [Color(0xFF58B810), Color(0xFF4FA01A)],
         ),
       ),
       child: Row(
@@ -631,7 +631,7 @@ class _MetaChip extends StatelessWidget {
               fontSize: 11.5,
               fontWeight: emphasized ? FontWeight.w800 : FontWeight.w700,
               color: emphasized
-                  ? const Color(0xFF0F4F5C)
+                  ? const Color(0xFF4FA01A)
                   : const Color(0xFF6B7C80),
             ),
           ),

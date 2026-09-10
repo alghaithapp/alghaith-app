@@ -133,17 +133,17 @@ class _TaxiRatingScreenState extends State<TaxiRatingScreen> {
               const Positioned(
                 top: -60,
                 right: -40,
-                child: _DecoBubble(diameter: 180, color: Color(0x1414B8A6)),
+                child: _DecoBubble(diameter: 180, color: Color(0x1468C828)),
               ),
               const Positioned(
                 bottom: 40,
                 left: -50,
-                child: _DecoBubble(diameter: 150, color: Color(0x0F14B8A6)),
+                child: _DecoBubble(diameter: 150, color: Color(0x0F68C828)),
               ),
               const Positioned(
                 top: 160,
                 left: -30,
-                child: _DecoBubble(diameter: 90, color: Color(0x0A0D9488)),
+                child: _DecoBubble(diameter: 90, color: Color(0x0A4FA01A)),
               ),
 
               SafeArea(

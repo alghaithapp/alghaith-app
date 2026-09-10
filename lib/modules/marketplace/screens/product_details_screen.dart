@@ -68,7 +68,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           ? SafeArea(
               minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               child: CupertinoButton(
-                color: const Color(0xFFF5A01D),
+                color: const Color(0xFFF01008),
                 borderRadius: BorderRadius.circular(16),
                 onPressed: () => widget.onPrimaryAction!(context),
                 child: Text(
@@ -138,7 +138,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                       fontSize: 21,
                       fontWeight: FontWeight.w900,
                       color: item.price > 0
-                          ? const Color(0xFFF5A01D)
+                          ? const Color(0xFFF01008)
                           : CupertinoColors.systemGrey,
                     ),
                   ),
@@ -216,7 +216,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(detail.icon, size: 15, color: const Color(0xFFF5A01D)),
+                Icon(detail.icon, size: 15, color: const Color(0xFFF01008)),
                 const SizedBox(width: 6),
                 Text(
                   detail.label,
@@ -295,7 +295,7 @@ class _ProductGallery extends StatelessWidget {
                   margin: const EdgeInsets.symmetric(horizontal: 3),
                   decoration: BoxDecoration(
                     color: currentIndex == index
-                        ? const Color(0xFFF5A01D)
+                        ? const Color(0xFFF01008)
                         : const Color(0xFFD4D4D4),
                     borderRadius: BorderRadius.circular(99),
                   ),

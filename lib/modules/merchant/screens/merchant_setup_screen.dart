@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
@@ -1040,14 +1040,14 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                         padding: const EdgeInsets.all(18),
                         decoration: BoxDecoration(
                           gradient: const LinearGradient(
-                            colors: [Color(0xFF004D4D), Color(0xFF007A7A)],
+                            colors: [Color(0xFF3D8014), Color(0xFF4FA01A)],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
                           borderRadius: BorderRadius.circular(28),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFF007A7A).withValues(alpha: 0.18),
+                              color: const Color(0xFF4FA01A).withValues(alpha: 0.18),
                               blurRadius: 24,
                               offset: const Offset(0, 12),
                             ),
@@ -1301,7 +1301,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                 color: const Color(0xFFF7F8FC),
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
-                                  color: const Color(0xFF007A7A)
+                                  color: const Color(0xFF4FA01A)
                                       .withValues(alpha: 0.2),
                                 ),
                               ),
@@ -1581,12 +1581,12 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                     ),
                                     decoration: BoxDecoration(
                                       color: selected
-                                          ? const Color(0xFF007A7A)
+                                          ? const Color(0xFF4FA01A)
                                           : Colors.white,
                                       borderRadius: BorderRadius.circular(999),
                                       border: Border.all(
                                         color: selected
-                                            ? const Color(0xFF007A7A)
+                                            ? const Color(0xFF4FA01A)
                                             : Colors.grey.shade300,
                                       ),
                                     ),
@@ -1714,7 +1714,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                             Container(
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF007A7A)
+                                color: const Color(0xFF4FA01A)
                                     .withValues(alpha: 0.08),
                                 borderRadius: BorderRadius.circular(16),
                               ),
@@ -1765,7 +1765,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                             width: double.infinity,
                             child: CupertinoButton(
                               padding: const EdgeInsets.symmetric(vertical: 16),
-                              color: const Color(0xFF007A7A),
+                              color: const Color(0xFF4FA01A),
                               borderRadius: BorderRadius.circular(18),
                               onPressed: (_isSaving || _isUploadingImages)
                                   ? null
@@ -1872,7 +1872,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         title: 'أطباء وعيادات',
         subtitle: 'عيادة أو طبيب — اسم الطبيب والتخصصات وساعات الدوام',
         icon: Icons.medical_services_rounded,
-        color: const Color(0xFF00897B),
+        color: const Color(0xFF4FA01A),
         image: 'assets/images/health_doctors.png',
       ),
       (
@@ -2319,7 +2319,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
               ? const Color(0xFF5C6BC0)
               : cat.id == 'eden_printing'
                   ? const Color(0xFF6D4C41)
-                  : const Color(0xFF007A7A),
+                  : const Color(0xFF4FA01A),
         ),
     ];
 
@@ -2496,10 +2496,10 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
               width: double.infinity,
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: const Color(0xFFF5A01D).withValues(alpha: 0.08),
+                color: const Color(0xFFF01008).withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: const Color(0xFFF5A01D).withValues(alpha: 0.25),
+                  color: const Color(0xFFF01008).withValues(alpha: 0.25),
                 ),
               ),
               child: Text(
@@ -2584,7 +2584,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
           const SizedBox(height: 10),
           CupertinoButton(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            color: const Color(0xFFF5A01D),
+            color: const Color(0xFFF01008),
             borderRadius: BorderRadius.circular(12),
             onPressed: _pickStoreLocation,
             child: Text(
@@ -2678,16 +2678,16 @@ class _ChoiceChip extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFF5A01D) : Colors.white,
+          color: selected ? const Color(0xFFF01008) : Colors.white,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: selected ? const Color(0xFFF5A01D) : Colors.grey.shade300,
+            color: selected ? const Color(0xFFF01008) : Colors.grey.shade300,
             width: 1.5,
           ),
           boxShadow: selected
               ? [
                   BoxShadow(
-                      color: const Color(0xFFF5A01D).withValues(alpha: 0.2),
+                      color: const Color(0xFFF01008).withValues(alpha: 0.2),
                       blurRadius: 8,
                       offset: const Offset(0, 4))
                 ]
@@ -2756,7 +2756,7 @@ class _SampleImagesRow extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(Icons.add_photo_alternate_rounded,
-                            color: const Color(0xFFF5A01D), size: 30),
+                            color: const Color(0xFFF01008), size: 30),
                         SizedBox(height: 6),
                         Text(
                           'إضافة',

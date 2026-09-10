@@ -1,5 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
@@ -10,6 +12,8 @@ import '../../../utils/merchant_profile_fields.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/whatsapp_icon.dart';
 import '../professional_publish_flow.dart';
+import '../providers/customer_provider_context.dart';
+import '../services/customer_service.dart';
 import 'my_customer_professional_screen.dart';
 import 'shopping_shared_widgets.dart';
 
@@ -120,15 +124,13 @@ class _ProfessionalsDirectoryScreenState
   }
 
   bool _matchesFilter(Map<String, dynamic> profile) {
-    final address = MerchantProfileFields.addressFromMap(profile).toLowerCase();
     switch (_filter) {
       case _ProfessionalsFilter.all:
         return true;
       case _ProfessionalsFilter.available:
         return MerchantProfileFields.isAcceptingCustomerCalls(profile);
       case _ProfessionalsFilter.nearby:
-        return MerchantProfileFields.hasMapLocation(profile) ||
-            address.trim().isNotEmpty;
+        return MerchantProfileFields.hasMapLocation(profile);
     }
   }
 
@@ -147,11 +149,56 @@ class _ProfessionalsDirectoryScreenState
         address.contains(query);
   }
 
+  double? _distanceMeters(
+    Map<String, dynamic> profile, {
+    required double? userLat,
+    required double? userLng,
+  }) {
+    if (userLat == null || userLng == null) return null;
+    final lat = MerchantProfileFields.latitudeFromMap(profile);
+    final lng = MerchantProfileFields.longitudeFromMap(profile);
+    if (lat == null || lng == null) return null;
+    return Geolocator.distanceBetween(userLat, userLng, lat, lng);
+  }
+
   List<Map<String, dynamic>> _applyFilters(List<Map<String, dynamic>> profiles) {
     final query = _searchController.text.trim().toLowerCase();
-    return profiles
+    var list = profiles
         .where((p) => _matchesFilter(p) && _matchesSearch(p, query))
         .toList();
+
+    if (_filter == _ProfessionalsFilter.nearby) {
+      final customer = context.read<CustomerService>();
+      final userLat = customer.customerLatitude;
+      final userLng = customer.customerLongitude;
+      list.sort((a, b) {
+        final distA = _distanceMeters(a, userLat: userLat, userLng: userLng) ??
+            double.infinity;
+        final distB = _distanceMeters(b, userLat: userLat, userLng: userLng) ??
+            double.infinity;
+        return distA.compareTo(distB);
+      });
+    }
+    return list;
+  }
+
+  void _selectFilter(_ProfessionalsFilter value) {
+    if (value == _ProfessionalsFilter.nearby) {
+      final customer = context.customerProvider;
+      if (customer.customerLatitude == null ||
+          customer.customerLongitude == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'حدّد موقعك أولاً من السلة أو الملف الشخصي لعرض الأقرب إليك.',
+              style: TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+        return;
+      }
+    }
+    setState(() => _filter = value);
   }
 
   @override
@@ -418,7 +465,7 @@ class _ProfessionalsDirectoryScreenState
   Widget _filterChip(String label, _ProfessionalsFilter value) {
     final selected = _filter == value;
     return GestureDetector(
-      onTap: () => setState(() => _filter = value),
+      onTap: () => _selectFilter(value),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         margin: const EdgeInsets.symmetric(horizontal: 5),
@@ -456,7 +503,7 @@ class _ProfessionalDisclaimer extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFFFFF8E8),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFF5A01D), width: 1),
+        border: Border.all(color: const Color(0xFFF01008), width: 1),
       ),
       child: const Text(
         'التطبيق وسيط للتواصل فقط — الاتفاق والدفع مباشرة مع المهني عبر واتساب، بدون عمولة.',

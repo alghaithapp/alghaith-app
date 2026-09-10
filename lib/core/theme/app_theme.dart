@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'app_colors.dart';
 
-/// أنماط أزرار موحّدة — نص وأيقونات بيضاء على الخلفية البرتقالية.
+/// أنماط أزرار موحّدة — نص وأيقونات بيضاء على الخلفية الحمراء.
 abstract final class AppButtonStyles {
   static ButtonStyle accentFilled({
     BorderRadiusGeometry borderRadius =

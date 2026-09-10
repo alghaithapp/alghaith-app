@@ -418,7 +418,7 @@ class _CustomerBeautyFormScreenState extends State<CustomerBeautyFormScreen> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
-    final accent = _isLab ? _labAccent : const Color(0xFF0D9488);
+    final accent = _isLab ? _labAccent : const Color(0xFF68C828);
     final nameLabel = _isDoctorPerson
         ? 'اسم الطبيب'
         : _isClinic
@@ -761,7 +761,7 @@ class _CustomerBeautyFormScreenState extends State<CustomerBeautyFormScreen> {
                                         color: AppColors.primary,
                                       ),
                                     ),
-                                    backgroundColor: const Color(0xFFE8F6F6),
+                                    backgroundColor: const Color(0xFFE8F8D8),
                                     deleteIconColor: AppColors.primary,
                                     side: BorderSide.none,
                                     onDeleted: () {
@@ -792,7 +792,7 @@ class _CustomerBeautyFormScreenState extends State<CustomerBeautyFormScreen> {
                             final on = _selectedWorkingDays.contains(d.id);
                             return Material(
                               color: on
-                                  ? const Color(0xFF0D9488)
+                                  ? const Color(0xFF68C828)
                                       .withValues(alpha: 0.12)
                                   : _soft,
                               borderRadius: BorderRadius.circular(12),
@@ -813,7 +813,7 @@ class _CustomerBeautyFormScreenState extends State<CustomerBeautyFormScreen> {
                                     borderRadius: BorderRadius.circular(12),
                                     border: Border.all(
                                       color: on
-                                          ? const Color(0xFF0D9488)
+                                          ? const Color(0xFF68C828)
                                           : _line,
                                       width: 1.5,
                                     ),
@@ -826,7 +826,7 @@ class _CustomerBeautyFormScreenState extends State<CustomerBeautyFormScreen> {
                                       fontSize: 12,
                                       fontWeight: FontWeight.w800,
                                       color: on
-                                          ? const Color(0xFF0F766E)
+                                          ? AppColors.primaryDark
                                           : _muted,
                                     ),
                                   ),
@@ -1003,7 +1003,7 @@ class _CustomerBeautyFormScreenState extends State<CustomerBeautyFormScreen> {
                                             fontWeight: FontWeight.w800,
                                             color: _isLab
                                                 ? _labAccentDeep
-                                                : const Color(0xFF0F766E),
+                                                : AppColors.primaryDark,
                                           ),
                                         ),
                                       ] else if (_addressController.text
@@ -1137,8 +1137,8 @@ class _FormHeader extends StatelessWidget {
           begin: const Alignment(-0.6, -1),
           end: const Alignment(0.8, 1),
           colors: labStyle
-              ? const [Color(0xFF0EA5E9), AppColors.primaryDark]
-              : const [Color(0xFF178A82), AppColors.primaryDark],
+              ? const [Color(0xFF68C828), AppColors.primaryDark]
+              : const [Color(0xFF58B810), AppColors.primaryDark],
         ),
       ),
       child: Row(
@@ -1197,7 +1197,7 @@ class _IntroBanner extends StatelessWidget {
   const _IntroBanner({
     required this.text,
     this.icon = Icons.medical_services_outlined,
-    this.accent = const Color(0xFF0D9488),
+    this.accent = const Color(0xFF68C828),
   });
 
   @override
@@ -1302,11 +1302,11 @@ class _FormCard extends StatelessWidget {
                 width: 8,
                 height: 8,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0D9488),
+                  color: const Color(0xFF68C828),
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF0D9488).withValues(alpha: 0.35),
+                      color: const Color(0xFF68C828).withValues(alpha: 0.35),
                       blurRadius: 0,
                       spreadRadius: 4,
                     ),

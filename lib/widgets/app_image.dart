@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../core/theme/app_colors.dart';
 
 import '../services/image_storage_service.dart';
 
@@ -205,10 +206,10 @@ class AppImage extends StatelessWidget {
     return Container(
       width: layoutWidth,
       height: layoutHeight,
-      color: Colors.orange.shade50,
+      color: AppColors.accent.withValues(alpha: 0.08),
       child: Icon(
         CupertinoIcons.person_crop_circle,
-        color: Colors.orange.shade300,
+        color: AppColors.accentLight,
         size: _errorIconSize(),
       ),
     );

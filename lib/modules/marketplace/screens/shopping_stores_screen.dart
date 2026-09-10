@@ -172,8 +172,9 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   bool get _showRestaurantCustomerPublishCta => _isRestaurantsSection;
 
   /// نشر منتج تسوق من قسم فرعي، أو زر النشر الموحّد في بازار الغيث.
-  bool get _showShoppingCustomerPublishCta =>
-      _isShoppingProductPublishBrowse || _isBazaarChannel;
+  // بازار الغيث: لا أزرار نشر/إدارة للمستخدم — ظهور المتجر/المنتج في هذا
+  // القسم يتحكم به الأدمن حصرياً من لوحة الإدارة (is_bazaar_member).
+  bool get _showShoppingCustomerPublishCta => _isShoppingProductPublishBrowse;
 
   /// نشر/إدارة مطبعة من قسم مطابع وإعلانات.
   bool get _showPrintingCustomerPublishCta => _isEdenPrintingChannel;
@@ -182,11 +183,26 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   void initState() {
     super.initState();
     _bazaarKindFilter = widget.bazaarKindFilter ?? 'all';
+    _seedRestaurantFiltersFromHub();
     unawaited(_bootstrapStores());
     unawaited(_refreshMyBeautyListingFlag());
     unawaited(_refreshMyShoppingStoreFlag());
     unawaited(_refreshMyRestaurantFlag());
     unawaited(_refreshMyPrintingStoreFlag());
+  }
+
+  /// عند الدخول من هب فرعي (مطاعم/كافيهات/مخابز) نُفعّل الشريحة المطابقة.
+  void _seedRestaurantFiltersFromHub() {
+    if (!_isRestaurantsSection) return;
+    final subId = widget.subCategory?.id.trim() ?? '';
+    if (subId.isEmpty) return;
+    final venue = FoodVenueTypes.normalizeVenue(subId);
+    if (venue == FoodVenueTypes.restaurants ||
+        venue == FoodVenueTypes.cafes ||
+        venue == FoodVenueTypes.bakeries) {
+      _selectedFilter = venue;
+      _selectedCuisineFilter = FoodVenueTypes.filterAll;
+    }
   }
 
   String? get _beautyListingSubCategory {
@@ -429,15 +445,63 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
 
   void _openMyBeautyListings() {
     final sub = _beautyListingSubCategory;
-    if (sub == null) return;
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => MyCustomerBeautyScreen(
           serviceSubCategoryFilter: sub,
-          titleAr: _myBeautyListingsTitle,
+          titleAr: sub == null ? 'منشوراتي — صحة وجمال' : _myBeautyListingsTitle,
         ),
       ),
     );
+  }
+
+  bool get _showHeaderMyListingsIcon =>
+      _isRestaurantsSection ||
+      _isShoppingStoresSection ||
+      _isBeautyProvidersSection;
+
+  IconData get _headerMyListingsIcon {
+    if (_isRestaurantsSection) return Icons.restaurant_menu_rounded;
+    if (_isShoppingStoresSection) return Icons.storefront_rounded;
+    return _myBeautyListingsIcon;
+  }
+
+  String get _headerMyListingsTooltip {
+    if (_isRestaurantsSection) return 'إدارة مطعمي';
+    if (_isShoppingStoresSection) return 'إدارة متجري';
+    return _myBeautyListingsTitle;
+  }
+
+  void _openHeaderMyListings() {
+    if (_isRestaurantsSection) {
+      if (!GuestGate.requireAccount(
+        context,
+        message: 'سجّل دخولك لإدارة مطعمك.',
+      )) {
+        return;
+      }
+      unawaited(CustomerStoreShell.open(context, mode: 'restaurant'));
+      return;
+    }
+    if (_isShoppingStoresSection) {
+      if (!GuestGate.requireAccount(
+        context,
+        message: 'سجّل دخولك لإدارة متجرك.',
+      )) {
+        return;
+      }
+      unawaited(CustomerStoreShell.open(context, mode: 'product'));
+      return;
+    }
+    if (_isBeautyProvidersSection) {
+      if (!GuestGate.requireAccount(
+        context,
+        message: 'سجّل دخولك لإدارة منشوراتك.',
+      )) {
+        return;
+      }
+      _openMyBeautyListings();
+    }
   }
 
   Future<List<Map<String, dynamic>>> _loadStores() {
@@ -679,24 +743,45 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     final rawCategory =
         profile['restaurantCategory'] ?? profile['restaurant_category'];
     final serviceSub = _serviceSubCategoryFromProfile(profile);
+    final parsed = FoodVenueTypes.parseStoredVenue(
+      restaurantCategory: rawCategory?.toString(),
+      serviceSubCategory: serviceSub,
+    );
 
-    // من هب المطاعم: القسم الفرعي = نوع المنشأة.
+    // قسم المطاعم: شرائح الفلتر تتحكم فعلياً (مع احترام الـ hub عند «الكل»).
+    if (_isRestaurantsSection) {
+      if (_selectedFilter != FoodVenueTypes.filterAll) {
+        return FoodVenueTypes.matchesCuisineFilter(
+          restaurantCategory: rawCategory?.toString(),
+          serviceSubCategory: serviceSub,
+          venueFilter: _selectedFilter,
+          cuisineFilter: _selectedCuisineFilter,
+        );
+      }
+      final subId = widget.subCategory?.id.trim() ?? '';
+      if (subId.isNotEmpty) {
+        return parsed.venue == FoodVenueTypes.normalizeVenue(subId);
+      }
+      return true;
+    }
+
+    // من هب المطاعم داخل قنوات أخرى (مثل البازار): القسم الفرعي = نوع المنشأة.
     if (widget.storeKind == MerchantStoreKind.restaurant) {
       final subId = widget.subCategory?.id.trim() ?? '';
       if (subId.isEmpty) {
         if (!widget.showCuisineFilters) return true;
       } else {
-        final venue = FoodVenueTypes.parseStoredVenue(
-          restaurantCategory: rawCategory?.toString(),
-          serviceSubCategory: serviceSub,
-        ).venue;
-        return venue == FoodVenueTypes.normalizeVenue(subId);
+        return parsed.venue == FoodVenueTypes.normalizeVenue(subId);
       }
     }
 
     if (!widget.showCuisineFilters) return true;
 
-    if (!FoodVenueTypes.matchesVenueFilter(rawCategory?.toString(), _selectedFilter)) {
+    if (!FoodVenueTypes.matchesVenueFilter(
+      rawCategory?.toString(),
+      _selectedFilter,
+      serviceSubCategory: serviceSub,
+    )) {
       return false;
     }
 
@@ -933,7 +1018,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                               ),
                               prefixIcon: const Icon(
                                 CupertinoIcons.search,
-                                color: Color(0xFFF5A01D),
+                                color: Color(0xFFF01008),
                               ),
                               filled: true,
                               fillColor: const Color(0xFFF7F7F7),
@@ -1310,10 +1395,10 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
         margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFF5A01D) : Colors.white,
+          color: selected ? const Color(0xFFF01008) : Colors.white,
           borderRadius: BorderRadius.circular(22),
           border: Border.all(
-            color: selected ? const Color(0xFFF5A01D) : idleBorder,
+            color: selected ? const Color(0xFFF01008) : idleBorder,
             width: selected ? 1 : (beautyListStyle ? 1.2 : 1),
           ),
         ),
@@ -1369,6 +1454,21 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   }
 
   void _selectShoppingChip(String chip) {
+    if (chip == 'الأقرب' || chip == 'قريب منك') {
+      final customer = context.customerProvider;
+      if (customer.customerLatitude == null ||
+          customer.customerLongitude == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'حدّد موقعك أولاً من السلة أو الملف الشخصي لترتيب المنشآت حسب الأقرب.',
+              style: TextStyle(fontFamily: 'Cairo'),
+            ),
+          ),
+        );
+        return;
+      }
+    }
     setState(() {
       switch (chip) {
         case 'مفتوح الآن':
@@ -1401,10 +1501,10 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
         margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFF5A01D) : Colors.white,
+          color: selected ? const Color(0xFFF01008) : Colors.white,
           borderRadius: BorderRadius.circular(22),
           border: Border.all(
-            color: selected ? const Color(0xFFF5A01D) : const Color(0xFFD7DEE0),
+            color: selected ? const Color(0xFFF01008) : const Color(0xFFD7DEE0),
           ),
         ),
         alignment: Alignment.center,
@@ -1428,7 +1528,10 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
     }
     if (_selectedFilter == FoodVenueTypes.cafes) return FoodVenueTypes.cafes;
     if (_selectedFilter == FoodVenueTypes.beverages) {
-      return FoodVenueTypes.beverages;
+      return FoodVenueTypes.cafes;
+    }
+    if (_selectedFilter == FoodVenueTypes.bakeries) {
+      return FoodVenueTypes.bakeries;
     }
     return FoodVenueTypes.filterAll;
   }
@@ -1438,7 +1541,17 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
       switch (chip) {
         case FoodVenueTypes.filterOpenNow:
           _openNowOnly = true;
-          _selectedFilter = FoodVenueTypes.filterAll;
+          // أبقِ نطاق الـ hub عند «مفتوح الآن» إن وُجد.
+          final hubVenue = FoodVenueTypes.normalizeVenue(
+            widget.subCategory?.id,
+          );
+          if (hubVenue == FoodVenueTypes.restaurants ||
+              hubVenue == FoodVenueTypes.cafes ||
+              hubVenue == FoodVenueTypes.bakeries) {
+            _selectedFilter = hubVenue;
+          } else {
+            _selectedFilter = FoodVenueTypes.filterAll;
+          }
           _selectedCuisineFilter = FoodVenueTypes.filterAll;
           break;
         case FoodVenueTypes.filterGrillsChip:
@@ -1451,9 +1564,14 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
           _selectedFilter = FoodVenueTypes.cafes;
           _selectedCuisineFilter = FoodVenueTypes.filterAll;
           break;
+        case FoodVenueTypes.bakeries:
+          _openNowOnly = false;
+          _selectedFilter = FoodVenueTypes.bakeries;
+          _selectedCuisineFilter = FoodVenueTypes.filterAll;
+          break;
         case FoodVenueTypes.beverages:
           _openNowOnly = false;
-          _selectedFilter = FoodVenueTypes.beverages;
+          _selectedFilter = FoodVenueTypes.cafes;
           _selectedCuisineFilter = FoodVenueTypes.filterAll;
           break;
         default:
@@ -1557,7 +1675,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   @override
   Widget build(BuildContext context) {
     final customer = context.watchCustomerProvider();
-    const primaryRed = Color(0xFFF5A01D);
+    const primaryRed = Color(0xFFF01008);
     final headerTitle = widget.titleAr ??
         (widget.storeKind == MerchantStoreKind.restaurant
             ? FoodVenueTypes.sectionTitleAr
@@ -1649,7 +1767,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                       children: [
                         Padding(
                           padding: EdgeInsets.symmetric(
-                            horizontal: _hasMyBeautyListing ? 96 : 52,
+                            horizontal: _showHeaderMyListingsIcon ? 96 : 52,
                           ),
                           child: Text(
                             headerTitle,
@@ -1671,20 +1789,20 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                               onPrimary: true,
                             ),
                             const Spacer(),
-                            if (_hasMyBeautyListing)
+                            if (_showHeaderMyListingsIcon)
                               Tooltip(
-                                message: _myBeautyListingsTitle,
+                                message: _headerMyListingsTooltip,
                                 child: Material(
                                   color: Colors.transparent,
                                   child: InkWell(
-                                    onTap: _openMyBeautyListings,
+                                    onTap: _openHeaderMyListings,
                                     borderRadius: BorderRadius.circular(16),
                                     child: SizedBox(
-                                      width: 44,
+                                      width: 48,
                                       height: 48,
                                       child: Icon(
-                                        _myBeautyListingsIcon,
-                                        color: Colors.white,
+                                        _headerMyListingsIcon,
+                                        color: AppColors.accent,
                                         size: 22,
                                       ),
                                     ),
@@ -1701,7 +1819,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                   height: 48,
                                   child: Icon(
                                     CupertinoIcons.search,
-                                    color: Colors.white,
+                                    color: AppColors.accent,
                                     size: 22,
                                   ),
                                 ),
@@ -1771,7 +1889,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                                 ),
                                 child: const Icon(
                                   CupertinoIcons.search,
-                                  color: Color(0xFFF5A01D),
+                                  color: Color(0xFFF01008),
                                   size: 22,
                                 ),
                               ),
@@ -2407,7 +2525,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                         child: Column(
                           children: [
                             Material(
-                              color: const Color(0xFF00BCD4),
+                              color: const Color(0xFF68C828),
                               borderRadius: BorderRadius.circular(14),
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(14),
@@ -2530,7 +2648,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
                               label: 'الأعلى تقييماً',
                               icon: Icons.star_rounded,
                               selected: _sortMode == _StoreSortMode.rating,
-                              selectedColor: const Color(0xFFF5A01D),
+                              selectedColor: const Color(0xFFF01008),
                               outlineStyle: _isBazaarChannel,
                               onTap: () =>
                                   _selectSortMode(_StoreSortMode.rating),

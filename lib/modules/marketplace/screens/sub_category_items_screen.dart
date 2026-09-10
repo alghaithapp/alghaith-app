@@ -1,4 +1,4 @@
-﻿import 'package:flutter/cupertino.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -264,7 +264,7 @@ class _SubCategoryItemsScreenState extends State<SubCategoryItemsScreen>
                                                   style: const TextStyle(
                                                     fontWeight: FontWeight.w900,
                                                     fontSize: 17,
-                                                    color: const Color(0xFFF5A01D),
+                                                    color: const Color(0xFFF01008),
                                                   ),
                                                 ),
                                               ],
@@ -275,7 +275,7 @@ class _SubCategoryItemsScreenState extends State<SubCategoryItemsScreen>
                                                   padding: const EdgeInsets.symmetric(
                                                     horizontal: 20,
                                                   ),
-                                                  color: const Color(0xFFF5A01D),
+                                                  color: const Color(0xFFF01008),
                                                   borderRadius:
                                                       BorderRadius.circular(12),
                                                   onPressed: () async {

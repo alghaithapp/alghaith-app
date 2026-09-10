@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+import '../../../../../core/theme/app_colors.dart';
 
 import '../../providers/merchant_provider_context.dart';
 import '../../services/merchant_service.dart';
@@ -7,7 +8,7 @@ import '../merchant_notifications_screen.dart';
 import '../merchant_profile_screen.dart';
 import '../widgets/shared_dashboard_widgets.dart';
 
-const _brand = Color(0xFFF5A01D);
+const _brand = Color(0xFFF01008);
 
 class ProfessionalDashboardView extends StatelessWidget {
   final MerchantService merchant;
@@ -297,12 +298,12 @@ class _AlertsCard extends StatelessWidget {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: Colors.orange.withValues(alpha: 0.1),
+                    color: AppColors.accent.withValues(alpha: 0.1),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
                     Icons.notifications_rounded,
-                    color: Colors.orange,
+                    color: AppColors.accent,
                     size: 20,
                   ),
                 ),

@@ -54,7 +54,7 @@ class TaxiPlaceSuggestionsPanel extends StatelessWidget {
                             : Icons.location_city_outlined,
                     size: 20,
                     color: item.source == 'server'
-                        ? Colors.teal.shade700
+                        ? AppColors.primaryDark
                         : AppColors.primary,
                   ),
                   title: Text(

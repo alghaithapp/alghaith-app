@@ -1,4 +1,4 @@
-﻿import 'package:flutter/cupertino.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -19,7 +19,7 @@ class MerchantWorkingHoursPicker extends StatelessWidget {
   final ValueChanged<String> onOpenTimeChanged;
   final ValueChanged<String> onCloseTimeChanged;
 
-  static const _brand = Color(0xFFF5A01D);
+  static const _brand = Color(0xFFF01008);
 
   /// ساعات كاملة من 6 صباحاً حتى منتصف الليل (للرقائق).
   static const List<String> _hourChips = [

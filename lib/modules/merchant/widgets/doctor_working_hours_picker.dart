@@ -247,7 +247,7 @@ class _PresetChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? const Color(0xFF007A7A) : const Color(0xFFF2F4F7),
+      color: selected ? const Color(0xFF4FA01A) : const Color(0xFFF2F4F7),
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onTap,
@@ -324,7 +324,7 @@ class _ShiftCard extends StatelessWidget {
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: enabled ? const Color(0xFF007A7A) : const Color(0xFFE4E7EC),
+            color: enabled ? const Color(0xFF4FA01A) : const Color(0xFFE4E7EC),
             width: enabled ? 1.6 : 1,
           ),
         ),
@@ -342,7 +342,7 @@ class _ShiftCard extends StatelessWidget {
                           ? Icons.check_circle_rounded
                           : Icons.circle_outlined,
                       color: enabled
-                          ? const Color(0xFF007A7A)
+                          ? const Color(0xFF4FA01A)
                           : AppColors.textSecondary,
                       size: 22,
                     ),
@@ -364,7 +364,7 @@ class _ShiftCard extends StatelessWidget {
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: enabled
-                            ? const Color(0xFF007A7A)
+                            ? const Color(0xFF4FA01A)
                             : AppColors.textSecondary,
                       ),
                     ),

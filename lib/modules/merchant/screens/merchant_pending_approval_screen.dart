@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -140,7 +140,7 @@ class _MerchantPendingApprovalScreenState
                       ? Icons.engineering_rounded
                       : Icons.storefront_rounded),
               size: 72,
-              color: isRejected ? Colors.red.shade700 : const Color(0xFF145B66),
+              color: isRejected ? Colors.red.shade700 : const Color(0xFF68C828),
             ),
             const SizedBox(height: 24),
             Text(
@@ -235,7 +235,7 @@ class _MerchantPendingApprovalScreenState
               ),
               style: FilledButton.styleFrom(
                 backgroundColor:
-                    isRejected ? Colors.red.shade700 : const Color(0xFF145B66),
+                    isRejected ? Colors.red.shade700 : const Color(0xFF68C828),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -255,7 +255,7 @@ class _MerchantPendingApprovalScreenState
                     TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
               ),
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFF5A01D),
+                backgroundColor: const Color(0xFFF01008),
                 foregroundColor: const Color(0xFF1A1A1A),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(

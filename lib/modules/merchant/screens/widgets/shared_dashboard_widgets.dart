@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
@@ -10,7 +10,7 @@ import '../../../../utils/extensions.dart';
 import '../../../../widgets/app_image.dart';
 import '../order_details_screen.dart';
 
-const _brand = Color(0xFFF5A01D);
+const _brand = Color(0xFFF01008);
 
 // ──────────────────────────────────────────────
 // Cover image helpers (extracted from HeroCards)

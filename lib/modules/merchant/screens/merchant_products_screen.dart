@@ -1,4 +1,4 @@
-﻿import 'package:flutter/cupertino.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/catalog/marketplace_catalog.dart';
@@ -21,7 +21,7 @@ import 'merchant_profile_screen.dart';
 import 'product_form_screen.dart';
 
 const _bg = Color(0xFFF2F2F7);
-const _brand = Color(0xFFF5A01D);
+const _brand = Color(0xFFF01008);
 
 const _shadowSoft = [
   BoxShadow(

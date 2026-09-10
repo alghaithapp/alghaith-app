@@ -1,7 +1,8 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_colors.dart';
 import 'package:provider/provider.dart';
 
 import '../../notifications/services/push_notification_service.dart';
@@ -205,7 +206,7 @@ class _DriverPendingApprovalScreenState
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.orange.shade200),
+                  border: Border.all(color: AppColors.accent.withValues(alpha: 0.35)),
                 ),
                 child: Column(
                   children: [
@@ -324,7 +325,7 @@ class _DriverPendingApprovalScreenState
                     TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
               ),
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF007A7A),
+                backgroundColor: const Color(0xFF4FA01A),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),

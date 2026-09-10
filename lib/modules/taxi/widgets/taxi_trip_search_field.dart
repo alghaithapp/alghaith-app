@@ -201,7 +201,7 @@ class TaxiTripRouteFieldsCard extends StatelessWidget {
         border: Border.all(color: const Color(0xFFE2E8F0), width: 1.4),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0EA5E9).withValues(alpha: 0.08),
+            color: const Color(0xFF68C828).withValues(alpha: 0.08),
             blurRadius: 18,
             offset: const Offset(0, 6),
           ),
