@@ -772,10 +772,10 @@ class _NewListingFab extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 12, 18, 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
-            gradient: AppColors.accentGradientLinear,
+            gradient: AppColors.primaryGradientLinear,
             boxShadow: [
               BoxShadow(
-                color: AppColors.accent.withValues(alpha: 0.4),
+                color: AppColors.primary.withValues(alpha: 0.4),
                 blurRadius: 18,
                 offset: const Offset(0, 8),
               ),
@@ -786,8 +786,8 @@ class _NewListingFab extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 11,
-                backgroundColor: Color(0x1F000000),
-                child: Icon(Icons.add_rounded, size: 16, color: Color(0xFF1A1205)),
+                backgroundColor: Color(0x1FFFFFFF),
+                child: Icon(Icons.add_rounded, size: 16, color: Colors.white),
               ),
               SizedBox(width: 8),
               Text(
@@ -796,7 +796,7 @@ class _NewListingFab extends StatelessWidget {
                   fontFamily: 'Cairo',
                   fontWeight: FontWeight.w900,
                   fontSize: 14,
-                  color: Color(0xFF1A1205),
+                  color: Colors.white,
                 ),
               ),
             ],
@@ -857,8 +857,8 @@ class _EmptyUsedState extends StatelessWidget {
             FilledButton.icon(
               onPressed: onAdd,
               style: FilledButton.styleFrom(
-                backgroundColor: AppColors.accent,
-                foregroundColor: const Color(0xFF1A1205),
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
               ),
               icon: const Icon(Icons.add_rounded),

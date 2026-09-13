@@ -231,6 +231,8 @@ class TaxiRequest {
   // ── رحلة مفتوحة (عداد): مسافة + وقت ──
   final String tripMode;
   final DateTime? meterStartedAt;
+  /// لحظة بدء احتساب الوقت بعد تجاوز المسافة المجانية (رحلات جديدة).
+  final DateTime? meterChargeStartedAt;
   final double tripDistanceKm;
   final int tripMeterBase;
   final int tripPerKm;
@@ -311,11 +313,12 @@ class TaxiRequest {
     this.originalPickupLng = 0,
     this.tripMode = '',
     this.meterStartedAt,
+    this.meterChargeStartedAt,
     this.tripDistanceKm = 0,
-    this.tripMeterBase = 1500,
+    this.tripMeterBase = 2000,
     this.tripPerKm = 300,
     this.tripPerMin = 45,
-    this.tripFreeKm = 0.1,
+    this.tripFreeKm = 1.5,
     this.meterFare = 0,
     this.hurryBumpCount = 0,
     this.hurryBumpTotal = 0,
@@ -383,19 +386,31 @@ class TaxiRequest {
     return 'ذهاب فقط';
   }
 
-  /// أول 100 متر مجاناً — العداد لا يضيف قيمة للمسافة قبل تجاوزها.
-  double get meterFreeDistanceKm => tripFreeKm > 0 ? tripFreeKm : 0.1;
+  /// المسافة المجانية قبل بدء احتساب الوقت + المسافة المدفوعة.
+  double get meterFreeDistanceKm => tripFreeKm > 0 ? tripFreeKm : 1.5;
 
-  int get openTripBaseFare => tripMeterBase > 0 ? tripMeterBase : 1500;
+  int get openTripBaseFare => tripMeterBase > 0 ? tripMeterBase : 2000;
   int get openTripPerKm => tripPerKm > 0 ? tripPerKm : 300;
   int get openTripPerMin => tripPerMin > 0 ? tripPerMin : 45;
 
-  /// الثواني المنقضية منذ بدء العداد (لتحريك العداد أمام المستخدم).
+  /// رحلات قديمة: freeKm صغير → الوقت من بداية العداد مباشرة.
+  bool get _openTripLegacyImmediateTime => meterFreeDistanceKm < 1.0;
+
+  /// الثواني القابلة للفوترة (بعد freeKm للرحلات الجديدة).
   int get openTripElapsedSeconds {
-    final started = meterStartedAt;
-    if (started == null) return 0;
-    final seconds = DateTime.now().difference(started).inSeconds;
-    return seconds < 0 ? 0 : seconds;
+    if (_openTripLegacyImmediateTime) {
+      final started = meterChargeStartedAt ?? meterStartedAt;
+      if (started == null) return 0;
+      final seconds = DateTime.now().difference(started).inSeconds;
+      return seconds < 0 ? 0 : seconds;
+    }
+    final chargeStart = meterChargeStartedAt;
+    if (chargeStart != null) {
+      final seconds = DateTime.now().difference(chargeStart).inSeconds;
+      return seconds < 0 ? 0 : seconds;
+    }
+    if (tripDistanceKm < meterFreeDistanceKm) return 0;
+    return 0;
   }
 
   /// مدة الرحلة المكتملة بالثواني (من القبول أو بدء العداد حتى الإكمال).
@@ -681,6 +696,8 @@ class TaxiRequest {
       'tripMode': tripMode,
       if (meterStartedAt != null)
         'meterStartedAt': meterStartedAt!.toIso8601String(),
+      if (meterChargeStartedAt != null)
+        'meterChargeStartedAt': meterChargeStartedAt!.toIso8601String(),
       'tripDistanceKm': tripDistanceKm,
       'tripMeterBase': tripMeterBase,
       'tripPerKm': tripPerKm,
@@ -786,12 +803,13 @@ class TaxiRequest {
           (map['originalPickupLng'] as num?)?.toDouble() ?? 0,
       tripMode: (map['tripMode'] as String?)?.trim() ?? '',
       meterStartedAt: _parseDate(map['meterStartedAt']),
+      meterChargeStartedAt: _parseDate(map['meterChargeStartedAt']),
       tripDistanceKm: (map['tripDistanceKm'] as num?)?.toDouble() ?? 0,
       tripMeterBase:
-          (map['tripMeterBase'] as num?)?.toInt() ?? 1500,
+          (map['tripMeterBase'] as num?)?.toInt() ?? 2000,
       tripPerKm: (map['tripPerKm'] as num?)?.toInt() ?? 300,
       tripPerMin: (map['tripPerMin'] as num?)?.toInt() ?? 45,
-      tripFreeKm: (map['tripFreeKm'] as num?)?.toDouble() ?? 0.1,
+      tripFreeKm: (map['tripFreeKm'] as num?)?.toDouble() ?? 1.5,
       meterFare: (map['meterFare'] as num?)?.toInt() ?? 0,
       hurryBumpCount: (map['hurryBumpCount'] as num?)?.toInt() ?? 0,
       hurryBumpTotal: (map['hurryBumpTotal'] as num?)?.toInt() ?? 0,
@@ -867,6 +885,7 @@ class TaxiRequest {
     double? originalPickupLng,
     String? tripMode,
     DateTime? meterStartedAt,
+    DateTime? meterChargeStartedAt,
     double? tripDistanceKm,
     int? tripMeterBase,
     int? tripPerKm,
@@ -948,6 +967,8 @@ class TaxiRequest {
       originalPickupLng: originalPickupLng ?? this.originalPickupLng,
       tripMode: tripMode ?? this.tripMode,
       meterStartedAt: meterStartedAt ?? this.meterStartedAt,
+      meterChargeStartedAt:
+          meterChargeStartedAt ?? this.meterChargeStartedAt,
       tripDistanceKm: tripDistanceKm ?? this.tripDistanceKm,
       tripMeterBase: tripMeterBase ?? this.tripMeterBase,
       tripPerKm: tripPerKm ?? this.tripPerKm,

@@ -31,6 +31,12 @@ abstract final class AppColors {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
       );
+
+  static LinearGradient get primaryGradientLinear => const LinearGradient(
+        colors: [primaryDark, primary],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      );
 }
 
 /// للملفات التي كانت تستخدم kAppBrandRed.

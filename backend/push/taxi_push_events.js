@@ -252,7 +252,7 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
   if (distanceValue > 0) {
     detailParts.push(`المسافة: ${distanceValue.toFixed(1)} كم`);
   }
-  // رحلة مفتوحة: لا نعرض 1500 في الإشعار — الأجرة تُحسب عند الإنهاء.
+  // رحلة مفتوحة: لا نعرض سعر البداية في الإشعار — الأجرة تُحسب عند الإنهاء.
   if (fareValue > 0 && !isOpenTrip) {
     detailParts.push(`الأجرة: ${fareValue.toLocaleString('en-US')} د.ع`);
   }

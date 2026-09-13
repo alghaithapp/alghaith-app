@@ -3,6 +3,7 @@ const {
   assignIfDefined,
   normalizeArray,
   normalizeObject,
+  resolveProfessionalWorkSamples,
   parseOptionalBoolean,
   isUuid,
   getPhoneVariants,
@@ -2639,6 +2640,8 @@ function enrichProfessionalProfileRow(row) {
       row.profile_image_base64 ||
       row.profile_image_url ||
       '',
+    work_sample_images_base64: resolveProfessionalWorkSamples(row),
+    workSampleImagesBase64: resolveProfessionalWorkSamples(row),
   };
 }
 

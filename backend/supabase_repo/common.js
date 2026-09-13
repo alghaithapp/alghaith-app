@@ -564,6 +564,20 @@ const PLATFORM_ADMIN_PHONES = Object.freeze([
   '+9647744009992',
 ]);
 
+/** صور نماذج أعمال المهني — من العمود أو من professional_info. */
+function resolveProfessionalWorkSamples(row) {
+  if (!row) return [];
+  const info = normalizeObject(row.professional_info ?? row.professionalInfo);
+  return normalizeArray(
+    row.work_sample_images_base64 ??
+      row.workSampleImagesBase64 ??
+      info.workSampleImagesBase64 ??
+      info.work_sample_images_base64,
+  )
+    .map((entry) => String(entry || '').trim())
+    .filter(Boolean);
+}
+
 module.exports = {
   isConfigured,
   supabaseKeyRole,
@@ -578,6 +592,7 @@ module.exports = {
   assignIfDefined,
   normalizeArray,
   normalizeObject,
+  resolveProfessionalWorkSamples,
   parseOptionalBoolean,
   isUuid,
   getPhoneVariants,

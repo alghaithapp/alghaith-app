@@ -93,6 +93,35 @@ class _ProfessionalsDirectoryScreenState
     return MerchantProfileFields.merchantInternalContactPhone(profile).trim();
   }
 
+  List<String> _profileWorkSamples(Map<String, dynamic> profile) {
+    final info = profile['professional_info'];
+    final fromInfo = info is Map
+        ? (info['workSampleImagesBase64'] ?? info['work_sample_images_base64'])
+        : null;
+    final raw = profile['work_sample_images_base64'] ??
+        profile['workSampleImagesBase64'] ??
+        fromInfo;
+    if (raw is! List) return const [];
+    return raw
+        .map((entry) => entry?.toString().trim() ?? '')
+        .where((entry) => entry.isNotEmpty)
+        .toList();
+  }
+
+  String? _profileImage(Map<String, dynamic> profile) {
+    final direct = profile['profile_image_base64']?.toString().trim();
+    if (direct != null && direct.isNotEmpty) return direct;
+    final info = profile['professional_info'];
+    if (info is Map) {
+      final fromInfo = (info['profileImageBase64'] ??
+              info['profile_image_base64'])
+          ?.toString()
+          .trim();
+      if (fromInfo != null && fromInfo.isNotEmpty) return fromInfo;
+    }
+    return null;
+  }
+
   String _typeLine(Map<String, dynamic> profile) {
     final profession = widget.profession.titleAr.trim();
     final info = profile['professional_info'];
@@ -377,7 +406,7 @@ class _ProfessionalsDirectoryScreenState
                             ),
                           ),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.accent,
+                            backgroundColor: AppColors.primary,
                             foregroundColor: Colors.white,
                             elevation: 0,
                             shape: RoundedRectangleBorder(
@@ -444,9 +473,8 @@ class _ProfessionalsDirectoryScreenState
                                         MerchantProfileFields.addressFromMap(
                                       profile,
                                     ),
-                                    profileImageBase64: profile[
-                                            'profile_image_base64']
-                                        ?.toString(),
+                                    profileImageBase64: _profileImage(profile),
+                                    workSamples: _profileWorkSamples(profile),
                                   );
                                 },
                               ),
@@ -563,6 +591,7 @@ class _ProfessionalCard extends StatefulWidget {
   final String whatsapp;
   final String address;
   final String? profileImageBase64;
+  final List<String> workSamples;
 
   const _ProfessionalCard({
     required this.profile,
@@ -573,6 +602,7 @@ class _ProfessionalCard extends StatefulWidget {
     required this.whatsapp,
     required this.address,
     required this.profileImageBase64,
+    required this.workSamples,
   });
 
   @override
@@ -754,6 +784,42 @@ class _ProfessionalCardState extends State<_ProfessionalCard> {
               ),
             ],
           ),
+          if (widget.workSamples.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              'نماذج الأعمال (${widget.workSamples.length})',
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 88,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: widget.workSamples.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final image = widget.workSamples[index];
+                  return GestureDetector(
+                    onTap: () => _openImageFullscreen(context, image),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: AppImage(
+                        imageData: image,
+                        width: 88,
+                        height: 88,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           if (!canWhatsApp && !canCall)
             const Text(

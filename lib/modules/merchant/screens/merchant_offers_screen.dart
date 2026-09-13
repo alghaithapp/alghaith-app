@@ -1,6 +1,7 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/theme/app_colors.dart';
 import '../../../models/merchant_models.dart';
 import '../../../providers/app_provider.dart';
 import '../providers/merchant_provider_context.dart';
@@ -475,7 +476,7 @@ class _OfferCard extends StatelessWidget {
             'خصم ${offer.discountPercent}%',
             style: const TextStyle(
               fontFamily: 'Cairo',
-              color: Colors.deepOrange,
+              color: AppColors.primary,
               fontWeight: FontWeight.w800,
             ),
           ),

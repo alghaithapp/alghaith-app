@@ -10,6 +10,8 @@ const APPROACHING_KM = 0.1; // 100 متر
 const MIN_TRIP_DISTANCE_KM = 0.1;
 const LATE_ETA_FACTOR = 1.6;
 const AVG_SPEED_KMH = 28;
+/** هامش إضافي على تقدير وصول الكابتن (خط مستقيم بسرعة ثابتة). */
+const LIVE_ETA_BUFFER_FACTOR = 1.3;
 
 /** يمنع إرسال نفس إشعار القرب/التأخر أكثر من مرة أثناء تحديثات موقع متزامنة. */
 const notifyClaimLocks = new Set();
@@ -51,9 +53,10 @@ function computeLiveEta(driverLat, driverLng, targetLat, targetLng) {
     return { distanceKm: null, etaSeconds: null };
   }
   const distanceKm = Math.round(haversineDistance(lat1, lng1, lat2, lng2) * 100) / 100;
+  const rawSeconds = estimateDrivingSeconds(distanceKm);
   return {
     distanceKm,
-    etaSeconds: estimateDrivingSeconds(distanceKm),
+    etaSeconds: Math.max(60, Math.round(rawSeconds * LIVE_ETA_BUFFER_FACTOR)),
   };
 }
 

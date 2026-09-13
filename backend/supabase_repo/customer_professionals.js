@@ -8,6 +8,7 @@ const {
   resolvePhoneKey,
   normalizeObject,
   normalizeArray,
+  resolveProfessionalWorkSamples,
   selectMany,
 } = require('./common');
 const { ensureAppUser } = require('./users');
@@ -457,7 +458,8 @@ function serviceProfileToDirectoryRow(serviceRow, merchantShell = {}) {
     close_time: serviceRow.close_time || info.closeTime || '',
     professional_category_id: categoryId,
     professional_info: info,
-    work_sample_images_base64: serviceRow.work_sample_images_base64,
+    work_sample_images_base64: resolveProfessionalWorkSamples(serviceRow),
+    workSampleImagesBase64: resolveProfessionalWorkSamples(serviceRow),
     profile_image_base64:
       serviceRow.profile_image_base64 ||
       serviceRow.profile_image_url ||

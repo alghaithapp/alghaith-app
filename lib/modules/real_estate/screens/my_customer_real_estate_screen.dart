@@ -696,12 +696,10 @@ class _NewListingFab extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            gradient: const LinearGradient(
-              colors: [Color(0xFFD00C00), AppColors.accent],
-            ),
+            gradient: AppColors.primaryGradientLinear,
             boxShadow: [
               BoxShadow(
-                color: AppColors.accent.withValues(alpha: 0.38),
+                color: AppColors.primary.withValues(alpha: 0.38),
                 blurRadius: 22,
                 offset: const Offset(0, 10),
               ),

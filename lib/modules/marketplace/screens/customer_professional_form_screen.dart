@@ -768,7 +768,7 @@ class _FormHeader extends StatelessWidget {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(10),
                     gradient: const LinearGradient(
-                      colors: [AppColors.accentDark, AppColors.accent],
+                      colors: [AppColors.primaryDark, AppColors.primary],
                     ),
                   ),
                   child: const Icon(
@@ -1420,12 +1420,10 @@ class _FooterCta extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
-                gradient: const LinearGradient(
-                  colors: [AppColors.accentDark, AppColors.accent],
-                ),
+                gradient: AppColors.primaryGradientLinear,
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.accent.withValues(alpha: 0.35),
+                    color: AppColors.primary.withValues(alpha: 0.35),
                     blurRadius: 18,
                     offset: const Offset(0, 8),
                   ),

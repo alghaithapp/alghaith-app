@@ -87,6 +87,48 @@ ListItem storeListItemFromProfile(
   );
 }
 
+/// يعيد رقم/معرّف التاجر من عنصر مفضلة متجر/مطعم.
+String? merchantPhoneFromStoreFavorite(ListItem item) {
+  final direct = item.merchantPhone?.trim();
+  if (direct != null && direct.isNotEmpty) return direct;
+  for (final prefix in ['restaurant_', 'store_']) {
+    if (!item.id.startsWith(prefix)) continue;
+    final suffix = item.id.substring(prefix.length).trim();
+    if (suffix.isNotEmpty && suffix != 'unknown') return suffix;
+  }
+  return null;
+}
+
+/// ملف متجر أدنى لفتح القائمة من المفضلة (عكس [storeListItemFromProfile]).
+Map<String, dynamic> storeProfileFromListItem(ListItem item) {
+  final phone = merchantPhoneFromStoreFavorite(item) ?? '';
+  final imageRef = (item.imageBase64 ?? item.image).trim();
+  final profile = <String, dynamic>{
+    'store_name': (item.merchantStoreName ?? item.nameAr).trim(),
+    'phone': phone,
+    'description': item.descriptionAr,
+    'address': item.address ?? '',
+    'rating': item.rating,
+    'is_open': item.merchantIsOpen,
+    'open_time': item.merchantOpenTime,
+    'close_time': item.merchantCloseTime,
+  };
+  if (imageRef.isNotEmpty && !imageRef.startsWith('assets/')) {
+    profile['logo_image_url'] = imageRef;
+    profile['cover_image_url'] = imageRef;
+  }
+  if (item.merchantLatitude != null) {
+    profile['latitude'] = item.merchantLatitude;
+  }
+  if (item.merchantLongitude != null) {
+    profile['longitude'] = item.merchantLongitude;
+  }
+  if (item.merchantIsFrozen != null) {
+    profile['is_frozen'] = item.merchantIsFrozen;
+  }
+  return profile;
+}
+
 // ── Back Button ────────────────────────────────────────────
 
 class ShopBackButton extends StatelessWidget {

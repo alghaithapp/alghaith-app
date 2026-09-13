@@ -1,23 +1,27 @@
 /**
  * خدمة "الرحلة المفتوحة" (عداد) — تسعير يعمل بالمسافة + الوقت.
  *
- * النموذج:
- *   أجرة = 1,500 د.ع (بداية) + 300 د.ع لكل كم بعد أول 100م مجاناً
- *          + 45 د.ع لكل دقيقة
+ * النموذج الحالي:
+ *   أجرة = 2,000 د.ع (بداية) + 300 د.ع لكل كم بعد أول 1.5 كم
+ *          + 45 د.ع لكل دقيقة بعد تجاوز 1.5 كم
  *
- * يبدأ العداد عند رفع حالة الرحلة إلى picked_up (صعود الزبون مع الكابتن)،
- * وتُجمَّع المسافة من تحديثات موقع الكابتن أثناء الرحلة.
+ * يبدأ تجميع المسافة عند picked_up، لكن احتساب الوقت والمسافة المدفوعة
+ * لا يبدأ إلا بعد قطع freeKm (1.5 كم للرحلات الجديدة).
+ * الرحلات القديمة (freeKm < 1) تبقى: الوقت من بداية العداد كما كان.
  */
 
 const OPEN_TRIP_PRICING = {
-  base: 1500,
+  base: 2000,
   perKm: 300,
   perMin: 45,
-  freeKm: 0.1,
+  freeKm: 1.5,
 };
 
-/** أول 100 متر مجاناً — العداد لا يضيف قيمة للمسافة قبل تجاوزها. */
+/** المسافة المجانية قبل بدء احتساب الوقت + المسافة المدفوعة. */
 const METER_FREE_DISTANCE_KM = OPEN_TRIP_PRICING.freeKm;
+
+/** رحلات قديمة: freeKm صغير → الوقت يُحسب من meterStartedAt مباشرة. */
+const LEGACY_IMMEDIATE_TIME_FREE_KM = 1;
 
 function _positiveNumber(value, fallback) {
   const n = Number(value);
@@ -42,7 +46,7 @@ function openTripPricing(payload = {}) {
   };
 }
 
-/** عدد الدقائق المنقضية منذ بدء العداد (بحد أدنى 0). */
+/** عدد الدقائق المنقضية منذ وقت معيّن (بحد أدنى 0). */
 function openTripMinutesSince(startedAtIso, nowMs = Date.now()) {
   const started = Date.parse(String(startedAtIso || ''));
   if (!Number.isFinite(started)) return 0;
@@ -50,9 +54,30 @@ function openTripMinutesSince(startedAtIso, nowMs = Date.now()) {
 }
 
 /**
+ * دقائق الأجرة: بعد freeKm للرحلات الجديدة، ومن بداية العداد للقديمة.
+ */
+function openTripBillableMinutes(payload = {}, nowMs = Date.now()) {
+  const p = openTripPricing(payload);
+  const km = Math.max(Number(payload.tripDistanceKm) || 0, 0);
+
+  if (p.freeKm < LEGACY_IMMEDIATE_TIME_FREE_KM) {
+    return openTripMinutesSince(
+      payload.meterChargeStartedAt || payload.meterStartedAt || payload.pickedUpAt,
+      nowMs
+    );
+  }
+
+  const chargeAt = payload.meterChargeStartedAt;
+  if (chargeAt) return openTripMinutesSince(chargeAt, nowMs);
+  if (km < p.freeKm) return 0;
+  // تجاوز المسافة المجانية ولم يُثبَّت الوقت بعد (بين تحديثين).
+  return 0;
+}
+
+/**
  * حساب أجرة الرحلة المفتوحة.
  * @param {number} km - المسافة المجمّعة بالكيلومتر
- * @param {number} minutes - الدقائق المنقضية
+ * @param {number} minutes - الدقائق المنقضية القابلة للفوترة
  * @param {Object} pricing - إعدادات { base, perKm, perMin, freeKm } أو حمولة الطلب
  * @returns {number} الأجرة النهائية (لا تقل عن الحد الأدنى)
  */
@@ -107,6 +132,7 @@ function accumulateOpenTripMeter(payload = {}, lat, lng) {
   if (!payload.meterStartedAt) return { ...payload };
 
   const next = { ...payload };
+  const pricing = openTripPricing(payload);
   const currentKm = Number(payload.tripDistanceKm) || 0;
   const prevLat = Number(payload.tripLastLat);
   const prevLng = Number(payload.tripLastLng);
@@ -121,11 +147,20 @@ function accumulateOpenTripMeter(payload = {}, lat, lng) {
   next.tripDistanceKm = Math.round(km * 1000) / 1000;
   next.tripLastLat = newLat;
   next.tripLastLng = newLng;
-  const minutes = openTripMinutesSince(payload.meterStartedAt);
+
+  // بعد تجاوز المسافة المجانية: ابدأ عدّ الوقت (للرحلات الجديدة).
+  if (
+    next.tripDistanceKm >= pricing.freeKm &&
+    !next.meterChargeStartedAt
+  ) {
+    next.meterChargeStartedAt = new Date().toISOString();
+  }
+
+  const minutes = openTripBillableMinutes(next);
   next.meterFare = computeOpenTripFare({
     km: next.tripDistanceKm,
     minutes,
-    pricing: openTripPricing(payload),
+    pricing,
   });
   return next;
 }
@@ -136,6 +171,7 @@ module.exports = {
   isOpenTrip,
   openTripPricing,
   openTripMinutesSince,
+  openTripBillableMinutes,
   computeOpenTripFare,
   finalizeOpenTripFare,
   haversineKm,

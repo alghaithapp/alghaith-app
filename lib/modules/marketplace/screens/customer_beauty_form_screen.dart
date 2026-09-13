@@ -1654,12 +1654,12 @@ class _SubmitFooter extends StatelessWidget {
             child: ElevatedButton(
               onPressed: onPressed,
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.accent,
+                backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
                 disabledBackgroundColor:
-                    AppColors.accent.withValues(alpha: 0.55),
+                    AppColors.primary.withValues(alpha: 0.55),
                 elevation: 0,
-                shadowColor: AppColors.accent.withValues(alpha: 0.35),
+                shadowColor: AppColors.primary.withValues(alpha: 0.35),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),

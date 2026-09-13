@@ -1,132 +1,70 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
-import '../../../services/image_storage_service.dart';
 import '../../../widgets/app_image.dart';
 
-/// بانر بعرض ثابت (fitWidth) مع ملء الفراغ العمودي دون تغيير العرض.
-class HubBannerImage extends StatefulWidget {
+/// بانر فئات الـ hub — cover مع تقليل زوم خفيف على iPhone فقط.
+class HubBannerImage extends StatelessWidget {
+  /// على iPhone الصورة تظهر مكبّرة أكثر؛ نخفّض الزوم 25% هناك فقط.
+  static const double iosCoverScale = 0.75;
+
   const HubBannerImage({
     super.key,
     required this.imageData,
     required this.width,
     required this.height,
+    this.coverScale,
   });
 
   final String imageData;
   final double width;
   final double height;
 
-  @override
-  State<HubBannerImage> createState() => _HubBannerImageState();
-}
+  /// null = تلقائي حسب المنصة (1.0 أندرويد، 0.75 iPhone).
+  final double? coverScale;
 
-class _HubBannerImageState extends State<HubBannerImage> {
-  ImageStream? _stream;
-  ImageStreamListener? _listener;
-  Size? _sourceSize;
+  static bool get _isIos => !kIsWeb && Platform.isIOS;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _resolveImageSize();
-  }
-
-  @override
-  void didUpdateWidget(HubBannerImage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.imageData != widget.imageData) {
-      _detachListener();
-      _sourceSize = null;
-      _resolveImageSize();
-    }
-  }
-
-  void _detachListener() {
-    if (_stream != null && _listener != null) {
-      _stream!.removeListener(_listener!);
-    }
-    _stream = null;
-    _listener = null;
-  }
-
-  void _resolveImageSize() {
-    _detachListener();
-    final ref = ImageStorageService.normalizeImageRef(widget.imageData);
-    if (ref == null || ref.isEmpty) return;
-
-    final ImageProvider<Object> provider;
-    if (ImageStorageService.isRemoteUrl(ref)) {
-      provider = NetworkImage(ref);
-    } else if (ref.startsWith('assets/')) {
-      provider = AssetImage(ImageStorageService.bundledAssetFallbacks(ref).first);
-    } else {
-      return;
-    }
-
-    final stream = provider.resolve(createLocalImageConfiguration(context));
-    _listener = ImageStreamListener((info, _) {
-      if (!mounted) return;
-      setState(() {
-        _sourceSize = Size(
-          info.image.width.toDouble(),
-          info.image.height.toDouble(),
-        );
-      });
-    });
-    stream.addListener(_listener!);
-    _stream = stream;
-  }
-
-  @override
-  void dispose() {
-    _detachListener();
-    super.dispose();
-  }
+  static double coverScaleForPlatform() =>
+      _isIos ? iosCoverScale : 1.0;
 
   @override
   Widget build(BuildContext context) {
-    final width = widget.width;
-    final height = widget.height;
-    final source = _sourceSize;
+    final zoom = (coverScale ?? coverScaleForPlatform()).clamp(0.5, 1.0);
 
-    Widget image = AppImage(
-      imageData: widget.imageData,
-      width: width,
-      fit: BoxFit.fitWidth,
-    );
-
-    if (source != null && source.width > 0 && source.height > 0) {
-      final heightAtFitWidth = width * source.height / source.width;
-      if (heightAtFitWidth < height - 0.5) {
-        final scaleY = height / heightAtFitWidth;
-        image = Transform.scale(
-          scaleX: 1,
-          scaleY: scaleY,
-          alignment: Alignment.center,
-          child: AppImage(
-            imageData: widget.imageData,
-            width: width,
-            fit: BoxFit.fitWidth,
-          ),
-        );
-      } else if (heightAtFitWidth > height + 0.5) {
-        image = SizedBox(
+    if (zoom >= 0.999) {
+      return SizedBox(
+        width: width,
+        height: height,
+        child: AppImage(
+          imageData: imageData,
           width: width,
-          height: heightAtFitWidth,
-          child: AppImage(
-            imageData: widget.imageData,
-            width: width,
-            fit: BoxFit.fitWidth,
-          ),
-        );
-      }
+          height: height,
+          fit: BoxFit.cover,
+        ),
+      );
     }
+
+    final fillW = width / zoom;
+    final fillH = height / zoom;
 
     return SizedBox(
       width: width,
       height: height,
       child: ClipRect(
-        child: Center(child: image),
+        child: OverflowBox(
+          maxWidth: fillW,
+          maxHeight: fillH,
+          alignment: Alignment.center,
+          child: AppImage(
+            imageData: imageData,
+            width: fillW,
+            height: fillH,
+            fit: BoxFit.cover,
+          ),
+        ),
       ),
     );
   }

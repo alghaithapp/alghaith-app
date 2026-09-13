@@ -16,6 +16,7 @@ import '../../taxi/providers/taxi_provider.dart';
 import '../../taxi/screens/customer/taxi_customer_shell.dart';
 import '../../taxi/screens/customer/taxi_live_tracking_screen.dart';
 import '../../taxi/screens/customer/taxi_waiting_screen.dart';
+import 'shopping_shared_widgets.dart';
 
 enum _OrdersFilter { all, inProgress, completed, cancelled }
 
@@ -102,25 +103,48 @@ class _OrdersScreenState extends State<OrdersScreen> {
       taxiHistory: taxi.requests,
     );
 
+    final showBack = Navigator.canPop(context);
+
     return Scaffold(
       backgroundColor: AppColors.scaffold,
       body: Column(
         children: [
-          const ColoredBox(
+          ColoredBox(
             color: AppColors.primary,
             child: SafeArea(
               bottom: false,
-              child: SizedBox(
-                height: 52,
-                child: Center(
-                  child: Text(
-                    'طلباتي',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                    ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: SizedBox(
+                  height: 52,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 52),
+                        child: Text(
+                          'طلباتي',
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          ShopBackButton(
+                            hide: !showBack,
+                            onPrimary: true,
+                          ),
+                          const Spacer(),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ),

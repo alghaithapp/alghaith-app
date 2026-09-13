@@ -27,8 +27,6 @@ class _CustomerCarSellScreenState extends State<CustomerCarSellScreen> {
   static const _scaffold = Color(0xFFF2F2F7);
   static const _muted = Color(0xFF6B7C80);
   static const _line = Color(0xFFE4EAEC);
-  static const _accentDark = Color(0xFFD00C00);
-
   late Future<List<ListItem>> _future;
   final _searchController = TextEditingController();
   String _query = '';
@@ -297,12 +295,10 @@ class _CustomerCarSellScreenState extends State<CustomerCarSellScreen> {
           padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            gradient: const LinearGradient(
-              colors: [AppColors.accent, _accentDark],
-            ),
+            gradient: AppColors.primaryGradientLinear,
             boxShadow: [
               BoxShadow(
-                color: AppColors.accent.withValues(alpha: 0.32),
+                color: AppColors.primary.withValues(alpha: 0.32),
                 blurRadius: 22,
                 offset: const Offset(0, 10),
               ),

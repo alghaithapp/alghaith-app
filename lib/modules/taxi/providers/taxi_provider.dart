@@ -132,7 +132,17 @@ class TaxiProvider extends ChangeNotifier {
   }
 
   void handleIncomingCancelled(String requestId) {
-    removeIncomingRequest(requestId, cancelled: true);
+    final id = requestId.trim();
+    removeIncomingRequest(id, cancelled: true);
+    // مهم: إزالة الرحلة النشطة فوراً إن أُلغيت — لا ننتظر مزامنة الشبكة.
+    if (id.isNotEmpty && _currentRequest?.id.trim() == id) {
+      _currentRequest = null;
+      unawaited(TaxiActiveTripStore.instance.clear());
+      _syncedDriverAssignedRequests = _syncedDriverAssignedRequests
+          .where((r) => r.id.trim() != id)
+          .toList();
+      notifyListeners();
+    }
   }
 
   void _sortIncomingRequests() {
@@ -852,13 +862,25 @@ class TaxiProvider extends ChangeNotifier {
         }
       } catch (_) {}
 
-      // أبقِ الرحلة محلياً ولا تُرجعها للوارد — الزر لن يظهر ثانية.
-      _incomingRequests.removeWhere((r) => r.id == trimmedId);
-      _injectedIncomingRequests.remove(trimmedId);
+      // لا نُبقِ رحلة شبحاً بعد فشل التأكيد — نزامن مع الخادم ونُفرغ إن لم تُقبل.
+      if (_currentRequest?.id == trimmedId) {
+        _incomingRequests = previousIncoming;
+        _injectedIncomingRequests
+          ..clear()
+          ..addAll(previousInjected);
+        _currentRequest = previousCurrent;
+        _syncedDriverAssignedRequests = previousAssigned;
+        if (previousCurrent != null) {
+          unawaited(TaxiActiveTripStore.instance.save(previousCurrent));
+        } else {
+          unawaited(TaxiActiveTripStore.instance.clear());
+        }
+      }
       _error =
-          'تعذر تأكيد القبول بسبب ضعف الاتصال. الرحلة محفوظة محلياً — تحقق من الشبكة.';
+          'تعذر تأكيد القبول. تحقق من الشبكة — إن لم تظهر الرحلة في الإدارة فهي غير مقبولة.';
       _endBackendAction(trimmedId);
       notifyListeners();
+      unawaited(loadDriverActiveRequest());
     }
   }
 
@@ -1362,12 +1384,17 @@ class TaxiProvider extends ChangeNotifier {
   bool _driverActiveRequestInFlight = false;
 
   Future<void> loadDriverActiveRequest() async {
-    // استعادة فورية من الذاكرة المحلية — الرحلة تظهر دون انتظار الخادم.
-    await _restoreLocalActiveTrip();
     if (_driverActiveRequestInFlight) return;
     _driverActiveRequestInFlight = true;
     try {
+      // عرض فوري من التخزين المحلي فقط إن لم تكن هناك رحلة ظاهرة بعد.
+      if (_currentRequest == null ||
+          _currentRequest!.isCompleted ||
+          _currentRequest!.isCancelled) {
+        await _restoreLocalActiveTrip();
+      }
       final request = await TaxiApiService.getDriverActiveRequest();
+      // الخادم هو المصدر النهائي — حتى لو كانت هناك رحلة «شبح» محلياً.
       _currentRequest = request;
       if (request != null) {
         await TaxiActiveTripStore.instance.save(request);

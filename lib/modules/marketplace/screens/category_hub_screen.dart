@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../marketplace_router.dart';
-import '../../../widgets/app_image.dart';
+import '../widgets/hub_banner_image.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 
 class CategoryHubScreen extends StatelessWidget {
@@ -221,11 +221,10 @@ class _VerticalSubCategoryCard extends StatelessWidget {
             final cardHeight = constraints.maxHeight;
             return ClipRRect(
               borderRadius: BorderRadius.circular(15),
-              child: AppImage(
+              child: HubBannerImage(
                 imageData: sub.image,
                 width: cardWidth,
                 height: cardHeight,
-                fit: BoxFit.cover,
               ),
             );
           },

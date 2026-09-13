@@ -551,7 +551,9 @@ export function TaxiOpsPage() {
           display: 'flex',
           gap: 6,
           marginBottom: 16,
-          flexWrap: 'wrap',
+          flexWrap: 'nowrap',
+          alignItems: 'center',
+          overflowX: 'auto',
           borderBottom: '1px solid var(--adm-border)',
           paddingBottom: 10,
         }}
@@ -560,12 +562,38 @@ export function TaxiOpsPage() {
           <button
             key={key}
             type="button"
-            className={`adm-btn${tab === key ? ' adm-btn-primary' : ''}`}
+            className={`adm-btn adm-btn-sm${tab === key ? ' adm-btn-primary' : ''}`}
+            style={{ flexShrink: 0 }}
             onClick={() => setTab(key)}
           >
             {label}
           </button>
         ))}
+        {tab === 'trips' && (
+          <>
+            <span
+              style={{
+                fontSize: 13,
+                color: 'var(--adm-muted)',
+                marginInlineStart: 8,
+                flexShrink: 0,
+              }}
+            >
+              الفترة:
+            </span>
+            {TRIP_PERIOD_CHIPS.map((chip) => (
+              <button
+                key={chip.value}
+                type="button"
+                className={`adm-btn adm-btn-sm${statsPeriod === chip.value ? ' adm-btn-primary' : ' adm-btn-secondary'}`}
+                style={{ flexShrink: 0 }}
+                onClick={() => applyStatsPeriod(chip.value)}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </>
+        )}
       </div>
 
       {error && <p className="adm-error">{error}</p>}
@@ -574,43 +602,31 @@ export function TaxiOpsPage() {
         <>
           <div
             style={{
-              display: 'flex',
-              gap: 6,
+              display: 'grid',
+              gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+              gap: 8,
               marginBottom: 12,
-              flexWrap: 'wrap',
-              alignItems: 'center',
+              overflowX: 'auto',
             }}
           >
-            <span style={{ fontSize: 13, color: 'var(--adm-muted)', marginInlineEnd: 4 }}>
-              الفترة:
-            </span>
-            {TRIP_PERIOD_CHIPS.map((chip) => (
-              <button
-                key={chip.value}
-                type="button"
-                className={`adm-btn adm-btn-sm${statsPeriod === chip.value ? ' adm-btn-primary' : ' adm-btn-secondary'}`}
-                onClick={() => applyStatsPeriod(chip.value)}
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="adm-grid adm-grid-3" style={{ marginBottom: 12 }}>
             <button
               type="button"
               className="adm-card"
               style={{
                 textAlign: 'right',
                 cursor: 'pointer',
+                minWidth: 0,
+                padding: '10px 12px',
                 border: status === '' ? '2px solid var(--adm-brand)' : undefined,
               }}
               onClick={() => applyTripStatus('')}
             >
-              <div className="adm-stat-value">
+              <div className="adm-stat-value" style={{ fontSize: 22 }}>
                 {statsLoading ? '…' : formatAdminNumber(tripStats.total)}
               </div>
-              <div className="adm-stat-label">إجمالي الرحلات — {PERIOD_LABELS[statsPeriod]}</div>
+              <div className="adm-stat-label" style={{ fontSize: 11, lineHeight: 1.35 }}>
+                إجمالي الرحلات — {PERIOD_LABELS[statsPeriod]}
+              </div>
             </button>
             <button
               type="button"
@@ -618,14 +634,18 @@ export function TaxiOpsPage() {
               style={{
                 textAlign: 'right',
                 cursor: 'pointer',
+                minWidth: 0,
+                padding: '10px 12px',
                 border: status === 'completed' ? '2px solid var(--adm-brand)' : undefined,
               }}
               onClick={() => applyTripStatus('completed')}
             >
-              <div className="adm-stat-value">
+              <div className="adm-stat-value" style={{ fontSize: 22 }}>
                 {statsLoading ? '…' : formatAdminNumber(tripStats.completed)}
               </div>
-              <div className="adm-stat-label">مكتملة — {PERIOD_LABELS[statsPeriod]}</div>
+              <div className="adm-stat-label" style={{ fontSize: 11, lineHeight: 1.35 }}>
+                مكتملة — {PERIOD_LABELS[statsPeriod]}
+              </div>
             </button>
             <button
               type="button"
@@ -633,14 +653,18 @@ export function TaxiOpsPage() {
               style={{
                 textAlign: 'right',
                 cursor: 'pointer',
+                minWidth: 0,
+                padding: '10px 12px',
                 border: status === 'cancelled' ? '2px solid var(--adm-brand)' : undefined,
               }}
               onClick={() => applyTripStatus('cancelled')}
             >
-              <div className="adm-stat-value">
+              <div className="adm-stat-value" style={{ fontSize: 22 }}>
                 {statsLoading ? '…' : formatAdminNumber(tripStats.cancelled)}
               </div>
-              <div className="adm-stat-label">ملغاة — {PERIOD_LABELS[statsPeriod]}</div>
+              <div className="adm-stat-label" style={{ fontSize: 11, lineHeight: 1.35 }}>
+                ملغاة — {PERIOD_LABELS[statsPeriod]}
+              </div>
             </button>
             <button
               type="button"
@@ -648,16 +672,20 @@ export function TaxiOpsPage() {
               style={{
                 textAlign: 'right',
                 cursor: 'pointer',
+                minWidth: 0,
+                padding: '10px 12px',
                 border: status === 'active' ? '2px solid var(--adm-brand)' : undefined,
               }}
               onClick={() => applyTripStatus('active')}
             >
-              <div className="adm-stat-value">
+              <div className="adm-stat-value" style={{ fontSize: 22 }}>
                 {statsLoading
                   ? '…'
                   : formatAdminNumber(tripStats.pending + tripStats.active)}
               </div>
-              <div className="adm-stat-label">نشطة الآن (حية)</div>
+              <div className="adm-stat-label" style={{ fontSize: 11, lineHeight: 1.35 }}>
+                نشطة الآن (حية)
+              </div>
             </button>
             <button
               type="button"
@@ -665,14 +693,18 @@ export function TaxiOpsPage() {
               style={{
                 textAlign: 'right',
                 cursor: 'pointer',
+                minWidth: 0,
+                padding: '10px 12px',
                 border: status === 'pending' ? '2px solid var(--adm-brand)' : undefined,
               }}
               onClick={() => applyTripStatus('pending')}
             >
-              <div className="adm-stat-value">
+              <div className="adm-stat-value" style={{ fontSize: 22 }}>
                 {statsLoading ? '…' : formatAdminNumber(tripStats.pending)}
               </div>
-              <div className="adm-stat-label">بانتظار موافقة</div>
+              <div className="adm-stat-label" style={{ fontSize: 11, lineHeight: 1.35 }}>
+                بانتظار موافقة
+              </div>
             </button>
             <button
               type="button"
@@ -680,6 +712,8 @@ export function TaxiOpsPage() {
               style={{
                 textAlign: 'right',
                 cursor: 'pointer',
+                minWidth: 0,
+                padding: '10px 12px',
                 border:
                   statsPeriod === 'today' && status === ''
                     ? '2px solid var(--adm-brand)'
@@ -690,19 +724,20 @@ export function TaxiOpsPage() {
                 applyTripStatus('');
               }}
             >
-              <div className="adm-stat-value">
+              <div className="adm-stat-value" style={{ fontSize: 22 }}>
                 {statsLoading ? '…' : formatAdminNumber(tripStats.tripsToday)}
               </div>
-              <div className="adm-stat-label">رحلات اليوم</div>
+              <div className="adm-stat-label" style={{ fontSize: 11, lineHeight: 1.35 }}>
+                رحلات اليوم
+              </div>
             </button>
-          </div>
-
-          <div className="adm-grid adm-grid-3" style={{ marginBottom: 12 }}>
-            <div className="adm-card">
-              <div className="adm-stat-value">
+            <div className="adm-card" style={{ minWidth: 0, padding: '10px 12px' }}>
+              <div className="adm-stat-value" style={{ fontSize: 22 }}>
                 {statsLoading ? '…' : formatAdminNumber(tripStats.active)}
               </div>
-              <div className="adm-stat-label">قيد التنفيذ الآن</div>
+              <div className="adm-stat-label" style={{ fontSize: 11, lineHeight: 1.35 }}>
+                قيد التنفيذ الآن
+              </div>
             </div>
           </div>
 
@@ -738,8 +773,9 @@ export function TaxiOpsPage() {
               marginBottom: 16,
               display: 'flex',
               gap: 8,
-              flexWrap: 'wrap',
+              flexWrap: 'nowrap',
               alignItems: 'center',
+              overflowX: 'auto',
             }}
           >
             <input
@@ -748,7 +784,7 @@ export function TaxiOpsPage() {
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               dir="ltr"
-              style={{ flex: 1, minWidth: 140 }}
+              style={{ flex: '1 1 0', minWidth: 120 }}
             />
             <input
               className="adm-input"
@@ -756,12 +792,13 @@ export function TaxiOpsPage() {
               value={requestId}
               onChange={(e) => setRequestId(e.target.value)}
               dir="ltr"
-              style={{ flex: 1, minWidth: 140 }}
+              style={{ flex: '1 1 0', minWidth: 120 }}
             />
             <select
               className="adm-input"
               value={status}
               onChange={(e) => applyTripStatus(e.target.value)}
+              style={{ flex: '1 1 0', minWidth: 160 }}
             >
               <option value="active">مباشرة (كل النشطة)</option>
               <option value="">كل الحالات</option>
@@ -776,6 +813,7 @@ export function TaxiOpsPage() {
             <button
               type="button"
               className="adm-btn adm-btn-primary"
+              style={{ flexShrink: 0 }}
               onClick={() => {
                 setTripsPage(1);
                 void refreshTrips(1);

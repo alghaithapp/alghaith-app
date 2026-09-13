@@ -1026,7 +1026,7 @@ class _CartScreenState extends State<CartScreen> {
                   label: provider.appliedCartPromo != null ? 'إزالة' : 'تطبيق',
                   color: provider.appliedCartPromo != null
                       ? Colors.grey.shade100
-                      : cartBrandRed,
+                      : AppColors.primary,
                   textColor: provider.appliedCartPromo != null
                       ? Colors.black87
                       : Colors.white,

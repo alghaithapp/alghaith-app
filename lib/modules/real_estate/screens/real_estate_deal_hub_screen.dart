@@ -6,7 +6,7 @@ import '../../../models/app_models.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/dummy_data.dart';
 import '../../../utils/guest_gate.dart';
-import '../../../widgets/app_image.dart';
+import '../../marketplace/widgets/hub_banner_image.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 import '../../auth/providers/auth_provider_context.dart';
 import '../real_estate_publish_flow.dart';
@@ -109,7 +109,7 @@ class _RealEstateDealHubScreenState extends State<RealEstateDealHubScreen> {
                                 ),
                               ),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.accent,
+                                backgroundColor: AppColors.primary,
                                 foregroundColor: Colors.white,
                                 elevation: 0,
                                 shape: RoundedRectangleBorder(
@@ -270,11 +270,14 @@ class _DealCard extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(15),
-          child: AppImage(
-            imageData: deal.image,
-            width: double.infinity,
-            height: double.infinity,
-            fit: BoxFit.cover,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return HubBannerImage(
+                imageData: deal.image,
+                width: constraints.maxWidth,
+                height: constraints.maxHeight,
+              );
+            },
           ),
         ),
       ),

@@ -165,7 +165,7 @@ class _OffersCatalogScreenState extends State<OffersCatalogScreen> {
                   style: const TextStyle(
                     fontFamily: 'Cairo',
                     fontWeight: FontWeight.w800,
-                    color: AppColors.accent,
+                    color: AppColors.primary,
                   ),
                 ),
               if (entry.originalPrice > entry.item.price)
@@ -402,7 +402,7 @@ class _OffersAppBar extends StatelessWidget {
                 borderRadius: BorderRadius.circular(11),
               ),
             ),
-            icon: const Icon(Icons.star_rounded, color: AppColors.accent),
+            icon: const Icon(Icons.star_rounded, color: Colors.white),
           ),
         ],
       ),
@@ -427,10 +427,10 @@ class _PublishStrip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            gradient: AppColors.accentGradientLinear,
+            gradient: AppColors.primaryGradientLinear,
             boxShadow: [
               BoxShadow(
-                color: AppColors.accent.withValues(alpha: 0.28),
+                color: AppColors.primary.withValues(alpha: 0.28),
                 blurRadius: 14,
                 offset: const Offset(0, 6),
               ),
@@ -441,8 +441,8 @@ class _PublishStrip extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 11,
-                backgroundColor: Color(0x1F000000),
-                child: Icon(Icons.add_rounded, size: 16, color: Color(0xFF1A1205)),
+                backgroundColor: Color(0x1FFFFFFF),
+                child: Icon(Icons.add_rounded, size: 16, color: Colors.white),
               ),
               SizedBox(width: 8),
               Text(
@@ -451,7 +451,7 @@ class _PublishStrip extends StatelessWidget {
                   fontFamily: 'Cairo',
                   fontWeight: FontWeight.w900,
                   fontSize: 15,
-                  color: Color(0xFF1A1205),
+                  color: Colors.white,
                 ),
               ),
             ],
@@ -499,7 +499,7 @@ class _SortTabs extends StatelessWidget {
                     border: Border(
                       bottom: BorderSide(
                         color:
-                            chip == kind ? AppColors.accent : Colors.transparent,
+                            chip == kind ? AppColors.primary : Colors.transparent,
                         width: 2.5,
                       ),
                     ),
@@ -633,7 +633,7 @@ class _DealCard extends StatelessWidget {
                         child: Container(
                           width: 3,
                           decoration: BoxDecoration(
-                            color: AppColors.accent.withValues(alpha: 0.9),
+                            color: AppColors.primary.withValues(alpha: 0.9),
                             borderRadius: const BorderRadius.horizontal(
                               left: Radius.circular(2),
                             ),
@@ -650,12 +650,12 @@ class _DealCard extends StatelessWidget {
                               vertical: 5,
                             ),
                             decoration: BoxDecoration(
-                              gradient: AppColors.accentGradientLinear,
+                              gradient: AppColors.primaryGradientLinear,
                               borderRadius: BorderRadius.circular(10),
                               boxShadow: [
                                 BoxShadow(
                                   color:
-                                      AppColors.accent.withValues(alpha: 0.35),
+                                      AppColors.primary.withValues(alpha: 0.35),
                                   blurRadius: 8,
                                   offset: const Offset(0, 3),
                                 ),
@@ -670,7 +670,7 @@ class _DealCard extends StatelessWidget {
                                     fontFamily: 'Cairo',
                                     fontWeight: FontWeight.w900,
                                     fontSize: 13,
-                                    color: Color(0xFF1A1205),
+                                    color: Colors.white,
                                     height: 1.1,
                                   ),
                                 ),
@@ -680,7 +680,7 @@ class _DealCard extends StatelessWidget {
                                     fontFamily: 'Cairo',
                                     fontWeight: FontWeight.w800,
                                     fontSize: 9,
-                                    color: Color(0xFF1A1205),
+                                    color: Colors.white,
                                     height: 1,
                                   ),
                                 ),
@@ -730,7 +730,7 @@ class _DealCard extends StatelessWidget {
                                     size: 20,
                                     color: isFavorite
                                         ? const Color(0xFFE53935)
-                                        : AppColors.accent,
+                                        : const Color(0xFF9CA3AF),
                                   ),
                                 ),
                               ),
@@ -802,7 +802,7 @@ class _DealCard extends StatelessWidget {
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.accent.withValues(alpha: 0.12),
+                              color: AppColors.primary.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Row(
@@ -811,7 +811,7 @@ class _DealCard extends StatelessWidget {
                                 const Icon(
                                   Icons.schedule_rounded,
                                   size: 13,
-                                  color: AppColors.accentDark,
+                                  color: AppColors.primaryDark,
                                 ),
                                 const SizedBox(width: 4),
                                 Flexible(
@@ -823,7 +823,7 @@ class _DealCard extends StatelessWidget {
                                       fontFamily: 'Cairo',
                                       fontWeight: FontWeight.w800,
                                       fontSize: 11,
-                                      color: AppColors.accentDark,
+                                      color: AppColors.primaryDark,
                                     ),
                                   ),
                                 ),
@@ -869,7 +869,7 @@ class _EmptyOffersState extends StatelessWidget {
                 gradient: LinearGradient(
                   colors: [
                     AppColors.primary.withValues(alpha: 0.1),
-                    AppColors.accent.withValues(alpha: 0.12),
+                    AppColors.primary.withValues(alpha: 0.18),
                   ],
                 ),
               ),
@@ -909,8 +909,8 @@ class _EmptyOffersState extends StatelessWidget {
               FilledButton.icon(
                 onPressed: onPublish,
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.accent,
-                  foregroundColor: const Color(0xFF1A1205),
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
                 ),
                 icon: const Icon(Icons.add_rounded),
                 label: const Text(

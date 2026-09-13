@@ -830,9 +830,9 @@ async function createTaxiRequest(customerPhone, data = {}) {
   const clientFare = Number(data.confirmedFare) || 0;
   let fareEconomic, fareSuper, fare;
   if (tripMode === 'open') {
-    // الرحلة المفتوحة: الأجرة بادئتها 1,500 د.ع (العداد) — لا سعر مسبق ثابت.
+    // الرحلة المفتوحة: بداية العداد من السيرفر دائماً (لا نعتمد على عميل قديم).
     const { OPEN_TRIP_PRICING } = require('../../../services/taxi_open_trip_service');
-    fare = clientFare > 0 ? clientFare : OPEN_TRIP_PRICING.base;
+    fare = OPEN_TRIP_PRICING.base;
     fareEconomic = fare;
     fareSuper = fare;
   } else if (serviceKind === 'taxi_delivery') {
@@ -910,6 +910,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
       tripPerMin: OPEN_TRIP_PRICING.perMin,
       tripFreeKm: OPEN_TRIP_PRICING.freeKm,
       meterStartedAt: null,
+      meterChargeStartedAt: null,
       tripDistanceKm: 0,
       tripLastLat: null,
       tripLastLng: null,
@@ -1650,7 +1651,7 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
     currentStatusRaw === 'in_progress' ? 'picked_up' : currentStatusRaw;
   const isRoundTrip = meta.payload?.tripType === 'round_trip';
   const isBazaarDelivery = isBazaarDeliveryPayload(meta.payload);
-  const { isOpenTrip: _isOpenTrip, computeOpenTripFare: _computeOpenFare, openTripMinutesSince: _openTripMinutesSince, finalizeOpenTripFare: _finalizeOpenFare } =
+  const { isOpenTrip: _isOpenTrip, computeOpenTripFare: _computeOpenFare, openTripBillableMinutes: _openTripBillableMinutes, finalizeOpenTripFare: _finalizeOpenFare } =
     require('../../../services/taxi_open_trip_service');
   const isOpen = _isOpenTrip(meta.payload);
 
@@ -1756,8 +1757,7 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
       nextPayload.statusAr = 'اكتملت الرحلة (ذهاب + عودة مجانية)';
     } else if (isOpen) {
       // الرحلة المفتوحة: تثبيت الأجرة النهائية مع تقريب للأقرب (نفس خطوة طلب التكسي).
-      const meterStart = nextPayload.meterStartedAt || nextPayload.pickedUpAt;
-      const minutes = _openTripMinutesSince(meterStart);
+      const minutes = _openTripBillableMinutes(nextPayload);
       let roundingStep = 250;
       try {
         const { getTaxiPricing } = require('../../../services/app_config_service');
@@ -1836,10 +1836,12 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
   if (statusKey === 'picked_up') {
     nextPayload.pickedUpAt = nowIso();
     if (isOpen) {
-      // بدء عداد الرحلة المفتوحة فقط لحظة «صعد زبون» — ليس عند القبول أو الوصول.
-      const { computeOpenTripFare } =
+      // بدء تجميع المسافة لحظة «صعد زبون» — احتساب الوقت/المسافة المدفوعة بعد freeKm.
+      const { computeOpenTripFare, openTripPricing } =
         require('../../../services/taxi_open_trip_service');
+      const pricing = openTripPricing(nextPayload);
       nextPayload.meterStartedAt = nowIso();
+      nextPayload.meterChargeStartedAt = null;
       nextPayload.tripDistanceKm = 0;
       nextPayload.tripLastLat = Number(nextPayload.driverLat) || null;
       nextPayload.tripLastLng = Number(nextPayload.driverLng) || null;
@@ -1848,12 +1850,14 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
         minutes: 0,
         pricing: nextPayload,
       });
-    }
-    nextPayload.statusAr = isBazaarDelivery
-      ? 'في الطريق إلى البازار'
-      : isOpen
-        ? 'في الرحلة — العداد يعمل'
+      nextPayload.statusAr = pricing.freeKm >= 1
+        ? `في الرحلة — العداد بعد ${pricing.freeKm} كم`
+        : 'في الرحلة — العداد يعمل';
+    } else {
+      nextPayload.statusAr = isBazaarDelivery
+        ? 'في الطريق إلى البازار'
         : 'أنت في الرحلة';
+    }
   }
 
   if (statusKey === 'cancelled') {
@@ -2121,7 +2125,7 @@ async function cancelTaxiRequest(customerPhone, requestId, reason) {
   }
 
   try {
-    const { socketBroadcast, customerRoom, tripRoom, driverTypeRoom } =
+    const { socketBroadcast, customerRoom, tripRoom, driverTypeRoom, driverRoom } =
       require('../../../lib/socket_broadcast');
     const cancelledOut = formatTaxiRequestForClient(updated);
     void socketBroadcast({
@@ -2145,6 +2149,25 @@ async function cancelTaxiRequest(customerPhone, requestId, reason) {
         cancelledBy: 'customer',
       },
     });
+    // للكابتن المعيّن: غرفة شخصية + حالة الرحلة حتى تُزال الشاشة فوراً.
+    if (meta.driverPhone) {
+      const assignedRoom = driverRoom(meta.driverPhone);
+      void socketBroadcast({
+        room: assignedRoom,
+        event: 'taxi:cancelled',
+        payload: {
+          id,
+          requestId: id,
+          statusKey: 'cancelled',
+          cancelledBy: 'customer',
+        },
+      });
+      void socketBroadcast({
+        room: assignedRoom,
+        event: 'taxi:status',
+        payload: cancelledOut,
+      });
+    }
   } catch (socketError) {
     console.error(
       'taxi cancel socket broadcast error:',

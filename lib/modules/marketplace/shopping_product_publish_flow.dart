@@ -122,7 +122,7 @@ class ShoppingProductPublishFlow {
                   child: ElevatedButton(
                     onPressed: () => Navigator.of(sheetContext).pop(true),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.accent,
+                      backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),

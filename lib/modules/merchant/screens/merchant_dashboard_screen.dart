@@ -357,8 +357,18 @@ class _DashboardTitleBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final showBack = Navigator.canPop(context);
     return Row(
       children: [
+        if (showBack) ...[
+          _TitleIconButton(
+            icon: Icons.arrow_back_ios_new_rounded,
+            iconColor: AppColors.primary,
+            badgeCount: 0,
+            onTap: () => Navigator.pop(context),
+          ),
+          const SizedBox(width: 8),
+        ],
         FutureBuilder<int>(
           future: ChatService.fetchUnreadCount(),
           builder: (context, snapshot) {

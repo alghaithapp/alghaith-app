@@ -798,8 +798,13 @@ class _ProductsToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final showBack = Navigator.canPop(context);
     return Row(
       children: [
+        if (showBack) ...[
+          _ScreenBackButton(onTap: () => Navigator.pop(context)),
+          const SizedBox(width: 8),
+        ],
         Expanded(
           child: Text(
             title,
@@ -884,9 +889,17 @@ class _PageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final showBack = Navigator.canPop(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (showBack) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: _ScreenBackButton(onTap: () => Navigator.pop(context)),
+          ),
+          const SizedBox(width: 8),
+        ],
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -920,6 +933,46 @@ class _PageHeader extends StatelessWidget {
           onTap: onSearchTap,
         ),
       ],
+    );
+  }
+}
+
+class _ScreenBackButton extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _ScreenBackButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Ink(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: AppColors.primary.withValues(alpha: 0.15),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.primary.withValues(alpha: 0.06),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: AppColors.primary,
+            size: 18,
+          ),
+        ),
+      ),
     );
   }
 }

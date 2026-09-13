@@ -348,12 +348,10 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(16),
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFFD00C00), AppColors.accent],
-                            ),
+                            gradient: AppColors.primaryGradientLinear,
                             boxShadow: [
                               BoxShadow(
-                                color: AppColors.accent.withValues(alpha: 0.35),
+                                color: AppColors.primary.withValues(alpha: 0.35),
                                 blurRadius: 18,
                                 offset: const Offset(0, 8),
                               ),

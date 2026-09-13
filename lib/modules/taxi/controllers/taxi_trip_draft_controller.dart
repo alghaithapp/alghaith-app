@@ -65,7 +65,7 @@ class TaxiTripDraftController extends ChangeNotifier {
   bool isOpenTrip = false;
 
   /// حد أدنى لأجرة الرحلة المفتوحة (بادئة العداد).
-  static const int openTripBaseFare = 1500;
+  static const int openTripBaseFare = 2000;
 
   bool isSearching = false;
   List<TaxiPlaceSuggestion> suggestions = [];

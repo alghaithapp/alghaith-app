@@ -1,15 +1,24 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/app_models.dart';
 import '../../../providers/app_provider.dart';
+import '../../../services/supabase_service.dart';
 import '../../../utils/extensions.dart';
+import '../../../utils/guest_gate.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/app_state_views.dart';
+import '../../../widgets/catalog_contact_buttons.dart';
+import '../providers/customer_checkout_context.dart';
 import '../providers/customer_provider_context.dart';
 import 'product_details_screen.dart';
+import 'shopping_shared_widgets.dart';
+import 'shopping_store_menu_screen.dart';
 
 enum _FavoritesFilter { all, products, stores }
 
@@ -43,6 +52,100 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       case _FavoritesFilter.all:
         return items;
     }
+  }
+
+  Future<void> _openStoreFavorite(ListItem item) async {
+    final merchantPhone = merchantPhoneFromStoreFavorite(item);
+    if (merchantPhone == null || merchantPhone.trim().isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر فتح المتجر. حاول إزالته وإضافته مرة أخرى.')),
+      );
+      return;
+    }
+
+    final isRestaurant = _isRestaurantFavorite(item);
+    showCupertinoDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CupertinoActivityIndicator(radius: 16)),
+    );
+
+    List<Map<String, dynamic>> products;
+    try {
+      products = await SupabaseService.loadStoreProducts(
+        merchantPhone: merchantPhone,
+        productCategory: isRestaurant ? 'restaurant' : 'product',
+        marketplaceCategory: isRestaurant ? 'restaurant' : 'product',
+      );
+    } catch (_) {
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر تحميل منتجات المتجر. حاول مرة أخرى.')),
+        );
+      }
+      return;
+    }
+
+    if (!mounted) return;
+    Navigator.of(context, rootNavigator: true).pop();
+    Navigator.of(context).push(
+      CupertinoPageRoute(
+        builder: (_) => ShoppingStoreMenuScreen(
+          profile: storeProfileFromListItem(item),
+          products: products,
+          subCategory: null,
+          storeKind: isRestaurant
+              ? MerchantStoreKind.restaurant
+              : MerchantStoreKind.shopping,
+        ),
+      ),
+    );
+  }
+
+  void _openProductFavorite(ListItem item) {
+    final contactOnly = MarketplaceCatalog.isContactListingCategory(item.category);
+    final checkout = context.checkoutProvider;
+    Navigator.of(context).push(
+      CupertinoPageRoute(
+        builder: (_) => ProductDetailsScreen(
+          item: item,
+          onPrimaryAction: contactOnly
+              ? null
+              : (_) {
+                  if (!GuestGate.requireAccount(
+                    context,
+                    message: 'سجّل دخولك لإضافة المنتجات إلى السلة والتسوق.',
+                  )) {
+                    return;
+                  }
+                  final added = checkout.addToCart(item);
+                  if (!added && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          checkout.lastCartBlockReason ??
+                              'لا يمكن إضافة المنتج إلى السلة حالياً.',
+                          style: const TextStyle(fontFamily: 'Cairo'),
+                        ),
+                      ),
+                    );
+                  }
+                },
+          primaryActionLabel: item.actionLabelAr,
+          footer: contactOnly ? CatalogContactButtons(item: item) : null,
+        ),
+      ),
+    );
+  }
+
+  void _openFavorite(ListItem item) {
+    if (_isStoreFavorite(item)) {
+      unawaited(_openStoreFavorite(item));
+      return;
+    }
+    _openProductFavorite(item);
   }
 
   @override
@@ -141,16 +244,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                             item: item,
                             typeLabel: typeLabel,
                             priceLabel: priceLabel,
-                            onOpen: isStore
-                                ? null
-                                : () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            ProductDetailsScreen(item: item),
-                                      ),
-                                    );
-                                  },
+                            onOpen: () => _openFavorite(item),
                             onUnfavorite: () =>
                                 customer.toggleFavorite(item.id),
                           );
@@ -198,7 +292,7 @@ class _FavoriteCard extends StatelessWidget {
   final ListItem item;
   final String typeLabel;
   final String? priceLabel;
-  final VoidCallback? onOpen;
+  final VoidCallback onOpen;
   final VoidCallback onUnfavorite;
 
   const _FavoriteCard({

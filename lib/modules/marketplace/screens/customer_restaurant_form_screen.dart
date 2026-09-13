@@ -1096,11 +1096,11 @@ class _FooterCta extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             gradient: const LinearGradient(
-              colors: [AppColors.accentDark, AppColors.accent],
+              colors: [AppColors.primaryDark, AppColors.primary],
             ),
             boxShadow: [
               BoxShadow(
-                color: AppColors.accent.withValues(alpha: 0.38),
+                color: AppColors.primary.withValues(alpha: 0.38),
                 blurRadius: 28,
                 offset: const Offset(0, 10),
               ),

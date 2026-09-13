@@ -1195,7 +1195,7 @@ class _StepFooter extends StatelessWidget {
                       gradient: onNext == null
                           ? null
                           : const LinearGradient(
-                              colors: [AppColors.accent, AppColors.accentDark],
+                              colors: [AppColors.primary, AppColors.primaryDark],
                             ),
                       color: onNext == null ? const Color(0xFFCBD5E1) : null,
                       boxShadow: onNext == null
@@ -1203,7 +1203,7 @@ class _StepFooter extends StatelessWidget {
                           : [
                               BoxShadow(
                                 color:
-                                    AppColors.accent.withValues(alpha: 0.35),
+                                    AppColors.primary.withValues(alpha: 0.35),
                                 blurRadius: 22,
                                 offset: const Offset(0, 8),
                               ),
