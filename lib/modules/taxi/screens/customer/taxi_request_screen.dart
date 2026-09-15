@@ -31,6 +31,7 @@ import 'taxi_saved_places_screen.dart';
 import 'taxi_open_trip_screen.dart';
 import '../../widgets/taxi_customer_trip_actions.dart';
 import '../../utils/taxi_labels.dart';
+import '../../utils/taxi_round_trip_wait_options.dart';
 import '../../utils/taxi_stop_wait_options.dart';
 import '../../utils/taxi_type_availability.dart';
 
@@ -425,9 +426,13 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
         confirmedFare: fare,
         waypoints: _draft.isOpenTrip ? const [] : _draft.buildWaypoints(),
         isRoundTrip: _draft.isOpenTrip ? false : _draft.isRoundTrip,
-        waitingMinutes: _draft.isOpenTrip || _draft.buildWaypoints().isEmpty
+        waitingMinutes: _draft.isOpenTrip
             ? null
-            : _draft.stopWaitMinutes,
+            : _draft.isRoundTrip
+                ? _draft.roundTripWaitMinutes
+                : (_draft.buildWaypoints().isEmpty
+                    ? null
+                    : _draft.stopWaitMinutes),
         tripMode: _draft.isOpenTrip ? 'open' : null,
       );
 
@@ -870,6 +875,13 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                                 ],
                               ),
                             ),
+                            if (_draft.isRoundTrip) ...[
+                              const SizedBox(height: 10),
+                              _RoundTripWaitPicker(
+                                selectedMinutes: _draft.roundTripWaitMinutes,
+                                onChanged: _draft.setRoundTripWaitMinutes,
+                              ),
+                            ],
                           ],
                           const SizedBox(height: 12),
                           SizedBox(
@@ -2214,6 +2226,96 @@ class _StopWaitDurationPicker extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// اختيار مدة انتظار الزبون في الوجهة (ذهاب وعودة — إجباري).
+class _RoundTripWaitPicker extends StatelessWidget {
+  const _RoundTripWaitPicker({
+    required this.selectedMinutes,
+    required this.onChanged,
+  });
+
+  final int? selectedMinutes;
+  final ValueChanged<int?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          TaxiRoundTripWaitOptions.waitHintAr(),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: Colors.grey.shade700,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: TaxiRoundTripWaitOptions.options.map((option) {
+            final selected = selectedMinutes == option.minutes;
+            return Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () => onChanged(option.minutes),
+                borderRadius: BorderRadius.circular(12),
+                child: Ink(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? AppColors.primary.withValues(alpha: 0.12)
+                        : Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: selected
+                          ? AppColors.primary
+                          : const Color(0xFFD0D5DD),
+                      width: selected ? 1.5 : 1,
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        option.labelAr,
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: selected
+                              ? AppColors.primary
+                              : const Color(0xFF344054),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        TaxiRoundTripWaitOptions.extraFareText(option.extraFare),
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: selected
+                              ? AppColors.accent
+                              : Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ],
     );
   }
 }

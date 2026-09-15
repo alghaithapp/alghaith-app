@@ -11,6 +11,7 @@ import '../../utils/taxi_distance_calculator.dart';
 import '../../utils/taxi_driver_location.dart';
 import '../../utils/taxi_driver_pickup_road_distance.dart';
 import '../../utils/taxi_driver_request_actions.dart';
+import '../../utils/taxi_round_trip_wait_options.dart';
 import '../../utils/taxi_stop_wait_options.dart';
 import '../../widgets/taxi_admin_request_badge.dart';
 import '../../widgets/taxi_party_avatar.dart';
@@ -482,13 +483,19 @@ class _DriverIncomingRequestScreenState
                                 label: 'توقف',
                                 address: request.waypoints.first.address,
                               ),
-                              if (TaxiStopWaitOptions.durationBadge(
-                                    request.waitingMinutes,
+                              if (TaxiRoundTripWaitOptions.requestWaitBadge(
+                                    isRoundTrip: request.isRoundTrip,
+                                    hasWaypointStop:
+                                        request.waypoints.isNotEmpty,
+                                    waitingMinutes: request.waitingMinutes,
                                   ).isNotEmpty) ...[
                                 const SizedBox(height: 8),
                                 Text(
-                                  TaxiStopWaitOptions.durationBadge(
-                                    request.waitingMinutes,
+                                  TaxiRoundTripWaitOptions.requestWaitBadge(
+                                    isRoundTrip: request.isRoundTrip,
+                                    hasWaypointStop:
+                                        request.waypoints.isNotEmpty,
+                                    waitingMinutes: request.waitingMinutes,
                                   ),
                                   style: const TextStyle(
                                     fontFamily: 'Cairo',
@@ -505,6 +512,24 @@ class _DriverIncomingRequestScreenState
                               label: 'إلى — الوجهة',
                               address: request.dropoffAddressAr,
                             ),
+                            if (request.isRoundTrip &&
+                                request.waypoints.isEmpty &&
+                                TaxiRoundTripWaitOptions.durationBadge(
+                                  request.waitingMinutes,
+                                ).isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                TaxiRoundTripWaitOptions.durationBadge(
+                                  request.waitingMinutes,
+                                ),
+                                style: const TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFFFBBF24),
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 14),
                             Divider(
                               height: 1,

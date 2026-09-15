@@ -11,6 +11,7 @@ import '../services/taxi_place_search_service.dart';
 import '../services/taxi_places_service.dart';
 import '../utils/taxi_distance_calculator.dart';
 import '../utils/taxi_fare_calculator.dart';
+import '../utils/taxi_round_trip_wait_options.dart';
 import '../utils/taxi_stop_wait_options.dart';
 import '../utils/taxi_type_availability.dart';
 
@@ -76,6 +77,8 @@ class TaxiTripDraftController extends ChangeNotifier {
   int? editingStopIndex;
   /// مدة التوقف عند نقطة التوقف بالدقائق (15 / 30 / 60…).
   int? stopWaitMinutes;
+  /// مدة انتظار الزبون في الوجهة (ذهاب وعودة): 10 / 20 / 30 / 40 د.
+  int? roundTripWaitMinutes;
 
   Timer? _searchDebounce;
   int _searchGeneration = 0;
@@ -100,6 +103,7 @@ class TaxiTripDraftController extends ChangeNotifier {
       isRoundTrip ||
       isOpenTrip ||
       stopWaitMinutes != null ||
+      roundTripWaitMinutes != null ||
       (routePoints != null && routePoints!.isNotEmpty) ||
       suggestions.isNotEmpty;
 
@@ -134,6 +138,12 @@ class TaxiTripDraftController extends ChangeNotifier {
   /// رسوم الانتظار حسب مدة التوقف المختارة.
   int get stopFee =>
       TaxiStopWaitOptions.feeForMinutes(stopWaitMinutes, distanceKm: distanceKm);
+
+  /// رسوم انتظار الزبون في رحلة ذهاب وعودة.
+  int get roundTripWaitFee =>
+      TaxiRoundTripWaitOptions.feeForMinutes(roundTripWaitMinutes);
+
+  int get extraWaitFee => isRoundTrip ? roundTripWaitFee : stopFee;
 
   int get selectedFare {
     if (isOpenTrip) return openTripBaseFare;
@@ -204,6 +214,7 @@ class TaxiTripDraftController extends ChangeNotifier {
     isRoundTrip = false;
     isOpenTrip = false;
     stopWaitMinutes = null;
+    roundTripWaitMinutes = null;
     isPickupField = false;
     isSettingPickupByTap = true;
     notifyListeners();
@@ -230,6 +241,23 @@ class TaxiTripDraftController extends ChangeNotifier {
 
   void setRoundTrip(bool value) {
     isRoundTrip = value;
+    if (value) {
+      roundTripWaitMinutes =
+          TaxiRoundTripWaitOptions.optionForMinutes(roundTripWaitMinutes)
+                  ?.minutes ??
+              TaxiRoundTripWaitOptions.defaultMinutes;
+    } else {
+      roundTripWaitMinutes = null;
+    }
+    notifyListeners();
+    unawaited(calculateFares());
+  }
+
+  void setRoundTripWaitMinutes(int? minutes) {
+    final next =
+        TaxiRoundTripWaitOptions.optionForMinutes(minutes)?.minutes;
+    if (roundTripWaitMinutes == next) return;
+    roundTripWaitMinutes = next;
     notifyListeners();
     unawaited(calculateFares());
   }
@@ -706,7 +734,7 @@ class TaxiTripDraftController extends ChangeNotifier {
 
     final roundTrip = isRoundTrip;
     final token = ++_fareEstimateToken;
-    final stopFee = this.stopFee;
+    final waitFee = extraWaitFee;
     final pickup = pickupCoord;
     final dropoff = dropoffCoord;
 
@@ -731,12 +759,12 @@ class TaxiTripDraftController extends ChangeNotifier {
       );
       if (token != _fareEstimateToken || fares.isEmpty) return;
       if (fares.containsKey('economic')) {
-        fareEconomic = (fares['economic'] ?? 0) + stopFee;
+        fareEconomic = (fares['economic'] ?? 0) + waitFee;
       }
       if (fares.containsKey('starx11')) {
-        fareStarx11 = (fares['starx11'] ?? 0) + stopFee;
+        fareStarx11 = (fares['starx11'] ?? 0) + waitFee;
       } else if (fares.containsKey('economic')) {
-        fareStarx11 = (fares['economic'] ?? 0) + stopFee;
+        fareStarx11 = (fares['economic'] ?? 0) + waitFee;
       }
       notifyListeners();
     } catch (_) {
@@ -833,6 +861,11 @@ class TaxiTripDraftController extends ChangeNotifier {
         );
       }
       return 'تعذّر تأكيد الأجرة. أعد حساب الرحلة.';
+    }
+    if (isRoundTrip &&
+        TaxiRoundTripWaitOptions.optionForMinutes(roundTripWaitMinutes) ==
+            null) {
+      return 'اختر مدة الانتظار في الوجهة لرحلة ذهاب وعودة.';
     }
     if (TaxiStopWaitOptions.optionForMinutes(stopWaitMinutes) != null &&
         buildWaypoints().isEmpty) {

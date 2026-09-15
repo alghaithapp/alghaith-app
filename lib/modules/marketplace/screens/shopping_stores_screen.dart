@@ -66,6 +66,10 @@ class ShoppingStoresScreen extends StatefulWidget {
 
 class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   static const int _initialPageSize = 4;
+  static const int _initialRestaurantPageSize = 12;
+
+  int get _effectiveInitialPageSize =>
+      _isRestaurantsSection ? _initialRestaurantPageSize : _initialPageSize;
   static const int _pageSize = 4;
 
   List<Map<String, dynamic>> _stores = const [];
@@ -77,7 +81,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   String _bazaarKindFilter = '';
   bool _openNowOnly = false;
   _StoreSortMode _sortMode = _StoreSortMode.defaults;
-  int _visibleCount = _initialPageSize;
+  int _visibleCount = _initialRestaurantPageSize;
   bool _isLoadingMore = false;
   final ScrollController _scrollController = ScrollController();
 
@@ -521,7 +525,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
         _stores = _normalizeStoresForChannel(cached);
         _storesLoadError = null;
         _isLoadingStores = false;
-        _visibleCount = _initialPageSize;
+        _visibleCount = _effectiveInitialPageSize;
       });
     }
     unawaited(_refreshStores(showLoading: cached == null || cached.isEmpty));
@@ -536,7 +540,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
         _isLoadingStores = true;
         _storesLoadError = null;
         if (resetPagination) {
-          _visibleCount = _initialPageSize;
+          _visibleCount = _effectiveInitialPageSize;
         }
       });
     }
@@ -548,7 +552,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
         _storesLoadError = null;
         _isLoadingStores = false;
         if (resetPagination) {
-          _visibleCount = _initialPageSize;
+          _visibleCount = _effectiveInitialPageSize;
         } else {
           final filteredCount =
               _visibleStores(context.customerProvider).length;
@@ -577,7 +581,7 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
   }
 
   void _resetVisiblePage() {
-    _visibleCount = _initialPageSize;
+    _visibleCount = _effectiveInitialPageSize;
     _isLoadingMore = false;
   }
 
@@ -709,7 +713,11 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
       }
       final subId = widget.subCategory?.id.trim() ?? '';
       if (subId.isNotEmpty) {
-        return parsed.venue == FoodVenueTypes.normalizeVenue(subId);
+        return FoodVenueTypes.matchesRestaurantSubHub(
+          restaurantCategory: rawCategory?.toString(),
+          serviceSubCategory: serviceSub,
+          subHubId: subId,
+        );
       }
       return true;
     }
@@ -720,7 +728,11 @@ class _ShoppingStoresScreenState extends State<ShoppingStoresScreen> {
       if (subId.isEmpty) {
         if (!widget.showCuisineFilters) return true;
       } else {
-        return parsed.venue == FoodVenueTypes.normalizeVenue(subId);
+        return FoodVenueTypes.matchesRestaurantSubHub(
+          restaurantCategory: rawCategory?.toString(),
+          serviceSubCategory: serviceSub,
+          subHubId: subId,
+        );
       }
     }
 

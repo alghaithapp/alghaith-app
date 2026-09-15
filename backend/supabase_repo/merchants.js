@@ -975,6 +975,27 @@ function merchantQualifiesForServiceListing(profile, serviceId) {
       isMerchantServiceEnabled(profile, 'cars_request');
     return hasCars || hasRequest;
   }
+  // قسم المطاعم: يشمل التسجيل المباشر كـ restaurant وأيضاً مطاعم البازار/التسوق
+  // التي تنشر أصناف category=restaurant (نفس سلوك البازار عند الطلب).
+  if (normalizedServiceId === 'restaurant') {
+    if (
+      profileHasService(profile, 'restaurant') &&
+      isMerchantServiceEnabled(profile, 'restaurant')
+    ) {
+      return true;
+    }
+    const services = profileServiceIds(profile);
+    if (services.includes('bazar_ghaith') && canMerchantPublishInBazaar(profile)) {
+      return true;
+    }
+    if (
+      services.includes('product') &&
+      isMerchantServiceEnabled(profile, 'product')
+    ) {
+      return true;
+    }
+    return false;
+  }
   if (!profileHasService(profile, normalizedServiceId)) return false;
   return isMerchantServiceEnabled(profile, normalizedServiceId);
 }
@@ -2988,12 +3009,20 @@ async function listMerchantStoresByService({
       }
       return serviceProfilesByPhone.get(phoneKey) || [];
     })();
-    const listingProfile = resolveListingProfileFromRows(
+    let listingProfile = resolveListingProfileFromRows(
       profile,
       normalizedServiceId,
       normalizedSubCategoryId,
       profileRows,
     );
+    // مطعم بازار/تسوق بلا صف restaurant في service_ids — استخدم القشرة كما في البازار.
+    if (
+      !listingProfile &&
+      normalizedServiceId === 'restaurant' &&
+      String(profile.store_name || '').trim()
+    ) {
+      listingProfile = profile;
+    }
     if (!listingProfile) continue;
 
     // تصفية حسب serviceSubCategory في الملف — لخدمات مثل الصحة/السياحة فقط.

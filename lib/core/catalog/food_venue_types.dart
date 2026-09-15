@@ -95,19 +95,63 @@ class FoodVenueTypes {
     );
   }
 
+  /// يطابق قسم المطاعم/الكافيهات/المخابز — نفس منطق الخادم في
+  /// `merchantMatchesSubCategoryFilter` / `listCustomerRestaurantStores`.
+  static bool matchesRestaurantSubHub({
+    required String? restaurantCategory,
+    String? serviceSubCategory,
+    required String subHubId,
+  }) {
+    final target = normalizeVenue(subHubId);
+    if (target.isEmpty) return true;
+
+    final venue = restaurantCategory?.trim() ?? '';
+    final cuisine = serviceSubCategory?.trim() ?? '';
+
+    if (target == restaurants) {
+      const nonRestaurant = {
+        cafes,
+        beverages,
+        bakeries,
+        'bakery',
+        'مخابز',
+      };
+      if (venue.isEmpty) return true;
+      if (isLegacyCuisineValue(venue)) return true;
+      final normalizedVenue = normalizeVenue(venue);
+      if (normalizedVenue == restaurants) return true;
+      if (!nonRestaurant.contains(venue)) return true;
+      return false;
+    }
+
+    if (target == cafes) {
+      return venue == cafes || venue == beverages;
+    }
+
+    if (target == bakeries) {
+      return venue == bakeries ||
+          venue == 'bakery' ||
+          cuisine == 'bakery';
+    }
+
+    final parsed = parseStoredVenue(
+      restaurantCategory: restaurantCategory,
+      serviceSubCategory: serviceSubCategory,
+    );
+    return parsed.venue == target;
+  }
+
   static bool matchesVenueFilter(
     String? restaurantCategory,
     String filter, {
     String? serviceSubCategory,
   }) {
     if (filter == filterAll) return true;
-    final parsed = parseStoredVenue(
+    return matchesRestaurantSubHub(
       restaurantCategory: restaurantCategory,
       serviceSubCategory: serviceSubCategory,
+      subHubId: filter,
     );
-    final expected = normalizeVenue(filter);
-    if (expected.isEmpty) return true;
-    return parsed.venue == expected;
   }
 
   static bool matchesCuisineFilter({
@@ -116,16 +160,20 @@ class FoodVenueTypes {
     required String venueFilter,
     required String cuisineFilter,
   }) {
+    if (venueFilter != filterAll &&
+        !matchesRestaurantSubHub(
+          restaurantCategory: restaurantCategory,
+          serviceSubCategory: serviceSubCategory,
+          subHubId: venueFilter,
+        )) {
+      return false;
+    }
+    if (cuisineFilter == filterAll) return true;
     final parsed = parseStoredVenue(
       restaurantCategory: restaurantCategory,
       serviceSubCategory: serviceSubCategory,
     );
-    if (venueFilter != filterAll) {
-      final expected = normalizeVenue(venueFilter);
-      if (expected.isNotEmpty && parsed.venue != expected) return false;
-    }
-    if (cuisineFilter == filterAll) return true;
-    if (parsed.venue != restaurants) return false;
+    if (parsed.venue != restaurants && parsed.venue.isNotEmpty) return false;
     return parsed.cuisine == cuisineFilter;
   }
 

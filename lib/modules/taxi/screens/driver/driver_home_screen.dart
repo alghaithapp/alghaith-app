@@ -16,6 +16,7 @@ import '../../utils/driver_readiness.dart';
 import '../../utils/taxi_distance_calculator.dart';
 import '../../utils/taxi_driver_request_actions.dart';
 import '../../utils/taxi_labels.dart';
+import '../../utils/taxi_round_trip_wait_options.dart';
 import '../../utils/taxi_stop_wait_options.dart';
 import '../../widgets/driver_to_pickup_away_text.dart';
 import '../../widgets/taxi_admin_request_badge.dart';
@@ -914,11 +915,11 @@ class _IncomingRequestCard extends StatelessWidget {
                 _MiniRouteTimeline(
                   pickupAddress: request.pickupAddressAr,
                   dropoffAddress: request.dropoffAddressAr,
-                  stopWaitLabel: request.waypoints.isNotEmpty
-                      ? TaxiStopWaitOptions.durationBadge(
-                          request.waitingMinutes,
-                        )
-                      : '',
+                  stopWaitLabel: TaxiRoundTripWaitOptions.requestWaitBadge(
+                    isRoundTrip: request.isRoundTrip,
+                    hasWaypointStop: request.waypoints.isNotEmpty,
+                    waitingMinutes: request.waitingMinutes,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 Row(

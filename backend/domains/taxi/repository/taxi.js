@@ -706,9 +706,21 @@ async function createTaxiRequest(customerPhone, data = {}) {
     normalizeStopWaitMinutes,
     stopWaitFee,
   } = require('../../../services/taxi_stop_wait_service');
-  const waitingMinutes = (tripMode === 'open' || serviceKind === 'taxi_delivery')
-    ? null
-    : normalizeStopWaitMinutes(data.waitingMinutes);
+  const {
+    normalizeRoundTripWaitMinutes,
+    roundTripWaitFeeSync,
+  } = require('../../../services/taxi_round_trip_wait_service');
+  let waitingMinutes = null;
+  if (tripMode !== 'open' && serviceKind !== 'taxi_delivery') {
+    if (tripType === 'round_trip') {
+      waitingMinutes = normalizeRoundTripWaitMinutes(data.waitingMinutes);
+      if (!waitingMinutes) {
+        throw new Error('يرجى اختيار مدة الانتظار في رحلة ذهاب وعودة.');
+      }
+    } else {
+      waitingMinutes = normalizeStopWaitMinutes(data.waitingMinutes);
+    }
+  }
 
   let pickupAddress = String(data.pickupAddress || '').trim();
   let dropoffAddress = String(data.dropoffAddress || '').trim();
@@ -864,7 +876,9 @@ async function createTaxiRequest(customerPhone, data = {}) {
 
   const waitFee = (tripMode === 'open' || serviceKind === 'taxi_delivery')
     ? 0
-    : await stopWaitFee(waitingMinutes, distanceKm);
+    : tripType === 'round_trip'
+      ? roundTripWaitFeeSync(waitingMinutes)
+      : await stopWaitFee(waitingMinutes, distanceKm);
   if (waitFee > 0) {
     if (clientFare > 0 && !economicOnlyTrip) {
       fareEconomic += waitFee;

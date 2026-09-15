@@ -13,6 +13,7 @@ import '../../widgets/taxi_party_avatar.dart';
 import '../../widgets/taxi_trip_kind_badge.dart';
 import '../../utils/taxi_driver_request_actions.dart';
 import '../../utils/taxi_labels.dart';
+import '../../utils/taxi_round_trip_wait_options.dart';
 import '../../utils/taxi_stop_wait_options.dart';
 import '../../widgets/driver_to_pickup_away_text.dart';
 import '../../../courier/providers/courier_provider_context.dart';
@@ -372,12 +373,16 @@ class _RequestCardState extends State<_RequestCard> {
                             fontSize: 13,
                           ),
                         ),
-                        if (TaxiStopWaitOptions.durationBadge(
-                          req.waitingMinutes,
+                        if (TaxiRoundTripWaitOptions.requestWaitBadge(
+                          isRoundTrip: req.isRoundTrip,
+                          hasWaypointStop: req.waypoints.isNotEmpty,
+                          waitingMinutes: req.waitingMinutes,
                         ).isNotEmpty)
                           Text(
-                            TaxiStopWaitOptions.durationBadge(
-                              req.waitingMinutes,
+                            TaxiRoundTripWaitOptions.requestWaitBadge(
+                              isRoundTrip: req.isRoundTrip,
+                              hasWaypointStop: req.waypoints.isNotEmpty,
+                              waitingMinutes: req.waitingMinutes,
                             ),
                             style: const TextStyle(
                               fontFamily: 'Cairo',

@@ -18,6 +18,7 @@ import '../../widgets/taxi_trip_kind_badge.dart';
 import '../../utils/taxi_labels.dart';
 import '../../utils/taxi_fare_calculator.dart';
 import '../../widgets/taxi_trip_stage_strip.dart';
+import '../../utils/taxi_round_trip_wait_options.dart';
 import '../../utils/taxi_stop_wait_options.dart';
 
 /// شاشة الرحلات للسائق — تُعرض مضمّنة داخل «رحلاتي» أو مستقلة.
@@ -510,7 +511,12 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
               stopAddress: req.waypoints.isNotEmpty
                   ? req.waypoints.first.address
                   : null,
-              stopWaitMinutes: req.waitingMinutes,
+              stopWaitMinutes: req.waypoints.isNotEmpty
+                  ? req.waitingMinutes
+                  : null,
+              waitBadgeLabel: req.isRoundTrip && req.waypoints.isEmpty
+                  ? TaxiRoundTripWaitOptions.durationBadge(req.waitingMinutes)
+                  : null,
             ),
 
             if (req.isOpenTrip && req.isPickedUp) ...[
@@ -1097,7 +1103,14 @@ class _DriverHistoryTripCard extends StatelessWidget {
                   stopAddress: req.waypoints.isNotEmpty
                       ? req.waypoints.first.address
                       : null,
-                  stopWaitMinutes: req.waitingMinutes,
+                  stopWaitMinutes: req.waypoints.isNotEmpty
+                      ? req.waitingMinutes
+                      : null,
+                  waitBadgeLabel: req.isRoundTrip && req.waypoints.isEmpty
+                      ? TaxiRoundTripWaitOptions.durationBadge(
+                          req.waitingMinutes,
+                        )
+                      : null,
                 ),
                 if (distance != null || _whenLabel.isNotEmpty) ...[
                   const SizedBox(height: 14),
@@ -1209,12 +1222,14 @@ class _TripRouteTimeline extends StatelessWidget {
   final String dropoffAddress;
   final String? stopAddress;
   final int? stopWaitMinutes;
+  final String? waitBadgeLabel;
 
   const _TripRouteTimeline({
     required this.pickupAddress,
     required this.dropoffAddress,
     this.stopAddress,
     this.stopWaitMinutes,
+    this.waitBadgeLabel,
   });
 
   @override
@@ -1349,6 +1364,18 @@ class _TripRouteTimeline extends StatelessWidget {
                   height: 1.35,
                 ),
               ),
+              if (waitBadgeLabel != null && waitBadgeLabel!.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  waitBadgeLabel!,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.amber.shade800,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
