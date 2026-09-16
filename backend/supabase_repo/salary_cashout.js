@@ -8,6 +8,10 @@ const {
   assertSupabaseAdmin,
 } = require('./common');
 const { getAppUser } = require('./users');
+const {
+  getSalaryCashoutHandlerPhoneKey,
+  isSalaryCashoutHandlerPhone,
+} = require('../lib/salary_cashout_config');
 
 const STATUS = Object.freeze({
   PENDING_OUTLET: 'pending_outlet',
@@ -97,6 +101,7 @@ async function createSalaryCashoutRequest(customerPhone, payload = {}) {
     }
   }
 
+  const handlerPhone = await getSalaryCashoutHandlerPhoneKey();
   const row = {
     customer_phone: phoneKey,
     request_type: requestType,
@@ -107,13 +112,44 @@ async function createSalaryCashoutRequest(customerPhone, payload = {}) {
     customer_lng: customerLng,
     address_text: addressText || null,
     landmark: landmark || null,
-    status_key: STATUS.PENDING_OUTLET,
+    outlet_phone: handlerPhone,
+    outlet_decided_at: nowIso(),
+    courier_phone: handlerPhone,
+    courier_accepted_at: nowIso(),
+    status_key: STATUS.ASSIGNED_COURIER,
     created_at: nowIso(),
     updated_at: nowIso(),
   };
 
   const saved = await saveRow('salary_cashout_requests', row, 'id');
-  return mapRequestRow(saved);
+  const mapped = mapRequestRow(saved);
+  try {
+    const { notifyHandlerNewRequest } = require('../push/salary_cashout_push_events');
+    notifyHandlerNewRequest(mapped).catch((error) => {
+      console.error('salary cashout push error:', error?.message || error);
+    });
+  } catch (error) {
+    console.error('salary cashout push load error:', error?.message || error);
+  }
+  return mapped;
+}
+
+async function assertSalaryCourierAccess(courierPhone) {
+  const phoneKey = await resolvePhoneKey(courierPhone);
+  if (await isSalaryCashoutHandlerPhone(phoneKey)) {
+    const user = await getAppUser(phoneKey);
+    const role = String(user?.role || '').trim();
+    if (role === 'driver' || role === 'delivery' || role === 'admin') {
+      return phoneKey;
+    }
+    throw new Error('هذا الحساب غير مفعّل لاستلام طلبات صرف الرواتب.');
+  }
+  const user = await getAppUser(phoneKey);
+  const role = String(user?.role || '').trim();
+  if (role === 'delivery' || role === 'admin') {
+    return phoneKey;
+  }
+  throw new Error('هذا الحساب ليس مندوباً.');
 }
 
 async function listCustomerSalaryCashoutRequests(customerPhone) {
@@ -203,11 +239,9 @@ async function outletDecideRequest(outletPhone, requestId, { accept, note } = {}
 }
 
 async function listCourierPoolRequests(courierPhone) {
-  const phoneKey = await resolvePhoneKey(courierPhone);
-  const user = await getAppUser(phoneKey);
-  const role = String(user?.role || '').trim();
-  if (role !== 'delivery' && role !== 'admin') {
-    throw new Error('هذا الحساب ليس مندوباً.');
+  const phoneKey = await assertSalaryCourierAccess(courierPhone);
+  if (!(await isSalaryCashoutHandlerPhone(phoneKey))) {
+    return [];
   }
 
   const rows = await selectMany(
@@ -220,7 +254,10 @@ async function listCourierPoolRequests(courierPhone) {
 }
 
 async function listCourierAssignedRequests(courierPhone) {
-  const phoneKey = await resolvePhoneKey(courierPhone);
+  const phoneKey = await assertSalaryCourierAccess(courierPhone);
+  if (!(await isSalaryCashoutHandlerPhone(phoneKey))) {
+    return [];
+  }
   const variants = getPhoneVariants(phoneKey);
   const rows = await selectMany(
     'salary_cashout_requests',
@@ -238,10 +275,9 @@ async function listCourierAssignedRequests(courierPhone) {
 }
 
 async function courierAcceptRequest(courierPhone, requestId) {
-  const phoneKey = await resolvePhoneKey(courierPhone);
-  const user = await getAppUser(phoneKey);
-  if (String(user?.role || '').trim() !== 'delivery' && String(user?.role || '').trim() !== 'admin') {
-    throw new Error('هذا الحساب ليس مندوباً.');
+  const phoneKey = await assertSalaryCourierAccess(courierPhone);
+  if (!(await isSalaryCashoutHandlerPhone(phoneKey))) {
+    throw new Error('لا يمكن قبول الطلب من هذا الحساب.');
   }
 
   const id = String(requestId || '').trim();
@@ -266,7 +302,10 @@ async function courierAcceptRequest(courierPhone, requestId) {
 }
 
 async function courierUpdateRequestStatus(courierPhone, requestId, statusKey) {
-  const phoneKey = await resolvePhoneKey(courierPhone);
+  const phoneKey = await assertSalaryCourierAccess(courierPhone);
+  if (!(await isSalaryCashoutHandlerPhone(phoneKey))) {
+    throw new Error('لا يمكن تحديث الطلب من هذا الحساب.');
+  }
   const id = String(requestId || '').trim();
   const next = String(statusKey || '').trim();
   const allowed = new Set([STATUS.ON_WAY, STATUS.COMPLETED]);
@@ -303,7 +342,7 @@ async function cancelCustomerRequest(customerPhone, requestId) {
     throw new Error('لا يمكنك إلغاء هذا الطلب.');
   }
   if (
-    ![STATUS.PENDING_OUTLET, STATUS.ACCEPTED_OUTLET].includes(
+    ![STATUS.PENDING_OUTLET, STATUS.ACCEPTED_OUTLET, STATUS.ASSIGNED_COURIER].includes(
       String(row.status_key),
     )
   ) {

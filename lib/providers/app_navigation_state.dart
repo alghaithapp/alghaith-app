@@ -4,6 +4,7 @@ class AppNavigationState {
   int? pendingMerchantTab;
   int? pendingDeliveryTab;
   int? pendingDriverTab;
+  bool pendingDriverSalaryCashoutOpen = false;
 
   String? pendingOrderIdCustomer;
   String? pendingOrderIdMerchant;
@@ -39,6 +40,7 @@ class AppNavigationState {
     pendingMerchantTab = null;
     pendingDeliveryTab = null;
     pendingDriverTab = null;
+    pendingDriverSalaryCashoutOpen = false;
     pendingOrderIdCustomer = null;
     pendingOrderIdMerchant = null;
     pendingOrderIdDelivery = null;
@@ -205,6 +207,16 @@ class AppNavigationState {
     final tab = pendingDriverTab;
     pendingDriverTab = null;
     return tab;
+  }
+
+  void requestDriverSalaryCashoutOpen() {
+    pendingDriverSalaryCashoutOpen = true;
+  }
+
+  bool takePendingDriverSalaryCashoutOpen() {
+    if (!pendingDriverSalaryCashoutOpen) return false;
+    pendingDriverSalaryCashoutOpen = false;
+    return true;
   }
 
   void setPendingOrderId(String role, String? orderId) {

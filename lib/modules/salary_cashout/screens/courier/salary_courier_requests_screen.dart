@@ -9,7 +9,9 @@ import '../../services/salary_cashout_api.dart';
 
 /// طلبات صرف الرواتب الظاهرة لمندوب التوصيل.
 class SalaryCourierRequestsScreen extends StatefulWidget {
-  const SalaryCourierRequestsScreen({super.key});
+  final bool embedded;
+
+  const SalaryCourierRequestsScreen({super.key, this.embedded = false});
 
   @override
   State<SalaryCourierRequestsScreen> createState() =>
@@ -39,16 +41,7 @@ class _SalaryCourierRequestsScreenState
 
   @override
   Widget build(BuildContext context) {
-    return CupertinoPageScaffold(
-      backgroundColor: const Color(0xFFF2F2F7),
-      navigationBar: const CupertinoNavigationBar(
-        middle: Text(
-          'صرف رواتب منزلي',
-          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
-        ),
-      ),
-      child: SafeArea(
-        child: RefreshIndicator(
+    final body = RefreshIndicator(
           onRefresh: _refresh,
           child: ListView(
             padding: const EdgeInsets.all(16),
@@ -128,8 +121,24 @@ class _SalaryCourierRequestsScreenState
               ),
             ],
           ),
+        );
+
+    if (widget.embedded) {
+      return ColoredBox(
+        color: const Color(0xFFF2F2F7),
+        child: body,
+      );
+    }
+
+    return CupertinoPageScaffold(
+      backgroundColor: const Color(0xFFF2F2F7),
+      navigationBar: const CupertinoNavigationBar(
+        middle: Text(
+          'صرف رواتب وشحن بطاقة',
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold),
         ),
       ),
+      child: SafeArea(child: body),
     );
   }
 }

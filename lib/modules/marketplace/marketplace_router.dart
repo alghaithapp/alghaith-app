@@ -10,6 +10,8 @@ import '../real_estate/screens/real_estate_deal_hub_screen.dart';
 import '../taxi/screens/customer/taxi_customer_shell.dart';
 import '../taxi/screens/customer/taxi_bazaar_delivery_screen.dart';
 import '../taxi/screens/customer/phone_taxi_directory_screen.dart';
+import '../salary_cashout/models/salary_cashout_request.dart';
+import '../salary_cashout/screens/customer/salary_cashout_request_screen.dart';
 import 'screens/catalog_products_screen.dart';
 import 'screens/category_hub_screen.dart';
 import 'screens/offers_catalog_screen.dart';
@@ -83,13 +85,13 @@ class MarketplaceRouter {
     }
 
     if (category.id == 'salary_cashout') {
-      // صرف مستحقات الرواتب + شحن البطاقات: الكود والشاشات موجودة،
-      // لكن واجهة الزبون تعرض «قريباً» حتى إعادة التفعيل.
+      final serviceKind = sub.id == 'card_topup'
+          ? SalaryCashoutServiceKind.cardTopup
+          : SalaryCashoutServiceKind.salaryCashout;
       Navigator.of(context).push(
         CupertinoPageRoute(
-          builder: (_) => _ComingSoonFeatureScreen(
-            title: sub.titleAr,
-            subtitle: 'خدمة ${sub.titleAr} قيد التطوير وستكون متاحة قريباً.',
+          builder: (_) => SalaryCashoutRequestScreen(
+            serviceKind: serviceKind,
           ),
         ),
       );

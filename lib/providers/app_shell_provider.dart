@@ -323,6 +323,9 @@ class AppShellProvider extends ChangeNotifier {
 
   int? takePendingDriverTab() => navigation.takePendingDriverTab();
 
+  bool takePendingDriverSalaryCashoutOpen() =>
+      navigation.takePendingDriverSalaryCashoutOpen();
+
   void setPendingOrderId(String role, String? orderId) {
     navigation.setPendingOrderId(role, orderId);
   }
@@ -367,6 +370,16 @@ class AppShellProvider extends ChangeNotifier {
     );
 
     if (eventKey == 'call:incoming' || eventKey == 'chat:new') {
+      return;
+    }
+
+    if (eventKey == 'salary_cashout:new_request' ||
+        category == 'salary_cashout') {
+      if (role == 'driver') {
+        requestTabForRole('driver', 1);
+        navigation.requestDriverSalaryCashoutOpen();
+        notifyListeners();
+      }
       return;
     }
 

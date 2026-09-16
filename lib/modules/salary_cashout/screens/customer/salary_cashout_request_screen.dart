@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../utils/extensions.dart';
 import '../../../../utils/guest_gate.dart';
+import '../../../../utils/helpers.dart';
 import '../../../../widgets/location_picker_screen.dart';
 import '../../../../widgets/service_navigation_buttons.dart';
+import '../../config/salary_cashout_constants.dart';
 import '../../models/salary_cashout_request.dart';
 import '../../services/salary_cashout_api.dart';
 
@@ -31,7 +33,6 @@ class _SalaryCashoutRequestScreenState
   final _nameController = TextEditingController();
   final _amountController = TextEditingController();
   final _addressController = TextEditingController();
-  final _landmarkController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
   double? _lat;
@@ -58,7 +59,6 @@ class _SalaryCashoutRequestScreenState
     _nameController.dispose();
     _amountController.dispose();
     _addressController.dispose();
-    _landmarkController.dispose();
     super.dispose();
   }
 
@@ -121,21 +121,19 @@ class _SalaryCashoutRequestScreenState
         amountIqd: int.parse(_amountController.text.trim()),
         customerLat: _lat!,
         customerLng: _lng!,
-        landmark: _landmarkController.text.trim(),
         addressText: _addressController.text.trim(),
         contactPhone: _phoneController.text.trim(),
       );
       if (!mounted) return;
       _amountController.clear();
-      _landmarkController.clear();
       _addressController.clear();
       if (_isCardTopup) _phoneController.clear();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             _isCardTopup
-                ? 'تم إرسال طلب شحن البطاقة إلى المنفذ'
-                : 'تم إرسال الطلب إلى منفذ صرف الرواتب',
+                ? 'تم إرسال طلب شحن البطاقة بنجاح'
+                : 'تم إرسال طلب صرف الراتب بنجاح',
           ),
         ),
       );
@@ -149,6 +147,10 @@ class _SalaryCashoutRequestScreenState
       if (mounted) setState(() => _submitting = false);
     }
   }
+
+  String get _whatsappMessage => _isCardTopup
+      ? 'مرحباً، أريد الاستفسار عن خدمة شحن البطاقة'
+      : 'مرحباً، أريد الاستفسار عن خدمة صرف الرواتب';
 
   @override
   Widget build(BuildContext context) {
@@ -165,7 +167,11 @@ class _SalaryCashoutRequestScreenState
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
             children: [
               _HeroHeader(isCardTopup: _isCardTopup),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
+              _StepsRow(isCardTopup: _isCardTopup),
+              const SizedBox(height: 14),
+              _WhatsAppCard(message: _whatsappMessage),
+              const SizedBox(height: 14),
               _FormSection(
                 title: 'بيانات الطلب',
                 child: Column(
@@ -182,7 +188,6 @@ class _SalaryCashoutRequestScreenState
                             LengthLimitingTextInputFormatter(11),
                           ],
                           decoration: _fieldDecoration(
-                            hint: '07701234567',
                             prefixIcon: CupertinoIcons.phone,
                           ),
                           style: _fieldTextStyle,
@@ -203,7 +208,6 @@ class _SalaryCashoutRequestScreenState
                         controller: _nameController,
                         textInputAction: TextInputAction.next,
                         decoration: _fieldDecoration(
-                          hint: 'الاسم الأول الأوسط اللقب',
                           prefixIcon: CupertinoIcons.person,
                         ),
                         style: _fieldTextStyle,
@@ -232,13 +236,13 @@ class _SalaryCashoutRequestScreenState
                           FilteringTextInputFormatter.digitsOnly,
                         ],
                         decoration: _fieldDecoration(
-                          hint: '0',
                           prefixIcon: CupertinoIcons.money_dollar,
                           suffixText: 'د.ع',
                         ),
                         style: _fieldTextStyle.copyWith(
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w900,
                           fontSize: 18,
+                          color: AppColors.primaryDark,
                         ),
                         validator: (value) {
                           final amount = int.tryParse(value?.trim() ?? '');
@@ -258,7 +262,6 @@ class _SalaryCashoutRequestScreenState
                           textInputAction: TextInputAction.next,
                           maxLines: 2,
                           decoration: _fieldDecoration(
-                            hint: 'المحلة / الزقاق / أقرب معلم...',
                             prefixIcon: CupertinoIcons.home,
                           ),
                           style: _fieldTextStyle,
@@ -280,21 +283,6 @@ class _SalaryCashoutRequestScreenState
                         onTap: _pickLocation,
                       ),
                     ),
-                    if (!_isCardTopup) ...[
-                      const SizedBox(height: 14),
-                      _LabeledField(
-                        label: 'أقرب نقطة دالة',
-                        optional: true,
-                        child: TextFormField(
-                          controller: _landmarkController,
-                          decoration: _fieldDecoration(
-                            hint: 'قرب مول، إشارة، مدرسة...',
-                            prefixIcon: CupertinoIcons.flag,
-                          ),
-                          style: _fieldTextStyle,
-                        ),
-                      ),
-                    ],
                     const SizedBox(height: 20),
                     SizedBox(
                       width: double.infinity,
@@ -305,8 +293,8 @@ class _SalaryCashoutRequestScreenState
                           gradient: AppColors.accentGradientLinear,
                           boxShadow: [
                             BoxShadow(
-                              color: AppColors.accent.withValues(alpha: 0.35),
-                              blurRadius: 16,
+                              color: AppColors.accent.withValues(alpha: 0.38),
+                              blurRadius: 20,
                               offset: const Offset(0, 8),
                             ),
                           ],
@@ -339,28 +327,7 @@ class _SalaryCashoutRequestScreenState
                 ),
               ),
               const SizedBox(height: 22),
-              Row(
-                children: [
-                  Container(
-                    width: 4,
-                    height: 18,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'طلباتي',
-                    style: TextStyle(
-                      fontFamily: 'Cairo',
-                      fontWeight: FontWeight.w900,
-                      fontSize: 17,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ],
-              ),
+              const _SectionHead(title: 'طلباتي'),
               const SizedBox(height: 12),
               if (_loadingHistory)
                 const Padding(
@@ -386,34 +353,30 @@ const _fieldTextStyle = TextStyle(
 );
 
 InputDecoration _fieldDecoration({
-  required String hint,
   required IconData prefixIcon,
   String? suffixText,
 }) {
   return InputDecoration(
-    hintText: hint,
-    hintStyle: TextStyle(
-      fontFamily: 'Cairo',
-      color: Colors.black.withValues(alpha: 0.28),
-      fontSize: 14,
+    prefixIcon: Icon(
+      prefixIcon,
+      color: AppColors.primaryDark.withValues(alpha: 0.75),
     ),
-    prefixIcon: Icon(prefixIcon, color: AppColors.primary.withValues(alpha: 0.7)),
     suffixText: suffixText,
     suffixStyle: const TextStyle(
       fontFamily: 'Cairo',
-      fontWeight: FontWeight.w800,
-      color: AppColors.primary,
+      fontWeight: FontWeight.w900,
+      color: AppColors.primaryDark,
     ),
     filled: true,
     fillColor: const Color(0xFFF7FAFB),
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide.none,
+      borderSide: const BorderSide(color: Color(0xFFEEF2F6), width: 1.2),
     ),
     enabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(color: Colors.black.withValues(alpha: 0.04)),
+      borderSide: const BorderSide(color: Color(0xFFEEF2F6), width: 1.2),
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
@@ -438,33 +401,34 @@ class _HeroHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
+      padding: const EdgeInsets.fromLTRB(18, 20, 18, 22),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(26),
         gradient: const LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
           colors: [
+            AppColors.primaryDark,
             AppColors.primary,
-            AppColors.primaryLight,
-            Color(0xFF1F7F8C),
+            Color(0xFF3D8F18),
           ],
         ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.28),
-            blurRadius: 22,
+            color: AppColors.primaryDark.withValues(alpha: 0.35),
+            blurRadius: 24,
             offset: const Offset(0, 10),
           ),
         ],
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 56,
-            height: 56,
+            width: 58,
+            height: 58,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.16),
+              color: Colors.white.withValues(alpha: 0.18),
               borderRadius: BorderRadius.circular(18),
             ),
             child: Icon(
@@ -481,23 +445,27 @@ class _HeroHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  isCardTopup ? 'شحن بطاقات' : 'صرف منزلي سريع',
+                  isCardTopup
+                      ? 'شحن بطاقات سريع'
+                      : 'صرف منزلي سريع وآمن',
                   style: const TextStyle(
                     fontFamily: 'Cairo',
                     fontWeight: FontWeight.w900,
-                    fontSize: 18,
+                    fontSize: 19,
+                    height: 1.35,
                     color: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text(
                   isCardTopup
-                      ? 'أرسل طلبك ويصلك المندوب لشحن البطاقة.'
-                      : 'مندوب مع جهاز POS يزورك لصرف مستحقاتك.',
+                      ? 'أرسل طلبك ويصلك المندوب لشحن بطاقتك في موقعك.'
+                      : 'مندوب مع جهاز POS يزورك لصرف مستحقاتك — بدون الذهاب للبنك.',
                   style: TextStyle(
                     fontFamily: 'Cairo',
-                    fontSize: 13,
-                    height: 1.45,
+                    fontSize: 12.5,
+                    height: 1.65,
+                    fontWeight: FontWeight.w600,
                     color: Colors.white.withValues(alpha: 0.88),
                   ),
                 ),
@@ -505,6 +473,165 @@ class _HeroHeader extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _StepsRow extends StatelessWidget {
+  final bool isCardTopup;
+
+  const _StepsRow({required this.isCardTopup});
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = isCardTopup
+        ? const ['أدخل بياناتك', 'حدّد موقعك', 'يُشحن رصيدك']
+        : const ['أدخل بياناتك', 'حدّد موقعك', 'يصلك المندوب'];
+
+    return Row(
+      children: [
+        for (var i = 0; i < steps.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: _StepCard(number: i + 1, label: steps[i]),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _StepCard extends StatelessWidget {
+  final int number;
+  final String label;
+
+  const _StepCard({required this.number, required this.label});
+
+  static const _arabicDigits = ['١', '٢', '٣'];
+
+  @override
+  Widget build(BuildContext context) {
+    final digit =
+        number >= 1 && number <= 3 ? _arabicDigits[number - 1] : '$number';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE8EDF2)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              digit,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w900,
+                fontSize: 12,
+                color: AppColors.primaryDark,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontWeight: FontWeight.w800,
+              fontSize: 10.5,
+              height: 1.45,
+              color: Color(0xFF667085),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WhatsAppCard extends StatelessWidget {
+  final String message;
+
+  const _WhatsAppCard({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFE8EDF2)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        height: 48,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            gradient: const LinearGradient(
+              colors: [Color(0xFF1EBE57), Color(0xFF25D366)],
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF25D366).withValues(alpha: 0.35),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => AppHelpers.launchWhatsApp(
+                SalaryCashoutConstants.ownerWhatsApp,
+                message,
+              ),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.chat_rounded, color: Colors.white, size: 20),
+                  SizedBox(width: 8),
+                  Text(
+                    'تواصل معنا عبر واتساب',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.w900,
+                      fontSize: 14,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -519,14 +646,15 @@ class _FormSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFFE8EDF2)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 18,
+            blurRadius: 20,
             offset: const Offset(0, 8),
           ),
         ],
@@ -534,14 +662,27 @@ class _FormSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontWeight: FontWeight.w900,
-              fontSize: 15,
-              color: AppColors.primary,
-            ),
+          Row(
+            children: [
+              Container(
+                width: 4,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontWeight: FontWeight.w900,
+                  fontSize: 15,
+                  color: AppColors.primaryDark,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 14),
           child,
@@ -551,48 +692,60 @@ class _FormSection extends StatelessWidget {
   }
 }
 
+class _SectionHead extends StatelessWidget {
+  final String title;
+
+  const _SectionHead({required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 4,
+          height: 18,
+          decoration: BoxDecoration(
+            color: AppColors.primary,
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          title,
+          style: const TextStyle(
+            fontFamily: 'Cairo',
+            fontWeight: FontWeight.w900,
+            fontSize: 16,
+            color: AppColors.primaryDark,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _LabeledField extends StatelessWidget {
   final String label;
   final Widget child;
-  final bool optional;
 
-  const _LabeledField({
-    required this.label,
-    required this.child,
-    this.optional = false,
-  });
+  const _LabeledField({required this.label, required this.child});
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13.5,
-                  color: AppColors.textPrimary,
-                  height: 1.35,
-                ),
-              ),
-            ),
-            if (optional)
-              Text(
-                'اختياري',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 11,
-                  color: Colors.black.withValues(alpha: 0.35),
-                ),
-              ),
-          ],
+        Text(
+          label,
+          style: const TextStyle(
+            fontFamily: 'Cairo',
+            fontWeight: FontWeight.w800,
+            fontSize: 12.5,
+            color: AppColors.textPrimary,
+            height: 1.35,
+          ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 7),
         child,
       ],
     );
@@ -613,22 +766,22 @@ class _LocationPickerTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: hasLocation
-          ? AppColors.primary.withValues(alpha: 0.06)
-          : const Color(0xFFF7FAFB),
+      color: AppColors.primary.withValues(alpha: 0.12),
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: hasLocation
-                  ? AppColors.primary.withValues(alpha: 0.25)
-                  : Colors.black.withValues(alpha: 0.04),
+                  ? AppColors.primary.withValues(alpha: 0.45)
+                  : AppColors.primary.withValues(alpha: 0.45),
+              width: 1.5,
+              strokeAlign: BorderSide.strokeAlignInside,
             ),
           ),
           child: Row(
@@ -637,14 +790,12 @@ class _LocationPickerTile extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: hasLocation
-                      ? AppColors.primary
-                      : AppColors.accent.withValues(alpha: 0.15),
+                  color: AppColors.primary,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(
+                child: const Icon(
                   CupertinoIcons.location_solid,
-                  color: hasLocation ? Colors.white : AppColors.accentDark,
+                  color: Colors.white,
                   size: 20,
                 ),
               ),
@@ -655,28 +806,28 @@ class _LocationPickerTile extends StatelessWidget {
                   children: [
                     Text(
                       hasLocation ? 'تم تحديد الموقع' : 'اضغط لتحديد موقعك',
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontFamily: 'Cairo',
                         fontWeight: FontWeight.w900,
-                        fontSize: 14,
-                        color: hasLocation
-                            ? AppColors.primary
-                            : AppColors.textPrimary,
+                        fontSize: 13.5,
+                        color: AppColors.primaryDark,
                       ),
                     ),
-                    if (hasLocation && label.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          color: Colors.black.withValues(alpha: 0.55),
-                        ),
+                    const SizedBox(height: 2),
+                    Text(
+                      hasLocation && label.isNotEmpty
+                          ? label
+                          : 'نحتاج موقعك لإرسال المندوب إليك',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF667085),
+                        height: 1.4,
                       ),
-                    ],
+                    ),
                   ],
                 ),
               ),
@@ -704,6 +855,7 @@ class _EmptyHistoryCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE8EDF2)),
       ),
       child: Column(
         children: [
@@ -732,6 +884,20 @@ class _HistoryCard extends StatelessWidget {
 
   const _HistoryCard({required this.request});
 
+  Color _statusBg() {
+    if (request.statusKey == 'completed') {
+      return const Color(0xFFE8F5E9);
+    }
+    return AppColors.accent.withValues(alpha: 0.1);
+  }
+
+  Color _statusFg() {
+    if (request.statusKey == 'completed') {
+      return const Color(0xFF2E7D32);
+    }
+    return AppColors.accentDark;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -740,13 +906,7 @@ class _HistoryCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: const Color(0xFFE8EDF2)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -755,18 +915,18 @@ class _HistoryCard extends StatelessWidget {
             children: [
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.12),
+                  color: _statusBg(),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   request.statusLabelAr,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Cairo',
                     fontWeight: FontWeight.w800,
-                    fontSize: 11,
-                    color: AppColors.accentDark,
+                    fontSize: 10.5,
+                    color: _statusFg(),
                   ),
                 ),
               ),
@@ -777,30 +937,33 @@ class _HistoryCard extends StatelessWidget {
                   fontFamily: 'Cairo',
                   fontWeight: FontWeight.w900,
                   fontSize: 15,
-                  color: AppColors.primary,
+                  color: AppColors.primaryDark,
                 ),
               ),
             ],
           ),
           if (request.displayPhone.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Text(
               'الهاتف: ${request.displayPhone}',
-              style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF667085),
+              ),
             ),
           ],
           if (request.addressText.trim().isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
               'العنوان: ${request.addressText}',
-              style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
-            ),
-          ],
-          if (request.landmark.trim().isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              'نقطة دالة: ${request.landmark}',
-              style: const TextStyle(fontFamily: 'Cairo', fontSize: 12),
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF667085),
+              ),
             ),
           ],
         ],

@@ -16,13 +16,56 @@ import '../../utils/taxi_labels.dart';
 import '../../utils/taxi_round_trip_wait_options.dart';
 import '../../utils/taxi_stop_wait_options.dart';
 import '../../widgets/driver_to_pickup_away_text.dart';
+import '../../../auth/providers/auth_provider_context.dart';
 import '../../../courier/providers/courier_provider_context.dart';
 import '../../../courier/screens/delivery_requests_screen.dart';
 import '../../../driver/services/driver_service.dart';
+import '../../../salary_cashout/config/salary_cashout_constants.dart';
+import '../../../salary_cashout/screens/courier/salary_courier_requests_screen.dart';
+import '../../../../providers/app_shell_context.dart';
 
 /// شاشة طلبات السائق الواردة — تقرأ من TaxiProvider
-class DriverRequestScreen extends StatelessWidget {
+class DriverRequestScreen extends StatefulWidget {
   const DriverRequestScreen({super.key});
+
+  @override
+  State<DriverRequestScreen> createState() => _DriverRequestScreenState();
+}
+
+class _DriverRequestScreenState extends State<DriverRequestScreen>
+    with SingleTickerProviderStateMixin {
+  TabController? _tabController;
+  bool _isSalaryHandler = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrapTabs());
+  }
+
+  void _bootstrapTabs() {
+    if (!mounted) return;
+    final phone = context.authProvider.authPhone;
+    final isHandler = SalaryCashoutConstants.isHandlerPhone(phone);
+    final tabCount = isHandler ? 3 : 2;
+    final openSalary = context.shellProvider.takePendingDriverSalaryCashoutOpen();
+    final initialIndex = openSalary && isHandler ? 2 : 0;
+    setState(() {
+      _isSalaryHandler = isHandler;
+      _tabController?.dispose();
+      _tabController = TabController(
+        length: tabCount,
+        vsync: this,
+        initialIndex: initialIndex.clamp(0, tabCount - 1),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _tabController?.dispose();
+    super.dispose();
+  }
 
   (double?, double?) _resolveActorLocation(BuildContext context) {
     final taxi = context.watch<TaxiProvider>();
@@ -47,44 +90,55 @@ class DriverRequestScreen extends StatelessWidget {
               sortByActorLng: actorLng,
             );
 
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
+    final tabController = _tabController;
+    if (tabController == null) {
+      return const Scaffold(
         backgroundColor: AppColors.scaffold,
-        appBar: AppBar(
-          title: const Text(
-            'الطلبات الواردة',
-            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
-          ),
-          centerTitle: true,
-          backgroundColor: Colors.white,
-          foregroundColor: Colors.black,
-          elevation: 0,
-          bottom: TabBar(
-            indicatorColor: AppColors.accent,
-            labelColor: AppColors.accent,
-            unselectedLabelColor: Colors.grey,
-            labelStyle: const TextStyle(
-              fontFamily: 'Cairo',
-              fontWeight: FontWeight.w700,
-            ),
-            tabs: [
-              Tab(text: 'تكسي (${pending.length})'),
-              Tab(text: 'توصيل متاجر (${deliveryGroups.length})'),
-            ],
-          ),
+        body: Center(child: CupertinoActivityIndicator()),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: AppColors.scaffold,
+      appBar: AppBar(
+        title: const Text(
+          'الطلبات الواردة',
+          style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700),
         ),
-        body: TabBarView(
-          children: [
-            _buildTaxiRequests(context, pending),
-            _buildDeliveryRequests(
-              context,
-              deliveryGroups,
-              actorLat: actorLat,
-              actorLng: actorLng,
-            ),
+        centerTitle: true,
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
+        elevation: 0,
+        bottom: TabBar(
+          controller: tabController,
+          indicatorColor: AppColors.accent,
+          labelColor: AppColors.accent,
+          unselectedLabelColor: Colors.grey,
+          labelStyle: const TextStyle(
+            fontFamily: 'Cairo',
+            fontWeight: FontWeight.w700,
+            fontSize: 12.5,
+          ),
+          tabs: [
+            Tab(text: 'تكسي (${pending.length})'),
+            Tab(text: 'توصيل (${deliveryGroups.length})'),
+            if (_isSalaryHandler) const Tab(text: 'صرف/شحن'),
           ],
         ),
+      ),
+      body: TabBarView(
+        controller: tabController,
+        children: [
+          _buildTaxiRequests(context, pending),
+          _buildDeliveryRequests(
+            context,
+            deliveryGroups,
+            actorLat: actorLat,
+            actorLng: actorLng,
+          ),
+          if (_isSalaryHandler)
+            const SalaryCourierRequestsScreen(embedded: true),
+        ],
       ),
     );
   }

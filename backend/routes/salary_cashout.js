@@ -13,6 +13,15 @@ const {
   cancelCustomerRequest,
 } = require('../supabase_repo/salary_cashout');
 const { requireOptionalAuthorizedPhone } = require('./_middleware');
+const { getSalaryCashoutPublicConfig } = require('../lib/salary_cashout_config');
+
+router.get('/public-config', async (_req, res) => {
+  try {
+    return res.json(getSalaryCashoutPublicConfig());
+  } catch (error) {
+    return res.status(500).json({ message: error?.message || 'Failed to load config.' });
+  }
+});
 
 router.post('/requests', async (req, res) => {
   try {
