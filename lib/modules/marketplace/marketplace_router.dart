@@ -18,6 +18,7 @@ import 'screens/offers_catalog_screen.dart';
 import 'screens/shopping_stores_screen.dart';
 import 'screens/shopping_shared_widgets.dart';
 import 'screens/used_products_screen.dart';
+import 'screens/global_shopping_screen.dart';
 import 'screens/customer_car_sell_screen.dart';
 import 'screens/customer_car_request_screen.dart';
 
@@ -54,6 +55,9 @@ class MarketplaceRouter {
       case CategoryEntryMode.directCatalog:
         if (def.id == 'used') {
           return UsedProductsScreen(hideBack: hideBack);
+        }
+        if (def.id == 'global_shopping') {
+          return GlobalShoppingScreen(hideBack: hideBack);
         }
         if (def.subCategories.isEmpty &&
             def.entryMode == CategoryEntryMode.directCatalog) {
@@ -98,15 +102,10 @@ class MarketplaceRouter {
       return;
     }
 
-    if (category.id == 'global_shopping' &&
-        (sub.id == 'china' || sub.id == 'iran')) {
+    if (category.id == 'global_shopping') {
       Navigator.of(context).push(
         CupertinoPageRoute(
-          builder: (_) => _ComingSoonFeatureScreen(
-            title: 'التسوق من ${sub.titleAr}',
-            subtitle:
-                'خدمة التسوق من ${sub.titleAr} قيد التطوير وستكون متاحة قريباً.',
-          ),
+          builder: (_) => const GlobalShoppingScreen(),
         ),
       );
       return;

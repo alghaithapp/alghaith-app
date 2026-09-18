@@ -33,8 +33,7 @@ export const EXTRA_SUBCATEGORY_LABELS: Record<string, string> = {
   car_machinery_construction: 'معدات إنشائية',
   car_machinery_agriculture: 'معدات زراعية',
   taxi_request: 'طلب تكسي',
-  china: 'الصين',
-  iran: 'إيران',
+  global_abroad: 'تسوق من الخارج',
   printing: 'طباعة',
 };
 

@@ -708,8 +708,8 @@ async function updateMerchantApprovalRecord(phoneKey, patch = {}) {
   return Array.isArray(data) && data.length > 0 ? data[0] : null;
 }
 
-/** أقسام التسوق العالمي فقط — لا تُخلط مع التسوق المحلي. */
-const GLOBAL_SHOPPING_SUB_CATEGORY_IDS = new Set(['iran', 'china']);
+/** إعلانات التسوق من الخارج (نشر الزبون). */
+const GLOBAL_SHOPPING_SUB_CATEGORY_IDS = new Set(['global_abroad']);
 
 const SCHOOL_SUPPLIES_SUB_CATEGORY_IDS = new Set([
   'school_books_magazines',
@@ -871,7 +871,9 @@ function productMatchesStoreListing({
   const target = String(subCategoryId || '').trim();
 
   if (channel === 'global_shopping') {
-    if (!GLOBAL_SHOPPING_SUB_CATEGORY_IDS.has(sub)) return false;
+    if (productService !== 'global_shopping') return false;
+    const listingMode = String(row.listing_mode || row.listingMode || '').trim();
+    if (listingMode !== 'customer_global_shopping') return false;
     if (target && sub !== target) return false;
     return true;
   }
@@ -2561,7 +2563,9 @@ async function deleteMerchantProduct(id, phone) {
   const isProtectedCustomerListing =
     category === 'real_estate' ||
     (category === 'used' && listingMode === 'customer_used') ||
-    (category === 'offers' && listingMode === 'customer_offer');
+    (category === 'offers' && listingMode === 'customer_offer') ||
+    (category === 'global_shopping' &&
+      listingMode === 'customer_global_shopping');
   if (isProtectedCustomerListing) {
     try {
       const { deleteCustomerListing } = require('./customer_listings');
@@ -3759,6 +3763,13 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
       });
       mergedProducts = mergeListingRows(offerRows, mergedProducts);
     }
+    if (!categoryFilter || categoryFilter === 'global_shopping') {
+      const globalRows = await listCustomerListingsByDomain(
+        DOMAINS.global_shopping,
+        { approvedOnly: false, limit: 2000 },
+      );
+      mergedProducts = mergeListingRows(globalRows, mergedProducts);
+    }
   } catch (error) {
     console.warn('listCatalogProducts customer_listings merge:', error?.message || error);
   }
@@ -3812,11 +3823,19 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
         productService === 'offers' && listingMode === 'customer_offer';
       const isCustomerUsed =
         productService === 'used' && listingMode === 'customer_used';
+      const isCustomerGlobalShopping =
+        productService === 'global_shopping' &&
+        listingMode === 'customer_global_shopping';
       const isCustomerCar =
         productService === 'cars' &&
         (listingMode === 'customer_car' || listingMode === 'customer_car_request');
 
-      if (isCustomerOffer || isCustomerUsed || isCustomerCar) {
+      if (
+        isCustomerOffer ||
+        isCustomerUsed ||
+        isCustomerGlobalShopping ||
+        isCustomerCar
+      ) {
         // إعلانات الزبون: لا تتطلب ملف تاجر؛ تظهر بعد الموافقة فقط (أعلاه).
         if (target) {
           if (isCustomerCar) {
@@ -3862,7 +3881,15 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
         return false;
       }
       if (
-        ['tourism', 'beauty', 'used', 'offers', 'cars', 'eden_printing'].includes(categoryFilter) &&
+        [
+          'tourism',
+          'beauty',
+          'used',
+          'offers',
+          'cars',
+          'eden_printing',
+          'global_shopping',
+        ].includes(categoryFilter) &&
         !serviceIds.includes(categoryFilter) &&
         productService !== categoryFilter
       ) {
@@ -3889,11 +3916,17 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
         productService === 'offers' && listingMode === 'customer_offer';
       const isCustomerUsed =
         productService === 'used' && listingMode === 'customer_used';
+      const isCustomerGlobalShopping =
+        productService === 'global_shopping' &&
+        listingMode === 'customer_global_shopping';
       const isCustomerCar =
         productService === 'cars' &&
         (listingMode === 'customer_car' || listingMode === 'customer_car_request');
       const isCustomerListing =
-        isCustomerOffer || isCustomerUsed || isCustomerCar;
+        isCustomerOffer ||
+        isCustomerUsed ||
+        isCustomerGlobalShopping ||
+        isCustomerCar;
       const contactPhone = isCustomerListing
         ? String(row.action_label_en || '').trim() || phone
         : phone;
@@ -3903,9 +3936,11 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
             ? listingMode === 'customer_car_request'
               ? 'طلب سيارة أجرة'
               : 'بيع سيارة'
-            : isCustomerUsed
-              ? 'مستعمل'
-              : 'عرض')
+            : isCustomerGlobalShopping
+              ? 'تسوق من الخارج'
+              : isCustomerUsed
+                ? 'مستعمل'
+                : 'عرض')
         : '';
       return serializeProductRowForClient({
         ...row,

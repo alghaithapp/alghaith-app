@@ -5,6 +5,7 @@ export const MODERATION_NAV: { id: string; to: string; end?: boolean; label: str
   { id: 'real-estate', to: '/admin/moderation/real-estate', label: 'عقارات' },
   { id: 'cars', to: '/admin/moderation/cars', label: 'سيارات' },
   { id: 'used', to: '/admin/moderation/used', label: 'مستعمل' },
+  { id: 'global-shopping', to: '/admin/moderation/global-shopping', label: 'تسوق من الخارج' },
   { id: 'offers', to: '/admin/moderation/offers', label: 'عروض زبائن' },
   { id: 'tourism', to: '/admin/moderation/tourism', label: 'سياحة' },
   { id: 'health-beauty', to: '/admin/moderation/health-beauty', label: 'صحة وجمال' },
@@ -17,6 +18,7 @@ export const PRODUCT_CATEGORY_LABELS: Record<string, string> = {
   product: 'تسوق',
   restaurant: 'مطاعم',
   used: 'مستعمل',
+  global_shopping: 'تسوق من الخارج',
   offers: 'عروض',
   cars: 'سيارات',
   real_estate: 'عقارات',
@@ -34,6 +36,7 @@ export const PRODUCT_LISTING_MODE_LABELS: Record<string, string> = {
   buy: 'شراء',
   customer_offer: 'عرض زبون',
   customer_used: 'إعلان زبون مستعمل',
+  customer_global_shopping: 'إعلان تسوق من الخارج',
   customer_car: 'بيع سيارة (زبون)',
   customer_car_request: 'طلب سيارة أجرة (زبون)',
 };

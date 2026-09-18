@@ -273,10 +273,10 @@ class MarketplaceCatalog {
       apiServiceId: 'product',
       apiProductCategory: 'product',
       hubTitleAr: 'التسوق من الخارج',
-      hubSubtitleAr: 'تسوق من أشهر الماركات العالمية (الصين وإيران)',
-      storeTitleAr: 'المتاجر العالمية',
-      storeSubtitleAr: 'اختر متجرك المفضل',
-      subCategories: _globalShoppingSubCategories,
+      hubSubtitleAr: 'انشر أو تواصل مع من يعرض منتجات من خارج العراق',
+      storeTitleAr: 'التسوق من الخارج',
+      storeSubtitleAr: 'إعلانات تواصل — بدون شراء مباشر',
+      subCategories: const [],
     ),
     MarketplaceCategoryDefinition(
       id: 'offers',
@@ -375,7 +375,7 @@ class MarketplaceCatalog {
         ..add('cars') // بيع وطلب السيارات من حساب الزبون
         ..add('product') // تسوق: نشر/إدارة من حساب الزبون
         ..add('tourism') // السياحة تبقى في الرئيسية للزبون فقط
-        ..add('global_shopping') // التسوق من الخارج: صفحة قريباً — ليس من حساب التاجر
+        ..add('global_shopping') // نشر من حساب الزبون داخل قسم التسوق من الخارج
         ..add('eden_printing'); // مطابع: نشر/إدارة من قسم الزبون
 
   /// الأقسام المتاحة للتجار للتسجيل فيها (باستثناء الأقسام الإدارية أو الخاصة).
@@ -672,11 +672,6 @@ class MarketplaceCatalog {
 
   static const List<MarketplaceSubCategory> _edenPrintingSubCategories = [
     MarketplaceSubCategory(id: 'printing', titleAr: 'طباعة', titleEn: 'Printing', image: 'assets/images/cat_eden_printing.png'),
-  ];
-
-  static const List<MarketplaceSubCategory> _globalShoppingSubCategories = [
-    MarketplaceSubCategory(id: 'china', titleAr: 'الصين', titleEn: 'China', image: 'assets/images/global_china.png'),
-    MarketplaceSubCategory(id: 'iran', titleAr: 'إيران', titleEn: 'Iran', image: 'assets/images/global_iran.png'),
   ];
 
   /// أقسام المهنيين — مصدر واحد للزبون والتاجر (+ تخصيص من لوحة الأدمن).

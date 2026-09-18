@@ -394,6 +394,22 @@ class SupabaseService {
   static Future<void> deleteCustomerUsedListing(String listingId) =>
       _db.deleteCustomerUsedListing(listingId);
 
+  static Future<Map<String, dynamic>> saveCustomerGlobalShoppingListing(
+    Map<String, dynamic> listing,
+  ) =>
+      _db.saveCustomerGlobalShoppingListing(listing);
+
+  static Future<Map<String, dynamic>> updateCustomerGlobalShoppingListing(
+    Map<String, dynamic> listing,
+  ) =>
+      _db.updateCustomerGlobalShoppingListing(listing);
+
+  static Future<List<Map<String, dynamic>>> loadMyCustomerGlobalShoppingListings() =>
+      _db.loadMyCustomerGlobalShoppingListings();
+
+  static Future<void> deleteCustomerGlobalShoppingListing(String listingId) =>
+      _db.deleteCustomerGlobalShoppingListing(listingId);
+
   static Future<Map<String, dynamic>> saveCustomerCarListing(
     Map<String, dynamic> listing,
   ) =>

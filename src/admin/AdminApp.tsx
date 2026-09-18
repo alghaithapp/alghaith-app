@@ -244,6 +244,10 @@ const PendingUsedPage = lazyNamed(
   () => import('./features/moderation/pages'),
   'PendingUsedPage',
 );
+const PendingGlobalShoppingPage = lazyNamed(
+  () => import('./features/moderation/pages'),
+  'PendingGlobalShoppingPage',
+);
 const ModerationProfessionalsPage = lazyNamed(
   () => import('./features/moderation/pages'),
   'ModerationProfessionalsPage',
@@ -349,6 +353,7 @@ function ProtectedRoutes() {
           <Route path="real-estate" element={<PendingRealEstatePage />} />
           <Route path="cars" element={<PendingCarsPage />} />
           <Route path="used" element={<PendingUsedPage />} />
+          <Route path="global-shopping" element={<PendingGlobalShoppingPage />} />
           <Route path="offers" element={<PendingOffersPage />} />
           <Route path="tourism" element={<PendingTourismAccountsPage />} />
           <Route path="health-beauty" element={<PendingHealthBeautyAccountsPage />} />

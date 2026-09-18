@@ -21,6 +21,7 @@ const DOMAINS = Object.freeze({
   real_estate: 'real_estate',
   used: 'used',
   offers: 'offers',
+  global_shopping: 'global_shopping',
 });
 
 const MIRROR_TO_MERCHANT_PRODUCTS =
@@ -32,6 +33,9 @@ function domainFromCategory(category, listingMode) {
   if (cat === 'real_estate') return DOMAINS.real_estate;
   if (cat === 'used' && mode === 'customer_used') return DOMAINS.used;
   if (cat === 'offers' && mode === 'customer_offer') return DOMAINS.offers;
+  if (cat === 'global_shopping' && mode === 'customer_global_shopping') {
+    return DOMAINS.global_shopping;
+  }
   return null;
 }
 
@@ -329,7 +333,9 @@ function mergeListingRows(primaryRows, fallbackRows) {
     if (!isCustomerListingDomainRow(row) && !row.domain) {
       // قد تكون صفوف عقارات بدون domain في القديم
       const cat = String(row.category || '').trim();
-      if (!['real_estate', 'used', 'offers'].includes(cat)) continue;
+      if (!['real_estate', 'used', 'offers', 'global_shopping'].includes(cat)) {
+        continue;
+      }
     }
     map.set(String(row.id), row);
   }
@@ -341,7 +347,13 @@ function mergeListingRows(primaryRows, fallbackRows) {
 }
 
 async function countCustomerListingsByDomain() {
-  const out = { real_estate: 0, used: 0, offers: 0, tableMissing: false };
+  const out = {
+    real_estate: 0,
+    used: 0,
+    offers: 0,
+    global_shopping: 0,
+    tableMissing: false,
+  };
   try {
     const supabase = assertSupabaseAdmin();
     for (const domain of Object.values(DOMAINS)) {

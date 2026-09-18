@@ -190,20 +190,7 @@ class DummyData {
     ),
   ];
 
-  static final List<ServiceCategory> globalShoppingSubCategories = [
-    ServiceCategory(
-      id: 'iran',
-      titleAr: 'إيران',
-      titleEn: 'Iran',
-      image: 'assets/images/global_iran.png',
-    ),
-    ServiceCategory(
-      id: 'china',
-      titleAr: 'الصين',
-      titleEn: 'China',
-      image: 'assets/images/global_china.png',
-    ),
-  ];
+  static final List<ServiceCategory> globalShoppingSubCategories = const [];
 
   static List<ServiceCategory> get professionalsSubCategories =>
       MarketplaceCatalog.professionalsSubCategories

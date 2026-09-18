@@ -7,7 +7,7 @@ export function PendingCatalogProductsPage() {
   return (
     <PendingProductsPage
       title="منتجات وإعلانات بانتظار الموافقة"
-      excludeCategories={['real_estate', 'cars', 'used', 'offers']}
+      excludeCategories={['real_estate', 'cars', 'used', 'offers', 'global_shopping']}
       emptyHint="لا توجد منتجات أو إعلانات معلقة حالياً."
     />
   );
@@ -49,6 +49,16 @@ export function PendingOffersPage() {
       title="عروض الزبائن بانتظار الموافقة"
       categoryFilter="offers"
       emptyHint="لا توجد عروض معلقة حالياً."
+    />
+  );
+}
+
+export function PendingGlobalShoppingPage() {
+  return (
+    <PendingProductsPage
+      title="إعلانات التسوق من الخارج المعلقة"
+      categoryFilter="global_shopping"
+      emptyHint="لا توجد إعلانات تسوق من الخارج معلقة حالياً."
     />
   );
 }

@@ -894,6 +894,48 @@ class DatabaseRepository {
     );
   }
 
+  Future<Map<String, dynamic>> saveCustomerGlobalShoppingListing(
+    Map<String, dynamic> listing,
+  ) async {
+    final result = await ApiClient.instance.post(
+      '/db/customer/global-shopping',
+      body: listing,
+    );
+    if (result is Map) {
+      return Map<String, dynamic>.from(result);
+    }
+    return const {};
+  }
+
+  Future<Map<String, dynamic>> updateCustomerGlobalShoppingListing(
+    Map<String, dynamic> listing,
+  ) async {
+    final result = await ApiClient.instance.put(
+      '/db/customer/global-shopping',
+      body: listing,
+    );
+    if (result is Map) {
+      return Map<String, dynamic>.from(result);
+    }
+    return const {};
+  }
+
+  Future<List<Map<String, dynamic>>> loadMyCustomerGlobalShoppingListings() async {
+    final result = await ApiClient.instance.get('/db/customer/my-global-shopping');
+    if (result is! List) return const [];
+    return result
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  Future<void> deleteCustomerGlobalShoppingListing(String listingId) async {
+    await ApiClient.instance.delete(
+      '/db/customer/global-shopping',
+      queryParameters: {'id': listingId},
+    );
+  }
+
   Future<Map<String, dynamic>> saveCustomerCarListing(
     Map<String, dynamic> listing,
   ) async {

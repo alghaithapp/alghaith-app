@@ -56,10 +56,7 @@ INSERT INTO public.app_configs (key, value, label) VALUES
       {"id": "printing", "titleAr": "طباعة", "titleEn": "Printing"},
       {"id": "advertising", "titleAr": "إعلانات", "titleEn": "Advertising"}
     ],
-    "global_shopping": [
-      {"id": "china", "titleAr": "الصين", "titleEn": "China"},
-      {"id": "iran", "titleAr": "إيران", "titleEn": "Iran"}
-    ],
+    "global_shopping": [],
     "professional": [],
     "beauty": [],
     "real_estate": [],

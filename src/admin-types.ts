@@ -1077,6 +1077,7 @@ export interface ModerationPendingSummary {
     cars: number;
     used: number;
     offers?: number;
+    globalShopping?: number;
     accounts: number;
     tourism: number;
     healthBeauty: number;

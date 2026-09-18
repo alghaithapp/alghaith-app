@@ -24,6 +24,7 @@ const merchant_offers = require('./merchant_offers');
 const media_assets = require('./media_assets');
 const customer_offers = require('./customer_offers');
 const customer_used = require('./customer_used');
+const customer_global_shopping = require('./customer_global_shopping');
 const customer_cars = require('./customer_cars');
 const customer_real_estate = require('./customer_real_estate');
 const customer_professionals = require('./customer_professionals');
@@ -88,6 +89,9 @@ module.exports = {
 
   // Customer used listings
   ...customer_used,
+
+  // Customer global shopping listings
+  ...customer_global_shopping,
 
   // Customer car sell listings
   ...customer_cars,

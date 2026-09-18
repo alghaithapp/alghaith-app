@@ -278,6 +278,25 @@ async function processExpiredOffers() {
       });
     }
 
+    const { data: globalExpired, error: globalError } = await supabase
+      .from('merchant_products')
+      .delete()
+      .eq('category', 'global_shopping')
+      .eq('listing_mode', 'customer_global_shopping')
+      .lt('available_until', now)
+      .select('id');
+
+    if (globalError) {
+      logger.warn('expire global shopping products failed', {
+        error: globalError.message,
+      });
+    } else if (Array.isArray(globalExpired) && globalExpired.length) {
+      deletedAny = true;
+      logger.info('expired customer global shopping products deleted', {
+        count: globalExpired.length,
+      });
+    }
+
     if (deletedAny) {
       try {
         const { invalidateCache, invalidateCachePrefix } = require('./lib/response_cache');

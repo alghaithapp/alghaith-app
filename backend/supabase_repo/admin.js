@@ -4883,6 +4883,17 @@ async function toggleProductApprovalStatus(
     } catch (error) {
       console.error('applyUsedApprovalWindow error:', error?.message || error);
     }
+    try {
+      const {
+        applyGlobalShoppingApprovalWindow,
+      } = require('./customer_global_shopping');
+      await applyGlobalShoppingApprovalWindow(existing, patch);
+    } catch (error) {
+      console.error(
+        'applyGlobalShoppingApprovalWindow error:',
+        error?.message || error,
+      );
+    }
   }
 
   let saved = null;
@@ -5057,6 +5068,7 @@ async function loadModerationPendingSummaryLite() {
     carsCount,
     usedCount,
     offersCount,
+    globalShoppingCount,
     merchantPending,
     professionalPending,
     pendingMerchantAccounts,
@@ -5103,6 +5115,13 @@ async function loadModerationPendingSummaryLite() {
         .from('merchant_products')
         .select('*', { count: 'exact', head: true })
         .eq('category', 'offers')
+        .eq('approval_status', 'pending'),
+    ),
+    softCount('globalShopping', (sb) =>
+      sb
+        .from('merchant_products')
+        .select('*', { count: 'exact', head: true })
+        .eq('category', 'global_shopping')
         .eq('approval_status', 'pending'),
     ),
     softCount('merchants', (sb) =>
@@ -5153,6 +5172,9 @@ async function loadModerationPendingSummaryLite() {
     else if (category === 'cars') reviewPath = '/admin/moderation/cars';
     else if (category === 'used') reviewPath = '/admin/moderation/used';
     else if (category === 'offers') reviewPath = '/admin/moderation/offers';
+    else if (category === 'global_shopping') {
+      reviewPath = '/admin/moderation/global-shopping';
+    }
     const name = String(product.name_ar || product.name || 'محتوى جديد').trim();
     items.push({
       key: `product:${id}`,
@@ -5208,12 +5230,18 @@ async function loadModerationPendingSummaryLite() {
   const counts = {
     products: Math.max(
       0,
-      productsCount - realEstateCount - carsCount - usedCount - offersCount,
+      productsCount -
+        realEstateCount -
+        carsCount -
+        usedCount -
+        offersCount -
+        globalShoppingCount,
     ),
     realEstate: realEstateCount,
     cars: carsCount,
     used: usedCount,
     offers: offersCount,
+    globalShopping: globalShoppingCount,
     accounts: Math.max(
       0,
       merchantPending - professionalPending - healthBeautyCount - tourismCount,
@@ -5231,6 +5259,7 @@ async function loadModerationPendingSummaryLite() {
     counts.cars +
     counts.used +
     counts.offers +
+    counts.globalShopping +
     counts.accounts +
     counts.tourism +
     counts.healthBeauty +
@@ -5244,6 +5273,7 @@ async function loadModerationPendingSummaryLite() {
     `c${counts.cars}`,
     `u${counts.used}`,
     `o${counts.offers}`,
+    `gs${counts.globalShopping}`,
     `a${counts.accounts}`,
     `t${counts.tourism}`,
     `hb${counts.healthBeauty}`,

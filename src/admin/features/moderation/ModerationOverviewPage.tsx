@@ -19,6 +19,7 @@ export function ModerationOverviewPage() {
     const cars = Number(counts?.cars || 0);
     const used = Number(counts?.used || 0);
     const offers = Number(counts?.offers || 0);
+    const globalShopping = Number(counts?.globalShopping || 0);
     const accounts = Number(counts?.accounts || 0);
     const tourism = Number(counts?.tourism || 0);
     const healthBeauty = Number(counts?.healthBeauty || 0);
@@ -31,6 +32,7 @@ export function ModerationOverviewPage() {
       cars,
       used,
       offers,
+      globalShopping,
       accounts,
       tourism,
       healthBeauty,
@@ -46,6 +48,11 @@ export function ModerationOverviewPage() {
     { to: '/admin/moderation/real-estate', label: 'عقارات', count: stats.realEstate },
     { to: '/admin/moderation/cars', label: 'سيارات', count: stats.cars },
     { to: '/admin/moderation/used', label: 'مستعمل', count: stats.used },
+    {
+      to: '/admin/moderation/global-shopping',
+      label: 'تسوق من الخارج',
+      count: stats.globalShopping,
+    },
     { to: '/admin/moderation/offers', label: 'عروض زبائن', count: stats.offers },
     { to: '/admin/moderation/accounts', label: 'حسابات متاجر', count: stats.accounts },
     { to: '/admin/moderation/tourism', label: 'سياحة', count: stats.tourism },
@@ -66,7 +73,12 @@ export function ModerationOverviewPage() {
           <div className="adm-stat-value">
             {loading
               ? '…'
-              : stats.products + stats.realEstate + stats.cars + stats.used + stats.offers}
+              : stats.products +
+                stats.realEstate +
+                stats.cars +
+                stats.used +
+                stats.globalShopping +
+                stats.offers}
           </div>
           <div className="adm-stat-label">منتجات وإعلانات</div>
         </div>
