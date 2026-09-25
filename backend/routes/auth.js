@@ -286,6 +286,18 @@ router.post('/send-code', authSendCodeLimiter, async (req, res) => {
       });
     }
 
+    // الأرقام المحلية التي تبدأ بـ 09 لا تُرسل إلى OTPIQ.
+    // يُنشأ الكود يدوياً ويظهر في لوحة الإدارة.
+    const { isManualAuthPhone, createAuthPhoneVerification } = require('../supabase_repo/auth_phone_verifications');
+    if (isManualAuthPhone(phone)) {
+      return res.json(
+        await createAuthPhoneVerification(phone, {
+          displayPhone: req.body?.phone,
+          channel,
+        })
+      );
+    }
+
     const verificationCode = generateOtp();
     const smsResult = await sendOtpViaOtpiq(phone, verificationCode, channel);
     await savePendingOtp(phone, {
@@ -333,6 +345,29 @@ router.post('/verify-code', authVerifyCodeLimiter, async (req, res) => {
       const token = await issueSessionToken(phone);
       return res.json({
         success: true,
+        token,
+        phoneNumber: normalizePhoneForDisplay(phone),
+        expiresInSeconds: 60 * 60 * 24 * 30,
+      });
+    }
+
+    // التحقق اليدوي للأرقام التي تبدأ بـ 09.
+    const { isManualAuthPhone, verifyAuthPhoneCode } = require('../supabase_repo/auth_phone_verifications');
+    if (isManualAuthPhone(phone)) {
+      try {
+        await verifyAuthPhoneCode(phone, code);
+      } catch (manualError) {
+        return res.status(400).json({
+          success: false,
+          message: manualError?.message || 'Invalid verification code.',
+        });
+      }
+      void ensurePlatformAdminAccess(phone).catch(() => {});
+      void ensureAppUser(phone).catch(() => {});
+      const token = await issueSessionToken(phone);
+      return res.json({
+        success: true,
+        manual: true,
         token,
         phoneNumber: normalizePhoneForDisplay(phone),
         expiresInSeconds: 60 * 60 * 24 * 30,

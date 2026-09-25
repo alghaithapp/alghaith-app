@@ -116,7 +116,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
     try {
       setState(() => _isSubmitting = true);
-      await _authApi.sendCode(
+      final result = await _authApi.sendCode(
         _toE164(phone),
         channel: _channelFor(_selectedMethod),
       );
@@ -127,7 +127,12 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
         _lastAutoSubmittedCode = null;
       });
       FocusScope.of(context).requestFocus(_codeFocusNode);
-      _showSnack('تم إرسال رمز التحقق');
+      _showSnack(
+        result.message ??
+            (result.manual
+                ? 'تم إنشاء الكود. سيرسله الأدمن إلى رقمك.'
+                : 'تم إرسال رمز التحقق'),
+      );
     } catch (e) {
       if (!mounted) return;
       final nextMethod = _nextFallback(_selectedMethod);

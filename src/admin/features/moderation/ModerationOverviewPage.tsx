@@ -57,7 +57,7 @@ export function ModerationOverviewPage() {
     },
     {
       to: '/admin/moderation/global-store-verifications',
-      label: 'توثيق أرقام المتاجر',
+      label: 'توثيق الأرقام والأكواد',
       count: stats.globalStoreVerifications,
     },
     { to: '/admin/moderation/offers', label: 'عروض زبائن', count: stats.offers },

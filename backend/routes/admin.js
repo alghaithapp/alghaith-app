@@ -690,6 +690,51 @@ router.post('/admin/global-store-verifications/:requestId/sent', async (req, res
   }
 });
 
+// ── Manual auth codes for local 09… numbers ──────────────────────────────
+router.get('/admin/auth-phone-verifications', async (req, res) => {
+  try {
+    const adminPhone = await requireAdminAccess(req, res);
+    if (!adminPhone) return;
+    const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
+    if (!adminRole) return;
+    const { listPendingAuthPhoneVerifications } = require('../supabase_repo/auth_phone_verifications');
+    return res.json(await listPendingAuthPhoneVerifications(adminPhone));
+  } catch (error) {
+    console.error('admin auth phone verifications error:', error);
+    const message = error?.message || 'Failed to load auth phone verifications.';
+    const status = message.includes('Admin access') ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.post('/admin/auth-phone-verifications/:requestId/sent', async (req, res) => {
+  try {
+    const adminPhone = await requireAdminAccess(req, res);
+    if (!adminPhone) return;
+    const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
+    if (!adminRole) return;
+    const { markAuthPhoneVerificationSent } = require('../supabase_repo/auth_phone_verifications');
+    const result = await markAuthPhoneVerificationSent(adminPhone, req.params.requestId);
+    await auditAdminAction(adminPhone, {
+      action: 'auth_phone_verification.sent',
+      entityType: 'auth_phone_verification_request',
+      entityId: req.params.requestId,
+      summaryAr: 'تسجيل إرسال كود دخول يدوي',
+      details: { phone: result.phone },
+    });
+    return res.json(result);
+  } catch (error) {
+    console.error('mark auth phone verification sent error:', error);
+    const message = error?.message || 'Failed to mark verification code as sent.';
+    const status = message.includes('Admin access')
+      ? 403
+      : message.includes('غير موجود')
+        ? 404
+        : 400;
+    return res.status(status).json({ message });
+  }
+});
+
 // ── Global shopping stores: products moderation ─────────────────────────
 // المتاجر نفسها لا تحتاج موافقة. المراجعة تخص المنتجات المنشورة داخلها فقط.
 router.get('/admin/global-store-products/pending', async (req, res) => {

@@ -377,6 +377,258 @@ async function parseJsonSafely(response) {
   }
 }
 
+// ── Manual auth codes for local 09… numbers ────────────────────────────────
+const MANUAL_AUTH_TABLE = 'auth_phone_verification_requests';
+const MANUAL_AUTH_TTL_SECONDS = 15 * 60;
+const MANUAL_AUTH_MAX_ATTEMPTS = 5;
+const MANUAL_AUTH_CODE_LENGTH = 6;
+
+function manualAuthSecret(env) {
+  return String(
+    env.AUTH_PHONE_VERIFICATION_SECRET || env.SESSION_SECRET || ''
+  ).trim();
+}
+
+function supabaseRestBase(env) {
+  let base = String(env.SUPABASE_URL || '').trim();
+  if (base.endsWith('/rest/v1/')) base = base.slice(0, -'/rest/v1/'.length);
+  else if (base.endsWith('/rest/v1')) base = base.slice(0, -'/rest/v1'.length);
+  return base.replace(/\/+$/, '');
+}
+
+async function supabaseRest(env, path, options = {}) {
+  const base = supabaseRestBase(env);
+  const key = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!base || !key) {
+    const error = new Error('Supabase manual verification is not configured.');
+    error.statusCode = 503;
+    throw error;
+  }
+  const response = await fetch(`${base}/rest/v1/${path}`, {
+    ...options,
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+  });
+  const payload = await parseJsonSafely(response);
+  if (!response.ok) {
+    const message =
+      (payload && (payload.message || payload.error || payload.hint)) ||
+      `Supabase request failed with status ${response.status}`;
+    const error = new Error(String(message));
+    error.statusCode = response.status;
+    throw error;
+  }
+  return payload;
+}
+
+function bytesToBase64Url(bytes) {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function base64UrlToBytes(value) {
+  const normalized = String(value || '').replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+async function manualAuthKey(env) {
+  const secret = manualAuthSecret(env) || 'alghaith-local-auth-phone-verification';
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(secret));
+  return crypto.subtle.importKey('raw', digest, { name: 'AES-GCM' }, false, [
+    'encrypt',
+    'decrypt',
+  ]);
+}
+
+async function encryptManualAuthCode(env, code) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = new Uint8Array(
+    await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv },
+      await manualAuthKey(env),
+      encoder.encode(String(code))
+    )
+  );
+  // Web Crypto يعيد tag في آخر 16 بايت؛ نفصلها لتتوافق مع Node backend.
+  const tag = cipher.slice(-16);
+  const encrypted = cipher.slice(0, -16);
+  return [iv, tag, encrypted].map((part) => bytesToBase64Url(part)).join('.');
+}
+
+async function decryptManualAuthCode(env, value) {
+  try {
+    const [ivRaw, tagRaw, encryptedRaw] = String(value || '').split('.');
+    if (!ivRaw || !tagRaw || !encryptedRaw) return '';
+    const plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: base64UrlToBytes(ivRaw), tagLength: 128 },
+      await manualAuthKey(env),
+      new Uint8Array([...base64UrlToBytes(encryptedRaw), ...base64UrlToBytes(tagRaw)])
+    );
+    return new TextDecoder().decode(plain);
+  } catch (_) {
+    return '';
+  }
+}
+
+function isManualAuthPhone(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  return /^09\d{9}$/.test(digits) || /^989\d{9}$/.test(digits) || /^9649\d{9}$/.test(digits);
+}
+
+function generateManualAuthCode() {
+  return String(Math.floor(Math.random() * 10 ** MANUAL_AUTH_CODE_LENGTH)).padStart(
+    MANUAL_AUTH_CODE_LENGTH,
+    '0'
+  );
+}
+
+function displayPhoneForAdmin(value, canonical) {
+  const raw = String(value || canonical || '').trim();
+  const digits = raw.replace(/\D/g, '');
+  if (/^9649\d{9}$/.test(digits) && canonical.startsWith('98')) {
+    return `0${canonical.slice(2)}`;
+  }
+  return raw;
+}
+
+async function createManualAuthRequest(env, phone, options = {}) {
+  const canonical = String(phone || '').replace(/\D/g, '');
+  const recent = await supabaseRest(
+    env,
+    `${MANUAL_AUTH_TABLE}?select=*&phone=eq.${encodeURIComponent(canonical)}&order=created_at.desc&limit=1`
+  );
+  if (
+    Array.isArray(recent) &&
+    recent[0]?.created_at &&
+    Date.now() - new Date(recent[0].created_at).getTime() < 60_000
+  ) {
+    const error = new Error('انتظر دقيقة قبل طلب رمز جديد.');
+    error.statusCode = 429;
+    throw error;
+  }
+
+  await supabaseRest(
+    env,
+    `${MANUAL_AUTH_TABLE}?phone=eq.${encodeURIComponent(canonical)}&status=eq.pending`,
+    {
+      method: 'PATCH',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ status: 'expired', updated_at: new Date().toISOString() }),
+    }
+  );
+
+  const code = generateManualAuthCode();
+  const expiresAt = new Date(Date.now() + MANUAL_AUTH_TTL_SECONDS * 1000).toISOString();
+  const id =
+    typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const row = {
+    id: `auth-phone-verification-${id}`,
+    phone: canonical,
+    phone_display: displayPhoneForAdmin(options.displayPhone || phone, canonical),
+    channel: String(options.channel || 'sms').trim().toLowerCase() || 'sms',
+    code_ciphertext: await encryptManualAuthCode(env, code),
+    code_last4: code.slice(-4),
+    status: 'pending',
+    attempts: 0,
+    expires_at: expiresAt,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+  const inserted = await supabaseRest(env, `${MANUAL_AUTH_TABLE}?select=*`, {
+    method: 'POST',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify(row),
+  });
+  return {
+    success: true,
+    manual: true,
+    requestId: row.id,
+    phone: row.phone_display,
+    expiresAt,
+    message: 'تم إنشاء كود يدوي. سيرسله الأدمن إلى رقمك.',
+  };
+}
+
+async function verifyManualAuthCode(env, phone, code) {
+  const canonical = String(phone || '').replace(/\D/g, '');
+  const normalizedCode = String(code || '').replace(/\D/g, '');
+  if (normalizedCode.length !== MANUAL_AUTH_CODE_LENGTH) {
+    const error = new Error('أدخل رمز التحقق المكوّن من 6 أرقام.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const rows = await supabaseRest(
+    env,
+    `${MANUAL_AUTH_TABLE}?select=*&phone=eq.${encodeURIComponent(canonical)}&status=eq.pending&order=created_at.desc&limit=1`
+  );
+  const request = Array.isArray(rows) ? rows[0] : null;
+  if (!request) {
+    const error = new Error('لا يوجد طلب كود. اطلب رمزاً جديداً.');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (new Date(request.expires_at).getTime() <= Date.now()) {
+    await supabaseRest(env, `${MANUAL_AUTH_TABLE}?id=eq.${encodeURIComponent(request.id)}`, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ status: 'expired', updated_at: new Date().toISOString() }),
+    });
+    const error = new Error('انتهت صلاحية الكود. اطلب رمزاً جديداً.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const attempts = Number(request.attempts || 0);
+  if (attempts >= MANUAL_AUTH_MAX_ATTEMPTS) {
+    const error = new Error('انتهت عدد المحاولات. اطلب رمزاً جديداً.');
+    error.statusCode = 400;
+    throw error;
+  }
+  const expected = await decryptManualAuthCode(env, request.code_ciphertext);
+  if (!expected || !(await timingSafeEqualString(expected, normalizedCode))) {
+    const nextAttempts = attempts + 1;
+    await supabaseRest(env, `${MANUAL_AUTH_TABLE}?id=eq.${encodeURIComponent(request.id)}`, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        attempts: nextAttempts,
+        status: nextAttempts >= MANUAL_AUTH_MAX_ATTEMPTS ? 'expired' : 'pending',
+        updated_at: new Date().toISOString(),
+      }),
+    });
+    const error = new Error(
+      nextAttempts >= MANUAL_AUTH_MAX_ATTEMPTS
+        ? 'انتهت عدد المحاولات. اطلب رمزاً جديداً.'
+        : 'الكود غير صحيح. حاول مرة أخرى.'
+    );
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const verifiedAt = new Date().toISOString();
+  await supabaseRest(env, `${MANUAL_AUTH_TABLE}?id=eq.${encodeURIComponent(request.id)}`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({
+      status: 'verified',
+      verified_at: verifiedAt,
+      updated_at: verifiedAt,
+    }),
+  });
+  return { success: true, manual: true };
+}
+
 const DEFAULT_RAILWAY_ORIGIN = 'https://alghaith-app-production.up.railway.app';
 
 const EDGE_CACHEABLE_PATHS = new Set([
@@ -733,6 +985,30 @@ export default {
           );
         }
 
+        // الأرقام المحلية التي تبدأ بـ 09 لا ترسل إلى OTPIQ.
+        // ينشأ الكود في Supabase ويظهر في لوحة الإدارة.
+        if (isManualAuthPhone(normalizedPhone)) {
+          try {
+            return json(
+              await createManualAuthRequest(env, normalizedPhone, {
+                displayPhone: phone,
+                channel,
+              }),
+              200,
+              corsHeaders
+            );
+          } catch (manualError) {
+            return json(
+              {
+                success: false,
+                message: manualError?.message || 'Failed to create manual verification code.',
+              },
+              Number(manualError?.statusCode) || 400,
+              corsHeaders
+            );
+          }
+        }
+
         if (!env.OTPIQ_API_KEY) {
           return json(
             { success: false, message: 'OTPIQ_API_KEY is not configured.' },
@@ -847,6 +1123,30 @@ export default {
             429,
             corsHeaders
           );
+        }
+
+        if (isManualAuthPhone(normalizedPhone)) {
+          try {
+            await verifyManualAuthCode(env, normalizedPhone, code);
+          } catch (manualError) {
+            return json(
+              {
+                success: false,
+                message: manualError?.message || 'Invalid verification code.',
+              },
+              Number(manualError?.statusCode) || 400,
+              corsHeaders
+            );
+          }
+          if (!env.SESSION_SECRET) {
+            return json(
+              { success: false, message: 'SESSION_SECRET is not configured.' },
+              500,
+              corsHeaders
+            );
+          }
+          const manualSession = await issueAuthSession(normalizedPhone, env);
+          return json({ ...manualSession, manual: true }, 200, corsHeaders);
         }
 
         const storedCode = env.AUTH_KV

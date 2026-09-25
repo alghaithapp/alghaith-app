@@ -31,6 +31,7 @@ import type {
   ModerationPendingSummary,
   PendingProductSummary,
   GlobalStorePhoneVerificationRequest,
+  AuthPhoneVerificationRequest,
   ProductPlacementPayload,
   ProfessionalPreRegisterPayload,
   ProfessionalPreRegisterResponse,
@@ -452,6 +453,27 @@ export async function markGlobalStorePhoneVerificationSent(
   return request<GlobalStorePhoneVerificationRequest>(
     DATABASE_API_BASE_URL,
     `/db/admin/global-store-verifications/${encodeURIComponent(requestId)}/sent`,
+    { method: 'POST', token },
+  );
+}
+
+export async function loadAuthPhoneVerifications(
+  token: string,
+): Promise<AuthPhoneVerificationRequest[]> {
+  return request<AuthPhoneVerificationRequest[]>(
+    DATABASE_API_BASE_URL,
+    '/db/admin/auth-phone-verifications',
+    { token },
+  );
+}
+
+export async function markAuthPhoneVerificationSent(
+  token: string,
+  requestId: string,
+) {
+  return request<AuthPhoneVerificationRequest>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/auth-phone-verifications/${encodeURIComponent(requestId)}/sent`,
     { method: 'POST', token },
   );
 }

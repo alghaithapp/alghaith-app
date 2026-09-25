@@ -147,7 +147,7 @@ const navSections: NavSection[] = [
       },
       {
         to: '/admin/moderation/global-store-verifications',
-        label: 'توثيق أرقام المتاجر',
+        label: 'توثيق الأرقام والأكواد',
         icon: Shield,
         access: 'moderation',
       },

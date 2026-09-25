@@ -1,10 +1,15 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  loadAuthPhoneVerifications,
   loadGlobalStorePhoneVerifications,
+  markAuthPhoneVerificationSent,
   markGlobalStorePhoneVerificationSent,
 } from '../../../admin-api';
-import type { GlobalStorePhoneVerificationRequest } from '../../../admin-types';
+import type {
+  AuthPhoneVerificationRequest,
+  GlobalStorePhoneVerificationRequest,
+} from '../../../admin-types';
 import { useAdminToken } from '../../context/AuthContext';
 
 /**
@@ -36,6 +41,25 @@ export function GlobalStorePhoneVerificationsPage() {
     },
   });
 
+  const { data: authData = [], isLoading: authLoading } = useQuery({
+    queryKey: ['auth-phone-verifications'],
+    queryFn: () => loadAuthPhoneVerifications(token),
+    refetchOnMount: 'always',
+  });
+
+  const authSentMutation = useMutation({
+    mutationFn: (requestId: string) => markAuthPhoneVerificationSent(token, requestId),
+    onSuccess: () => {
+      setError(null);
+      setNotice('تم تسجيل إرسال كود الدخول. سيبقى الطلب معروضاً حتى يدخله المستخدم.');
+      queryClient.invalidateQueries({ queryKey: ['auth-phone-verifications'] });
+    },
+    onError: (mutationError) => {
+      setNotice(null);
+      setError(mutationError instanceof Error ? mutationError.message : 'تعذّر تسجيل الإرسال.');
+    },
+  });
+
   async function copyValue(value: string, label: string) {
     try {
       await navigator.clipboard.writeText(value);
@@ -50,14 +74,14 @@ export function GlobalStorePhoneVerificationsPage() {
   return (
     <div>
       <div className="adm-page-header">
-        <h2 style={{ margin: 0 }}>توثيق أرقام متاجر التسوق من الخارج</h2>
-        <span className="adm-badge adm-badge-warning">{data.length} طلب</span>
+        <h2 style={{ margin: 0 }}>توثيق أرقام المتاجر وأكواد الدخول اليدوية</h2>
+        <span className="adm-badge adm-badge-warning">{data.length + authData.length} طلب</span>
       </div>
 
       <div className="adm-card" style={{ marginBottom: 16 }}>
         <p className="adm-item-card-desc" style={{ margin: 0 }}>
-          أرسل الرمز لصاحب المتجر عبر واتساب أو الاتصال. لا يوجد إرسال تلقائي عبر OTPIQ.
-          الرمز صالح لمدة محدودة، ويُستخدم مرة واحدة فقط.
+          هذه الصفحة تجمع طلبات توثيق أرقام المتاجر وأكواد الدخول اليدوية للأرقام التي تبدأ بـ 09.
+          لا يوجد إرسال تلقائي عبر OTPIQ لهذه الطلبات؛ أرسل الرمز يدوياً من هنا.
         </p>
       </div>
 
@@ -80,6 +104,30 @@ export function GlobalStorePhoneVerificationsPage() {
               onCopyPhone={() => copyValue(item.phone, 'رقم المتجر')}
               onCopyCode={() => copyValue(item.code, 'رمز التحقق')}
               onMarkSent={() => sentMutation.mutate(item.id)}
+            />
+          ))}
+        </div>
+      )}
+
+      <div className="adm-section-title" style={{ margin: '28px 0 12px' }}>
+        أكواد الدخول اليدوية للأرقام التي تبدأ بـ 09
+      </div>
+      {authLoading ? (
+        <p style={{ color: 'var(--adm-muted)' }}>جاري تحميل أكواد الدخول...</p>
+      ) : authData.length === 0 ? (
+        <div className="adm-card">
+          <p style={{ margin: 0, color: 'var(--adm-muted)' }}>لا توجد أكواد دخول يدوية حالياً.</p>
+        </div>
+      ) : (
+        <div className="adm-stack-list">
+          {authData.map((item) => (
+            <AuthCodeCard
+              key={item.id}
+              item={item}
+              busy={authSentMutation.isPending}
+              onCopyPhone={() => copyValue(item.phoneDisplay, 'رقم المستخدم')}
+              onCopyCode={() => copyValue(item.code, 'كود الدخول')}
+              onMarkSent={() => authSentMutation.mutate(item.id)}
             />
           ))}
         </div>
@@ -138,6 +186,63 @@ function VerificationCard({
         </button>
         <button className="adm-btn adm-btn-primary" type="button" disabled={busy || expired} onClick={onMarkSent}>
           تسجيل أنني أرسلت الرمز
+        </button>
+      </div>
+    </article>
+  );
+}
+
+function AuthCodeCard({
+  item,
+  busy,
+  onCopyPhone,
+  onCopyCode,
+  onMarkSent,
+}: {
+  item: AuthPhoneVerificationRequest;
+  busy: boolean;
+  onCopyPhone: () => void;
+  onCopyCode: () => void;
+  onMarkSent: () => void;
+}) {
+  const expiresAt = new Date(item.expiresAt);
+  const expired = Number.isFinite(expiresAt.getTime()) && expiresAt.getTime() <= Date.now();
+
+  return (
+    <article className="adm-item-card">
+      <div className="adm-item-card-head">
+        <div className="adm-item-card-body">
+          <h3 className="adm-item-card-title">كود دخول يدوي</h3>
+          <p className="adm-item-card-desc" dir="ltr" style={{ fontSize: 18, fontWeight: 800 }}>
+            {item.phoneDisplay}
+          </p>
+          <p className="adm-item-card-desc">القناة المختارة: {item.channel === 'whatsapp' ? 'واتساب' : 'SMS'}</p>
+        </div>
+        <div style={{ textAlign: 'left' }}>
+          <div className="adm-badge adm-badge-warning" dir="ltr" style={{ fontSize: 22, letterSpacing: 3 }}>
+            {item.code}
+          </div>
+          <div style={{ fontSize: 11, color: 'var(--adm-muted)', marginTop: 4 }}>
+            المحاولات: {item.attempts}/{item.maxAttempts}
+          </div>
+        </div>
+      </div>
+
+      <div className="adm-item-card-meta">
+        <span>الحالة: {expired ? 'منتهي' : 'بانتظار الإدخال'}</span>
+        <span>ينتهي: {new Date(item.expiresAt).toLocaleString('ar')}</span>
+        {item.sentAt ? <span>تم تسجيل الإرسال: {new Date(item.sentAt).toLocaleString('ar')}</span> : null}
+      </div>
+
+      <div className="adm-contact-actions" style={{ marginTop: 12 }}>
+        <button className="adm-btn adm-btn-secondary" type="button" onClick={onCopyPhone}>
+          نسخ الرقم
+        </button>
+        <button className="adm-btn adm-btn-secondary" type="button" onClick={onCopyCode}>
+          نسخ الكود
+        </button>
+        <button className="adm-btn adm-btn-primary" type="button" disabled={busy || expired} onClick={onMarkSent}>
+          تسجيل أنني أرسلت الكود
         </button>
       </div>
     </article>

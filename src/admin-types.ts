@@ -1071,6 +1071,21 @@ export interface GlobalStorePhoneVerificationRequest {
   createdAt: string;
 }
 
+export interface AuthPhoneVerificationRequest {
+  id: string;
+  phone: string;
+  phoneDisplay: string;
+  channel: string;
+  code: string;
+  codeLast4?: string | null;
+  status: 'pending' | 'verified' | 'expired';
+  attempts: number;
+  maxAttempts: number;
+  expiresAt: string;
+  sentAt?: string | null;
+  createdAt: string;
+}
+
 export type ProductPlacementPayload = {
   category?: string;
   subCategory?: string;

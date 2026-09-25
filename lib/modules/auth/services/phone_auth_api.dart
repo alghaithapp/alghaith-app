@@ -4,6 +4,18 @@ import 'package:http/http.dart' as http;
 
 import '../../../core/config/app_config.dart';
 
+class PhoneAuthCodeResult {
+  const PhoneAuthCodeResult({
+    required this.manual,
+    this.message,
+    this.phoneNumber,
+  });
+
+  final bool manual;
+  final String? message;
+  final String? phoneNumber;
+}
+
 class PhoneAuthSession {
   const PhoneAuthSession({
     required this.token,
@@ -23,7 +35,10 @@ class PhoneAuthApi {
 
   Uri _uri(String path) => Uri.parse('$baseUrl$path');
 
-  Future<void> sendCode(String phone, {required String channel}) async {
+  Future<PhoneAuthCodeResult> sendCode(
+    String phone, {
+    required String channel,
+  }) async {
     final response = await http.post(
       _uri('/auth/send-code'),
       headers: const {'Content-Type': 'application/json'},
@@ -33,6 +48,18 @@ class PhoneAuthApi {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception(_extractMessage(response.body));
     }
+
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map) {
+        return PhoneAuthCodeResult(
+          manual: decoded['manual'] == true,
+          message: decoded['message']?.toString(),
+          phoneNumber: decoded['phoneNumber']?.toString(),
+        );
+      }
+    } catch (_) {}
+    return const PhoneAuthCodeResult(manual: false);
   }
 
   Future<PhoneAuthSession> verifyCode(String phone, String code) async {
