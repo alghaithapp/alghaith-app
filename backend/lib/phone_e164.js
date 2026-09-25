@@ -32,7 +32,7 @@ function normalizePhoneToE164Digits(phone) {
   let digits = digitsOnly(raw);
   if (!digits) return '';
 
-  // رقم مراجعي المتجر.
+  // رقم مراجع التطبيق.
   if (digits === '000000000') return '9647000000000';
 
   // 00 هي صيغة دولية مستخدمة شائعة.
