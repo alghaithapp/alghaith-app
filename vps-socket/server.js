@@ -55,8 +55,8 @@ function normalizeRoomPhone(value) {
 
 const PRIORITY_EXCLUSIVE_MS = 15 * 1000;
 const DEFAULT_PRIORITY_PHONE = '+9647714520553';
-/** كاظم عباس موسى — أول 15 ثانية حصرياً ثم الجميع. */
-const PRIORITY_CAPTAIN_ENABLED = true;
+/** معطّل مؤقتاً — الطلب يصل لجميع الكباتن من البداية. */
+const PRIORITY_CAPTAIN_ENABLED = false;
 
 function getPriorityCaptainPhone() {
   return (

@@ -1,3 +1,4 @@
+import { PendingGlobalStoreProductsPage } from './PendingGlobalStoreProductsPage';
 import { PendingProductsPage } from './PendingProductsPage';
 import { PendingOperatorsPage } from './PendingOperatorsPage';
 import { ProfessionalsListPage } from '../professionals/ProfessionalsListPage';
@@ -54,13 +55,7 @@ export function PendingOffersPage() {
 }
 
 export function PendingGlobalShoppingPage() {
-  return (
-    <PendingProductsPage
-      title="إعلانات التسوق من الخارج المعلقة"
-      categoryFilter="global_shopping"
-      emptyHint="لا توجد إعلانات تسوق من الخارج معلقة حالياً."
-    />
-  );
+  return <PendingGlobalStoreProductsPage />;
 }
 
 export function PendingTourismAccountsPage() {

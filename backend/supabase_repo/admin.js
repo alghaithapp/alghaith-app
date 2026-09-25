@@ -5069,6 +5069,10 @@ async function loadModerationPendingSummaryLite() {
     usedCount,
     offersCount,
     globalShoppingCount,
+    globalStoreProducts,
+    globalStoreProductsCount,
+    globalStoreVerifications,
+    globalStoreVerificationsCount,
     merchantPending,
     professionalPending,
     pendingMerchantAccounts,
@@ -5123,6 +5127,36 @@ async function loadModerationPendingSummaryLite() {
         .select('*', { count: 'exact', head: true })
         .eq('category', 'global_shopping')
         .eq('approval_status', 'pending'),
+    ),
+    softSelect('globalStoreProducts', (sb) =>
+      sb
+        .from('customer_global_store_products')
+        .select('id,name_ar,store_id,approval_status,is_approved,created_at')
+        .eq('approval_status', 'pending')
+        .eq('is_approved', false)
+        .order('created_at', { ascending: true })
+        .limit(40),
+    ),
+    softCount('globalStoreProducts', (sb) =>
+      sb
+        .from('customer_global_store_products')
+        .select('*', { count: 'exact', head: true })
+        .eq('approval_status', 'pending')
+        .eq('is_approved', false),
+    ),
+    softSelect('globalStoreVerifications', (sb) =>
+      sb
+        .from('customer_global_store_phone_verifications')
+        .select('id,store_id,status,created_at')
+        .eq('status', 'pending')
+        .order('created_at', { ascending: true })
+        .limit(40),
+    ),
+    softCount('globalStoreVerifications', (sb) =>
+      sb
+        .from('customer_global_store_phone_verifications')
+        .select('*', { count: 'exact', head: true })
+        .eq('status', 'pending'),
     ),
     softCount('merchants', (sb) =>
       sb
@@ -5184,6 +5218,28 @@ async function loadModerationPendingSummaryLite() {
     });
   }
 
+  for (const product of globalStoreProducts) {
+    const id = String(product.id || '').trim();
+    if (!id || productApprovalStatus(product) !== 'pending') continue;
+    items.push({
+      key: `global-store-product:${id}`,
+      type: 'product',
+      label: String(product.name_ar || product.name || 'منتج متجر خارجي').trim(),
+      reviewPath: '/admin/moderation/global-shopping',
+    });
+  }
+
+  for (const request of globalStoreVerifications) {
+    const id = String(request.id || '').trim();
+    if (!id) continue;
+    items.push({
+      key: `global-store-phone-verification:${id}`,
+      type: 'store_phone_verification',
+      label: 'طلب توثيق رقم متجر',
+      reviewPath: '/admin/moderation/global-store-verifications',
+    });
+  }
+
   let healthBeautyCount = 0;
   let tourismCount = 0;
   for (const row of pendingMerchantAccounts) {
@@ -5241,7 +5297,8 @@ async function loadModerationPendingSummaryLite() {
     cars: carsCount,
     used: usedCount,
     offers: offersCount,
-    globalShopping: globalShoppingCount,
+    globalShopping: globalShoppingCount + globalStoreProductsCount,
+    globalStoreVerifications: globalStoreVerificationsCount,
     accounts: Math.max(
       0,
       merchantPending - professionalPending - healthBeautyCount - tourismCount,
@@ -5260,6 +5317,7 @@ async function loadModerationPendingSummaryLite() {
     counts.used +
     counts.offers +
     counts.globalShopping +
+    (counts.globalStoreVerifications || 0) +
     counts.accounts +
     counts.tourism +
     counts.healthBeauty +
@@ -5274,6 +5332,7 @@ async function loadModerationPendingSummaryLite() {
     `u${counts.used}`,
     `o${counts.offers}`,
     `gs${counts.globalShopping}`,
+     `gsv${counts.globalStoreVerifications}`,
     `a${counts.accounts}`,
     `t${counts.tourism}`,
     `hb${counts.healthBeauty}`,

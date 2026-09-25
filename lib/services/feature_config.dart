@@ -37,6 +37,8 @@ class FeatureConfig {
   // ── Taxi ops ──────────────────────────────────────────────────────
   bool get taxiCancelDirect => _flag('taxi_cancel_direct', true);
   bool get taxiShowBanner => _flag('taxi_show_banner', true);
+  bool get expandingTaxiSearchEnabled =>
+      _flag('expanding_taxi_search_enabled', false);
 
   // ── Calls ─────────────────────────────────────────────────────────
   bool get callCancelledNotify => _flag('call_cancelled_notify', true);

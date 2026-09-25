@@ -12,10 +12,12 @@ const {
   listRestaurantStores,
   listCatalogProducts,
 } = require('../supabase_repo');
+const { isExpandingTaxiSearchEnabled } = require('../services/feature_flags_service');
 
 async function warmupPublicCaches() {
   const startedAt = Date.now();
   const tasks = [
+    isExpandingTaxiSearchEnabled(),
     remember('app:home-categories', DEFAULT_TTLS.homeCategories, getHomeCategoriesConfig),
     remember('marketplace:stats', DEFAULT_TTLS.marketplaceStats, getMarketplaceStats),
     remember('marketplace:shopping-stores:', DEFAULT_TTLS.storeLists, () =>

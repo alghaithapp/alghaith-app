@@ -6,6 +6,7 @@ import '../core/network/api_client.dart';
 import '../core/realtime/realtime_service.dart';
 import '../data/repositories/database_repository.dart';
 import '../models/app_models.dart';
+import '../models/global_store.dart';
 import '../models/home_category_platform_override.dart';
 import '../modules/taxi/models/taxi_request.dart';
 
@@ -223,14 +224,15 @@ class SupabaseService {
   static Future<Map<String, dynamic>> loadAdminReports(String phone) =>
       _db.loadAdminReports(phone);
 
-  static Future<Map<String, HomeCategoryPlatformOverride>> loadHomeCategoriesConfig() =>
-      _db.loadHomeCategoriesConfig();
+  static Future<Map<String, HomeCategoryPlatformOverride>>
+      loadHomeCategoriesConfig() => _db.loadHomeCategoriesConfig();
 
-  static Future<Map<String, HomeCategoryPlatformOverride>> saveHomeCategoriesConfig({
+  static Future<Map<String, HomeCategoryPlatformOverride>>
+      saveHomeCategoriesConfig({
     required String phone,
     required Map<String, HomeCategoryPlatformOverride> overrides,
   }) =>
-      _db.saveHomeCategoriesConfig(phone: phone, overrides: overrides);
+          _db.saveHomeCategoriesConfig(phone: phone, overrides: overrides);
   static Future<List<Map<String, dynamic>>> loadRealEstateListings({
     String? subCategoryId,
     String? listingMode,
@@ -254,13 +256,13 @@ class SupabaseService {
     int limit = 10,
     int offset = 0,
   }) =>
-      _db.loadRealEstateListingsPage(
-        subCategoryId: subCategoryId,
-        listingMode: listingMode,
-        neighborhood: neighborhood,
-        limit: limit,
-        offset: offset,
-      );
+          _db.loadRealEstateListingsPage(
+            subCategoryId: subCategoryId,
+            listingMode: listingMode,
+            neighborhood: neighborhood,
+            limit: limit,
+            offset: offset,
+          );
 
   static Future<Map<String, dynamic>?> loadCustomerProfile(String phone) =>
       _db.loadCustomerProfile(phone);
@@ -404,8 +406,9 @@ class SupabaseService {
   ) =>
       _db.updateCustomerGlobalShoppingListing(listing);
 
-  static Future<List<Map<String, dynamic>>> loadMyCustomerGlobalShoppingListings() =>
-      _db.loadMyCustomerGlobalShoppingListings();
+  static Future<List<Map<String, dynamic>>>
+      loadMyCustomerGlobalShoppingListings() =>
+          _db.loadMyCustomerGlobalShoppingListings();
 
   static Future<void> deleteCustomerGlobalShoppingListing(String listingId) =>
       _db.deleteCustomerGlobalShoppingListing(listingId);
@@ -457,8 +460,9 @@ class SupabaseService {
   ) =>
       _db.updateCustomerCarRequestListing(listing);
 
-  static Future<List<Map<String, dynamic>>> loadMyCustomerCarRequestListings() =>
-      _db.loadMyCustomerCarRequestListings();
+  static Future<List<Map<String, dynamic>>>
+      loadMyCustomerCarRequestListings() =>
+          _db.loadMyCustomerCarRequestListings();
 
   static Future<void> deleteCustomerCarRequestListing(String listingId) =>
       _db.deleteCustomerCarRequestListing(listingId);
@@ -484,7 +488,8 @@ class SupabaseService {
     int limit = 10,
     int offset = 0,
   }) =>
-      _db.loadMyCustomerRealEstateListingsPage(limit: limit, offset: offset);
+          _db.loadMyCustomerRealEstateListingsPage(
+              limit: limit, offset: offset);
 
   static Future<bool> hasMyCustomerRealEstateListings() =>
       _db.hasMyCustomerRealEstateListings();
@@ -536,10 +541,12 @@ class SupabaseService {
   }) =>
       _db.loadMyCustomerProfessionalProfile(professionId: professionId);
 
-  static Future<List<Map<String, dynamic>>> loadMyCustomerProfessionalProfiles() =>
-      _db.loadMyCustomerProfessionalProfiles();
+  static Future<List<Map<String, dynamic>>>
+      loadMyCustomerProfessionalProfiles() =>
+          _db.loadMyCustomerProfessionalProfiles();
 
-  static Future<bool> hasMyCustomerProfessionalProfile({String? professionId}) =>
+  static Future<bool> hasMyCustomerProfessionalProfile(
+          {String? professionId}) =>
       _db.hasMyCustomerProfessionalProfile(professionId: professionId);
 
   static Future<void> deleteCustomerProfessionalProfile({
@@ -623,7 +630,8 @@ class SupabaseService {
       _db.loadAllCouriers();
   static Future<List<Map<String, dynamic>>> loadAllDrivers() =>
       _db.loadAllDrivers();
-  static Future<void> deleteDriverAccount(String adminPhone, String driverPhone) =>
+  static Future<void> deleteDriverAccount(
+          String adminPhone, String driverPhone) =>
       _db.deleteDriverAccount(adminPhone, driverPhone);
 
   static Future<Map<String, dynamic>> toggleMerchantBazaarStatus({
@@ -779,45 +787,55 @@ class SupabaseService {
       _db.loadAllAdminAccounts();
   static Future<void> adminDeleteAccount(String targetPhone) =>
       _db.adminDeleteAccount(targetPhone);
-  static Future<void> adminSuspendAccount(String targetPhone, bool isSuspended) =>
+  static Future<void> adminSuspendAccount(
+          String targetPhone, bool isSuspended) =>
       _db.adminSuspendAccount(targetPhone, isSuspended);
 
   // ── Admin: App Update Policy ─────────────────────────────────
   static Future<Map<String, dynamic>> loadAdminAppUpdatePolicy() =>
       _db.loadAdminAppUpdatePolicy();
-  static Future<Map<String, dynamic>> saveAdminAppUpdatePolicy(Map<String, dynamic> policy) =>
+  static Future<Map<String, dynamic>> saveAdminAppUpdatePolicy(
+          Map<String, dynamic> policy) =>
       _db.saveAdminAppUpdatePolicy(policy);
 
   // ── Admin: Maintenance ───────────────────────────────────────
   static Future<Map<String, dynamic>> loadAdminMaintenancePolicy() =>
       _db.loadAdminMaintenancePolicy();
-  static Future<Map<String, dynamic>> saveAdminMaintenancePolicy(Map<String, dynamic> policy) =>
+  static Future<Map<String, dynamic>> saveAdminMaintenancePolicy(
+          Map<String, dynamic> policy) =>
       _db.saveAdminMaintenancePolicy(policy);
 
   // ── Admin: Admins ────────────────────────────────────────────
   static Future<List<Map<String, dynamic>>> loadAllAdmins() =>
       _db.loadAllAdmins();
-  static Future<Map<String, dynamic>> inviteAdmin(String targetPhone, {String? role, Map<String, dynamic>? permissions}) =>
+  static Future<Map<String, dynamic>> inviteAdmin(String targetPhone,
+          {String? role, Map<String, dynamic>? permissions}) =>
       _db.inviteAdmin(targetPhone, role: role, permissions: permissions);
-  static Future<void> updateAdminPermissions(String targetPhone, Map<String, dynamic> permissions) =>
+  static Future<void> updateAdminPermissions(
+          String targetPhone, Map<String, dynamic> permissions) =>
       _db.updateAdminPermissions(targetPhone, permissions);
   static Future<void> removeAdmin(String targetPhone) =>
       _db.removeAdmin(targetPhone);
 
   // ── Admin: Notifications ─────────────────────────────────────
-  static Future<List<Map<String, dynamic>>> loadAdminNotifications(bool unreadOnly) =>
+  static Future<List<Map<String, dynamic>>> loadAdminNotifications(
+          bool unreadOnly) =>
       _db.loadAdminNotifications(unreadOnly);
   static Future<void> markAdminNotificationsRead({List<String>? ids}) =>
       _db.markAdminNotificationsRead(ids: ids);
 
   // ── Admin: Pre-register ──────────────────────────────────────
-  static Future<Map<String, dynamic>> preRegisterMerchant(Map<String, dynamic> payload) =>
+  static Future<Map<String, dynamic>> preRegisterMerchant(
+          Map<String, dynamic> payload) =>
       _db.preRegisterMerchant(payload);
-  static Future<Map<String, dynamic>> preRegisterDriver(Map<String, dynamic> payload) =>
+  static Future<Map<String, dynamic>> preRegisterDriver(
+          Map<String, dynamic> payload) =>
       _db.preRegisterDriver(payload);
-  static Future<Map<String, dynamic>> preRegisterCourier(Map<String, dynamic> payload) =>
+  static Future<Map<String, dynamic>> preRegisterCourier(
+          Map<String, dynamic> payload) =>
       _db.preRegisterCourier(payload);
-  static Future<Map<String, dynamic>> preRegisterProfessional(Map<String, dynamic> payload) =>
+  static Future<Map<String, dynamic>> preRegisterProfessional(
+          Map<String, dynamic> payload) =>
       _db.preRegisterProfessional(payload);
 
   static Future<void> updateTaxiRequestStatus(
@@ -836,4 +854,55 @@ class SupabaseService {
         statusEn: statusEn,
         collectedFare: collectedFare,
       );
+
+  // ── Global Stores (التسوق من الخارج - نظام متاجر) ──────────────────
+  static Future<Map<String, dynamic>> saveCustomerGlobalStore(
+    Map<String, dynamic> store,
+  ) =>
+      _db.saveCustomerGlobalStore(store);
+
+  static Future<Map<String, dynamic>> updateCustomerGlobalStore(
+    Map<String, dynamic> store,
+  ) =>
+      _db.updateCustomerGlobalStore(store);
+
+  static Future<Map<String, dynamic>?> loadMyCustomerGlobalStore() =>
+      _db.loadMyCustomerGlobalStore();
+
+  static Future<Map<String, dynamic>?> loadCustomerGlobalStoreById(
+          String storeId) =>
+      _db.loadCustomerGlobalStoreById(storeId);
+
+  static Future<List<GlobalStore>> loadCustomerGlobalStores() async {
+    final rows = await _db.loadCustomerGlobalStores();
+    return rows.map(GlobalStore.fromMap).toList(growable: false);
+  }
+
+  static Future<Map<String, dynamic>> requestGlobalStorePhoneVerification() =>
+      _db.requestGlobalStorePhoneVerification();
+
+  static Future<Map<String, dynamic>> verifyGlobalStorePhone(String code) =>
+      _db.verifyGlobalStorePhone(code);
+
+  static Future<Map<String, dynamic>> saveGlobalStoreProduct(
+    Map<String, dynamic> product,
+  ) =>
+      _db.saveGlobalStoreProduct(product);
+
+  static Future<Map<String, dynamic>> updateGlobalStoreProduct(
+    Map<String, dynamic> product,
+  ) =>
+      _db.updateGlobalStoreProduct(product);
+
+  static Future<List<Map<String, dynamic>>> loadGlobalStoreProducts(
+    String storeId, {
+    bool onlyApproved = true,
+  }) =>
+      _db.loadGlobalStoreProducts(storeId, onlyApproved: onlyApproved);
+
+  static Future<List<Map<String, dynamic>>> loadMyGlobalStoreProducts() =>
+      _db.loadMyGlobalStoreProducts();
+
+  static Future<void> deleteGlobalStoreProduct(String productId) =>
+      _db.deleteGlobalStoreProduct(productId);
 }

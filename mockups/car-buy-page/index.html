@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title>موكاب — شراء سيارة | الغيث</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #145B66;
+      --primary-dark: #0F4F5C;
+      --primary-light: #1A6B78;
+      --accent: #F5A01D;
+      --accent-dark: #DB8E15;
+      --scaffold: #F2F2F7;
+      --card: #FFFFFF;
+      --text: #1A1A1A;
+      --muted: #6B7C80;
+      --line: #E4EAEC;
+      --soft: #F7F9FA;
+      --photo-well: #1C2224;
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      min-height: 100%;
+      font-family: "Cairo", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse 90% 55% at 88% -6%, rgba(245, 160, 29, 0.12), transparent 52%),
+        radial-gradient(ellipse 80% 50% at 6% 102%, rgba(20, 91, 102, 0.16), transparent 50%),
+        radial-gradient(ellipse 60% 40% at 50% 40%, rgba(15, 79, 92, 0.06), transparent 70%),
+        linear-gradient(180deg, #F7F9FA 0%, #E8EEF0 100%);
+    }
+
+    body {
+      display: flex;
+      justify-content: center;
+      padding: 28px 16px 48px;
+    }
+
+    .stage { width: min(420px, 100%); }
+
+    .stage-note {
+      text-align: center;
+      margin-bottom: 14px;
+    }
+    .stage-note .tag {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(20, 91, 102, 0.12);
+      color: var(--primary-dark);
+      font-size: 0.72rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .stage-note h1 {
+      font-size: 1.15rem;
+      font-weight: 900;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+    .stage-note p {
+      font-size: 0.84rem;
+      color: var(--muted);
+      line-height: 1.55;
+      font-weight: 600;
+    }
+
+    .phone {
+      background: #111;
+      border-radius: 38px;
+      padding: 11px;
+      box-shadow:
+        0 36px 90px rgba(0, 0, 0, 0.28),
+        0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+    }
+
+    .screen {
+      height: 820px;
+      border-radius: 28px;
+      overflow: hidden;
+      background: var(--scaffold);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .nav {
+      flex-shrink: 0;
+      background: linear-gradient(155deg, #178a82, var(--primary-dark));
+      color: #fff;
+      padding: 14px 14px 16px;
+      position: relative;
+      overflow: hidden;
+    }
+    .nav::after {
+      content: "";
+      position: absolute;
+      inset: auto -20% -40% 40%;
+      height: 120%;
+      background: radial-gradient(circle, rgba(245, 160, 29, 0.18), transparent 65%);
+      pointer-events: none;
+    }
+    .nav-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      position: relative;
+      z-index: 1;
+    }
+    .back,
+    .nav-action {
+      width: 38px;
+      height: 38px;
+      border: none;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.15s, transform 0.12s;
+    }
+    .back:hover,
+    .nav-action:hover { background: rgba(255, 255, 255, 0.24); }
+    .back:active,
+    .nav-action:active { transform: scale(0.94); }
+    .back:focus-visible,
+    .nav-action:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 2px;
+    }
+    .back { font-size: 1.2rem; font-weight: 700; }
+    .nav-action svg { width: 20px; height: 20px; }
+    .nav-title {
+      flex: 1;
+      min-width: 0;
+      text-align: center;
+    }
+    .nav-title h2 {
+      font-size: 1.08rem;
+      font-weight: 900;
+      letter-spacing: -0.01em;
+    }
+    .nav-spacer { width: 38px; flex-shrink: 0; }
+
+    .scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 14px 28px;
+      scrollbar-width: none;
+    }
+    .scroll::-webkit-scrollbar { display: none; }
+
+    .intro {
+      background: linear-gradient(135deg, rgba(20, 91, 102, 0.08), rgba(245, 160, 29, 0.08));
+      border: 1px solid rgba(20, 91, 102, 0.12);
+      border-radius: 14px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      animation: fadeUp 0.4s ease both;
+    }
+    .intro p {
+      font-size: 0.8rem;
+      line-height: 1.5;
+      color: var(--muted);
+      font-weight: 600;
+      text-align: center;
+    }
+
+    .publish-cta {
+      width: 100%;
+      border: none;
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+      font-family: inherit;
+      font-size: 0.98rem;
+      font-weight: 900;
+      color: #fff;
+      background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+      box-shadow: 0 12px 28px rgba(245, 160, 29, 0.32);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.15s, box-shadow 0.15s;
+      animation: fadeUp 0.45s ease both;
+      animation-delay: 0.04s;
+    }
+    .publish-cta svg {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+    .publish-cta:hover {
+      transform: scale(1.015);
+      box-shadow: 0 14px 32px rgba(245, 160, 29, 0.4);
+    }
+    .publish-cta:active {
+      transform: scale(0.975);
+      box-shadow: 0 6px 16px rgba(245, 160, 29, 0.28);
+    }
+    .publish-cta:focus-visible {
+      outline: 2px solid var(--accent-dark);
+      outline-offset: 2px;
+    }
+    .publish-cta.flashed {
+      background: linear-gradient(135deg, var(--primary-light), var(--primary-dark));
+      box-shadow: 0 12px 28px rgba(20, 91, 102, 0.28);
+    }
+
+    .search-wrap {
+      position: relative;
+      margin-bottom: 14px;
+      animation: fadeUp 0.45s ease both;
+      animation-delay: 0.08s;
+    }
+    .search-wrap svg {
+      position: absolute;
+      top: 50%;
+      right: 14px;
+      transform: translateY(-50%);
+      width: 18px;
+      height: 18px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .search-wrap input {
+      width: 100%;
+      border: 1.5px solid var(--line);
+      border-radius: 14px;
+      padding: 12px 42px 12px 14px;
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 600;
+      background: #fff;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .search-wrap input::placeholder {
+      color: #9AA8AC;
+      font-weight: 600;
+    }
+    .search-wrap input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(20, 91, 102, 0.1);
+    }
+
+    .listings {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .car-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: 0 8px 22px rgba(20, 91, 102, 0.05);
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.2s;
+      animation: fadeUp 0.5s ease both;
+    }
+    .car-card:nth-child(1) { animation-delay: 0.12s; }
+    .car-card:nth-child(2) { animation-delay: 0.2s; }
+    .car-card:nth-child(3) { animation-delay: 0.28s; }
+    .car-card:nth-child(4) { animation-delay: 0.36s; }
+    .car-card:hover {
+      box-shadow: 0 14px 32px rgba(20, 91, 102, 0.1);
+    }
+    .car-card:active { transform: scale(0.985); }
+    .car-card:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    .photo-well {
+      position: relative;
+      height: 168px;
+      background: var(--photo-well);
+      overflow: hidden;
+    }
+    .photo-well img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.35s ease;
+    }
+    .car-card:hover .photo-well img {
+      transform: scale(1.03);
+    }
+    .photo-well::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        180deg,
+        transparent 55%,
+        rgba(15, 20, 22, 0.35) 100%
+      );
+      pointer-events: none;
+    }
+
+    .fav {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      z-index: 2;
+      width: 36px;
+      height: 36px;
+      border: none;
+      border-radius: 12px;
+      background: rgba(15, 20, 22, 0.55);
+      backdrop-filter: blur(8px);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: transform 0.15s, background 0.15s, color 0.15s;
+    }
+    .fav svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .fav:hover { background: rgba(15, 20, 22, 0.7); }
+    .fav:active,
+    .fav.pop { transform: scale(1.18); }
+    .fav.on {
+      color: #EF4444;
+      background: rgba(255, 255, 255, 0.92);
+    }
+    .fav.on svg { fill: currentColor; stroke: currentColor; }
+    .fav:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .card-body {
+      padding: 12px 14px 14px;
+    }
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .car-name {
+      font-size: 0.95rem;
+      font-weight: 900;
+      color: var(--text);
+      line-height: 1.35;
+    }
+    .car-price {
+      flex-shrink: 0;
+      font-size: 0.98rem;
+      font-weight: 900;
+      color: var(--primary);
+      direction: ltr;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 8px;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: var(--soft);
+      color: var(--muted);
+      border: 1px solid var(--line);
+    }
+    .chip.year {
+      background: rgba(20, 91, 102, 0.08);
+      color: var(--primary-dark);
+      border-color: rgba(20, 91, 102, 0.14);
+      font-weight: 800;
+    }
+    .chip.color .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(0, 0, 0, 0.12);
+      flex-shrink: 0;
+    }
+    .loc {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    .loc svg {
+      width: 13px;
+      height: 13px;
+      flex-shrink: 0;
+      opacity: 0.85;
+    }
+
+    .toast {
+      position: absolute;
+      left: 50%;
+      bottom: 28px;
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(15, 79, 92, 0.94);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 14px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 10;
+      transition: opacity 0.25s, transform 0.25s;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 480px) {
+      body { padding: 0; background: var(--scaffold); }
+      .stage-note { display: none; }
+      .phone { border-radius: 0; padding: 0; box-shadow: none; background: transparent; }
+      .screen { height: 100dvh; border-radius: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="stage-note">
+      <div class="tag">موكاب · سيارات · شراء</div>
+      <h1>موكاب — شراء سيارة | الغيث</h1>
+      <p>تصفّح السيارات المعروضة للبيع — ونشر إعلانك من نفس الشاشة عبر زر «انشر سيارتك للبيع».</p>
+    </div>
+
+    <div class="phone">
+      <div class="screen">
+        <header class="nav">
+          <div class="nav-row">
+            <button class="back" type="button" aria-label="رجوع">›</button>
+            <div class="nav-title">
+              <h2>شراء سيارة</h2>
+            </div>
+            <button class="nav-action" type="button" aria-label="سياراتي" title="سياراتي">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-10z"/>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="scroll">
+          <div class="intro">
+            <p>تصفح السيارات المعروضة للبيع</p>
+          </div>
+
+          <button class="publish-cta" type="button" id="publishBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14"/>
+            </svg>
+            انشر سيارتك للبيع
+          </button>
+
+          <div class="search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/>
+              <path d="M20 20l-3.5-3.5"/>
+            </svg>
+            <input type="search" placeholder="ابحث في السيارات المعروضة للبيع" aria-label="بحث" />
+          </div>
+
+          <div class="listings" id="listings">
+            <article class="car-card" tabindex="0" role="button" aria-label="تويوتا كامري ٢٠٢١">
+              <div class="photo-well">
+                <img src="assets/car-sedan-camry.png" alt="تويوتا كامري بيضاء" />
+                <button class="fav" type="button" aria-label="إضافة للمفضلة" aria-pressed="false">
+                  <svg viewBox="0 0 24 24"><path d="M12 21s-7.2-4.35-9.6-8.4C.8 9.6 2.1 6 5.4 6c1.8 0 3.1 1 3.9 2.1C10.1 7 11.4 6 13.2 6c3.3 0 4.6 3.6 3 6.6C19.2 16.65 12 21 12 21z"/></svg>
+                </button>
+              </div>
+              <div class="card-body">
+                <div class="card-top">
+                  <h3 class="car-name">تويوتا كامري SE</h3>
+                  <div class="car-price">$18,500</div>
+                </div>
+                <div class="meta-row">
+                  <span class="chip year">2021</span>
+                  <span class="chip color"><span class="swatch" style="background:#F5F5F5"></span>أبيض</span>
+                </div>
+                <div class="loc">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 14.5 9 2.5 2.5 0 0 1 12 11.5z"/></svg>
+                  بغداد · الكرادة
+                </div>
+              </div>
+            </article>
+
+            <article class="car-card" tabindex="0" role="button" aria-label="هيونداي توسان ٢٠٢٠">
+              <div class="photo-well">
+                <img src="assets/car-suv-tucson.png" alt="هيونداي توسان فضية" />
+                <button class="fav" type="button" aria-label="إضافة للمفضلة" aria-pressed="false">
+                  <svg viewBox="0 0 24 24"><path d="M12 21s-7.2-4.35-9.6-8.4C.8 9.6 2.1 6 5.4 6c1.8 0 3.1 1 3.9 2.1C10.1 7 11.4 6 13.2 6c3.3 0 4.6 3.6 3 6.6C19.2 16.65 12 21 12 21z"/></svg>
+                </button>
+              </div>
+              <div class="card-body">
+                <div class="card-top">
+                  <h3 class="car-name">هيونداي توسان</h3>
+                  <div class="car-price">$22,900</div>
+                </div>
+                <div class="meta-row">
+                  <span class="chip year">2020</span>
+                  <span class="chip color"><span class="swatch" style="background:#A8B0B5"></span>فضي</span>
+                </div>
+                <div class="loc">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 14.5 9 2.5 2.5 0 0 1 12 11.5z"/></svg>
+                  البصرة · العشار
+                </div>
+              </div>
+            </article>
+
+            <article class="car-card" tabindex="0" role="button" aria-label="كيا ريو ٢٠١٩">
+              <div class="photo-well">
+                <img src="assets/car-hatch-rio.png" alt="كيا ريو حمراء" />
+                <button class="fav" type="button" aria-label="إضافة للمفضلة" aria-pressed="false">
+                  <svg viewBox="0 0 24 24"><path d="M12 21s-7.2-4.35-9.6-8.4C.8 9.6 2.1 6 5.4 6c1.8 0 3.1 1 3.9 2.1C10.1 7 11.4 6 13.2 6c3.3 0 4.6 3.6 3 6.6C19.2 16.65 12 21 12 21z"/></svg>
+                </button>
+              </div>
+              <div class="card-body">
+                <div class="card-top">
+                  <h3 class="car-name">كيا ريو هاتشباك</h3>
+                  <div class="car-price">$9,750</div>
+                </div>
+                <div class="meta-row">
+                  <span class="chip year">2019</span>
+                  <span class="chip color"><span class="swatch" style="background:#C62828"></span>أحمر</span>
+                </div>
+                <div class="loc">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 14.5 9 2.5 2.5 0 0 1 12 11.5z"/></svg>
+                  واسط · الصويرة
+                </div>
+              </div>
+            </article>
+
+            <article class="car-card" tabindex="0" role="button" aria-label="نيسان باترول ٢٠١٨">
+              <div class="photo-well">
+                <img src="assets/car-suv-patrol.png" alt="نيسان باترول سوداء" />
+                <button class="fav" type="button" aria-label="إضافة للمفضلة" aria-pressed="false">
+                  <svg viewBox="0 0 24 24"><path d="M12 21s-7.2-4.35-9.6-8.4C.8 9.6 2.1 6 5.4 6c1.8 0 3.1 1 3.9 2.1C10.1 7 11.4 6 13.2 6c3.3 0 4.6 3.6 3 6.6C19.2 16.65 12 21 12 21z"/></svg>
+                </button>
+              </div>
+              <div class="card-body">
+                <div class="card-top">
+                  <h3 class="car-name">نيسان باترول LE</h3>
+                  <div class="car-price">$34,000</div>
+                </div>
+                <div class="meta-row">
+                  <span class="chip year">2018</span>
+                  <span class="chip color"><span class="swatch" style="background:#1A1A1A"></span>أسود</span>
+                </div>
+                <div class="loc">
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 14.5 9 2.5 2.5 0 0 1 12 11.5z"/></svg>
+                  أربيل · عنكاوا
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const toast = document.getElementById('toast');
+    let toastTimer;
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 1800);
+    }
+
+    const publishBtn = document.getElementById('publishBtn');
+    publishBtn.addEventListener('click', () => {
+      publishBtn.classList.add('flashed');
+      publishBtn.textContent = 'جاري فتح نموذج النشر…';
+      showToast('فتح نموذج نشر السيارة');
+      setTimeout(() => {
+        publishBtn.classList.remove('flashed');
+        publishBtn.innerHTML =
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> انشر سيارتك للبيع';
+      }, 1600);
+    });
+
+    document.querySelectorAll('.fav').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const on = btn.classList.toggle('on');
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        btn.setAttribute('aria-label', on ? 'إزالة من المفضلة' : 'إضافة للمفضلة');
+        btn.classList.add('pop');
+        setTimeout(() => btn.classList.remove('pop'), 180);
+        showToast(on ? 'أُضيفت للمفضلة' : 'أُزيلت من المفضلة');
+      });
+    });
+
+    document.querySelectorAll('.car-card').forEach((card) => {
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          card.click();
+        }
+      });
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('.fav')) return;
+        const name = card.querySelector('.car-name')?.textContent || 'السيارة';
+        showToast('تفاصيل: ' + name);
+      });
+    });
+
+    document.querySelector('.nav-action')?.addEventListener('click', () => {
+      showToast('سياراتي — إعلاناتك');
+    });
+  </script>
+</body>
+</html>

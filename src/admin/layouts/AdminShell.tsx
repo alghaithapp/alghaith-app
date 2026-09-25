@@ -145,6 +145,12 @@ const navSections: NavSection[] = [
         badge: 'moderation',
         access: 'moderation',
       },
+      {
+        to: '/admin/moderation/global-store-verifications',
+        label: 'توثيق أرقام المتاجر',
+        icon: Shield,
+        access: 'moderation',
+      },
     ],
   },
   {

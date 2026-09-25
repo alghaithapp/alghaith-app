@@ -92,6 +92,14 @@ const FLAG_DEFINITIONS = [
     descriptionAr: 'بانر النظام عند وصول طلب',
     defaultValue: true,
   },
+  {
+    key: 'expanding_taxi_search_enabled',
+    group: 'taxi',
+    labelAr: 'رادار البحث المتوسّع',
+    descriptionAr:
+      'عند التشغيل: 1 كم أول 15 ثانية ثم +1 كم كل 15 ثانية (حتى 10 كم). عند الإيقاف: إشعار دفعة واحدة لكل الكباتن بدون شرط مسافة.',
+    defaultValue: false,
+  },
   // ── المكالمات ──
   {
     key: 'call_cancelled_notify',
@@ -209,7 +217,30 @@ async function saveFeatureFlags(patch = {}) {
     flags: nextFlags,
   };
   await updateConfig('feature_flags', payload);
+  bustExpandingTaxiSearchCache();
   return getAdminFeatureFlags();
+}
+
+const EXPANDING_TAXI_SEARCH_FLAG_TTL_MS = 30 * 1000;
+let _expandingTaxiSearchCache = { value: false, at: 0 };
+
+function bustExpandingTaxiSearchCache() {
+  _expandingTaxiSearchCache = { value: false, at: 0 };
+}
+
+async function isExpandingTaxiSearchEnabled() {
+  const now = Date.now();
+  if (now - _expandingTaxiSearchCache.at < EXPANDING_TAXI_SEARCH_FLAG_TTL_MS) {
+    return _expandingTaxiSearchCache.value;
+  }
+  const config = await getFeatureFlagsConfig();
+  const value = config.flags.expanding_taxi_search_enabled === true;
+  _expandingTaxiSearchCache = { value, at: now };
+  return value;
+}
+
+function isExpandingTaxiSearchEnabledSync() {
+  return _expandingTaxiSearchCache.value;
 }
 
 module.exports = {
@@ -220,4 +251,7 @@ module.exports = {
   saveFeatureFlags,
   normalizeFlags,
   defaultFlagsMap,
+  isExpandingTaxiSearchEnabled,
+  isExpandingTaxiSearchEnabledSync,
+  bustExpandingTaxiSearchCache,
 };

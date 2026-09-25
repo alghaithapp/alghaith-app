@@ -8,7 +8,6 @@ import '../../models/home_category_platform_override.dart';
 import '../../modules/taxi/models/taxi_request.dart';
 import '../models/account_snapshot.dart';
 
-
 /// الوصول إلى قاعدة البيانات عبر Railway فقط — لا اتصال مباشر بـ Supabase من التطبيق.
 class DatabaseRepository {
   DatabaseRepository._();
@@ -241,9 +240,8 @@ class DatabaseRepository {
         orderMap['id'] ??= map['id']?.toString();
         orderMap['statusKey'] ??=
             map['status_key']?.toString() ?? orderMap['status_key']?.toString();
-        orderMap['merchantPhone'] ??=
-            map['merchant_phone']?.toString() ??
-                orderMap['merchantPhone']?.toString();
+        orderMap['merchantPhone'] ??= map['merchant_phone']?.toString() ??
+            orderMap['merchantPhone']?.toString();
         final id = orderMap['id']?.toString().trim() ?? '';
         if (id.isEmpty) continue;
         orders.add(ActiveOrder.fromMap(orderMap));
@@ -413,7 +411,8 @@ class DatabaseRepository {
     );
   }
 
-  Future<Map<String, dynamic>> getDeviceTokenStatus({required String phone}) async {
+  Future<Map<String, dynamic>> getDeviceTokenStatus(
+      {required String phone}) async {
     final result = await ApiClient.instance.get(
       '/db/device-token/status',
       queryParameters: {'phone': _phone(phone)},
@@ -562,26 +561,32 @@ class DatabaseRepository {
   }
 
   Future<Map<String, dynamic>?> _loadCustomerProfile(String phone) async {
-    final result = await ApiClient.instance.get('/db/customer-profile', queryParameters: {'phone': phone});
+    final result = await ApiClient.instance
+        .get('/db/customer-profile', queryParameters: {'phone': phone});
     return result is Map ? Map<String, dynamic>.from(result) : null;
   }
 
   Future<List<String>> _loadCustomerAddresses(String phone) async {
-    final result = await ApiClient.instance.get('/db/customer-addresses', queryParameters: {'phone': phone});
+    final result = await ApiClient.instance
+        .get('/db/customer-addresses', queryParameters: {'phone': phone});
     if (result is! List) return const [];
     return result.map((e) => e.toString()).toList();
   }
 
   Future<List<String>> _loadCustomerFavoriteIds(String phone) async {
-    final result = await ApiClient.instance.get('/db/customer-favorites', queryParameters: {'phone': phone});
+    final result = await ApiClient.instance
+        .get('/db/customer-favorites', queryParameters: {'phone': phone});
     if (result is! List) return const [];
     return result.map((e) => e.toString()).toList();
   }
 
   Future<List<ActiveOrder>> _loadCustomerOrders(String phone) async {
-    final result = await ApiClient.instance.get('/db/customer-orders', queryParameters: {'phone': phone});
+    final result = await ApiClient.instance
+        .get('/db/customer-orders', queryParameters: {'phone': phone});
     if (result is! List) return const [];
-    return result.map((e) => ActiveOrder.fromMap(Map<String, dynamic>.from(e as Map))).toList();
+    return result
+        .map((e) => ActiveOrder.fromMap(Map<String, dynamic>.from(e as Map)))
+        .toList();
   }
 
   // ── دوال مساعدة — stubs للتوافق ──
@@ -593,7 +598,9 @@ class DatabaseRepository {
     );
     return result is Map ? Map<String, dynamic>.from(result) : const {};
   }
-  Future<Map<String, HomeCategoryPlatformOverride>> loadHomeCategoriesConfig() async {
+
+  Future<Map<String, HomeCategoryPlatformOverride>>
+      loadHomeCategoriesConfig() async {
     final result = await ApiClient.instance.get('/app/home-categories');
     if (result is! Map) return const {};
     final raw = result['overrides'] ?? result;
@@ -612,7 +619,8 @@ class DatabaseRepository {
     required String phone,
     required Map<String, HomeCategoryPlatformOverride> overrides,
   }) async {
-    final bodyOverrides = overrides.map((key, value) => MapEntry(key, value.toJson()));
+    final bodyOverrides =
+        overrides.map((key, value) => MapEntry(key, value.toJson()));
     final result = await ApiClient.instance.put(
       '/db/admin/home-categories',
       body: {
@@ -920,8 +928,10 @@ class DatabaseRepository {
     return const {};
   }
 
-  Future<List<Map<String, dynamic>>> loadMyCustomerGlobalShoppingListings() async {
-    final result = await ApiClient.instance.get('/db/customer/my-global-shopping');
+  Future<List<Map<String, dynamic>>>
+      loadMyCustomerGlobalShoppingListings() async {
+    final result =
+        await ApiClient.instance.get('/db/customer/my-global-shopping');
     if (result is! List) return const [];
     return result
         .whereType<Map>()
@@ -1211,7 +1221,8 @@ class DatabaseRepository {
     return null;
   }
 
-  Future<List<Map<String, dynamic>>> loadMyCustomerProfessionalProfiles() async {
+  Future<List<Map<String, dynamic>>>
+      loadMyCustomerProfessionalProfiles() async {
     final result =
         await ApiClient.instance.get('/db/customer/my-professionals');
     if (result is! List) return const [];
@@ -1281,9 +1292,7 @@ class DatabaseRepository {
       queryParameters: {'phone': _phone(phone)},
     );
     if (result is! List) return const [];
-    return result
-        .map((e) => Map<String, dynamic>.from(e as Map))
-        .toList();
+    return result.map((e) => Map<String, dynamic>.from(e as Map)).toList();
   }
 
   Future<void> saveMerchantOffer(
@@ -1315,9 +1324,7 @@ class DatabaseRepository {
       queryParameters: {'phone': _phone(phone)},
     );
     if (result is! List) return const [];
-    return result
-        .map((e) => Map<String, dynamic>.from(e as Map))
-        .toList();
+    return result.map((e) => Map<String, dynamic>.from(e as Map)).toList();
   }
 
   Future<void> saveUserState(String phone, Map<String, dynamic> state) async {
@@ -1517,12 +1524,14 @@ class DatabaseRepository {
       body: {
         'driverPhone': _phone(driverPhone),
         'reasonKey': reasonKey,
-        if (rejectionMessageAr != null) 'rejectionMessageAr': rejectionMessageAr,
+        if (rejectionMessageAr != null)
+          'rejectionMessageAr': rejectionMessageAr,
       },
     );
   }
 
-  Future<void> deleteDriverAccount(String adminPhone, String driverPhone) async {
+  Future<void> deleteDriverAccount(
+      String adminPhone, String driverPhone) async {
     await ApiClient.instance.delete(
       '/db/admin/driver',
       queryParameters: {
@@ -1542,7 +1551,8 @@ class DatabaseRepository {
       body: {
         'courierPhone': _phone(courierPhone),
         'reasonKey': reasonKey,
-        if (rejectionMessageAr != null) 'rejectionMessageAr': rejectionMessageAr,
+        if (rejectionMessageAr != null)
+          'rejectionMessageAr': rejectionMessageAr,
       },
     );
   }
@@ -1583,15 +1593,20 @@ class DatabaseRepository {
       body: {
         'merchantPhone': _phone(merchantPhone),
         'reasonKey': reasonKey,
-        if (rejectionMessageAr != null) 'rejectionMessageAr': rejectionMessageAr,
+        if (rejectionMessageAr != null)
+          'rejectionMessageAr': rejectionMessageAr,
       },
     );
   }
+
   // ── Admin: Accounts ──────────────────────────────────────────
   Future<List<Map<String, dynamic>>> loadAllAdminAccounts() async {
     final result = await ApiClient.instance.get('/db/admin/accounts');
     if (result is! List) return const [];
-    return result.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    return result
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
   }
 
   Future<void> adminDeleteAccount(String targetPhone) async {
@@ -1615,7 +1630,8 @@ class DatabaseRepository {
     return {};
   }
 
-  Future<Map<String, dynamic>> saveAdminAppUpdatePolicy(Map<String, dynamic> policy) async {
+  Future<Map<String, dynamic>> saveAdminAppUpdatePolicy(
+      Map<String, dynamic> policy) async {
     final result = await ApiClient.instance.put(
       '/db/admin/app-update-policy',
       body: policy,
@@ -1631,7 +1647,8 @@ class DatabaseRepository {
     return {};
   }
 
-  Future<Map<String, dynamic>> saveAdminMaintenancePolicy(Map<String, dynamic> policy) async {
+  Future<Map<String, dynamic>> saveAdminMaintenancePolicy(
+      Map<String, dynamic> policy) async {
     final result = await ApiClient.instance.put(
       '/db/admin/maintenance',
       body: policy,
@@ -1644,19 +1661,25 @@ class DatabaseRepository {
   Future<List<Map<String, dynamic>>> loadAllAdmins() async {
     final result = await ApiClient.instance.get('/db/admin/admins');
     if (result is! List) return const [];
-    return result.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    return result
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
   }
 
-  Future<Map<String, dynamic>> inviteAdmin(String targetPhone, {String? role, Map<String, dynamic>? permissions}) async {
+  Future<Map<String, dynamic>> inviteAdmin(String targetPhone,
+      {String? role, Map<String, dynamic>? permissions}) async {
     final body = <String, dynamic>{'targetPhone': _phone(targetPhone)};
     if (role != null) body['role'] = role;
     if (permissions != null) body['permissions'] = permissions;
-    final result = await ApiClient.instance.post('/db/admin/admin-invite', body: body);
+    final result =
+        await ApiClient.instance.post('/db/admin/admin-invite', body: body);
     if (result is Map) return Map<String, dynamic>.from(result);
     return {};
   }
 
-  Future<void> updateAdminPermissions(String targetPhone, Map<String, dynamic> permissions) async {
+  Future<void> updateAdminPermissions(
+      String targetPhone, Map<String, dynamic> permissions) async {
     await ApiClient.instance.put(
       '/db/admin/admin-permissions',
       body: {'targetPhone': _phone(targetPhone), 'permissions': permissions},
@@ -1671,11 +1694,15 @@ class DatabaseRepository {
   }
 
   // ── Admin: Notifications ─────────────────────────────────────
-  Future<List<Map<String, dynamic>>> loadAdminNotifications(bool unreadOnly) async {
+  Future<List<Map<String, dynamic>>> loadAdminNotifications(
+      bool unreadOnly) async {
     final qs = unreadOnly ? '?unreadOnly=true' : '';
     final result = await ApiClient.instance.get('/db/admin/notifications$qs');
     if (result is! List) return const [];
-    return result.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    return result
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
   }
 
   Future<void> markAdminNotificationsRead({List<String>? ids}) async {
@@ -1686,26 +1713,34 @@ class DatabaseRepository {
   }
 
   // ── Admin: Pre-register ──────────────────────────────────────
-  Future<Map<String, dynamic>> preRegisterMerchant(Map<String, dynamic> payload) async {
-    final result = await ApiClient.instance.post('/db/admin/merchant-pre-register', body: payload);
+  Future<Map<String, dynamic>> preRegisterMerchant(
+      Map<String, dynamic> payload) async {
+    final result = await ApiClient.instance
+        .post('/db/admin/merchant-pre-register', body: payload);
     if (result is Map) return Map<String, dynamic>.from(result);
     return {};
   }
 
-  Future<Map<String, dynamic>> preRegisterDriver(Map<String, dynamic> payload) async {
-    final result = await ApiClient.instance.post('/db/admin/driver-pre-register', body: payload);
+  Future<Map<String, dynamic>> preRegisterDriver(
+      Map<String, dynamic> payload) async {
+    final result = await ApiClient.instance
+        .post('/db/admin/driver-pre-register', body: payload);
     if (result is Map) return Map<String, dynamic>.from(result);
     return {};
   }
 
-  Future<Map<String, dynamic>> preRegisterCourier(Map<String, dynamic> payload) async {
-    final result = await ApiClient.instance.post('/db/admin/courier-pre-register', body: payload);
+  Future<Map<String, dynamic>> preRegisterCourier(
+      Map<String, dynamic> payload) async {
+    final result = await ApiClient.instance
+        .post('/db/admin/courier-pre-register', body: payload);
     if (result is Map) return Map<String, dynamic>.from(result);
     return {};
   }
 
-  Future<Map<String, dynamic>> preRegisterProfessional(Map<String, dynamic> payload) async {
-    final result = await ApiClient.instance.post('/db/admin/professional-pre-register', body: payload);
+  Future<Map<String, dynamic>> preRegisterProfessional(
+      Map<String, dynamic> payload) async {
+    final result = await ApiClient.instance
+        .post('/db/admin/professional-pre-register', body: payload);
     if (result is Map) return Map<String, dynamic>.from(result);
     return {};
   }
@@ -1808,8 +1843,10 @@ class DatabaseRepository {
       '/db/taxi/accept',
       body: {
         'requestId': requestId,
-        if (driverName != null && driverName.isNotEmpty) 'driverName': driverName,
-        if (vehicleType != null && vehicleType.isNotEmpty) 'vehicleModel': vehicleType,
+        if (driverName != null && driverName.isNotEmpty)
+          'driverName': driverName,
+        if (vehicleType != null && vehicleType.isNotEmpty)
+          'vehicleModel': vehicleType,
       },
     );
   }
@@ -1850,7 +1887,8 @@ class DatabaseRepository {
       body: {
         'imageBase64': imageBase64,
         'ownerType': ownerType,
-        if (ownerId != null && ownerId.trim().isNotEmpty) 'ownerId': ownerId.trim(),
+        if (ownerId != null && ownerId.trim().isNotEmpty)
+          'ownerId': ownerId.trim(),
         'role': role,
       },
     );
@@ -1936,5 +1974,132 @@ class DatabaseRepository {
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
         .toList();
+  }
+
+  // ── Global Stores (التسوق من الخارج - نظام متاجر) ──────────────────
+  Future<Map<String, dynamic>> saveCustomerGlobalStore(
+    Map<String, dynamic> store,
+  ) async {
+    final result = await ApiClient.instance.post(
+      '/db/customer/global-store',
+      body: store,
+    );
+    if (result is! Map) return const {};
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<Map<String, dynamic>> updateCustomerGlobalStore(
+    Map<String, dynamic> store,
+  ) async {
+    final result = await ApiClient.instance.put(
+      '/db/customer/global-store',
+      body: store,
+    );
+    if (result is! Map) return const {};
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<Map<String, dynamic>?> loadMyCustomerGlobalStore() async {
+    final result = await ApiClient.instance.get('/db/customer/global-store');
+    if (result is! Map || result.isEmpty) return null;
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<Map<String, dynamic>?> loadCustomerGlobalStoreById(
+      String storeId) async {
+    final result = await ApiClient.instance.get(
+      '/db/customer/global-store/$storeId',
+      authenticated: false,
+    );
+    if (result is! Map || result.isEmpty) return null;
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<List<Map<String, dynamic>>> loadCustomerGlobalStores() async {
+    final result = await ApiClient.instance.get(
+      '/db/customer/global-stores',
+      authenticated: false,
+    );
+    if (result is! List) return const [];
+    return result
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> requestGlobalStorePhoneVerification() async {
+    final result = await ApiClient.instance.post(
+      '/db/customer/global-store/verification/request',
+    );
+    return result is Map
+        ? Map<String, dynamic>.from(result)
+        : <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> verifyGlobalStorePhone(String code) async {
+    final result = await ApiClient.instance.post(
+      '/db/customer/global-store/verification/verify',
+      body: {'code': code},
+    );
+    return result is Map
+        ? Map<String, dynamic>.from(result)
+        : <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> saveGlobalStoreProduct(
+    Map<String, dynamic> product,
+  ) async {
+    final result = await ApiClient.instance.post(
+      '/db/customer/global-store/products',
+      body: product,
+    );
+    if (result is! Map) return const {};
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<Map<String, dynamic>> updateGlobalStoreProduct(
+    Map<String, dynamic> product,
+  ) async {
+    final result = await ApiClient.instance.put(
+      '/db/customer/global-store/products',
+      body: product,
+    );
+    if (result is! Map) return const {};
+    return Map<String, dynamic>.from(result);
+  }
+
+  Future<List<Map<String, dynamic>>> loadGlobalStoreProducts(
+    String storeId, {
+    bool onlyApproved = true,
+  }) async {
+    final result = await ApiClient.instance.get(
+      '/db/customer/global-store/$storeId/products',
+      authenticated: onlyApproved,
+      queryParameters: {
+        if (!onlyApproved) 'mine': 'true',
+      },
+    );
+    if (result is! List) return const [];
+    return result
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  Future<List<Map<String, dynamic>>> loadMyGlobalStoreProducts() async {
+    final result =
+        await ApiClient.instance.get('/db/customer/my-global-store-products');
+    if (result is! List) return const [];
+    return result
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  Future<void> deleteGlobalStoreProduct(String productId) async {
+    await ApiClient.instance.delete(
+      '/db/customer/global-store/products',
+      queryParameters: {'id': productId},
+    );
   }
 }

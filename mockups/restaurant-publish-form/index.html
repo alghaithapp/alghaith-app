@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title>موكاب — سجّل مطعمك | الغيث</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #145B66;
+      --primary-dark: #0F4F5C;
+      --primary-light: #1A6B78;
+      --accent: #F5A01D;
+      --accent-dark: #DB8E15;
+      --scaffold: #F2F2F7;
+      --card: #FFFFFF;
+      --text: #1A1A1A;
+      --muted: #6B7C80;
+      --line: #E4EAEC;
+      --soft: #F7F9FA;
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      min-height: 100%;
+      font-family: "Cairo", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse 90% 55% at 80% -10%, rgba(245, 160, 29, 0.16), transparent 55%),
+        radial-gradient(ellipse 80% 50% at 10% 100%, rgba(20, 91, 102, 0.12), transparent 50%),
+        linear-gradient(180deg, #F7F9FA 0%, #E8EEF0 100%);
+    }
+
+    body {
+      display: flex;
+      justify-content: center;
+      padding: 28px 16px 48px;
+    }
+
+    .stage { width: min(420px, 100%); }
+
+    .stage-note {
+      text-align: center;
+      margin-bottom: 14px;
+    }
+    .stage-note .tag {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(245, 160, 29, 0.16);
+      color: var(--accent-dark);
+      font-size: 0.72rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .stage-note h1 {
+      font-size: 1.15rem;
+      font-weight: 900;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+    .stage-note p {
+      font-size: 0.84rem;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    .phone {
+      background: #111;
+      border-radius: 38px;
+      padding: 11px;
+      box-shadow: 0 36px 90px rgba(0,0,0,0.28);
+    }
+
+    .screen {
+      height: 820px;
+      border-radius: 28px;
+      overflow: hidden;
+      background: var(--scaffold);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .nav {
+      flex-shrink: 0;
+      background: linear-gradient(155deg, var(--primary-light), var(--primary-dark));
+      color: #fff;
+      padding: 14px 16px 18px;
+    }
+    .nav-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .back {
+      width: 38px;
+      height: 38px;
+      border: none;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.16);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+    .nav h2 {
+      font-size: 1.05rem;
+      font-weight: 900;
+    }
+    .nav .sub {
+      margin-top: 2px;
+      font-size: 0.74rem;
+      opacity: 0.88;
+      font-weight: 600;
+    }
+
+    .scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 14px 110px;
+      scrollbar-width: none;
+    }
+    .scroll::-webkit-scrollbar { display: none; }
+
+    .intro {
+      background: linear-gradient(135deg, rgba(20,91,102,0.08), rgba(245,160,29,0.1));
+      border: 1px solid rgba(20,91,102,0.1);
+      border-radius: 16px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      animation: fadeUp 0.45s ease both;
+    }
+    .intro p {
+      font-size: 0.8rem;
+      line-height: 1.55;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .intro strong { color: var(--primary); font-weight: 800; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 8px 22px rgba(20, 91, 102, 0.04);
+      animation: fadeUp 0.5s ease both;
+    }
+    .card:nth-child(3) { animation-delay: 0.05s; }
+    .card:nth-child(4) { animation-delay: 0.1s; }
+    .card:nth-child(5) { animation-delay: 0.15s; }
+    .card:nth-child(6) { animation-delay: 0.2s; }
+
+    .section-title {
+      font-size: 0.9rem;
+      font-weight: 900;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+
+    .venue-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .venue-opt {
+      border: 2px solid var(--line);
+      border-radius: 14px;
+      padding: 14px 10px;
+      background: var(--soft);
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.18s, background 0.18s, transform 0.15s;
+    }
+    .venue-opt:active { transform: scale(0.97); }
+    .venue-opt.active {
+      border-color: var(--primary);
+      background: rgba(20, 91, 102, 0.07);
+    }
+    .venue-opt .emoji { font-size: 1.45rem; margin-bottom: 4px; }
+    .venue-opt .lbl {
+      font-size: 0.88rem;
+      font-weight: 900;
+      color: var(--text);
+    }
+    .venue-opt.active .lbl { color: var(--primary); }
+    .venue-opt .hint {
+      font-size: 0.68rem;
+      color: var(--muted);
+      font-weight: 600;
+      margin-top: 2px;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .chip {
+      border: 1.5px solid var(--line);
+      background: var(--soft);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .chip.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+      transform: scale(1.04);
+    }
+
+    .cover {
+      position: relative;
+      height: 150px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1.5px dashed rgba(20, 91, 102, 0.28);
+      background:
+        linear-gradient(145deg, rgba(20,91,102,0.12), rgba(245,160,29,0.14)),
+        var(--soft);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: border-color 0.2s, transform 0.15s;
+    }
+    .cover:hover { border-color: var(--primary); }
+    .cover:active { transform: scale(0.99); }
+    .cover-inner { text-align: center; color: var(--primary); }
+    .cover-inner .ico {
+      width: 46px;
+      height: 46px;
+      margin: 0 auto 8px;
+      border-radius: 14px;
+      background: rgba(255,255,255,0.85);
+      display: grid;
+      place-items: center;
+      font-size: 1.3rem;
+      box-shadow: 0 6px 16px rgba(20,91,102,0.1);
+      animation: softPulse 2.4s ease-in-out infinite;
+    }
+    .cover-inner .t1 { font-weight: 900; font-size: 0.88rem; }
+    .cover-inner .t2 { font-size: 0.72rem; color: var(--muted); font-weight: 600; margin-top: 2px; }
+
+    .field { margin-bottom: 10px; }
+    .field label {
+      display: block;
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .field input,
+    .field textarea {
+      width: 100%;
+      border: 1.5px solid var(--line);
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      background: var(--soft);
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+    }
+    .field textarea { min-height: 78px; resize: vertical; }
+    .field input:focus,
+    .field textarea:focus {
+      border-color: var(--primary);
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(20, 91, 102, 0.1);
+    }
+
+    .hours {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .map-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      border-radius: 14px;
+      border: 1.5px solid var(--line);
+      background: var(--soft);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .map-row:hover { border-color: var(--primary); background: #fff; }
+    .map-ico {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--primary-dark), var(--primary-light));
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 1.2rem;
+      flex-shrink: 0;
+    }
+    .map-text { flex: 1; min-width: 0; }
+    .map-text .a { font-weight: 900; font-size: 0.86rem; }
+    .map-text .b { font-size: 0.72rem; color: var(--muted); font-weight: 600; margin-top: 2px; }
+    .map-chevron { color: var(--muted); font-weight: 900; }
+
+    .cta-bar {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+      background: linear-gradient(180deg, rgba(242,242,247,0), var(--scaffold) 28%);
+    }
+    .cta {
+      width: 100%;
+      border: none;
+      border-radius: 16px;
+      padding: 14px 16px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 900;
+      color: #fff;
+      cursor: pointer;
+      background: linear-gradient(135deg, var(--accent-dark), var(--accent));
+      box-shadow: 0 10px 28px rgba(245, 160, 29, 0.38);
+      transition: transform 0.12s;
+    }
+    .cta:active { transform: scale(0.98); }
+
+    .cuisine-block { display: none; margin-top: 12px; }
+    .cuisine-block.show { display: block; animation: fadeUp 0.3s ease; }
+
+    #nameLabel::after { content: none; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes softPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="stage-note">
+      <span class="tag">موكاب — مقترح تصميم</span>
+      <h1>سجّل مطعمك أو كوفي الخاص بك</h1>
+      <p>صفحة النموذج بعد نقر زر التسجيل في قسم المطاعم والكافيهات</p>
+    </div>
+
+    <div class="phone">
+      <div class="screen">
+        <header class="nav">
+          <div class="nav-row">
+            <button class="back" type="button" aria-label="رجوع">›</button>
+            <div>
+              <h2 id="navTitle">سجّل مطعمك</h2>
+              <p class="sub">يظهر بعد موافقة الإدارة في القسم</p>
+            </div>
+          </div>
+        </header>
+
+        <div class="scroll">
+          <div class="intro">
+            <p>أدخل بيانات <strong id="introKind">مطعمك</strong> بدقة. بعد المراجعة يظهر للزبائن في قسم المطاعم والكافيهات وتبدأ باستقبال الطلبات.</p>
+          </div>
+
+          <div class="card">
+            <div class="section-title">النوع</div>
+            <div class="venue-grid">
+              <button type="button" class="venue-opt active" data-venue="restaurants" id="optRestaurant">
+                <div class="emoji">🍽️</div>
+                <div class="lbl">مطاعم</div>
+                <div class="hint">وجبات وتوصيل</div>
+              </button>
+              <button type="button" class="venue-opt" data-venue="cafes" id="optCafe">
+                <div class="emoji">☕</div>
+                <div class="lbl">كافيهات</div>
+                <div class="hint">مشروبات وضيافة</div>
+              </button>
+            </div>
+
+            <div class="cuisine-block show" id="cuisineBlock">
+              <div class="section-title" style="margin-top:4px">المطبخ</div>
+              <div class="chips" id="cuisineChips">
+                <button type="button" class="chip active">مشويات</button>
+                <button type="button" class="chip">وجبات سريعة</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="section-title">صورة الغلاف</div>
+            <div class="cover" role="button" tabindex="0">
+              <div class="cover-inner">
+                <div class="ico">📷</div>
+                <div class="t1">أضف صورة غلاف</div>
+                <div class="t2">واجهة المحل أو طبق مميز</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="section-title" id="dataTitle">بيانات المطعم</div>
+            <div class="field">
+              <label for="name" id="nameLabel">اسم المطعم</label>
+              <input id="name" type="text" placeholder="مثال: مشويات أبو أحمد" />
+            </div>
+            <div class="field">
+              <label for="desc">نبذة مختصرة (اختياري)</label>
+              <textarea id="desc" placeholder="عرّف الزبائن بمطبختك أو أجواء المكان"></textarea>
+            </div>
+            <div class="field">
+              <label for="wa">واتساب للتواصل</label>
+              <input id="wa" type="tel" placeholder="07XX XXX XXXX" inputmode="tel" />
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="section-title">الموقع والدوام</div>
+            <div class="field">
+              <label for="address">العنوان</label>
+              <input id="address" type="text" placeholder="المحافظة · المنطقة · أقرب نقطة دالة" />
+            </div>
+            <div class="map-row" role="button" tabindex="0">
+              <div class="map-ico">📍</div>
+              <div class="map-text">
+                <div class="a">حدّد الموقع على الخريطة</div>
+                <div class="b">مطلوب لظهورك للزبائن القريبين</div>
+              </div>
+              <div class="map-chevron">‹</div>
+            </div>
+            <div style="height:10px"></div>
+            <div class="hours">
+              <div class="field" style="margin:0">
+                <label for="open">يفتح</label>
+                <input id="open" type="text" placeholder="09:00" />
+              </div>
+              <div class="field" style="margin:0">
+                <label for="close">يغلق</label>
+                <input id="close" type="text" placeholder="23:00" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cta-bar">
+          <button class="cta" type="button">إرسال للمراجعة</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const optRestaurant = document.getElementById('optRestaurant');
+    const optCafe = document.getElementById('optCafe');
+    const cuisineBlock = document.getElementById('cuisineBlock');
+    const navTitle = document.getElementById('navTitle');
+    const introKind = document.getElementById('introKind');
+    const dataTitle = document.getElementById('dataTitle');
+    const nameLabel = document.getElementById('nameLabel');
+    const nameInput = document.getElementById('name');
+
+    function setVenue(kind) {
+      const isRestaurant = kind === 'restaurants';
+      optRestaurant.classList.toggle('active', isRestaurant);
+      optCafe.classList.toggle('active', !isRestaurant);
+      cuisineBlock.classList.toggle('show', isRestaurant);
+      navTitle.textContent = isRestaurant ? 'سجّل مطعمك' : 'سجّل كوفي الخاص بك';
+      introKind.textContent = isRestaurant ? 'مطعمك' : 'كوفي الخاص بك';
+      dataTitle.textContent = isRestaurant ? 'بيانات المطعم' : 'بيانات الكافيه';
+      nameLabel.textContent = isRestaurant ? 'اسم المطعم' : 'اسم الكافيه';
+      nameInput.placeholder = isRestaurant ? 'مثال: مشويات أبو أحمد' : 'مثال: كافيه الربيع';
+    }
+
+    optRestaurant.addEventListener('click', () => setVenue('restaurants'));
+    optCafe.addEventListener('click', () => setVenue('cafes'));
+
+    document.querySelectorAll('#cuisineChips .chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('#cuisineChips .chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+      });
+    });
+  </script>
+</body>
+</html>

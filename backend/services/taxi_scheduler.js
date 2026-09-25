@@ -7,8 +7,9 @@ const {
 } = require('../domains/taxi/repository/taxi');
 const { expireStaleOnlineDrivers } = require('../domains/taxi/repository/driver_locations');
 const { runDeliveryExpandingSearchWaves } = require('../supabase_repo/orders');
+const { WAVE_MS } = require('../lib/expanding_search_radius');
 
-const TAXI_SCHEDULER_INTERVAL_MS = 30 * 1000;
+const TAXI_SCHEDULER_INTERVAL_MS = WAVE_MS;
 const COMPLETION_REMINDER_INTERVAL_MS = 5 * 60 * 1000; // فحص التذكير كل 5 دقائق
 const STALE_DRIVER_CLEANUP_INTERVAL_MS = 30 * 60 * 1000; // كل 30 دقيقة
 let running = false;

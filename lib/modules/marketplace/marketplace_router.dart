@@ -1,4 +1,4 @@
-﻿import 'package:flutter/cupertino.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/catalog/marketplace_catalog.dart';
@@ -25,7 +25,8 @@ import 'screens/customer_car_request_screen.dart';
 class MarketplaceRouter {
   const MarketplaceRouter._();
 
-  static Widget screenForCategory(MarketplaceCategoryDefinition def, {bool hideBack = true}) {
+  static Widget screenForCategory(MarketplaceCategoryDefinition def,
+      {bool hideBack = true}) {
     switch (def.entryMode) {
       case CategoryEntryMode.directStores:
         return ShoppingStoresScreen(
@@ -162,7 +163,8 @@ class MarketplaceRouter {
       return;
     }
 
-    if (category.id == 'tourism' && (sub.id == 'hotels' || sub.id == 'flights')) {
+    if (category.id == 'tourism' &&
+        (sub.id == 'hotels' || sub.id == 'flights')) {
       Navigator.of(context).push(
         CupertinoPageRoute(
           builder: (_) => _ComingSoonFeatureScreen(

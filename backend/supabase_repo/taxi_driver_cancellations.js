@@ -301,6 +301,7 @@ async function driverCancelTaxiRequest(driverPhone, requestId, reason) {
       null,
       `ألغى الكابتن الرحلة: ${trimmedReason}`,
       id,
+      'driver'
     );
   } catch (pushError) {
     console.error('driver cancel customer push error:', pushError?.message || pushError);

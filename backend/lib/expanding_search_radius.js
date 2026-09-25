@@ -1,27 +1,42 @@
 /**
- * بحث متوسّع (رادار): مُعطّل — إشعار FCM مرة واحدة عند إنشاء الطلب فقط.
- * الإبقاء على الدوال للتوافق مع الشاشات/الاختبارات القديمة دون إعادة إرسال.
+ * بحث متوسّع (رادار): 1 كم أول 15 ثانية ثم +1 كم كل 15 ثانية.
+ * 10 موجات كحد أقصى (حتى 10 كم) خلال 5 دقائق.
+ * يُستخدم لإشعارات التكسي الاقتصادي وستاركس 11 فقط.
+ *
+ * التشغيل/الإيقاف من لوحة الأدمن: feature flag expanding_taxi_search_enabled.
  */
 
-const WAVE_MS = 30 * 1000;
+const WAVE_MS = 15 * 1000;
 const START_RADIUS_KM = 1;
 const STEP_KM = 1;
+const MAX_WAVES = 10;
+const MAX_RADIUS_KM = 10;
 const SEARCH_TIMEOUT_MS = 300 * 1000;
 
-/** رادار الإشعارات المتكرر متوقف — لا موجات إعادة إرسال. */
-function usesExpandingTaxiSearch(_taxiType) {
-  return false;
+function normalizeTaxiType(value) {
+  return String(value || 'economic')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '');
+}
+
+/** هل نوع التكسي يدعم موجات البحث المتوسّع (عند تفعيل العلم من الأدمن)؟ */
+function usesExpandingTaxiSearch(taxiType) {
+  const type = normalizeTaxiType(taxiType);
+  return type === 'economic' || type === 'starx11';
 }
 
 function matchingWaveIndex(createdAt, nowMs = Date.now()) {
   const start = Date.parse(createdAt);
   const origin = Number.isFinite(start) ? start : nowMs;
   const elapsed = Math.max(0, nowMs - origin);
-  return Math.floor(elapsed / WAVE_MS);
+  const raw = Math.floor(elapsed / WAVE_MS);
+  return Math.min(raw, MAX_WAVES - 1);
 }
 
 function matchingRadiusKm(createdAt, nowMs = Date.now()) {
-  return START_RADIUS_KM + matchingWaveIndex(createdAt, nowMs) * STEP_KM;
+  const radius = START_RADIUS_KM + matchingWaveIndex(createdAt, nowMs) * STEP_KM;
+  return Math.min(radius, MAX_RADIUS_KM);
 }
 
 function isWithinSearchTimeout(createdAt, nowMs = Date.now()) {
@@ -34,6 +49,8 @@ module.exports = {
   WAVE_MS,
   START_RADIUS_KM,
   STEP_KM,
+  MAX_WAVES,
+  MAX_RADIUS_KM,
   SEARCH_TIMEOUT_MS,
   usesExpandingTaxiSearch,
   matchingWaveIndex,

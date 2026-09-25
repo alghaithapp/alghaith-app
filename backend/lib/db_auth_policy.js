@@ -18,12 +18,17 @@ const PUBLIC_DB_PATHS = Object.freeze([
   '/marketplace-stats',
   '/validate-promo',
   '/real-estate-listings',
+  '/customer/global-stores',
   '/kashier/login',
 ]);
 
 function isPublicDbPath(path) {
   const normalized = String(path || '').split('?')[0];
-  return PUBLIC_DB_PATHS.includes(normalized);
+  if (PUBLIC_DB_PATHS.includes(normalized)) return true;
+  // المتاجر ومحتواها العام متاح للتصفح دون تسجيل دخول.
+  // أما /customer/global-store و /products alone فمسارات إدارة وتحتاج جلسة.
+  if (normalized === '/customer/global-store/products') return false;
+  return /^\/customer\/global-store\/[^/]+(?:\/products)?$/.test(normalized);
 }
 
 /**

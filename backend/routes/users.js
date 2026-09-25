@@ -623,6 +623,172 @@ router.delete('/customer/global-shopping', async (req, res) => {
   }
 });
 
+// ── Customer global stores (التسوق من الخارج - نظام متاجر) ────────────────
+
+async function saveCustomerGlobalStoreRoute(req, res) {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { saveCustomerGlobalStore } = require('../supabase_repo/customer_global_stores');
+    const row = await saveCustomerGlobalStore(phone, req.body || {});
+    return res.json(row);
+  } catch (error) {
+    console.error('save customer global store error:', error);
+    const message = error?.message || 'Failed to save global store.';
+    const status = /أدخل|غير مصرح|موقوف/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+}
+
+router.post('/customer/global-store', saveCustomerGlobalStoreRoute);
+router.put('/customer/global-store', saveCustomerGlobalStoreRoute);
+
+router.get('/customer/global-store', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { getCustomerGlobalStore } = require('../supabase_repo/customer_global_stores');
+    return res.json(await getCustomerGlobalStore(phone));
+  } catch (error) {
+    console.error('get customer global store error:', error);
+    return res.status(500).json({ message: error?.message || 'Failed to load global store.' });
+  }
+});
+
+router.post('/customer/global-store/verification/request', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { createCustomerGlobalStorePhoneVerification } = require('../supabase_repo/customer_global_stores');
+    return res.json(await createCustomerGlobalStorePhoneVerification(phone));
+  } catch (error) {
+    console.error('create global store phone verification error:', error);
+    const message = error?.message || 'Failed to create phone verification request.';
+    const status = /توثيق|رقم|إنشاء|موقوف|انتظر/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.post('/customer/global-store/verification/verify', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { verifyCustomerGlobalStorePhone } = require('../supabase_repo/customer_global_stores');
+    return res.json(await verifyCustomerGlobalStorePhone(phone, req.body?.code));
+  } catch (error) {
+    console.error('verify global store phone error:', error);
+    const message = error?.message || 'Failed to verify phone.';
+    const status = /رمز|توثيق|محاولات|صلاحية|إنشاء|أدخل/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+// عام: قائمة المتاجر، بدون جلسة.
+router.get('/customer/global-stores', async (req, res) => {
+  try {
+    const { listCustomerGlobalStores } = require('../supabase_repo/customer_global_stores');
+    const rows = await listCustomerGlobalStores({
+      limit: parseQueryValue(req.query.limit) || 60,
+      offset: parseQueryValue(req.query.offset) || 0,
+    });
+    return res.json(rows);
+  } catch (error) {
+    console.error('list customer global stores error:', error);
+    return res.status(500).json({ message: error?.message || 'Failed to load global stores.' });
+  }
+});
+
+router.get('/customer/global-store/:storeId', async (req, res) => {
+  try {
+    const { getCustomerGlobalStoreById } = require('../supabase_repo/customer_global_stores');
+    const row = await getCustomerGlobalStoreById(req.params.storeId);
+    if (!row) return res.status(404).json({ message: 'المتجر غير متاح.' });
+    return res.json(row);
+  } catch (error) {
+    console.error('get customer global store by id error:', error);
+    return res.status(500).json({ message: error?.message || 'Failed to load global store.' });
+  }
+});
+
+router.post('/customer/global-store/products', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { saveCustomerGlobalStoreProduct } = require('../supabase_repo/customer_global_stores');
+    return res.json(await saveCustomerGlobalStoreProduct(phone, req.body || {}));
+  } catch (error) {
+    console.error('save customer global store product error:', error);
+    const message = error?.message || 'Failed to save product.';
+    const status = /أدخل|غير مصرح|متوقف|غير موجود|ينتمي/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.put('/customer/global-store/products', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { saveCustomerGlobalStoreProduct } = require('../supabase_repo/customer_global_stores');
+    return res.json(await saveCustomerGlobalStoreProduct(phone, req.body || {}));
+  } catch (error) {
+    console.error('update customer global store product error:', error);
+    const message = error?.message || 'Failed to update product.';
+    const status = /أدخل|غير مصرح|متوقف|غير موجود|ينتمي/.test(message) ? 400 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+// عام افتراضياً: approved فقط. أضف mine=true لعرض منتجات صاحب المتجر فقط.
+router.get('/customer/global-store/:storeId/products', async (req, res) => {
+  try {
+    const manage = String(parseQueryValue(req.query.mine) || '').toLowerCase() === 'true';
+    const ownerPhone = manage ? requireOptionalAuthorizedPhone(req, res) : null;
+    if (manage && !ownerPhone) {
+      return res.status(401).json({ message: 'Missing authorization token.' });
+    }
+    const { listCustomerGlobalStoreProducts } = require('../supabase_repo/customer_global_stores');
+    const rows = await listCustomerGlobalStoreProducts(req.params.storeId, {
+      onlyApproved: !manage,
+      ownerPhone: ownerPhone || undefined,
+      limit: 200,
+    });
+    return res.json(rows);
+  } catch (error) {
+    console.error('list customer global store products error:', error);
+    return res.status(500).json({ message: error?.message || 'Failed to load products.' });
+  }
+});
+
+router.get('/customer/my-global-store-products', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const { listMyCustomerGlobalStoreProducts } = require('../supabase_repo/customer_global_stores');
+    return res.json(await listMyCustomerGlobalStoreProducts(phone));
+  } catch (error) {
+    console.error('list my customer global store products error:', error);
+    return res.status(500).json({ message: error?.message || 'Failed to load products.' });
+  }
+});
+
+router.delete('/customer/global-store/products', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const productId = String(
+      parseQueryValue(req.query.id) || req.body?.id || req.body?.productId || '',
+    ).trim();
+    if (!productId) return res.status(400).json({ message: 'Product id is required.' });
+    const { deleteCustomerGlobalStoreProduct } = require('../supabase_repo/customer_global_stores');
+    return res.json(await deleteCustomerGlobalStoreProduct(phone, productId));
+  } catch (error) {
+    console.error('delete customer global store product error:', error);
+    const message = error?.message || 'Failed to delete product.';
+    const status = /غير مصرح/.test(message) ? 403 : /غير موجود/.test(message) ? 404 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
 // ── Customer car sell listings (بيع سيارة من حساب الزبون) ───────────────
 
 router.post('/customer/cars', async (req, res) => {

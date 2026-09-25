@@ -645,6 +645,112 @@ router.put('/admin/product-approval', async (req, res) => {
   }
 });
 
+// ── Global shopping stores: phone verification requests ─────────────────
+router.get('/admin/global-store-verifications', async (req, res) => {
+  try {
+    const adminPhone = await requireAdminAccess(req, res);
+    if (!adminPhone) return;
+    const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
+    if (!adminRole) return;
+    const { listPendingGlobalStorePhoneVerifications } = require('../supabase_repo/customer_global_stores');
+    return res.json(await listPendingGlobalStorePhoneVerifications(adminPhone));
+  } catch (error) {
+    console.error('admin global store verifications error:', error);
+    const message = error?.message || 'Failed to load global store verifications.';
+    const status = message.includes('Admin access') ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.post('/admin/global-store-verifications/:requestId/sent', async (req, res) => {
+  try {
+    const adminPhone = await requireAdminAccess(req, res);
+    if (!adminPhone) return;
+    const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
+    if (!adminRole) return;
+    const { markGlobalStorePhoneVerificationSent } = require('../supabase_repo/customer_global_stores');
+    const result = await markGlobalStorePhoneVerificationSent(adminPhone, req.params.requestId);
+    await auditAdminAction(adminPhone, {
+      action: 'global_store_phone_verification.sent',
+      entityType: 'customer_global_store_phone_verification',
+      entityId: req.params.requestId,
+      summaryAr: 'تسجيل إرسال رمز توثيق رقم متجر',
+      details: { storeId: result.storeId },
+    });
+    return res.json(result);
+  } catch (error) {
+    console.error('mark global store verification sent error:', error);
+    const message = error?.message || 'Failed to mark verification code as sent.';
+    const status = message.includes('Admin access')
+      ? 403
+      : message.includes('غير موجود')
+        ? 404
+        : 400;
+    return res.status(status).json({ message });
+  }
+});
+
+// ── Global shopping stores: products moderation ─────────────────────────
+// المتاجر نفسها لا تحتاج موافقة. المراجعة تخص المنتجات المنشورة داخلها فقط.
+router.get('/admin/global-store-products/pending', async (req, res) => {
+  try {
+    const adminPhone = await requireAdminAccess(req, res);
+    if (!adminPhone) return;
+    const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
+    if (!adminRole) return;
+    const { listPendingGlobalStoreProducts } = require('../supabase_repo/customer_global_stores');
+    return res.json(await listPendingGlobalStoreProducts({ limit: 200 }));
+  } catch (error) {
+    console.error('admin global store products pending error:', error);
+    const message = error?.message || 'Failed to load pending global store products.';
+    const status = message.includes('Admin access') ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.put('/admin/global-store-products/:productId/approval', async (req, res) => {
+  try {
+    const adminPhone = await requireAdminAccess(req, res);
+    if (!adminPhone) return;
+    const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
+    if (!adminRole) return;
+    const productId = String(req.params?.productId || '').trim();
+    if (!productId) return res.status(400).json({ message: 'productId is required.' });
+    const rawApproved = req.body?.isApproved ?? req.body?.approved;
+    const isApproved =
+      rawApproved === true || rawApproved === 'true' || rawApproved === 1 || rawApproved === '1';
+    const rejectionMessageAr = String(
+      req.body?.rejectionMessageAr ?? req.body?.rejection_message_ar ?? '',
+    ).trim();
+    const { reviewCustomerGlobalStoreProduct } = require('../supabase_repo/customer_global_stores');
+    const product = await reviewCustomerGlobalStoreProduct(
+      adminPhone,
+      productId,
+      isApproved,
+      rejectionMessageAr
+    );
+    await auditAdminAction(adminPhone, {
+      action: isApproved ? 'global_store_product.approve' : 'global_store_product.reject',
+      entityType: 'customer_global_store_product',
+      entityId: productId,
+      summaryAr: isApproved
+        ? `الموافقة على منتج متجر خارجي ${productId}`
+        : `رفض منتج متجر خارجي ${productId}`,
+      details: { merchantPhone: product?.merchant_phone || product?.owner_phone || '' },
+    });
+    return res.json(product);
+  } catch (error) {
+    console.error('admin global store product approval error:', error);
+    const message = error?.message || 'Failed to update global store product approval.';
+    const status = message.includes('Admin access')
+      ? 403
+      : message.includes('غير موجود')
+        ? 404
+        : 500;
+    return res.status(status).json({ message });
+  }
+});
+
 router.put('/admin/product-placement', async (req, res) => {
   try {
     const adminPhone = requireOptionalAuthorizedPhone(req, res);

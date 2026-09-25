@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../../../core/catalog/marketplace_catalog.dart';
 import '../../../core/catalog/marketplace_stats.dart';
@@ -58,12 +58,10 @@ class CustomerService extends ChangeNotifier {
   bool get isCustomer => _userRole == 'customer';
   bool get isMerchant => _userRole == 'merchant';
 
-  List<ListItem> get catalogItems =>
-      List<ListItem>.unmodifiable(_catalogItems);
+  List<ListItem> get catalogItems => List<ListItem>.unmodifiable(_catalogItems);
   MarketplaceStatsSnapshot? get marketplaceStats => _marketplaceStats;
   bool get marketplaceStatsLoading => _marketplaceStatsLoading;
-  List<ActiveOrder> get orders =>
-      List<ActiveOrder>.unmodifiable(_orders);
+  List<ActiveOrder> get orders => List<ActiveOrder>.unmodifiable(_orders);
   List<CartItem> get cart => _cart;
 
   String get merchantStoreName =>
@@ -76,14 +74,13 @@ class CustomerService extends ChangeNotifier {
       _toDoubleValue(_merchantStore?['lng']);
   String get merchantPhone =>
       (_merchantStore?['phone'] as String?)?.trim() ?? '';
-  String get merchantOpenTime => MerchantProfileFields.timeFromMap(
-      _merchantStore, isOpen: true);
-  String get merchantCloseTime => MerchantProfileFields.timeFromMap(
-      _merchantStore, isOpen: false);
-  bool get isMerchantStoreOpen =>
-      MerchantProfileFields.boolValue(
-          _merchantStore?['isOpen'] ?? _merchantStore?['is_open'],
-          fallback: true);
+  String get merchantOpenTime =>
+      MerchantProfileFields.timeFromMap(_merchantStore, isOpen: true);
+  String get merchantCloseTime =>
+      MerchantProfileFields.timeFromMap(_merchantStore, isOpen: false);
+  bool get isMerchantStoreOpen => MerchantProfileFields.boolValue(
+      _merchantStore?['isOpen'] ?? _merchantStore?['is_open'],
+      fallback: true);
   bool get hasCompletedMerchantProfile =>
       _merchantStore != null && merchantStoreName.isNotEmpty;
 
@@ -374,8 +371,7 @@ class CustomerService extends ChangeNotifier {
         final newItems = rows
             .map(_listItemFromCatalogRow)
             .where(
-              (item) =>
-                  item.isApproved && (item.merchantIsOpen ?? true),
+              (item) => item.isApproved && (item.merchantIsOpen ?? true),
             )
             .toList();
 
@@ -536,10 +532,10 @@ class CustomerService extends ChangeNotifier {
       descriptionAr: row['description_ar']?.toString() ?? '',
       descriptionEn: row['description_en']?.toString() ?? '',
       price: _resolveProductPrice(row),
-        rating: (row['rating'] as num?)?.toDouble(),
-        timesOrdered: (row['timesOrdered'] as num?)?.toInt() ??
-            (row['times_ordered'] as num?)?.toInt() ??
-            0,
+      rating: (row['rating'] as num?)?.toDouble(),
+      timesOrdered: (row['timesOrdered'] as num?)?.toInt() ??
+          (row['times_ordered'] as num?)?.toInt() ??
+          0,
       category: row['category']?.toString() ?? 'restaurant',
       originalCategory: row['category']?.toString() ?? 'restaurant',
       subCategory: row['sub_category']?.toString(),
@@ -582,6 +578,11 @@ class CustomerService extends ChangeNotifier {
       isApproved: (row['is_approved'] as bool?) ??
           (row['isApproved'] as bool?) ??
           false,
+      approvalStatus:
+          (row['approval_status'] ?? row['approvalStatus'])?.toString(),
+      rejectionMessageAr:
+          (row['rejection_message_ar'] ?? row['rejectionMessageAr'])
+              ?.toString(),
       carYear: () {
         final direct = (row['car_year'] as num?)?.toInt() ??
             (row['carYear'] as num?)?.toInt();
@@ -600,8 +601,8 @@ class CustomerService extends ChangeNotifier {
         ).color;
       }(),
       paymentMethod: () {
-        final direct =
-            row['payment_method']?.toString() ?? row['paymentMethod']?.toString();
+        final direct = row['payment_method']?.toString() ??
+            row['paymentMethod']?.toString();
         if (direct != null && direct.trim().isNotEmpty) return direct.trim();
         return _parseCarMetaFromDescription(
           row['description_ar']?.toString() ?? '',
@@ -644,8 +645,7 @@ class CustomerService extends ChangeNotifier {
     return trimmed;
   }
 
-  String _normalizeStoredPhone(String phone) =>
-      PhoneUtils.normalize(phone);
+  String _normalizeStoredPhone(String phone) => PhoneUtils.normalize(phone);
 
   double? _toDoubleValue(dynamic value) {
     if (value is num) return value.toDouble();

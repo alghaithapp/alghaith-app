@@ -22,8 +22,8 @@ import '../../widgets/taxi_open_trip_meter.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import '../../widgets/taxi_party_contact_buttons.dart';
 import '../../widgets/taxi_trip_chat_sheet.dart';
+import '../../widgets/taxi_search_waiting_panel.dart';
 import '../../widgets/taxi_trip_stage_strip.dart';
-import '../../widgets/taxi_waiting_car_lottie.dart';
 
 /// شاشة رحلة الزبون الموحدة: انتظار الكابتن ثم التتبع على نفس الخريطة والورقة.
 class TaxiLiveTrackingScreen extends StatefulWidget {
@@ -496,7 +496,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
   String get _searchHeadline {
     if (_secondsLeft <= 0) return 'انتهت مهلة البحث';
     if (_transferred) return 'تم تحويل رحلتك';
-    return 'نبحث عن أقرب كابتن';
+    return 'جار البحث عن أقرب كابتن لك';
   }
 
   String get _searchSubtitle {
@@ -506,7 +506,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
     if (_transferred) {
       return 'نبحث عن كابتن آخر على نفس الشاشة. يتقدم الشريط عند الموافقة.';
     }
-    return 'هذه شاشة رحلتك. الشريط يتقدم تلقائياً: انتظار ثم موافقة ثم الوصول حتى اكتمال الرحلة.';
+    return 'شكراً لانتظاركم';
   }
 
   String get _etaLabel {
@@ -660,11 +660,6 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                     ),
                   ),
                 ),
-                if (searching)
-                  const Align(
-                    alignment: Alignment(0, -0.18),
-                    child: TaxiWaitingCarLottie(size: 220),
-                  ),
                 Positioned(
                   top: MediaQuery.of(context).padding.top + 8,
                   left: 16,
@@ -687,83 +682,60 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                       layout: TaxiOpenTripMeterLayout.hud,
                     ),
                   ),
-                Positioned.fill(
-                  child: DraggableScrollableSheet(
-                    key: ValueKey(searching ? 'search' : 'track'),
-                    initialChildSize: searching
-                        ? 0.56
-                        : (request != null &&
-                                request.isOpenTrip &&
-                                request.isPickedUp
-                            ? 0.42
-                            : 0.48),
-                    minChildSize: searching ? 0.42 : 0.36,
-                    maxChildSize: 0.88,
-                    builder: (context, scrollController) {
-                      final bottomInset =
-                          MediaQuery.paddingOf(context).bottom;
-                      return Container(
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.only(
-                            topLeft: Radius.circular(28),
-                            topRight: Radius.circular(28),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Color(0x1A000000),
-                              blurRadius: 30,
-                              offset: Offset(0, -8),
+                if (searching)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: _buildSearchWaitingSheet(
+                      provider: provider,
+                      request: request,
+                      trip: trip,
+                    ),
+                  )
+                else
+                  Positioned.fill(
+                    child: DraggableScrollableSheet(
+                      key: const ValueKey('track'),
+                      initialChildSize: request != null &&
+                              request.isOpenTrip &&
+                              request.isPickedUp
+                          ? 0.42
+                          : 0.48,
+                      minChildSize: 0.36,
+                      maxChildSize: 0.88,
+                      builder: (context, scrollController) {
+                        final bottomInset =
+                            MediaQuery.paddingOf(context).bottom;
+                        return Container(
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.only(
+                              topLeft: Radius.circular(28),
+                              topRight: Radius.circular(28),
                             ),
-                          ],
-                        ),
-                        child: searching
-                            ? Column(
-                                children: [
-                                  Expanded(
-                                    child: ListView(
-                                      controller: scrollController,
-                                      padding: const EdgeInsets.fromLTRB(
-                                        16,
-                                        8,
-                                        16,
-                                        4,
-                                      ),
-                                      children: _searchSheetChildren(
-                                        request,
-                                        trip,
-                                      ),
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding: EdgeInsets.fromLTRB(
-                                      16,
-                                      0,
-                                      16,
-                                      8 + bottomInset,
-                                    ),
-                                    child: _searchActionButtons(
-                                      provider,
-                                      request,
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : ListView(
-                                controller: scrollController,
-                                padding: EdgeInsets.fromLTRB(
-                                  16,
-                                  8,
-                                  16,
-                                  12 + bottomInset,
-                                ),
-                                children:
-                                    _trackingSheetChildren(request),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Color(0x1A000000),
+                                blurRadius: 30,
+                                offset: Offset(0, -8),
                               ),
-                      );
-                    },
+                            ],
+                          ),
+                          child: ListView(
+                            controller: scrollController,
+                            padding: EdgeInsets.fromLTRB(
+                              16,
+                              8,
+                              16,
+                              12 + bottomInset,
+                            ),
+                            children: _trackingSheetChildren(request),
+                          ),
+                        );
+                      },
+                    ),
                   ),
-                ),
               ],
             );
           },
@@ -826,7 +798,42 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
     );
   }
 
-  List<Widget> _searchSheetChildren(
+  Widget _buildSearchWaitingSheet({
+    required TaxiProvider provider,
+    required TaxiRequest? request,
+    required TaxiTripCreateParams? trip,
+  }) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(28),
+          topRight: Radius.circular(28),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x1A000000),
+            blurRadius: 30,
+            offset: Offset(0, -8),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 8, 16, 8 + bottomInset),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _searchWaitingPanel(request, trip),
+            const SizedBox(height: 8),
+            _searchActionButtons(provider, request),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _searchWaitingPanel(
     TaxiRequest? request,
     TaxiTripCreateParams? trip,
   ) {
@@ -844,146 +851,28 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
     final kmLabel = km <= 0
         ? null
         : (km >= 10 ? '${km.round()} كم' : '${km.toStringAsFixed(1)} كم');
-    final metaParts = <String>[
-      if (tripLabel != null && typeLabel != null) '$tripLabel · $typeLabel',
-      if (kmLabel != null) kmLabel,
-    ];
-
-    return [
-      Center(
-        child: Container(
-          width: 36,
-          height: 4,
-          decoration: BoxDecoration(
-            color: const Color(0xFFD0D5DD),
-            borderRadius: BorderRadius.circular(99),
-          ),
-        ),
-      ),
-      const SizedBox(height: 8),
-      Row(
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              color: AppColors.primary,
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.4),
-                  blurRadius: 6,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              _searchHeadline,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: AppColors.primaryDark,
-                height: 1.25,
-              ),
-            ),
-          ),
-          if (trip != null) ...[
-            const SizedBox(width: 8),
-            _timerChip(compact: true),
-          ],
-        ],
-      ),
-      const SizedBox(height: 8),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Text(
-            fare > 0 ? fare.toLocaleString() : '—',
-            style: TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 26,
-              fontWeight: FontWeight.w900,
-              color: bumpCount > 0 ? AppColors.accentDark : AppColors.primary,
-              height: 1,
-            ),
-          ),
-          if (fare > 0) ...[
-            const SizedBox(width: 4),
-            const Text(
-              'د.ع',
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ],
-          if (bumpCount > 0) ...[
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppColors.accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                '+${(bumpCount * bumpStep).toLocaleString()}',
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.accentDark,
-                ),
-              ),
-            ),
-          ],
-          const Spacer(),
-          if (_nearbyCount >= 0)
-            Text(
-              _nearbyCount > 0
-                  ? '$_nearbyCount كابتن قريب'
-                  : 'لا كابتن قريب',
-              style: TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: _nearbyCount > 0
-                    ? AppColors.success
-                    : const Color(0xFFB45309),
-              ),
-            ),
-        ],
-      ),
-      if (metaParts.isNotEmpty) ...[
-        const SizedBox(height: 6),
-        Text(
-          metaParts.join('  ·  '),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontFamily: 'Cairo',
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textSecondary,
-          ),
-        ),
-      ],
-      if (trip != null || request != null) ...[
-        const SizedBox(height: 8),
-        _searchRouteCard(
-          pickup: (request?.pickupAddress ?? trip?.pickupAddress ?? '').trim(),
-          dropoff:
-              (request?.dropoffAddress ?? trip?.dropoffAddress ?? '').trim(),
-          isOpen: request?.isOpenTrip == true || trip?.tripMode == 'open',
-        ),
-      ],
-    ];
+    final taxiType =
+        request?.taxiType ?? TaxiTypeX.fromApiName(trip?.taxiType);
+    return TaxiSearchWaitingPanel(
+      headline: _searchHeadline,
+      subtitle: _searchSubtitle,
+      fare: fare,
+      bumpCount: bumpCount,
+      bumpStep: bumpStep,
+      nearbyCount: _nearbyCount,
+      secondsLeft: _secondsLeft,
+      searchTimeoutSeconds: _searchTimeoutSeconds,
+      progressColor: _progressColor,
+      timerLabel: _etaLabel,
+      pickup: (request?.pickupAddress ?? trip?.pickupAddress ?? '').trim(),
+      dropoff: (request?.dropoffAddress ?? trip?.dropoffAddress ?? '').trim(),
+      isOpenTrip: request?.isOpenTrip == true || trip?.tripMode == 'open',
+      tripLabel: tripLabel,
+      typeLabel: typeLabel,
+      kmLabel: kmLabel,
+      createdAt: request?.createdAt,
+      taxiType: taxiType,
+    );
   }
 
   Widget _searchActionButtons(
@@ -998,7 +887,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
     if (!canHurry) {
       return SizedBox(
         width: double.infinity,
-        height: 44,
+        height: 42,
         child: OutlinedButton(
           onPressed: () => _cancelSearch(provider),
           style: OutlinedButton.styleFrom(
@@ -1024,7 +913,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
       children: [
         Expanded(
           child: SizedBox(
-            height: 46,
+            height: 42,
             child: Material(
               color: AppColors.error,
               borderRadius: BorderRadius.circular(14),
@@ -1088,7 +977,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
         const SizedBox(width: 8),
         Expanded(
           child: SizedBox(
-            height: 46,
+            height: 42,
             child: OutlinedButton(
               onPressed: () => _cancelSearch(provider),
               style: OutlinedButton.styleFrom(
@@ -1225,28 +1114,6 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
         ),
       );
     }
-  }
-
-  Widget _timerChip({bool compact = false}) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 9 : 12,
-        vertical: compact ? 4 : 6,
-      ),
-      decoration: BoxDecoration(
-        color: _progressColor,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        _etaLabel,
-        style: TextStyle(
-          fontFamily: 'Cairo',
-          fontSize: compact ? 11 : 12,
-          fontWeight: FontWeight.w800,
-          color: Colors.white,
-        ),
-      ),
-    );
   }
 
   Widget _tripCard(

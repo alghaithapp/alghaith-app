@@ -677,7 +677,7 @@ async function adminCancelTaxiTrip(adminPhone, requestId, body = {}) {
     const customerPhone = String(row.phone ?? payload.customerPhone ?? '').trim();
     const driverPhone = String(row.driver_phone ?? payload.driverPhone ?? '').trim();
     const { notifyTripCancelled } = require('../push/taxi_push_events');
-    await notifyTripCancelled(customerPhone, driverPhone, `ألغته الإدارة: ${reason}`, id);
+    await notifyTripCancelled(customerPhone, driverPhone, `ألغته الإدارة: ${reason}`, id, 'admin');
   } catch (pushError) {
     console.error('taxi admin cancel push error:', pushError?.message || pushError);
   }

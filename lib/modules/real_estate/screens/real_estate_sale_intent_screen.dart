@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../models/app_models.dart';
 import '../../../utils/dummy_data.dart';
-import '../../../widgets/app_image.dart';
+import '../../marketplace/widgets/hub_banner_image.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 import 'real_estate_type_hub_screen.dart';
 
@@ -107,11 +107,14 @@ class _IntentImageCard extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(15),
-          child: AppImage(
-            imageData: option.image,
-            width: double.infinity,
-            height: double.infinity,
-            fit: BoxFit.cover,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return HubBannerImage(
+                imageData: option.image,
+                width: constraints.maxWidth,
+                height: constraints.maxHeight,
+              );
+            },
           ),
         ),
       ),

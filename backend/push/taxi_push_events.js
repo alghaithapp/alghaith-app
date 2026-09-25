@@ -1035,7 +1035,7 @@ async function notifyDriverRated(driverPhone, requestId) {
   });
 }
 
-async function notifyTripCancelled(customerPhone, driverPhone, reason = '', requestId = '') {
+async function notifyTripCancelled(customerPhone, driverPhone, reason = '', requestId = '', cancelledBy = '') {
   const trimmedReason = String(reason || '').trim();
   const id = String(requestId || '').trim();
   const reasonText = trimmedReason
@@ -1043,6 +1043,11 @@ async function notifyTripCancelled(customerPhone, driverPhone, reason = '', requ
     : 'تم إلغاء طلب التكسي';
   const send = async (phone, audience) => {
     if (!phone) return;
+    // لا ترسل إشعار لمن قام بالإلغاء بنفسه
+    if ((audience === 'customer' && cancelledBy === 'customer') ||
+        (audience === 'driver' && cancelledBy === 'driver')) {
+      return;
+    }
     const payload = buildPushPayload({
       title: 'تم إلغاء الرحلة',
       body: reasonText,
@@ -1050,7 +1055,7 @@ async function notifyTripCancelled(customerPhone, driverPhone, reason = '', requ
         audience,
         eventKey: 'taxi:cancelled',
         reason: trimmedReason,
-        cancelledBy: trimmedReason.includes('الزبون') ? 'customer' : '',
+        cancelledBy: cancelledBy || (trimmedReason.includes('الزبون') ? 'customer' : ''),
         orderId: id,
         requestId: id,
       },

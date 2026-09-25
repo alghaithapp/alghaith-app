@@ -30,6 +30,7 @@ import type {
   MerchantSummary,
   ModerationPendingSummary,
   PendingProductSummary,
+  GlobalStorePhoneVerificationRequest,
   ProductPlacementPayload,
   ProfessionalPreRegisterPayload,
   ProfessionalPreRegisterResponse,
@@ -424,6 +425,48 @@ export async function loadPendingProducts(token: string, category?: string): Pro
   if (category) q.set('category', category);
   const suffix = q.toString() ? `?${q.toString()}` : '';
   return request<PendingProductSummary[]>(DATABASE_API_BASE_URL, `/db/admin/pending-products${suffix}`, { token });
+}
+
+export async function loadPendingGlobalStoreProducts(token: string): Promise<PendingProductSummary[]> {
+  return request<PendingProductSummary[]>(
+    DATABASE_API_BASE_URL,
+    '/db/admin/global-store-products/pending',
+    { token },
+  );
+}
+
+export async function loadGlobalStorePhoneVerifications(
+  token: string,
+): Promise<GlobalStorePhoneVerificationRequest[]> {
+  return request<GlobalStorePhoneVerificationRequest[]>(
+    DATABASE_API_BASE_URL,
+    '/db/admin/global-store-verifications',
+    { token },
+  );
+}
+
+export async function markGlobalStorePhoneVerificationSent(
+  token: string,
+  requestId: string,
+) {
+  return request<GlobalStorePhoneVerificationRequest>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/global-store-verifications/${encodeURIComponent(requestId)}/sent`,
+    { method: 'POST', token },
+  );
+}
+
+export async function reviewGlobalStoreProduct(
+  token: string,
+  productId: string,
+  isApproved: boolean,
+  rejectionMessageAr?: string,
+) {
+  return request(DATABASE_API_BASE_URL, `/db/admin/global-store-products/${encodeURIComponent(productId)}/approval`, {
+    method: 'PUT',
+    token,
+    body: JSON.stringify({ isApproved, rejectionMessageAr }),
+  });
 }
 
 export async function loadModerationPendingSummary(

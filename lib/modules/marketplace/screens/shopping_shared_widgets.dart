@@ -73,13 +73,11 @@ ListItem storeListItemFromProfile(
     address: MerchantProfileFields.addressFromMap(profile),
     merchantPhone: phone,
     merchantStoreName: name,
-    merchantOpenTime:
-        MerchantProfileFields.timeFromMap(profile, isOpen: true),
+    merchantOpenTime: MerchantProfileFields.timeFromMap(profile, isOpen: true),
     merchantCloseTime:
         MerchantProfileFields.timeFromMap(profile, isOpen: false),
-    merchantIsOpen: profile['is_open'] is bool
-        ? profile['is_open'] as bool
-        : null,
+    merchantIsOpen:
+        profile['is_open'] is bool ? profile['is_open'] as bool : null,
     avgPriceLabelAr: '',
     avgPriceLabelEn: '',
     actionLabelAr: isRestaurant ? 'عرض القائمة' : 'عرض المتجر',
@@ -134,17 +132,25 @@ Map<String, dynamic> storeProfileFromListItem(ListItem item) {
 class ShopBackButton extends StatelessWidget {
   final bool hide;
   final bool onPrimary;
+  final VoidCallback? onPressed;
 
-  const ShopBackButton({super.key, this.hide = false, this.onPrimary = false});
+  const ShopBackButton({
+    super.key,
+    this.hide = false,
+    this.onPrimary = false,
+    this.onPressed,
+  });
 
   @override
   Widget build(BuildContext context) {
     if (hide) return const SizedBox.shrink();
+    final effectiveOnPressed =
+        onPressed ?? () => Navigator.of(context).maybePop();
     if (onPrimary) {
       return Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: () => Navigator.of(context).maybePop(),
+          onTap: effectiveOnPressed,
           borderRadius: BorderRadius.circular(16),
           child: const SizedBox(
             width: 48,
@@ -163,7 +169,7 @@ class ShopBackButton extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () => Navigator.of(context).maybePop(),
+        onTap: effectiveOnPressed,
         borderRadius: BorderRadius.circular(16),
         child: Ink(
           width: 48,
@@ -201,10 +207,13 @@ enum ShopCardTrailingStyle { favorite, chevron, none }
 
 enum ShopHoursRowStyle {
   none,
+
   /// مثل الصيدلية: أيقونة ساعة + الساعات فقط
   plain,
+
   /// مثل المهنيين: الدوام …
   dutyPrefix,
+
   /// مثل المطابع: خط منقط + تفتح اليوم + الساعات
   openToday,
 }
@@ -221,6 +230,7 @@ class ShopRestaurantCard extends StatelessWidget {
   final bool healthBeautySubtitle;
   final bool printingAdsSubtitle;
   final bool showDoctorSpecialty;
+
   /// أسلوب قائمة الموكاب (عنوان تركوازي، أيقونات تركواز، شارة بقطة)
   final bool directoryMockupStyle;
   final ShopCardTrailingStyle trailingStyle;
@@ -375,9 +385,7 @@ class ShopRestaurantCard extends StatelessWidget {
               isFavorite
                   ? Icons.favorite_rounded
                   : Icons.favorite_border_rounded,
-              color: isFavorite
-                  ? const Color(0xFFE53935)
-                  : AppColors.accent,
+              color: isFavorite ? const Color(0xFFE53935) : AppColors.accent,
               size: 22,
             ),
           ),
@@ -477,9 +485,8 @@ class ShopRestaurantCard extends StatelessWidget {
         if (showDescription) ...[
           const SizedBox(height: 8),
           buildDescriptionText(
-            align: centerNameAndDescription
-                ? TextAlign.center
-                : TextAlign.start,
+            align:
+                centerNameAndDescription ? TextAlign.center : TextAlign.start,
           ),
         ],
         if (showAddress && address.isNotEmpty) ...[
@@ -718,8 +725,7 @@ class ShopRestaurantCard extends StatelessWidget {
           children: [
             Expanded(
               child: ConstrainedBox(
-                constraints:
-                    const BoxConstraints(minHeight: _imageSize),
+                constraints: const BoxConstraints(minHeight: _imageSize),
                 child: Align(
                   alignment: Alignment.center,
                   child: buildTextColumn(),
@@ -774,9 +780,7 @@ class ShopRestaurantCard extends StatelessWidget {
           highlightColor: AppColors.primary.withValues(alpha: 0.03),
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: centerNameAndDescription
-                ? cardBody
-                : buildContentRow(),
+            child: centerNameAndDescription ? cardBody : buildContentRow(),
           ),
         ),
       ),
@@ -849,7 +853,8 @@ class _DottedLinePainter extends CustomPainter {
     var x = 0.0;
     final y = size.height / 2;
     while (x < size.width) {
-      canvas.drawLine(Offset(x, y), Offset(math.min(x + dash, size.width), y), paint);
+      canvas.drawLine(
+          Offset(x, y), Offset(math.min(x + dash, size.width), y), paint);
       x += dash + gap;
     }
   }
@@ -867,7 +872,12 @@ class ShopStatItem extends StatelessWidget {
   final IconData icon;
   final Color? color;
 
-  const ShopStatItem({super.key, required this.label, required this.value, required this.icon, this.color});
+  const ShopStatItem(
+      {super.key,
+      required this.label,
+      required this.value,
+      required this.icon,
+      this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -877,11 +887,16 @@ class ShopStatItem extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           value,
-          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, height: 1),
+          style: const TextStyle(
+              fontWeight: FontWeight.w900, fontSize: 14, height: 1),
         ),
         Text(
           label,
-          style: const TextStyle(fontFamily: 'Cairo', fontSize: 10, color: Colors.grey, height: 1.2),
+          style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 10,
+              color: Colors.grey,
+              height: 1.2),
         ),
       ],
     );
@@ -896,7 +911,12 @@ class ShopActionBtn extends StatelessWidget {
   final Color color;
   final VoidCallback onTap;
 
-  const ShopActionBtn({super.key, required this.label, required this.icon, required this.color, required this.onTap});
+  const ShopActionBtn(
+      {super.key,
+      required this.label,
+      required this.icon,
+      required this.color,
+      required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -912,14 +932,19 @@ class ShopActionBtn extends StatelessWidget {
           style: ElevatedButton.styleFrom(
             backgroundColor: Colors.transparent,
             shadowColor: Colors.transparent,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             padding: EdgeInsets.zero,
           ),
           onPressed: onTap,
           icon: Icon(icon, color: color, size: 20),
           label: Text(
             label,
-            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w900, color: color, fontSize: 13),
+            style: TextStyle(
+                fontFamily: 'Cairo',
+                fontWeight: FontWeight.w900,
+                color: color,
+                fontSize: 13),
           ),
         ),
       ),
@@ -1030,7 +1055,8 @@ class ShopGuestBanner extends StatelessWidget {
 class ShopErrorState extends StatelessWidget {
   final VoidCallback onRetry;
   final String label;
-  const ShopErrorState({super.key, required this.onRetry, this.label = 'المحتوى'});
+  const ShopErrorState(
+      {super.key, required this.onRetry, this.label = 'المحتوى'});
 
   @override
   Widget build(BuildContext context) {

@@ -32,6 +32,11 @@ test('public db paths allowlist is explicit', () => {
   assert.equal(isPublicDbPath('/professionals'), true);
   assert.equal(isPublicDbPath('/validate-promo'), true);
   assert.equal(isPublicDbPath('/admin/notifications'), false);
+  assert.equal(isPublicDbPath('/customer/global-stores'), true);
+  assert.equal(isPublicDbPath('/customer/global-store/store-1'), true);
+  assert.equal(isPublicDbPath('/customer/global-store/store-1/products'), true);
+  assert.equal(isPublicDbPath('/customer/global-store'), false);
+  assert.equal(isPublicDbPath('/customer/global-store/products'), false);
   assert.equal(isPublicDbPath('/chat/inbox/threads'), false);
   assert.ok(PUBLIC_DB_PATHS.length >= 8);
 });

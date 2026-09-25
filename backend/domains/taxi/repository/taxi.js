@@ -42,6 +42,7 @@ const {
   usesExpandingTaxiSearch,
   matchingWaveIndex,
   matchingRadiusKm,
+  isWithinSearchTimeout,
 } = require('../../../lib/expanding_search_radius');
 const {
   PRIORITY_EXCLUSIVE_MS,
@@ -52,6 +53,20 @@ const {
   priorityExclusiveUntilIso,
   isInEconomicPriorityWindow,
 } = require('../../../lib/taxi_priority_captain');
+const {
+  isExpandingTaxiSearchEnabled,
+  isExpandingTaxiSearchEnabledSync,
+} = require('../../../services/feature_flags_service');
+
+async function expandingRadarActive(taxiType) {
+  if (!usesExpandingTaxiSearch(taxiType)) return false;
+  return await isExpandingTaxiSearchEnabled();
+}
+
+function expandingRadarActiveSync(taxiType) {
+  if (!usesExpandingTaxiSearch(taxiType)) return false;
+  return isExpandingTaxiSearchEnabledSync();
+}
 
 /**
  * نوع مركبة الكابتن من الملف — لا تخلط مع عمود driver_type='taxi' (نوع الخدمة).
@@ -211,7 +226,7 @@ function formatTaxiRequestForClient(row) {
       meta.createdAt || payload.createdAt,
     ),
     createdAt: meta.createdAt ?? null,
-    matchingRadiusKm: usesExpandingTaxiSearch(meta.taxiType || payload.taxiType)
+    matchingRadiusKm: expandingRadarActiveSync(meta.taxiType || payload.taxiType)
       ? matchingRadiusKm(meta.createdAt || payload.createdAt)
       : null,
     hurryBumpCount: Math.max(0, Number(payload.hurryBumpCount) || 0),
@@ -1101,7 +1116,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
     tripCode: requestPayload.tripCode || undefined,
     outboundFareDue: requestPayload.outboundFareDue,
     returnFareDue: requestPayload.returnFareDue,
-    matchingRadiusKm: usesExpandingTaxiSearch(taxiType)
+    matchingRadiusKm: expandingRadarActiveSync(taxiType)
       ? matchingRadiusKm(requestPayload.createdAt)
       : undefined,
   };
@@ -1989,6 +2004,7 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
           meta.driverPhone,
           nextPayload.cancellationReason || 'تم إلغاء طلب التكسي',
           id,
+          nextPayload.cancelledBy || 'customer'
         ).catch((e) => console.error('taxi status push error trip_cancelled:', e));
       }
     } else if (statusKey === 'accepted' && row.status_key === 'cancel_requested') {
@@ -2199,6 +2215,7 @@ async function cancelTaxiRequest(customerPhone, requestId, reason) {
       meta.driverPhone,
       cancelReason,
       id,
+      'customer'
     ).catch((e) => {
       console.error('taxi cancel push error:', e?.message || e);
     });
@@ -2944,6 +2961,7 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
   const excludePhones = rejectedIds;
   const isBazaarDelivery = serviceKind === 'taxi_delivery';
   const createdAt = requestPayload.createdAt || saved.createdAt || saved.created_at;
+  const radarActive = await expandingRadarActive(taxiType);
   let inPriorityWindow = isInEconomicPriorityWindow(
     requestPayload,
     taxiType,
@@ -3016,9 +3034,67 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
   if (
     !isBazaarDelivery &&
     !inPriorityWindow &&
+    !notifyOptions.restrictToPhones &&
+    broadcastAllEconomic
+  ) {
+    // بعد انتهاء حصرية الأولوية: إشعار لكل الكباتن المتاحين دفعة واحدة.
+    try {
+      nearbyDrivers = await driverLocations.getActiveDriversByTaxiType({
+        taxiType,
+        excludeDriverIds: rejectedIds,
+        limit: 500,
+      });
+    } catch (error) {
+      console.error('taxi active drivers by type error:', error?.message || error);
+    }
+
+    try {
+      const approvedExtra = await listApprovedDriverTargetsByTaxiType(taxiType, rejectedIds);
+      const seen = new Set(
+        nearbyDrivers
+          .map((d) => String(d.phone || d.driverPhone || '').replace(/\D/g, '').slice(-10))
+          .filter(Boolean),
+      );
+      for (const extra of approvedExtra) {
+        const key = String(extra.phone || '').replace(/\D/g, '').slice(-10);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        nearbyDrivers.push({
+          phone: extra.phone,
+          driverPhone: extra.phone,
+          tier: 'approved_roster',
+        });
+      }
+    } catch (error) {
+      console.error('taxi approved roster merge error:', error?.message || error);
+    }
+  } else if (
+    radarActive &&
+    Number(requestPayload.pickupLat) &&
+    Number(requestPayload.pickupLng)
+  ) {
+    const radiusKm = matchingRadiusKm(createdAt);
+    try {
+      nearbyDrivers = await getNearbyDrivers(
+        requestPayload.pickupLat,
+        requestPayload.pickupLng,
+        taxiType,
+        rejectedIds,
+        radiusKm,
+      );
+    } catch (error) {
+      console.error('taxi expanding nearby drivers error:', error?.message || error);
+    }
+    notifyOptions = {
+      ...notifyOptions,
+      matchingRadiusKm: radiusKm,
+    };
+  } else if (
+    !isBazaarDelivery &&
+    !inPriorityWindow &&
     !notifyOptions.restrictToPhones
   ) {
-    // كل الكباتن المتصلين من نفس النوع + المعتمدون — بدون فلتر مسافة / رادار.
+    // تكتك / واز وغيرها: كل الكباتن المتصلين من نفس النوع + المعتمدون.
     try {
       nearbyDrivers = await driverLocations.getActiveDriversByTaxiType({
         taxiType,
@@ -3121,7 +3197,7 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
   });
 
   if (
-    usesExpandingTaxiSearch(taxiType) &&
+    radarActive &&
     !inPriorityWindow &&
     !broadcastAllEconomic
   ) {
@@ -3169,11 +3245,44 @@ async function markMatchingWave(requestId, requestPayload, createdAt) {
 }
 
 /**
- * موجات البحث المتوسّع — مُعطّلة.
- * الإشعار يُرسل مرة واحدة عند إنشاء الطلب فقط (بدون رادار كل 30ث).
+ * موجات البحث المتوسّع لطلبات التكسي المعلّقة (اقتصادي / ستاركس 11).
+ * يُستدعى من taxi_scheduler كل 15 ثانية.
  */
 async function runExpandingSearchWaves() {
-  return 0;
+  if (!(await isExpandingTaxiSearchEnabled())) return 0;
+
+  const rows = await selectMany(
+    'taxi_requests',
+    [{ method: 'eq', column: 'status_key', value: 'pending' }],
+    { column: 'created_at', ascending: true },
+    80,
+  );
+  let count = 0;
+  for (const row of rows || []) {
+    const meta = readTaxiMeta(row);
+    if (!usesExpandingTaxiSearch(meta.taxiType)) continue;
+    if (!(Number(meta.pickupLat) && Number(meta.pickupLng))) continue;
+    const createdAt = meta.createdAt || meta.payload?.createdAt;
+    if (!isWithinSearchTimeout(createdAt)) continue;
+    const wave = matchingWaveIndex(createdAt);
+    if (Number(meta.payload?.matchingWaveIndex) === wave) continue;
+    try {
+      await notifyDriversForNewRequest(
+        row,
+        { ...meta.payload, id: meta.id },
+        meta.taxiType,
+        `expand_wave_${wave}`,
+      );
+      count += 1;
+    } catch (error) {
+      console.error(
+        'taxi expand wave error:',
+        meta.id,
+        error?.message || error,
+      );
+    }
+  }
+  return count;
 }
 
 // ── البحث عن سائقين قريبين ────────────────────────────────────────
@@ -3283,6 +3392,7 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
 
   const hasLocation = Number(lat) && Number(lng);
   const driverType = normalizeTaxiType(taxiType);
+  const radarActive = await expandingRadarActive(driverType);
 
   let canReceiveBazaarRequests = false;
   try {
@@ -3363,11 +3473,18 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
       if (alreadyRejected) continue;
     }
 
-    // بدون فلتر مسافة: كل طلبات النوع تظهر للكابتن (المسافة للعرض فقط إن توفّر الموقع).
     let roundedDistance = 0;
     if (hasLocation && meta.pickupLat && meta.pickupLng) {
       const distance = haversineDistance(lat, lng, meta.pickupLat, meta.pickupLng);
       roundedDistance = Math.round(distance * 100) / 100;
+      if (radarActive) {
+        const radiusKm = matchingRadiusKm(meta.createdAt || meta.payload?.createdAt);
+        if (roundedDistance > radiusKm + 0.05) continue;
+      }
+    } else if (!hasLocation) {
+      if (radarActive) continue;
+    } else {
+      continue;
     }
 
     withinRadius.push(buildCandidate(row, meta, roundedDistance));

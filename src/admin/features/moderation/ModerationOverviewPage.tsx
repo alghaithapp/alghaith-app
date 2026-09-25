@@ -20,6 +20,7 @@ export function ModerationOverviewPage() {
     const used = Number(counts?.used || 0);
     const offers = Number(counts?.offers || 0);
     const globalShopping = Number(counts?.globalShopping || 0);
+    const globalStoreVerifications = Number(counts?.globalStoreVerifications || 0);
     const accounts = Number(counts?.accounts || 0);
     const tourism = Number(counts?.tourism || 0);
     const healthBeauty = Number(counts?.healthBeauty || 0);
@@ -33,6 +34,7 @@ export function ModerationOverviewPage() {
       used,
       offers,
       globalShopping,
+      globalStoreVerifications,
       accounts,
       tourism,
       healthBeauty,
@@ -52,6 +54,11 @@ export function ModerationOverviewPage() {
       to: '/admin/moderation/global-shopping',
       label: 'تسوق من الخارج',
       count: stats.globalShopping,
+    },
+    {
+      to: '/admin/moderation/global-store-verifications',
+      label: 'توثيق أرقام المتاجر',
+      count: stats.globalStoreVerifications,
     },
     { to: '/admin/moderation/offers', label: 'عروض زبائن', count: stats.offers },
     { to: '/admin/moderation/accounts', label: 'حسابات متاجر', count: stats.accounts },

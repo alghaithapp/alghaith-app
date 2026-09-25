@@ -1055,6 +1055,22 @@ export interface PendingProductSummary {
   updated_at?: string;
 }
 
+export interface GlobalStorePhoneVerificationRequest {
+  id: string;
+  storeId: string;
+  storeName: string;
+  ownerPhone: string;
+  phone: string;
+  code: string;
+  codeLast4?: string | null;
+  status: 'pending' | 'verified' | 'expired';
+  attempts: number;
+  maxAttempts: number;
+  expiresAt: string;
+  sentAt?: string | null;
+  createdAt: string;
+}
+
 export type ProductPlacementPayload = {
   category?: string;
   subCategory?: string;
@@ -1078,6 +1094,7 @@ export interface ModerationPendingSummary {
     used: number;
     offers?: number;
     globalShopping?: number;
+    globalStoreVerifications?: number;
     accounts: number;
     tourism: number;
     healthBeauty: number;

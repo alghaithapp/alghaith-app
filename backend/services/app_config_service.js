@@ -69,7 +69,7 @@ async function getTaxiConfig() {
     maxStops: 3,
     matchingRadiusKm: 1,
     matchingRadiusExpandKm: 1,
-    matchingExpandIntervalSeconds: 30,
+    matchingExpandIntervalSeconds: 15,
     maxDriversPerNotify: 40,
     pollingIntervalSeconds: 8,
     pendingPollIntervalSeconds: 3,

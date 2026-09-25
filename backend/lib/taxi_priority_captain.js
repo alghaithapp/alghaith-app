@@ -7,7 +7,8 @@
  * يمكن تجاوز الرقم عبر PRIORITY_TAXI_CAPTAIN_PHONE في البيئة.
  */
 
-const PRIORITY_CAPTAIN_ENABLED = true;
+/** معطّل مؤقتاً — الطلب يصل لجميع الكباتن من البداية. */
+const PRIORITY_CAPTAIN_ENABLED = false;
 
 /** كاظم عباس موسى — كابتن الأولوية الافتراضي. */
 const DEFAULT_PRIORITY_PHONE = '+9647714520553';
