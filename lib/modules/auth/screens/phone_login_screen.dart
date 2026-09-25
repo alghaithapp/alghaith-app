@@ -71,8 +71,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
   bool _isPhoneValid(String phone) {
     if (AppleReviewAuth.isDemoPhone(phone)) return true;
-    final digitsOnly = AppleReviewAuth.digitsOnly(phone);
-    return digitsOnly.length == 11;
+    return AppleReviewAuth.toE164(phone).isNotEmpty;
   }
 
   String _toE164(String phone) => AppleReviewAuth.toE164(phone);
@@ -111,7 +110,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
   Future<void> _sendCode() async {
     final phone = AppleReviewAuth.canonicalizeInput(_phoneController.text);
     if (!_isPhoneValid(phone)) {
-      _showSnack('أدخل رقم هاتف من 11 رقم');
+      _showSnack('أدخل رقم هاتف صحيح');
       return;
     }
 
@@ -484,7 +483,7 @@ class _PhoneFieldState extends State<_PhoneField> {
   @override
   Widget build(BuildContext context) {
     final digitCount = PhoneUtils.digitsOnly(widget.controller.text).length;
-    final isComplete = digitCount == 11;
+    final isComplete = PhoneUtils.normalize(widget.controller.text).isNotEmpty;
     final hasInput = digitCount > 0;
 
     final textColor = isComplete
@@ -514,9 +513,9 @@ class _PhoneFieldState extends State<_PhoneField> {
       child: TextField(
         controller: widget.controller,
         keyboardType: TextInputType.phone,
-        maxLength: 11,
+        maxLength: 15,
         inputFormatters: const [
-          WesternDigitsInputFormatter(maxLength: 11),
+          WesternDigitsInputFormatter(maxLength: 15),
         ],
         style: TextStyle(
           fontFamily: 'Cairo',
@@ -524,7 +523,7 @@ class _PhoneFieldState extends State<_PhoneField> {
           color: textColor,
         ),
         decoration: InputDecoration(
-          hintText: 'رقم الهاتف (مثلاً 07701234567)',
+          hintText: 'رقم الهاتف',
           hintStyle: const TextStyle(
             fontFamily: 'Cairo',
             color: Color(0xFFBCA59C),

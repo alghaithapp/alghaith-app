@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 
 const { getPhoneVariants, canonicalPhone, phonesOverlap, phonesEqual } = require('../supabase_repo/common');
+const { normalizePhone } = require('../routes/_middleware');
 const { normalizeTaxiType } = require('../services/taxi_pricing_service');
 
 test('getPhoneVariants يولد صيغ +964/964/0/أساسية', () => {
@@ -13,11 +14,26 @@ test('getPhoneVariants يولد صيغ +964/964/0/أساسية', () => {
   assert.ok(v.includes('7901234567'));
 });
 
-test('canonicalPhone يوحّد كل الصيغ إلى +964', () => {
+test('canonicalPhone يوحّد الصيغ العراقية ويحافظ على الدولية', () => {
   assert.equal(canonicalPhone('+9647901234567'), '+9647901234567');
   assert.equal(canonicalPhone('9647901234567'), '+9647901234567');
   assert.equal(canonicalPhone('07901234567'), '+9647901234567');
   assert.equal(canonicalPhone('7901234567'), '+9647901234567');
+  assert.equal(canonicalPhone('09189896841'), '+989189896841');
+  assert.equal(canonicalPhone('+989189896841'), '+989189896841');
+});
+
+test('normalizePhone يحوّل الرقم المحلي 09 إلى رمز الدولة الصحيح', () => {
+  assert.equal(normalizePhone('09189896841'), '989189896841');
+  // إصلاح توافق مع النسخة القديمة التي كانت ترسل 9649189896841
+  assert.equal(normalizePhone('+9649189896841'), '989189896841');
+  assert.equal(normalizePhone('07701234567'), '9647701234567');
+});
+
+test('phonesOverlap يطابق صيغ الرقم المحلي والدولي', () => {
+  assert.ok(phonesOverlap('09189896841', '+989189896841'));
+  assert.ok(phonesOverlap('989189896841', '09189896841'));
+  assert.ok(phonesOverlap('09189896841', '09189896842') === false);
 });
 
 test('phonesOverlap يطابق أرقاماً بصيغ مختلفة', () => {

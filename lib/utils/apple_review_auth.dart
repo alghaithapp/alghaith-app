@@ -33,14 +33,6 @@ class AppleReviewAuth {
     return phone.trim();
   }
 
-  static String toE164(String phone) {
-    final canonical = canonicalizeInput(phone);
-    final digits = digitsOnly(canonical);
-    if (digits.startsWith('964')) return '+$digits';
-    if (digits.startsWith('0') && digits.length == 11) {
-      return '+964${digits.substring(1)}';
-    }
-    if (digits.length == 10) return '+964$digits';
-    return '+964$digits';
-  }
+  /// يحوّل الرقم إلى صيغة E.164 الصحيحة دون افتراض دولة واحدة.
+  static String toE164(String phone) => PhoneUtils.normalize(phone);
 }

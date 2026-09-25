@@ -1,5 +1,9 @@
 const { createClient } = require('@supabase/supabase-js');
 const WebSocket = require('ws');
+const {
+  normalizePhoneToE164,
+  getCanonicalPhoneVariants,
+} = require('../lib/phone_e164');
 
 function normalizeSupabaseUrl(url) {
   if (!url) return '';
@@ -246,29 +250,11 @@ function isUuid(value) {
  * @returns {string[]}
  */
 function getPhoneVariants(phone) {
-  const digits = String(phone || '').replace(/\D/g, '');
-  if (digits.length < 10) {
-    const trimmed = String(phone || '').trim();
-    return trimmed ? [trimmed] : [];
-  }
-  const core = digits.slice(-10);
-  return [`+964${core}`, `964${core}`, `0${core}`, core];
+  return getCanonicalPhoneVariants(phone);
 }
 
 function canonicalPhone(phone) {
-  const digits = String(phone || '').replace(/\D/g, '');
-  if (!digits) return '';
-  if (digits.startsWith('0') && digits.length >= 11) {
-    return `+964${digits.slice(1)}`;
-  }
-  if (digits.startsWith('964')) {
-    return `+${digits}`;
-  }
-  if (digits.length === 10 && digits.startsWith('7')) {
-    return `+964${digits}`;
-  }
-  const trimmed = String(phone || '').trim();
-  return trimmed.startsWith('+') ? trimmed : `+${digits}`;
+  return normalizePhoneToE164(phone);
 }
 
 function phonesOverlap(left, right) {

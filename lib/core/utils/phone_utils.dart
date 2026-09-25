@@ -22,19 +22,34 @@ class PhoneUtils {
     return toWesternDigits(input).replaceAll(RegExp(r'\D'), '');
   }
 
+  /// يحوّل الرقم إلى صيغة دولية موحّدة مع `+`.
+  /// `07…` → 964… ، `09…` → 98… ، والأرقام الدولية كما هي.
   static String normalize(String phone) {
-    final digits = digitsOnly(phone);
+    var digits = digitsOnly(phone);
     if (digits.isEmpty) return '';
-    if (digits.startsWith('0') && digits.length >= 11) {
-      return '+964${digits.substring(1)}';
+    if (digits == '000000000') return '+9647000000000';
+
+    if (digits.startsWith('00')) digits = digits.substring(2);
+    if (digits.isEmpty) return '';
+
+    // إصلاح توافق مع الإصدارات القديمة التي كانت تضيف 964 قبل 09…
+    if (RegExp(r'^9649\d{9}$').hasMatch(digits)) {
+      digits = '98${digits.substring(3)}';
     }
-    if (digits.startsWith('964')) {
-      return '+$digits';
+
+    if (digits.startsWith('0')) {
+      if (digits.length == 11) {
+        final callingCode = digits.substring(0, 2) == '09' ? '98' : '964';
+        return '+$callingCode${digits.substring(1)}';
+      }
+      return '';
     }
+
     if (digits.length == 10 && digits.startsWith('7')) {
       return '+964$digits';
     }
-    return phone.trim().startsWith('+') ? phone.trim() : '+$digits';
+    if (digits.length < 8 || digits.length > 15) return '';
+    return '+$digits';
   }
 
   /// عرض محلي للحقول: `07744009992` بدون `+964` / `964`.
@@ -50,13 +65,26 @@ class PhoneUtils {
   }
 
   static List<String> variants(String phone) {
-    final digits = digitsOnly(phone);
-    if (digits.length < 10) {
+    final canonical = normalize(phone);
+    if (canonical.isEmpty) {
       final trimmed = phone.trim();
       return trimmed.isEmpty ? const [] : [trimmed];
     }
-    final core = digits.substring(digits.length - 10);
-    return ['+964$core', '964$core', '0$core', core];
+    final digits = canonical.substring(1);
+    final result = <String>{canonical, digits};
+    if (digits.startsWith('964') && digits.length == 13) {
+      final national = digits.substring(3);
+      result
+        ..add('0$national')
+        ..add(national);
+    }
+    if (digits.startsWith('98') && digits.length == 12) {
+      final national = digits.substring(2);
+      result
+        ..add('0$national')
+        ..add(national);
+    }
+    return result.toList();
   }
 
   static bool isValidIraqiMobile(String phone) {

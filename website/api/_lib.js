@@ -6,18 +6,33 @@ function getEnv(name, fallback = '') {
   return value == null || value === '' ? fallback : value;
 }
 
+const LOCAL_PREFIX_CALLING_CODES = Object.freeze({
+  '07': '964',
+  '09': '98',
+});
+
 function normalizePhone(phone) {
-  const raw = String(phone || '').trim().replace(/[\s-]/g, '');
+  const raw = String(phone == null ? '' : phone).trim();
   if (!raw) return '';
 
-  const digits = raw.replace(/\D/g, '');
+  let digits = raw.replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits === '000000000') return '9647000000000';
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (!digits) return '';
+
+  if (/^9649\d{9}$/.test(digits)) digits = `98${digits.slice(3)}`;
+
   if (digits.startsWith('0')) {
-    return `964${digits.slice(1)}`;
+    if (digits.length === 11) {
+      const callingCode = LOCAL_PREFIX_CALLING_CODES[digits.slice(0, 2)] || '964';
+      return `${callingCode}${digits.slice(1)}`;
+    }
+    return '';
   }
-  if (digits.startsWith('964')) {
-    return digits;
-  }
-  return `964${digits}`;
+  if (digits.length === 10 && digits.startsWith('7')) return `964${digits}`;
+  if (digits.length < 8 || digits.length > 15) return '';
+  return digits;
 }
 
 function normalizePhoneForDisplay(phone) {

@@ -3,25 +3,14 @@
  */
 
 const { phonesOverlap } = require('../supabase_repo/common');
+const { normalizePhoneToE164Digits } = require('../lib/phone_e164');
 
 /**
- * Normalize an Iraqi phone number to international format (964...).
+ * تطبيع رقم الهاتف إلى صيغة دولية بدون `+` دون افتراض دولة واحدة.
+ * مثال: 0770… → 964770… ، 0918… → 98918… ، +98918… → 98918…
  */
 function normalizePhone(phone) {
-  const raw = String(phone || '').trim().replace(/[\s-]/g, '');
-  if (!raw) return '';
-
-  const digits = raw.replace(/\D/g, '');
-  if (digits === '000000000') {
-    return '9647000000000';
-  }
-  if (digits.startsWith('0')) {
-    return `964${digits.slice(1)}`;
-  }
-  if (digits.startsWith('964')) {
-    return digits;
-  }
-  return `964${digits}`;
+  return normalizePhoneToE164Digits(phone);
 }
 
 /**
