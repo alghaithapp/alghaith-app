@@ -29,5 +29,9 @@ scripts/
 *.keystore
 *.iml
 backend/output.txt
+backend/_*.js
+backend/run_*_migration.js
+backend/vercel.json
+public/
 .git/
 .playwright-mcp/
