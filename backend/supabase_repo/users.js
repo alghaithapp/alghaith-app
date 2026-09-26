@@ -152,6 +152,57 @@ async function deleteUserState(phone) {
   return deleteRow('app_state', 'phone', phone);
 }
 
+/**
+ * قراءة حقول البوابة من صف app_state الخام (بدون sanitize).
+ * نحتاجها لأن sessionEpoch محجوب عن القائمة المسموحة.
+ */
+async function getUserGateState(phone) {
+  const phoneKey = await resolvePhoneKey(phone);
+  const row = await selectSingleByPhone('app_state', phoneKey);
+  const raw =
+    row?.state && typeof row.state === 'object' && !Array.isArray(row.state)
+      ? row.state
+      : {};
+  return {
+    accountSuspended: raw.accountSuspended === true,
+    accountSuspendedReason: String(raw.accountSuspendedReason || '').trim(),
+    accountSuspendedScope: String(raw.accountSuspendedScope || 'all').trim() || 'all',
+    sessionEpoch: Number(raw.sessionEpoch || raw.session_epoch || 0),
+  };
+}
+
+/**
+ * زيادة sessionEpoch مباشرة على صف app_state الخام.
+ *
+ * سبب وجودها: `sessionEpoch` مُقصود من قائمة ALLOWED_APP_STATE_KEYS ومن
+ * allow-list دالة merge_app_state، لذلك saveUserToken العادي يحذفه.
+ * Intentional: نُبقيه غير قابل للكتابة من العملاء، ونكتبه من السيرفر فقط.
+ */
+async function bumpSessionEpochState(phone) {
+  const phoneKey = await resolvePhoneKey(phone);
+  await ensureAppUser(phoneKey);
+
+  // نقرأ الحالة الخام (بدون sanitize) حتى لا نفقد أي مفتاح موجود.
+  const row = await selectSingleByPhone('app_state', phoneKey);
+  const rawState =
+    row?.state && typeof row.state === 'object' && !Array.isArray(row.state)
+      ? { ...row.state }
+      : {};
+
+  const nextEpoch = Number(rawState.sessionEpoch || 0) + 1;
+  rawState.sessionEpoch = nextEpoch;
+
+  const supabase = assertSupabaseAdmin();
+  const { error } = await supabase
+    .from('app_state')
+    .upsert(
+      { phone: phoneKey, state: rawState, updated_at: nowIso() },
+      { onConflict: 'phone' }
+    );
+  if (error) throw new Error(error.message);
+  return nextEpoch;
+}
+
 async function getConfiguredAdminPhones() {
   const envPhones = String(process.env.ADMIN_PHONES || '')
     .split(',')
@@ -219,6 +270,8 @@ module.exports = {
   getUserState,
   saveUserState,
   deleteUserState,
+  bumpSessionEpochState,
+  getUserGateState,
   getConfiguredAdminPhones,
   assertAdminAccess,
 };

@@ -1,4 +1,4 @@
-const { getUserState, saveUserState } = require('../supabase_repo/users');
+const { getUserGateState } = require('../supabase_repo/users');
 const { resolvePhoneKey, canonicalPhone } = require('../supabase_repo/common');
 
 const cache = new Map();
@@ -33,19 +33,15 @@ async function getSessionGate(phone) {
         } catch (_) {
           phoneKey = localKey;
         }
-        const state = (await getUserState(phoneKey)) || {};
+        const state = await getUserGateState(phoneKey);
         const suspended = state.accountSuspended === true;
         return {
           at: now,
           phone: phoneKey,
           suspended,
-          reason: suspended
-            ? String(state.accountSuspendedReason || '').trim()
-            : '',
-          scope: suspended
-            ? String(state.accountSuspendedScope || 'all').trim() || 'all'
-            : 'all',
-          epoch: Number(state.sessionEpoch || state.session_epoch || 0),
+          reason: suspended ? state.accountSuspendedReason : '',
+          scope: suspended ? state.accountSuspendedScope : 'all',
+          epoch: Number(state.sessionEpoch || 0),
         };
       })(),
       new Promise((resolve) => setTimeout(() => resolve(null), 2500)),
@@ -76,12 +72,11 @@ function invalidateSessionGate(phone) {
 }
 
 async function bumpSessionEpoch(phone) {
-  const phoneKey = await resolvePhoneKey(phone);
-  const state = (await getUserState(phoneKey)) || {};
-  const next = { ...state, sessionEpoch: Number(state.sessionEpoch || 0) + 1 };
-  await saveUserState(phoneKey, next);
-  invalidateSessionGate(phoneKey);
-  return next.sessionEpoch;
+  // نستخدم writer خاصاً لأن sessionEpoch محجوب عن قائمة app_state المسموحة.
+  const { bumpSessionEpochState } = require('../supabase_repo/users');
+  const next = await bumpSessionEpochState(phone);
+  invalidateSessionGate(phone);
+  return next;
 }
 
 async function isAccountSuspended(phone) {
