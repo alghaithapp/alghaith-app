@@ -292,6 +292,24 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
         onUrl: (url) => _vehicleRegBackImageRef = url,
       );
 
+  /// يحذف الصورة المرفوعة ليتمكن المستخدم من اختيار صورة أخرى.
+  void _removeProfileImage() => setState(() => _profileImageRef = null);
+
+  void _removeVehicleImage() => setState(() => _vehicleImageRef = null);
+
+  void _removeIdFrontImage() => setState(() => _idFrontImageRef = null);
+
+  void _removeIdBackImage() => setState(() => _idBackImageRef = null);
+
+  void _removeResidenceCardImage() =>
+      setState(() => _residenceCardImageRef = null);
+
+  void _removeVehicleRegFrontImage() =>
+      setState(() => _vehicleRegFrontImageRef = null);
+
+  void _removeVehicleRegBackImage() =>
+      setState(() => _vehicleRegBackImageRef = null);
+
   void _showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -696,6 +714,8 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
                   imageRef: _profileImageRef,
                   icon: CupertinoIcons.person_crop_circle_fill,
                   onTap: _isUploadingImage ? () {} : _pickProfileImage,
+                  onRemove:
+                      _isUploadingImage ? null : _removeProfileImage,
                 ),
               ),
               const SizedBox(width: 10),
@@ -710,6 +730,8 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
                       ? _vehicleImageIcon
                       : Icons.motorcycle_rounded,
                   onTap: _isUploadingImage ? () {} : _pickVehicleImage,
+                  onRemove:
+                      _isUploadingImage ? null : _removeVehicleImage,
                 ),
               ),
             ],
@@ -721,6 +743,8 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
             imageRef: _residenceCardImageRef,
             icon: Icons.home_work_rounded,
             onTap: _isUploadingImage ? () {} : _pickResidenceCardImage,
+            onRemove:
+                _isUploadingImage ? null : _removeResidenceCardImage,
           ),
           const SizedBox(height: 10),
           Row(
@@ -732,6 +756,8 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
                   imageRef: _idFrontImageRef,
                   icon: Icons.badge_rounded,
                   onTap: _isUploadingImage ? () {} : _pickIdFrontImage,
+                  onRemove:
+                      _isUploadingImage ? null : _removeIdFrontImage,
                 ),
               ),
               const SizedBox(width: 10),
@@ -742,6 +768,7 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
                   imageRef: _idBackImageRef,
                   icon: Icons.badge_rounded,
                   onTap: _isUploadingImage ? () {} : _pickIdBackImage,
+                  onRemove: _isUploadingImage ? null : _removeIdBackImage,
                 ),
               ),
             ],
@@ -757,6 +784,8 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
                     imageRef: _vehicleRegFrontImageRef,
                     icon: Icons.description_rounded,
                     onTap: _isUploadingImage ? () {} : _pickVehicleRegFrontImage,
+                    onRemove:
+                        _isUploadingImage ? null : _removeVehicleRegFrontImage,
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -767,6 +796,8 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
                     imageRef: _vehicleRegBackImageRef,
                     icon: Icons.description_rounded,
                     onTap: _isUploadingImage ? () {} : _pickVehicleRegBackImage,
+                    onRemove:
+                        _isUploadingImage ? null : _removeVehicleRegBackImage,
                   ),
                 ),
               ],

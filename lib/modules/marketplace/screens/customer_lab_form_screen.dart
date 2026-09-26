@@ -11,6 +11,7 @@ import '../../../services/supabase_service.dart';
 import '../../../utils/helpers.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/image_remove_button.dart';
 import '../../../widgets/location_picker_screen.dart';
 import '../../merchant/widgets/merchant_working_hours_picker.dart';
 
@@ -155,6 +156,11 @@ class _CustomerLabFormScreenState
     final url = await provider.uploadImage(File(picked.path));
     if (url != null && mounted) setState(() => _logoImageUrl = url);
   }
+
+  /// يحذف الصورة المرفوعة ليتمكن المستخدم من اختيار صورة أخرى فوراً.
+  void _removeCoverImage() => setState(() => _coverImageUrl = null);
+
+  void _removeLogoImage() => setState(() => _logoImageUrl = null);
 
   Future<void> _pickLocation() async {
     final picked = await Navigator.of(context).push<PickedLocation>(
@@ -395,9 +401,13 @@ class _CustomerLabFormScreenState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _CoverPicker(
-                imageUrl: _coverImageUrl,
-                onTap: _pickCoverImage,
+              RemovableImageField(
+                imageRef: _coverImageUrl,
+                onRemove: _removeCoverImage,
+                child: _CoverPicker(
+                  imageUrl: _coverImageUrl,
+                  onTap: _pickCoverImage,
+                ),
               ),
               const SizedBox(height: 10),
               Row(
@@ -434,9 +444,13 @@ class _CustomerLabFormScreenState
                   const SizedBox(width: 10),
                   Expanded(
                     flex: 5,
-                    child: _LogoPicker(
-                      imageUrl: _logoImageUrl,
-                      onTap: _pickLogoImage,
+                    child: RemovableImageField(
+                      imageRef: _logoImageUrl,
+                      onRemove: _removeLogoImage,
+                      child: _LogoPicker(
+                        imageUrl: _logoImageUrl,
+                        onTap: _pickLogoImage,
+                      ),
                     ),
                   ),
                 ],

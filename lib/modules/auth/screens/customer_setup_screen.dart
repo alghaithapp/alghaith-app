@@ -11,6 +11,7 @@ import '../../../providers/app_provider.dart';
 import '../../marketplace/providers/customer_provider_context.dart';
 import '../../../services/image_storage_service.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/image_remove_button.dart';
 import '../../../widgets/app_logo.dart';
 import '../../../widgets/iraq_admin_area_picker.dart';
 
@@ -73,6 +74,9 @@ class _CustomerSetupScreenState extends State<CustomerSetupScreen> {
     _selectedLocalityId = ids.localityId;
     _avatarBase64 ??= customer.customerAvatarBase64;
   }
+
+  /// يحذف الصورة المرفوعة (السلسلة الفارغة تُبلّغ الخدمة بإزالة الصورة عند الحفظ).
+  void _removeAvatar() => setState(() => _avatarBase64 = '');
 
   Future<void> _pickAvatar() async {
     final picker = ImagePicker();
@@ -244,23 +248,25 @@ class _CustomerSetupScreenState extends State<CustomerSetupScreen> {
               ),
               child: Column(
                 children: [
-                  GestureDetector(
-                    onTap: _pickAvatar,
-                    child: Container(
-                      width: 104,
-                      height: 104,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8F9FB),
-                        borderRadius: BorderRadius.circular(32),
-                        border: Border.all(
-                          color: brandTeal.withValues(alpha: 0.15),
-                          width: 2,
-                        ),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(30),
-                        child:
-                            _avatarBase64 != null && _avatarBase64!.isNotEmpty
+                  Stack(
+                    children: [
+                      GestureDetector(
+                        onTap: _pickAvatar,
+                        child: Container(
+                          width: 104,
+                          height: 104,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8F9FB),
+                            borderRadius: BorderRadius.circular(32),
+                            border: Border.all(
+                              color: brandTeal.withValues(alpha: 0.15),
+                              width: 2,
+                            ),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(30),
+                            child: _avatarBase64 != null &&
+                                    _avatarBase64!.isNotEmpty
                                 ? AppImage(
                                     imageData: _avatarBase64,
                                     fit: BoxFit.cover,
@@ -270,8 +276,21 @@ class _CustomerSetupScreenState extends State<CustomerSetupScreen> {
                                     size: 72,
                                     color: Color(0xFFD1D1D6),
                                   ),
+                          ),
+                        ),
                       ),
-                    ),
+                      if (_avatarBase64 != null && _avatarBase64!.isNotEmpty)
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          child: ImageRemoveButton(
+                            onRemove: _removeAvatar,
+                            title: 'حذف الصورة الشخصية؟',
+                            message:
+                                'سيتم إزالة الصورة الحالية ويمكنك اختيار صورة أخرى.',
+                          ),
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 14),
                   const Text(

@@ -18,6 +18,7 @@ import '../../../utils/helpers.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../utils/pizza_size.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/image_remove_button.dart';
 import '../../../widgets/product_video_player.dart';
 import 'merchant_store_sections_screen.dart';
 import '../widgets/merchant_publish_blocked_dialog.dart';
@@ -968,16 +969,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   Positioned(
                     top: 4,
                     left: 4,
-                    child: GestureDetector(
-                      onTap: () => setState(() => _extraImages.removeAt(index)),
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: const BoxDecoration(
-                          color: Colors.black54,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.close, color: Colors.white, size: 14),
-                      ),
+                    child: ImageRemoveButton(
+                      onRemove: () =>
+                          setState(() => _extraImages.removeAt(index)),
+                      padding: 4,
+                      iconSize: 13,
                     ),
                   ),
                 ],
@@ -1003,6 +999,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       });
     }
   }
+
+  /// يحذف الصورة المرفوعة ليتمكن المستخدم من اختيار صورة أخرى فوراً.
+  void _removeImage() => setState(() {
+        _imageBase64 = null;
+        _imageLabel = null;
+      });
 
   Future<void> _pickVideo() async {
     final picked = await AppHelpers.pickVideo(context);
@@ -1067,7 +1069,17 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(22),
             child: hasImage
-                ? AppImage(imageData: _imageBase64, fit: BoxFit.cover)
+                ? Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      AppImage(imageData: _imageBase64, fit: BoxFit.cover),
+                      Positioned(
+                        top: 10,
+                        left: 10,
+                        child: ImageRemoveButton(onRemove: _removeImage),
+                      ),
+                    ],
+                  )
                 : Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,

@@ -11,6 +11,7 @@ import '../../../services/image_storage_service.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/helpers.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/image_remove_button.dart';
 import '../providers/customer_provider_context.dart';
 
 /// نشر/تعديل إعلان بيع سيارة من حساب الزبون — Wizard من 4 خطوات.
@@ -214,6 +215,9 @@ class _CustomerCarFormScreenState extends State<CustomerCarFormScreen> {
       Navigator.of(context).maybePop();
     }
   }
+
+  /// يحذف الصورة المرفوعة ليتمكن المستخدم من اختيار صورة أخرى فوراً.
+  void _removeImage() => setState(() => _imageUrl = null);
 
   Future<void> _submit() async {
     if (!_validateStep(0) || !_validateStep(1) || !_validateStep(2)) return;
@@ -423,7 +427,21 @@ class _CustomerCarFormScreenState extends State<CustomerCarFormScreen> {
                       ),
                     ],
                   )
-                : AppImage(imageData: _imageUrl!, fit: BoxFit.cover),
+                : Stack(
+                    children: [
+                      Positioned.fill(
+                        child: AppImage(
+                          imageData: _imageUrl!,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      Positioned(
+                        top: 8,
+                        left: 8,
+                        child: ImageRemoveButton(onRemove: _removeImage),
+                      ),
+                    ],
+                  ),
           ),
         ),
         const SizedBox(height: 12),

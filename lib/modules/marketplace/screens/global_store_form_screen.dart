@@ -10,6 +10,7 @@ import '../../../providers/app_provider.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/helpers.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/image_remove_button.dart';
 import '../providers/customer_provider_context.dart';
 
 /// نموذج إنشاء/تعديل متجر التسوق من الخارج
@@ -119,6 +120,11 @@ class _GlobalStoreFormScreenState extends State<GlobalStoreFormScreen> {
       setState(() => _logoImageUrl = url);
     }
   }
+
+  /// يحذف الصورة المرفوعة ليتمكن المستخدم من اختيار صورة أخرى فوراً.
+  void _removeCoverImage() => setState(() => _coverImageUrl = null);
+
+  void _removeLogoImage() => setState(() => _logoImageUrl = null);
 
   Future<void> _submit() async {
     if (_saving) return;
@@ -293,6 +299,7 @@ class _GlobalStoreFormScreenState extends State<GlobalStoreFormScreen> {
                     label: 'صورة الغلاف',
                     imageUrl: _coverImageUrl,
                     onPick: _pickCoverImage,
+                    onRemove: _removeCoverImage,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -301,6 +308,7 @@ class _GlobalStoreFormScreenState extends State<GlobalStoreFormScreen> {
                     label: 'الشعار',
                     imageUrl: _logoImageUrl,
                     onPick: _pickLogoImage,
+                    onRemove: _removeLogoImage,
                   ),
                 ),
               ],
@@ -354,11 +362,13 @@ class _ImagePickerField extends StatelessWidget {
   final String label;
   final String? imageUrl;
   final VoidCallback onPick;
+  final VoidCallback? onRemove;
 
   const _ImagePickerField({
     required this.label,
     required this.imageUrl,
     required this.onPick,
+    this.onRemove,
   });
 
   @override
@@ -392,6 +402,16 @@ class _ImagePickerField extends StatelessWidget {
                           size: 16, color: AppColors.primary),
                     ),
                   ),
+                  if (onRemove != null)
+                    Positioned(
+                      top: 6,
+                      left: 6,
+                      child: ImageRemoveButton(
+                        onRemove: onRemove!,
+                        padding: 4,
+                        iconSize: 14,
+                      ),
+                    ),
                 ],
               )
             : Column(

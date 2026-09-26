@@ -11,6 +11,7 @@ import '../../models/taxi_favorite_place.dart';
 import '../../models/taxi_saved_place_use.dart';
 import '../../providers/taxi_provider.dart';
 import '../../widgets/taxi_party_avatar.dart';
+import '../../../../widgets/image_remove_button.dart';
 import 'taxi_saved_places_screen.dart';
 
 const _muted = Color(0xFF6B7C80);
@@ -66,6 +67,23 @@ class _TaxiCustomerAccountScreenState extends State<TaxiCustomerAccountScreen> {
     }
   }
 
+  /// يحذف الصورة الشخصية ليتمكن المستخدم من اختيار صورة أخرى فوراً.
+  Future<void> _removeAvatar() async {
+    final confirmed = await confirmImageRemoval(
+      context,
+      title: 'حذف الصورة الشخصية؟',
+      message: 'سيتم إزالة صورتك الحالية ويمكنك اختيار صورة أخرى.',
+    );
+    if (!confirmed || !mounted) return;
+
+    setState(() => _isUploadingPhoto = true);
+    try {
+      await context.customerProvider.updateCustomerProfile(avatarBase64: '');
+    } finally {
+      if (mounted) setState(() => _isUploadingPhoto = false);
+    }
+  }
+
   void _openSavedPlaces() {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -105,6 +123,9 @@ class _TaxiCustomerAccountScreenState extends State<TaxiCustomerAccountScreen> {
             avatarUrl: avatar,
             uploading: _isUploadingPhoto,
             onPickAvatar: () => _pickAvatar(app),
+            onRemoveAvatar: (avatar ?? '').trim().isEmpty
+                ? null
+                : () => _removeAvatar(),
           ),
           const SizedBox(height: 10),
           Row(
@@ -188,6 +209,7 @@ class _ProfileCard extends StatelessWidget {
     required this.avatarUrl,
     required this.uploading,
     required this.onPickAvatar,
+    this.onRemoveAvatar,
   });
 
   final String name;
@@ -195,6 +217,9 @@ class _ProfileCard extends StatelessWidget {
   final String? avatarUrl;
   final bool uploading;
   final VoidCallback onPickAvatar;
+
+  /// عند تمريره يظهر زر حذف الصورة الشخصية المرفوعة.
+  final VoidCallback? onRemoveAvatar;
 
   @override
   Widget build(BuildContext context) {
@@ -260,6 +285,18 @@ class _ProfileCard extends StatelessWidget {
                   ),
                 ),
               ),
+              if (onRemoveAvatar != null && !uploading)
+                Positioned(
+                  right: -2,
+                  top: -2,
+                  child: ImageRemoveButton(
+                    onRemove: onRemoveAvatar!,
+                    padding: 5,
+                    iconSize: 14,
+                    title: 'حذف الصورة الشخصية؟',
+                    message: 'سيتم إزالة صورتك الحالية ويمكنك اختيار صورة أخرى.',
+                  ),
+                ),
             ],
           ),
           const SizedBox(width: 12),

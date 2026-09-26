@@ -13,6 +13,7 @@ import '../../../services/supabase_service.dart';
 import '../../../utils/dummy_data.dart';
 import '../../../utils/helpers.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/image_remove_button.dart';
 
 /// نموذج نشر/تعديل ملف مهني من حساب الزبون — تصميم موكاب professional-publish-form.
 class CustomerProfessionalFormScreen extends StatefulWidget {
@@ -164,6 +165,9 @@ class _CustomerProfessionalFormScreenState
     final url = await provider.uploadImage(File(picked.path));
     if (url != null && mounted) setState(() => _profileImageUrl = url);
   }
+
+  /// يحذف الصورة المرفوعة ليتمكن المستخدم من اختيار صورة أخرى فوراً.
+  void _removeProfileImage() => setState(() => _profileImageUrl = null);
 
   Future<void> _pickWorkSample() async {
     if (_workSamples.length >= 4) return;
@@ -599,6 +603,7 @@ class _CustomerProfessionalFormScreenState
                           _AvatarUploadSlot(
                             imageUrl: _profileImageUrl,
                             onTap: _pickProfileImage,
+                            onRemove: _removeProfileImage,
                           ),
                           const SizedBox(width: 14),
                           Expanded(
@@ -1191,10 +1196,12 @@ class _StyledInput extends StatelessWidget {
 class _AvatarUploadSlot extends StatelessWidget {
   final String? imageUrl;
   final VoidCallback onTap;
+  final VoidCallback? onRemove;
 
   const _AvatarUploadSlot({
     required this.imageUrl,
     required this.onTap,
+    this.onRemove,
   });
 
   @override
@@ -1232,9 +1239,24 @@ class _AvatarUploadSlot extends StatelessWidget {
                   ),
           ),
           child: hasImage
-              ? ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
-                  child: AppImage(imageData: imageUrl!, fit: BoxFit.cover),
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: AppImage(imageData: imageUrl!, fit: BoxFit.cover),
+                    ),
+                    if (onRemove != null)
+                      Positioned(
+                        top: 4,
+                        left: 4,
+                        child: ImageRemoveButton(
+                          onRemove: onRemove!,
+                          padding: 5,
+                          iconSize: 14,
+                        ),
+                      ),
+                  ],
                 )
               : Center(
                   child: Container(
@@ -1358,21 +1380,10 @@ class _SampleTile extends StatelessWidget {
                 Positioned(
                   top: 4,
                   left: 4,
-                  child: GestureDetector(
-                    onTap: onRemove,
-                    child: Container(
-                      width: 18,
-                      height: 18,
-                      decoration: BoxDecoration(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: const Icon(
-                        Icons.close,
-                        size: 12,
-                        color: Colors.white,
-                      ),
-                    ),
+                  child: ImageRemoveButton(
+                    onRemove: onRemove!,
+                    padding: 4,
+                    iconSize: 13,
                   ),
                 ),
             ],

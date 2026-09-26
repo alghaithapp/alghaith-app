@@ -18,6 +18,7 @@ import '../../common/screens/notifications_screen.dart';
 import '../../merchant/screens/merchant_chat_inbox_screen.dart';
 import '../../chat/services/chat_service.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/image_remove_button.dart';
 import 'driver_shared_widgets.dart';
 
 class DriverAccountScreen extends StatefulWidget {
@@ -448,6 +449,8 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
                             setSheetState(() => profileImage = url);
                           }
                         },
+                        onRemove: () =>
+                            setSheetState(() => profileImage = null),
                       ),
                       const SizedBox(height: 12),
                       DrvImageCard(
@@ -460,6 +463,7 @@ class _DriverAccountScreenState extends State<DriverAccountScreen> {
                             setSheetState(() => carImage = url);
                           }
                         },
+                        onRemove: () => setSheetState(() => carImage = null),
                       ),
                       const SizedBox(height: 12),
                       SwitchListTile(
@@ -785,12 +789,18 @@ class DrvImageCard extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
 
+  /// عند تمريره يظهر زر حذف الصورة المرفوعة.
+  final VoidCallback? onRemove;
+
   const DrvImageCard({
     required this.title,
     required this.imageRef,
     required this.icon,
     required this.onTap,
+    this.onRemove,
   });
+
+  bool get _hasImage => (imageRef ?? '').trim().isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -846,6 +856,12 @@ class DrvImageCard extends StatelessWidget {
                 child: const Icon(Icons.camera_alt_rounded, size: 18),
               ),
             ),
+            if (_hasImage && onRemove != null)
+              Positioned(
+                top: 12,
+                left: 12,
+                child: ImageRemoveButton(onRemove: onRemove!),
+              ),
           ],
         ),
       ),

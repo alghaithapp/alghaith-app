@@ -20,6 +20,7 @@ import '../../../utils/guest_gate.dart';
 import '../../../utils/helpers.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/image_remove_button.dart';
 import '../../../widgets/internal_contact_buttons.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 import '../../../widgets/whatsapp_icon.dart';
@@ -1182,6 +1183,9 @@ class _EdenSampleFormScreenState extends State<_EdenSampleFormScreen> {
     }
   }
 
+  /// يحذف الصورة المرفوعة ليتمكن المستخدم من اختيار صورة أخرى فوراً.
+  void _removeImage() => setState(() => _imageUrl = null);
+
   @override
   Widget build(BuildContext context) {
     return CupertinoPageScaffold(
@@ -1215,11 +1219,23 @@ class _EdenSampleFormScreenState extends State<_EdenSampleFormScreen> {
                           ),
                         ],
                       )
-                    : AppImage(
-                        imageData: _imageUrl,
-                        fit: BoxFit.cover,
-                        width: double.infinity,
-                        height: 200,
+                    : Stack(
+                        children: [
+                          Positioned.fill(
+                            child: AppImage(
+                              imageData: _imageUrl,
+                              fit: BoxFit.cover,
+                              width: double.infinity,
+                              height: 200,
+                            ),
+                          ),
+                          Positioned(
+                            top: 10,
+                            left: 10,
+                            child:
+                                ImageRemoveButton(onRemove: _removeImage),
+                          ),
+                        ],
                       ),
               ),
             ),

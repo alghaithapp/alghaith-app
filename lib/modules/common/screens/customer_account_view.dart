@@ -18,6 +18,7 @@ import '../../chat/utils/chat_navigation.dart';
 import '../widgets/account/account_page_header.dart';
 import '../widgets/account/account_server_loading_view.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/image_remove_button.dart';
 import '../../../widgets/iraq_admin_area_picker.dart';
 import 'account_deletion_screen.dart';
 import 'account_full_screen.dart';
@@ -636,6 +637,7 @@ Future<void> _showEditProfileDialog(
   final nameController = TextEditingController(text: customer.customerName);
   final phoneController = TextEditingController(text: customer.customerPhone);
   String? selectedAvatarBase64 = customer.customerAvatarBase64;
+  var avatarRemoved = false;
   final savedIds = IraqAdminAreaPicker.idsFromNames(
     governorate: customer.customerGovernorate,
     district: customer.customerDistrict,
@@ -700,6 +702,22 @@ Future<void> _showEditProfileDialog(
                         ),
                         child: avatarPreview,
                       ),
+                      if (selectedAvatarBase64 != null &&
+                          selectedAvatarBase64!.isNotEmpty &&
+                          !isSaving)
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          child: ImageRemoveButton(
+                            onRemove: () => setStateDialog(() {
+                              selectedAvatarBase64 = null;
+                              avatarRemoved = true;
+                            }),
+                            title: 'حذف الصورة الشخصية؟',
+                            message:
+                                'سيتم إزالة الصورة الحالية ويمكنك اختيار صورة أخرى.',
+                          ),
+                        ),
                       GestureDetector(
                         onTap: isSaving
                             ? null
@@ -828,7 +846,8 @@ Future<void> _showEditProfileDialog(
                             governorate: selectedArea.governorateNameAr,
                             district: selectedArea.districtNameAr,
                             locality: selectedArea.localityNameAr,
-                            avatarBase64: selectedAvatarBase64,
+                            avatarBase64:
+                                avatarRemoved ? '' : selectedAvatarBase64,
                           );
                           if (!dialogContext.mounted) return;
                           Navigator.pop(dialogContext);

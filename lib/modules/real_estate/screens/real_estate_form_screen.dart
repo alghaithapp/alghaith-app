@@ -15,6 +15,7 @@ import '../../../services/supabase_service.dart';
 import '../../../utils/dummy_data.dart';
 import '../../../utils/helpers.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/image_remove_button.dart';
 import '../../../widgets/product_video_player.dart';
 import '../../../widgets/service_navigation_buttons.dart';
 
@@ -416,6 +417,15 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
     });
   }
 
+  /// يحذف صورة من معرض الصور ليتمكن المستخدم من اختيار صورة أخرى.
+  void _removeImageAt(int index) {
+    if (index < 0 || index >= _galleryImages.length) return;
+    setState(() {
+      _galleryImages[index] = null;
+      _imageValidationError = null;
+    });
+  }
+
   Future<void> _pickVideo() async {
     final picked = await AppHelpers.pickVideo(context);
     if (picked == null) return;
@@ -609,6 +619,16 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
                               Colors.black.withValues(alpha: 0.45),
                             ],
                           ),
+                        ),
+                      ),
+                    if (hasImage)
+                      Positioned(
+                        top: 10,
+                        left: 10,
+                        child: ImageRemoveButton(
+                          onRemove: () => _removeImageAt(index),
+                          padding: 5,
+                          iconSize: 15,
                         ),
                       ),
                     Padding(

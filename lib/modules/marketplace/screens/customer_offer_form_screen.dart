@@ -12,6 +12,7 @@ import '../../../services/image_storage_service.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/helpers.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/image_remove_button.dart';
 import '../providers/customer_provider_context.dart';
 
 /// نموذج نشر عرض من حساب الزبون (المدة يختارها المستخدم وتبدأ بعد موافقة الأدمن).
@@ -110,6 +111,9 @@ class _CustomerOfferFormScreenState extends State<CustomerOfferFormScreen> {
       setState(() => _imageUrl = url);
     }
   }
+
+  /// يحذف الصورة المرفوعة ليتمكن المستخدم من اختيار صورة أخرى فوراً.
+  void _removeImage() => setState(() => _imageUrl = null);
 
   Future<void> _submit() async {
     if (_saving) return;
@@ -340,7 +344,22 @@ class _CustomerOfferFormScreenState extends State<CustomerOfferFormScreen> {
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: _imageUrl != null && _imageUrl!.isNotEmpty
-                    ? AppImage(imageData: _imageUrl!, fit: BoxFit.cover)
+                    ? Stack(
+                        children: [
+                          Positioned.fill(
+                            child: AppImage(
+                              imageData: _imageUrl!,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          Positioned(
+                            top: 8,
+                            left: 8,
+                            child:
+                                ImageRemoveButton(onRemove: _removeImage),
+                          ),
+                        ],
+                      )
                     : const Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [

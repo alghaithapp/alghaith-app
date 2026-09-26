@@ -8,6 +8,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../services/image_storage_service.dart';
 import '../../../services/supabase_service.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/image_remove_button.dart';
 import '../../../widgets/location_picker_screen.dart';
 
 /// نموذج نشر منتج تسوق من حساب الزبون — تصميم مطابق لموكاب
@@ -158,6 +159,14 @@ class _CustomerShoppingProductFormScreenState
     if (file == null) return;
     setState(() {
       _imageFile = File(file.path);
+      _imageUrl = null;
+    });
+  }
+
+  /// يحذف الصورة المرفوعة ليتمكن المستخدم من اختيار صورة أخرى فوراً.
+  void _removeImage() {
+    setState(() {
+      _imageFile = null;
       _imageUrl = null;
     });
   }
@@ -350,6 +359,7 @@ class _CustomerShoppingProductFormScreenState
                                   imageUrl: _imageUrl,
                                   hasImage: _hasImage,
                                   onTap: _pickImage,
+                                  onRemove: _removeImage,
                                 ),
                               ],
                             ),
@@ -874,12 +884,14 @@ class _ProductImagePicker extends StatelessWidget {
   final String? imageUrl;
   final bool hasImage;
   final VoidCallback onTap;
+  final VoidCallback? onRemove;
 
   const _ProductImagePicker({
     required this.imageFile,
     required this.imageUrl,
     required this.hasImage,
     required this.onTap,
+    this.onRemove,
   });
 
   @override
@@ -957,6 +969,12 @@ class _ProductImagePicker extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (onRemove != null)
+                        Positioned(
+                          top: 10,
+                          left: 10,
+                          child: ImageRemoveButton(onRemove: onRemove!),
+                        ),
                     ],
                   )
                 : Center(

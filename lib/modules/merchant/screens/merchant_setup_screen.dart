@@ -17,6 +17,7 @@ import '../../../utils/helpers.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/image_remove_button.dart';
 import '../../../widgets/app_logo.dart';
 import '../../../widgets/iraq_admin_area_picker.dart';
 import '../../../widgets/location_picker_screen.dart';
@@ -1414,6 +1415,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                               imageRef: _coverImageBase64,
                               icon: Icons.storefront_rounded,
                               onTap: _pickCoverImage,
+                              onRemove: _removeCoverImage,
                             ),
                             const SizedBox(height: 12),
                             MerchantImageUploadSlot(
@@ -1421,6 +1423,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                               imageRef: _logoImageBase64,
                               icon: Icons.badge_rounded,
                               onTap: _pickLogoImage,
+                              onRemove: _removeLogoImage,
                             ),
                             if (_isRestaurantSetup) ...[
                               const SizedBox(height: 20),
@@ -1507,6 +1510,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                               imageRef: _coverImageBase64,
                               icon: Icons.storefront_rounded,
                               onTap: _pickCoverImage,
+                              onRemove: _removeCoverImage,
                             ),
                             const SizedBox(height: 12),
                             MerchantImageUploadSlot(
@@ -1514,6 +1518,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                               imageRef: _logoImageBase64,
                               icon: Icons.badge_rounded,
                               onTap: _pickLogoImage,
+                              onRemove: _removeLogoImage,
                             ),
                             if (!_isPharmacySetup) ...[
                               const SizedBox(height: 12),
@@ -1521,6 +1526,7 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                                 title: 'صور من داخل المكان',
                                 imagesBase64: _workSampleImagesBase64,
                                 onAddTap: _pickWorkSamples,
+                                onRemoveTap: _removeWorkSampleImage,
                               ),
                             ],
                           ] else if (_isProfessionalSetup) ...[
@@ -1529,12 +1535,14 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                               imageRef: _profileImageBase64,
                               icon: Icons.person_rounded,
                               onTap: _pickProfileImage,
+                              onRemove: _removeProfileImage,
                             ),
                             const SizedBox(height: 12),
                             _SampleImagesRow(
                               title: 'صور نماذج الأعمال',
                               imagesBase64: _workSampleImagesBase64,
                               onAddTap: _pickWorkSamples,
+                              onRemoveTap: _removeWorkSampleImage,
                             ),
                           ],
                           if (!_isProfessionalSetup &&
@@ -1814,6 +1822,18 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         errorMessage: 'تعذّر رفع الشعار. تحقق من الاتصال وحاول مرة أخرى.',
         onUploaded: (url) => _logoImageBase64 = url,
       );
+
+  /// يحذف صورة مرفوعة ليتمكن المستخدم من اختيار صورة أخرى فوراً.
+  void _removeProfileImage() => setState(() => _profileImageBase64 = null);
+
+  void _removeCoverImage() => setState(() => _coverImageBase64 = null);
+
+  void _removeLogoImage() => setState(() => _logoImageBase64 = null);
+
+  void _removeWorkSampleImage(int index) {
+    if (index < 0 || index >= _workSampleImagesBase64.length) return;
+    setState(() => _workSampleImagesBase64.removeAt(index));
+  }
 
   Future<void> _pickWorkSamples() async {
     final picked = await AppHelpers.pickMultiImage(context);
@@ -2715,11 +2735,13 @@ class _SampleImagesRow extends StatelessWidget {
   final String title;
   final List<String> imagesBase64;
   final VoidCallback onAddTap;
+  final void Function(int index)? onRemoveTap;
 
   const _SampleImagesRow({
     required this.title,
     required this.imagesBase64,
     required this.onAddTap,
+    this.onRemoveTap,
   });
 
   @override
@@ -2772,13 +2794,27 @@ class _SampleImagesRow extends StatelessWidget {
               }
 
               final image = imagesBase64[index];
-              return ClipRRect(
+              final removeTap = onRemoveTap;
+              final thumb = ClipRRect(
                 borderRadius: BorderRadius.circular(18),
                 child: AppImage(
                   imageData: image,
                   width: 110,
                   height: 110,
                 ),
+              );
+              if (removeTap == null) return thumb;
+              return Stack(
+                children: [
+                  thumb,
+                  Positioned(
+                    top: 6,
+                    left: 6,
+                    child: ImageRemoveButton(
+                      onRemove: () => removeTap(index),
+                    ),
+                  ),
+                ],
               );
             },
           ),

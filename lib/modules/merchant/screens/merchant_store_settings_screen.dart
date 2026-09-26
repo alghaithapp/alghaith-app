@@ -21,6 +21,7 @@ import '../../../services/image_storage_service.dart';
 import '../../../services/app_config_service.dart';
 import '../../../services/supabase_service.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/image_remove_button.dart';
 import '../../../widgets/iraq_admin_area_picker.dart';
 import '../../../core/data/iraq_admin_areas.dart';
 import '../../../widgets/location_picker_screen.dart';
@@ -1132,11 +1133,13 @@ class _MerchantStoreSettingsScreenState
           MerchantImagePreviewBanner(
             title: labels.coverLabelAr,
             imageRef: _coverImageBase64,
+            onRemove: _removeCoverImage,
           ),
           const SizedBox(height: 12),
           MerchantImagePreviewBanner(
             title: labels.logoLabelAr,
             imageRef: _logoImageBase64,
+            onRemove: _removeLogoImage,
           ),
           const SizedBox(height: 12),
           MerchantImageUploadSlot(
@@ -1146,6 +1149,7 @@ class _MerchantStoreSettingsScreenState
             icon: Icons.storefront_rounded,
             style: MerchantImageUploadStyle.row,
             onTap: _pickCoverImage,
+            onRemove: _removeCoverImage,
           ),
           const SizedBox(height: 12),
           MerchantImageUploadSlot(
@@ -1155,6 +1159,7 @@ class _MerchantStoreSettingsScreenState
             icon: Icons.badge_rounded,
             style: MerchantImageUploadStyle.row,
             onTap: _pickLogoImage,
+            onRemove: _removeLogoImage,
           ),
           if (merchant.merchantActiveServiceId == 'restaurant') ...[
             const SizedBox(height: 16),
@@ -1381,6 +1386,7 @@ class _MerchantStoreSettingsScreenState
               icon: Icons.person_rounded,
               style: MerchantImageUploadStyle.row,
               onTap: _pickProfileImage,
+              onRemove: _removeProfileImage,
             ),
             const SizedBox(height: 12),
             _SampleImagesRow(
@@ -1388,9 +1394,7 @@ class _MerchantStoreSettingsScreenState
               subtitle: 'اختياري، ويمكنك إضافة أكثر من صورة',
               imagesBase64: _workSampleImagesBase64,
               onAddTap: _pickWorkSamples,
-              onRemoveTap: (index) {
-                setState(() => _workSampleImagesBase64.removeAt(index));
-              },
+              onRemoveTap: _removeWorkSampleImage,
             ),
           ],
           if (isProfessional) ...[
@@ -1741,6 +1745,18 @@ class _MerchantStoreSettingsScreenState
     }
   }
 
+  /// يحذف صورة مرفوعة ليتمكن المستخدم من اختيار صورة أخرى فوراً.
+  void _removeProfileImage() => setState(() => _profileImageBase64 = null);
+
+  void _removeCoverImage() => setState(() => _coverImageBase64 = null);
+
+  void _removeLogoImage() => setState(() => _logoImageBase64 = null);
+
+  void _removeWorkSampleImage(int index) {
+    if (index < 0 || index >= _workSampleImagesBase64.length) return;
+    setState(() => _workSampleImagesBase64.removeAt(index));
+  }
+
   Future<void> _pickWorkSamples() async {
     final picked = await AppHelpers.pickMultiImage(context);
     if (picked.isEmpty) return;
@@ -1904,18 +1920,11 @@ class _SampleImagesRow extends StatelessWidget {
                   ),
                   Positioned(
                     top: 6,
-                    right: 6,
-                    child: GestureDetector(
-                      onTap: () => onRemoveTap(index),
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: const BoxDecoration(
-                          color: Colors.black54,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.close,
-                            color: Colors.white, size: 14),
-                      ),
+                    left: 6,
+                    child: ImageRemoveButton(
+                      onRemove: () => onRemoveTap(index),
+                      padding: 5,
+                      iconSize: 15,
                     ),
                   ),
                 ],

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../services/image_storage_service.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/image_remove_button.dart';
 
 /// حقل رفع صورة للتاجر — فارغ بدون صور التطبيق الافتراضية.
 class MerchantImageUploadSlot extends StatelessWidget {
@@ -10,6 +11,9 @@ class MerchantImageUploadSlot extends StatelessWidget {
     required this.title,
     required this.imageRef,
     required this.onTap,
+    this.onRemove,
+    this.removeMessage =
+        'سيتم إزالة الصورة الحالية ويمكنك اختيار صورة أخرى.',
     this.subtitle,
     this.icon = Icons.add_photo_alternate_outlined,
     this.style = MerchantImageUploadStyle.card,
@@ -20,10 +24,19 @@ class MerchantImageUploadSlot extends StatelessWidget {
   final String? imageRef;
   final IconData icon;
   final VoidCallback onTap;
+
+  /// عند تمريره يظهر زر حذف الصورة المرفوعة (يُخفى عند عدم وجود صورة).
+  final VoidCallback? onRemove;
+
+  /// نص نافذة تأكيد الحذف.
+  final String removeMessage;
+
   final MerchantImageUploadStyle style;
 
   bool get _hasUploadedImage =>
       ImageStorageService.isMerchantUploadedImage(imageRef);
+
+  bool get _canRemove => onRemove != null && _hasUploadedImage;
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +99,15 @@ class MerchantImageUploadSlot extends StatelessWidget {
                 ),
               ),
             ),
+            if (_canRemove)
+              Positioned(
+                top: 10,
+                left: 10,
+                child: ImageRemoveButton(
+                  onRemove: onRemove!,
+                  message: removeMessage,
+                ),
+              ),
           ],
         ),
       ),
@@ -104,19 +126,36 @@ class MerchantImageUploadSlot extends StatelessWidget {
         ),
         child: Row(
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: SizedBox(
-                width: 84,
-                height: 84,
-                child: _hasUploadedImage
-                    ? AppImage(imageData: imageRef)
-                    : _EmptyImagePlaceholder(
-                        icon: icon,
-                        compact: true,
-                        hint: 'فارغ',
-                        actionHint: 'رفع',
+            SizedBox(
+              width: 84,
+              height: 84,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: _hasUploadedImage
+                          ? AppImage(imageData: imageRef)
+                          : _EmptyImagePlaceholder(
+                              icon: icon,
+                              compact: true,
+                              hint: 'فارغ',
+                              actionHint: 'رفع',
+                            ),
+                    ),
+                  ),
+                  if (_canRemove)
+                    Positioned(
+                      top: 4,
+                      left: 4,
+                      child: ImageRemoveButton(
+                        onRemove: onRemove!,
+                        message: removeMessage,
+                        padding: 4,
+                        iconSize: 14,
                       ),
+                    ),
+                ],
               ),
             ),
             const SizedBox(width: 12),
@@ -161,10 +200,18 @@ class MerchantImagePreviewBanner extends StatelessWidget {
     super.key,
     required this.title,
     required this.imageRef,
+    this.onRemove,
+    this.removeMessage =
+        'سيتم إزالة الصورة الحالية ويمكنك اختيار صورة أخرى.',
   });
 
   final String title;
   final String? imageRef;
+
+  /// عند تمريره يظهر زر حذف الصورة المرفوعة.
+  final VoidCallback? onRemove;
+
+  final String removeMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -216,9 +263,24 @@ class MerchantImagePreviewBanner extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
       ),
-      child: AppImage(
-        imageData: imageRef,
-        borderRadius: BorderRadius.circular(24),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: AppImage(
+              imageData: imageRef,
+              borderRadius: BorderRadius.circular(24),
+            ),
+          ),
+          if (onRemove != null)
+            Positioned(
+              top: 10,
+              left: 10,
+              child: ImageRemoveButton(
+                onRemove: onRemove!,
+                message: removeMessage,
+              ),
+            ),
+        ],
       ),
     );
   }

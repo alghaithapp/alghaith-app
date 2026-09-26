@@ -11,6 +11,7 @@ import '../../../providers/app_provider.dart';
 import '../../../services/supabase_service.dart';
 import '../../../utils/helpers.dart';
 import '../../../widgets/app_image.dart';
+import '../../../widgets/image_remove_button.dart';
 import '../../../widgets/location_picker_screen.dart';
 
 /// نموذج نشر/تعديل مطعم أو كافيه من حساب الزبون — يُحفظ عبر نفس
@@ -165,6 +166,9 @@ class _CustomerRestaurantFormScreenState
     final url = await provider.uploadImage(File(picked.path));
     if (url != null && mounted) setState(() => _coverImageUrl = url);
   }
+
+  /// يحذف الصورة المرفوعة ليتمكن المستخدم من اختيار صورة أخرى فوراً.
+  void _removeCoverImage() => setState(() => _coverImageUrl = null);
 
   Future<void> _pickLocation() async {
     final picked = await Navigator.of(context).push<PickedLocation>(
@@ -362,9 +366,13 @@ class _CustomerRestaurantFormScreenState
                         children: [
                           const _SectionTitle('صورة الغلاف'),
                           const SizedBox(height: 10),
-                          _CoverPicker(
-                            imageUrl: _coverImageUrl,
-                            onTap: _pickCoverImage,
+                          RemovableImageField(
+                            imageRef: _coverImageUrl,
+                            onRemove: _removeCoverImage,
+                            child: _CoverPicker(
+                              imageUrl: _coverImageUrl,
+                              onTap: _pickCoverImage,
+                            ),
                           ),
                         ],
                       ),
