@@ -7,9 +7,14 @@ import '../providers/merchant_provider_context.dart';
 import 'merchant_publish_blocked_dialog.dart';
 
 /// يفتح شاشة النشر المناسبة حسب نوع الخدمة.
-Future<void> openMerchantPublisher(BuildContext context, String serviceId) async {
+/// [allowHiddenService] يسمح بالنشر من حساب الزبون (مثال: إدارة المطاعم).
+Future<void> openMerchantPublisher(
+  BuildContext context,
+  String serviceId, {
+  bool allowHiddenService = false,
+}) async {
   final normalized = normalizeMerchantServiceId(serviceId);
-  if (isMerchantHiddenServiceId(normalized)) return;
+  if (!allowHiddenService && isMerchantHiddenServiceId(normalized)) return;
   final merchant = context.merchantProvider;
   final canPublish = await ensureMerchantCanPublish(context, merchant, serviceId);
   if (!canPublish) return;

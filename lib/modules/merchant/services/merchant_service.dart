@@ -582,6 +582,11 @@ class MerchantService extends ChangeNotifier {
   String? get merchantProfileImageUrl =>
       _merchantStore?['profileImageUrl'] as String?;
 
+  /// خدمات الحساب الفعلية — بدون فلترة.
+  ///
+  /// مهم: لا نُصفّي هنا. الفلترة كانت تُسقط 'restaurant' من البيانات
+  /// عند كل حفظ، فيختفي قسم إدارة المطعم من الحساب.
+  /// استخدم [merchantVisibleServiceIds] فقط لعرض واجهات التاجر.
   List<String> get merchantServiceIds {
     final ids = <String>{};
     final serviceIds = _merchantStore?['serviceIds'];
@@ -603,9 +608,14 @@ class MerchantService extends ChangeNotifier {
     final primary =
         (_merchantStore?['primary_service_id'] as String?)?.trim() ?? '';
     if (primary.isNotEmpty) ids.add(primary);
-    final visible = filterMerchantAccountServiceIds(ids);
-    if (visible.isNotEmpty) return visible;
+    if (ids.isNotEmpty) return ids.toList();
     return const ['product'];
+  }
+
+  /// الخدمات التي تُعرض في واجهة التاجر فقط (تخفي خدمات حساب الزبون).
+  List<String> get merchantVisibleServiceIds {
+    final visible = filterMerchantAccountServiceIds(merchantServiceIds);
+    return visible.isNotEmpty ? visible : const ['product'];
   }
 
   String get merchantActiveServiceId {
@@ -614,27 +624,21 @@ class MerchantService extends ChangeNotifier {
         (_merchantStore?['activeServiceId'] as String?)?.trim() ?? '';
     final activeSnake =
         (_merchantStore?['active_service_id'] as String?)?.trim() ?? '';
-    final preferred =
-        activeCamel.isNotEmpty ? activeCamel : activeSnake;
-    if (preferred.isNotEmpty && !isMerchantHiddenServiceId(preferred)) {
+    final preferred = activeCamel.isNotEmpty ? activeCamel : activeSnake;
+    // لا نُسقط الخدمة النشطة لمجرد أنها من خدمات حساب الزبون (restaurant):
+    // وإلا لن يفتح "إدارة مطعمي" أبداً.
+    if (preferred.isNotEmpty) {
       final normalized = normalizeMerchantServiceId(preferred);
       if (ids.contains(preferred)) return preferred;
       if (ids.contains(normalized)) return normalized;
     }
-    if (preferred == 'restaurant' &&
-        ids.isNotEmpty &&
-        !ids.contains('restaurant')) {
-      return ids.first;
-    }
     if (ids.isNotEmpty) return ids.first;
     final category = merchantCategoryId;
-    if (category.isNotEmpty && !isMerchantHiddenServiceId(category)) {
-      return category;
-    }
+    if (category.isNotEmpty) return category;
     return 'product';
   }
 
-  bool get merchantHasMultipleServices => merchantServiceIds.length > 1;
+  bool get merchantHasMultipleServices => merchantVisibleServiceIds.length > 1;
 
   Map<String, bool> get merchantServiceEnabledMap =>
       MerchantProfileFields.serviceEnabledMapForIds(
@@ -1028,10 +1032,16 @@ class MerchantService extends ChangeNotifier {
     }
   }
 
-  Future<void> setMerchantActiveService(String serviceId) async {
+  /// [allowHiddenService] يسمح بتفعيل خدمات حساب الزبون (مثل مطعم)
+  /// من مساحة عمل المتجر في حساب الزبون، دون فتحها في واجهة التاجر.
+  Future<void> setMerchantActiveService(
+    String serviceId, {
+    bool allowHiddenService = false,
+  }) async {
     if (_merchantStore == null) return;
     final normalized = normalizeMerchantServiceId(serviceId.trim());
-    if (normalized.isEmpty || isMerchantHiddenServiceId(normalized)) return;
+    if (normalized.isEmpty) return;
+    if (!allowHiddenService && isMerchantHiddenServiceId(normalized)) return;
 
     _persistActiveServiceProfileToCache();
 
@@ -1068,11 +1078,13 @@ class MerchantService extends ChangeNotifier {
   /// Adds a new service with a fully separate profile (used after setup form).
   Future<void> completeMerchantServiceProfile(
     String serviceId,
-    Map<String, dynamic> storeData,
-  ) async {
+    Map<String, dynamic> storeData, {
+    bool allowHiddenService = false,
+  }) async {
     if (_merchantStore == null) return;
     final normalized = normalizeMerchantServiceId(serviceId.trim());
-    if (normalized.isEmpty || isMerchantHiddenServiceId(normalized)) return;
+    if (normalized.isEmpty) return;
+    if (!allowHiddenService && isMerchantHiddenServiceId(normalized)) return;
 
     _persistActiveServiceProfileToCache();
 
@@ -1117,10 +1129,14 @@ class MerchantService extends ChangeNotifier {
     await _persistMerchantStoreAndState();
   }
 
-  Future<void> addMerchantService(String serviceId) async {
+  Future<void> addMerchantService(
+    String serviceId, {
+    bool allowHiddenService = false,
+  }) async {
     if (_merchantStore == null) return;
     final normalized = serviceId.trim();
-    if (normalized.isEmpty || isMerchantHiddenServiceId(normalized)) return;
+    if (normalized.isEmpty) return;
+    if (!allowHiddenService && isMerchantHiddenServiceId(normalized)) return;
     final current = merchantServiceIds;
     if (current.contains(normalized)) {
       await setMerchantActiveService(normalized);
@@ -2261,8 +2277,10 @@ class MerchantService extends ChangeNotifier {
 
     // التبديل محلياً أولاً؛ فشل المزامنة مع السيرفر لا يمنع فتح لوحة الإدارة
     // (مثلاً حقول قديمة مثل restaurant_category كانت ترفض الحفظ).
+    // نسمح بالخدمات المخفية هنا لأن هذه مساحة عمل حساب الزبون
+    // (مثال: "إدارة مطعمي")، وليست واجهة التاجر.
     try {
-      await setMerchantActiveService(normalized);
+      await setMerchantActiveService(normalized, allowHiddenService: true);
     } catch (error) {
       debugPrint('CUSTOMER_STORE_WORKSPACE_PERSIST: $error');
       if (_merchantStore != null && merchantActiveServiceId != normalized) {

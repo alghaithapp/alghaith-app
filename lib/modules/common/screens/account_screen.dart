@@ -251,7 +251,10 @@ class _MerchantAccountView extends StatelessWidget {
                     serviceIds: merchant.merchantServiceIds,
                     activeServiceId: merchant.merchantActiveServiceId,
                     onActivate: (serviceId) async {
-                      await merchant.setMerchantActiveService(serviceId);
+                      await merchant.setMerchantActiveService(
+                        serviceId,
+                        allowHiddenService: true,
+                      );
                     },
                   ),
                   const SizedBox(height: 12),
@@ -272,12 +275,21 @@ class _MerchantAccountView extends StatelessWidget {
                             ? null
                             : () async {
                                 await merchant.setMerchantActiveService(
-                                    serviceId);
+                                  serviceId,
+                                  allowHiddenService: true,
+                                );
                               },
                         onPublish: () async {
-                          await merchant.setMerchantActiveService(serviceId);
+                          await merchant.setMerchantActiveService(
+                            serviceId,
+                            allowHiddenService: true,
+                          );
                           if (!context.mounted) return;
-                          await openMerchantPublisher(context, serviceId);
+                          await openMerchantPublisher(
+                            context,
+                            serviceId,
+                            allowHiddenService: true,
+                          );
                         },
                       ),
                     );

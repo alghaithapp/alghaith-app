@@ -124,7 +124,7 @@ class MerchantDashboardScreen extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                 child: _ActiveServiceChips(
-                  serviceIds: merchant.merchantServiceIds,
+                  serviceIds: merchant.merchantVisibleServiceIds,
                   activeId: merchant.merchantActiveServiceId,
                   onSelected: merchant.setMerchantActiveService,
                 ),
