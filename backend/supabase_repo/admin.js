@@ -2767,23 +2767,31 @@ async function notifyAccountSuspended(phoneKey) {
 }
 
 /** مزامنة جداول السائق/المندوب + قطع الاتصال من pool التكسي. */
+/**
+ * مزامنة إيقاف ملف المشغّل (سائق/مندوب) وإطفاؤه من الب pools.
+ *
+ * مهم: نستخدم updateRow (تحديث فقط) ولا نستخدم saveDriverProfile/saveCourierProfile،
+ * لأن تلك الدوال تعمل upsert وتكتب app_users.role = 'driver' كأثر جانبي.
+ * استخدامها هنا كان يحوّل أي زبون محظور إلى "كابتن" ويفتح له ملف سائق وهمي.
+ */
 async function syncOperatorSuspendAndForceOffline(phoneKey, isSuspended) {
   const driverProfile = await getDriverProfile(phoneKey);
   const courierProfile = await getCourierProfile(phoneKey);
+  const stamp = { updated_at: nowIso() };
 
   if (driverProfile) {
-    await saveDriverProfile(phoneKey, {
-      ...driverProfile,
-      isSuspended: Boolean(isSuspended),
-      // عند التعليق: غير متاح. عند الرفع: يُسمح له بالاتصال يدوياً مجدداً.
+    // عند التعليق: غير متاح. عند الرفع: يُسمح له بالاتصال يدوياً مجدداً.
+    await updateRow('driver_profiles', 'phone', phoneKey, {
+      is_suspended: Boolean(isSuspended),
       available: isSuspended ? false : true,
+      ...stamp,
     });
   }
   if (courierProfile) {
-    await saveCourierProfile(phoneKey, {
-      ...courierProfile,
-      isSuspended: Boolean(isSuspended),
+    await updateRow('courier_profiles', 'phone', phoneKey, {
+      is_suspended: Boolean(isSuspended),
       available: isSuspended ? false : true,
+      ...stamp,
     });
   }
 
