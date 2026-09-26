@@ -2811,7 +2811,20 @@ async function syncOperatorSuspendAndForceOffline(phoneKey, isSuspended) {
   }
 }
 
-async function adminSuspendAccount(adminPhone, targetPhone, isSuspended) {
+const DEFAULT_SUSPENSION_REASON = 'حسابك موقوف. تواصل مع الدعم.';
+
+function normalizeSuspensionScope(scope) {
+  const value = String(scope || 'all').trim().toLowerCase();
+  return value === 'taxi' ? 'taxi' : 'all';
+}
+
+function normalizeSuspensionReason(reason) {
+  const value = String(reason || '').trim();
+  if (!value) return '';
+  return value.slice(0, 300);
+}
+
+async function adminSuspendAccount(adminPhone, targetPhone, isSuspended, options = {}) {
   await assertAdminAccess(adminPhone);
 
   const phoneKey = await resolvePhoneKey(targetPhone);
@@ -2830,6 +2843,8 @@ async function adminSuspendAccount(adminPhone, targetPhone, isSuspended) {
 
   const supabase = assertSupabaseAdmin();
   const wantSuspended = Boolean(isSuspended);
+  const scope = normalizeSuspensionScope(options.scope);
+  const reason = normalizeSuspensionReason(options.reason);
 
   // Try atomic RPC first
   try {
@@ -2840,6 +2855,16 @@ async function adminSuspendAccount(adminPhone, targetPhone, isSuspended) {
     if (!error) {
       // حتى لو نجحت الـ RPC القديمة: نزامن الجداول ونقطع الاتصال من الـ pool.
       await syncOperatorSuspendAndForceOffline(phoneKey, wantSuspended);
+      // نكتب السبب/النطاق دائماً لأن atomic_suspend_account لا يعرفهما.
+      const rpcState = (await getUserState(phoneKey)) || {};
+      await saveUserState(phoneKey, {
+        accountSuspended: wantSuspended,
+        suspendedAt: wantSuspended ? rpcState.suspendedAt || nowIso() : null,
+        accountSuspendedReason: wantSuspended
+          ? reason || rpcState.accountSuspendedReason || DEFAULT_SUSPENSION_REASON
+          : '',
+        accountSuspendedScope: wantSuspended ? scope : 'all',
+      });
       if (wantSuspended) {
         await bumpSessionEpoch(phoneKey);
         await notifyAccountSuspended(phoneKey);
@@ -2857,6 +2882,8 @@ async function adminSuspendAccount(adminPhone, targetPhone, isSuspended) {
           refreshedMerchant,
           operatorProfiles
         ),
+        suspensionReason: refreshedState.accountSuspendedReason || '',
+        suspensionScope: refreshedState.accountSuspendedScope || 'all',
         account: mapAdminAccountSummary(
           existing,
           refreshedState,
@@ -2876,6 +2903,10 @@ async function adminSuspendAccount(adminPhone, targetPhone, isSuspended) {
     ...state,
     accountSuspended: wantSuspended,
     suspendedAt: wantSuspended ? nowIso() : null,
+    accountSuspendedReason: wantSuspended
+      ? reason || state.accountSuspendedReason || DEFAULT_SUSPENSION_REASON
+      : '',
+    accountSuspendedScope: wantSuspended ? scope : 'all',
     sessionEpoch: wantSuspended
       ? Number(state.sessionEpoch || 0) + 1
       : Number(state.sessionEpoch || 0),
@@ -2908,6 +2939,8 @@ async function adminSuspendAccount(adminPhone, targetPhone, isSuspended) {
       refreshedMerchant,
       operatorProfiles
     ),
+    suspensionReason: refreshedState.accountSuspendedReason || '',
+    suspensionScope: refreshedState.accountSuspendedScope || 'all',
     account: mapAdminAccountSummary(
       existing,
       refreshedState,

@@ -50,10 +50,34 @@ export function AccountsPage() {
   }, [data?.page, page]);
 
   const suspendMut = useMutation({
-    mutationFn: ({ phone, suspended }: { phone: string; suspended: boolean }) =>
-      suspendAdminAccount(token, phone, suspended),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin-accounts'] }),
+    mutationFn: ({
+      phone,
+      suspended,
+      reason,
+      scope,
+    }: {
+      phone: string;
+      suspended: boolean;
+      reason?: string;
+      scope?: 'all' | 'taxi';
+    }) => suspendAdminAccount(token, phone, suspended, { reason, scope }),
+    onSuccess: () => {
+      setSuspendTarget(null);
+      qc.invalidateQueries({ queryKey: ['admin-accounts'] });
+    },
   });
+
+  const [suspendTarget, setSuspendTarget] = useState<AdminAccountSummary | null>(null);
+  const [suspendReason, setSuspendReason] = useState('');
+  const [suspendScope, setSuspendScope] = useState<'all' | 'taxi'>('all');
+
+  const openSuspend = (a: AdminAccountSummary) => {
+    setSuspendTarget(a);
+    setSuspendReason(
+      'تم حظرك من التطبيق بسبب شكاوي السائقين.',
+    );
+    setSuspendScope('all');
+  };
 
   const deleteMut = useMutation({
     mutationFn: (phone: string) => deleteAdminAccount(token, phone),
@@ -188,9 +212,13 @@ export function AccountsPage() {
                           <button
                             type="button"
                             className="adm-btn adm-btn-secondary adm-btn-sm"
-                            onClick={() =>
-                              suspendMut.mutate({ phone: a.phone, suspended: !a.isSuspended })
-                            }
+                            onClick={() => {
+                              if (a.isSuspended) {
+                                suspendMut.mutate({ phone: a.phone, suspended: false });
+                              } else {
+                                openSuspend(a);
+                              }
+                            }}
                           >
                             {a.kind === 'merchant'
                               ? a.isSuspended
@@ -304,6 +332,95 @@ export function AccountsPage() {
                 }}
               >
                 {deleteMut.isPending ? 'جاري الحذف...' : 'تأكيد الحذف النهائي'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {suspendTarget && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1200,
+            background: 'rgba(0,0,0,0.45)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => setSuspendTarget(null)}
+        >
+          <div
+            className="adm-card"
+            style={{ maxWidth: 480, width: '100%' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ marginTop: 0 }}>حظر الحساب</h3>
+            <p style={{ color: 'var(--adm-muted)', lineHeight: 1.7 }}>
+              سيتم حظر الحساب <strong>{suspendTarget.displayName || suspendTarget.phone}</strong>،
+              وقطع جلساته الحالية فوراً.
+            </p>
+
+            <label
+              style={{ display: 'block', marginBottom: 6, fontWeight: 700 }}
+              htmlFor="suspend-reason"
+            >
+              سبب الحظر (يظهر للمستخدم داخل التطبيق)
+            </label>
+            <textarea
+              id="suspend-reason"
+              className="adm-input"
+              rows={3}
+              maxLength={300}
+              value={suspendReason}
+              onChange={(e) => setSuspendReason(e.target.value)}
+              placeholder="مثال: تم حظرك من التطبيق بسبب شكاوي السائقين."
+            />
+
+            <label
+              style={{ display: 'block', margin: '12px 0 6px', fontWeight: 700 }}
+              htmlFor="suspend-scope"
+            >
+              نطاق الحظر
+            </label>
+            <select
+              id="suspend-scope"
+              className="adm-input"
+              value={suspendScope}
+              onChange={(e) => setSuspendScope(e.target.value as 'all' | 'taxi')}
+            >
+              <option value="all">كل خدمات التطبيق</option>
+              <option value="taxi">خدمة التكسي فقط</option>
+            </select>
+
+            <p style={{ color: 'var(--adm-muted)', fontSize: 12, lineHeight: 1.7 }}>
+              الحظر يُطبَّق من السيرفر، ويظهر للمستخدم بدون الحاجة لتحديث التطبيق.
+            </p>
+
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}>
+              <button
+                type="button"
+                className="adm-btn adm-btn-secondary"
+                onClick={() => setSuspendTarget(null)}
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                className="adm-btn adm-btn-danger"
+                disabled={suspendMut.isPending}
+                onClick={() =>
+                  suspendMut.mutate({
+                    phone: suspendTarget.phone,
+                    suspended: true,
+                    reason: suspendReason.trim(),
+                    scope: suspendScope,
+                  })
+                }
+              >
+                {suspendMut.isPending ? 'جاري الحظر...' : 'تأكيد الحظر'}
               </button>
             </div>
           </div>

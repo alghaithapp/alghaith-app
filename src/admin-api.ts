@@ -348,9 +348,21 @@ export async function loadAdminAccountsPage(
   );
 }
 
-export async function suspendAdminAccount(token: string, accountPhone: string, isSuspended: boolean) {
+export async function suspendAdminAccount(
+  token: string,
+  accountPhone: string,
+  isSuspended: boolean,
+  options?: { reason?: string; scope?: 'all' | 'taxi' },
+) {
   return request(DATABASE_API_BASE_URL, '/db/admin/account-suspend', {
-    method: 'PUT', token, body: JSON.stringify({ accountPhone, isSuspended }),
+    method: 'PUT',
+    token,
+    body: JSON.stringify({
+      accountPhone,
+      isSuspended,
+      reason: options?.reason,
+      scope: options?.scope,
+    }),
   });
 }
 

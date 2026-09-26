@@ -14,7 +14,13 @@ const {
 } = require('./_middleware');
 const { matchesAdminLoginBypass } = require('../lib/admin_login_bypass');
 const { resolvePhoneKey, canonicalPhone } = require('../supabase_repo/common');
-const { getSessionGate, isAccountSuspended, bumpSessionEpoch } = require('../lib/session_gate');
+const {
+  getSessionGate,
+  isAccountSuspended,
+  bumpSessionEpoch,
+  isBlockedForScope,
+  buildBlockPayload,
+} = require('../lib/session_gate');
 
 const ISSUE_SESSION_BUDGET_MS = 4_000;
 
@@ -82,6 +88,28 @@ async function clearPendingOtp(phone) {
 function normalizePhoneForDisplay(phone) {
   const normalized = normalizePhone(phone);
   return normalized ? `+${normalized}` : '';
+}
+
+/**
+ * Standard 403 response for a blocked account.
+ * Uses the stored reason so the message is server-controlled (no app update needed).
+ * If the thrown error has no gate payload, fall back to reading the gate.
+ */
+async function respondAccountBlocked(res, error) {
+  let payload = error?.blockPayload;
+  if (!payload) {
+    try {
+      const gate = await getSessionGate(normalizePhone(error?.phone || ''));
+      payload = buildBlockPayload(gate);
+    } catch (_) {
+      payload = { code: 'ACCOUNT_BLOCKED', scope: 'all', message: 'حسابك موقوف. تواصل مع الدعم.' };
+    }
+  }
+  return res.status(403).json(payload);
+}
+
+function isBlockedAuthError(error) {
+  return error?.code === 'ACCOUNT_BLOCKED' || error?.code === 'ACCOUNT_SUSPENDED';
 }
 
 function isAppleReviewPhone(phone) {
@@ -213,8 +241,10 @@ async function issueSessionToken(phone) {
   const issue = async () => {
     const phoneKey = await resolvePhoneKey(normalized);
     if (await isAccountSuspended(phoneKey)) {
-      const err = new Error('ACCOUNT_SUSPENDED');
-      err.code = 'ACCOUNT_SUSPENDED';
+      const gate = await getSessionGate(phoneKey);
+      const err = new Error('ACCOUNT_BLOCKED');
+      err.code = 'ACCOUNT_BLOCKED';
+      err.blockPayload = buildBlockPayload(gate);
       throw err;
     }
     const gate = await getSessionGate(phoneKey);
@@ -229,7 +259,7 @@ async function issueSessionToken(phone) {
       ),
     ]);
   } catch (error) {
-    if (error?.code === 'ACCOUNT_SUSPENDED') throw error;
+    if (error?.code === 'ACCOUNT_BLOCKED' || error?.code === 'ACCOUNT_SUSPENDED') throw error;
     // لا نمنع الدخول إذا تعثّر Supabase — أصدر جلسة بالمفتاح القانوني.
     console.warn('issueSessionToken fallback:', error?.message || error);
     return createSessionToken(fallbackKey, 0);
@@ -395,8 +425,8 @@ router.post('/verify-code', authVerifyCodeLimiter, async (req, res) => {
     });
   } catch (error) {
     console.error('verify-code error:', error);
-    if (error?.code === 'ACCOUNT_SUSPENDED') {
-      return res.status(403).json({ code: 'ACCOUNT_SUSPENDED', message: 'حسابك موقوف. تواصل مع الدعم.' });
+    if (isBlockedAuthError(error)) {
+      return respondAccountBlocked(res, error);
     }
     return res.status(500).json({
       success: false,
@@ -441,8 +471,8 @@ router.post('/login-email', async (req, res) => {
     });
   } catch (error) {
     console.error('login-email error:', error);
-    if (error?.code === 'ACCOUNT_SUSPENDED') {
-      return res.status(403).json({ code: 'ACCOUNT_SUSPENDED', message: 'حسابك موقوف. تواصل مع الدعم.' });
+    if (isBlockedAuthError(error)) {
+      return respondAccountBlocked(res, error);
     }
     return res.status(500).json({ message: error?.message || 'فشل تسجيل الدخول بالبريد الإلكتروني.' });
   }
@@ -629,11 +659,8 @@ router.post('/upgrade-session', async (req, res) => {
     });
   } catch (error) {
     console.error('upgrade-session error:', error);
-    if (error?.code === 'ACCOUNT_SUSPENDED') {
-      return res.status(403).json({
-        code: 'ACCOUNT_SUSPENDED',
-        message: 'حسابك موقوف. تواصل مع الدعم.',
-      });
+    if (isBlockedAuthError(error)) {
+      return respondAccountBlocked(res, error);
     }
     if (/token|signature|expired|SESSION_SECRET/i.test(String(error?.message || ''))) {
       return res.status(401).json({
@@ -675,8 +702,8 @@ router.post('/exchange-session', async (req, res) => {
     });
   } catch (error) {
     console.error('exchange-session error:', error);
-    if (error?.code === 'ACCOUNT_SUSPENDED') {
-      return res.status(403).json({ code: 'ACCOUNT_SUSPENDED', message: 'حسابك موقوف. تواصل مع الدعم.' });
+    if (isBlockedAuthError(error)) {
+      return respondAccountBlocked(res, error);
     }
     if (isAdminAccessError(error) || String(error?.message || '').includes('Admin access')) {
       return res.status(403).json({ message: 'هذا الرقم غير مخوّل لدخول لوحة الإدارة.' });

@@ -1328,7 +1328,10 @@ router.put('/admin/account-suspend', async (req, res) => {
     if (!accountPhone) {
       return res.status(400).json({ message: 'accountPhone is required.' });
     }
-    const result = await adminSuspendAccount(phone, accountPhone, isSuspended);
+    const result = await adminSuspendAccount(phone, accountPhone, isSuspended, {
+      reason: req.body?.reason,
+      scope: req.body?.scope,
+    });
     return res.json(result);
   } catch (error) {
     console.error('admin account suspend error:', error);

@@ -276,10 +276,10 @@ app.use('/db', async (req, res, next) => {
       return res.status(403).json({ message: 'صلاحية الكاشير لا تشمل هذا المسار.' });
     }
     try {
-      const { getSessionGate } = require('./lib/session_gate');
+      const { getSessionGate, isBlockedForScope, buildBlockPayload } = require('./lib/session_gate');
       const gate = await getSessionGate(req.authPhone);
-      if (gate.suspended) {
-        return res.status(403).json({ code: 'ACCOUNT_SUSPENDED', message: 'حسابك موقوف. تواصل مع الدعم.' });
+      if (isBlockedForScope(gate, 'all')) {
+        return res.status(403).json(buildBlockPayload(gate));
       }
       // فقط التوكنات التي تحمل se صراحةً تخضع لإلغاء الجلسة عبر epoch.
       if (

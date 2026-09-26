@@ -178,12 +178,18 @@ class ApiClient {
 
     if (response.statusCode == 403 &&
         decoded != null &&
-        decoded['code'] == 'ACCOUNT_SUSPENDED') {
+        (decoded['code'] == 'ACCOUNT_SUSPENDED' ||
+            decoded['code'] == 'ACCOUNT_BLOCKED')) {
       if (!_sessionExpiredNotified) {
         _sessionExpiredNotified = true;
         onSessionExpired?.call();
       }
-      throw ApiException('حسابك موقوف — تواصل مع الدعم.', statusCode: 403, code: 'ACCOUNT_SUSPENDED');
+      // نعرض سبب الحظر القادم من السيرفر (بدون تثبيت رسالة داخل التطبيق).
+      throw ApiException(
+        message.isEmpty ? 'حسابك موقوف — تواصل مع الدعم.' : message,
+        statusCode: 403,
+        code: decoded['code']?.toString(),
+      );
     }
 
     throw ApiException(message, statusCode: response.statusCode, code: code);

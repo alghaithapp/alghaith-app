@@ -43,6 +43,8 @@ const ALLOWED_APP_STATE_KEYS = Object.freeze([
   'lang',
   'accountSuspended',
   'suspendedAt',
+  'accountSuspendedReason',
+  'accountSuspendedScope',
 ]);
 
 function stripForbiddenAppStateKeys(state) {

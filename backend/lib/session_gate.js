@@ -4,11 +4,15 @@ const { resolvePhoneKey, canonicalPhone } = require('../supabase_repo/common');
 const cache = new Map();
 const CACHE_TTL_MS = 30 * 1000;
 
+const DEFAULT_SUSPENSION_MESSAGE = 'حسابك موقوف. تواصل مع الدعم.';
+
 function emptyGate(phone = '') {
   return {
     at: Date.now(),
     phone: String(phone || '').trim(),
     suspended: false,
+    reason: '',
+    scope: 'all',
     epoch: 0,
   };
 }
@@ -30,10 +34,17 @@ async function getSessionGate(phone) {
           phoneKey = localKey;
         }
         const state = (await getUserState(phoneKey)) || {};
+        const suspended = state.accountSuspended === true;
         return {
           at: now,
           phone: phoneKey,
-          suspended: state.accountSuspended === true,
+          suspended,
+          reason: suspended
+            ? String(state.accountSuspendedReason || '').trim()
+            : '',
+          scope: suspended
+            ? String(state.accountSuspendedScope || 'all').trim() || 'all'
+            : 'all',
           epoch: Number(state.sessionEpoch || state.session_epoch || 0),
         };
       })(),
@@ -77,9 +88,36 @@ async function isAccountSuspended(phone) {
   return (await getSessionGate(phone)).suspended;
 }
 
+/**
+ * Blocks a whole account (scope = all) or only one service (scope = taxi).
+ * Falls back to a full block when the stored scope is missing or invalid.
+ */
+function isBlockedForScope(gate, scope) {
+  if (!gate || gate.suspended !== true) return false;
+  const stored = String(gate.scope || 'all').trim().toLowerCase();
+  const requested = String(scope || 'all').trim().toLowerCase();
+  // 'taxi' هو النطاق الجزئي الوحيد المسموح. أي قيمة أخرى = حظر كامل.
+  if (stored !== 'taxi') return true;
+  return requested === 'taxi';
+}
+
+/** Builds the client-facing block payload from the gate. */
+function buildBlockPayload(gate) {
+  const message =
+    String(gate?.reason || '').trim() || DEFAULT_SUSPENSION_MESSAGE;
+  return {
+    code: 'ACCOUNT_BLOCKED',
+    scope: String(gate?.scope || 'all').trim() || 'all',
+    message,
+  };
+}
+
 module.exports = {
+  DEFAULT_SUSPENSION_MESSAGE,
   getSessionGate,
   invalidateSessionGate,
   bumpSessionEpoch,
   isAccountSuspended,
+  isBlockedForScope,
+  buildBlockPayload,
 };
