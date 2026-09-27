@@ -70,6 +70,73 @@ function driverPersonalRoom(phone) {
   return normalized ? `driver:${normalized}` : '';
 }
 
+/**
+ * يمنع تكرار `live:ops` لنفس الطلب في لوحة الإدارة.
+ *
+ * watcher هنا يعمل على Supabase Realtime، والباكند يبثّ الحدث نفسه أيضاً
+ * (backend/domains/taxi/repository/taxi.js عند إنشاء الطلب). إرسال الحدث مرتين
+ * كان يُظهر الطلب مرتين في جرس اللوحة.
+ *
+ * طبقتان:
+ *  1) ذاكرة محلية (Map) — تغطي تكرار الحدث من الـ Realtime نفسه.
+ *  2) استعلام admin_notifications — يكتشف أن الباكند هو من بَثّ، فنُسكت البث
+ *     الاحتياطي. إن فشل الاستعلام نُسكت البث أيضاً (الأمان ضد التكرار أهم من
+ *     فائدة البث الاحتياطي هنا، لأن الباكند هو المصدر الأساسي).
+ */
+const ADMIN_OPS_EMITTED = new Map();
+const ADMIN_OPS_TTL_MS = 5 * 60 * 1000;
+const ADMIN_OPS_MAX_ENTRIES = 500;
+
+function pruneAdminOpsCache(now) {
+  for (const [key, at] of ADMIN_OPS_EMITTED) {
+    if (now - at > ADMIN_OPS_TTL_MS) ADMIN_OPS_EMITTED.delete(key);
+  }
+  // حماية من النمو اللامحدود لو تدفقت طلبات كثيرة خلال نافذة الـ TTL.
+  if (ADMIN_OPS_EMITTED.size > ADMIN_OPS_MAX_ENTRIES) {
+    const excess = ADMIN_OPS_EMITTED.size - ADMIN_OPS_MAX_ENTRIES;
+    let removed = 0;
+    for (const key of ADMIN_OPS_EMITTED.keys()) {
+      ADMIN_OPS_EMITTED.delete(key);
+      removed += 1;
+      if (removed >= excess) break;
+    }
+  }
+}
+
+async function shouldEmitAdminTaxiOps(requestId, supabaseClient) {
+  const id = String(requestId || '').trim();
+  if (!id) return false;
+
+  const now = Date.now();
+  pruneAdminOpsCache(now);
+  if (ADMIN_OPS_EMITTED.has(id)) return false;
+
+  try {
+    if (supabaseClient) {
+      const { data, error } = await supabaseClient
+        .from('admin_notifications')
+        .select('id')
+        .eq('type', 'taxi_request')
+        .eq('data->>id', id)
+        .limit(1);
+      if (!error && Array.isArray(data) && data.length > 0) {
+        // الباكند أدخل الجرس مسبقاً → لا داعي لبثّ احتياطي.
+        ADMIN_OPS_EMITTED.set(id, now);
+        return false;
+      }
+    }
+  } catch (error) {
+    console.warn(
+      '[alghaith-socket] admin taxi notif lookup failed:',
+      error?.message || error,
+    );
+    return false;
+  }
+
+  ADMIN_OPS_EMITTED.set(id, now);
+  return true;
+}
+
 /** نافذة حصرية لأولوية التكسي الاقتصادي (نفس منطق الباكند). */
 function isEconomicPriorityExclusive(row) {
   if (!PRIORITY_CAPTAIN_ENABLED) return false;
@@ -116,7 +183,7 @@ async function watchTaxiRequests(io) {
     .on(
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'taxi_requests' },
-      (payload) => {
+      async (payload) => {
         const row = payload?.new || {};
         if (!row.id) return;
         const taxiType = String(row.taxi_type || 'economic').trim() || 'economic';
@@ -142,21 +209,28 @@ async function watchTaxiRequests(io) {
           io.to(`customer:${customerPhone}`).emit('taxi:pool_new', payloadOut);
         }
         // تنبيه لوحة الإدارة (احتياطي إن فشل بث الباكند).
-        io.to('admin:ops').emit('live:ops', {
-          type: 'taxi_request',
-          orderId: row.id,
-          requestNumber:
-            reqPayload.requestNumber ||
-            reqPayload.request_number ||
-            row.id,
-          taxiType,
-          pickupAddress:
-            reqPayload.pickupAddress || reqPayload.pickup_address || '',
-          dropoffAddress:
-            reqPayload.dropoffAddress || reqPayload.dropoff_address || '',
-          fare: reqPayload.fare ?? row.fare,
-          distanceKm: reqPayload.distanceKm ?? reqPayload.distance_km,
-        });
+        //
+        // الباكند يبثّ `live:ops` لنفس الطلب أيضاً (taxi.js عند الإنشاء)، فالبث
+        // هنا كان يضاعف إشعار اللوحة. لذلك نتحقق أولاً: إن كان الطلب مُسجّلاً
+        // في admin_notifications فالباكند تولّى الأمر، ونكتفي بتذكّره محلياً
+        // لتفادي إعادة البث عند تكرار الحدث من الـ Realtime.
+        if (await shouldEmitAdminTaxiOps(row.id, supabase)) {
+          io.to('admin:ops').emit('live:ops', {
+            type: 'taxi_request',
+            orderId: row.id,
+            requestNumber:
+              reqPayload.requestNumber ||
+              reqPayload.request_number ||
+              row.id,
+            taxiType,
+            pickupAddress:
+              reqPayload.pickupAddress || reqPayload.pickup_address || '',
+            dropoffAddress:
+              reqPayload.dropoffAddress || reqPayload.dropoff_address || '',
+            fare: reqPayload.fare ?? row.fare,
+            distanceKm: reqPayload.distanceKm ?? reqPayload.distance_km,
+          });
+        }
       }
     )
     .on(

@@ -1069,18 +1069,29 @@ async function createTaxiRequest(customerPhone, data = {}) {
       pickup || dropoff
         ? ` — ${[pickup, dropoff].filter(Boolean).join(' ← ')}`
         : '';
-    await sb.from('admin_notifications').insert({
-      type: 'taxi_request',
-      title: 'طلب تكسي جديد',
-      body: `طلب ${saved.requestNumber || saved.id}${route}`,
-      data: {
-        id: saved.id,
-        requestNumber: saved.requestNumber,
-        taxiType,
-        href: `/admin/taxi?id=${encodeURIComponent(String(saved.id || ''))}`,
-      },
-      is_read: false,
-    });
+    // الجرس: صف واحد لكل طلب. القيد الفريد uq_admin_notifications_taxi_request
+    // (supabase/20260927_dedup_notifications.sql) يمنع التكرار عند إعادة الإرسال
+    // من أكثر من مصدر (الباكند + watcher في vps-socket).
+    const { error: adminNotifError } = await sb
+      .from('admin_notifications')
+      .insert({
+        type: 'taxi_request',
+        title: 'طلب تكسي جديد',
+        body: `طلب ${saved.requestNumber || saved.id}${route}`,
+        data: {
+          id: saved.id,
+          requestNumber: saved.requestNumber,
+          taxiType,
+          href: `/admin/taxi?id=${encodeURIComponent(String(saved.id || ''))}`,
+        },
+        is_read: false,
+      });
+    if (adminNotifError && adminNotifError.code !== '23505') {
+      console.warn(
+        'taxi admin_notifications insert skipped:',
+        adminNotifError.message || adminNotifError,
+      );
+    }
   } catch (notifError) {
     console.warn(
       'taxi admin_notifications insert skipped:',
