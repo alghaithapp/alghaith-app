@@ -767,14 +767,6 @@ export function TaxiOpsPage() {
                 رحلات أمس
               </div>
             </button>
-            <div className="adm-card" style={{ minWidth: 0, padding: '10px 12px' }}>
-              <div className="adm-stat-value" style={{ fontSize: 22 }}>
-                {statsLoading ? '…' : formatAdminNumber(tripStats.active)}
-              </div>
-              <div className="adm-stat-label" style={{ fontSize: 11, lineHeight: 1.35 }}>
-                قيد التنفيذ الآن
-              </div>
-            </div>
           </div>
 
           <div
