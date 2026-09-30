@@ -452,6 +452,13 @@ export interface AdminTaxiTrip {
   completedAt?: string | null;
   acceptedAt?: string | null;
   createdAt?: string | null;
+  /** آخر تحديث للرحلة — تعرضه اللوحة لتمييز الرحلات التي نشاطها ضمن الفترة. */
+  updatedAt?: string | null;
+  /**
+   * رحلة جارية أقدم من نافذة الفترة الحالية (تُضاف لأول صفحة «اليوم» حتى لا
+   * تختفي الرحلات الحيّة). الواجهة تسمها «نشطة — خارج الفترة».
+   */
+  periodOutside?: boolean;
   ratedAt?: string | null;
   cancellationReason?: string | null;
   cancelledBy?: string | null;

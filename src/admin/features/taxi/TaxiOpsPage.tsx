@@ -62,10 +62,11 @@ const TRIP_VIEW_CHIPS: Array<{ value: string; label: string }> = [
   { value: '', label: 'الكل' },
 ];
 
-type TripStatsPeriod = 'today' | 'week' | 'month' | 'all';
+type TripStatsPeriod = 'today' | 'yesterday' | 'week' | 'month' | 'all';
 
 const TRIP_PERIOD_CHIPS: Array<{ value: TripStatsPeriod; label: string }> = [
   { value: 'today', label: 'اليوم' },
+  { value: 'yesterday', label: 'أمس' },
   { value: 'week', label: 'آخر 7 أيام' },
   { value: 'month', label: 'هذا الشهر' },
   { value: 'all', label: 'الكل' },
@@ -73,6 +74,7 @@ const TRIP_PERIOD_CHIPS: Array<{ value: TripStatsPeriod; label: string }> = [
 
 const PERIOD_LABELS: Record<TripStatsPeriod, string> = {
   today: 'اليوم',
+  yesterday: 'أمس',
   week: 'آخر 7 أيام',
   month: 'هذا الشهر',
   all: 'كل الوقت',
@@ -82,6 +84,7 @@ type TaxiTripStats = {
   period: TripStatsPeriod;
   total: number;
   tripsToday: number;
+  tripsYesterday?: number;
   pending: number;
   pendingInPeriod: number;
   active: number;
@@ -328,7 +331,15 @@ export function TaxiOpsPage() {
   });
   const [statsPeriod, setStatsPeriod] = useState<TripStatsPeriod>(() => {
     const raw = params.get('period') || 'today';
-    if (raw === 'today' || raw === 'month' || raw === 'all' || raw === 'week') return raw;
+    if (
+      raw === 'today' ||
+      raw === 'yesterday' ||
+      raw === 'month' ||
+      raw === 'all' ||
+      raw === 'week'
+    ) {
+      return raw;
+    }
     return 'today';
   });
   const [phone, setPhone] = useState(params.get('phone') || '');
@@ -731,6 +742,31 @@ export function TaxiOpsPage() {
                 رحلات اليوم
               </div>
             </button>
+            <button
+              type="button"
+              className="adm-card"
+              style={{
+                textAlign: 'right',
+                cursor: 'pointer',
+                minWidth: 0,
+                padding: '10px 12px',
+                border:
+                  statsPeriod === 'yesterday' && status === ''
+                    ? '2px solid var(--adm-brand)'
+                    : undefined,
+              }}
+              onClick={() => {
+                applyStatsPeriod('yesterday');
+                applyTripStatus('');
+              }}
+            >
+              <div className="adm-stat-value" style={{ fontSize: 22 }}>
+                {statsLoading ? '…' : formatAdminNumber(tripStats.tripsYesterday ?? 0)}
+              </div>
+              <div className="adm-stat-label" style={{ fontSize: 11, lineHeight: 1.35 }}>
+                رحلات أمس
+              </div>
+            </button>
             <div className="adm-card" style={{ minWidth: 0, padding: '10px 12px' }}>
               <div className="adm-stat-value" style={{ fontSize: 22 }}>
                 {statsLoading ? '…' : formatAdminNumber(tripStats.active)}
@@ -830,7 +866,9 @@ export function TaxiOpsPage() {
             {status === 'cancelled' && `عرض الرحلات الملغاة ضمن ${PERIOD_LABELS[statsPeriod]}.`}
             {status === '' &&
               `عرض كل الحالات ضمن ${PERIOD_LABELS[statsPeriod]}${
-                statsPeriod !== 'all' ? ' (+ النشطة الأقدم إن وُجدت)' : ''
+                statsPeriod === 'today'
+                  ? ' (+ الرحلات الجارية الأقدم، وتُوسم بـ«نشطة — خارج الفترة»)'
+                  : ''
               }.`}
             {status === 'pending' && 'عرض الرحلات بانتظار موافقة كابتن.'}
             {status &&
@@ -867,7 +905,34 @@ export function TaxiOpsPage() {
                       <React.Fragment key={t.id}>
                         <tr>
                           <td dir="ltr" style={{ whiteSpace: 'nowrap', fontSize: 12 }}>
-                            {formatAdminDateTime(t.createdAt || t.acceptedAt)}
+                            <div>{formatAdminDateTime(t.createdAt || t.acceptedAt)}</div>
+                            {t.updatedAt &&
+                              t.createdAt &&
+                              t.updatedAt !== t.createdAt && (
+                                <div
+                                  style={{
+                                    marginTop: 2,
+                                    fontSize: 11,
+                                    color: 'var(--adm-muted)',
+                                  }}
+                                  title="آخر تحديث للرحلة"
+                                >
+                                  تحديث: {formatAdminDateTime(t.updatedAt)}
+                                </div>
+                              )}
+                            {t.periodOutside && (
+                              <span
+                                className="adm-badge adm-badge-muted"
+                                style={{
+                                  marginTop: 4,
+                                  background: 'rgba(245, 160, 29, 0.15)',
+                                  color: '#B26A00',
+                                }}
+                                title="رحلة جارية أقدم من الفترة المحددة — أُبقيت ظاهرة لأنها لم تُغلق بعد"
+                              >
+                                نشطة — خارج الفترة
+                              </span>
+                            )}
                           </td>
                           <td>
                             <div dir="ltr">{t.requestNumber || t.id.slice(0, 8)}</div>

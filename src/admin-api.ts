@@ -1482,7 +1482,7 @@ export async function loadAdminTaxiTripsFiltered(
     status?: string;
     phone?: string;
     requestId?: string;
-    period?: 'today' | 'week' | 'month' | 'all';
+    period?: 'today' | 'yesterday' | 'week' | 'month' | 'all';
     page?: number;
     limit?: number;
     /** استطلاع خفيف للتنبيهات — بدون إحصاءات ثقيلة */
@@ -1514,9 +1514,10 @@ export async function loadAdminTaxiTripsFiltered(
     deferred?: boolean;
     message?: string;
     stats?: {
-      period?: 'today' | 'week' | 'month' | 'all';
+      period?: 'today' | 'yesterday' | 'week' | 'month' | 'all';
       total: number;
       tripsToday: number;
+      tripsYesterday?: number;
       pending: number;
       pendingInPeriod?: number;
       active: number;

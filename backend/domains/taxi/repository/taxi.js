@@ -226,6 +226,9 @@ function formatTaxiRequestForClient(row) {
       meta.createdAt || payload.createdAt,
     ),
     createdAt: meta.createdAt ?? null,
+    // آخر تحديث — تعرضه لوحة الإدارة لتفادي ظهور «تاريخ قديم» لرحلة نُشّطت
+    // اليوم (كانت الواجهة تعرض createdAt فقط داخل فلتر اليوم).
+    updatedAt: row.updated_at ?? payload.updatedAt ?? null,
     matchingRadiusKm: expandingRadarActiveSync(meta.taxiType || payload.taxiType)
       ? matchingRadiusKm(meta.createdAt || payload.createdAt)
       : null,

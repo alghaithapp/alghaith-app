@@ -91,22 +91,57 @@ function iraqMonthStartIso() {
   return new Date(Date.UTC(y, m, 1) - iraqOffsetMs).toISOString();
 }
 
+/** بداية أمس بتوقيت بغداد (UTC+3). */
+function iraqYesterdayStartIso() {
+  const iraqOffsetMs = 3 * 60 * 60 * 1000;
+  const iraqNow = new Date(Date.now() + iraqOffsetMs);
+  const y = iraqNow.getUTCFullYear();
+  const m = iraqNow.getUTCMonth();
+  const d = iraqNow.getUTCDate();
+  return new Date(Date.UTC(y, m, d - 1) - iraqOffsetMs).toISOString();
+}
+
+/** بداية الغد بتوقيت بغداد — حدّ أعلى حصري (exclusive) لنافذة اليوم/أمس. */
+function iraqTomorrowStartIso() {
+  const iraqOffsetMs = 3 * 60 * 60 * 1000;
+  const iraqNow = new Date(Date.now() + iraqOffsetMs);
+  const y = iraqNow.getUTCFullYear();
+  const m = iraqNow.getUTCMonth();
+  const d = iraqNow.getUTCDate();
+  return new Date(Date.UTC(y, m, d + 1) - iraqOffsetMs).toISOString();
+}
+
 /**
  * @param {string} raw
- * @returns {{ period: 'today'|'week'|'month'|'all', sinceIso: string|null }}
+ * @returns {{ period: 'today'|'yesterday'|'week'|'month'|'all', sinceIso: string|null, untilIso: string|null }}
+ *
+ * `untilIso` حدّ أعلى حصري. نافذتا «اليوم» و«أمس» محدودتان من الطرفين حتى لا
+ * تظهر رحلات قديمة كُتب عليها نشاط لاحق (كانت المشكلة: رحلة عمرها أشهر تظهر ضمن
+ * «اليوم» لأن updated_at حُدِّث اليوم فتظهر بتاريخها القديم).
  */
 function resolveTaxiStatsPeriod(raw) {
   const period = String(raw || 'today').trim().toLowerCase();
+  if (period === 'yesterday') {
+    return {
+      period: 'yesterday',
+      sinceIso: iraqYesterdayStartIso(),
+      untilIso: iraqTodayStartIso(),
+    };
+  }
   if (period === 'week') {
-    return { period: 'week', sinceIso: sinceDaysIso(7) };
+    return { period: 'week', sinceIso: sinceDaysIso(7), untilIso: null };
   }
   if (period === 'month') {
-    return { period: 'month', sinceIso: iraqMonthStartIso() };
+    return { period: 'month', sinceIso: iraqMonthStartIso(), untilIso: null };
   }
   if (period === 'all') {
-    return { period: 'all', sinceIso: null };
+    return { period: 'all', sinceIso: null, untilIso: null };
   }
-  return { period: 'today', sinceIso: iraqTodayStartIso() };
+  return {
+    period: 'today',
+    sinceIso: iraqTodayStartIso(),
+    untilIso: iraqTomorrowStartIso(),
+  };
 }
 
 async function countTaxiRequests(filters = []) {
@@ -132,13 +167,26 @@ async function countTaxiRequests(filters = []) {
   return Number(count || 0);
 }
 
-/** رحلات الفترة = أُنشئت أو حُدّثت أو اكتملت ضمن النافذة (وليس فقط created_at). */
-function taxiPeriodActivityFilter(sinceIso) {
+/**
+ * رحلات الفترة = أُنشئت أو حُدّثت أو اكتملت ضمن النافذة (وليس فقط created_at).
+ *
+ * عند تمرير `untilIso` تُبنى كل مجموعة بحدّين (gte + lt) حتى تكون النافذة مغلقة،
+ * فلا تظهر رحلة قديمة ضمن «اليوم» لمجرد أن updated_at تغيّر لاحقاً.
+ * PostgREST: or=(and(created_at.gte.A,created_at.lt.B),...)
+ */
+function taxiPeriodActivityFilter(sinceIso, untilIso = null) {
   const since = String(sinceIso || '').trim();
   if (!since) return null;
+  const until = String(untilIso || '').trim();
+  const columns = ['created_at', 'updated_at', 'completed_at'];
+  const groups = columns.map((column) =>
+    until
+      ? `and(${column}.gte.${since},${column}.lt.${until})`
+      : `${column}.gte.${since}`,
+  );
   return {
     method: 'or',
-    value: `created_at.gte.${since},updated_at.gte.${since},completed_at.gte.${since}`,
+    value: groups.join(','),
   };
 }
 
@@ -1000,6 +1048,7 @@ function emptyTaxiTripStats(period = 'today') {
     period,
     total: 0,
     tripsToday: 0,
+    tripsYesterday: 0,
     pending: 0,
     pendingInPeriod: 0,
     active: 0,
@@ -1052,18 +1101,26 @@ async function resolveTaxiRequestIdFilter(rawRequestId) {
   return '';
 }
 
-async function buildTaxiTripStats({ identityFilters, period, sinceIso, periodActivity }) {
+async function buildTaxiTripStats({ identityFilters, period, sinceIso, untilIso = null, periodActivity }) {
   const periodFilters = [...identityFilters];
   if (periodActivity) {
     periodFilters.push(periodActivity);
   }
-  const todayActivity = taxiPeriodActivityFilter(iraqTodayStartIso());
+  const todayActivity = taxiPeriodActivityFilter(
+    iraqTodayStartIso(),
+    iraqTomorrowStartIso(),
+  );
+  const yesterdayActivity = taxiPeriodActivityFilter(
+    iraqYesterdayStartIso(),
+    iraqTodayStartIso(),
+  );
   const activeLiveFilters = [
     { method: 'in', column: 'status_key', value: ACTIVE_TAXI_STATUSES },
     ...identityFilters,
   ];
 
   let tripsToday = 0;
+  let tripsYesterday = 0;
   let periodTotal = 0;
   let pending = 0;
   let activeLive = 0;
@@ -1079,6 +1136,7 @@ async function buildTaxiTripStats({ identityFilters, period, sinceIso, periodAct
       completedCount,
       cancelledCount,
       pendingLiveCount,
+      yesterdayCount,
     ] = await Promise.all([
       countTaxiRequests([todayActivity, ...identityFilters].filter(Boolean)),
       countTaxiRequests(periodFilters),
@@ -1099,8 +1157,10 @@ async function buildTaxiTripStats({ identityFilters, period, sinceIso, periodAct
         { method: 'eq', column: 'status_key', value: 'pending' },
         ...identityFilters,
       ]),
+      countTaxiRequests([yesterdayActivity, ...identityFilters].filter(Boolean)),
     ]);
     tripsToday = todayCount;
+    tripsYesterday = yesterdayCount;
     periodTotal = totalCount;
     pending = pendingCount;
     activeLive = activeCount;
@@ -1115,6 +1175,7 @@ async function buildTaxiTripStats({ identityFilters, period, sinceIso, periodAct
     period,
     total: periodTotal,
     tripsToday,
+    tripsYesterday,
     pending: pendingLive,
     pendingInPeriod: pending,
     active: Math.max(0, activeLive - pendingLive),
@@ -1134,7 +1195,7 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
   const statsOnly = wantsTaxiStatsOnly(query);
   const includeStats = statsOnly || wantsTaxiTripStats(query);
   const includePushAudit = wantsTaxiPushAudit(query);
-  const { period, sinceIso } = resolveTaxiStatsPeriod(query.period);
+  const { period, sinceIso, untilIso } = resolveTaxiStatsPeriod(query.period);
 
   let resolvedRequestId = '';
   if (rawRequestId) {
@@ -1165,7 +1226,9 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
     !lookingUpTrip &&
     (status === 'completed' || status === 'cancelled' || status === '');
 
-  const periodActivity = sinceIso ? taxiPeriodActivityFilter(sinceIso) : null;
+  const periodActivity = sinceIso
+    ? taxiPeriodActivityFilter(sinceIso, untilIso)
+    : null;
 
   if (statsOnly) {
     const stats = includeStats
@@ -1173,6 +1236,7 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
           identityFilters,
           period,
           sinceIso,
+          untilIso,
           periodActivity,
         })
       : emptyTaxiTripStats(period);
@@ -1204,8 +1268,10 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
     ),
   ]);
 
-  // في «كل الحالات»: أظهر النشطة الأقدم بلا نشاط اليوم في الصفحة الأولى.
-  if (!lookingUpTrip && status === '' && sinceIso && page === 1) {
+  // في «كل الحالات» خلال «اليوم»: أظهر النشطة الأقدم بلا نشاط اليوم في الصفحة الأولى
+  // (رحلات جارية فعلاً — لا يجوز إخفاؤها)، مع وسمها حتى لا تبدو تواريخها خطأً.
+  let olderActiveIds = new Set();
+  if (!lookingUpTrip && status === '' && sinceIso && page === 1 && period === 'today') {
     const olderFilters = [
       { method: 'in', column: 'status_key', value: ACTIVE_TAXI_STATUSES },
       { method: 'lt', column: 'created_at', value: sinceIso },
@@ -1219,6 +1285,7 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
       Math.min(40, limit),
     );
     if (activeOlder.length) {
+      olderActiveIds = new Set(activeOlder.map((row) => String(row.id)));
       const byId = new Map();
       for (const row of [...activeOlder, ...rows]) {
         byId.set(String(row.id), row);
@@ -1238,6 +1305,10 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
   }
 
   const items = rows.map(formatTaxiRow);
+  // وسم الرحلات الجارية الأقدم من النافذة: الواجهة تعرض «نشطة — خارج الفترة».
+  for (const item of items) {
+    if (olderActiveIds.has(String(item.id))) item.periodOutside = true;
+  }
   await enrichTaxiTripsWithCustomerNames(items);
   if (includePushAudit) {
     const taxiRepo = require('../domains/taxi/repository/taxi');
@@ -1249,6 +1320,7 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
         identityFilters,
         period,
         sinceIso,
+        untilIso,
         periodActivity,
       })
     : emptyTaxiTripStats(period);
