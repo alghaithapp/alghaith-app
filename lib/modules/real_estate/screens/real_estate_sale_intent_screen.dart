@@ -58,12 +58,9 @@ class RealEstateSaleIntentScreen extends StatelessWidget {
                 separatorBuilder: (_, __) => const SizedBox(height: 14),
                 itemBuilder: (context, index) {
                   final option = options[index];
-                  return SizedBox(
-                    height: 150,
-                    child: _IntentImageCard(
-                      option: option,
-                      onTap: () => _openIntent(context, option),
-                    ),
+                  return _IntentImageCard(
+                    option: option,
+                    onTap: () => _openIntent(context, option),
                   );
                 },
               ),
@@ -107,15 +104,7 @@ class _IntentImageCard extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(15),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return HubBannerImage(
-                imageData: option.image,
-                width: constraints.maxWidth,
-                height: constraints.maxHeight,
-              );
-            },
-          ),
+          child: HubBannerImage(imageData: option.image),
         ),
       ),
     );

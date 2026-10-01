@@ -175,12 +175,9 @@ class _RealEstateDealHubScreenState extends State<RealEstateDealHubScreen> {
                 separatorBuilder: (_, __) => const SizedBox(height: 14),
                 itemBuilder: (context, index) {
                   final deal = deals[index];
-                  return SizedBox(
-                    height: 150,
-                    child: _DealCard(
-                      deal: deal,
-                      onTap: () => _openDeal(context, deal),
-                    ),
+                  return _DealCard(
+                    deal: deal,
+                    onTap: () => _openDeal(context, deal),
                   );
                 },
               ),
@@ -270,15 +267,7 @@ class _DealCard extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(15),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return HubBannerImage(
-                imageData: deal.image,
-                width: constraints.maxWidth,
-                height: constraints.maxHeight,
-              );
-            },
-          ),
+          child: HubBannerImage(imageData: deal.image),
         ),
       ),
     );

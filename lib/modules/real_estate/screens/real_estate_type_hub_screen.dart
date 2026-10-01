@@ -90,12 +90,9 @@ class RealEstateTypeHubScreen extends StatelessWidget {
                 separatorBuilder: (_, __) => const SizedBox(height: 14),
                 itemBuilder: (context, index) {
                   final type = types[index];
-                  return SizedBox(
-                    height: 150,
-                    child: _TypeCard(
-                      type: type,
-                      onTap: () => _openType(context, type),
-                    ),
+                  return _TypeCard(
+                    type: type,
+                    onTap: () => _openType(context, type),
                   );
                 },
               ),
@@ -139,15 +136,7 @@ class _TypeCard extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(15),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return HubBannerImage(
-                imageData: type.image,
-                width: constraints.maxWidth,
-                height: constraints.maxHeight,
-              );
-            },
-          ),
+          child: HubBannerImage(imageData: type.image),
         ),
       ),
     );

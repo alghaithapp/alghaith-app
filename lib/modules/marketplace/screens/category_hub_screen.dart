@@ -79,7 +79,6 @@ class _VerticalBannerHubBody extends StatelessWidget {
   final MarketplaceCategoryDefinition category;
 
   static const double _cardGap = 14;
-  static const double _cardHeight = 150;
 
   @override
   Widget build(BuildContext context) {
@@ -107,15 +106,12 @@ class _VerticalBannerHubBody extends StatelessWidget {
             separatorBuilder: (_, __) => const SizedBox(height: _cardGap),
             itemBuilder: (context, index) {
               final sub = subs[index];
-              return SizedBox(
-                height: _cardHeight,
-                child: _VerticalSubCategoryCard(
-                  sub: sub,
-                  onTap: () => MarketplaceRouter.openSubCategory(
-                    context,
-                    category,
-                    sub,
-                  ),
+              return _VerticalSubCategoryCard(
+                sub: sub,
+                onTap: () => MarketplaceRouter.openSubCategory(
+                  context,
+                  category,
+                  sub,
                 ),
               );
             },
@@ -138,7 +134,6 @@ class _CarsHubBody extends StatelessWidget {
   final MarketplaceCategoryDefinition category;
 
   static const double _cardGap = 14;
-  static const double _cardHeight = 155;
 
   @override
   Widget build(BuildContext context) {
@@ -166,15 +161,12 @@ class _CarsHubBody extends StatelessWidget {
             separatorBuilder: (_, __) => const SizedBox(height: _cardGap),
             itemBuilder: (context, index) {
               final sub = subs[index];
-              return SizedBox(
-                height: _cardHeight,
-                child: _VerticalSubCategoryCard(
-                  sub: sub,
-                  onTap: () => MarketplaceRouter.openSubCategory(
-                    context,
-                    category,
-                    sub,
-                  ),
+              return _VerticalSubCategoryCard(
+                sub: sub,
+                onTap: () => MarketplaceRouter.openSubCategory(
+                  context,
+                  category,
+                  sub,
                 ),
               );
             },
@@ -215,19 +207,9 @@ class _VerticalSubCategoryCard extends StatelessWidget {
             ),
           ],
         ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final cardWidth = constraints.maxWidth;
-            final cardHeight = constraints.maxHeight;
-            return ClipRRect(
-              borderRadius: BorderRadius.circular(15),
-              child: HubBannerImage(
-                imageData: sub.image,
-                width: cardWidth,
-                height: cardHeight,
-              ),
-            );
-          },
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(15),
+          child: HubBannerImage(imageData: sub.image),
         ),
       ),
     );
