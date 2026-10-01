@@ -252,6 +252,40 @@ workflows:
             exit 1
           fi
 
+          # ── يضمن وجود سجل التطبيق في App Store Connect قبل الرفع ──
+          # بدونه يفشل altool بـ «Cannot determine the Apple ID from Bundle ID».
+          # fastlane produce متبادل الإتيان: ينشئ Bundle ID في Developer Portal
+          # وسجل التطبيق في ASC، وإن كانا موجودين يمرّ دون تغيير.
+          if ! command -v fastlane >/dev/null 2>&1; then
+            echo "ERROR: fastlane غير مثبت في صورة البناء."
+            echo "الحل اليدوي: App Store Connect → Apps → + → New App → iOS → com.alghaith.app"
+            exit 1
+          fi
+          export LC_ALL=en_US.UTF-8
+          APP_VERSION_FOR_ASC="$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)"
+          ASC_KEY_JSON="$(mktemp -d)/asc_api_key.json"
+          printf '{"key_id":"%s","issuer_id":"%s","key_filepath":"%s","duration":500,"in_house":false}\n' \
+            "$KEY_ID" \
+            "$ISSUER_ID" \
+            "$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8" \
+            > "$ASC_KEY_JSON"
+
+          if ! fastlane produce \
+            --api_key_path "$ASC_KEY_JSON" \
+            --app_identifier "com.alghaith.app" \
+            --app_name "الغيث" \
+            --app_version "$APP_VERSION_FOR_ASC" \
+            --sku "alghaith-app" \
+            --platform ios \
+            --language "Arabic" \
+            --company_name "Gaith Mohammed" \
+            --team_id "$APPLE_TEAM_ID" \
+            --itc_team_id "$APPLE_TEAM_ID"; then
+            echo "ERROR: تعذّر إنشاء سجل التطبيق تلقائياً — غالباً صلاحية مفتاح API ليست Admin."
+            echo "الحل اليدوي: App Store Connect → Apps → + → New App → iOS → com.alghaith.app"
+            exit 1
+          fi
+
           echo "Uploading $IPA_PATH"
           echo "Key ID: $KEY_ID"
           echo "Issuer ID prefix: ${ISSUER_ID:0:8}..."
