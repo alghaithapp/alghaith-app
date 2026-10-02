@@ -622,20 +622,6 @@ class TaxiPlacesService {
     return routes;
   }
 
-  /// نسبة المسافة القصوى المقبولة مقارنةً بالخط المستقيم.
-  /// يمنع التضخم عند وجود نقطة على الجهة المعاكسة من الطريق
-  /// (استدارة طويلة حول طريق أحادي الاتجاه / جسر).
-  static const double maxRouteDistanceMultiplier = 2.8;
-
-  /// حدّ متكيّف: الرحلات القصيرة أكثر عرضة لمشكلة "الجهة المعاكسة"
-  /// (تقاطع مع جسر/حاجز وسطي) فتضبط بنسبة أدق، أما الطويلة فقد تحتاج
-  /// التفافاً مشروعاً أكبر (أنهار/جسور) فتسمح بهامش أوسع.
-  static double maxDistanceMultiplierFor(double straightMeters) {
-    if (straightMeters < 3000) return 2.5;
-    if (straightMeters < 10000) return 2.8;
-    return 3.2;
-  }
-
   static TaxiDrivingRoute _finalizeDrivingRoute(
     TaxiDrivingRoute route,
     LatLng origin,
@@ -650,31 +636,14 @@ class TaxiPlacesService {
       durationSeconds: route.durationSeconds,
     );
 
-    // حدّ ذكاء: إذا كانت مسافة الطريق أطول بشكل غير طبيعي من الخط المستقيم
-    // (نقطة على الجهة المعاكسة) نضبطها إلى حد معقول بدل تضخم الأجرة.
-    var distanceMeters = trimmed.distanceMeters;
-    var isApproximate = route.isApproximate;
-    if (distanceMeters != null && distanceMeters > 0) {
-      final straightMeters = TaxiDistanceCalculator.calculateDistance(
-            origin.latitude,
-            origin.longitude,
-            destination.latitude,
-            destination.longitude,
-          ) *
-          1000;
-      final maxReasonable =
-          straightMeters * maxDistanceMultiplierFor(straightMeters);
-      if (distanceMeters > maxReasonable) {
-        distanceMeters = maxReasonable;
-        isApproximate = true;
-      }
-    }
-
+    // مسافة الطريق تُحتسب كاملة — الالتفاف الطويل الحقيقي (جسر/نهر/
+    // طريق مغلق) يقوده الكابتن فعلاً ولا يُقتطع. حالات «الجهة المعاكسة»
+    // يعالجها القصّ الهندسي أعلاه وapproaches=unrestricted في الباكند.
     return TaxiDrivingRoute(
       points: trimmed.points,
-      distanceMeters: distanceMeters,
+      distanceMeters: trimmed.distanceMeters,
       durationSeconds: trimmed.durationSeconds,
-      isApproximate: isApproximate,
+      isApproximate: route.isApproximate,
     );
   }
 
