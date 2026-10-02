@@ -47,6 +47,8 @@ class _DriverIncomingRequestScreenState
   bool _seenInIncomingList = false;
   String? _awayLabel;
   bool _awayLoading = false;
+  double? _awayDriverLat;
+  double? _awayDriverLng;
 
   @override
   void initState() {
@@ -80,8 +82,13 @@ class _DriverIncomingRequestScreenState
 
   Future<void> _loadRoadAwayLabel() async {
     if (!mounted) return;
-    final (driverLat, driverLng) = resolveDriverMapLatLng(context);
     setState(() => _awayLoading = true);
+    // قراءة GPS طازجة أولاً — موقع الاستطلاع/الملف قد يكون قديماً إذا
+    // تحرّك الكابتن بينما كان التطبيق مغلقاً أو التتبّع متوقفاً.
+    final (driverLat, driverLng) = await resolveBestDriverLatLng(context);
+    if (!mounted) return;
+    _awayDriverLat = driverLat;
+    _awayDriverLng = driverLng;
     final label = await TaxiDriverPickupRoadDistance.awayLabel(
       driverLat: driverLat,
       driverLng: driverLng,
@@ -105,6 +112,15 @@ class _DriverIncomingRequestScreenState
 
   void _onTaxiChanged() {
     if (!mounted || _resolved || _accepting) return;
+    // موقع أحدث وصل من تتبّع الكابتن بعد آخر حساب — أعد حساب المسافة.
+    final pollLat = _taxi?.incomingPollLat;
+    final pollLng = _taxi?.incomingPollLng;
+    if (!_awayLoading &&
+        pollLat != null &&
+        pollLng != null &&
+        (pollLat != _awayDriverLat || pollLng != _awayDriverLng)) {
+      unawaited(_loadRoadAwayLabel());
+    }
     final stillListed = (_taxi ?? context.read<TaxiProvider>())
         .incomingRequests
         .any((r) => r.id == widget.request.id);
