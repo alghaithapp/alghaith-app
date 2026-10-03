@@ -1,3 +1,4 @@
+const { randomUUID } = require('crypto');
 const {
   nowIso,
   resolvePhoneKey,
@@ -103,6 +104,7 @@ async function createSalaryCashoutRequest(customerPhone, payload = {}) {
 
   const handlerPhone = await getSalaryCashoutHandlerPhoneKey();
   const row = {
+    id: randomUUID(),
     customer_phone: phoneKey,
     request_type: requestType,
     contact_phone: contactPhone || null,
