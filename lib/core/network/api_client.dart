@@ -153,18 +153,14 @@ class ApiClient {
     } catch (_) {}
 
     // انتهاء صلاحية الجلسة: سجّل خروجاً تلقائياً + رسالة ودية بدل النص التقني.
+    // أي 401 مع وجود توكن يعني جلسة منتهية أو ملغاة — لا نطابق نصوصاً لأن
+    // رد SESSION_REVOKED رسالته عربية وكانت تفلت من المطابقة فتموت الجلسة
+    // صامتاً حتى يسجّل المستخدم الخروج يدوياً.
     if (response.statusCode == 401) {
-      final lower = response.body.toLowerCase();
-      final isTokenIssue = lower.contains('token expired') ||
-          lower.contains('invalid authorization') ||
-          lower.contains('missing authorization') ||
-          lower.contains('jwt expired') ||
-          lower.contains('jwt malformed') ||
-          lower.contains('unauthorized');
       // مهم: لا نعتبر 401 «انتهاء جلسة» إلا إذا كان هناك توكن فعلي.
       // أثناء شاشة تسجيل الدخول لا يوجد توكن، وقد ترد 401 لطلبات خلفية
       // (missing authorization) — فلا يجوز طرد المستخدم للرئيسية كضيف.
-      if (isTokenIssue && _sessionToken != null) {
+      if (_sessionToken != null) {
         if (!_sessionExpiredNotified) {
           _sessionExpiredNotified = true;
           onSessionExpired?.call();

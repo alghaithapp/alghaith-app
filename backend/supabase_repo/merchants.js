@@ -1311,17 +1311,17 @@ function sanitizeMerchantProfessionalsPayload(data = {}, existingProfile = null)
     if (merchantIsProfessionalsServiceContext(data, existingProfile)) {
       return true;
     }
-  
+
     const profCatId = String(
       data.professional_category_id ?? data.professionalCategoryId ?? '',
     ).trim();
     if (profCatId) return true;
-  
+
     const info = normalizeObject(data.professional_info ?? data.professionalInfo);
     if (String(info.professionId ?? info.profession_id ?? '').trim()) {
       return true;
     }
-  
+
     return false;
   }
 
@@ -2829,6 +2829,7 @@ const LISTING_PROFILE_SELECT = [
   'is_bazaar_member',
   'restaurant_category',
   'service_sub_category',
+  'professional_info',
   'latitude',
   'longitude',
   'created_at',

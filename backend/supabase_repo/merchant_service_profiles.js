@@ -21,19 +21,24 @@ const LISTING_SERVICE_PROFILE_SELECT = [
   'service_sub_category',
   'store_name',
   'description',
-  'address',
-  'whatsapp',
+  'professional_category_id',
+  'professional_info',
   'open_time',
   'close_time',
+  'doctor_phone',
+  'clinic_phone',
   'cover_image_url',
   'logo_image_url',
   'profile_image_url',
-  'latitude',
-  'longitude',
+  'delivery_fee',
+  'delivery_areas',
+  'product_sections',
+  'show_phone_to_customers',
+  'show_whatsapp_to_customers',
+  'rate_per_km',
   'is_open',
   'is_approved',
   'approval_status',
-  'is_frozen',
   'restaurant_category',
   'updated_at',
   'created_at',
@@ -280,8 +285,10 @@ function mergeServiceProfileIntoMerchantShell(baseProfile = {}, serviceProfile =
   assign('description', serviceProfile.description);
   assign('restaurant_category', serviceProfile.restaurant_category);
   assign('professional_category_id', serviceProfile.professional_category_id);
-  if (serviceProfile.professional_info && typeof serviceProfile.professional_info === 'object') {
-    merged.professional_info = serviceProfile.professional_info;
+  const baseInfo = normalizeObject(baseProfile.professional_info);
+  const serviceInfo = normalizeObject(serviceProfile.professional_info);
+  if (Object.keys(baseInfo).length > 0 || Object.keys(serviceInfo).length > 0) {
+    merged.professional_info = { ...baseInfo, ...serviceInfo };
   }
   assign('cover_image_url', serviceProfile.cover_image_url);
   assign('logo_image_url', serviceProfile.logo_image_url);

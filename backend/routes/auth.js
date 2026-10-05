@@ -224,8 +224,9 @@ function createSessionToken(phone, se = 0) {
     phone: normalizePhone(phone),
     iat: Math.floor(Date.now() / 1000),
     exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30,
-    se,
   };
+  // se = null يعني توكناً بلا epoch (يُعفى من فحص الإلغاء — مثل التوكنات القديمة).
+  if (se !== null && se !== undefined) payload.se = se;
   const encodedPayload = base64UrlEncode(JSON.stringify(payload));
   const signature = crypto
     .createHmac('sha256', sessionSecret)
@@ -261,8 +262,11 @@ async function issueSessionToken(phone) {
   } catch (error) {
     if (error?.code === 'ACCOUNT_BLOCKED' || error?.code === 'ACCOUNT_SUSPENDED') throw error;
     // لا نمنع الدخول إذا تعثّر Supabase — أصدر جلسة بالمفتاح القانوني.
+    // مهم: لا نضع se=0 — لو كان epoch > 0 (سجّل خروجاً سابقاً) سيُرفض التوكن
+    // فوراً بـ SESSION_REVOKED وتولد الجلسة ميتة. بدون se يُعفى من فحص الـepoch،
+    // وهذا متسق مع فلسفة fail-open في بوابة الجلسة أثناء انقطاع Supabase.
     console.warn('issueSessionToken fallback:', error?.message || error);
-    return createSessionToken(fallbackKey, 0);
+    return createSessionToken(fallbackKey, null);
   }
 }
 

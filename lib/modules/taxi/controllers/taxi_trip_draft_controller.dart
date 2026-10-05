@@ -767,8 +767,10 @@ class TaxiTripDraftController extends ChangeNotifier {
         fareStarx11 = (fares['economic'] ?? 0) + waitFee;
       }
       notifyListeners();
-    } catch (_) {
+    } catch (error) {
       // بدون تسعير محلي بديل — تبقى الأجرة 0 حتى إعادة المحاولة.
+      // نسجّل السبب الحقيقي (401/شبكة/سيرفر) بدل إخفائه خلف رسالة عامة.
+      debugPrint('estimateFares failed: $error');
     } finally {
       if (token == _fareEstimateToken) {
         _isCalculatingFares = false;
