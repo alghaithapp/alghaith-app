@@ -266,13 +266,9 @@ workflows:
             signing_input = "#{header}.#{payload}"
             key = OpenSSL::PKey::EC.new(File.read(key_path))
             digest = OpenSSL::Digest.new("SHA256")
-            signature =
-              if key.respond_to?(:sign_raw)
-                key.sign_raw(digest, signing_input)
-              else
-                der = key.sign(digest, signing_input)
-                OpenSSL::ASN1.decode(der).value.map { |v| v.value.to_s(2).rjust(32, "\x00") }.join
-              end
+            # sign يلخّص ثم يوقّع (صحيح لـ ECDSA) — الناتج DER نحوّله إلى r||s بصيغة JWS.
+            der = key.sign(digest, signing_input)
+            signature = OpenSSL::ASN1.decode(der).value.map { |v| v.value.to_s(2).rjust(32, "\x00") }.join
             puts "#{signing_input}.#{b64.call(signature)}"
           ' "$KEY_ID" "$ISSUER_ID" "$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8" || true)"
 
