@@ -432,6 +432,18 @@ class _LoginCard extends StatelessWidget {
                         onPressed: isSubmitting || !isCodeValid ? null : onVerifyCode,
                         showLoading: isSubmitting,
                       ),
+                      TextButton(
+                        onPressed: isSubmitting ? null : onSendCode,
+                        child: Text(
+                          'لم يصلك الرمز؟ إعادة الإرسال عبر ${selectedMethod == _LoginMethod.sms ? 'SMS' : 'واتساب'}',
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12.5,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
           ),
@@ -657,8 +669,8 @@ class _ActionButton extends StatelessWidget {
           foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         ),
-        child: showLoading 
-          ? const CircularProgressIndicator(color: Colors.white) 
+        child: showLoading
+          ? const CircularProgressIndicator(color: Colors.white)
           : Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontFamily: 'Cairo')),
       ),
     );

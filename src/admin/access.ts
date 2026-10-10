@@ -150,6 +150,7 @@ export function accessKeyForPath(pathname: string): AdminAccessKey | null {
   if (p.startsWith('/admin/merchants')) return 'merchants';
   if (p.startsWith('/admin/drivers/new')) return 'driverRegister';
   if (p.startsWith('/admin/drivers')) return 'drivers';
+  if (p.startsWith('/admin/car-services')) return 'driverRegister';
   if (p.startsWith('/admin/couriers/new')) return 'courierRegister';
   if (p.startsWith('/admin/couriers')) return 'couriers';
   if (p.startsWith('/admin/customers/new')) return 'customerRegister';

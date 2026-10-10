@@ -172,6 +172,10 @@ const RegisterCourierPage = lazyNamed(
   () => import('./features/operators/pages'),
   'RegisterCourierPage',
 );
+const RegisterCarServicePage = lazyNamed(
+  () => import('./features/operators/pages'),
+  'RegisterCarServicePage',
+);
 const AdminsPage = lazyNamed(
   () => import('./features/admins/AdminsPage'),
   'AdminsPage',
@@ -324,6 +328,7 @@ function ProtectedRoutes() {
         <Route path="drivers" element={<OperatorsListPage kind="driver" />} />
         <Route path="drivers/new" element={<RegisterDriverPage />} />
         <Route path="drivers/:phone" element={<OperatorDetailPage kind="driver" />} />
+        <Route path="car-services/new" element={<RegisterCarServicePage />} />
         <Route path="taxi-places" element={<TaxiPlacesPage />} />
         <Route path="taxi-delivery" element={<TaxiDeliveryPage />} />
         <Route path="phone-taxi" element={<PhoneTaxiPage />} />

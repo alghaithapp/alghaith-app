@@ -549,7 +549,6 @@ class MarketplaceCatalog {
       image: 'assets/images/cat_taxi_bazaar_delivery.png',
       browseMode: SubCategoryBrowseMode.catalog,
     ),
-    MarketplaceSubCategory(id: 'car_request', titleAr: 'طلب سيارة أجرة', titleEn: 'Taxi Hire Request', image: 'assets/images/car_request.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(id: 'car_cargo_request', titleAr: 'طلب سيارة حمل', titleEn: 'Cargo Truck Request', image: 'assets/images/car_cargo_request.png', browseMode: SubCategoryBrowseMode.catalog),
     MarketplaceSubCategory(
       id: 'car_machinery_request',
@@ -592,7 +591,6 @@ class MarketplaceCatalog {
 
   /// توافق قديم — كانت تشمل الحمل أيضاً.
   static const List<MarketplaceSubCategory> _carRequestSubCategories = [
-    ..._carTaxiRequestTypes,
     ..._carCargoRequestTypes,
     ..._carMachineryRequestTypes,
   ];
@@ -822,7 +820,6 @@ class MarketplaceCatalog {
   };
 
   static const Set<String> carRequestHubIds = {
-    'car_request',
     'car_cargo_request',
     'car_machinery_request',
   };

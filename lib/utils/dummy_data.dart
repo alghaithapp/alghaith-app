@@ -27,12 +27,6 @@ class DummyData {
       image: 'assets/images/car_taxi.png',
     ),
     ServiceCategory(
-      id: 'car_request',
-      titleAr: 'طلب سيارة أجرة',
-      titleEn: 'Taxi Hire Request',
-      image: 'assets/images/car_request.png',
-    ),
-    ServiceCategory(
       id: 'car_cargo_request',
       titleAr: 'طلب سيارة حمل',
       titleEn: 'Cargo Truck Request',

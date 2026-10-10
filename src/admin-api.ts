@@ -31,6 +31,7 @@ import type {
   ModerationPendingSummary,
   PendingProductSummary,
   GlobalStorePhoneVerificationRequest,
+  UnverifiedGlobalStore,
   AuthPhoneVerificationRequest,
   ProductPlacementPayload,
   ProfessionalPreRegisterPayload,
@@ -469,6 +470,27 @@ export async function markGlobalStorePhoneVerificationSent(
   );
 }
 
+export async function loadUnverifiedGlobalStores(
+  token: string,
+): Promise<UnverifiedGlobalStore[]> {
+  return request<UnverifiedGlobalStore[]>(
+    DATABASE_API_BASE_URL,
+    '/db/admin/global-stores/unverified',
+    { token },
+  );
+}
+
+export async function verifyGlobalStorePhone(
+  token: string,
+  storeId: string,
+) {
+  return request<UnverifiedGlobalStore>(
+    DATABASE_API_BASE_URL,
+    `/db/admin/global-stores/${encodeURIComponent(storeId)}/verify-phone`,
+    { method: 'POST', token },
+  );
+}
+
 export async function loadAuthPhoneVerifications(
   token: string,
 ): Promise<AuthPhoneVerificationRequest[]> {
@@ -674,6 +696,34 @@ export async function preRegisterDriver(
   return request<DriverPreRegisterResponse>(
     DATABASE_API_BASE_URL,
     '/db/admin/driver-pre-register',
+    {
+      method: 'POST',
+      token,
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export interface AdminCarServicePayload {
+  ownerPhone: string;
+  sub_category: 'car_truck' | 'car_machinery_construction' | 'car_machinery_agriculture';
+  name_ar: string;
+  car_location: string;
+  car_year: string;
+  car_color: string;
+  contact_phone: string;
+  publisher_name?: string;
+  description_ar?: string;
+  image?: string;
+}
+
+export async function createAdminCarService(
+  token: string,
+  payload: AdminCarServicePayload,
+) {
+  return request<{ id: string | number }>(
+    DATABASE_API_BASE_URL,
+    '/db/admin/car-requests',
     {
       method: 'POST',
       token,

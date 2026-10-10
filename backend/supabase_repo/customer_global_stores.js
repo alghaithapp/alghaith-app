@@ -644,6 +644,67 @@ async function markGlobalStorePhoneVerificationSent(adminPhone, requestId) {
   return serializePhoneVerificationForAdmin(updated, store);
 }
 
+// متاجر بانتظار توثيق الرقم — تظهر للأدمن فور تسجيلها،
+// قبل أن يطلب صاحبها أي كود.
+async function listUnverifiedGlobalStores(adminPhone) {
+  await assertAdminAccess(adminPhone);
+  const rows = await selectMany(
+    CUSTOMER_GLOBAL_STORE_TABLE,
+    [
+      { method: 'or', value: 'is_frozen.is.null,is_frozen.eq.false' },
+      { method: 'is', column: 'phone_verified_at', value: 'null' },
+      {
+        method: 'or',
+        value:
+          'phone_verification_status.is.null,phone_verification_status.neq.verified',
+      },
+    ],
+    { column: 'created_at', ascending: false },
+    200
+  );
+  return rows.map((store) => ({
+    id: store.id,
+    storeName: store.store_name,
+    ownerPhone: store.owner_phone,
+    whatsapp: store.whatsapp || '',
+    phone: store.phone || '',
+    verificationStatus: store.phone_verification_status || 'pending',
+    createdAt: store.created_at,
+  }));
+}
+
+// توثيق مباشر بنقرة زر — بدون تبادل كود مع صاحب المتجر.
+async function adminVerifyGlobalStorePhone(adminPhone, storeId) {
+  await assertAdminAccess(adminPhone);
+  const id = String(storeId || '').trim();
+  const store = await selectSingle(CUSTOMER_GLOBAL_STORE_TABLE, 'id', id);
+  if (!store) throw new Error('المتجر غير موجود.');
+  const verifiedAt = nowIso();
+  const updated = await updateRow(CUSTOMER_GLOBAL_STORE_TABLE, 'id', id, {
+    phone_verification_status: 'verified',
+    phone_verified_at: verifiedAt,
+    updated_at: verifiedAt,
+  });
+  // أغلق أي طلبات كود معلّقة لهذا المتجر — لم تعد لازمة.
+  const pending = await selectMany(
+    CUSTOMER_GLOBAL_STORE_VERIFICATIONS_TABLE,
+    [
+      { method: 'eq', column: 'store_id', value: id },
+      { method: 'eq', column: 'status', value: 'pending' },
+    ]
+  );
+  for (const request of pending) {
+    try {
+      await updateRow(CUSTOMER_GLOBAL_STORE_VERIFICATIONS_TABLE, 'id', request.id, {
+        status: 'verified',
+        verified_at: verifiedAt,
+        updated_at: verifiedAt,
+      });
+    } catch (_) {}
+  }
+  return serializeGlobalStoreForClient(updated);
+}
+
 async function listPendingGlobalStoreProducts(options = {}) {
   const rows = await selectMany(
     CUSTOMER_GLOBAL_STORE_PRODUCTS_TABLE,
@@ -696,5 +757,7 @@ module.exports = {
   verifyCustomerGlobalStorePhone,
   listPendingGlobalStorePhoneVerifications,
   markGlobalStorePhoneVerificationSent,
+  listUnverifiedGlobalStores,
+  adminVerifyGlobalStorePhone,
   reviewCustomerGlobalStoreProduct,
 };

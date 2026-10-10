@@ -1062,6 +1062,16 @@ export interface PendingProductSummary {
   updated_at?: string;
 }
 
+export interface UnverifiedGlobalStore {
+  id: string;
+  storeName: string;
+  ownerPhone: string;
+  whatsapp: string;
+  phone: string;
+  verificationStatus: string;
+  createdAt: string;
+}
+
 export interface GlobalStorePhoneVerificationRequest {
   id: string;
   storeId: string;

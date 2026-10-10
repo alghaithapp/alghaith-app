@@ -495,12 +495,12 @@ router.post('/admin/merchant-bazaar-sync', async (req, res) => {
     if (!adminPhone) return;
     const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
     if (!adminRole) return;
-    
+
     const merchantPhone = String(req.body?.merchantPhone ?? req.body?.phone ?? '').trim();
     if (!merchantPhone) {
       return res.status(400).json({ message: 'merchantPhone is required' });
     }
-    
+
     await syncMerchantProductsForBazaar(merchantPhone);
     return res.json({ success: true });
   } catch (error) {
@@ -690,6 +690,51 @@ router.post('/admin/global-store-verifications/:requestId/sent', async (req, res
   }
 });
 
+// متاجر بانتظار التوثيق + توثيق مباشر بنقرة زر (بدون كود).
+router.get('/admin/global-stores/unverified', async (req, res) => {
+  try {
+    const adminPhone = await requireAdminAccess(req, res);
+    if (!adminPhone) return;
+    const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
+    if (!adminRole) return;
+    const { listUnverifiedGlobalStores } = require('../supabase_repo/customer_global_stores');
+    return res.json(await listUnverifiedGlobalStores(adminPhone));
+  } catch (error) {
+    console.error('admin unverified global stores error:', error);
+    const message = error?.message || 'Failed to load unverified global stores.';
+    const status = message.includes('Admin access') ? 403 : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.post('/admin/global-stores/:storeId/verify-phone', async (req, res) => {
+  try {
+    const adminPhone = await requireAdminAccess(req, res);
+    if (!adminPhone) return;
+    const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
+    if (!adminRole) return;
+    const { adminVerifyGlobalStorePhone } = require('../supabase_repo/customer_global_stores');
+    const store = await adminVerifyGlobalStorePhone(adminPhone, req.params.storeId);
+    await auditAdminAction(adminPhone, {
+      action: 'global_store_phone_verification.direct_verify',
+      entityType: 'customer_global_store',
+      entityId: req.params.storeId,
+      summaryAr: 'توثيق رقم متجر مباشرة من الإدارة',
+      details: { storeId: req.params.storeId },
+    });
+    return res.json(store);
+  } catch (error) {
+    console.error('admin direct global store verify error:', error);
+    const message = error?.message || 'Failed to verify store phone.';
+    const status = message.includes('Admin access')
+      ? 403
+      : message.includes('غير موجود')
+        ? 404
+        : 400;
+    return res.status(status).json({ message });
+  }
+});
+
 // ── Manual auth codes for local 09… numbers ──────────────────────────────
 router.get('/admin/auth-phone-verifications', async (req, res) => {
   try {
@@ -841,10 +886,10 @@ router.get('/admin/merchant-products', async (req, res) => {
     if (!adminPhone) return;
     const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
     if (!adminRole) return;
-    
+
     const merchantPhone = String(req.query?.merchantPhone ?? '').trim();
     if (!merchantPhone) return res.status(400).json({ message: 'merchantPhone is required' });
-    
+
     const rows = await getMerchantProducts(merchantPhone);
     return res.json(rows.map(mapAdminProductRow));
   } catch (error) {
@@ -859,10 +904,10 @@ router.put('/admin/merchant-product', async (req, res) => {
     if (!adminPhone) return;
     const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
     if (!adminRole) return;
-    
+
     const merchantPhone = String(req.body?.merchantPhone ?? '').trim();
     if (!merchantPhone) return res.status(400).json({ message: 'merchantPhone is required' });
-    
+
     const row = await saveMerchantProduct(merchantPhone, req.body || {}, { adminSave: true });
     return res.json(row);
   } catch (error) {
@@ -877,11 +922,11 @@ router.delete('/admin/merchant-product', async (req, res) => {
     if (!adminPhone) return;
     const adminRole = await requireMinAdminRole(req, res, adminPhone, 'moderator');
     if (!adminRole) return;
-    
+
     const merchantPhone = String(req.query?.merchantPhone ?? '').trim();
     const id = String(req.query?.id ?? '').trim();
     if (!merchantPhone || !id) return res.status(400).json({ message: 'merchantPhone and id are required' });
-    
+
     await deleteMerchantProduct(id, merchantPhone);
     return res.json({ success: true });
   } catch (error) {
@@ -992,6 +1037,41 @@ router.post('/admin/driver-pre-register', async (req, res) => {
           message.includes('غير صالح')
         ? 400
         : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+// تسجيل خدمة سيارة حمل / معدات إنشائية وزراعية من اللوحة —
+// نفس حقول نموذج الزبون (صورة، نوع، مكان، موديل، لون، تواصل).
+router.post('/admin/car-requests', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+
+    const body = req.body || {};
+    const ownerPhone = String(body.ownerPhone ?? body.owner_phone ?? '').trim();
+    if (!ownerPhone) {
+      return res.status(400).json({ message: 'رقم هاتف صاحب الخدمة مطلوب.' });
+    }
+
+    const { saveCustomerCarRequestListing } = require('../supabase_repo/customer_cars');
+    const row = await saveCustomerCarRequestListing(ownerPhone, body);
+
+    // إنشاء الأدمن = موافقة مباشرة — لا حاجة لمراجعة ثانية في الموافقات.
+    try {
+      const { updateRow } = require('../supabase_repo/common');
+      await updateRow('merchant_products', 'id', row.id, {
+        is_approved: true,
+        approval_status: 'approved',
+      });
+    } catch (_) {}
+
+    return res.json(row);
+  } catch (error) {
+    console.error('admin car-request error:', error);
+    const message = error?.message || 'Failed to create car service listing.';
+    const status = message.includes('Admin access') ? 403 : 400;
     return res.status(status).json({ message });
   }
 });

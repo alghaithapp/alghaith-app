@@ -3,12 +3,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   loadAuthPhoneVerifications,
   loadGlobalStorePhoneVerifications,
+  loadUnverifiedGlobalStores,
   markAuthPhoneVerificationSent,
   markGlobalStorePhoneVerificationSent,
+  verifyGlobalStorePhone,
 } from '../../../admin-api';
 import type {
   AuthPhoneVerificationRequest,
   GlobalStorePhoneVerificationRequest,
+  UnverifiedGlobalStore,
 } from '../../../admin-types';
 import { useAdminToken } from '../../context/AuthContext';
 
@@ -26,6 +29,26 @@ export function GlobalStorePhoneVerificationsPage() {
     queryKey: ['global-store-phone-verifications'],
     queryFn: () => loadGlobalStorePhoneVerifications(token),
     refetchOnMount: 'always',
+  });
+
+  const { data: unverifiedStores = [], isLoading: storesLoading } = useQuery({
+    queryKey: ['unverified-global-stores'],
+    queryFn: () => loadUnverifiedGlobalStores(token),
+    refetchOnMount: 'always',
+  });
+
+  const verifyMutation = useMutation({
+    mutationFn: (storeId: string) => verifyGlobalStorePhone(token, storeId),
+    onSuccess: () => {
+      setError(null);
+      setNotice('تم توثيق المتجر — ظاهر الآن للزبائن ويستطيع صاحبه إضافة المنتجات.');
+      queryClient.invalidateQueries({ queryKey: ['unverified-global-stores'] });
+      queryClient.invalidateQueries({ queryKey: ['global-store-phone-verifications'] });
+    },
+    onError: (mutationError) => {
+      setNotice(null);
+      setError(mutationError instanceof Error ? mutationError.message : 'تعذّر توثيق المتجر.');
+    },
   });
 
   const sentMutation = useMutation({
@@ -75,14 +98,40 @@ export function GlobalStorePhoneVerificationsPage() {
     <div>
       <div className="adm-page-header">
         <h2 style={{ margin: 0 }}>توثيق أرقام المتاجر وأكواد الدخول اليدوية</h2>
-        <span className="adm-badge adm-badge-warning">{data.length + authData.length} طلب</span>
+        <span className="adm-badge adm-badge-warning">{data.length + authData.length + unverifiedStores.length} طلب</span>
       </div>
 
       <div className="adm-card" style={{ marginBottom: 16 }}>
         <p className="adm-item-card-desc" style={{ margin: 0 }}>
-          هذه الصفحة تجمع طلبات توثيق أرقام المتاجر وأكواد الدخول اليدوية للأرقام التي تبدأ بـ 09.
-          لا يوجد إرسال تلقائي عبر OTPIQ لهذه الطلبات؛ أرسل الرمز يدوياً من هنا.
+          المتاجر المسجلة حديثاً تظهر أدناه — اضغط «توثيق مباشر» لتفعيلها فوراً بدون تبادل كود مع صاحبها.
+          أسفلها طلبات الأكواد وأكواد الدخول اليدوية للأرقام التي تبدأ بـ 09.
         </p>
+      </div>
+
+      <div className="adm-section-title" style={{ margin: '0 0 12px' }}>
+        متاجر بانتظار التوثيق ({unverifiedStores.length})
+      </div>
+      {storesLoading ? (
+        <p style={{ color: 'var(--adm-muted)' }}>جاري التحميل...</p>
+      ) : unverifiedStores.length === 0 ? (
+        <div className="adm-card" style={{ marginBottom: 16 }}>
+          <p style={{ margin: 0, color: 'var(--adm-muted)' }}>كل المتاجر موثّقة — لا يوجد شيء بانتظارك.</p>
+        </div>
+      ) : (
+        <div className="adm-stack-list" style={{ marginBottom: 16 }}>
+          {unverifiedStores.map((store) => (
+            <UnverifiedStoreCard
+              key={store.id}
+              store={store}
+              busy={verifyMutation.isPending}
+              onVerify={() => verifyMutation.mutate(store.id)}
+            />
+          ))}
+        </div>
+      )}
+
+      <div className="adm-section-title" style={{ margin: '28px 0 12px' }}>
+        طلبات أكواد التوثيق
       </div>
 
       {notice ? <div className="adm-alert adm-alert-success" style={{ marginBottom: 16 }}>{notice}</div> : null}
@@ -133,6 +182,50 @@ export function GlobalStorePhoneVerificationsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+function UnverifiedStoreCard({
+  store,
+  busy,
+  onVerify,
+}: {
+  store: UnverifiedGlobalStore;
+  busy: boolean;
+  onVerify: () => void;
+}) {
+  return (
+    <article className="adm-item-card">
+      <div className="adm-item-card-head">
+        <div className="adm-item-card-body">
+          <h3 className="adm-item-card-title">{store.storeName || 'متجر بدون اسم'}</h3>
+          <p className="adm-item-card-desc" dir="ltr" style={{ fontSize: 18, fontWeight: 800 }}>
+            {store.whatsapp || store.phone || store.ownerPhone}
+          </p>
+          <p className="adm-item-card-desc" dir="ltr">
+            المالك: {store.ownerPhone}
+          </p>
+        </div>
+        <div style={{ textAlign: 'left' }}>
+          <div className="adm-badge adm-badge-warning">بانتظار التوثيق</div>
+        </div>
+      </div>
+
+      <div className="adm-item-card-meta">
+        <span>سُجّل: {new Date(store.createdAt).toLocaleString('ar')}</span>
+      </div>
+
+      <div className="adm-contact-actions" style={{ marginTop: 12 }}>
+        <button
+          className="adm-btn adm-btn-primary"
+          type="button"
+          disabled={busy}
+          onClick={onVerify}
+        >
+          توثيق مباشر
+        </button>
+      </div>
+    </article>
   );
 }
 
