@@ -72,6 +72,29 @@ function generateCode() {
   return String(randomInt(0, 10 ** CODE_LENGTH)).padStart(CODE_LENGTH, '0');
 }
 
+/**
+ * كود ثابت اختياري لأرقام يدوية محددة عبر البيئة:
+ * MANUAL_AUTH_FIXED_CODES='09900000777:246810,07700001111:112233'
+ * المطابقة بآخر 9 خانات — تعمل للصيغتين المحلية والدولية.
+ */
+function fixedCodeForPhone(canonicalPhone) {
+  const raw = String(process.env.MANUAL_AUTH_FIXED_CODES || '').trim();
+  if (!raw) return '';
+  const phone = phoneDigits(canonicalPhone);
+  if (!phone) return '';
+  for (const pair of raw.split(/[,;\s]+/)) {
+    const [p, c] = String(pair || '').split(':');
+    const pDigits = phoneDigits(p);
+    const code = String(c || '').replace(/\D/g, '');
+    if (!pDigits || code.length !== CODE_LENGTH) continue;
+    const suffix = pDigits.slice(-9);
+    if (phone.endsWith(suffix) || pDigits.endsWith(phone.slice(-9))) {
+      return code;
+    }
+  }
+  return '';
+}
+
 function codesMatch(expected, actual) {
   const left = Buffer.from(String(expected || ''), 'utf8');
   const right = Buffer.from(String(actual || ''), 'utf8');
@@ -152,7 +175,7 @@ async function createAuthPhoneVerification(phone, options = {}) {
     });
   }
 
-  const code = generateCode();
+  const code = fixedCodeForPhone(canonical) || generateCode();
   const expiresAt = new Date(Date.now() + TTL_MS).toISOString();
   const row = {
     id: `auth-phone-verification-${randomUUID()}`,
