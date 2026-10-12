@@ -291,7 +291,6 @@ class _CartScreenState extends State<CartScreen> {
           if (dist != null && dist > 0) {
             final fee = AppConfigService.instance.calculateCourierDeliveryFee(
               dist,
-              ratePerKm: first.merchantRatePerKm,
             );
             newMerchantFees[phone] = fee;
             totalFee += fee;

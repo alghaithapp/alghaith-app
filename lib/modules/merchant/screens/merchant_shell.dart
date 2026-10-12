@@ -45,6 +45,22 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
   bool _contactOnlyFor(MerchantService merchant) =>
       !merchantServiceUsesOrderFlow(merchant.merchantActiveServiceId);
 
+  /// التبويبات المرئية بترتيبها المنطقي — الطلبات (1) والأرباح (3)
+  /// مخفيان كلياً: الطلبات وأموالها تُدار من لوحة الإدارة،
+  /// والتاجر ينشر منتجاته فقط.
+  List<int> _logicalTabs() => [
+        0,
+        if (!merchantOrdersManagedByAdmin) 1,
+        2,
+        if (!merchantOrdersManagedByAdmin) 3,
+        4,
+      ];
+
+  int _logicalToVisible(int logical) {
+    final idx = _logicalTabs().indexOf(logical);
+    return idx < 0 ? 0 : idx;
+  }
+
   bool _isPharmacyAccount(MerchantService merchant) {
     if (merchant.merchantActiveServiceId == 'pharmacy') return true;
     final sub = (merchant.merchantStore?['serviceSubCategory'] ??
@@ -217,15 +233,18 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
     final activeId = merchant.merchantActiveServiceId;
     if (_lastActiveServiceId != activeId) {
       _lastActiveServiceId = activeId;
-      if (_contactOnlyFor(merchant) &&
-          (_currentIndex == 1 || _currentIndex == 3)) {
-        setState(() => _currentIndex = 0);
+      if (_contactOnlyFor(merchant)) {
+        final tabs = _logicalTabs();
+        final curLogical = tabs[_currentIndex.clamp(0, tabs.length - 1)];
+        if (curLogical == 1 || curLogical == 3) {
+          setState(() => _currentIndex = 0);
+        }
       }
     }
     final tab = _shellProvider.takePendingMerchantTab();
     if (tab != null) {
       final mapped = _mapPendingTab(merchant, tab);
-      final nextIndex = mapped.clamp(0, 4);
+      final nextIndex = _logicalToVisible(mapped);
       if (nextIndex != _currentIndex) {
         setState(() => _currentIndex = nextIndex);
       }
@@ -454,7 +473,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
       if (tapped) {
         context.shellProvider.markNotificationsReadForOrder(
             data.orderNumber, 'merchant');
-        setState(() => _currentIndex = 1);
+        setState(() => _currentIndex = _logicalToVisible(1));
         if (data.orderId.isNotEmpty) {
           unawaited(_openOrderFromNotification(data.orderId));
         }
@@ -513,12 +532,15 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
     // (خدمات تواصل فقط) — كان مربوطاً خطأً بـ purchaseTabsEnabled فيُعطَّل.
     final purchaseTabsEnabled = !_contactOnlyFor(merchant);
     final catalogTabEnabled = !_isPharmacyAccount(merchant);
-    var safeIndex = _currentIndex.clamp(0, 4);
-    if (!_isTabEnabled(merchant, safeIndex)) {
+    final logicalTabs = _logicalTabs();
+    var safeIndex = _currentIndex.clamp(0, logicalTabs.length - 1);
+    if (!_isTabEnabled(merchant, logicalTabs[safeIndex])) {
       safeIndex = 0;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        if (!_isTabEnabled(merchant, _currentIndex)) {
+        final tabs = _logicalTabs();
+        final curLogical = tabs[_currentIndex.clamp(0, tabs.length - 1)];
+        if (!_isTabEnabled(merchant, curLogical)) {
           setState(() => _currentIndex = 0);
         }
       });
@@ -531,7 +553,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
           isDark ? const Color(0xFF101010) : const Color(0xFFF2F2F7),
       body: SafeArea(
         bottom: false,
-        child: _screenForIndex(merchant, safeIndex),
+        child: _screenForIndex(merchant, logicalTabs[safeIndex]),
       ),
       bottomNavigationBar: SafeBottomBar(
         color: isDark ? const Color(0xFF171717) : Colors.white,
@@ -546,12 +568,13 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
         child: NavigationBar(
           selectedIndex: safeIndex,
           onDestinationSelected: (value) {
-            if (!_isTabEnabled(merchant, value)) return;
-            if (value == 0) {
+            final logical = logicalTabs[value];
+            if (!_isTabEnabled(merchant, logical)) return;
+            if (logical == 0) {
               context.checkoutProvider.resetHomeCategory();
             }
             // عند فتح تبويب الطلبات: جلب فوري حتى لا يبقى الطلب مخفياً.
-            if (value == 1 && !_contactOnlyFor(merchant)) {
+            if (logical == 1 && !_contactOnlyFor(merchant)) {
               unawaited(merchant.refreshMerchantIncomingOrders());
             }
             setState(() => _currentIndex = value);
@@ -560,32 +583,37 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
           indicatorColor: const Color(0xFFFFE4D4),
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           destinations: [
-            const NavigationDestination(
-              icon: Icon(Icons.dashboard_outlined),
-              selectedIcon:
-                  Icon(Icons.dashboard_rounded, color: AppColors.accent),
-              label: 'الرئيسية',
-            ),
-            _ordersDestination(merchant, enabled: purchaseTabsEnabled),
-            NavigationDestination(
-              icon: Icon(
-                Icons.inventory_2_outlined,
-                color: catalogTabEnabled ? null : _disabledNavColor,
-              ),
-              selectedIcon: Icon(
-                Icons.inventory_2_rounded,
-                color: catalogTabEnabled ? AppColors.accent : _disabledNavColor,
-              ),
-              label: labels.productsTitleAr,
-              enabled: catalogTabEnabled,
-            ),
-            _earningsDestination(enabled: purchaseTabsEnabled),
-            const NavigationDestination(
-              icon: Icon(Icons.more_horiz_outlined),
-              selectedIcon:
-                  Icon(Icons.more_horiz_rounded, color: AppColors.accent),
-              label: 'المزيد',
-            ),
+            for (final tab in logicalTabs)
+              switch (tab) {
+                0 => const NavigationDestination(
+                    icon: Icon(Icons.dashboard_outlined),
+                    selectedIcon:
+                        Icon(Icons.dashboard_rounded, color: AppColors.accent),
+                    label: 'الرئيسية',
+                  ),
+                1 => _ordersDestination(merchant, enabled: purchaseTabsEnabled),
+                2 => NavigationDestination(
+                    icon: Icon(
+                      Icons.inventory_2_outlined,
+                      color: catalogTabEnabled ? null : _disabledNavColor,
+                    ),
+                    selectedIcon: Icon(
+                      Icons.inventory_2_rounded,
+                      color: catalogTabEnabled
+                          ? AppColors.accent
+                          : _disabledNavColor,
+                    ),
+                    label: labels.productsTitleAr,
+                    enabled: catalogTabEnabled,
+                  ),
+                3 => _earningsDestination(enabled: purchaseTabsEnabled),
+                _ => const NavigationDestination(
+                    icon: Icon(Icons.more_horiz_outlined),
+                    selectedIcon:
+                        Icon(Icons.more_horiz_rounded, color: AppColors.accent),
+                    label: 'المزيد',
+                  ),
+              },
           ],
         ),
       ),

@@ -62,8 +62,10 @@ class MerchantDashboardScreen extends StatelessWidget {
     final todaySales = _todayCompletedSales(merchant.merchantIncomingOrders);
     final uniqueCustomersCount =
         _uniqueCustomersCount(merchant.merchantIncomingOrders);
+    // الطلبات تُدار من لوحة الإدارة — تُخفى إحصائيات وقسم الطلبات عن التاجر.
     final usesOrderFlow =
-        merchantServiceUsesOrderFlow(merchant.merchantActiveServiceId);
+        merchantServiceUsesOrderFlow(merchant.merchantActiveServiceId) &&
+            !merchantOrdersManagedByAdmin;
     final unread = shell.unreadNotificationCount;
 
     return ColoredBox(

@@ -221,8 +221,21 @@ function buildPushPayload({ title, body, audience, orderId, eventKey, category =
   };
 }
 
+/**
+ * نمط «الإدارة تدير الطلبات»: لا إشعارات طلبات للتاجر أو لمجمع المناديب.
+ * للتراجع دون نشر: ORDERS_ADMIN_MANAGED=0
+ */
+function ordersAdminManaged() {
+  return String(process.env.ORDERS_ADMIN_MANAGED ?? '1').trim() !== '0';
+}
+
 async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
   if (!nextMeta) return;
+
+  // التاجر لا يصله شيء عن الطلبات في النمط اليدوي — الإدارة تديرها.
+  const sendMerchantPush = ordersAdminManaged()
+    ? async () => ({ sent: 0, skipped: 'admin_managed' })
+    : sendPushToPhone;
 
   const orderId = nextMeta.id;
   const orderNumber = displayOrderNumber(nextMeta);
@@ -243,7 +256,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
 
   if (isNew && nextStatus === 'pending' && nextMeta.merchantPhone) {
     // إرسال فوري مثل إشعارات التكسي — لا يعتمد على طابور الإشعارات فقط.
-    const result = await sendPushToPhone(
+    const result = await sendMerchantPush(
       nextMeta.merchantPhone,
       buildPushPayload({
         title: 'طلب جديد',
@@ -268,7 +281,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
 
   if (previousStatus !== nextStatus) {
     if (nextStatus === 'cancel_requested' && nextMeta.merchantPhone) {
-      await sendPushToPhone(
+      await sendMerchantPush(
         nextMeta.merchantPhone,
         buildPushPayload({
           title: 'طلب إلغاء من الزبون',
@@ -297,7 +310,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
         );
       }
       if (nextMeta.merchantPhone) {
-        await sendPushToPhone(
+        await sendMerchantPush(
           nextMeta.merchantPhone,
           buildPushPayload({
             title: 'إرجاع طلب بعد إلغاء الزبون',
@@ -332,7 +345,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
     ) {
       const beforeApproval = previousStatus === 'pending' ||
         previousStatus === 'adjustment_pending';
-      await sendPushToPhone(
+      await sendMerchantPush(
         nextMeta.merchantPhone,
         buildPushPayload({
           title: 'ألغى الزبون الطلب',
@@ -375,7 +388,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
         previousStatus === 'adjustment_pending' &&
         nextMeta.merchantPhone
       ) {
-        await sendPushToPhone(
+        await sendMerchantPush(
           nextMeta.merchantPhone,
           buildPushPayload({
             title: 'وافق الزبون على التعديل',
@@ -494,7 +507,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
         isCustomerRejectedAdjustment(nextMeta) &&
         nextMeta.merchantPhone
       ) {
-        await sendPushToPhone(
+        await sendMerchantPush(
           nextMeta.merchantPhone,
           buildPushPayload({
             title: 'رفض الزبون التعديل',
@@ -564,7 +577,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
       );
 
       if (nextMeta.merchantPhone) {
-        await sendPushToPhone(
+        await sendMerchantPush(
           nextMeta.merchantPhone,
           buildPushPayload({
             title: 'اكتمل الطلب',
@@ -617,7 +630,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
 
       // التاجر يستلم إشعاره بدوره الخاص (merchant) حتى لا يفتح تبويب الزبون.
       if (nextMeta.merchantPhone) {
-        await sendPushToPhone(
+        await sendMerchantPush(
           nextMeta.merchantPhone,
           buildPushPayload({
             title: `${assigneeAr} في الطريق`,
@@ -658,7 +671,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
       );
 
       if (nextMeta.merchantPhone) {
-        await sendPushToPhone(
+        await sendMerchantPush(
           nextMeta.merchantPhone,
           buildPushPayload({
             title: `استلم ${assigneeAr} الطلب`,
@@ -698,7 +711,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
       }
 
       if (nextMeta.merchantPhone) {
-        await sendPushToPhone(
+        await sendMerchantPush(
           nextMeta.merchantPhone,
           buildPushPayload({
             title: 'تم تسليم الطلب',

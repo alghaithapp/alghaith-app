@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../models/app_models.dart';
 import '../modules/marketplace/providers/customer_checkout_context.dart';
+import '../utils/merchant_service_labels.dart';
 
 class OrderTrackingSheet extends StatefulWidget {
   final ActiveOrder order;
@@ -272,7 +273,10 @@ class _OrderTrackingSheetState extends State<OrderTrackingSheet> {
       case 'waiting':
         return (
           'بانتظار مندوب التوصيل',
-          order.deliveryStatusAr ?? 'سيظهر الطلب للمندوبين المتاحين',
+          order.deliveryStatusAr ??
+              (merchantOrdersManagedByAdmin
+                  ? 'تعمل الإدارة على تجهيز توصيل طلبك'
+                  : 'سيظهر الطلب للمندوبين المتاحين'),
         );
       case 'accepted':
         return (

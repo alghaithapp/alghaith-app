@@ -365,6 +365,26 @@ async function patchAdminOrder(orderId, mutator) {
     updated_at: nowIso(),
   };
   await mutator({ meta, nextPayload, dbUpdate, row });
+  // تنقيص المخزون عند قبول الطلب — نفس منطق مسار التاجر سابقاً،
+  // لأن قبول الطلب صار يتم من لوحة الإدارة.
+  const prevStatusKey = String(meta.statusKey || '').trim();
+  const nextStatusKey = String(nextPayload.statusKey || '').trim();
+  if (
+    prevStatusKey === 'pending' &&
+    ['accepted', 'delivering', 'completed'].includes(nextStatusKey) &&
+    nextPayload.stockDecremented !== true
+  ) {
+    try {
+      const { decrementStockForAcceptedOrder } = require('./merchants');
+      const stockResult = await decrementStockForAcceptedOrder(nextPayload);
+      if (!stockResult?.skipped) nextPayload.stockDecremented = true;
+    } catch (stockError) {
+      console.error(
+        'admin decrementStockForAcceptedOrder error:',
+        stockError?.message || stockError,
+      );
+    }
+  }
   nextPayload.adminUpdatedAt = nowIso();
   dbUpdate.order_payload = nextPayload;
   if (nextPayload.statusKey) dbUpdate.status_key = nextPayload.statusKey;
@@ -384,7 +404,53 @@ async function patchAdminOrder(orderId, mutator) {
   if (error) throw new Error(error.message);
   if (!data) throw new Error('Failed to update order.');
   const updatedMeta = readOrderMeta(data);
-  return enrichAdminOrder(mapOrderRow(data), updatedMeta);
+  const orderOut = mapOrderRow(data);
+
+  // نفس مسار saveCustomerOrder: إشعارات الزبون/المندوب + بث لحظي حتى يتحدّث
+  // سجل الزبون فوراً عندما يغيّر الأدمن الحالة (النمط اليدوي: لا شيء للتاجر).
+  try {
+    const { onOrderSaved } = require('../push_events');
+    await onOrderSaved({
+      previousMeta: meta,
+      nextMeta: updatedMeta,
+      isNew: false,
+    });
+  } catch (pushError) {
+    console.error('admin order push error:', pushError?.message || pushError);
+  }
+  try {
+    const {
+      socketBroadcast,
+      customerRoom,
+      courierRoom,
+      adminOpsRoom,
+    } = require('../lib/socket_broadcast');
+    const customerPhone = String(updatedMeta.customerPhone || '').trim();
+    if (customerPhone) {
+      void socketBroadcast({
+        room: customerRoom(customerPhone),
+        event: 'order:status',
+        payload: orderOut,
+      });
+    }
+    const courierKey = String(updatedMeta.courierPhone || '').trim();
+    if (courierKey) {
+      void socketBroadcast({
+        room: courierRoom(courierKey),
+        event: 'order:status',
+        payload: orderOut,
+      });
+    }
+    void socketBroadcast({
+      room: adminOpsRoom(),
+      event: 'live:ops',
+      payload: { type: 'order', orderId: id, orderNumber: orderOut.orderNumber },
+    });
+  } catch (broadcastError) {
+    console.warn('admin order socket broadcast error:', broadcastError?.message || broadcastError);
+  }
+
+  return enrichAdminOrder(orderOut, updatedMeta);
 }
 
 async function recordOrderAudit(adminPhone, action, order, extra = {}) {
@@ -472,7 +538,6 @@ async function adminReassignCourier(adminPhone, orderId, body = {}) {
 
   const beforeRow = await selectSingle('customer_orders', 'id', id);
   if (!beforeRow) throw new Error('Order not found.');
-  const previousMeta = readOrderMeta(beforeRow);
 
   let assignee = null;
   if (!clear) {
@@ -568,18 +633,6 @@ async function adminReassignCourier(adminPhone, orderId, body = {}) {
       nextPayload.statusKey = 'delivering';
     }
   });
-
-  try {
-    const afterRow = await selectSingle('customer_orders', 'id', id);
-    const { onOrderSaved } = require('../push_events');
-    await onOrderSaved({
-      previousMeta,
-      nextMeta: readOrderMeta(afterRow),
-      isNew: false,
-    });
-  } catch (pushError) {
-    console.error('admin reassign courier push error:', pushError?.message || pushError);
-  }
 
   await recordOrderAudit(adminPhone, 'order.reassign', order, {
     summaryAr: clear

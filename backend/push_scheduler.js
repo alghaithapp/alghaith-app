@@ -47,7 +47,14 @@ function deliveredAt(meta) {
   return parseIso(meta.payload?.deliveredAt) || parseIso(meta.row?.updated_at);
 }
 
+function ordersAdminManaged() {
+  return String(process.env.ORDERS_ADMIN_MANAGED ?? '1').trim() !== '0';
+}
+
 async function processPendingOrderReminders(nowMs) {
+  // نمط الإدارة اليدوية: الطلب ينتظر الأدمن — لا تذكير للتاجر ولا إلغاء
+  // تلقائي بعد 20 دقيقة (المهلة كانت لقبول التاجر).
+  if (ordersAdminManaged()) return;
   const rows = await listPendingOrders();
   for (const row of rows) {
     try {

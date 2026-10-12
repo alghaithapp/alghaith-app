@@ -24,6 +24,13 @@ export function orderCustomerWhatsAppMessage(order: AdminOpsOrder): string | und
   return `السلام عليكم، بخصوص طلبكم رقم ${ref}.`;
 }
 
+export function orderMerchantWhatsAppMessage(order: AdminOpsOrder): string | undefined {
+  const ref = order.orderNumber || order.id;
+  const items = String(order.itemsNameAr || order.itemsNameEn || '').trim();
+  if (!ref) return undefined;
+  return `السلام عليكم، لديكم طلب جديد رقم ${ref}${items ? `: ${items}` : ''}. يرجى تجهيزه.`;
+}
+
 type OrderOpsSharedProps = {
   order: AdminOpsOrder;
   canOperate: boolean;
@@ -311,6 +318,14 @@ export function OrderOpsTableRow({
             {order.merchantPhone}
           </div>
         ) : null}
+        <WhatsAppButton
+          phone={order.merchantPhone}
+          role="merchant"
+          displayName={order.merchantStoreName}
+          label="واتساب"
+          message={orderMerchantWhatsAppMessage(order)}
+          title="أبلغ المتجر بالطلب لتجهيزه"
+        />
       </td>
       <td className="adm-orders-cell adm-orders-cell--items">
         <OrderItemsCell order={order} />
@@ -410,6 +425,25 @@ export function OrderOpsCard({
       {order.noteAr && (order.statusKey === 'cancelled' || order.statusKey === 'rejected') ? (
         <div className="adm-order-card-note">{order.noteAr}</div>
       ) : null}
+
+      <div className="adm-order-card-section">
+        <span className="adm-order-card-label">تواصل مع المتجر</span>
+        <div className="adm-orders-contact-stack">
+          <WhatsAppButton
+            phone={order.merchantPhone}
+            role="merchant"
+            displayName={order.merchantStoreName}
+            label="واتساب المتجر"
+            message={orderMerchantWhatsAppMessage(order)}
+            title="أبلغ المتجر بالطلب لتجهيزه"
+          />
+          {order.merchantPhone ? (
+            <a className="adm-btn adm-btn-sm" href={`tel:${order.merchantPhone}`}>
+              اتصال بالمتجر
+            </a>
+          ) : null}
+        </div>
+      </div>
 
       <div className="adm-order-card-section">
         <span className="adm-order-card-label">تواصل مع الزبون</span>

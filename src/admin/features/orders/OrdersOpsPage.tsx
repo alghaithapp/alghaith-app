@@ -6,6 +6,7 @@ import {
 } from '../../../admin-api';
 import type { AdminOpsOrder } from '../../../admin-types';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
+import { useAdminOpsRealtime } from '../../context/AdminOpsRealtimeContext';
 import { AdminPagination } from '../../components/AdminPagination';
 import { formatAdminDateTime, formatAdminNumber } from '../../utils/formatNumbers';
 import { AssignCourierModal } from './AssignCourierModal';
@@ -75,6 +76,7 @@ export function OrdersOpsPage() {
   const [assignOrder, setAssignOrder] = useState<AdminOpsOrder | null>(null);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
   const firstLoadDone = useRef(false);
+  const { subscribe } = useAdminOpsRealtime();
 
   const refresh = useCallback(
     async (opts?: { silent?: boolean }) => {
@@ -118,6 +120,13 @@ export function OrdersOpsPage() {
     }, 30000);
     return () => window.clearInterval(timer);
   }, [refresh]);
+
+  // طلب جديد أو تحديث يصل لحظياً عبر غرفة admin:ops.
+  useEffect(() => {
+    return subscribe(() => {
+      void refresh({ silent: true });
+    });
+  }, [refresh, subscribe]);
 
   const pageRows = (() => {
     const offset = (page - 1) * PAGE_SIZE;

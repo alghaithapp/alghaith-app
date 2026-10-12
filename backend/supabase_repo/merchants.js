@@ -1527,8 +1527,10 @@ function sanitizeMerchantProfessionalsPayload(data = {}, existingProfile = null)
     basePayload.delivery_fee = Number.parseInt(data.delivery_fee, 10) || 0;
   }
   if (data.rate_per_km !== undefined || data.ratePerKm !== undefined) {
-    const raw = Number.parseInt(data.rate_per_km ?? data.ratePerKm, 10);
-    basePayload.rate_per_km = Number.isFinite(raw) && raw > 0 ? raw : null;
+    const { getDeliveryConfig } = require('../services/app_config_service');
+    const deliveryConfig = await getDeliveryConfig();
+    basePayload.rate_per_km =
+      Number(deliveryConfig.defaultRatePerKm) || 400;
   }
   if (data.courier_mode !== undefined || data.courierMode !== undefined) {
     const { normalizeCourierMode } = require('./merchant_couriers');

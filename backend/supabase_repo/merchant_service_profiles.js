@@ -259,7 +259,15 @@ async function saveMerchantServiceProfile(phone, serviceId, data = {}, serviceSu
     resolveServiceSubCategoryFromData(data, sid) ||
     '';
   const existing = (await getMerchantServiceProfile(phoneKey, sid, sub)) || {};
-  const payload = buildServiceProfilePayload(phoneKey, sid, sub, data, existing);
+  // سعر التوصيل موحد مركزياً — نتجاهل أي قيمة يرسلها التاجر ونثبّت سعر المنصة
+  const { getDeliveryConfig } = require('../services/app_config_service');
+  const centralRate =
+    Number((await getDeliveryConfig()).defaultRatePerKm) || 400;
+  const payload = buildServiceProfilePayload(phoneKey, sid, sub, {
+    ...data,
+    rate_per_km: centralRate,
+    ratePerKm: centralRate,
+  }, existing);
   const supabase = assertSupabaseAdmin();
   const { data: saved, error } = await supabase
     .from(TABLE)

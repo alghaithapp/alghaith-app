@@ -51,7 +51,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
   String _openTime = '';
   String _closeTime = '';
   final TextEditingController _deliveryFeeController = TextEditingController();
-  final TextEditingController _ratePerKmController = TextEditingController();
   /// public | private — فقط لخدمات التوصيل (مطعم/متجر).
   String _courierMode = 'public';
 
@@ -138,7 +137,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
     _doctorNameController.dispose();
     _clinicPhoneController.dispose();
     _deliveryFeeController.dispose();
-    _ratePerKmController.dispose();
     super.dispose();
   }
 
@@ -316,10 +314,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       if (_deliveryFeeController.text.isEmpty &&
           merchant.merchantDeliveryFee > 0) {
         _deliveryFeeController.text = merchant.merchantDeliveryFee.toString();
-      }
-      if (_ratePerKmController.text.isEmpty) {
-        _ratePerKmController.text =
-            (merchant.merchantRatePerKm ?? 700).toString();
       }
       _courierMode = merchant.merchantCourierMode;
       _coverImageBase64 ??=
@@ -501,7 +495,9 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
               ? _carsShowroomSubCategory
               : _selectedServiceSubCategory),
       if (_isDoctorSetup) ...{
-        'specialty': _selectedDoctorSpecialties.first,
+        'specialty': _selectedDoctorSpecialties.isNotEmpty
+            ? _selectedDoctorSpecialties.first
+            : '',
         'specialties': List<String>.from(_selectedDoctorSpecialties),
         'workingDays': List<String>.from(_selectedWorkingDays),
         'doctorPhone': _phoneController.text.trim(),
@@ -529,8 +525,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       'deliveryFee': hideFee
           ? 0
           : int.tryParse(_deliveryFeeController.text.trim()) ?? 0,
-      'ratePerKm': int.tryParse(_ratePerKmController.text.trim()),
-      'rate_per_km': int.tryParse(_ratePerKmController.text.trim()),
       'courierMode': _courierMode,
       'courier_mode': _courierMode,
       'isOpen': true,
@@ -721,55 +715,16 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
         );
       }
     }
-    if (_isRestaurantSetup) {
-      if (_selectedRestaurantCategory == null ||
-          !FoodVenueTypes.merchantVenueOptions
-              .contains(_selectedRestaurantCategory)) {
-        return failWith(
-          'يرجى اختيار نوع المنشأة (مطاعم، كافيهات، أو مخابز ومعجنات)',
-        );
-      }
-      if (_selectedRestaurantCategory == FoodVenueTypes.restaurants &&
-          (_selectedRestaurantCuisine == null ||
-              !FoodVenueTypes.restaurantCuisineOptions
-                  .contains(_selectedRestaurantCuisine))) {
-        return failWith(
-          'يرجى اختيار تخصص المطبخ (مشويات أو وجبات سريعة)',
-        );
-      }
-    }
-    if (_hasServiceSubCategories &&
-        (_selectedServiceSubCategory == null ||
-            _selectedServiceSubCategory!.isEmpty)) {
-      return failWith('يرجى اختيار $_serviceSubCategoryLabel');
-    }
-    if (_isDoctorSetup) {
-      if (_selectedDoctorSpecialties.isEmpty) {
-        return failWith('يرجى اختيار تخصص طبي واحد على الأقل');
-      }
-      if (_selectedWorkingDays.isEmpty) {
-        return failWith('يرجى اختيار أيام دوام العيادة');
-      }
-      if (!_doctorShifts.morningEnabled && !_doctorShifts.eveningEnabled) {
-        return failWith('فعّل فترة صباحية أو مسائية على الأقل');
-      }
-      if (_phoneController.text.trim().isEmpty) {
-        return failWith('يرجى إدخال رقم هاتف الطبيب');
-      }
-      if (_clinicPhoneController.text.trim().isEmpty) {
-        return failWith('يرجى إدخال رقم هاتف العيادة');
-      }
-    }
     if (_isPharmacySetup) {
-      if (_phoneController.text.trim().isEmpty) {
-        return failWith('يرجى إدخال رقم التواصل');
-      }
       if (!ImageStorageService.isMerchantUploadedImage(_logoImageBase64) ||
           !ImageStorageService.isMerchantUploadedImage(_coverImageBase64)) {
         return failWith('يرجى رفع شعار الصيدلية وصورة الواجهة');
       }
     }
 
+    if (_phoneController.text.trim().isEmpty) {
+      return failWith('يرجى إدخال رقم الهاتف');
+    }
     final address = _addressController.text.trim();
     if (address.isEmpty) {
       return failWith('يرجى إدخال العنوان النصي');
@@ -786,34 +741,12 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
       return failWith('يرجى تحديد الموقع على الخريطة');
     }
     if (_isProfessionalSetup) {
-      final phone = _phoneController.text.trim();
-      final openTime = _openTime.trim();
-      final closeTime = _closeTime.trim();
-      final professionId = _selectedProfessionalCategoryId;
-      if (professionId == null || professionId.isEmpty) {
-        return failWith('يرجى اختيار تخصص المهنة');
-      }
-      if (professionId == 'car_services' &&
-          (_selectedCarServiceSpecialty == null ||
-              _selectedCarServiceSpecialty!.isEmpty)) {
-        return failWith('يرجى اختيار نوع خدمة السيارة');
-      }
-      if (phone.isEmpty) {
-        return failWith('يرجى إدخال رقم الهاتف');
-      }
-      if (openTime.isEmpty || closeTime.isEmpty) {
-        return failWith('يرجى تحديد وقت الافتتاح ووقت الإغلاق');
-      }
       final professionalProfileImage = _resolvedProfessionalProfileImage();
       if (professionalProfileImage == null) {
         return failWith(
           'يرجى رفع صورتك الشخصية والانتظار حتى يكتمل الرفع',
         );
       }
-    }
-    if (!_isDoctorSetup &&
-        (_openTime.trim().isEmpty || _closeTime.trim().isEmpty)) {
-      return failWith('يرجى تحديد وقت الافتتاح ووقت الإغلاق');
     }
 
     try {
@@ -1643,21 +1576,6 @@ class _MerchantSetupScreenState extends State<MerchantSetupScreen> {
                               _selectedServiceIds.any((id) =>
                                   normalizeMerchantServiceId(id) ==
                                   'product')) ...[
-                            _buildField(
-                              'أجرة الكيلومتر (د.ع)',
-                              _ratePerKmController,
-                              keyboardType: TextInputType.number,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'الأجرة = المسافة × هذا السعر (مع حد أدنى من المنصة). بازار ومطاعم الغيث لها أجرة منفصلة.',
-                              style: TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 12,
-                                color: Colors.grey.shade700,
-                                height: 1.4,
-                              ),
-                            ),
                             if (!hideFee) ...[
                               const SizedBox(height: 14),
                               _buildField(

@@ -27,6 +27,7 @@ const DISMISSED_STORAGE_KEY = 'alghaith-admin-moderation-dismissed';
 
 type ModerationAlertsState = {
   total: number;
+  counts: Record<string, number> | undefined;
   summaryLoading: boolean;
   newItems: ModerationPendingItem[];
   browserPermission: NotificationPermission | 'unsupported';
@@ -149,6 +150,7 @@ export function ModerationAlertsProvider({ children }: { children: React.ReactNo
   const value = useMemo<ModerationAlertsState>(
     () => ({
       total: data?.total ?? 0,
+      counts: data?.counts,
       summaryLoading: isLoading,
       newItems,
       browserPermission,
@@ -158,6 +160,7 @@ export function ModerationAlertsProvider({ children }: { children: React.ReactNo
     }),
     [
       data?.total,
+      data?.counts,
       isLoading,
       newItems,
       browserPermission,

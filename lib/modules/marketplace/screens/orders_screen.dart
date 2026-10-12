@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../marketplace/providers/customer_checkout_context.dart';
 import '../../../models/app_models.dart';
 import '../../../utils/extensions.dart';
+import '../../../utils/merchant_service_labels.dart';
 import '../../../widgets/cancel_reason_picker_dialog.dart';
 import '../../../widgets/order_tracking_sheet.dart';
 import '../../../widgets/store_rating_sheet.dart';
@@ -554,7 +555,18 @@ class _OrdersScreenState extends State<OrdersScreen> {
       below.add(
         Align(
           alignment: AlignmentDirectional.centerStart,
-          child: _PendingApprovalCountdown(order: order),
+          // الطلبات تُدار من لوحة الإدارة — لا مهلة إلغاء تلقائي.
+          child: merchantOrdersManagedByAdmin
+              ? const Text(
+                  'طلبك قيد المراجعة — ستصلك تحديثاته هنا',
+                  style: TextStyle(
+                    color: Color(0xFFE65100),
+                    fontSize: 11,
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.w700,
+                  ),
+                )
+              : _PendingApprovalCountdown(order: order),
         ),
       );
     }

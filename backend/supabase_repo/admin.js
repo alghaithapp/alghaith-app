@@ -1063,7 +1063,7 @@ async function getAllDrivers(adminPhone) {
     const name = String(dbProfile.name ?? '').trim();
     const role = String(user?.role ?? '').trim();
     const accountType = String(user?.account_type ?? '').trim();
-    
+
     // Accept if it's explicitly a driver account or has a non-empty name
     const isDriverAccount = role === 'driver' || accountType === 'driver' || name.length > 0;
     if (!isDriverAccount) continue;
@@ -5119,6 +5119,8 @@ async function loadModerationPendingSummaryLite() {
     pendingMerchantAccounts,
     driverPending,
     courierPending,
+    pendingOrders,
+    ordersCount,
   ] = await Promise.all([
     softSelect('pendingProducts', (sb) =>
       sb
@@ -5234,6 +5236,20 @@ async function loadModerationPendingSummaryLite() {
         .select('*', { count: 'exact', head: true })
         .eq('approval_status', 'pending'),
     ),
+    softSelect('pendingOrders', (sb) =>
+      sb
+        .from('customer_orders')
+        .select('id,order_number,merchant_phone,status_key,created_at')
+        .in('status_key', ['pending', 'cancel_requested', 'return_pending'])
+        .order('created_at', { ascending: true })
+        .limit(40),
+    ),
+    softCount('orders', (sb) =>
+      sb
+        .from('customer_orders')
+        .select('*', { count: 'exact', head: true })
+        .in('status_key', ['pending', 'cancel_requested', 'return_pending']),
+    ),
   ]);
 
   const items = [];
@@ -5278,6 +5294,25 @@ async function loadModerationPendingSummaryLite() {
       type: 'store_phone_verification',
       label: 'طلب توثيق رقم متجر',
       reviewPath: '/admin/moderation/global-store-verifications',
+    });
+  }
+
+  for (const order of pendingOrders) {
+    const id = String(order.id || '').trim();
+    if (!id) continue;
+    const ref = String(order.order_number || id).trim();
+    const statusKey = String(order.status_key || '').trim();
+    const prefix =
+      statusKey === 'cancel_requested'
+        ? 'طلب إلغاء من الزبون'
+        : statusKey === 'return_pending'
+          ? 'إرجاع طلب للمتجر'
+          : 'طلب جديد';
+    items.push({
+      key: `customer-order:${id}`,
+      type: 'order',
+      label: `${prefix} #${ref}`,
+      reviewPath: `/admin/orders?id=${encodeURIComponent(ref)}`,
     });
   }
 
@@ -5349,6 +5384,7 @@ async function loadModerationPendingSummaryLite() {
     professionals: professionalPending,
     drivers: driverPending,
     couriers: courierPending,
+    orders: ordersCount,
   };
 
   const total =
@@ -5364,7 +5400,8 @@ async function loadModerationPendingSummaryLite() {
     counts.healthBeauty +
     counts.professionals +
     counts.drivers +
-    counts.couriers;
+    counts.couriers +
+    counts.orders;
 
   const signature = [
     `p${counts.products}`,
@@ -5380,6 +5417,7 @@ async function loadModerationPendingSummaryLite() {
     `pro${counts.professionals}`,
     `d${counts.drivers}`,
     `co${counts.couriers}`,
+    `ord${counts.orders}`,
     ...items.map((item) => item.key).sort(),
   ].join('|');
 

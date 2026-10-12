@@ -10,7 +10,6 @@ import '../../../utils/merchant_profile_fields.dart';
 import '../../../utils/merchant_product_sections.dart';
 import '../../../core/catalog/food_venue_types.dart';
 import '../../../utils/merchant_service_labels.dart';
-import '../widgets/doctor_working_hours_picker.dart';
 import '../../notifications/services/notification_hub.dart';
 import '../../../core/orders/order_adjustment.dart';
 import '../../../core/network/api_exception.dart';
@@ -269,6 +268,8 @@ class MerchantService extends ChangeNotifier {
       ImageStorageService.isMerchantUploadedImage(ref);
 
   /// نواقص بيانات الحساب (لا تشمل أقسام المنتجات أو موافقة البازار).
+  /// الإلزامي فقط: الاسم، الهاتف، العنوان، الموقع، المنطقة، والصور —
+  /// باقي الحقول (الدوام، التخصصات، نوع المنشأة...) اختيارية ولا تمنع النشر.
   List<String> profileCompletionBlockersForService(String serviceId) {
     final id = serviceId.trim();
     final blockers = <String>[];
@@ -286,19 +287,14 @@ class MerchantService extends ChangeNotifier {
     }
 
     final subCategory = _merchantServiceSubCategory(store);
-    // العقارات: نوع البيع/الإيجار على مستوى الإعلان، وليس شرطاً لإكمال الملف.
-    // (تجّار قدامى كانوا ينشرون بدون serviceSubCategory ويُحجبون بعد التحديث.)
-    const subCategoryServices = {
-      'beauty',
-      'cars_request',
-      'tourism',
-    };
+    final isPharmacy = id == 'beauty' && subCategory == 'صيدلية';
+    final isProfessional = id == 'professionals';
 
     if (merchantStoreName.trim().isEmpty) {
       blockers.add('أدخل اسم النشاط.');
     }
-    if (subCategoryServices.contains(id) && subCategory.isEmpty) {
-      blockers.add('اختر تخصص النشاط.');
+    if (merchantPhone.trim().isEmpty) {
+      blockers.add('أدخل رقم الهاتف.');
     }
     if (merchantAddress.trim().isEmpty) {
       blockers.add('أدخل العنوان النصي.');
@@ -306,120 +302,27 @@ class MerchantService extends ChangeNotifier {
     final governorate = (store['governorate'] ?? '').toString().trim();
     final district = (store['district'] ?? '').toString().trim();
     final locality = (store['locality'] ?? '').toString().trim();
-    // تجّار قدامى بدون منطقة لا يُحجبون — تُعبأ الصويرة من السيرفر
-    final hasAnyAreaField =
-        governorate.isNotEmpty || district.isNotEmpty || locality.isNotEmpty;
-    if (hasAnyAreaField &&
-        (governorate.isEmpty || district.isEmpty || locality.isEmpty)) {
+    if (governorate.isEmpty || district.isEmpty || locality.isEmpty) {
       blockers.add('اختر منطقة التواجد (الصويرة / المزرعة / التنمية).');
     }
     if (merchantLatitude == null || merchantLongitude == null) {
       blockers.add('حدد الموقع على الخريطة.');
     }
 
-    final isDoctor = id == 'beauty' && subCategory == 'أطباء وعيادات';
-    final isPharmacy = id == 'beauty' && subCategory == 'صيدلية';
-    final isProfessional = id == 'professionals';
-
-    if (isDoctor) {
-      if (MerchantProfileFields.specialties(store).isEmpty) {
-        blockers.add('اختر تخصصاً طبياً واحداً على الأقل.');
-      }
-      if (MerchantProfileFields.workingDayIds(store).isEmpty) {
-        blockers.add('اختر أيام دوام العيادة.');
-      }
-      final shifts = DoctorShiftHours.fromMap(store);
-      if (!shifts.morningEnabled && !shifts.eveningEnabled) {
-        blockers.add('فعّل فترة دوام صباحية أو مسائية.');
-      }
-      if (merchantPhone.trim().isEmpty) {
-        blockers.add('أدخل رقم هاتف الطبيب.');
-      }
-      final clinicPhone = (store['clinicPhone'] ?? store['clinic_phone'] ?? '')
-          .toString()
-          .trim();
-      if (clinicPhone.isEmpty) {
-        blockers.add('أدخل رقم هاتف العيادة.');
-      }
-    } else if (merchantOpenTime.trim().isEmpty ||
-        merchantCloseTime.trim().isEmpty) {
-      blockers.add('حدد وقت الافتتاح ووقت الإغلاق.');
-    }
-
-    if (id == 'restaurant') {
-      final category = (store['restaurantCategory'] ??
-              store['restaurant_category'] ??
-              '')
-          .toString()
-          .trim();
-      if (category.isEmpty ||
-          !FoodVenueTypes.merchantVenueOptions.contains(category)) {
+    if (id == 'restaurant' || id == 'product' || isPharmacy) {
+      if (!_merchantImageUploaded(merchantCoverImage)) {
         blockers.add(
-          'اختر نوع المنشأة (${FoodVenueTypes.merchantVenueOptions.join('، ')}).',
+          isPharmacy ? 'ارفع صورة واجهة الصيدلية.' : 'ارفع صورة الغلاف.',
         );
       }
-      if (category == FoodVenueTypes.restaurants) {
-        final parsed = FoodVenueTypes.parseStoredVenue(
-          restaurantCategory: category,
-          serviceSubCategory: store['serviceSubCategory']?.toString() ??
-              store['service_sub_category']?.toString() ??
-              store['restaurantCuisine']?.toString() ??
-              store['restaurant_cuisine']?.toString(),
+      if (!_merchantImageUploaded(merchantLogoImage)) {
+        blockers.add(
+          isPharmacy ? 'ارفع شعار الصيدلية.' : 'ارفع الشعار.',
         );
-        final cuisine = parsed.cuisine.trim().isNotEmpty
-            ? parsed.cuisine.trim()
-            : (store['restaurantCuisine'] ?? store['restaurant_cuisine'] ?? '')
-                .toString()
-                .trim();
-        if (cuisine.isEmpty ||
-            !FoodVenueTypes.restaurantCuisineOptions.contains(cuisine)) {
-          blockers.add('اختر تخصص المطبخ (مشويات أو وجبات سريعة).');
-        }
-      }
-    }
-
-    if (id == 'restaurant' || id == 'product') {
-      if (!_merchantImageUploaded(merchantCoverImage)) {
-        blockers.add('ارفع صورة الغلاف.');
-      }
-      if (!_merchantImageUploaded(merchantLogoImage)) {
-        blockers.add('ارفع الشعار.');
-      }
-    }
-
-    if (isPharmacy) {
-      if (merchantPhone.trim().isEmpty) {
-        blockers.add('أدخل رقم التواصل.');
-      }
-      if (!_merchantImageUploaded(merchantCoverImage)) {
-        blockers.add('ارفع صورة واجهة الصيدلية.');
-      }
-      if (!_merchantImageUploaded(merchantLogoImage)) {
-        blockers.add('ارفع شعار الصيدلية.');
       }
     }
 
     if (isProfessional) {
-      final professionId = merchantProfessionalCategoryId?.trim() ?? '';
-      if (professionId.isEmpty) {
-        blockers.add('اختر تخصص المهنة.');
-      }
-      if (professionId == 'car_services') {
-        final info = store['professionalInfo'] ?? store['professional_info'];
-        final carSpecialty = info is Map
-            ? (info['carServiceSpecialtyId'] ??
-                    info['car_service_specialty_id'] ??
-                    store['carServiceSpecialty'])
-                ?.toString()
-                .trim()
-            : store['carServiceSpecialty']?.toString().trim();
-        if (carSpecialty == null || carSpecialty.isEmpty) {
-          blockers.add('اختر نوع خدمة السيارة.');
-        }
-      }
-      if (merchantPhone.trim().isEmpty) {
-        blockers.add('أدخل رقم الهاتف.');
-      }
       final profileImage = merchantProfileImageBase64 ??
           merchantProfileImageUrl ??
           store['profileImageBase64']?.toString() ??

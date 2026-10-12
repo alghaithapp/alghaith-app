@@ -1133,6 +1133,7 @@ export interface ModerationPendingSummary {
     professionals: number;
     drivers: number;
     couriers: number;
+    orders?: number;
   };
   signature: string;
   items: ModerationPendingItem[];

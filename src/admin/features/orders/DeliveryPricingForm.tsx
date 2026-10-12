@@ -19,10 +19,10 @@ type Draft = {
 };
 
 const DEFAULT_DRAFT: Draft = {
-  minPerKm: 500,
-  maxPerKm: 1500,
-  defaultRatePerKm: 700,
-  minFee: 1000,
+  minPerKm: 400,
+  maxPerKm: 400,
+  defaultRatePerKm: 400,
+  minFee: 400,
   fastDeliverySurcharge: 2000,
   processingTimeoutMinutes: 30,
   defaultFee: 3000,

@@ -206,6 +206,10 @@ List<String> filterMerchantAccountServiceIds(Iterable<String> ids) {
       .toList();
 }
 
+/// الطلبات تُدار بالكامل من لوحة الإدارة — لا تصل للتاجر في التطبيق
+/// ويُخفى قسم الطلبات عنه (التوصيل يُنسَّق يدوياً خارج التطبيق).
+const bool merchantOrdersManagedByAdmin = true;
+
 /// أنشطة تمر عبر سلة طلبات (مطاعم، تسوق، بازار ومطاعم الغيث فقط).
 bool merchantServiceUsesOrderFlow(String serviceId) {
   switch (normalizeMerchantServiceId(serviceId)) {

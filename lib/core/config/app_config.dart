@@ -163,17 +163,17 @@ class AppConfig {
   static const int deliveryFeeRoundingStepIqd = 250;
 
   /// الحد الأدنى لأي توصيل.
-  static const int deliveryFeeMinIqd = 1000;
+  static const int deliveryFeeMinIqd = 400;
 
   /// معامل تصحيح المسافة عند تعذّر مسار Mapbox والرجوع للخط المستقيم.
   /// الطريق الفعلي في المدن أطول من الخط المستقيم بنحو 30%، فنضرب
   /// المسافة المستقيمة بهذا المعامل لتقريبها من المسافة الحقيقية.
   static const double straightLineRoadFactor = 1.3;
 
-  /// نطاق افتراضي لسعر الكيلومتر (المنصة).
+  /// نطاق افتراضي لسعر الكيلومتر (المنصة) — سعر موحد 400 د.ع لكل كم.
   static const int deliveryFeeMinPerKmIqd = 400;
-  static const int deliveryFeeMaxPerKmIqd = 1500;
-  static const int deliveryFeeDefaultRatePerKmIqd = 700;
+  static const int deliveryFeeMaxPerKmIqd = 400;
+  static const int deliveryFeeDefaultRatePerKmIqd = 400;
 
   /// أجرة مندوب التوصيل للمتاجر/المطاعم (غير بازار الغيث):
   /// max(minFee, تقريب للأعلى لأقرب 250 من distanceKm × ratePerKm).

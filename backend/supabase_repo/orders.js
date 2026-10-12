@@ -65,6 +65,15 @@ const {
   allPosTicketsReady,
 } = require('../lib/pos_departments');
 
+/**
+ * نمط «الإدارة تدير الطلبات»: الطلب يذهب للوحة الإدارة فقط —
+ * التاجر لا يراه ولا يصل مجمع المناديب (التعيين يدوي خارج التطبيق).
+ * للتراجع دون نشر: ORDERS_ADMIN_MANAGED=0
+ */
+function ordersAdminManaged() {
+  return String(process.env.ORDERS_ADMIN_MANAGED ?? '1').trim() !== '0';
+}
+
 async function resolveDeliveryActor(phone) {
   const normalizedPhone = await resolvePhoneKey(phone);
   const appUser = await getAppUser(normalizedPhone);
@@ -414,11 +423,14 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
       courierRoom,
     } = require('../lib/socket_broadcast');
     const orderOut = mapOrderRow(savedRow);
-    void socketBroadcast({
-      room: merchantRoom(merchantPhone),
-      event: existingRow ? 'order:status' : 'order:new',
-      payload: orderOut,
-    });
+    // نمط الإدارة اليدوية: لا يصل الطلب للتاجر إطلاقاً.
+    if (!ordersAdminManaged()) {
+      void socketBroadcast({
+        room: merchantRoom(merchantPhone),
+        event: existingRow ? 'order:status' : 'order:new',
+        payload: orderOut,
+      });
+    }
     void socketBroadcast({
       room: customerRoom(customerPhone),
       event: 'order:status',
@@ -442,7 +454,8 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
       });
     }
     // مجمّع المندوبين: طلب جديد في المجمع أو تغيّر/حجز.
-    if (String(nextMeta.statusKey || '').trim() === 'delivering') {
+    // معطّل في نمط الإدارة اليدوية — لا بث للمناديب.
+    if (!ordersAdminManaged() && String(nextMeta.statusKey || '').trim() === 'delivering') {
       const isPoolOrder =
         String(nextMeta.deliveryStatusKey || '').trim() === 'waiting' &&
         !courierKey;
@@ -479,7 +492,13 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
         });
       }
     }
-    if (!existingRow) {
+    // نبه لوحة الإدارة عند الطلب الجديد أو أي تغيّر في الحالة/التوصيل —
+    // إلغاء الزبون أو طلب الإلغاء يحتاج قرار الأدمن فوراً.
+    const orderStateChanged =
+      String(nextMeta.statusKey || '') !== String(previousMeta?.statusKey || '') ||
+      String(nextMeta.deliveryStatusKey || '') !==
+        String(previousMeta?.deliveryStatusKey || '');
+    if (!existingRow || orderStateChanged) {
       void socketBroadcast({
         room: adminOpsRoom(),
         event: 'live:ops',
@@ -501,6 +520,9 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
     if (isNew || nextStatus !== String(previousMeta?.statusKey || previousMeta?.status || '').trim().toLowerCase() && countedStates.has(nextStatus)) {
       const { invalidateProductOrderCountsCache } = require('./merchants');
       invalidateProductOrderCountsCache();
+      // شارة «طلبات جديدة» في اللوحة تعتمد على ملخص المعلقات — أبطله فوراً.
+      const { invalidateCachePrefix } = require('../lib/response_cache');
+      await invalidateCachePrefix('admin:moderation-pending-summary');
     }
   } catch (_) {
     // ignore
@@ -649,6 +671,8 @@ function phoneLocKey(phone) {
 }
 
 async function getDeliveryPoolOrders(courierPhone = '') {
+  // لا مجمع مناديب في نمط الإدارة اليدوية — التعيين خارج التطبيق.
+  if (ordersAdminManaged()) return [];
   const actor = await resolveDeliveryActor(courierPhone);
   if (!actor.active) return [];
 
@@ -706,6 +730,7 @@ async function getDeliveryPoolOrders(courierPhone = '') {
  * @returns {Promise<boolean>} true إذا أُرسلت موجة جديدة
  */
 async function notifyDeliveryPoolExpandingWave(meta, { force = false } = {}) {
+  if (ordersAdminManaged()) return false;
   if (!meta || !isDeliveryPoolOrder(meta)) return false;
 
   let startedAt = deliveryMatchingStartedAt(meta);
@@ -872,6 +897,7 @@ async function notifyDeliveryPoolExpandingWave(meta, { force = false } = {}) {
 }
 
 async function runDeliveryExpandingSearchWaves() {
+  if (ordersAdminManaged()) return 0;
   const rows = await selectMany(
     'customer_orders',
     [
@@ -979,6 +1005,9 @@ async function assertCourierCanAcceptNewDelivery(
 }
 
 async function acceptDeliveryOrder(courierPhone, orderId, data = {}) {
+  if (ordersAdminManaged()) {
+    throw new Error('التوصيل يُدار من الإدارة حالياً.');
+  }
   const actor = await resolveDeliveryActor(courierPhone);
   const normalizedCourier = actor.phone;
   const id = String(orderId || '').trim();
@@ -1338,6 +1367,8 @@ async function cancelAssignedDeliveryOrderCore(courierPhone, orderId, extra = {}
 }
 
 async function getMerchantIncomingOrders(merchantPhone) {
+  // الطلبات تُدار من لوحة الإدارة — التاجر لا يستلم طلبات في تطبيقه.
+  if (ordersAdminManaged()) return [];
   const variants = getPhoneVariants(merchantPhone);
   if (await hasColumn('customer_orders', 'merchant_phone')) {
     return selectMany(
@@ -1362,6 +1393,9 @@ async function getMerchantIncomingOrders(merchantPhone) {
 }
 
 async function updateIncomingOrderStatus(merchantPhone, orderId, updates = {}) {
+  if (ordersAdminManaged()) {
+    throw new Error('الطلبات تُدار من لوحة الإدارة حالياً.');
+  }
   const normalizedMerchant = await resolvePhoneKey(merchantPhone);
   const id = String(orderId || '').trim();
   if (!id) {

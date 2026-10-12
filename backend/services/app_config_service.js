@@ -445,10 +445,11 @@ async function getDeliveryConfig() {
     processingTimeoutMinutes: 30,
     // تسعيرة مندوب التوصيل للمتاجر/المطاعم (غير بازار الغيث)
     // الأجرة = max(minFee, distanceKm * ratePerKm)
-    minPerKm: 500,
-    maxPerKm: 1500,
-    defaultRatePerKm: 700,
-    minFee: 1000,
+    // سعر موحد مركزي: 400 د.ع لكل كيلومتر — التاجر لا يحدد سعره
+    minPerKm: 400,
+    maxPerKm: 400,
+    defaultRatePerKm: 400,
+    minFee: 400,
     fastDeliverySurcharge: 2000,
     // حقول قديمة (للتوافق / بازار إن لزم) — الحساب الجديد لا يعتمد عليها
     firstFee: 1000,

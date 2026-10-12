@@ -69,7 +69,7 @@ type NavLeaf = {
   label: string;
   icon: LucideIcon;
   end?: boolean;
-  badge?: 'moderation' | 'supportChat';
+  badge?: 'moderation' | 'supportChat' | 'orders';
   access: AdminAccessKey;
 };
 
@@ -91,7 +91,7 @@ const navSections: NavSection[] = [
       { to: '/admin', end: true, label: 'الإحصائيات', icon: LayoutDashboard, access: 'dashboard' },
       { to: '/admin/live', label: 'المراقبة اللحظية', icon: Radio, access: 'live' },
       { to: '/admin/search', label: 'بحث موحّد', icon: Search, access: 'search' },
-      { to: '/admin/orders', label: 'الطلبات', icon: ShoppingBag, access: 'orders' },
+      { to: '/admin/orders', label: 'الطلبات', icon: ShoppingBag, access: 'orders', badge: 'orders' },
       { to: '/admin/delivery-cancellations', label: 'إلغاءات التوصيل', icon: Ban, access: 'orders' },
       { to: '/admin/ops-settings', label: 'إعدادات التشغيل', icon: Settings, access: 'opsSettings' },
     ],
@@ -391,7 +391,7 @@ function SidebarNavSections({
   onToggle: (id: string) => void;
   pathname: string;
 }) {
-  const { total } = useModerationAlerts();
+  const { total, counts } = useModerationAlerts();
   const { unreadChatCount } = useSupportAlerts();
   const { role } = useAuth();
   const sections = useMemo(
@@ -434,6 +434,11 @@ function SidebarNavSections({
                     <span className="adm-nav-label">{label}</span>
                     {badge === 'moderation' && total > 0 ? (
                       <span className="adm-nav-badge">{total > 99 ? '99+' : total}</span>
+                    ) : null}
+                    {badge === 'orders' && (counts?.orders ?? 0) > 0 ? (
+                      <span className="adm-nav-badge">
+                        {(counts?.orders ?? 0) > 99 ? '99+' : counts?.orders}
+                      </span>
                     ) : null}
                     {badge === 'supportChat' && unreadChatCount > 0 ? (
                       <span className="adm-nav-badge">

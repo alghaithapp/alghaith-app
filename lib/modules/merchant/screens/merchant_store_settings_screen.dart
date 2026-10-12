@@ -18,7 +18,6 @@ import '../../../utils/helpers.dart';
 import '../../../utils/merchant_profile_fields.dart';
 import '../../../utils/merchant_service_labels.dart';
 import '../../../services/image_storage_service.dart';
-import '../../../services/app_config_service.dart';
 import '../../../services/supabase_service.dart';
 import '../../../widgets/app_image.dart';
 import '../../../widgets/image_remove_button.dart';
@@ -63,7 +62,6 @@ class _MerchantStoreSettingsScreenState
   String _closeTime = '';
   late final TextEditingController _deliveryAreasController;
   late final TextEditingController _deliveryFeeController;
-  late final TextEditingController _ratePerKmController;
   bool _isOpen = true;
   bool _showPhoneToCustomers = true;
   bool _showWhatsAppToCustomers = true;
@@ -98,7 +96,6 @@ class _MerchantStoreSettingsScreenState
     _clinicPhoneController = TextEditingController();
     _deliveryAreasController = TextEditingController();
     _deliveryFeeController = TextEditingController();
-    _ratePerKmController = TextEditingController();
     WidgetsBinding.instance.addPostFrameCallback((_) => _populateFromProvider());
   }
 
@@ -141,10 +138,6 @@ class _MerchantStoreSettingsScreenState
     _closeTime = merchant.merchantCloseTime;
     _deliveryAreasController.text = merchant.merchantDeliveryAreas;
     _deliveryFeeController.text = merchant.merchantDeliveryFee.toString();
-    _ratePerKmController.text =
-        (merchant.merchantRatePerKm ??
-                AppConfigService.instance.deliveryFeeDefaultRatePerKmIqd)
-            .toString();
     _isOpen = merchant.isMerchantStoreOpen;
     if (!_contactVisibilityInitialized) {
       _showPhoneToCustomers = merchant.merchantShowPhoneToCustomers;
@@ -293,11 +286,6 @@ class _MerchantStoreSettingsScreenState
     return false;
   }
 
-  bool _showsCourierRatePerKm(MerchantService merchant) {
-    final id = normalizeMerchantServiceId(merchant.merchantActiveServiceId);
-    return id == 'restaurant' || id == 'product';
-  }
-
   Future<bool> _saveStoreSettings(
     MerchantService merchant, {
     bool popOnSuccess = true,
@@ -320,64 +308,11 @@ class _MerchantStoreSettingsScreenState
       subCategory,
     );
 
-    if (_showsCourierRatePerKm(merchant)) {
-      final minRate = AppConfigService.instance.deliveryFeeMinPerKmIqd;
-      final maxRate = AppConfigService.instance.deliveryFeeMaxPerKmIqd;
-      final rate = int.tryParse(_ratePerKmController.text.trim());
-      if (rate == null || rate < minRate || rate > maxRate) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'أجرة الكيلومتر يجب أن تكون بين $minRate و $maxRate د.ع',
-              style: const TextStyle(fontFamily: 'Cairo'),
-            ),
-          ),
-        );
-        return false;
-      }
-    }
-
-    if (isBeauty &&
-        (_selectedServiceSubCategory == null ||
-            _selectedServiceSubCategory!.trim().isEmpty)) {
+    if (_phoneController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'يرجى اختيار تخصص النشاط (أطباء وعيادات، صيدلية، أو صالون)',
-            style: TextStyle(fontFamily: 'Cairo'),
-          ),
-        ),
+        const SnackBar(content: Text('يرجى إدخال رقم الهاتف')),
       );
       return false;
-    }
-    if (merchant.merchantActiveServiceId == 'restaurant') {
-      if (_selectedRestaurantCategory == null ||
-          !FoodVenueTypes.merchantVenueOptions
-              .contains(_selectedRestaurantCategory)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'يرجى اختيار نوع المنشأة (مطاعم، كافيهات، أو مخابز ومعجنات)',
-              style: TextStyle(fontFamily: 'Cairo'),
-            ),
-          ),
-        );
-        return false;
-      }
-      if (_selectedRestaurantCategory == FoodVenueTypes.restaurants &&
-          (_selectedRestaurantCuisine == null ||
-              !FoodVenueTypes.restaurantCuisineOptions
-                  .contains(_selectedRestaurantCuisine))) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'يرجى اختيار تخصص المطبخ (مشويات أو وجبات سريعة)',
-              style: TextStyle(fontFamily: 'Cairo'),
-            ),
-          ),
-        );
-        return false;
-      }
     }
     if (_addressController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -406,47 +341,6 @@ class _MerchantStoreSettingsScreenState
         const SnackBar(content: Text('حدد موقع المتجر على الخريطة أولاً')),
       );
       return false;
-    }
-    if (!isDoctor &&
-        (_openTime.trim().isEmpty || _closeTime.trim().isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('يرجى تحديد وقت الافتتاح ووقت الإغلاق'),
-        ),
-      );
-      return false;
-    }
-    if (isDoctor) {
-      if (_selectedDoctorSpecialties.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('يرجى اختيار تخصص طبي واحد على الأقل'),
-          ),
-        );
-        return false;
-      }
-      if (_selectedWorkingDays.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('يرجى اختيار أيام دوام العيادة'),
-          ),
-        );
-        return false;
-      }
-      if (!_doctorShifts.morningEnabled && !_doctorShifts.eveningEnabled) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('فعّل فترة صباحية أو مسائية على الأقل'),
-          ),
-        );
-        return false;
-      }
-      if (_clinicPhoneController.text.trim().isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('يرجى إدخال رقم هاتف العيادة')),
-        );
-        return false;
-      }
     }
 
     final contactVisibility = <String, dynamic>{
@@ -488,7 +382,9 @@ class _MerchantStoreSettingsScreenState
           }
         : isDoctor
             ? {
-                'specialty': _selectedDoctorSpecialties.first,
+                'specialty': _selectedDoctorSpecialties.isNotEmpty
+                    ? _selectedDoctorSpecialties.first
+                    : '',
                 'specialties': List<String>.from(_selectedDoctorSpecialties),
                 'workingDays': List<String>.from(_selectedWorkingDays),
                 'doctorPhone': _phoneController.text.trim(),
@@ -560,7 +456,9 @@ class _MerchantStoreSettingsScreenState
         'openTime': isDoctor ? _doctorShifts.openTime : _openTime,
         'closeTime': isDoctor ? _doctorShifts.closeTime : _closeTime,
         if (isDoctor) ...{
-          'specialty': _selectedDoctorSpecialties.first,
+          'specialty': _selectedDoctorSpecialties.isNotEmpty
+              ? _selectedDoctorSpecialties.first
+              : '',
           'specialties': List<String>.from(_selectedDoctorSpecialties),
           'workingDays': List<String>.from(_selectedWorkingDays),
           'doctorPhone': _phoneController.text.trim(),
@@ -574,16 +472,6 @@ class _MerchantStoreSettingsScreenState
             ? 0
             : int.tryParse(_deliveryFeeController.text.trim()) ??
                 merchant.merchantDeliveryFee,
-        'ratePerKm': _showsCourierRatePerKm(merchant)
-            ? (int.tryParse(_ratePerKmController.text.trim()) ??
-                merchant.merchantRatePerKm ??
-                AppConfigService.instance.deliveryFeeDefaultRatePerKmIqd)
-            : merchant.merchantRatePerKm,
-        'rate_per_km': _showsCourierRatePerKm(merchant)
-            ? (int.tryParse(_ratePerKmController.text.trim()) ??
-                merchant.merchantRatePerKm ??
-                AppConfigService.instance.deliveryFeeDefaultRatePerKmIqd)
-            : merchant.merchantRatePerKm,
         'isOpen': _isOpen,
         'coverImageBase64': _coverImageBase64,
         'logoImageBase64': _logoImageBase64,
@@ -747,7 +635,6 @@ class _MerchantStoreSettingsScreenState
     _clinicPhoneController.dispose();
     _deliveryAreasController.dispose();
     _deliveryFeeController.dispose();
-    _ratePerKmController.dispose();
     super.dispose();
   }
 
@@ -1443,25 +1330,6 @@ class _MerchantStoreSettingsScreenState
               label: labels.deliveryAreasLabelAr,
               controller: _deliveryAreasController,
               maxLines: 2),
-          if (_showsCourierRatePerKm(merchant)) ...[
-            const SizedBox(height: 12),
-            _Field(
-              label:
-                  'أجرة الكيلومتر (د.ع) — من ${AppConfigService.instance.deliveryFeeMinPerKmIqd} إلى ${AppConfigService.instance.deliveryFeeMaxPerKmIqd}',
-              controller: _ratePerKmController,
-              keyboardType: TextInputType.number,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'الحد الأدنى للتوصيل: ${AppConfigService.instance.deliveryFeeMinIqd} د.ع. لا ينطبق على طلبات بازار ومطاعم الغيث.',
-              style: const TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 12,
-                color: Color(0xFF667085),
-                height: 1.4,
-              ),
-            ),
-          ],
           SwitchListTile(
             value: _isOpen,
             onChanged: (value) => setState(() => _isOpen = value),
@@ -1712,7 +1580,7 @@ class _MerchantStoreSettingsScreenState
   Future<void> _pickProfileImage() async {
     final picked = await AppHelpers.pickImage(context);
     if (picked == null) return;
-    
+
     final url = await context.read<AppProvider>().uploadImage(File(picked.path));
     if (url != null) {
       setState(() {
@@ -1724,7 +1592,7 @@ class _MerchantStoreSettingsScreenState
   Future<void> _pickCoverImage() async {
     final picked = await AppHelpers.pickImage(context);
     if (picked == null) return;
-    
+
     final url = await context.read<AppProvider>().uploadImage(File(picked.path));
     if (url != null) {
       setState(() {
@@ -1736,7 +1604,7 @@ class _MerchantStoreSettingsScreenState
   Future<void> _pickLogoImage() async {
     final picked = await AppHelpers.pickImage(context);
     if (picked == null) return;
-    
+
     final url = await context.read<AppProvider>().uploadImage(File(picked.path));
     if (url != null) {
       setState(() {
@@ -1760,15 +1628,15 @@ class _MerchantStoreSettingsScreenState
   Future<void> _pickWorkSamples() async {
     final picked = await AppHelpers.pickMultiImage(context);
     if (picked.isEmpty) return;
-    
+
     final provider = context.read<AppProvider>();
     final urls = <String>[];
-    
+
     for (final image in picked) {
       final url = await provider.uploadImage(File(image.path));
       if (url != null) urls.add(url);
     }
-    
+
     if (urls.isNotEmpty) {
       setState(() {
         _workSampleImagesBase64.addAll(urls);
