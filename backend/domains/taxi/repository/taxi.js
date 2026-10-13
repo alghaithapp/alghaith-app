@@ -3088,12 +3088,16 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
     Number(requestPayload.pickupLng)
   ) {
     const radiusKm = matchingRadiusKm(createdAt);
+    // كل موجة تُشعِر الكباتن الجدد فقط — من أُشعِر في موجة سابقة يُستبعد.
+    const alreadyNotified = Array.isArray(requestPayload.notifiedDriverPhones)
+      ? requestPayload.notifiedDriverPhones
+      : [];
     try {
       nearbyDrivers = await getNearbyDrivers(
         requestPayload.pickupLat,
         requestPayload.pickupLng,
         taxiType,
-        rejectedIds,
+        [...rejectedIds, ...alreadyNotified],
         radiusKm,
       );
     } catch (error) {
@@ -3215,10 +3219,14 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
     !inPriorityWindow &&
     !broadcastAllEconomic
   ) {
+    const notifiedPhones = (waveResult?.targets || [])
+      .map((t) => t?.phone)
+      .filter(Boolean);
     await markMatchingWave(
       saved.id || requestPayload.id,
       requestPayload,
       createdAt,
+      notifiedPhones,
     );
   } else if (inPriorityWindow) {
     await markMatchingWave(
@@ -3232,7 +3240,7 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
   }
 }
 
-async function markMatchingWave(requestId, requestPayload, createdAt) {
+async function markMatchingWave(requestId, requestPayload, createdAt, notifiedPhones = []) {
   const id = String(requestId || '').trim();
   if (!id) return;
   const wave = matchingWaveIndex(createdAt);
@@ -3240,13 +3248,24 @@ async function markMatchingWave(requestId, requestPayload, createdAt) {
   try {
     const row = await selectSingle('taxi_requests', 'id', id);
     if (!row || row.status_key !== 'pending') return;
+    const base = row.request_payload && typeof row.request_payload === 'object'
+      ? row.request_payload
+      : {};
+    const merged = new Set(
+      (Array.isArray(base.notifiedDriverPhones) ? base.notifiedDriverPhones : [])
+        .map((p) => String(p || '').trim())
+        .filter(Boolean),
+    );
+    for (const phone of notifiedPhones || []) {
+      const key = String(phone || '').trim();
+      if (key) merged.add(key);
+    }
     const payload = {
-      ...(row.request_payload && typeof row.request_payload === 'object'
-        ? row.request_payload
-        : {}),
+      ...base,
       matchingWaveIndex: wave,
       matchingRadiusKm: radius,
       matchingWaveAt: nowIso(),
+      notifiedDriverPhones: [...merged],
       updatedAt: nowIso(),
     };
     await updateRow('taxi_requests', 'id', id, {
