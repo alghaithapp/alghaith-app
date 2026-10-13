@@ -43,6 +43,7 @@ const {
   matchingWaveIndex,
   matchingRadiusKm,
   isWithinSearchTimeout,
+  LOCATION_PING_WAIT_MS,
 } = require('../../../lib/expanding_search_radius');
 const {
   PRIORITY_EXCLUSIVE_MS,
@@ -3088,6 +3089,30 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
     Number(requestPayload.pickupLng)
   ) {
     const radiusKm = matchingRadiusKm(createdAt);
+    const pingRequestId = String(saved?.id || requestPayload.id || '').trim();
+    // قبل المطابقة: طلب موقع حي من كل كباتن النوع — تطبيقاتهم ترد بـ GPS
+    // طازج فتعمل الموجات ومسافة «يبعد عنك» على الإحداثيات الحقيقية.
+    // الإنشاء: ping بقناتيه (سوكيت + FCM صامت يوقظ التطبيق المغلق) ثم انتظار
+    // قصير لردودهم. الموجات التالية: ping سوكيت مجاني بدون انتظار ولا FCM.
+    try {
+      const { pingDriversForFreshLocation } = require('../../../push/taxi_push_events');
+      if (trigger === 'create') {
+        await pingDriversForFreshLocation({
+          taxiType,
+          requestId: pingRequestId,
+          viaFcm: true,
+        });
+        await new Promise((resolve) => setTimeout(resolve, LOCATION_PING_WAIT_MS));
+      } else {
+        void pingDriversForFreshLocation({
+          taxiType,
+          requestId: pingRequestId,
+          viaFcm: false,
+        });
+      }
+    } catch (error) {
+      console.error('taxi location ping error:', error?.message || error);
+    }
     // كل موجة تُشعِر الكباتن الجدد فقط — من أُشعِر في موجة سابقة يُستبعد.
     const alreadyNotified = Array.isArray(requestPayload.notifiedDriverPhones)
       ? requestPayload.notifiedDriverPhones
@@ -3099,6 +3124,7 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
         taxiType,
         [...rejectedIds, ...alreadyNotified],
         radiusKm,
+        { bypassCache: true },
       );
     } catch (error) {
       console.error('taxi expanding nearby drivers error:', error?.message || error);
@@ -3320,7 +3346,45 @@ async function runExpandingSearchWaves() {
 
 // ── البحث عن سائقين قريبين ────────────────────────────────────────
 
-async function getNearbyDrivers(pickupLat, pickupLng, taxiType = 'economic', excludeDriverIds = [], radiusKm = 5) {
+/**
+ * فلترة المرشحين بمسافة الطريق الفعلية (Mapbox Matrix) — الرادار للسيارات لا للطائرات.
+ * عند تعذر القياس لكابتن معيّن يبقى ضمن النتائج؛ وعند فشل الخدمة كلها نرجع للفلترة الجوية.
+ */
+async function filterCandidatesByRoadDistance(candidates, pickupLat, pickupLng, radiusKm) {
+  const list = Array.isArray(candidates) ? candidates : [];
+  const limit = Number(radiusKm) || 0;
+  if (!list.length || !(limit > 0)) return list;
+  try {
+    const { roadDistancesKmBatch } = require('../../../lib/mapbox_road_distance');
+    const origins = list.map((d) => ({
+      lat: Number(d?.currentLat ?? d?.lat ?? d?.latitude ?? 0),
+      lng: Number(d?.currentLng ?? d?.lng ?? d?.longitude ?? 0),
+    }));
+    const roadKm = await roadDistancesKmBatch(
+      origins,
+      { lat: Number(pickupLat), lng: Number(pickupLng) },
+      { timeoutMs: 3500 },
+    );
+    if (!Array.isArray(roadKm)) return list;
+    return list
+      .map((d, i) => {
+        const km = roadKm[i];
+        if (km == null) return d;
+        return { ...d, distanceKm: Math.round(km * 100) / 100, roadDistanceKm: km };
+      })
+      .filter((d) => d.roadDistanceKm == null || d.roadDistanceKm <= limit)
+      .sort((a, b) => {
+        const ka = a.roadDistanceKm ?? a.distanceKm ?? Infinity;
+        const kb = b.roadDistanceKm ?? b.distanceKm ?? Infinity;
+        return ka - kb;
+      });
+  } catch (error) {
+    console.error('taxi road-distance filter error:', error?.message || error);
+    return list;
+  }
+}
+
+async function getNearbyDrivers(pickupLat, pickupLng, taxiType = 'economic', excludeDriverIds = [], radiusKm = 5, options = {}) {
   try {
     const fastDrivers = await driverLocations.findNearbyDrivers({
       pickupLat,
@@ -3328,9 +3392,10 @@ async function getNearbyDrivers(pickupLat, pickupLng, taxiType = 'economic', exc
       taxiType,
       excludeDriverIds,
       radiusKm,
+      bypassCache: options?.bypassCache === true,
     });
     if (Array.isArray(fastDrivers) && fastDrivers.length > 0) {
-      return fastDrivers;
+      return filterCandidatesByRoadDistance(fastDrivers, pickupLat, pickupLng, radiusKm);
     }
   } catch (error) {
     console.error('taxi fast nearby drivers error:', error?.message || error);
@@ -3395,7 +3460,7 @@ async function getNearbyDrivers(pickupLat, pickupLng, taxiType = 'economic', exc
 
   candidates.sort((a, b) => a.distanceKm - b.distanceKm);
 
-  return candidates;
+  return filterCandidatesByRoadDistance(candidates, pickupLat, pickupLng, radiusKm);
 }
 
 // ── جلب الطلبات الواردة للسائق ──────────────────────────────────
@@ -5198,6 +5263,7 @@ module.exports = {
   getAdminTaxiTrips,
   getAdminTaxiComplaints,
   getNearbyDrivers,
+  listApprovedDriverTargetsByTaxiType,
   getActiveDriverPhonesByTaxiType,
   getDriverIncomingRequests,
   getDriverBazaarIncomingRequests,

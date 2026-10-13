@@ -524,6 +524,12 @@ class PushNotificationService {
     final category = message.data['category']?.toString() ?? '';
     final requestId = message.data['orderId']?.toString() ?? '';
 
+    // طلب موقع حي للرادار — ردّ صامت بموقع طازج، بلا إشعار ولا صندوق وارد.
+    if (eventKey == 'taxi:location_ping') {
+      unawaited(TaxiDriverBackgroundSync.reportLiveLocation());
+      return;
+    }
+
     // المكالمة أولاً — لا تعتمد على معالجة الإشعار المحلي.
     if (eventKey == 'call:incoming' || eventKey == 'call:cancelled') {
       onIncomingCall?.call(Map<String, dynamic>.from(message.data));

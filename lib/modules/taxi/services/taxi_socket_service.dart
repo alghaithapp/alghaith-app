@@ -57,6 +57,7 @@ class TaxiSocketService {
     String? driverPhone,
     required void Function(Map<String, dynamic> data) onPoolNew,
     void Function(Map<String, dynamic> data)? onCancelled,
+    void Function()? onLocationPing,
   }) {
     final type = taxiType.trim().isEmpty ? 'economic' : taxiType.trim();
     final personalRoom = driverPersonalRoom(driverPhone);
@@ -88,6 +89,10 @@ class TaxiSocketService {
       final map = _asMap(data);
       if (map != null) onPoolNew(map);
     });
+    if (onLocationPing != null) {
+      // طلب موقع حي من الخادم قبل الرادار — الرد بموقع طازج فوراً.
+      _addEventHandler('taxi:location_ping', (_) => onLocationPing());
+    }
     if (onCancelled != null) {
       // عند إلغاء الطلب لحظياً: يزيله الكابتن من قائمة الطلبات فوراً.
       _addEventHandler('taxi:cancelled', (data) {

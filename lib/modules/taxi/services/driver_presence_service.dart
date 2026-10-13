@@ -259,6 +259,16 @@ class DriverPresenceService {
     });
   }
 
+  /// ردّ على طلب الموقع الحي من الخادم (رادار الطلبات الجديدة):
+  /// التقاط GPS فوري وإرساله ليقرأ الرادار إحداثيات حقيقية.
+  Future<void> reportNow() async {
+    if (isRunning) {
+      await _captureOnce();
+      return;
+    }
+    await TaxiDriverBackgroundSync.reportLiveLocation();
+  }
+
   Future<void> _captureOnce() async {
     try {
       final pos = await Geolocator.getCurrentPosition(

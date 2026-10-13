@@ -12,6 +12,9 @@ const STEP_KM = 2;
 const MAX_WAVES = 10;
 const MAX_RADIUS_KM = 10;
 const SEARCH_TIMEOUT_MS = 300 * 1000;
+// مهلة انتظار ردود الكباتن على طلب الموقع الحي قبل بدء الرادار —
+// كافية لاستيقاظ التطبيق والتقاط GPS وإرساله، دون تأخير ملموس للزبون.
+const LOCATION_PING_WAIT_MS = 6 * 1000;
 
 function normalizeTaxiType(value) {
   return String(value || 'economic')
@@ -52,6 +55,7 @@ module.exports = {
   MAX_WAVES,
   MAX_RADIUS_KM,
   SEARCH_TIMEOUT_MS,
+  LOCATION_PING_WAIT_MS,
   usesExpandingTaxiSearch,
   matchingWaveIndex,
   matchingRadiusKm,

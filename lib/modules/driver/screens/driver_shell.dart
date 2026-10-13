@@ -342,6 +342,10 @@ class _DriverShellState extends State<DriverShell>
         unawaited(taxiProvider.fetchIncomingRequests());
         unawaited(taxiProvider.loadDriverActiveRequest());
       },
+      // طلب موقع حي من الخادم قبل الرادار — نرسل موقعاً طازجاً فوراً.
+      onLocationPing: () {
+        unawaited(TaxiDriverBackgroundSync.reportLiveLocation());
+      },
     );
   }
 

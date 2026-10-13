@@ -55,6 +55,69 @@ async function roadDistanceKm(origin, destination, { timeoutMs = 2500 } = {}) {
   }
 }
 
+/**
+ * مسافات الطريق لمجموعة منشآت إلى وجهة واحدة عبر Mapbox Directions Matrix.
+ * نداء واحد لكل 24 منشأ (حد Matrix = 25 إحداثية).
+ * @returns {Promise<Array<number|null>|null>} كم لكل منشأ بنفس الترتيب، أو null عند فشل الخدمة.
+ */
+async function roadDistancesKmBatch(origins, destination, { timeoutMs = 4000 } = {}) {
+  const dLat = Number(destination?.lat ?? destination?.latitude);
+  const dLng = Number(destination?.lng ?? destination?.longitude);
+  if (!(dLat && dLng) || !mapboxAccessToken) return null;
+
+  const indexed = (origins || [])
+    .map((o, i) => ({
+      i,
+      lat: Number(o?.lat ?? o?.latitude ?? o?.currentLat ?? 0),
+      lng: Number(o?.lng ?? o?.longitude ?? o?.currentLng ?? 0),
+    }))
+    .filter((p) => p.lat && p.lng);
+  if (!indexed.length) return null;
+
+  const results = new Array((origins || []).length).fill(null);
+  const CHUNK = 24;
+  const chunks = [];
+  for (let i = 0; i < indexed.length; i += CHUNK) {
+    chunks.push(indexed.slice(i, i + CHUNK));
+  }
+
+  await Promise.all(
+    chunks.map(async (slice) => {
+      const coords = [...slice.map((p) => `${p.lng},${p.lat}`), `${dLng},${dLat}`].join(';');
+      const sources = slice.map((_, i) => i).join(';');
+      const params = new URLSearchParams({
+        sources,
+        destinations: String(slice.length),
+        annotations: 'distance',
+        access_token: mapboxAccessToken,
+      });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetch(
+          `https://api.mapbox.com/directions-matrix/v1/mapbox/driving/${coords}?${params}`,
+          { signal: controller.signal },
+        );
+        if (!response.ok) return;
+        const payload = await response.json();
+        const row = payload?.distances;
+        if (!Array.isArray(row)) return;
+        for (let i = 0; i < slice.length; i++) {
+          const meters = Number(row?.[i]?.[0]);
+          if (Number.isFinite(meters) && meters >= 0) {
+            results[slice[i].i] = meters / 1000;
+          }
+        }
+      } catch (_) {
+        // فشل الجزء — تبقى قيمه null
+      } finally {
+        clearTimeout(timer);
+      }
+    }),
+  );
+  return results;
+}
+
 /** نص عربي لمسافة الطريق بين الكابتن ونقطة الانطلاق. */
 function formatDriverAwayRoadAr(km) {
   const value = Number(km);
@@ -72,5 +135,6 @@ function formatDriverAwayRoadAr(km) {
 module.exports = {
   haversineKm,
   roadDistanceKm,
+  roadDistancesKmBatch,
   formatDriverAwayRoadAr,
 };

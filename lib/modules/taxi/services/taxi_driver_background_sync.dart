@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/network/api_client.dart';
@@ -27,14 +28,57 @@ abstract final class TaxiDriverBackgroundSync {
     await prefs.setString(_latAtKey, DateTime.now().toIso8601String());
   }
 
+  /// استجابة لطلب الموقع الحي من الخادم قبل مطابقة الرادار:
+  /// يلتقط GPS الآن ويرسله عبر driver-presence-location فيقرأ الرادار
+  /// الإحداثيات الحقيقية بدل المخزّنة القديمة.
+  /// لا يرد إلا كابتن يريد الاتصال أصلاً (wantsOnline) — الكابتن الذي
+  /// أطفأ الاتصال يدوياً يتجاهل الطلب ويبقى أوفلاين.
+  static Future<void> reportLiveLocation() async {
+    if (kIsWeb) return;
+    try {
+      final session = await LocalSessionStore.instance.readSession();
+      if (session == null || (session.token ?? '').trim().isEmpty) return;
+      final wantsOnline =
+          await DriverPresenceStore.getWantsOnline(session.phone);
+      if (!wantsOnline) return;
+
+      ApiClient.instance.setSessionToken(session.token);
+
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 8),
+        ),
+      ).timeout(const Duration(seconds: 10));
+
+      await TaxiApiService.updateDriverPresenceLocation(
+        lat: pos.latitude,
+        lng: pos.longitude,
+      );
+      await persistDriverLocation(pos.latitude, pos.longitude);
+    } catch (error) {
+      debugPrint('TaxiDriverBackgroundSync: live location report failed: $error');
+    }
+  }
+
   static Future<void> handleBackgroundPush(RemoteMessage message) async {
-    if (kIsWeb || !Platform.isIOS) return;
+    if (kIsWeb) return;
 
     final category = message.data['category']?.toString() ?? '';
     final audience = message.data['audience']?.toString() ?? '';
     if (category != 'taxi' || audience != 'driver') return;
 
     final eventKey = message.data['eventKey']?.toString() ?? '';
+
+    // طلب موقع حي من الخادم — كل المنصات: data-only عالي الأولوية يوقظ
+    // التطبيق حتى المغلق على أندرويد، وcontent-available على iOS.
+    if (eventKey == 'taxi:location_ping') {
+      await reportLiveLocation();
+      return;
+    }
+
+    if (!Platform.isIOS) return;
+
     final isPool = eventKey.contains('pool_new') ||
         eventKey.contains('pool_returned') ||
         eventKey == 'taxi:admin_assigned';

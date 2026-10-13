@@ -179,6 +179,9 @@ async function findNearbyDrivers({
   governorate = '',
   city = '',
   limit = 80,
+  // تخطّي كاش الـ5 ثوانٍ — يُستخدم بعد طلب الموقع الحي حتى تُقرأ
+  // إحداثيات الكباتن المستجيبين فوراً لا نسخة ما قبل الـping.
+  bypassCache = false,
 }) {
   if (!(await hasDriverLocationsTable())) return null;
 
@@ -200,7 +203,7 @@ async function findNearbyDrivers({
     city || '-',
   ].join(':');
 
-  const { value } = await rememberJson(cacheKey, 5, async () => {
+  const fetchRows = async () => {
     const supabase = assertSupabaseAdmin();
     const radius = Math.max(Number(radiusKm) || 5, 1);
     const latDelta = radius / 111;
@@ -225,7 +228,11 @@ async function findNearbyDrivers({
     const { data, error } = await query;
     if (error) throw new Error(error.message);
     return (data || []).map(normalizeDriverLocation).filter(Boolean);
-  });
+  };
+
+  const { value } = bypassCache
+    ? { value: await fetchRows() }
+    : await rememberJson(cacheKey, 5, fetchRows);
 
   return (value || [])
     .filter((driver) => !excludeSet.has(driver.phone))

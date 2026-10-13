@@ -1,6 +1,6 @@
 /**
  * Taxi Push Events
- * 
+ *
  * دوال إرسال الإشعارات الخاصة بخدمة التكسي.
  */
 
@@ -52,7 +52,15 @@ function driverCoordsFromNearbyEntry(driver) {
     driver.currentLng ?? driver.lng ?? driver.longitude ?? 0,
   );
   if (!(lat && lng)) return null;
-  return { lat, lng };
+  return {
+    lat,
+    lng,
+    updatedAt:
+      driver.locationUpdatedAt ??
+      driver.location_updated_at ??
+      driver.updatedAt ??
+      null,
+  };
 }
 
 function withAwayPrefix(body, awayLabel) {
@@ -65,15 +73,24 @@ function withAwayPrefix(body, awayLabel) {
 
 async function resolveDriverAwayToPickup(phone, pickup, coordsHint) {
   if (!pickup) return { label: '', km: null };
-  let coords = coordsHint || null;
-  if (!coords) {
-    try {
-      const driverLocations = require('../domains/taxi/repository/driver_locations');
-      const fresh = await driverLocations.getFreshDriverLocation(phone);
-      if (fresh?.lat && fresh?.lng) {
-        coords = { lat: Number(fresh.lat), lng: Number(fresh.lng) };
-      }
-    } catch (_) {}
+  let coords = null;
+  // أولاً الموقع الطازج (≤2 دقيقة من Redis) — الموقع المخزن قد يكون قديماً
+  // بساعات إن كان تطبيق الكابتن مغلقاً، فيُظهر مسافة خاطئة.
+  try {
+    const driverLocations = require('../domains/taxi/repository/driver_locations');
+    const fresh = await driverLocations.getFreshDriverLocation(phone);
+    if (fresh?.lat && fresh?.lng) {
+      coords = { lat: Number(fresh.lat), lng: Number(fresh.lng) };
+    }
+  } catch (_) {}
+  if (!coords && coordsHint) {
+    const hintAge = coordsHint.updatedAt
+      ? Date.now() - Date.parse(coordsHint.updatedAt)
+      : Number.POSITIVE_INFINITY;
+    // نتجاهل تلميحاً أقدم من 10 دقائق — مسافة خاطئة أسوأ من عدم إظهارها.
+    if (hintAge <= 10 * 60_000) {
+      coords = { lat: Number(coordsHint.lat), lng: Number(coordsHint.lng) };
+    }
   }
   if (!coords) return { label: '', km: null };
   const km = await roadDistanceKm(coords, pickup, { timeoutMs: 2500 });
@@ -1206,8 +1223,77 @@ async function notifyTripTransferredToPool(customerPhone, requestId) {
   await sendPushToPhone(customerPhone, payload, { showSystemBanner: true, immediate: true });
 }
 
+/**
+ * طلب موقع حي من كباتن نوع التكسي قبل مطابقة الرادار.
+ * قناتان: بث سوكيت فوري لمن تطبيقه متصل، وPush صامت (data-only)
+ * يوقظ التطبيقات المغلقة — كل من يرد يحدّث driver_locations/Redis
+ * فتعمل المطابقة ومسافة «يبعد عنك» على إحداثيات حقيقية لا مخزّنة.
+ * التطبيق يرد فقط إذا كان الكابتن يريد الاتصال أصلاً (wantsOnline).
+ */
+async function pingDriversForFreshLocation({
+  taxiType = 'economic',
+  requestId = '',
+  viaFcm = true,
+} = {}) {
+  const type = String(taxiType || 'economic').trim() || 'economic';
+  const id = String(requestId || '').trim();
+
+  try {
+    const { socketBroadcast, driverTypeRoom } = require('../lib/socket_broadcast');
+    void socketBroadcast({
+      room: driverTypeRoom(type),
+      event: 'taxi:location_ping',
+      payload: { requestId: id, taxiType: type, at: new Date().toISOString() },
+    });
+  } catch (_) {}
+
+  if (!viaFcm) return { fcmSent: 0 };
+
+  try {
+    const taxiRepo = require('../domains/taxi/repository/taxi');
+    const targets =
+      typeof taxiRepo.listApprovedDriverTargetsByTaxiType === 'function'
+        ? await taxiRepo.listApprovedDriverTargetsByTaxiType(type)
+        : [];
+    const phones = (targets || [])
+      .map((t) => String(t?.phone || t || '').trim())
+      .filter(Boolean);
+    if (phones.length === 0) return { fcmSent: 0 };
+
+    const { tokens } = await collectTokensForPhones(phones);
+    if (tokens.length === 0) return { fcmSent: 0 };
+
+    const result = await sendPushToTokensDirect(tokens, {
+      dataOnly: true,
+      data: {
+        category: 'taxi',
+        audience: 'driver',
+        eventKey: 'taxi:location_ping',
+        requestId: id,
+        orderId: id,
+        taxiType: type,
+      },
+    });
+    if (result.invalidTokens?.length) {
+      await removeDeviceTokens(result.invalidTokens);
+    }
+    console.log('taxi location ping:', {
+      requestId: id,
+      taxiType: type,
+      targets: phones.length,
+      sent: Number(result?.sent || 0),
+      failed: Number(result?.failed || 0),
+    });
+    return { fcmSent: Number(result?.sent || 0) };
+  } catch (error) {
+    console.error('taxi location ping error:', error?.message || error);
+    return { fcmSent: 0 };
+  }
+}
+
 module.exports = {
   notifyNewTaxiRequest,
+  pingDriversForFreshLocation,
   notifySingleDriver,
   notifyDriverAdminAssigned,
   notifyAdminReassignedCaptain,
