@@ -365,7 +365,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
         nextMeta.customerPhone,
         buildPushPayload({
           title: 'تعديل على طلبك',
-          body: `التاجر عدّل الطلب ${orderNumber} — راجع ووافق أو ألغِ`,
+          body: `عدّلت الإدارة الطلب ${orderNumber} — راجع ووافق أو ألغِ`,
           audience: 'customer',
           orderId,
           eventKey: `customer:${orderId}:adjustment_pending`,
@@ -405,7 +405,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
         nextMeta.customerPhone,
         buildPushPayload({
           title: 'طلبك قيد التحضير',
-          body: `المتجر يجهّز طلبك ${orderNumber}`,
+          body: `جارٍ تجهيز طلبك ${orderNumber}`,
           audience: 'customer',
           orderId,
           eventKey: `customer:${orderId}:preparing`,
@@ -421,7 +421,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
       await sendPushToPhone(
         nextMeta.customerPhone,
         buildPushPayload({
-          title: 'رفض التاجر إلغاء الطلب',
+          title: 'لم يُقبل إلغاء الطلب',
           body: `سيستمر تنفيذ طلبك ${orderNumber}`,
           audience: 'customer',
           orderId,
@@ -439,7 +439,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
         nextMeta.customerPhone,
         buildPushPayload({
           title: 'تم إلغاء طلبك',
-          body: `وافق التاجر على إلغاء الطلب ${orderNumber}`,
+          body: `وافقت الإدارة على إلغاء الطلب ${orderNumber}`,
           audience: 'customer',
           orderId,
           eventKey: `customer:${orderId}:cancel_approved`,
@@ -482,7 +482,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
           nextMeta.customerPhone,
           buildPushPayload({
             title: 'انتهت مهلة الطلب',
-            body: `لم يرد التاجر خلال 20 دقيقة وأُلغي الطلب ${orderNumber}`,
+            body: `لم يُعالَج طلبك خلال المهلة وأُلغي الطلب ${orderNumber}`,
             audience: 'customer',
             orderId,
             eventKey: `customer:${orderId}:timeout`,
@@ -495,7 +495,7 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
           nextMeta.customerPhone,
           buildPushPayload({
             title: 'تم رفض طلبك',
-            body: ar || `التاجر رفض الطلب ${orderNumber}`,
+            body: ar || `رفضت الإدارة طلبك ${orderNumber}`,
             audience: 'customer',
             orderId,
             eventKey: `customer:${orderId}:rejected`,
@@ -882,7 +882,7 @@ async function onMerchantApproved(merchantPhone) {
     phone,
     buildPushPayload({
       title: 'تم تفعيل حساب التاجر',
-      body: 'وافقت الإدارة على طلبك. يمكنك الآن إدارة متجرك واستقبال الطلبات.',
+      body: 'وافقت الإدارة على طلبك. يمكنك الآن إدارة متجرك ونشر منتجاتك.',
       audience: 'merchant',
       orderId: '',
       eventKey: `merchant:${phone}:approved`,

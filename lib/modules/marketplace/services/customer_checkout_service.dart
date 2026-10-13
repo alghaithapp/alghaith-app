@@ -821,7 +821,7 @@ class CustomerCheckoutService extends ChangeNotifier {
       case 'cancelled':
         return 'ملغي';
       case 'cancel_requested':
-        return 'طلب إلغاء بانتظار موافقة التاجر';
+        return 'طلب إلغاء بانتظار موافقة الإدارة';
       case 'adjustment_pending':
         return 'بانتظار موافقة الزبون على التعديل';
       default:

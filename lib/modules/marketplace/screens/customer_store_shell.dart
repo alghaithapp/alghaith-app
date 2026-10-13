@@ -83,7 +83,9 @@ class _CustomerStoreShellState extends State<CustomerStoreShell> {
     }
   }
 
-  bool get _showOrdersTab => merchantServiceUsesOrderFlow(_serviceId);
+  // الطلبات تُدار من لوحة الإدارة — لا تبويب طلبات هنا أيضاً.
+  bool get _showOrdersTab =>
+      merchantServiceUsesOrderFlow(_serviceId) && !merchantOrdersManagedByAdmin;
 
   List<Widget> get _tabs {
     final tabs = <Widget>[

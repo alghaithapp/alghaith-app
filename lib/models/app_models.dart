@@ -703,9 +703,9 @@ class ActiveOrder {
   String get customerFacingStatusAr {
     switch (statusKey) {
       case 'pending':
-        return 'بانتظار موافقة المتجر';
+        return 'بانتظار موافقة الإدارة';
       case 'accepted':
-        return 'المتجر قبل الطلب';
+        return 'قبلت الإدارة الطلب';
       case 'preparing':
         return 'قيد التحضير';
       case 'delivering':
@@ -713,7 +713,7 @@ class ActiveOrder {
       case 'completed':
         return 'تم التسليم';
       case 'rejected':
-        return 'رفض المتجر الطلب';
+        return 'رفضت الإدارة الطلب';
       case 'cancelled':
         return 'ملغي';
       case 'cancel_requested':
@@ -721,7 +721,7 @@ class ActiveOrder {
       case 'return_pending':
         return 'جاري إرجاع الطلب للمتجر';
       case 'adjustment_pending':
-        return 'المتجر عدّل الطلب — وافق أو ارفض';
+        return 'عدّلت الإدارة الطلب — وافق أو ارفض';
       default:
         return statusAr.trim().isNotEmpty ? statusAr : statusKey;
     }

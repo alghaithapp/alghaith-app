@@ -92,7 +92,6 @@ const navSections: NavSection[] = [
       { to: '/admin/live', label: 'المراقبة اللحظية', icon: Radio, access: 'live' },
       { to: '/admin/search', label: 'بحث موحّد', icon: Search, access: 'search' },
       { to: '/admin/orders', label: 'الطلبات', icon: ShoppingBag, access: 'orders', badge: 'orders' },
-      { to: '/admin/delivery-cancellations', label: 'إلغاءات التوصيل', icon: Ban, access: 'orders' },
       { to: '/admin/ops-settings', label: 'إعدادات التشغيل', icon: Settings, access: 'opsSettings' },
     ],
   },

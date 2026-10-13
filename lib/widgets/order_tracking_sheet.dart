@@ -81,7 +81,7 @@ class _OrderTrackingSheetState extends State<OrderTrackingSheet> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'التاجر عدّل الطلب',
+                    'عدّلت الإدارة الطلب',
                     style: TextStyle(
                       fontFamily: 'Cairo',
                       fontWeight: FontWeight.w800,
@@ -217,11 +217,11 @@ class _OrderTrackingSheetState extends State<OrderTrackingSheet> {
     final labels = [
       (
         'تم استلام الطلب',
-        'التاجر يستلم طلبك',
+        'الإدارة تستلم طلبك',
       ),
       (
         'قيد التحضير',
-        'المتجر يجهّز الطلب',
+        'الإدارة تجهّز الطلب',
       ),
       (
         'المندوب في الطريق',

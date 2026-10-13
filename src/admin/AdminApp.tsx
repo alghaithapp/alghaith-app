@@ -132,10 +132,7 @@ const SupportChatPage = lazyNamed(
   () => import('./features/support-chat/SupportChatPage'),
   'SupportChatPage',
 );
-const DeliveryAssigneeCancellationsPage = lazyNamed(
-  () => import('./features/orders/DeliveryAssigneeCancellationsPage'),
-  'DeliveryAssigneeCancellationsPage',
-);
+// صفحة إلغاءات التوصيل حُذفت — مجمع المناديب معطّل والطلبات يديرها الأدمن
 const OrdersOpsPage = lazyNamed(
   () => import('./features/orders/OrdersOpsPage'),
   'OrdersOpsPage',
@@ -317,7 +314,6 @@ function ProtectedRoutes() {
         <Route path="support-chat" element={<SupportChatPage />} />
         <Route path="tickets" element={<SupportTicketsPage />} />
         <Route path="orders" element={<OrdersOpsPage />} />
-        <Route path="delivery-cancellations" element={<DeliveryAssigneeCancellationsPage />} />
         <Route path="ops-settings" element={<OpsSettingsPage />} />
         <Route path="kashier" element={<KashierOpsPage />} />
         <Route path="taxi" element={<TaxiOpsPage />} />

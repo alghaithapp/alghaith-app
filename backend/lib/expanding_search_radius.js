@@ -1,14 +1,14 @@
 /**
- * بحث متوسّع (رادار): 1 كم أول 15 ثانية ثم +1 كم كل 15 ثانية.
- * 10 موجات كحد أقصى (حتى 10 كم) خلال 5 دقائق.
+ * بحث متوسّع (رادار): 2 كم أول 15 ثانية ثم +2 كم كل 15 ثانية.
+ * حتى 10 كم خلال 5 دقائق.
  * يُستخدم لإشعارات التكسي الاقتصادي وستاركس 11 فقط.
  *
  * التشغيل/الإيقاف من لوحة الأدمن: feature flag expanding_taxi_search_enabled.
  */
 
 const WAVE_MS = 15 * 1000;
-const START_RADIUS_KM = 1;
-const STEP_KM = 1;
+const START_RADIUS_KM = 2;
+const STEP_KM = 2;
 const MAX_WAVES = 10;
 const MAX_RADIUS_KM = 10;
 const SEARCH_TIMEOUT_MS = 300 * 1000;

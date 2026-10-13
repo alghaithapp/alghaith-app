@@ -96,9 +96,7 @@ class NotificationHub {
     for (final order in orders) {
       _notify(
         title: 'تم إرسال طلبك ${displayOrderNumber(order)}',
-        body: order.merchantStoreName?.trim().isNotEmpty == true
-            ? 'بانتظار موافقة ${order.merchantStoreName}'
-            : 'بانتظار موافقة التاجر',
+        body: 'بانتظار موافقة الإدارة',
         audience: 'customer',
         orderNumber: order.orderNumber,
         category: NotificationCategory.order,
@@ -311,7 +309,7 @@ class NotificationHub {
     final no = displayOrderNumber(order);
     _notify(
       title: 'وافقت على الطلب المعدّل $no',
-      body: 'بدأ التاجر بتجهيز طلبك',
+      body: 'بدأ تجهيز طلبك',
       audience: 'customer',
       orderNumber: order.orderNumber,
       category: NotificationCategory.order,
@@ -324,7 +322,7 @@ class NotificationHub {
     final no = displayOrderNumber(order);
     _notify(
       title: 'ألغيت الطلب المعدّل $no',
-      body: 'لم توافق على التعديل المقترح من التاجر',
+      body: 'لم توافق على التعديل المقترح',
       audience: 'customer',
       orderNumber: order.orderNumber,
       category: NotificationCategory.order,
@@ -600,7 +598,7 @@ class NotificationHub {
   void onMerchantProfileActivated() {
     _notify(
       title: 'تم تفعيل حساب التاجر',
-      body: 'وافقت الإدارة على طلبك. يمكنك الآن إدارة متجرك واستقبال الطلبات.',
+      body: 'وافقت الإدارة على طلبك. يمكنك الآن إدارة متجرك ونشر منتجاتك.',
       audience: 'merchant',
       category: NotificationCategory.account,
       priority: NotificationPriority.urgent,

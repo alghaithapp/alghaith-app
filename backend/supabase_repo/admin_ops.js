@@ -473,6 +473,23 @@ async function recordOrderAudit(adminPhone, action, order, extra = {}) {
   }
 }
 
+const ADMIN_ORDER_STATUS_LABELS = {
+  accepted: ['تمت الموافقة', 'Approved'],
+  preparing: ['قيد التجهيز', 'Preparing'],
+  delivering: ['قيد التوصيل', 'Out for delivery'],
+  cancelled: ['ملغي من الإدارة', 'Cancelled by admin'],
+  completed: ['مكتمل', 'Completed'],
+  return_pending: ['بانتظار إرجاع الطلب للمتجر', 'Awaiting return to store'],
+};
+
+const ADMIN_DELIVERY_STATUS_LABELS = {
+  waiting: ['بانتظار مندوب', 'Waiting for courier'],
+  accepted: ['قبل المندوب الطلب', 'Courier accepted'],
+  picked_up: ['تم الاستلام من المتجر', 'Picked up from store'],
+  on_way: ['المندوب في الطريق للزبون', 'Courier on the way'],
+  delivered: ['تم التسليم', 'Delivered'],
+};
+
 async function adminUpdateOrderStatus(adminPhone, orderId, body = {}) {
   await assertAdminAccess(adminPhone);
   const order = await patchAdminOrder(orderId, async ({ nextPayload }) => {
@@ -481,14 +498,13 @@ async function adminUpdateOrderStatus(adminPhone, orderId, body = {}) {
     const adminNote = String(body.adminNote || '').trim();
     if (statusKey) {
       nextPayload.statusKey = statusKey;
-      nextPayload.statusAr =
-        statusKey === 'cancelled'
-          ? 'ملغي من الإدارة'
-          : statusKey === 'completed'
-            ? 'مكتمل'
-            : statusKey === 'return_pending'
-              ? 'بانتظار إرجاع الطلب للمتجر'
-              : nextPayload.statusAr || statusKey;
+      const label = ADMIN_ORDER_STATUS_LABELS[statusKey];
+      if (label) {
+        nextPayload.statusAr = label[0];
+        nextPayload.statusEn = label[1];
+      } else {
+        nextPayload.statusAr = nextPayload.statusAr || statusKey;
+      }
     }
     // إكمال الأدمن يُكمل التوصيل حتماً — حتى لو لم ينقر المندوب على «تسليم».
     // بهذا تختفي الرحلة من «النشطة» لدى الزبون والمندوب فوراً.
@@ -496,8 +512,19 @@ async function adminUpdateOrderStatus(adminPhone, orderId, body = {}) {
       nextPayload.deliveryStatusKey = 'delivered';
       nextPayload.deliveryStatusAr = 'تم التسليم';
       nextPayload.deliveryStatusEn = 'Delivered';
+    } else if (statusKey === 'delivering' && body.deliveryStatusKey === undefined) {
+      // بدء التوصيل من الإدارة بدون حالة توصيل صريحة = بانتظار مندوب —
+      // نفس سلوك مسار التاجر سابقاً حتى لا يظهر حقل التوصيل فارغاً للزبون.
+      nextPayload.deliveryStatusKey = 'waiting';
+      nextPayload.deliveryStatusAr = 'بانتظار مندوب';
+      nextPayload.deliveryStatusEn = 'Waiting for courier';
     } else if (body.deliveryStatusKey !== undefined) {
       nextPayload.deliveryStatusKey = deliveryStatusKey || null;
+      const deliveryLabel = ADMIN_DELIVERY_STATUS_LABELS[deliveryStatusKey];
+      if (deliveryLabel) {
+        nextPayload.deliveryStatusAr = deliveryLabel[0];
+        nextPayload.deliveryStatusEn = deliveryLabel[1];
+      }
     }
     if (adminNote) nextPayload.adminNote = adminNote;
   });

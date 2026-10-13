@@ -179,6 +179,71 @@ export function OrderOpsActions({
       {canOperate ? (
         <>
           <div className="adm-orders-ops-grid">
+            {order.statusKey === 'pending' ? (
+              <button
+                type="button"
+                className="adm-btn adm-btn-sm adm-btn-primary adm-orders-ops-span-2"
+                disabled={busy}
+                onClick={() => {
+                  if (!window.confirm('قبول الطلب وبدء تجهيزه؟ سيُخصم من مخزون المتجر ويُبلَّغ الزبون.')) {
+                    return;
+                  }
+                  runAction(order.id, () =>
+                    adminUpdateOrderStatus(token, order.id, { statusKey: 'accepted' }),
+                  );
+                }}
+              >
+                قبول الطلب
+              </button>
+            ) : null}
+            {order.statusKey === 'accepted' ? (
+              <button
+                type="button"
+                className="adm-btn adm-btn-sm"
+                disabled={busy}
+                onClick={() =>
+                  runAction(order.id, () =>
+                    adminUpdateOrderStatus(token, order.id, { statusKey: 'preparing' }),
+                  )
+                }
+              >
+                قيد التجهيز
+              </button>
+            ) : null}
+            {order.statusKey === 'cancel_requested' ? (
+              <>
+                <button
+                  type="button"
+                  className="adm-btn adm-btn-sm"
+                  disabled={busy}
+                  onClick={() => {
+                    if (!window.confirm('رفض طلب الإلغاء؟ سيستمر تنفيذ الطلب ويُبلَّغ الزبون.')) {
+                      return;
+                    }
+                    runAction(order.id, () =>
+                      adminUpdateOrderStatus(token, order.id, {
+                        statusKey: order.deliveryStatusKey ? 'delivering' : 'accepted',
+                      }),
+                    );
+                  }}
+                >
+                  رفض الإلغاء
+                </button>
+                <button
+                  type="button"
+                  className="adm-btn adm-btn-sm adm-btn-danger"
+                  disabled={busy}
+                  onClick={() => {
+                    const reason =
+                      window.prompt('سبب الموافقة على الإلغاء', 'تمت الموافقة على إلغاء الطلب') || '';
+                    if (!reason) return;
+                    runAction(order.id, () => adminCancelOrder(token, order.id, reason));
+                  }}
+                >
+                  موافقة على الإلغاء
+                </button>
+              </>
+            ) : null}
             {order.statusKey === 'return_pending' ? (
               <button
                 type="button"
@@ -201,7 +266,8 @@ export function OrderOpsActions({
             ) : null}
             {order.statusKey !== 'completed' &&
             order.statusKey !== 'cancelled' &&
-            order.statusKey !== 'return_pending' ? (
+            order.statusKey !== 'return_pending' &&
+            order.statusKey !== 'cancel_requested' ? (
               <button
                 type="button"
                 className="adm-btn adm-btn-sm"
@@ -222,7 +288,11 @@ export function OrderOpsActions({
                 إكمال
               </button>
             ) : null}
-            {order.statusKey !== 'delivering' && order.statusKey !== 'return_pending' ? (
+            {order.statusKey !== 'delivering' &&
+            order.statusKey !== 'return_pending' &&
+            order.statusKey !== 'cancel_requested' &&
+            order.statusKey !== 'completed' &&
+            order.statusKey !== 'cancelled' ? (
               <button
                 type="button"
                 className="adm-btn adm-btn-sm"
@@ -234,6 +304,24 @@ export function OrderOpsActions({
                 }
               >
                 توصيل
+              </button>
+            ) : null}
+            {order.statusKey === 'delivering' &&
+            order.deliveryStatusKey !== 'on_way' &&
+            order.deliveryStatusKey !== 'delivered' ? (
+              <button
+                type="button"
+                className="adm-btn adm-btn-sm"
+                disabled={busy}
+                onClick={() =>
+                  runAction(order.id, () =>
+                    adminUpdateOrderStatus(token, order.id, {
+                      deliveryStatusKey: 'on_way',
+                    }),
+                  )
+                }
+              >
+                في الطريق
               </button>
             ) : null}
             <button

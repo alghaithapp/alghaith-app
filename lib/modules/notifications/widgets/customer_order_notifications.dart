@@ -68,9 +68,7 @@ CustomerBannerData? detectCustomerOrderBanner({
         title: 'تعديل على طلبك $orderNo',
         body: reason != null && reason.isNotEmpty
             ? 'سبب التعديل: $reason — راجع ووافق أو ألغِ'
-            : (order.merchantStoreName?.trim().isNotEmpty == true
-                ? '${order.merchantStoreName} عدّل الطلب — راجع ووافق أو ألغِ'
-                : 'التاجر عدّل الطلب — راجع التفاصيل ووافق أو ألغِ'),
+            : 'عدّلت الإدارة الطلب — راجع التفاصيل ووافق أو ألغِ',
         orderNumber: orderNo,
       );
     }
@@ -88,9 +86,7 @@ CustomerBannerData? detectCustomerOrderBanner({
       return CustomerBannerData(
         type: CustomerBannerType.accepted,
         title: 'تم قبول طلبك $orderNo',
-        body: order.merchantStoreName?.trim().isNotEmpty == true
-            ? '${order.merchantStoreName} قبل طلبك'
-            : 'التاجر قبل طلبك وبدأ التجهيز',
+        body: 'قبلت الإدارة طلبك وبدأ التجهيز',
         orderNumber: orderNo,
       );
     }
@@ -99,7 +95,7 @@ CustomerBannerData? detectCustomerOrderBanner({
       return CustomerBannerData(
         type: CustomerBannerType.preparing,
         title: 'طلبك قيد التحضير $orderNo',
-        body: 'المتجر يجهّز طلبك الآن',
+        body: 'جارٍ تجهيز طلبك الآن',
         orderNumber: orderNo,
       );
     }
@@ -129,7 +125,7 @@ CustomerBannerData? detectCustomerOrderBanner({
         return CustomerBannerData(
           type: CustomerBannerType.cancelApproved,
           title: 'تم إلغاء طلبك $orderNo',
-          body: 'وافق التاجر على طلب الإلغاء',
+          body: 'وافقت الإدارة على طلب الإلغاء',
           orderNumber: orderNo,
         );
       }
@@ -139,7 +135,7 @@ CustomerBannerData? detectCustomerOrderBanner({
         return CustomerBannerData(
           type: CustomerBannerType.timeout,
           title: 'انتهت مهلة الطلب $orderNo',
-          body: 'لم يرد التاجر خلال 20 دقيقة وأُلغي الطلب',
+          body: 'لم يُعالَج الطلب خلال المهلة وأُلغي',
           orderNumber: orderNo,
         );
       }
@@ -152,7 +148,7 @@ CustomerBannerData? detectCustomerOrderBanner({
           title: 'تم رفض طلبك $orderNo',
           body: order.noteAr.trim().isNotEmpty
               ? order.noteAr
-              : 'التاجر رفض الطلب',
+              : 'رفضت الإدارة الطلب',
           orderNumber: orderNo,
         );
       }
@@ -176,7 +172,7 @@ CustomerBannerData? detectCustomerOrderBanner({
             status == 'delivering')) {
       return CustomerBannerData(
         type: CustomerBannerType.cancelRejected,
-        title: 'رفض التاجر إلغاء الطلب $orderNo',
+        title: 'لم تقبل الإدارة إلغاء الطلب $orderNo',
         body: 'سيستمر تنفيذ طلبك كما هو',
         orderNumber: orderNo,
       );

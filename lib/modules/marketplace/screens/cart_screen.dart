@@ -568,7 +568,7 @@ class _CartScreenState extends State<CartScreen> {
           title: const Text('تم تقديم الطلب بنجاح!',
               style: TextStyle(fontFamily: 'Cairo')),
           content: Text(
-            'تم إرسال $count ${count == 1 ? 'طلب' : 'طلبات'} للتاجر. يمكنك متابعة حالة الطلب من صفحة الطلبات.',
+            'تم إرسال $count ${count == 1 ? 'طلب' : 'طلبات'} للإدارة. يمكنك متابعة حالة الطلب من صفحة الطلبات.',
             style: const TextStyle(fontFamily: 'Cairo'),
           ),
           actions: [

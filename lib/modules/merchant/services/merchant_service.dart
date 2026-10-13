@@ -1534,6 +1534,12 @@ class MerchantService extends ChangeNotifier {
       _refreshMerchantIncomingOrders();
 
   Future<void> _refreshMerchantIncomingOrders() async {
+    // الطلبات تُدار من لوحة الإدارة — لا جلب ولا قائمة طلبات للتاجر.
+    if (merchantOrdersManagedByAdmin) {
+      _merchantIncomingOrders = [];
+      notifyListeners();
+      return;
+    }
     if (!SupabaseService.isConfigured) return;
     try {
       final phone = _normalizeStoredPhone(

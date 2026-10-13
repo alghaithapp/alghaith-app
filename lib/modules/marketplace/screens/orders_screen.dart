@@ -623,7 +623,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         const Align(
           alignment: AlignmentDirectional.centerStart,
           child: Text(
-            'بانتظار موافقة التاجر على الإلغاء',
+            'بانتظار موافقة الإدارة على الإلغاء',
             style: TextStyle(
               fontFamily: 'Cairo',
               fontSize: 12,
@@ -884,7 +884,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           ? (isRestaurant
               ? 'الطلب مع المندوب. سيُرجع الطعام للمتجر بعد الإلغاء. اختر سبب الإلغاء.'
               : 'الطلب مع المندوب. سيُرجع المنتج للمتجر بعد الإلغاء. اختر سبب الإلغاء.')
-          : 'سيتم إلغاء الطلب مباشرة بدون موافقة التاجر. اختر سبب الإلغاء.',
+          : 'سيتم إلغاء الطلب مباشرة. اختر سبب الإلغاء.',
       options: isRestaurant
           ? CancelReasonPresets.restaurant
           : CancelReasonPresets.store,

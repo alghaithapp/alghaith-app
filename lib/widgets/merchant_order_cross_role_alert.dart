@@ -9,6 +9,7 @@ import '../providers/app_shell_provider.dart';
 import '../modules/merchant/providers/merchant_provider_context.dart';
 import '../modules/marketplace/screens/customer_store_shell.dart';
 import '../modules/notifications/widgets/in_app_notification_banner.dart';
+import '../utils/merchant_service_labels.dart';
 
 /// يراقب طلبات المتجر/المطعم حتى عندما يكون المستخدم في واجهة الزبون،
 /// ويعرض بانراً يفتح «إدارة متجري/مطعمي» (تبويب الطلبات) دون تبديل دور التاجر.
@@ -43,6 +44,8 @@ class _MerchantOrderCrossRoleAlertState
   @override
   void initState() {
     super.initState();
+    // الطلبات تُدار من لوحة الإدارة — لا بانر «طلب جديد على متجرك» إطلاقاً.
+    if (merchantOrdersManagedByAdmin) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => _poll());
     _timer = Timer.periodic(widget.interval, (_) => _poll());
   }

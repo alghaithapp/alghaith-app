@@ -2,7 +2,7 @@ import '../../../../services/feature_config.dart';
 import '../utils/taxi_distance_calculator.dart';
 import '../models/taxi_request.dart';
 
-/// بحث متوسّع: 1 كم أول 15 ثانية ثم +1 كم كل 15 ثانية — 10 موجات حتى 10 كم.
+/// بحث متوسّع: 2 كم أول 15 ثانية ثم +2 كم كل 15 ثانية — حتى 10 كم.
 class ExpandingSearchRadius {
   ExpandingSearchRadius._();
 
@@ -10,8 +10,8 @@ class ExpandingSearchRadius {
 
   static const int waveMs = 15000;
   static const int maxWaves = 10;
-  static const double startKm = 1;
-  static const double stepKm = 1;
+  static const double startKm = 2;
+  static const double stepKm = 2;
   static const double maxRadiusKm = 10;
   static const double epsilonKm = 0.05;
 

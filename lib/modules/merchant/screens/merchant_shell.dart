@@ -165,15 +165,16 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
         for (final o in merchant.merchantIncomingOrders) o.id: o.statusKey,
       };
       _lastActiveServiceId = merchant.merchantActiveServiceId;
-      if (!_contactOnlyFor(merchant)) {
+      if (!_contactOnlyFor(merchant) && !merchantOrdersManagedByAdmin) {
         unawaited(merchant.refreshMerchantIncomingOrders());
       }
       merchant.refreshMerchantProductsFromCloud().catchError((error) {
         debugPrint('MERCHANT_PRODUCTS_REFRESH: $error');
       });
       // طلبات فورية عبر الـ Socket: لا انتظار لدورة الاستطلاع (10 ثوانٍ).
+      // معطّل في نمط الإدارة اليدوية — لا طلبات تصل للتاجر أصلاً.
       final merchantPhone = merchant.merchantPhone.trim();
-      if (merchantPhone.isNotEmpty) {
+      if (merchantPhone.isNotEmpty && !merchantOrdersManagedByAdmin) {
         AppRealtimeService.instance.connectMerchant(
           phone: merchantPhone,
           onOrderNew: (_) {
@@ -192,6 +193,8 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
   static const _orderPollInterval = Duration(seconds: 10);
 
   void _startOrderPolling({bool immediate = false}) {
+    // الطلبات تُدار من لوحة الإدارة — لا استطلاع ولا بانرات طلبات للتاجر.
+    if (merchantOrdersManagedByAdmin) return;
     _refreshTimer?.cancel();
     _refreshTimer = Timer.periodic(_orderPollInterval, (_) {
       if (_isInBackground) return;
@@ -251,7 +254,10 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
     }
     // فتح تفاصيل الطلب إذا كان هناك orderId معلّق من الإشعار
     final orderId = _shellProvider.takePendingOrderId('merchant');
-    if (orderId != null && orderId.isNotEmpty && !_contactOnlyFor(merchant)) {
+    if (orderId != null &&
+        orderId.isNotEmpty &&
+        !merchantOrdersManagedByAdmin &&
+        !_contactOnlyFor(merchant)) {
       unawaited(_openOrderFromNotification(orderId));
     }
   }
