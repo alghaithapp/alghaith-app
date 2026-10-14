@@ -2071,17 +2071,6 @@ router.put('/admin/orders/:id/cancel', async (req, res) => {
   }
 });
 
-router.put('/admin/orders/:id/dispute', async (req, res) => {
-  try {
-    const phone = requireOptionalAuthorizedPhone(req, res);
-    if (!phone) return;
-    const order = await adminOps.adminDisputeOrder(phone, req.params.id, req.body || {});
-    return res.json(order);
-  } catch (error) {
-    return adminOpsError(res, error, 'Failed to update dispute.');
-  }
-});
-
 router.get('/admin/taxi/trips/:id', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);

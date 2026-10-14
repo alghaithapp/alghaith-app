@@ -600,8 +600,6 @@ export interface AdminOpsOrder {
     image?: string | null;
   }>;
   createdAt?: string | null;
-  disputeOpen?: boolean;
-  disputeNote?: string;
   adminNote?: string;
   isRestaurantOrder?: boolean;
 }

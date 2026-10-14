@@ -60,9 +60,6 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
   bool _clearedForActiveTrip = false;
   bool _isGettingLocation = false;
   bool _isRequesting = false;
-  /// عند التشغيل: زر تحديد الموقع يحدد موقعي الحالي تلقائياً.
-  /// عند الإيقاف: يفتح البحث اليدوي لنقطة الانطلاق (لا يعتمد على الموقع الحالي).
-  bool _autoLocateEnabled = true;
   /// وضع الرحلة: false = عادية (انطلاق + وصول)، true = مع نقطة توقف.
   bool _withStop = false;
   /// هل لوحة الطلب مطوية لإظهار الخريطة كاملة؟
@@ -123,8 +120,6 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     await _applyPendingSavedPlaceIfAny();
     if (!mounted) return;
     await _applyPendingTripReplayIfAny();
-    if (!mounted) return;
-    await _autoSetPickupFromCurrentLocation(taxi.currentRequest);
   }
 
   Future<void> _applyPendingTripReplayIfAny() async {
@@ -194,6 +189,10 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     TaxiFavoritePlace place,
     TaxiSavedPlaceField field,
   ) async {
+    if (field == TaxiSavedPlaceField.dropoff && _draft.pickupCoord == null) {
+      _showSnackBar('حدّد نقطة الانطلاق أولاً.');
+      return;
+    }
     _draft.showCarSelection = false;
     _draft.clearSuggestions();
     _draft.editingStopIndex = null;
@@ -221,20 +220,6 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     }
 
     if (mounted) setState(() {});
-  }
-
-  /// عند فتح الخدمة: طلب إذن الموقع وتعيين الموقع الحالي كنقطة انطلاق
-  /// فقط إذا كان «موقعي التلقائي» مفعّلاً.
-  Future<void> _autoSetPickupFromCurrentLocation(TaxiRequest? request) async {
-    if (!_autoLocateEnabled) return;
-    if (_draft.pickupCoord != null || _draft.dropoffCoord != null) return;
-    if (request != null &&
-        !request.isCompleted &&
-        !request.isCancelled &&
-        (request.hasAssignedDriver || request.isPending)) {
-      return;
-    }
-    await _getCurrentLocation(focusDropoffOnSuccess: _draft.dropoffCoord == null);
   }
 
   void _onTaxiProviderChanged() {
@@ -518,7 +503,6 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
               child: _FloatingTopBar(
                 onBack: _handleBackPressed,
                 isLocating: _isGettingLocation,
-                autoLocateEnabled: _autoLocateEnabled,
                 onLocate: _handleLocateTap,
                 showLocate: !tripLocked,
               ),
@@ -607,17 +591,6 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                         onExpand: () => setState(() => _panelCollapsed = false),
                       )
                     : _TaxiRequestPanel(
-                  autoLocateEnabled: _autoLocateEnabled,
-                  onAutoLocateChanged: (value) {
-                    setState(() => _autoLocateEnabled = value);
-                    if (value) {
-                      unawaited(
-                        _getCurrentLocation(
-                          focusDropoffOnSuccess: _draft.dropoffCoord == null,
-                        ),
-                      );
-                    }
-                  },
                   withStop: _withStop,
                   stopWaitMinutes: _draft.stopWaitMinutes,
                   distanceKm: _draft.distanceKm,
@@ -1089,7 +1062,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
       return;
     }
 
-    if (_draft.isSettingPickupByTap) {
+    if (_draft.pickupCoord == null || _draft.isSettingPickupByTap) {
       setState(() {
         _draft.setAddressSilently(isPickup: true, address: address);
         _draft.pickupCoord = coord;
@@ -1147,7 +1120,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
   }
 
   /// الحصول على موقع الهاتف الحالي وتعيينه كنقطة انطلاق
-  Future<void> _getCurrentLocation({bool focusDropoffOnSuccess = false}) async {
+  Future<void> _getCurrentLocation() async {
     bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
       if (mounted) {
@@ -1229,24 +1202,16 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
     }
   }
 
-  /// معالج زر تحديد الانطلاق: تلقائي (موقعي) أو يدوي (بحث) حسب المفتاح.
   void _handleLocateTap() {
-    if (_autoLocateEnabled) {
-      unawaited(_getCurrentLocation(focusDropoffOnSuccess: true));
-    } else {
-      _openSearchSheet(isPickup: true);
-    }
+    unawaited(_getCurrentLocation());
   }
 
   /// تصفير بيانات الرحلة بالكامل (الانطلاق + الوصول + المسار).
-  /// بعد التصفير يعود اختيار الانطلاق (تلقائي أو يدوي عبر المفتاح).
   void _resetTripData() {
     _draft.reset();
     _draft.showCarSelection = false;
     _withStop = false;
     _panelCollapsed = false;
-    // بعد التصفير: الوضع اليدوي حتى لا يُعاد ملء الانطلاق تلقائياً فوراً.
-    _autoLocateEnabled = false;
     if (mounted) {
       setState(() {});
       FocusScope.of(context).unfocus();
@@ -1259,11 +1224,9 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
 }
 
 /// لوحة الطلب السفلية — تدفق خطوة-بخطوة:
-/// انطلاق ← وصول ← زر طلب رحلة، مع تبديل الموقع التلقائي وزر تصفير.
+/// انطلاق ← وصول ← زر طلب رحلة، مع زر تصفير.
 class _TaxiRequestPanel extends StatelessWidget {
   const _TaxiRequestPanel({
-    required this.autoLocateEnabled,
-    required this.onAutoLocateChanged,
     required this.withStop,
     required this.onTripModeChanged,
     this.stopWaitMinutes,
@@ -1288,8 +1251,6 @@ class _TaxiRequestPanel extends StatelessWidget {
     this.onCollapse,
   });
 
-  final bool autoLocateEnabled;
-  final ValueChanged<bool> onAutoLocateChanged;
   final bool withStop;
   final ValueChanged<bool> onTripModeChanged;
   final int? stopWaitMinutes;
@@ -1366,13 +1327,8 @@ class _TaxiRequestPanel extends StatelessWidget {
             ],
             const SizedBox(height: 12),
 
-            // ═══ حالة A: لا انطلاق ← اختيار الانطلاق (تلقائي/يدوي) ═══
+            // ═══ حالة A: لا انطلاق ← اختيار الانطلاق ═══
             if (!pickupSet) ...[
-              _AutoLocateToggle(
-                enabled: autoLocateEnabled,
-                onChanged: onAutoLocateChanged,
-              ),
-              const SizedBox(height: 8),
               fieldsCard,
               if (suggestionsPanel != null) ...[
                 const SizedBox(height: 8),
@@ -1879,14 +1835,12 @@ class _FloatingTopBar extends StatelessWidget {
   const _FloatingTopBar({
     required this.onBack,
     required this.isLocating,
-    required this.autoLocateEnabled,
     required this.onLocate,
     this.showLocate = true,
   });
 
   final VoidCallback onBack;
   final bool isLocating;
-  final bool autoLocateEnabled;
   final VoidCallback onLocate;
   final bool showLocate;
 
@@ -1937,25 +1891,20 @@ class _FloatingTopBar extends StatelessWidget {
         if (showLocate)
           _roundMapButton(
             onTap: isLocating ? null : onLocate,
-            background: autoLocateEnabled ? AppColors.primary : Colors.white,
+            background: AppColors.primary,
             child: isLocating
-                ? SizedBox(
+                ? const SizedBox(
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color:
-                          autoLocateEnabled ? Colors.white : AppColors.primary,
+                      color: Colors.white,
                     ),
                   )
-                : Icon(
-                    autoLocateEnabled
-                        ? Icons.my_location_rounded
-                        : Icons.search_rounded,
+                : const Icon(
+                    Icons.my_location_rounded,
                     size: 18,
-                    color: autoLocateEnabled
-                        ? Colors.white
-                        : AppColors.textPrimary,
+                    color: Colors.white,
                   ),
           )
         else
@@ -2494,58 +2443,6 @@ class _AddStopButton extends StatelessWidget {
                 ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// زر تبديل "الموقع التلقائي" — تشغيل/إيقاف لتحديد الانطلاق من موقعي أو يدوياً.
-class _AutoLocateToggle extends StatelessWidget {
-  const _AutoLocateToggle({required this.enabled, required this.onChanged});
-
-  final bool enabled;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () => onChanged(!enabled),
-        borderRadius: BorderRadius.circular(999),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: enabled
-                ? AppColors.primary.withValues(alpha: 0.1)
-                : Colors.grey.shade100,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: enabled ? AppColors.primary : Colors.grey.shade300,
-              width: 1.2,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                enabled ? Icons.my_location_rounded : Icons.location_searching,
-                size: 15,
-                color: enabled ? AppColors.primary : Colors.grey.shade500,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                enabled ? 'موقعي التلقائي: تشغيل' : 'تحديد يدوي',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: enabled ? AppColors.primary : Colors.grey.shade600,
-                ),
-              ),
-            ],
           ),
         ),
       ),

@@ -52,9 +52,6 @@ try {
   const websiteAdminDir = path.join(websiteDir, 'admin');
   if (fs.existsSync(builtAdminDir)) {
     console.log('Syncing built admin panel to website/admin...');
-    if (fs.existsSync(websiteAdminDir)) {
-      fs.rmSync(websiteAdminDir, { recursive: true, force: true });
-    }
     copyRecursiveSync(builtAdminDir, websiteAdminDir);
   }
 

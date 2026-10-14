@@ -1490,18 +1490,6 @@ export async function adminCancelOrder(token: string, orderId: string, reason?: 
   );
 }
 
-export async function adminDisputeOrder(
-  token: string,
-  orderId: string,
-  body: { open?: boolean; note?: string },
-) {
-  return request<AdminOpsOrder>(
-    DATABASE_API_BASE_URL,
-    `/db/admin/orders/${encodeURIComponent(orderId)}/dispute`,
-    { method: 'PUT', token, body: JSON.stringify(body) },
-  );
-}
-
 export async function adminConfirmOrderReturn(token: string, orderId: string) {
   return request<AdminOpsOrder>(
     DATABASE_API_BASE_URL,
@@ -1684,8 +1672,8 @@ export type AdminCreateTaxiTripBody = {
   customerName?: string;
   pickupAddress?: string;
   dropoffAddress?: string;
-  pickupLat: number;
-  pickupLng: number;
+  pickupLat?: number;
+  pickupLng?: number;
   dropoffLat?: number;
   dropoffLng?: number;
   distanceKm?: number;

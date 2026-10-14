@@ -49,7 +49,6 @@ class _TaxiOpenTripScreenState extends State<TaxiOpenTripScreen> {
       final provider = context.read<TaxiProvider>();
       provider.startPolling(phone: phone);
       unawaited(provider.loadActiveRequest());
-      unawaited(_autoSetPickupFromCurrentLocation());
     });
   }
 
@@ -62,18 +61,6 @@ class _TaxiOpenTripScreenState extends State<TaxiOpenTripScreen> {
     _draft.removeListener(_onDraftChanged);
     _draft.dispose();
     super.dispose();
-  }
-
-  Future<void> _autoSetPickupFromCurrentLocation() async {
-    if (_draft.pickupCoord != null) return;
-    final active = context.read<TaxiProvider>().currentRequest;
-    if (active != null &&
-        !active.isCompleted &&
-        !active.isCancelled &&
-        (active.hasAssignedDriver || active.isPending)) {
-      return;
-    }
-    await _useCurrentLocation();
   }
 
   Future<void> _useCurrentLocation() async {

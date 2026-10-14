@@ -685,7 +685,7 @@ function haversineDistance(lat1, lng1, lat2, lng2) {
  * @param {string} [data.taxiType]
  * @returns {Promise<TaxiRequest>}
  */
-async function createTaxiRequest(customerPhone, data = {}) {
+async function createTaxiRequest(customerPhone, data = {}, options = {}) {
   const normalizedPhone = await resolvePhoneKey(customerPhone);
   await ensureAppUser(normalizedPhone, data);
 
@@ -771,7 +771,7 @@ async function createTaxiRequest(customerPhone, data = {}) {
     dropoffAddress = String(data.dropoffAddress || '').trim() || 'رحلة مفتوحة';
     dropoffLat = 0;
     dropoffLng = 0;
-    if (!pickupLat || !pickupLng) {
+    if ((!pickupLat || !pickupLng) && options.allowMissingPickupForAdminOpen !== true) {
       throw new Error('يرجى تحديد نقطة الانطلاق.');
     }
   }
@@ -3572,6 +3572,8 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
     }
 
     let roundedDistance = 0;
+    const adminOpenWithoutPickup = meta.payload?.createdViaAdmin === true &&
+      meta.payload?.tripMode === 'open' && !(meta.pickupLat && meta.pickupLng);
     if (hasLocation && meta.pickupLat && meta.pickupLng) {
       const distance = haversineDistance(lat, lng, meta.pickupLat, meta.pickupLng);
       roundedDistance = Math.round(distance * 100) / 100;
@@ -3579,9 +3581,7 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
         const radiusKm = matchingRadiusKm(meta.createdAt || meta.payload?.createdAt);
         if (roundedDistance > radiusKm + 0.05) continue;
       }
-    } else if (!hasLocation) {
-      if (radarActive) continue;
-    } else {
+    } else if (!adminOpenWithoutPickup && (hasLocation || radarActive)) {
       continue;
     }
 

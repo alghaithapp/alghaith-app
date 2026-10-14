@@ -2,7 +2,6 @@ import React from 'react';
 import {
   adminCancelOrder,
   adminConfirmOrderReturn,
-  adminDisputeOrder,
   adminReassignCourier,
   adminUpdateOrderStatus,
 } from '../../../admin-api';
@@ -336,22 +335,6 @@ export function OrderOpsActions({
           <div className="adm-orders-ops-danger">
             <button
               type="button"
-              className="adm-btn adm-btn-sm"
-              disabled={busy}
-              onClick={() => {
-                const note = window.prompt('ملاحظة النزاع') || '';
-                runAction(order.id, () =>
-                  adminDisputeOrder(token, order.id, {
-                    open: !order.disputeOpen,
-                    note,
-                  }),
-                );
-              }}
-            >
-              {order.disputeOpen ? 'إغلاق نزاع' : 'نزاع'}
-            </button>
-            <button
-              type="button"
               className="adm-btn adm-btn-sm adm-btn-danger"
               disabled={busy}
               onClick={() => {
@@ -386,9 +369,6 @@ export function OrderOpsTableRow({
         <div className="adm-orders-cell-meta" dir="ltr">
           {formatAdminDateTime(order.createdAt)}
         </div>
-        {order.disputeOpen ? (
-          <div className="adm-orders-dispute-flag">نزاع مفتوح</div>
-        ) : null}
       </td>
       <td className="adm-orders-cell adm-orders-cell--customer">
         <div className="adm-orders-cell-title">{order.customerNameAr || '—'}</div>
@@ -506,7 +486,6 @@ export function OrderOpsCard({
         </div>
       </div>
 
-      {order.disputeOpen ? <div className="adm-orders-dispute-flag">نزاع مفتوح</div> : null}
       {order.cancelledByAr ? (
         <div className="adm-order-card-note">{order.cancelledByAr}</div>
       ) : null}

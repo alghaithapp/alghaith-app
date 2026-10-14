@@ -205,9 +205,6 @@ function enrichAdminOrder(mapped, meta) {
     cancelReasonKey: cancel.cancelReasonKey,
     noteAr: String(p.noteAr || mapped.noteAr || '').trim(),
     noteEn: String(p.noteEn || mapped.noteEn || '').trim(),
-    disputeOpen: p.disputeOpen === true,
-    disputeNote: String(p.disputeNote || '').trim(),
-    disputeAt: p.disputeAt || null,
     adminNote: String(p.adminNote || '').trim(),
     adminUpdatedAt: p.adminUpdatedAt || null,
     deliveryAssignmentHistory: Array.isArray(p.deliveryAssignmentHistory)
@@ -689,25 +686,6 @@ async function adminCancelOrder(adminPhone, orderId, body = {}) {
   return order;
 }
 
-async function adminDisputeOrder(adminPhone, orderId, body = {}) {
-  await assertAdminAccess(adminPhone);
-  const open = body.open !== false;
-  const note = String(body.note || '').trim();
-  const order = await patchAdminOrder(orderId, async ({ nextPayload }) => {
-    nextPayload.disputeOpen = open;
-    nextPayload.disputeNote = note || nextPayload.disputeNote || '';
-    nextPayload.disputeAt = open ? nowIso() : nextPayload.disputeAt || nowIso();
-    if (!open) nextPayload.disputeResolvedAt = nowIso();
-  });
-  await recordOrderAudit(adminPhone, open ? 'order.dispute_open' : 'order.dispute_close', order, {
-    summaryAr: open
-      ? `فتح نزاع على الطلب ${order.orderNumber || order.id}`
-      : `إغلاق نزاع الطلب ${order.orderNumber || order.id}`,
-    details: { note },
-  });
-  return order;
-}
-
 function formatTaxiRow(row) {
   const taxiRepo = require('../domains/taxi/repository/taxi');
   return taxiRepo.formatTaxiRequestForAdmin(row);
@@ -869,13 +847,15 @@ async function adminCreateTaxiTrip(adminPhone, body = {}) {
     Math.abs(lat) > 0.0001 &&
     Math.abs(lng) > 0.0001;
 
-  if (!coordsOk(pickupLat, pickupLng)) {
+  if (tripMode !== 'open' && !coordsOk(pickupLat, pickupLng)) {
     throw new Error('حدد نقطة الانطلاق على الخريطة.');
   }
 
   const pickupAddress =
     String(body.pickupAddress || '').trim() ||
-    `انطلاق (${pickupLat.toFixed(5)}, ${pickupLng.toFixed(5)})`;
+    (coordsOk(pickupLat, pickupLng)
+      ? `انطلاق (${pickupLat.toFixed(5)}, ${pickupLng.toFixed(5)})`
+      : '');
 
   const { createTaxiRequest } = require('../domains/taxi/repository/taxi');
 
@@ -883,8 +863,8 @@ async function adminCreateTaxiTrip(adminPhone, body = {}) {
     const trip = await createTaxiRequest(customerPhone, {
       pickupAddress,
       dropoffAddress: 'رحلة مفتوحة',
-      pickupLat,
-      pickupLng,
+      pickupLat: coordsOk(pickupLat, pickupLng) ? pickupLat : 0,
+      pickupLng: coordsOk(pickupLat, pickupLng) ? pickupLng : 0,
       dropoffLat: 0,
       dropoffLng: 0,
       distanceKm: 0,
@@ -894,7 +874,7 @@ async function adminCreateTaxiTrip(adminPhone, body = {}) {
       customerName: body.customerName || body.fullName,
       createdViaAdmin: true,
       adminCreatedBy: String(adminPhone || '').trim(),
-    });
+    }, { allowMissingPickupForAdminOpen: true });
     return trip;
   }
 
@@ -2323,7 +2303,6 @@ module.exports = {
   adminConfirmOrderReturn,
   adminReassignCourier,
   adminCancelOrder,
-  adminDisputeOrder,
   getAdminTaxiTripById,
   adminCancelTaxiTrip,
   adminCompleteTaxiTrip,

@@ -274,7 +274,7 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
     detailParts.push(`الأجرة: ${fareValue.toLocaleString('en-US')} د.ع`);
   }
   if (pickupText) detailParts.push(`من: ${pickupText}`);
-  if (dropoffText) detailParts.push(`إلى: ${dropoffText}`);
+  if (dropoffText && !isOpenTrip) detailParts.push(`إلى: ${dropoffText}`);
   const richBody = detailParts.join(' · ');
 
   const driverPayload = buildPushPayload({
@@ -293,7 +293,7 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
         : `الزبون رفع الأجرة إلى ${fareValue.toLocaleString('en-US')} د.ع — افتح الطلب`
       : isDelivery
       ? 'طلب توصيل إلى بازار ومطاعم الغيث — افتح التطبيق لعرض التفاصيل.'
-      : isAdminCustomer
+      : isAdminCustomer && !isOpenTrip
         ? 'الادمن — افتح التطبيق لعرض التفاصيل.'
         : richBody
           ? richBody

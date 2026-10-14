@@ -3,6 +3,8 @@ import 'package:alghaith_app/modules/taxi/models/taxi_request.dart';
 import 'package:alghaith_app/modules/taxi/services/taxi_place_search_service.dart';
 import 'package:alghaith_app/modules/taxi/services/taxi_places_service.dart';
 import 'package:alghaith_app/modules/taxi/utils/taxi_fare_calculator.dart';
+import 'package:alghaith_app/modules/taxi/widgets/taxi_trip_search_field.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -70,5 +72,33 @@ void main() {
       );
       expect(roundTrip, greaterThan(oneWay));
     });
+  });
+
+  testWidgets('shows destination only after pickup is selected', (tester) async {
+    final pickup = TextEditingController();
+    final dropoff = TextEditingController();
+    addTearDown(pickup.dispose);
+    addTearDown(dropoff.dispose);
+
+    Widget fields({required bool pickupSelected}) => MaterialApp(
+      home: Scaffold(
+        body: TaxiTripRouteFieldsCard(
+          pickupController: pickup,
+          dropoffController: dropoff,
+          showPickup: !pickupSelected,
+          showDropoff: pickupSelected,
+          onPickupTap: () {},
+          onDropoffTap: () {},
+          onPickupClear: () {},
+          onDropoffClear: () {},
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(fields(pickupSelected: false));
+    expect(tester.widget<TextField>(find.byType(TextField)).controller, pickup);
+
+    await tester.pumpWidget(fields(pickupSelected: true));
+    expect(tester.widget<TextField>(find.byType(TextField)).controller, dropoff);
   });
 }
