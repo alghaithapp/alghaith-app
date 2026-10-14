@@ -387,11 +387,11 @@ class TaxiRequest {
   }
 
   /// المسافة المجانية قبل بدء احتساب الوقت + المسافة المدفوعة.
-  double get meterFreeDistanceKm => tripFreeKm > 0 ? tripFreeKm : 1.5;
+  double get meterFreeDistanceKm => tripFreeKm > 0 ? tripFreeKm : 1.2;
 
   int get openTripBaseFare => tripMeterBase > 0 ? tripMeterBase : 2000;
-  int get openTripPerKm => tripPerKm > 0 ? tripPerKm : 300;
-  int get openTripPerMin => tripPerMin > 0 ? tripPerMin : 45;
+  int get openTripPerKm => tripPerKm > 0 ? tripPerKm : 330;
+  int get openTripPerMin => tripPerMin > 0 ? tripPerMin : 70;
 
   /// رحلات قديمة: freeKm صغير → الوقت من بداية العداد مباشرة.
   bool get _openTripLegacyImmediateTime => meterFreeDistanceKm < 1.0;

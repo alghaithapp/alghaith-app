@@ -12,9 +12,9 @@
 
 const OPEN_TRIP_PRICING = {
   base: 2000,
-  perKm: 300,
-  perMin: 45,
-  freeKm: 1.5,
+  perKm: 330,
+  perMin: 70,
+  freeKm: 1.2,
 };
 
 /** المسافة المجانية قبل بدء احتساب الوقت + المسافة المدفوعة. */
