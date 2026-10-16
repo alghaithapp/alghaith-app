@@ -23,67 +23,20 @@ class CartScreen extends StatefulWidget {
 
 class _CartScreenState extends State<CartScreen> {
   bool _isCheckingOut = false;
-  bool _isApplyingPromo = false;
 
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _notesController = TextEditingController();
-  final TextEditingController _promoController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!context.mounted) return;
-      final checkout = context.checkoutProvider;
-      final appliedPromo = checkout.appliedCartPromo;
-      if (appliedPromo != null) {
-        _promoController.text = appliedPromo.code;
-      }
-    });
   }
 
   @override
   void dispose() {
     _scrollController.dispose();
     _notesController.dispose();
-    _promoController.dispose();
     super.dispose();
-  }
-
-  Future<void> _applyPromoCode(CustomerCheckoutService provider) async {
-    if (_isApplyingPromo) return;
-    final code = _promoController.text.trim();
-    if (provider.appliedCartPromo != null &&
-        provider.appliedCartPromo!.code.toUpperCase() == code.toUpperCase()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'كود الخصم مطبّق بالفعل.',
-            style: TextStyle(fontFamily: 'Cairo'),
-          ),
-        ),
-      );
-      return;
-    }
-    setState(() => _isApplyingPromo = true);
-    try {
-      final result = await provider.applyCartPromoCode(code);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result.messageAr,
-            style: const TextStyle(fontFamily: 'Cairo'),
-          ),
-          backgroundColor: result.success ? const Color(0xFF15803D) : null,
-        ),
-      );
-      if (result.success && result.promo != null) {
-        _promoController.text = result.promo!.code;
-      }
-    } finally {
-      if (mounted) setState(() => _isApplyingPromo = false);
-    }
   }
 
   void _onHeaderCartTap(CustomerCheckoutService provider) {
@@ -185,8 +138,7 @@ class _CartScreenState extends State<CartScreen> {
         cart.isNotEmpty ? (cart.first.merchantStoreName ?? 'المطعم') : '';
 
     final subtotal = checkout.cartTotal;
-    final promoDiscount = checkout.cartPromoDiscountIqd;
-    final totalAmount = subtotal - promoDiscount;
+    final totalAmount = subtotal;
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -237,13 +189,9 @@ class _CartScreenState extends State<CartScreen> {
                                 )),
                             const SizedBox(height: 12),
                             const SizedBox(height: 24),
-                            _buildPromoSection(checkout),
-                            const SizedBox(height: 24),
                             _buildOrderSummary(
                               subtotal,
-                              promoDiscount,
                               totalAmount,
-                              checkout.appliedCartPromo?.labelAr,
                             ),
                             const SizedBox(height: 24),
                             _buildNotesSection(),
@@ -352,90 +300,6 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
-  Widget _buildPromoSection(CustomerCheckoutService provider) {
-    final appliedPromo = provider.appliedCartPromo;
-    final discount = provider.cartPromoDiscountIqd;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'كود الخصم',
-          style: TextStyle(
-              fontFamily: 'Cairo', fontWeight: FontWeight.w900, fontSize: 18),
-        ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
-                  blurRadius: 15,
-                  offset: const Offset(0, 5)),
-            ],
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _promoController,
-                  enabled: !_isApplyingPromo,
-                  textCapitalization: TextCapitalization.characters,
-                  onSubmitted: (_) => _applyPromoCode(provider),
-                  decoration: const InputDecoration(
-                    hintText: 'أدخل رمز الخصم',
-                    hintStyle: TextStyle(
-                        fontFamily: 'Cairo', fontSize: 14, color: Colors.grey),
-                    border: InputBorder.none,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 72,
-                child: CartSmallButton(
-                  label: provider.appliedCartPromo != null ? 'إزالة' : 'تطبيق',
-                  color: provider.appliedCartPromo != null
-                      ? Colors.grey.shade100
-                      : AppColors.primary,
-                  textColor: provider.appliedCartPromo != null
-                      ? Colors.black87
-                      : Colors.white,
-                  border: provider.appliedCartPromo != null,
-                  isLoading: _isApplyingPromo,
-                  onTap: () {
-                    if (provider.appliedCartPromo != null) {
-                      provider.clearCartPromo();
-                      _promoController.clear();
-                      return;
-                    }
-                    unawaited(_applyPromoCode(provider));
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (appliedPromo != null && discount > 0)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              '${appliedPromo.labelAr} (-${discount.toPrice()} \u062f.\u0639)',
-              style: const TextStyle(
-                fontFamily: 'Cairo',
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-                color: Color(0xFF166534),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
   Widget _buildNotesSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -475,9 +339,7 @@ class _CartScreenState extends State<CartScreen> {
 
   Widget _buildOrderSummary(
     int subtotal,
-    int promoDiscount,
     int total,
-    String? promoLabel,
   ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -504,14 +366,6 @@ class _CartScreenState extends State<CartScreen> {
             children: [
               CartSummaryRow(
                   label: 'مجموع سعر المنتجات', value: '${subtotal.toPrice()} د.ع'),
-              if (promoDiscount > 0) ...[
-                const SizedBox(height: 14),
-                CartSummaryRow(
-                  label: promoLabel ?? '\u062e\u0635\u0645',
-                  value: '-${promoDiscount.toPrice()} د.ع',
-                  valueColor: const Color(0xFF15803D),
-                ),
-              ],
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
                 child: Divider(height: 1),
