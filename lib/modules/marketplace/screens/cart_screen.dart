@@ -1,26 +1,16 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
-import 'package:geolocator/geolocator.dart' as geo;
-import 'package:http/http.dart' as http;
 
-import 'package:provider/provider.dart';
 import '../providers/customer_checkout_context.dart';
 import '../services/customer_checkout_service.dart';
 import '../providers/customer_provider_context.dart';
-import '../services/customer_service.dart';
-import '../../../core/config/app_config.dart';
-import '../../../services/app_config_service.dart';
-import '../../../services/app_location_service.dart';
 import '../../../core/navigation/customer_navigation.dart';
 import '../../../core/ui/app_bottom_nav_style.dart';
-import '../../../models/app_models.dart';
 import '../../../utils/extensions.dart';
 import '../../../utils/guest_gate.dart';
 import '../../../utils/merchant_profile_fields.dart';
-import '../../../widgets/location_picker_screen.dart';
 import 'catalog_search_screen.dart';
 import 'cart_shared_widgets.dart';
 
@@ -33,17 +23,7 @@ class CartScreen extends StatefulWidget {
 
 class _CartScreenState extends State<CartScreen> {
   bool _isCheckingOut = false;
-  bool _isLocating = false;
-  bool _isCalculatingDelivery = false;
   bool _isApplyingPromo = false;
-  int _deliveryFeeIqd = 0;
-  Map<String, int> _merchantDeliveryFees = {};
-  double? _deliveryDistanceKm;
-  String? _lastAutoCalcSignature;
-  bool _autoCalcScheduled = false;
-
-  // 1: Normal, 2: Fast
-  int _deliveryOption = 1;
 
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _notesController = TextEditingController();
@@ -55,16 +35,9 @@ class _CartScreenState extends State<CartScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!context.mounted) return;
       final checkout = context.checkoutProvider;
-      final customer = context.customerProvider;
-      // الموقع عند الضغط على «تحديد موقعي» فقط — لا GPS تلقائي عند فتح السلة
-      // (IndexedStack يبقي السلة حيّة وقد يطلب الموقع مبكراً مع الإقلاع).
       final appliedPromo = checkout.appliedCartPromo;
       if (appliedPromo != null) {
         _promoController.text = appliedPromo.code;
-      }
-      if (checkout.cart.isNotEmpty &&
-          customer.customerAddress.trim().isNotEmpty) {
-        unawaited(_recalculateDeliveryFee(checkout));
       }
     });
   }
@@ -129,366 +102,6 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
-  String _merchantAddress(List<dynamic> cart) {
-    for (final item in cart) {
-      final address = item.merchantAddress?.toString().trim() ?? '';
-      if (address.isNotEmpty) return address;
-    }
-    return '';
-  }
-
-  CartGeoPoint? _merchantLocation(List<dynamic> cart) {
-    for (final item in cart) {
-      final lat = (item.merchantLatitude as num?)?.toDouble();
-      final lng = (item.merchantLongitude as num?)?.toDouble();
-      if (lat != null && lng != null) {
-        return CartGeoPoint(lat, lng);
-      }
-    }
-    return null;
-  }
-
-  Future<double?> _fetchRoadDistanceKm({
-    required String merchantAddress,
-    required String customerAddress,
-    required CartGeoPoint? merchantLocation,
-    required CartGeoPoint? customerLocation,
-  }) async {
-    final baseUrl = AppConfig.normalizedDatabaseUrl;
-    if (baseUrl.isEmpty) return null;
-    try {
-      final uri = Uri.parse('$baseUrl/maps/route-distance');
-      final response = await http
-          .post(
-            uri,
-            headers: const {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'routeProfile': 'delivery',
-              'pickupAddress': merchantAddress,
-              'dropoffAddress': customerAddress,
-              if (merchantLocation != null) ...{
-                'pickupLatitude': merchantLocation.latitude,
-                'pickupLongitude': merchantLocation.longitude,
-              },
-              if (customerLocation != null) ...{
-                'dropoffLatitude': customerLocation.latitude,
-                'dropoffLongitude': customerLocation.longitude,
-              },
-            }),
-          )
-          .timeout(AppConfig.apiTimeout);
-      if (response.statusCode < 200 || response.statusCode >= 300) return null;
-      final payload = jsonDecode(response.body);
-      if (payload is! Map) return null;
-      return (payload['distanceKm'] as num?)?.toDouble();
-    } catch (_) {
-      return null;
-    }
-  }
-
-  double? _straightLineDistanceKm(CartGeoPoint? origin, CartGeoPoint? destination) {
-    if (origin == null || destination == null) return null;
-    final meters = geo.Geolocator.distanceBetween(
-      origin.latitude,
-      origin.longitude,
-      destination.latitude,
-      destination.longitude,
-    );
-    if (!meters.isFinite || meters <= 0) return null;
-    // الطريق الفعلي أطول من الخط المستقيم؛ نطبّق معامل تصحيح حتى لا
-    // يقلّ سعر التوصيل عند تعذّر مسار Mapbox.
-    return (meters / 1000) * AppConfig.straightLineRoadFactor;
-  }
-
-  Future<void> _recalculateDeliveryFee(CustomerCheckoutService checkout) async {
-    final customer = context.customerProvider;
-    final sig = _autoCalcSignature(checkout, customer);
-    _lastAutoCalcSignature = sig;
-
-    if (checkout.cart.isEmpty) {
-      setState(() {
-        _deliveryFeeIqd = 0;
-        _merchantDeliveryFees = {};
-        _deliveryDistanceKm = null;
-      });
-      return;
-    }
-
-    final isBazarCart = checkout.cart.first.category == 'bazar_ghaith';
-
-    final customerAddress = customer.customerAddress.trim();
-    final customerLocation = (customer.customerLatitude != null &&
-            customer.customerLongitude != null)
-        ? CartGeoPoint(
-            customer.customerLatitude!, customer.customerLongitude!)
-        : null;
-
-    if (customerAddress.isEmpty && customerLocation == null) {
-      setState(() {
-        _deliveryFeeIqd = 0;
-        _merchantDeliveryFees = {};
-        _deliveryDistanceKm = null;
-      });
-      return;
-    }
-
-    setState(() => _isCalculatingDelivery = true);
-
-    try {
-      // تجميع المنتجات حسب المتجر
-      final grouped = <String, List<CartItem>>{};
-      for (final item in checkout.cart) {
-        final phone = item.merchantPhone ?? 'unknown';
-        grouped.putIfAbsent(phone, () => []).add(item);
-      }
-
-      int totalFee = 0;
-      double maxDistance = 0;
-      final newMerchantFees = <String, int>{};
-
-      // إذا كان بازار، نحسب كلفة واحدة للمجموعة كاملة (لأول متجر مثلاً أو الأبعد)
-      if (isBazarCart) {
-        // نأخذ أول متجر كممثل للمجموعة في البازار
-        final representative = checkout.cart.first;
-        final mLoc = (representative.merchantLatitude != null &&
-                representative.merchantLongitude != null)
-            ? CartGeoPoint(representative.merchantLatitude!,
-                representative.merchantLongitude!)
-            : null;
-        final mAddr = representative.merchantAddress ?? '';
-
-        final dist = await _calculateSingleDistance(
-          mAddr,
-          customerAddress,
-          mLoc,
-          customerLocation,
-        );
-
-        if (dist != null && dist > 0) {
-          totalFee = AppConfig.calculateBazarDeliveryFee(dist);
-          maxDistance = dist;
-        }
-      } else {
-        // في الأقسام الأخرى، نحسب لكل متجر على حدة ونجمع
-        for (final entry in grouped.entries) {
-          final phone = entry.key;
-          final items = entry.value;
-          final first = items.first;
-
-          final mLoc = (first.merchantLatitude != null &&
-                  first.merchantLongitude != null)
-              ? CartGeoPoint(first.merchantLatitude!, first.merchantLongitude!)
-              : null;
-          final mAddr = first.merchantAddress ?? '';
-
-          final dist = await _calculateSingleDistance(
-            mAddr,
-            customerAddress,
-            mLoc,
-            customerLocation,
-          );
-
-          if (dist != null && dist > 0) {
-            final fee = AppConfigService.instance.calculateCourierDeliveryFee(
-              dist,
-            );
-            newMerchantFees[phone] = fee;
-            totalFee += fee;
-            if (dist > maxDistance) maxDistance = dist;
-          }
-        }
-      }
-
-      if (!mounted) return;
-
-      setState(() {
-        _deliveryFeeIqd = totalFee;
-        _merchantDeliveryFees = newMerchantFees;
-        _deliveryDistanceKm = maxDistance > 0 ? maxDistance : null;
-      });
-    } finally {
-      if (mounted) setState(() => _isCalculatingDelivery = false);
-    }
-  }
-
-  Future<double?> _calculateSingleDistance(
-    String mAddr,
-    String cAddr,
-    CartGeoPoint? mLoc,
-    CartGeoPoint? cLoc,
-  ) async {
-    if (mAddr.isEmpty && mLoc == null) return null;
-
-    final roadKm = await _fetchRoadDistanceKm(
-      merchantAddress: mAddr,
-      customerAddress: cAddr,
-      merchantLocation: mLoc,
-      customerLocation: cLoc,
-    );
-
-    if (roadKm != null && roadKm > 0) return roadKm;
-
-    return _straightLineDistanceKm(mLoc, cLoc);
-  }
-
-  String? _autoCalcSignature(CustomerCheckoutService checkout, CustomerService customer) {
-    if (checkout.cart.isEmpty) return null;
-    final merchantAddress = _merchantAddress(checkout.cart).trim();
-    final merchantLocation = _merchantLocation(checkout.cart);
-    final customerAddress = customer.customerAddress.trim();
-    final customerLat = customer.customerLatitude;
-    final customerLng = customer.customerLongitude;
-    final hasMerchant = merchantLocation != null || merchantAddress.isNotEmpty;
-    final hasCustomer = (customerLat != null && customerLng != null) ||
-        customerAddress.isNotEmpty;
-    if (!hasMerchant || !hasCustomer) return null;
-    final cartSignature =
-        checkout.cart.map((item) => '${item.id}:${item.count}').join('|');
-    final merchantSig = merchantLocation == null
-        ? merchantAddress
-        : '${merchantLocation.latitude.toStringAsFixed(6)},${merchantLocation.longitude.toStringAsFixed(6)}';
-    final customerSig = (customerLat != null && customerLng != null)
-        ? '${customerLat.toStringAsFixed(6)},${customerLng.toStringAsFixed(6)}'
-        : customerAddress;
-    return '$cartSignature#$merchantSig#$customerSig';
-  }
-
-  void _scheduleAutoFeeCalculation(CustomerCheckoutService checkout) {
-    final customer = context.customerProvider;
-    final signature = _autoCalcSignature(checkout, customer);
-    if (signature == null) {
-      _lastAutoCalcSignature = null;
-      if ((_deliveryFeeIqd > 0 || _deliveryDistanceKm != null) &&
-          !_isCalculatingDelivery) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          setState(() {
-            _deliveryFeeIqd = 0;
-            _deliveryDistanceKm = null;
-          });
-        });
-      }
-      return;
-    }
-    if (signature == _lastAutoCalcSignature || _autoCalcScheduled) return;
-    _autoCalcScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      _autoCalcScheduled = false;
-      if (!mounted) return;
-      final latestSignature = _autoCalcSignature(checkout, customer);
-      if (latestSignature == null ||
-          latestSignature == _lastAutoCalcSignature) {
-        return;
-      }
-      _lastAutoCalcSignature = latestSignature;
-      await _recalculateDeliveryFee(checkout);
-    });
-  }
-
-  Future<void> _detectCurrentLocation(
-    CustomerCheckoutService checkout, {
-    bool showErrors = true,
-  }) async {
-    if (_isLocating) return;
-    setState(() => _isLocating = true);
-    try {
-      final enabled = await geo.Geolocator.isLocationServiceEnabled();
-      if (!enabled) {
-        if (showErrors && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content: Text('يرجى تفعيل خدمة الموقع في الهاتف.',
-                    style: TextStyle(fontFamily: 'Cairo'))),
-          );
-        }
-        return;
-      }
-      var permission = await geo.Geolocator.checkPermission();
-      if (permission == geo.LocationPermission.denied) {
-        permission = await geo.Geolocator.requestPermission();
-      }
-      if (permission == geo.LocationPermission.denied ||
-          permission == geo.LocationPermission.deniedForever) {
-        if (showErrors && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content: Text('تم رفض إذن الموقع.',
-                    style: TextStyle(fontFamily: 'Cairo'))),
-          );
-        }
-        return;
-      }
-      var current = AppLocationService.instance.lastPosition;
-      current ??= await geo.Geolocator.getCurrentPosition(
-        locationSettings: const geo.LocationSettings(
-          accuracy: geo.LocationAccuracy.high,
-        ),
-      );
-      unawaited(AppLocationService.instance.refreshIfPermitted());
-      String addressText =
-          '${current.latitude.toStringAsFixed(5)}, ${current.longitude.toStringAsFixed(5)}';
-      if (AppConfig.isMapboxConfigured) {
-        final token = AppConfig.effectiveMapboxPublicToken;
-        try {
-          final uri = Uri.parse(
-            'https://api.mapbox.com/geocoding/v5/mapbox.places/'
-            '${current.longitude},${current.latitude}.json'
-            '?language=ar&country=iq&limit=1&access_token=$token',
-          );
-          final response = await http.get(uri).timeout(AppConfig.apiTimeout);
-          if (response.statusCode >= 200 && response.statusCode < 300) {
-            final payload = jsonDecode(response.body);
-            if (payload is Map && payload['features'] is List) {
-              final features = payload['features'] as List;
-              if (features.isNotEmpty && features.first is Map) {
-                final value =
-                    (features.first['place_name']?.toString() ?? '').trim();
-                if (value.isNotEmpty) {
-                  addressText = value;
-                }
-              }
-            }
-          }
-        } catch (_) {}
-      }
-
-      try {
-        await context.customerProvider.updateCustomerProfile(
-          address: addressText,
-          latitude: current.latitude,
-          longitude: current.longitude,
-        );
-      } catch (_) {}
-      _lastAutoCalcSignature = null;
-      await _recalculateDeliveryFee(checkout);
-    } finally {
-      if (mounted) setState(() => _isLocating = false);
-    }
-  }
-
-  Future<void> _pickLocationFromMap(CustomerCheckoutService checkout) async {
-    final customer = context.customerProvider;
-    final result = await Navigator.of(context).push<PickedLocation>(
-      CupertinoPageRoute(
-        builder: (_) => LocationPickerScreen(
-          title: 'تحديد موقع التوصيل',
-          initialLatitude: customer.customerLatitude,
-          initialLongitude: customer.customerLongitude,
-        ),
-      ),
-    );
-    if (result == null) return;
-    try {
-      await customer.updateCustomerProfile(
-        address: result.address,
-        latitude: result.latitude,
-        longitude: result.longitude,
-      );
-    } catch (_) {}
-    _lastAutoCalcSignature = null;
-    await _recalculateDeliveryFee(checkout);
-  }
-
   Future<void> _showCheckoutBlocker(String message) async {
     if (!mounted) return;
     await showDialog<void>(
@@ -514,7 +127,6 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   Future<void> _handleCheckout(CustomerCheckoutService checkout) async {
-    final customer = context.customerProvider;
     if (_isCheckingOut || checkout.cart.isEmpty) return;
     if (!GuestGate.requireAccount(
       context,
@@ -528,37 +140,11 @@ class _CartScreenState extends State<CartScreen> {
       );
       return;
     }
-    if (customer.customerLatitude == null ||
-        customer.customerLongitude == null) {
-      await _showCheckoutBlocker(
-        'حدد موقع التوصيل على الخريطة أولاً، ثم أعد إتمام الطلب.',
-      );
-      return;
-    }
-    if (customer.customerAddress.trim().isEmpty) {
-      await _showCheckoutBlocker(
-        'أدخل عنوان التوصيل أو حدد موقعك على الخريطة أولاً.',
-      );
-      return;
-    }
-    if (_deliveryFeeIqd <= 0) {
-      await _recalculateDeliveryFee(checkout);
-      if (!mounted) return;
-      if (_deliveryFeeIqd <= 0) {
-        await _showCheckoutBlocker(
-          'تعذر حساب رسوم التوصيل. حدد موقعك على الخريطة ثم أعد المحاولة.',
-        );
-        return;
-      }
-    }
     setState(() => _isCheckingOut = true);
     try {
       final count = await checkout.checkout(
-        deliveryFeeIqd: _deliveryOption == 2
-            ? (_deliveryFeeIqd +
-                AppConfigService.instance.fastDeliverySurchargeIqd)
-            : _deliveryFeeIqd,
-        merchantDeliveryFees: _merchantDeliveryFees,
+        deliveryFeeIqd: 0,
+        merchantDeliveryFees: {},
         orderNotes: _notesController.text.trim(),
       );
       if (!mounted || count == 0) return;
@@ -594,19 +180,13 @@ class _CartScreenState extends State<CartScreen> {
   Widget build(BuildContext context) {
     final checkout = context.watchCheckoutProvider();
     final customer = context.watchCustomerProvider();
-    _scheduleAutoFeeCalculation(checkout);
     final cart = checkout.cart;
     final restaurantName =
         cart.isNotEmpty ? (cart.first.merchantStoreName ?? 'المطعم') : '';
 
-    final finalDeliveryFee =
-        _deliveryOption == 2
-            ? (_deliveryFeeIqd +
-                AppConfigService.instance.fastDeliverySurchargeIqd)
-            : _deliveryFeeIqd;
     final subtotal = checkout.cartTotal;
     final promoDiscount = checkout.cartPromoDiscountIqd;
-    final totalAmount = subtotal - promoDiscount + finalDeliveryFee;
+    final totalAmount = subtotal - promoDiscount;
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -656,19 +236,12 @@ class _CartScreenState extends State<CartScreen> {
                                       customer.toggleFavorite(item.id),
                                 )),
                             const SizedBox(height: 12),
-                            _buildLocationSection(checkout, customer),
-                            if (cart.isNotEmpty &&
-                                cart.first.category != 'bazar_ghaith') ...[
-                              const SizedBox(height: 24),
-                              _buildDeliveryOptions(),
-                            ],
                             const SizedBox(height: 24),
                             _buildPromoSection(checkout),
                             const SizedBox(height: 24),
                             _buildOrderSummary(
                               subtotal,
                               promoDiscount,
-                              finalDeliveryFee,
                               totalAmount,
                               checkout.appliedCartPromo?.labelAr,
                             ),
@@ -776,204 +349,6 @@ class _CartScreenState extends State<CartScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildLocationSection(
-    CustomerCheckoutService checkout,
-    CustomerService customer,
-  ) {
-    final hasLocation = customer.customerLatitude != null &&
-        customer.customerLongitude != null;
-    final address = customer.customerAddress.trim();
-    final addressLines = _splitAddressLines(address);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'موقع التوصيل',
-          style: TextStyle(
-            fontFamily: 'Cairo',
-            fontWeight: FontWeight.w900,
-            fontSize: 18,
-            color: Color(0xFF1A1A1A),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(28),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.06),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: IntrinsicHeight(
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (!hasLocation) ...[
-                          Container(
-                            width: 56,
-                            height: 56,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFF1F2),
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: Icon(
-                              Icons.location_searching_rounded,
-                              color: cartBrandRed.withValues(alpha: 0.7),
-                              size: 28,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'لم يتم تحديد الموقع بعد',
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              fontWeight: FontWeight.w900,
-                              fontSize: 15,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'حدد موقعك لحساب رسوم التوصيل',
-                            style: TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 12,
-                              color: Colors.grey.shade600,
-                              height: 1.4,
-                            ),
-                          ),
-                        ] else ...[
-                          Container(
-                            width: 56,
-                            height: 56,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFF1F2),
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: const Icon(
-                              Icons.location_on_rounded,
-                              color: cartBrandRed,
-                              size: 28,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            addressLines.title,
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontWeight: FontWeight.w900,
-                              fontSize: 14,
-                            ),
-                          ),
-                          if (addressLines.subtitle.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              addressLines.subtitle,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: 'Cairo',
-                                fontSize: 12,
-                                color: Colors.grey.shade600,
-                                height: 1.4,
-                              ),
-                            ),
-                          ],
-                        ],
-                        const SizedBox(height: 16),
-                        CartPillButton(
-                          label: 'تحديد موقعي',
-                          filled: true,
-                          isLoading: _isLocating,
-                          onTap: () => _detectCurrentLocation(checkout),
-                        ),
-                        const SizedBox(height: 8),
-                        CartPillButton(
-                          label: 'اختيار من الخريطة',
-                          filled: false,
-                          onTap: () => _pickLocationFromMap(checkout),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: CartMiniMapPreview(
-                    latitude: customer.customerLatitude,
-                    longitude: customer.customerLongitude,
-                    distanceKm: _deliveryDistanceKm,
-                    isCalculating: _isCalculatingDelivery,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  ({String title, String subtitle}) _splitAddressLines(String address) {
-    if (address.isEmpty) {
-      return (title: 'الموقع محدد', subtitle: '');
-    }
-    final parts = address
-        .split('،')
-        .map((p) => p.trim())
-        .where((p) => p.isNotEmpty)
-        .toList();
-    if (parts.length <= 1) {
-      return (title: address, subtitle: '');
-    }
-    return (title: parts.first, subtitle: parts.sublist(1).join('، '));
-  }
-
-  Widget _buildDeliveryOptions() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'خيارات التوصيل',
-          style: TextStyle(
-              fontFamily: 'Cairo', fontWeight: FontWeight.w900, fontSize: 18),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: CartDeliveryOptionCard(
-                title: 'توصيل عادي',
-                selected: _deliveryOption == 1,
-                onTap: () => setState(() => _deliveryOption = 1),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: CartDeliveryOptionCard(
-                title: 'توصيل سريع',
-                selected: _deliveryOption == 2,
-                onTap: () => setState(() => _deliveryOption = 2),
-              ),
-            ),
-          ],
-        ),
-      ],
     );
   }
 
@@ -1101,7 +476,6 @@ class _CartScreenState extends State<CartScreen> {
   Widget _buildOrderSummary(
     int subtotal,
     int promoDiscount,
-    int delivery,
     int total,
     String? promoLabel,
   ) {
@@ -1138,13 +512,6 @@ class _CartScreenState extends State<CartScreen> {
                   valueColor: const Color(0xFF15803D),
                 ),
               ],
-              const SizedBox(height: 14),
-              CartSummaryRow(
-                label: 'رسوم التوصيل',
-                value:
-                    delivery > 0 ? '${delivery.toPrice()} د.ع' : 'حدد الموقع',
-                valueColor: delivery > 0 ? Colors.black : Colors.red,
-              ),
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
                 child: Divider(height: 1),
