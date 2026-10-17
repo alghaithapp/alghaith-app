@@ -225,18 +225,22 @@ class _TaxiMapWidgetState extends State<TaxiMapWidget>
   }
 
   Future<void> _loadCarIcon() async {
+    gmaps.BitmapDescriptor icon;
     try {
-      final icon = await _buildCarIconMarker();
-      if (!mounted) return;
-      _driverCarIcon = icon;
-      if (!mounted) return;
-      final target = _targetDriverLocation;
-      if (target != null) {
-        _animatedDriverLocation ??= target;
-        _driverHeading = _resolveHeading(target);
-      }
-      setState(() {});
-    } catch (_) {}
+      icon = await _buildCarIconMarker();
+    } catch (_) {
+      icon = gmaps.BitmapDescriptor.defaultMarkerWithHue(
+        gmaps.BitmapDescriptor.hueGreen,
+      );
+    }
+    if (!mounted) return;
+    _driverCarIcon = icon;
+    final target = _targetDriverLocation;
+    if (target != null) {
+      _animatedDriverLocation ??= target;
+      _driverHeading = _resolveHeading(target);
+    }
+    setState(() {});
   }
 
   /// صورة سيارة علوية شفافة — marker على مسار الخريطة.

@@ -89,6 +89,52 @@ export const CUSTOMER_ONLY_PRODUCT_CATEGORIES = new Set([
   'offers',
 ]);
 
+/** نوع منشأة الطعام — مطابق RESTAURANT_VENUE_TYPES في الخادم. */
+export const RESTAURANT_VENUE_TYPES = ['مطاعم', 'كوفيات', 'مرطبات', 'مخابز ومعجنات'] as const;
+
+/** أنواع الطعام — مطابق RESTAURANT_CUISINE_TYPES في الخادم. */
+export const RESTAURANT_CUISINE_TYPES = ['مشويات', 'وجبات سريعة'] as const;
+
+export interface RestaurantMenuItemInput {
+  name: string;
+  price: number;
+  description?: string;
+  imageUrl?: string;
+}
+
+export interface RestaurantMenuSectionInput {
+  name: string;
+  items: RestaurantMenuItemInput[];
+}
+
+export interface RestaurantOwnerRegisterPayload {
+  merchantPhone: string;
+  storeName?: string;
+  fullName?: string;
+  address: string;
+  cuisine: string;
+  venue?: string;
+  note?: string;
+  latitude?: number;
+  longitude?: number;
+  logoImageUrl?: string;
+  coverImageUrl?: string;
+  sections?: RestaurantMenuSectionInput[];
+}
+
+export interface RestaurantOwnerRegisterResponse {
+  success: boolean;
+  phone: string;
+  storeName: string;
+  primaryServiceId: string;
+  venue: string;
+  cuisine: string;
+  address: string;
+  sectionsCount: number;
+  productsCount: number;
+  merchantProfileComplete: boolean;
+}
+
 export interface MerchantPreRegisterPayload {
   merchantPhone: string;
   fullName?: string;

@@ -177,6 +177,13 @@ class TaxiProvider extends ChangeNotifier {
     if (rawUpdated != null) {
       updatedAt = DateTime.tryParse(rawUpdated.toString());
     }
+    if (updatedAt != null) {
+      final age = DateTime.now().difference(updatedAt);
+      if (age > const Duration(seconds: 90) ||
+          age < const Duration(seconds: -10)) return;
+      final previousAt = current.driverLocationUpdatedAt;
+      if (previousAt != null && updatedAt.isBefore(previousAt)) return;
+    }
 
     _currentRequest = current.copyWith(
       driverLat: lat,
@@ -1042,7 +1049,19 @@ class TaxiProvider extends ChangeNotifier {
   /// يدمج الرد البعيد مع الطلب المحلي حتى لا تُمسَح العناوين/الأجرة عند payload ناقص.
   TaxiRequest _mergeActiveTrip(TaxiRequest? previous, TaxiRequest active) {
     if (previous == null || previous.id != active.id) return active;
+    final previousLocationAt = previous.driverLocationUpdatedAt;
+    final remoteLocationAt = active.driverLocationUpdatedAt;
+    final keepNewerLocalLocation = previous.driverPhone == active.driverPhone &&
+        previous.hasDriverLocation &&
+        previousLocationAt != null &&
+        (remoteLocationAt == null ||
+            previousLocationAt.isAfter(remoteLocationAt));
     return active.copyWith(
+      driverLat: keepNewerLocalLocation ? previous.driverLat : active.driverLat,
+      driverLng: keepNewerLocalLocation ? previous.driverLng : active.driverLng,
+      driverLocationUpdatedAt: keepNewerLocalLocation
+          ? previousLocationAt
+          : remoteLocationAt,
       pickupAddress: active.pickupAddress.trim().isNotEmpty
           ? active.pickupAddress
           : previous.pickupAddress,
@@ -1267,7 +1286,9 @@ class TaxiProvider extends ChangeNotifier {
         await _applyCustomerActiveRequest(previous: previous, remote: updated);
         notifyListeners();
       }
-    } catch (_) {}
+    } catch (error) {
+      debugPrint('TaxiProvider: trip location update failed: $error');
+    }
   }
 
   // ── تحميل الطلب النشط للزبون ──

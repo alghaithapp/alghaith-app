@@ -2,6 +2,7 @@ import 'package:alghaith_app/core/data/place_models.dart';
 import 'package:alghaith_app/modules/taxi/models/taxi_request.dart';
 import 'package:alghaith_app/modules/taxi/services/taxi_place_search_service.dart';
 import 'package:alghaith_app/modules/taxi/services/taxi_places_service.dart';
+import 'package:alghaith_app/modules/taxi/services/taxi_socket_service.dart';
 import 'package:alghaith_app/modules/taxi/utils/taxi_fare_calculator.dart';
 import 'package:alghaith_app/modules/taxi/widgets/taxi_trip_search_field.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +10,37 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
 void main() {
+  test('customer room is the same for local and international Iraqi numbers', () {
+    expect(TaxiSocketService.customerRoom('07744009992'),
+        'customer:+9647744009992');
+    expect(TaxiSocketService.customerRoom('07744009992'),
+        TaxiSocketService.customerRoom('+9647744009992'));
+  });
+
+  test('captain marker requires a recent reported location', () {
+    const base = TaxiRequest(
+      id: 'trip-1',
+      requestNumber: 'TX-1',
+      pickupAddress: 'Pickup',
+      dropoffAddress: 'Dropoff',
+      driverLat: 32.9,
+      driverLng: 44.7,
+    );
+    expect(base.hasFreshDriverLocation, isFalse);
+    expect(
+      base.copyWith(
+        driverLocationUpdatedAt:
+            DateTime.now().subtract(const Duration(minutes: 3)),
+      ).hasFreshDriverLocation,
+      isFalse,
+    );
+    expect(
+      base.copyWith(driverLocationUpdatedAt: DateTime.now())
+          .hasFreshDriverLocation,
+      isTrue,
+    );
+  });
+
   group('TaxiPlaceSearchService.mergeSuggestions', () {
     test('prefers local hits and deduplicates by display name', () {
       final from = const LatLng(32.9256, 44.7766);

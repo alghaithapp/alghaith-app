@@ -33,6 +33,7 @@ import {
   Smartphone,
   Phone,
   X,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -170,6 +171,7 @@ const navSections: NavSection[] = [
     icon: UserPlus,
     items: [
       { to: '/admin/merchants/new', label: 'تسجيل تاجر', icon: UserPlus, access: 'merchantRegister' },
+      { to: '/admin/restaurants/new', label: 'تسجيل مطعم', icon: UtensilsCrossed, access: 'merchantRegister' },
       { to: '/admin/drivers/new', label: 'تسجيل سائق', icon: UserPlus, access: 'driverRegister' },
       { to: '/admin/car-services/new', label: 'تسجيل حمل ومعدات', icon: Truck, access: 'driverRegister' },
       { to: '/admin/couriers/new', label: 'تسجيل مندوب', icon: UserPlus, access: 'courierRegister' },

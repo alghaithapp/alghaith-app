@@ -627,6 +627,21 @@ export async function preRegisterMerchant(
   );
 }
 
+export async function registerRestaurantOwner(
+  token: string,
+  payload: import('./admin-types').RestaurantOwnerRegisterPayload,
+) {
+  return request<import('./admin-types').RestaurantOwnerRegisterResponse>(
+    DATABASE_API_BASE_URL,
+    '/db/admin/restaurant-owner-register',
+    {
+      method: 'POST',
+      token,
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
 export async function updateMerchantCategory(
   token: string,
   payload: import('./admin-types').MerchantCategoryUpdatePayload,
@@ -1422,6 +1437,36 @@ export async function uploadChatMediaImage(
       ownerType: 'admin',
       ownerId: ownerId.trim(),
       role: 'chat',
+    }),
+  });
+
+  const direct = result.url?.trim();
+  if (direct) return direct;
+  const urls = result.urls || {};
+  for (const key of ['512', '256', 'thumbnail', 'original']) {
+    const candidate = urls[key]?.trim();
+    if (candidate) return candidate;
+  }
+  throw new Error('لم يتم استلام رابط الصورة من الخادم.');
+}
+
+export async function uploadMerchantImage(
+  token: string,
+  file: File,
+  merchantPhone: string,
+): Promise<string> {
+  const imageBase64 = await fileToBase64(file);
+  const result = await request<{
+    url?: string;
+    urls?: Record<string, string>;
+  }>(DATABASE_API_BASE_URL, '/db/media/upload', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({
+      imageBase64,
+      ownerType: 'merchant',
+      ownerId: merchantPhone.trim(),
+      role: 'gallery',
     }),
   });
 

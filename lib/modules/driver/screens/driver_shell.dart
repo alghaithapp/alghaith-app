@@ -14,6 +14,7 @@ import '../../taxi/screens/driver/driver_request_screen.dart';
 import '../../taxi/screens/driver/driver_bazaar_screen.dart';
 import '../../taxi/screens/driver/driver_earnings_screen.dart';
 import '../../taxi/services/taxi_driver_background_sync.dart';
+import '../../taxi/services/driver_presence_service.dart';
 import '../../taxi/services/taxi_socket_service.dart';
 import '../../../services/taxi_request_coordinator.dart';
 import '../../taxi/widgets/driver_readiness_banner.dart';
@@ -42,6 +43,7 @@ class _DriverShellState extends State<DriverShell>
     with RealtimeSubscriptionMixin, WidgetsBindingObserver {
   int _currentIndex = 0;
   bool _isDesignatedBazaar = false;
+  bool _startingTripTracking = false;
   late List<Widget> _screens = _buildScreens(false);
 
   List<Widget> _buildScreens(bool bazaar) {
@@ -139,6 +141,7 @@ class _DriverShellState extends State<DriverShell>
       final shell = context.shellProvider;
       final phone = context.authProvider.authPhone;
       final taxi = context.read<TaxiProvider>();
+      taxi.addListener(_onTaxiTripChanged);
 
       // التوجيه الفوري عند فتح التطبيق من إشعار
       final pendingTab = shell.takePendingDriverTab();
@@ -170,9 +173,9 @@ class _DriverShellState extends State<DriverShell>
 
         unawaited(_ensurePushBinding(phone));
         _initDriverLocation(phone);
-        // موقع الكابتن عبر DriverPresenceService فقط (عند «متصل») — بدون مؤقت 5 ثوانٍ احتياطي.
         // استطلاع دوري للرحلة النشطة (احتياطي قوي إذا انقطع Realtime)
         taxi.startPolling(isDriver: true, phone: phone);
+        _onTaxiTripChanged();
 
         void startHeavyPrefetch() {
           if (!mounted) return;
@@ -215,6 +218,24 @@ class _DriverShellState extends State<DriverShell>
         trackChannel(sub);
       }
     });
+  }
+
+  void _onTaxiTripChanged() {
+    if (!mounted || _startingTripTracking ||
+        DriverPresenceService.instance.isRunning) {
+      return;
+    }
+    final taxi = context.read<TaxiProvider>();
+    final trip = taxi.currentRequest;
+    final phone = context.authProvider.authPhone;
+    if (phone == null || phone.isEmpty || trip == null ||
+        trip.isCompleted || trip.isCancelled) {
+      return;
+    }
+    _startingTripTracking = true;
+    unawaited(DriverPresenceService.instance
+        .ensureTripTracking(phone: phone, taxiProvider: taxi)
+        .whenComplete(() => _startingTripTracking = false));
   }
 
   Future<void> _checkBazaarDesignation() async {
@@ -359,8 +380,9 @@ class _DriverShellState extends State<DriverShell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    // موقع الكابتن يبقى عبر DriverPresenceService عند الاتصال — لا مؤقت موقع هنا.
-    context.read<TaxiProvider>().stopPolling();
+    final taxi = context.read<TaxiProvider>();
+    taxi.removeListener(_onTaxiTripChanged);
+    taxi.stopPolling();
     disposeRealtime();
     super.dispose();
   }

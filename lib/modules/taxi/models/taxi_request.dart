@@ -631,6 +631,14 @@ class TaxiRequest {
   bool get hasDriverLocation =>
       driverLat != null && driverLng != null && driverLat != 0 && driverLng != 0;
 
+  bool get hasFreshDriverLocation {
+    final updatedAt = driverLocationUpdatedAt;
+    if (!hasDriverLocation || updatedAt == null) return false;
+    final age = DateTime.now().difference(updatedAt);
+    return age >= const Duration(seconds: -10) &&
+        age < const Duration(seconds: 90);
+  }
+
   bool get hasLiveEta => liveEtaSeconds != null && liveEtaSeconds! > 0;
 
   String get liveEtaLabelAr {

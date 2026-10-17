@@ -26,11 +26,16 @@ class DriverPresenceService {
 
   StreamSubscription<Position>? _positionSub;
   Timer? _pushRebindTimer;
+  Timer? _tripHeartbeatTimer;
+  DateTime? _lastTripLocationAt;
   DateTime? _lastIosIncomingFetchAt;
   String? _activePhone;
   TaxiProvider? _taxi;
   DriverProfileReader? _readProfile;
   DriverProfileWriter? _writeProfile;
+  bool _tripOnly = false;
+  bool _streamTracksTrip = false;
+  int _streamVersion = 0;
 
   bool get isRunning => _activePhone != null && _activePhone!.isNotEmpty;
 
@@ -38,37 +43,76 @@ class DriverPresenceService {
   /// يُستدعى عند استئناف التطبيق وكانت الخدمة تعمل مسبقاً.
   Future<void> ensureOnline() async {
     final taxi = _taxi;
-    if (taxi == null) return;
+    if (taxi == null || _tripOnly) return;
     if (!taxi.isOnline) {
       taxi.hydrateOnline(true);
     }
     await _setOnlineWithRetry(taxi);
   }
 
-  LocationSettings _locationSettings() {
+  bool _hasActiveTrip(TaxiProvider? taxi) {
+    final trip = taxi?.currentRequest;
+    return trip != null &&
+        trip.id.isNotEmpty &&
+        !trip.isCompleted &&
+        !trip.isCancelled;
+  }
+
+  void _bindTaxi(TaxiProvider taxi) {
+    if (_taxi == taxi) return;
+    _taxi?.removeListener(_onTaxiChanged);
+    _taxi = taxi;
+    taxi.addListener(_onTaxiChanged);
+  }
+
+  void _onTaxiChanged() {
+    final active = _hasActiveTrip(_taxi);
+    if (_tripOnly && !active) {
+      final taxi = _taxi;
+      final phone = _activePhone;
+      if (taxi != null && phone != null) {
+        _tripOnly = false;
+        unawaited(stop(phone: phone, taxiProvider: taxi));
+      }
+      return;
+    }
+    if (_activePhone == null || active == _streamTracksTrip) return;
+    _streamTracksTrip = active;
+    unawaited(_startLocationStream());
+  }
+
+  LocationSettings _locationSettings({bool activeTrip = false}) {
     if (!kIsWeb && Platform.isAndroid) {
-      // بدون ForegroundNotificationConfig: لا يظهر إشعار «أنت متصل» في شريط النظام.
-      // الاتصال على الخادم يبقى عبر زر «متصل»؛ التتبع يعمل أثناء فتح التطبيق وفي الخلفية
-      // قدر ما يسمح نظام التشغيل بدون خدمة أمامية دائمة.
       return AndroidSettings(
         accuracy: LocationAccuracy.high,
-        distanceFilter: 30,
-        intervalDuration: const Duration(seconds: 20),
+        distanceFilter: activeTrip ? 5 : 30,
+        intervalDuration: activeTrip
+            ? const Duration(seconds: 5)
+            : const Duration(seconds: 20),
+        foregroundNotificationConfig: activeTrip
+            ? const ForegroundNotificationConfig(
+                notificationTitle: 'رحلة تكسي نشطة',
+                notificationText: 'موقعك يُحدَّث ليتمكن الزبون من تتبع الرحلة',
+                notificationChannelName: 'تتبع رحلة التكسي',
+                enableWakeLock: true,
+                setOngoing: true,
+              )
+            : null,
       );
     }
     if (!kIsWeb && Platform.isIOS) {
       return AppleSettings(
         accuracy: LocationAccuracy.high,
         activityType: ActivityType.automotiveNavigation,
-        distanceFilter: 30,
+        distanceFilter: activeTrip ? 5 : 30,
         showBackgroundLocationIndicator: false,
         allowBackgroundLocationUpdates: true,
         pauseLocationUpdatesAutomatically: false,
       );
     }
-    return const LocationSettings(
+    return LocationSettings(
       accuracy: LocationAccuracy.high,
-      distanceFilter: 30,
+      distanceFilter: activeTrip ? 5 : 30,
     );
   }
 
@@ -79,7 +123,10 @@ class DriverPresenceService {
     required DriverProfileWriter writeProfile,
   }) async {
     final wantsOnline = await DriverPresenceStore.getWantsOnline(phone);
-    if (!wantsOnline) return;
+    if (!wantsOnline) {
+      await ensureTripTracking(phone: phone, taxiProvider: taxiProvider);
+      return;
+    }
 
     // السائق متصل فعلاً على الخادم، فقط أعد تشغيل تتبع الموقع
     if (taxiProvider.isOnline) {
@@ -109,7 +156,9 @@ class DriverPresenceService {
     await DriverPresenceStore.setWantsOnline(normalized, true);
     await _stopStreams();
     _activePhone = normalized;
-    _taxi = taxiProvider;
+    _tripOnly = false;
+    _streamTracksTrip = _hasActiveTrip(taxiProvider);
+    _bindTaxi(taxiProvider);
     _readProfile = readProfile;
     _writeProfile = writeProfile;
 
@@ -137,20 +186,7 @@ class DriverPresenceService {
       await _setOnlineWithRetry(taxiProvider);
     }
 
-    final permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.deniedForever) {
-      return;
-    }
-
-    _positionSub = Geolocator.getPositionStream(
-      locationSettings: _locationSettings(),
-    ).listen(
-      (pos) => unawaited(_onPosition(pos)),
-      onError: (error) => debugPrint('DriverPresence: position error: $error'),
-    );
-
-    unawaited(_captureOnce());
+    await _startLocationStream();
   }
 
   /// يبدأ فقط تتبع الموقع بدون إرسال heartbeat أو إعلان online.
@@ -163,24 +199,90 @@ class DriverPresenceService {
   ) async {
     await _stopStreams();
     _activePhone = phone.trim();
-    _taxi = taxiProvider;
+    _tripOnly = false;
+    _streamTracksTrip = _hasActiveTrip(taxiProvider);
+    _bindTaxi(taxiProvider);
     _readProfile = readProfile;
     _writeProfile = writeProfile;
 
-    final permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.deniedForever) {
+    await _startLocationStream();
+  }
+
+  Future<void> ensureTripTracking({
+    required String phone,
+    required TaxiProvider taxiProvider,
+  }) async {
+    if (!_hasActiveTrip(taxiProvider) || phone.trim().isEmpty) return;
+    if (_activePhone == phone.trim() && !_tripOnly) {
+      if (_positionSub == null) await _startLocationStream();
       return;
     }
+    if (_activePhone == phone.trim() && _tripOnly && _positionSub != null) {
+      return;
+    }
+    await _stopStreams();
+    _activePhone = phone.trim();
+    _tripOnly = true;
+    _streamTracksTrip = true;
+    _bindTaxi(taxiProvider);
+    _readProfile = null;
+    _writeProfile = null;
+    await _startLocationStream();
+  }
 
-    _positionSub = Geolocator.getPositionStream(
-      locationSettings: _locationSettings(),
-    ).listen(
-      (pos) => unawaited(_onPosition(pos)),
-      onError: (error) => debugPrint('DriverPresence: position error: $error'),
-    );
-
-    unawaited(_captureOnce());
+  Future<void> _startLocationStream() async {
+    final version = ++_streamVersion;
+    _tripHeartbeatTimer?.cancel();
+    _tripHeartbeatTimer = null;
+    await _positionSub?.cancel();
+    _positionSub = null;
+    if (_activePhone == null || _taxi == null || version != _streamVersion) {
+      return;
+    }
+    try {
+      final permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever ||
+          version != _streamVersion) {
+        return;
+      }
+      _streamTracksTrip = _hasActiveTrip(_taxi);
+      _positionSub = Geolocator.getPositionStream(
+        locationSettings: _locationSettings(activeTrip: _streamTracksTrip),
+      ).listen(
+        (pos) => unawaited(_onPosition(pos)),
+        onError: (error) {
+          debugPrint('DriverPresence: position error: $error');
+          if (version != _streamVersion) return;
+          final failed = _positionSub;
+          _positionSub = null;
+          if (failed != null) unawaited(failed.cancel());
+          Future<void>.delayed(const Duration(seconds: 5), () {
+            if (version == _streamVersion && _activePhone != null &&
+                (_streamTracksTrip || _taxi?.isOnline == true)) {
+              unawaited(_startLocationStream());
+            }
+          });
+        },
+      );
+      unawaited(_captureOnce());
+      if (_streamTracksTrip) {
+        _tripHeartbeatTimer = Timer.periodic(
+          const Duration(seconds: 20),
+          (_) {
+            final lastAt = _lastTripLocationAt;
+            if (_hasActiveTrip(_taxi) &&
+                (lastAt == null ||
+                    DateTime.now().difference(lastAt) >=
+                        const Duration(seconds: 15))) {
+              unawaited(_captureOnce());
+            }
+          },
+        );
+      }
+    } catch (error) {
+      debugPrint('DriverPresence: location stream failed: $error');
+    }
   }
 
   Future<void> _setOnlineWithRetry(TaxiProvider taxiProvider) async {
@@ -203,11 +305,15 @@ class DriverPresenceService {
     bool goOffline = false,
   }) async {
     final normalized = phone.trim();
+    final keepTrackingTrip = goOffline && _hasActiveTrip(taxiProvider);
     await _stopStreams();
+    _taxi?.removeListener(_onTaxiChanged);
     _activePhone = null;
     _taxi = null;
     _readProfile = null;
     _writeProfile = null;
+    _tripOnly = false;
+    _streamTracksTrip = false;
 
     if (goOffline) {
       await DriverPresenceStore.setWantsOnline(normalized, false);
@@ -217,16 +323,22 @@ class DriverPresenceService {
         debugPrint('DriverPresence: setOffline failed: $error');
       }
     }
+    if (keepTrackingTrip) {
+      await ensureTripTracking(phone: normalized, taxiProvider: taxiProvider);
+    }
   }
 
   /// عند تسجيل الخروج — إيقاف التتبع وإلغاء «متصل» على الخادم.
   Future<void> releaseForLogout(String phone) async {
     final normalized = phone.trim();
     await _stopStreams();
+    _taxi?.removeListener(_onTaxiChanged);
     _activePhone = null;
     _taxi = null;
     _readProfile = null;
     _writeProfile = null;
+    _tripOnly = false;
+    _streamTracksTrip = false;
     if (normalized.isEmpty) return;
     await DriverPresenceStore.setWantsOnline(normalized, false);
     try {
@@ -237,6 +349,10 @@ class DriverPresenceService {
   }
 
   Future<void> _stopStreams() async {
+    _streamVersion++;
+    _tripHeartbeatTimer?.cancel();
+    _tripHeartbeatTimer = null;
+    _lastTripLocationAt = null;
     await _positionSub?.cancel();
     _positionSub = null;
     _pushRebindTimer?.cancel();
@@ -272,7 +388,7 @@ class DriverPresenceService {
   Future<void> _captureOnce() async {
     try {
       final pos = await Geolocator.getCurrentPosition(
-        locationSettings: _locationSettings(),
+        locationSettings: _locationSettings(activeTrip: _streamTracksTrip),
       ).timeout(const Duration(seconds: 12));
       await _onPosition(pos);
     } catch (error) {
@@ -283,7 +399,7 @@ class DriverPresenceService {
   Future<void> _onPosition(Position pos) async {
     final taxi = _taxi;
     final readProfile = _readProfile;
-    if (taxi == null || readProfile == null) return;
+    if (taxi == null) return;
 
     final activeTrip = taxi.currentRequest;
     final hasActiveTrip = activeTrip != null &&
@@ -292,27 +408,32 @@ class DriverPresenceService {
         !activeTrip.isCancelled;
 
     if (hasActiveTrip) {
+      _lastTripLocationAt = DateTime.now();
       try {
         await taxi.updateDriverTripLocation(
           requestId: activeTrip.id,
           lat: pos.latitude,
           lng: pos.longitude,
         );
-      } catch (_) {}
+      } catch (error) {
+        debugPrint('DriverPresence: trip location failed: $error');
+      }
     }
 
-    final profile = Map<String, dynamic>.from(readProfile() ?? {});
+    final profile = Map<String, dynamic>.from(readProfile?.call() ?? {});
     final taxiType = profile['taxiType']?.toString();
 
-    try {
-      await TaxiApiService.updateDriverPresenceLocation(
-        lat: pos.latitude,
-        lng: pos.longitude,
-        taxiType: taxiType,
-        available: !hasActiveTrip,
-      );
-    } catch (error) {
-      debugPrint('DriverPresence: presence location failed: $error');
+    if (!hasActiveTrip && !_tripOnly && taxi.isOnline) {
+      try {
+        await TaxiApiService.updateDriverPresenceLocation(
+          lat: pos.latitude,
+          lng: pos.longitude,
+          taxiType: taxiType,
+          available: !hasActiveTrip,
+        );
+      } catch (error) {
+        debugPrint('DriverPresence: presence location failed: $error');
+      }
     }
 
     profile['latitude'] = pos.latitude;

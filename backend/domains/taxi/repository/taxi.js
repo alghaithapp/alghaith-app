@@ -492,43 +492,48 @@ async function enrichTaxiRequestForClient(row) {
   const payloadDriverLat = Number(payload.driverLat ?? 0);
   const payloadDriverLng = Number(payload.driverLng ?? 0);
   const locationUpdatedAt = payload.driverLocationUpdatedAt;
-  const locationFresh = locationUpdatedAt
-    ? Date.now() - Date.parse(locationUpdatedAt) < 90 * 1000
-    : false;
+  const locationAgeMs = Date.now() - Date.parse(locationUpdatedAt || '');
+  const locationFresh = payloadDriverLat && payloadDriverLng &&
+    locationAgeMs >= 0 && locationAgeMs < 90 * 1000;
 
   const driverPhone = String(base.driverPhone || '').trim();
 
-  if (payloadDriverLat && payloadDriverLng && locationFresh) {
+  if (locationFresh) {
     base.driverLat = payloadDriverLat;
     base.driverLng = payloadDriverLng;
-  } else if (driverPhone) {
+    base.driverLocationUpdatedAt = locationUpdatedAt;
+  }
+  if (driverPhone) {
     try {
-      // المصدر الأحدث: driver_locations (يُحدَّث كل 12 ثانية حتى لو فشل كتابة
-      // payload الرحلة) — يُبقي خريطة الزبون تتحرك مع الكابتن.
       const { getFreshDriverLocation } = require('./driver_locations');
-      const state = await getUserState(driverPhone).catch(() => null);
-      const profile = state?.driverProfile || {};
       const live = await getFreshDriverLocation(driverPhone).catch(() => null);
-      const lat = Number(profile.latitude ?? profile.lat ?? 0);
-      const lng = Number(profile.longitude ?? profile.lng ?? 0);
-      if (live && Number(live.lat) && Number(live.lng)) {
+      if (live && (!locationFresh ||
+          Date.parse(live.updatedAt) >= Date.parse(locationUpdatedAt))) {
         base.driverLat = Number(live.lat);
         base.driverLng = Number(live.lng);
-      } else if (lat && lng) {
-        base.driverLat = lat;
-        base.driverLng = lng;
+        base.driverLocationUpdatedAt = live.updatedAt;
       }
-      if (!base.plateNumber) {
-        base.plateNumber = String(profile.plateNumber ?? profile.plate ?? '').trim() || null;
-      }
-      if (!base.vehicleModel) {
-        base.vehicleModel = String(
-          profile.vehicleModel ?? profile.vehicle ?? profile.carModel ?? ''
-        ).trim() || null;
+      if (!base.plateNumber || !base.vehicleModel) {
+        const state = await getUserState(driverPhone).catch(() => null);
+        const profile = state?.driverProfile || {};
+        if (!base.plateNumber) {
+          base.plateNumber = String(profile.plateNumber ?? profile.plate ?? '').trim() || null;
+        }
+        if (!base.vehicleModel) {
+          base.vehicleModel = String(
+            profile.vehicleModel ?? profile.vehicle ?? profile.carModel ?? ''
+          ).trim() || null;
+        }
       }
     } catch (e) {
       console.error('taxi enrich driver profile error:', e?.message || e);
     }
+  }
+  if (!base.driverLocationUpdatedAt ||
+      Date.now() - Date.parse(base.driverLocationUpdatedAt) >= 90 * 1000) {
+    base.driverLat = null;
+    base.driverLng = null;
+    base.driverLocationUpdatedAt = null;
   }
 
   if (driverPhone) {
@@ -1350,11 +1355,6 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
     if (fastLocation) {
       driverLatAtAccept = Number(fastLocation.lat ?? 0);
       driverLngAtAccept = Number(fastLocation.lng ?? 0);
-    } else {
-      const state = await getUserState(normalizedDriver);
-      const profile = state?.driverProfile || {};
-      driverLatAtAccept = Number(profile.latitude ?? profile.lat ?? 0);
-      driverLngAtAccept = Number(profile.longitude ?? profile.lng ?? 0);
     }
     if (driverLatAtAccept && driverLngAtAccept && meta.pickupLat && meta.pickupLng) {
       const { computeLiveEta } = require('../../../services/taxi_trip_service');
@@ -1380,9 +1380,9 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
     driverVehicleInfo: vehicleInfo || null,
     vehicleModel: vehicleModel || null,
     plateNumber: plateNumber || null,
-    driverLat: driverLatAtAccept || meta.payload.driverLat || null,
-    driverLng: driverLngAtAccept || meta.payload.driverLng || null,
-    driverLocationUpdatedAt: acceptedAt,
+    driverLat: driverLatAtAccept || null,
+    driverLng: driverLngAtAccept || null,
+    driverLocationUpdatedAt: fastLocation?.updatedAt || null,
     driverLatAtAccept: driverLatAtAccept || null,
     driverLngAtAccept: driverLngAtAccept || null,
     initialPickupEtaSeconds,
@@ -2429,16 +2429,11 @@ async function updateDriverTripLocation(driverPhone, requestId, lat, lng) {
   const driverLat = Number(lat);
   const driverLng = Number(lng);
   if (!id) throw new Error('Request id is required.');
-  if (!driverLat || !driverLng) throw new Error('Valid coordinates are required.');
-
-  await driverLocations.upsertDriverLocation(normalizedDriver, {
-    lat: driverLat,
-    lng: driverLng,
-    isOnline: true,
-    available: false,
-  }).catch((error) => {
-    console.error('driver location fast upsert error:', error?.message || error);
-  });
+  if (!Number.isFinite(driverLat) || !Number.isFinite(driverLng) ||
+      Math.abs(driverLat) > 90 || Math.abs(driverLng) > 180 ||
+      !driverLat || !driverLng) {
+    throw new Error('Valid coordinates are required.');
+  }
 
   const broadcastTripLocation = (customerPhone, extras = {}) => {
     try {
@@ -2475,18 +2470,6 @@ async function updateDriverTripLocation(driverPhone, requestId, lat, lng) {
 
   // قفل قصير يمنع سباق تحديثات الموقع من إعادة إشعار التأخر عدة مرات.
   const lock = await acquireLock(`taxi:location:${id}`, 5_000);
-  if (!lock.ok) {
-    const existing = await selectSingle('taxi_requests', 'id', id);
-    if (!existing) throw new Error('Request not found.');
-    const meta = readTaxiMeta(existing);
-    // حتى مع القفل: نبث الإحداثيات الأخيرة للخريطة الفورية.
-    broadcastTripLocation(meta.customerPhone, {
-      liveEtaSeconds: meta.payload?.liveEtaSeconds,
-      liveEtaDistanceKm: meta.payload?.liveEtaDistanceKm,
-    });
-    return formatTaxiRequestForClient(existing);
-  }
-
   try {
     const row = await selectSingle('taxi_requests', 'id', id);
     if (!row) throw new Error('Request not found.');
@@ -2496,9 +2479,26 @@ async function updateDriverTripLocation(driverPhone, requestId, lat, lng) {
       throw new Error('You are not authorized to update this trip location.');
     }
 
-    const activeStatuses = ['accepted', 'on_way', 'arrived', 'picked_up'];
-    if (!activeStatuses.includes(meta.statusKey)) {
+    const { canTrackDriverLocation } = require('../../../services/taxi_trip_service');
+    if (!canTrackDriverLocation(meta.statusKey)) {
       throw new Error('Trip is not active.');
+    }
+
+    await driverLocations.upsertDriverLocation(normalizedDriver, {
+      lat: driverLat,
+      lng: driverLng,
+      isOnline: true,
+      available: false,
+    }).catch((error) => {
+      console.error('driver location fast upsert error:', error?.message || error);
+    });
+
+    if (!lock.ok) {
+      broadcastTripLocation(meta.customerPhone, {
+        liveEtaSeconds: meta.payload?.liveEtaSeconds,
+        liveEtaDistanceKm: meta.payload?.liveEtaDistanceKm,
+      });
+      return formatTaxiRequestForClient(row);
     }
 
     const updatedAt = nowIso();
@@ -2548,7 +2548,7 @@ async function updateDriverTripLocation(driverPhone, requestId, lat, lng) {
 
     return formatTaxiRequestForClient(await selectSingle('taxi_requests', 'id', id));
   } finally {
-    await releaseLock(`taxi:location:${id}`, lock.token);
+    if (lock.ok) await releaseLock(`taxi:location:${id}`, lock.token);
   }
 }
 
@@ -4958,16 +4958,10 @@ async function adminAssignTaxiRequest(requestId, targetDriverPhone, options = {}
       ? 'تم القبول'
       : String(meta.payload.statusAr || meta.statusAr || 'قيد التنفيذ').trim();
 
-    let driverLatAtAccept = Number(meta.payload.driverLatAtAccept ?? meta.payload.driverLat ?? 0);
-    let driverLngAtAccept = Number(meta.payload.driverLngAtAccept ?? meta.payload.driverLng ?? 0);
-    if (!driverLatAtAccept || !driverLngAtAccept) {
-      try {
-        const state = await getUserState(normalizedTarget);
-        const profile = state?.driverProfile || {};
-        driverLatAtAccept = Number(profile.latitude ?? profile.lat ?? 0);
-        driverLngAtAccept = Number(profile.longitude ?? profile.lng ?? 0);
-      } catch (_) {}
-    }
+    const freshLocation = await driverLocations
+      .getFreshDriverLocation(normalizedTarget).catch(() => null);
+    const driverLatAtAccept = Number(freshLocation?.lat) || 0;
+    const driverLngAtAccept = Number(freshLocation?.lng) || 0;
 
     const nextPayload = {
       ...meta.payload,
@@ -4981,9 +4975,9 @@ async function adminAssignTaxiRequest(requestId, targetDriverPhone, options = {}
       driverVehicleInfo: captain.vehicleInfo || null,
       vehicleModel: captain.vehicleModel || null,
       plateNumber: captain.plateNumber || null,
-      driverLat: driverLatAtAccept || meta.payload.driverLat || null,
-      driverLng: driverLngAtAccept || meta.payload.driverLng || null,
-      driverLocationUpdatedAt: assignedAt,
+      driverLat: driverLatAtAccept || null,
+      driverLng: driverLngAtAccept || null,
+      driverLocationUpdatedAt: freshLocation?.updatedAt || null,
       driverLatAtAccept: driverLatAtAccept || null,
       driverLngAtAccept: driverLngAtAccept || null,
       acceptedAt: wasPending ? assignedAt : meta.payload.acceptedAt || assignedAt,

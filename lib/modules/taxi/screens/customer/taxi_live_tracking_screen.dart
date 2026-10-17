@@ -11,19 +11,21 @@ import '../../../auth/providers/auth_provider_context.dart';
 import '../../models/taxi_request.dart';
 import '../../models/taxi_trip_create_params.dart';
 import '../../providers/taxi_provider.dart';
+import '../../../../widgets/app_image.dart';
 import '../../services/taxi_places_service.dart';
 import '../../utils/taxi_distance_calculator.dart';
 import '../../utils/taxi_labels.dart';
 import '../../utils/taxi_rating_navigation.dart';
+import '../../widgets/taxi_captain_progress.dart';
 import '../../widgets/taxi_customer_trip_actions.dart';
 import '../../widgets/taxi_cancel_dialog.dart';
+import '../../widgets/taxi_image_viewer.dart';
 import '../../widgets/taxi_map_widget.dart';
 import '../../widgets/taxi_open_trip_meter.dart';
 import '../../widgets/taxi_party_avatar.dart';
 import '../../widgets/taxi_party_contact_buttons.dart';
 import '../../widgets/taxi_trip_chat_sheet.dart';
 import '../../widgets/taxi_search_waiting_panel.dart';
-import '../../widgets/taxi_trip_stage_strip.dart';
 
 /// شاشة رحلة الزبون الموحدة: انتظار الكابتن ثم التتبع على نفس الخريطة والورقة.
 class TaxiLiveTrackingScreen extends StatefulWidget {
@@ -62,13 +64,21 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
 
   Timer? _timer;
   Timer? _nearbyTimer;
+  Timer? _locationFreshnessTimer;
   int _secondsLeft = 300;
   bool _submitted = false;
   bool _submitError = false;
   String _errorMessage = '';
   int _nearbyCount = -1;
   TaxiTripCreateParams? _tripSnapshot;
+  String? _trackedRequestId;
+  String? _ratingNavigationRequestId;
   bool _hurryBusy = false;
+  /// زر «تتبع الكابتن» — الكاميرا تلاحق علامة السيارة ما دام مفعّلاً.
+  bool _followDriverEnabled = true;
+  /// مرجع حساب شريط تقدم الكابتن (يُعاد ضبطه عند كل مرحلة).
+  String? _progressLegKey;
+  double _progressMaxKm = 0;
 
   int get _searchTimeoutSeconds =>
       AppConfigService.instance.searchTimeoutSeconds;
@@ -88,6 +98,17 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
       }
       _loadRoute();
       _startNearbyCountPolling();
+      _locationFreshnessTimer = Timer.periodic(
+        const Duration(seconds: 15),
+        (_) {
+          if (!mounted) return;
+          final request = context.read<TaxiProvider>().currentRequest;
+          if (request != null && request.hasDriverLocation &&
+              !request.hasFreshDriverLocation) {
+            setState(() {});
+          }
+        },
+      );
       if (widget.resumeExisting || widget.transferred) {
         _submitted = true;
         _startCountdown();
@@ -104,6 +125,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
   void dispose() {
     _timer?.cancel();
     _nearbyTimer?.cancel();
+    _locationFreshnessTimer?.cancel();
     super.dispose();
   }
 
@@ -154,7 +176,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
 
     if (approachingCustomer && pickup != null) {
       // قدوم الكابتن إلى الزبون: مسار من موقع الكابتن الحي → نقطة الانطلاق.
-      if (request.hasDriverLocation) {
+      if (request.hasFreshDriverLocation) {
         from = LatLng(request.driverLat!, request.driverLng!);
       } else {
         from = null;
@@ -163,7 +185,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
       phase = 'approach';
     } else if (inReturnLeg && returnDest != null) {
       // ذهاب وعودة: مسار العودة → نقطة انطلاق الزبون.
-      if (request.hasDriverLocation) {
+      if (request.hasFreshDriverLocation) {
         from = LatLng(request.driverLat!, request.driverLng!);
       } else if (dropoff != null) {
         from = dropoff;
@@ -172,7 +194,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
       phase = 'return';
     } else if (inTripToDropoff && dropoff != null) {
       // بعد الصعود: مسار نحو الوجهة (إن وُجدت).
-      if (request.hasDriverLocation) {
+      if (request.hasFreshDriverLocation) {
         from = LatLng(request.driverLat!, request.driverLng!);
       } else if (pickup != null) {
         from = pickup;
@@ -197,7 +219,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
       return;
     }
 
-    if (from == null || to == null) {
+    if (from == null) {
       if (mounted) setState(() => _routeLoading = false);
       return;
     }
@@ -236,7 +258,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
   /// يحدّث مسار قدوم الكابتن كلما وصل موقع حي جديد أثناء التوجّه للزبون.
   void _maybeRefreshApproachRoute(TaxiRequest? request) {
     if (request == null || !request.hasAssignedDriver) return;
-    if (!request.hasDriverLocation) return;
+    if (!request.hasFreshDriverLocation) return;
     final status = request.statusKey;
     final needsApproach =
         const {'accepted', 'on_way', 'arrived'}.contains(status);
@@ -321,6 +343,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
     );
     if (!mounted) return;
     if (request != null) {
+      _trackedRequestId = request.id;
       _tripSnapshot = TaxiTripCreateParams.fromRequest(request);
       provider.boostCustomerTripPolling(
         phone: context.authProvider.authPhone,
@@ -566,6 +589,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
           builder: (context, provider, _) {
             final request = provider.currentRequest;
             final pendingRating = provider.tripAwaitingRating;
+            if (request != null) _trackedRequestId = request.id;
             final trip = _resolveTripParams(request);
             final searching = _isSearching(request);
 
@@ -574,10 +598,24 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
             _popIfTripEnded(request);
             _maybeRefreshApproachRoute(request);
 
-            if (pendingRating != null) {
+            if (pendingRating != null &&
+                _ratingNavigationRequestId != pendingRating.id) {
+              _ratingNavigationRequestId = pendingRating.id;
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (!mounted) return;
-                TaxiRatingNavigation.openIfNeeded(context, pendingRating);
+                unawaited(
+                  TaxiRatingNavigation.openIfNeeded(context, pendingRating)
+                      .then((_) {
+                    if (!mounted || !context.mounted) return;
+                    _ratingNavigationRequestId = null;
+                    if (_trackedRequestId == pendingRating.id &&
+                        provider.currentRequest == null &&
+                        provider.tripAwaitingRating == null &&
+                        ModalRoute.of(context)?.isCurrent == true) {
+                      Navigator.of(context).maybePop();
+                    }
+                  }),
+                );
               });
             }
 
@@ -612,12 +650,13 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                 : (trip != null && trip.dropoffLat != 0
                     ? LatLng(trip.dropoffLat, trip.dropoffLng)
                     : null);
-            final driverLoc = request?.hasDriverLocation == true
+            final driverLoc = request?.hasFreshDriverLocation == true
                 ? LatLng(request!.driverLat!, request.driverLng!)
                 : null;
 
             final waypoints = request?.waypoints ?? trip?.waypoints ?? const <TaxiWaypoint>[];
-            final followDriver = !searching &&
+            final followDriver = _followDriverEnabled &&
+                !searching &&
                 request != null &&
                 request.hasAssignedDriver &&
                 request.statusKey != 'completed' &&
@@ -680,6 +719,71 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
                     child: TaxiOpenTripMeter(
                       request: request,
                       layout: TaxiOpenTripMeterLayout.hud,
+                    ),
+                  ),
+                // زر «تتبع الكابتن» — يثبّت الكاميرا على علامة السيارة.
+                if (!searching &&
+                    request != null &&
+                    request.hasAssignedDriver &&
+                    !request.isCompleted &&
+                    !request.isCancelled)
+                  Positioned(
+                    left: 14,
+                    bottom: MediaQuery.of(context).size.height *
+                            ((request.isOpenTrip && request.isPickedUp)
+                                ? 0.42
+                                : 0.48) +
+                        12,
+                    child: GestureDetector(
+                      onTap: () => setState(
+                        () => _followDriverEnabled = !_followDriverEnabled,
+                      ),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _followDriverEnabled
+                              ? AppColors.primary
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: [
+                            BoxShadow(
+                              color: _followDriverEnabled
+                                  ? AppColors.primary.withValues(alpha: 0.45)
+                                  : Colors.black.withValues(alpha: 0.18),
+                              blurRadius: 14,
+                              offset: const Offset(0, 5),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.gps_fixed_rounded,
+                              size: 16,
+                              color: _followDriverEnabled
+                                  ? Colors.white
+                                  : const Color(0xFF17300E),
+                            ),
+                            const SizedBox(width: 7),
+                            Text(
+                              'تتبع الكابتن',
+                              style: TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w900,
+                                color: _followDriverEnabled
+                                    ? Colors.white
+                                    : const Color(0xFF17300E),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 if (searching)
@@ -745,6 +849,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
   }
 
   Widget _buildTopBar(bool searching, TaxiProvider provider) {
+    final request = provider.currentRequest;
     return Row(
       children: [
         IconButton.filled(
@@ -762,36 +867,82 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
         ),
         const Spacer(),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: AppColors.primary.withValues(alpha: 0.94),
-            borderRadius: BorderRadius.circular(999),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.2),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.circle, size: 8, color: AppColors.accent),
-              SizedBox(width: 8),
-              Text(
-                'تكسي الغيث',
-                style: TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
+        if (!searching &&
+            request != null &&
+            request.hasAssignedDriver)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.94),
+              borderRadius: BorderRadius.circular(999),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.2),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
                 ),
-              ),
-            ],
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.circle, size: 8, color: AppColors.primary),
+                const SizedBox(width: 8),
+                Text(
+                  request.statusLabelAr,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF17300E),
+                  ),
+                ),
+                if (request.hasLiveEta) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    '≈ ${request.liveEtaLabelAr}',
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.primaryDark,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          )
+        else
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.94),
+              borderRadius: BorderRadius.circular(999),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.2),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.circle, size: 8, color: AppColors.accent),
+                SizedBox(width: 8),
+                Text(
+                  'تكسي الغيث',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
         const Spacer(),
         const SizedBox(width: 48),
       ],
@@ -1009,80 +1160,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
     );
   }
 
-  Widget _searchRouteCard({
-    required String pickup,
-    required String dropoff,
-    required bool isOpen,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppColors.scaffold,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE4EAEC)),
-      ),
-      child: Column(
-        children: [
-          _searchRouteStop(
-            label: 'من',
-            place: pickup.isEmpty ? 'موقع الانطلاق' : pickup,
-            color: AppColors.primary,
-          ),
-          if (!isOpen) ...[
-            const SizedBox(height: 6),
-            _searchRouteStop(
-              label: 'إلى',
-              place: dropoff.isEmpty ? 'الوجهة' : dropoff,
-              color: AppColors.accent,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 
-  Widget _searchRouteStop({
-    required String label,
-    required String place,
-    required Color color,
-  }) {
-    return Row(
-      children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          '$label · ',
-          style: const TextStyle(
-            fontFamily: 'Cairo',
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textSecondary,
-          ),
-        ),
-        Expanded(
-          child: Text(
-            place,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontFamily: 'Cairo',
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-              height: 1.2,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 
   Future<void> _bumpHurryFare(
     TaxiProvider provider,
@@ -1300,57 +1378,23 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
 
   List<Widget> _trackingSheetChildren(TaxiRequest? request) {
     if (request == null) return const [];
-    final statusKey = request.statusKey;
-    final showBanner = !request.isOpenTrip &&
-        (request.hasLiveEta ||
-            statusKey == 'arrived' ||
-            statusKey == 'return_waiting' ||
-            statusKey == 'return_on_way' ||
-            statusKey == 'return_arrived');
-
+    // بانر معلومات البازار فقط (دفع نصف الذهاب / كود العودة المجانية).
     String bannerText = '';
-    _TrackingBannerTone bannerTone = _TrackingBannerTone.info;
-    if (statusKey == 'arrived') {
-      bannerText = 'وصل الكابتن إلى موقعك وهو بانتظارك';
-      bannerTone = _TrackingBannerTone.warn;
-    } else if (statusKey == 'return_waiting') {
-      if (request.isBazaarDelivery) {
-        final code = (request.tripCode ?? '').trim();
-        if (request.outboundHalfDue == 0) {
-          bannerText = code.isNotEmpty
-              ? 'العودة مجانية — الكود $code حتى 2 صباحاً'
-              : 'العودة مجانية حتى 2 صباحاً';
-        } else {
-          bannerText =
-              'ادفع ${request.outboundHalfDue} د.ع · العودة مجانية حتى 2 صباحاً';
-        }
-      } else {
-        bannerText = 'وصلت للوجهة — بانتظار بدء العودة لنقطة الانطلاق';
+    if (request.isBazaarDelivery) {
+      final code = (request.tripCode ?? '').trim();
+      if (request.statusKey == 'return_waiting') {
+        bannerText = request.outboundHalfDue == 0
+            ? (code.isNotEmpty
+                ? 'العودة مجانية — الكود $code حتى 2 صباحاً'
+                : 'العودة مجانية حتى 2 صباحاً')
+            : 'ادفع ${request.outboundHalfDue} د.ع · العودة مجانية حتى 2 صباحاً';
+      } else if (request.statusKey == 'return_on_way') {
+        bannerText = 'الكابتن في طريق العودة إليك';
+      } else if (request.statusKey == 'return_arrived') {
+        bannerText = 'العودة مجانية — اكتملت تقريباً';
       }
-      bannerTone = _TrackingBannerTone.info;
-    } else if (statusKey == 'return_on_way') {
-      bannerText = request.isBazaarDelivery
-          ? 'الكابتن في طريق العودة إليك'
-          : 'في طريق العودة إلى نقطة الانطلاق';
-      bannerTone = _TrackingBannerTone.info;
-    } else if (statusKey == 'return_arrived') {
-      bannerText = request.isBazaarDelivery
-          ? 'العودة مجانية — اكتملت تقريباً'
-          : 'وصلت لنقطة الانطلاق — أنهِ الرحلة';
-      bannerTone = _TrackingBannerTone.ok;
-    } else if (statusKey == 'picked_up') {
-      bannerText = request.hasLiveEta
-          ? 'الوصول للوجهة خلال ${request.liveEtaLabelAr}'
-          : (request.isRoundTrip
-              ? 'في الطريق إلى الوجهة — بعدها العودة'
-              : 'أنت في الطريق إلى الوجهة');
-      bannerTone = _TrackingBannerTone.info;
-    } else if (request.hasLiveEta) {
-      bannerText = 'وصول الكابتن خلال ${request.liveEtaLabelAr}';
-      bannerTone = _TrackingBannerTone.info;
     }
 
-    final hint = taxiCustomerNextHint(request);
     final fareLabel = request.isOpenTrip
         ? 'عداد'
         : request.isBazaarDelivery
@@ -1368,107 +1412,32 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
           ),
         ),
       ),
-      const SizedBox(height: 10),
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: _trackingStatusPill(request),
-      ),
       const SizedBox(height: 8),
-      TaxiTripStageStrip(
-        statusKey: statusKey,
-        isRoundTrip: request.isRoundTrip && !request.isBazaarDelivery,
-      ),
-      if (hint.isNotEmpty) ...[
-        const SizedBox(height: 8),
-        Text(
-          hint,
-          style: const TextStyle(
-            fontFamily: 'Cairo',
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
-            height: 1.4,
-          ),
-        ),
+      if (_captainProgressWidget(request) != null) ...[
+        _captainProgressWidget(request)!,
+        const SizedBox(height: 9),
       ],
-      if (showBanner && bannerText.isNotEmpty) ...[
-        const SizedBox(height: 8),
-        _trackingBanner(bannerText, bannerTone),
+      if (bannerText.isNotEmpty) ...[
+        _trackingBanner(bannerText, _TrackingBannerTone.info),
+        const SizedBox(height: 9),
       ],
       if (request.isOpenTrip && request.isPickedUp) ...[
-        const SizedBox(height: 8),
         TaxiOpenTripMeter(request: request),
+        const SizedBox(height: 9),
       ],
-      const SizedBox(height: 10),
+      // ===== هوية الكابتن والسيارة — صور تُنقر للتكبير =====
       Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TaxiPartyAvatar(
-            photoUrl: request.driverPhoto,
-            displayName: request.driverName ?? TaxiLabels.theCaptain,
-            radius: 21,
-          ),
+          Expanded(flex: 11, child: _driverIdentityCard(request)),
           const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  request.driverName ?? TaxiLabels.theCaptain,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
-                    height: 1.25,
-                  ),
-                ),
-                if (request.driverRating > 0) ...[
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      const Icon(Icons.star_rounded,
-                          color: AppColors.accent, size: 14),
-                      const SizedBox(width: 3),
-                      Text(
-                        request.driverRatingCount > 0
-                            ? '${request.driverRating} (${request.driverRatingCount})'
-                            : '${request.driverRating}',
-                        style: const TextStyle(
-                          fontFamily: 'Cairo',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF555555),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (request.plateNumberDisplay.isNotEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppColors.scaffold,
-                borderRadius: BorderRadius.circular(9),
-                border: Border.all(color: const Color(0xFFE4EAEC)),
-              ),
-              child: Text(
-                request.plateNumberDisplay,
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.primaryDark,
-                  letterSpacing: 0.4,
-                ),
-              ),
-            ),
+          Expanded(flex: 9, child: _carCard(request)),
         ],
       ),
+      if (request.plateNumberDisplay.isNotEmpty) ...[
+        const SizedBox(height: 9),
+        _plateBar(request),
+      ],
       if (request.hasDriverLocation && _driverLocationAge(request) != null) ...[
         const SizedBox(height: 6),
         Text(
@@ -1490,7 +1459,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
         callLabel: 'اتصال',
         halfSheetChat: request.statusKey == 'arrived',
       ),
-      if (!request.hasDriverLocation) ...[
+      if (!request.hasFreshDriverLocation) ...[
         const SizedBox(height: 8),
         Container(
           width: double.infinity,
@@ -1501,7 +1470,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
             border: Border.all(color: const Color(0xFFF5D5A0)),
           ),
           child: const Text(
-            'جاري تحديث موقع الكابتن...',
+            'موقع الكابتن غير متاح الآن. سيظهر عند وصول تحديث جديد.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: 'Cairo',
@@ -1527,11 +1496,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
       ],
       if (!request.isOpenTrip) ...[
         const SizedBox(height: 8),
-        _searchRouteCard(
-          pickup: request.pickupAddress.trim(),
-          dropoff: request.dropoffAddress.trim(),
-          isOpen: false,
-        ),
+        _tripStrip(request, fareLabel),
       ],
       if (request.isBazaarDelivery &&
           (request.tripCode ?? '').trim().isNotEmpty &&
@@ -1572,41 +1537,10 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
           ),
         ),
       ],
-      const SizedBox(height: 10),
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppColors.scaffold,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE4EAEC)),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                request.vehicleModelDisplay,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontFamily: 'Cairo',
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF555555),
-                ),
-              ),
-            ),
-            Text(
-              fareLabel,
-              style: const TextStyle(
-                fontFamily: 'Cairo',
-                fontSize: 14,
-                fontWeight: FontWeight.w900,
-                color: AppColors.primary,
-              ),
-            ),
-          ],
-        ),
-      ),
+      if (request.isOpenTrip) ...[
+        const SizedBox(height: 8),
+        _tripStrip(request, fareLabel),
+      ],
       if (request.canCustomerCancel ||
           request.canCustomerCompleteTrip ||
           request.canCustomerStartMeter) ...[
@@ -1623,40 +1557,386 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
     ];
   }
 
-  Widget _trackingStatusPill(TaxiRequest request) {
-    final statusKey = request.statusKey;
-    Color bg = AppColors.primary.withValues(alpha: 0.10);
-    Color fg = AppColors.primaryDark;
-    if (statusKey == 'arrived' || statusKey == 'return_arrived') {
-      bg = AppColors.accent.withValues(alpha: 0.16);
-      fg = AppColors.accentDark;
-    } else if (statusKey == 'picked_up' ||
-        statusKey == 'in_progress' ||
-        statusKey == 'return_waiting' ||
-        statusKey == 'return_on_way') {
-      bg = AppColors.primary.withValues(alpha: 0.12);
-      fg = AppColors.primary;
-    } else if (statusKey == 'completed' || statusKey == 'done') {
-      bg = AppColors.success.withValues(alpha: 0.12);
-      fg = AppColors.success;
+  /// شريط تقدم الكابتن: قدوماً للزبون أو متجهاً للوجهة/العودة.
+  Widget? _captainProgressWidget(TaxiRequest request) {
+    if (!request.hasAssignedDriver) return null;
+    final s = request.statusKey;
+    String? label;
+    String endLabel = 'الوجهة';
+    double? p;
+    LatLng? target;
+
+    if (s == 'accepted' || s == 'on_way') {
+      label = 'الكابتن في الطريق إليك';
+      endLabel = 'موقعك';
+      if (request.pickupLat != 0 && request.pickupLng != 0) {
+        target = LatLng(request.pickupLat, request.pickupLng);
+      }
+    } else if (s == 'arrived') {
+      label = 'وصل الكابتن إلى موقعك — بانتظارك';
+      endLabel = 'موقعك';
+      p = 1;
+    } else if (!request.isOpenTrip &&
+        (s == 'picked_up' || s == 'in_progress')) {
+      label = request.isRoundTrip
+          ? 'في الطريق إلى الوجهة — بعدها العودة'
+          : 'أنت في الطريق إلى الوجهة';
+      if (request.dropoffLat != 0 && request.dropoffLng != 0) {
+        target = LatLng(request.dropoffLat, request.dropoffLng);
+      }
+    } else if (s == 'return_waiting') {
+      label = 'وصلت للوجهة — بانتظار بدء العودة';
+      p = 1;
+    } else if (s == 'return_on_way') {
+      label = 'الكابتن في طريق العودة';
+      if (request.returnDestinationLat.abs() > 0.001) {
+        target = LatLng(
+          request.returnDestinationLat,
+          request.returnDestinationLng,
+        );
+      }
+      endLabel = 'الانطلاق';
+    } else if (s == 'return_arrived') {
+      label = 'وصل لنقطة الانطلاق';
+      p = 1;
+    } else {
+      return null;
     }
 
+    if (p == null) {
+      if (target == null) {
+        p = 0.5;
+      } else if (request.hasDriverLocation) {
+        final remaining = TaxiDistanceCalculator.calculateDistance(
+          request.driverLat!,
+          request.driverLng!,
+          target.latitude,
+          target.longitude,
+        );
+        final leg = (s == 'return_on_way')
+            ? 'return'
+            : (const {'accepted', 'on_way'}.contains(s) ? 'approach' : 'dest');
+        if (_progressLegKey != leg) {
+          _progressLegKey = leg;
+          _progressMaxKm = remaining;
+        }
+        if (remaining > _progressMaxKm) _progressMaxKm = remaining;
+        p = _progressMaxKm <= 0
+            ? 0.9
+            : (1 - remaining / _progressMaxKm).clamp(0.08, 0.97);
+      } else {
+        p = 0.12;
+      }
+    }
+
+    return TaxiCaptainProgress(
+      progress: p,
+      label: label,
+      endLabel: endLabel,
+      etaLabel: request.hasLiveEta ? '≈ ${request.liveEtaLabelAr}' : null,
+    );
+  }
+
+  /// بطاقة هوية الكابتن — صورة كبيرة قابلة للتكبير + اسم وتقييم.
+  Widget _driverIdentityCard(TaxiRequest request) {
+    final name = request.driverName ?? TaxiLabels.theCaptain;
+    final photo = request.driverPhoto?.trim() ?? '';
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
+        color: const Color(0xFFF7FAF4),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE3EEDB), width: 1.5),
       ),
-      child: Text(
-        request.statusLabelAr,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontFamily: 'Cairo',
-          fontSize: 12,
-          fontWeight: FontWeight.w800,
-          color: fg,
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: photo.isEmpty
+                ? null
+                : () => TaxiImageViewer.open(
+                      context,
+                      imageData: photo,
+                      title: name,
+                      subtitle: 'كابتن معتمد',
+                    ),
+            child: Stack(
+              children: [
+                TaxiPartyAvatar(
+                  photoUrl: request.driverPhoto,
+                  displayName: name,
+                  radius: 32,
+                ),
+                const Positioned(
+                  left: 0,
+                  bottom: 0,
+                  child: _VerifiedBadge(),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF17300E),
+                    height: 1.3,
+                  ),
+                ),
+                const Text(
+                  'كابتن معتمد',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF7A8B72),
+                  ),
+                ),
+                if (request.driverRating > 0) ...[
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      const Icon(Icons.star_rounded,
+                          color: Color(0xFFF2A93B), size: 14),
+                      const SizedBox(width: 3),
+                      Text(
+                        '${request.driverRating}',
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF555555),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// بطاقة السيارة — صورة قابلة للتكبير + الموديل.
+  Widget _carCard(TaxiRequest request) {
+    final carImg = request.carImage?.trim() ?? '';
+    final subtitle = [
+      if (request.vehicleModelDisplay.isNotEmpty) request.vehicleModelDisplay,
+      if (request.plateNumberDisplay.isNotEmpty)
+        'لوحة ${request.plateNumberDisplay}',
+    ].join(' · ');
+    return GestureDetector(
+      onTap: carImg.isEmpty
+          ? null
+          : () => TaxiImageViewer.open(
+                context,
+                imageData: carImg,
+                title: 'سيارة الكابتن',
+                subtitle: subtitle.isEmpty ? null : subtitle,
+              ),
+      child: Container(
+        padding: const EdgeInsets.all(7),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF7FAF4),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFE3EEDB), width: 1.5),
         ),
+        child: Column(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                height: 56,
+                width: double.infinity,
+                child: carImg.isNotEmpty
+                    ? AppImage(
+                        imageData: carImg,
+                        width: 160,
+                        height: 56,
+                        fit: BoxFit.cover,
+                      )
+                    : Container(
+                        color: const Color(0xFFE4ECE0),
+                        child: const Icon(
+                          Icons.directions_car_rounded,
+                          color: Color(0xFF8AA37C),
+                          size: 30,
+                        ),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              request.vehicleModelDisplay,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF17300E),
+                height: 1.3,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// لوحة رقم السيارة بشكل لوحة عراقية بارزة.
+  Widget _plateBar(TaxiRequest request) {
+    return Container(
+      height: 46,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF1A1A1A), width: 2.5),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(9),
+        child: Row(
+          children: [
+            Expanded(
+              child: Center(
+                child: Text(
+                  request.plateNumberDisplay,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 21,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF111111),
+                    letterSpacing: 3,
+                    height: 1.1,
+                  ),
+                ),
+              ),
+            ),
+            Container(
+              color: const Color(0xFF1A1A1A),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: const Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'رقم',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFFBBBBBB),
+                        height: 1.2,
+                      ),
+                    ),
+                    Text(
+                      'اللوحة',
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        height: 1.2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// شريط الوجهة والأجرة — بدل بطاقة المسار وشريط الموديل القديمَين.
+  Widget _tripStrip(TaxiRequest request, String fareLabel) {
+    final dest = request.isInReturnPhase
+        ? 'نقطة الانطلاق (العودة)'
+        : (request.dropoffAddress.trim().isEmpty
+            ? 'الوجهة'
+            : request.dropoffAddress.trim());
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F8F7),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFD5DDD0)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'الوجهة',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF8A9785),
+                  ),
+                ),
+                Text(
+                  dest,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF17300E),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(width: 1, height: 30, color: const Color(0xFFE2E8DD)),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              const Text(
+                'الأجرة',
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF8A9785),
+                ),
+              ),
+              Text(
+                fareLabel,
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.primary,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -1704,3 +1984,26 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
 }
 
 enum _TrackingBannerTone { info, warn, ok }
+
+/// شارة «موثّق» الخضراء على صورة الكابتن.
+class _VerifiedBadge extends StatelessWidget {
+  const _VerifiedBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 20,
+      height: 20,
+      decoration: BoxDecoration(
+        color: AppColors.primary,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 2),
+      ),
+      child: const Icon(
+        Icons.check_rounded,
+        size: 11,
+        color: Colors.white,
+      ),
+    );
+  }
+}

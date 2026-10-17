@@ -3226,6 +3226,240 @@ async function preRegisterMerchantAccount(adminPhone, payload = {}) {
   };
 }
 
+const RESTAURANT_VENUE_TYPES = new Set(['مطاعم', 'كوفيات', 'مرطبات', 'مخابز ومعجنات']);
+const RESTAURANT_CUISINE_TYPES = new Set(['مشويات', 'وجبات سريعة']);
+
+/**
+ * تسجيل صاحب مطعم من الإدارة مباشرة (هاتف + عنوان + نوع طعام + منيو بأقسام).
+ * ينشئ حساب تاجر مكتمل البنية ومعتمد ويظهر في قائمة مطاعم الزبون فوراً.
+ */
+async function registerRestaurantOwnerAccount(adminPhone, payload = {}) {
+  await assertAdminAccess(adminPhone);
+
+  const rawPhone = String(
+    payload.merchantPhone ?? payload.phone ?? ''
+  ).trim();
+  if (!rawPhone) {
+    throw new Error('رقم الهاتف مطلوب.');
+  }
+
+  const phoneKey = await resolvePhoneKey(rawPhone);
+  const storeName = String(payload.storeName ?? payload.store_name ?? '').trim();
+  const fullName = String(payload.fullName ?? payload.full_name ?? '').trim();
+  const address = String(payload.address ?? '').trim();
+  const cuisine = String(
+    payload.cuisine ??
+      payload.serviceSubCategory ??
+      payload.service_sub_category ??
+      '',
+  ).trim();
+  const venue = String(
+    payload.venue ??
+      payload.restaurantCategory ??
+      payload.restaurant_category ??
+      'مطاعم',
+  ).trim();
+  const note = String(payload.note ?? payload.description ?? '').trim();
+  const latitude = Number(payload.latitude ?? payload.lat);
+  const longitude = Number(payload.longitude ?? payload.lng);
+  const logoImageUrl = String(
+    payload.logoImageUrl ?? payload.logo_image_url ?? '',
+  ).trim();
+  const coverImageUrl = String(
+    payload.coverImageUrl ?? payload.cover_image_url ?? '',
+  ).trim();
+
+  if (!address) {
+    throw new Error('عنوان المطعم مطلوب.');
+  }
+  if (!RESTAURANT_CUISINE_TYPES.has(cuisine)) {
+    throw new Error('يرجى اختيار نوع الطعام: مشويات أو وجبات سريعة.');
+  }
+  if (!RESTAURANT_VENUE_TYPES.has(venue)) {
+    throw new Error('نوع المنشأة غير صالح.');
+  }
+
+  const rawSections = Array.isArray(payload.sections) ? payload.sections : [];
+  if (rawSections.length > 30) {
+    throw new Error('عدد الأقسام كبير جداً (الحد 30).');
+  }
+  const crypto = require('crypto');
+  const sections = [];
+  const sectionItems = [];
+  rawSections.forEach((raw, index) => {
+    const name = String(raw?.name ?? raw?.nameAr ?? '').trim();
+    const items = Array.isArray(raw?.items) ? raw.items : [];
+    if (!name && items.length === 0) return;
+    if (!name) {
+      throw new Error(`القسم رقم ${index + 1} بلا اسم.`);
+    }
+    const sectionId = `sec_${crypto.randomUUID()}`;
+    const sortOrder = sections.length;
+    sections.push({
+      id: sectionId,
+      name_ar: name,
+      nameAr: name,
+      sort_order: sortOrder,
+      sortOrder,
+    });
+    const normalizedItems = [];
+    items.forEach((item) => {
+      const itemName = String(item?.name ?? item?.nameAr ?? '').trim();
+      if (!itemName) return;
+      const price = Number(item?.price);
+      if (!Number.isFinite(price) || price < 0) {
+        throw new Error(`سعر الصنف "${itemName}" غير صالح.`);
+      }
+      normalizedItems.push({
+        name: itemName,
+        price: Math.round(price),
+        description: String(
+          item?.description ?? item?.descriptionAr ?? '',
+        ).trim(),
+        imageUrl: String(item?.imageUrl ?? item?.image_url ?? '').trim(),
+      });
+    });
+    if (normalizedItems.length > 200) {
+      throw new Error(`عدد الأصناف في قسم "${name}" كبير جداً (الحد 200).`);
+    }
+    sectionItems.push({ sectionId, items: normalizedItems });
+  });
+
+  const existingUser = await getAppUser(phoneKey);
+  if (existingUser && String(existingUser.role ?? '').trim() === 'admin') {
+    throw new Error('لا يمكن تسجيل رقم المشرف كتاجر.');
+  }
+
+  const existingProfile = await getMerchantProfile(phoneKey);
+  if (existingProfile) {
+    const existingState = (await getUserState(phoneKey)) || {};
+    if (existingState.merchantProfileComplete === true) {
+      throw new Error('يوجد ملف تاجر مكتمل لهذا الرقم بالفعل.');
+    }
+    const existingStoreName = String(existingProfile.store_name ?? '').trim();
+    if (existingStoreName && !existingState.adminPreRegisteredMerchant) {
+      throw new Error('يوجد ملف تاجر مكتمل لهذا الرقم بالفعل.');
+    }
+  }
+
+  const resolvedStoreName =
+    storeName || fullName || `مطعم ${phoneKey.slice(-4)}`;
+
+  if (!existingUser) {
+    await saveAppUser(phoneKey, {
+      role: 'merchant',
+      account_type: 'marketplace',
+      full_name: fullName || undefined,
+    });
+  } else {
+    const patch = {};
+    if (fullName && !String(existingUser.full_name ?? '').trim()) {
+      patch.full_name = fullName;
+    }
+    if (!String(existingUser.account_type ?? '').trim()) {
+      patch.account_type = 'marketplace';
+    }
+    if (Object.keys(patch).length > 0) {
+      await saveAppUser(phoneKey, patch);
+    }
+  }
+
+  await saveMerchantProfile(phoneKey, {
+    store_name: resolvedStoreName,
+    description: note || undefined,
+    primary_service_id: 'restaurant',
+    service_ids: ['restaurant'],
+    active_service_id: 'restaurant',
+    restaurant_category: venue,
+    service_sub_category: cuisine,
+    address,
+    latitude: Number.isFinite(latitude) && latitude ? latitude : undefined,
+    longitude: Number.isFinite(longitude) && longitude ? longitude : undefined,
+    is_approved: true,
+    approval_status: 'approved',
+    is_open: true,
+    admin_pre_registered: true,
+    _adminModerationBypass: true,
+    product_sections: sections.length > 0 ? sections : undefined,
+    logo_image_url: logoImageUrl || undefined,
+    cover_image_url: coverImageUrl || undefined,
+  });
+
+  const { saveMerchantProduct } = require('./merchants');
+  let createdProducts = 0;
+  for (const group of sectionItems) {
+    for (const item of group.items) {
+      await saveMerchantProduct(
+        phoneKey,
+        {
+          name_ar: item.name,
+          name_en: item.name,
+          description_ar: item.description,
+          description_en: item.description,
+          price: item.price,
+          image_url: item.imageUrl || undefined,
+          category: 'restaurant',
+          service_id: 'restaurant',
+          section_id: group.sectionId,
+          is_available: true,
+          is_approved: true,
+          approval_status: 'approved',
+        },
+        { adminSave: true },
+      );
+      createdProducts += 1;
+    }
+  }
+
+  const merchantStoreStub = {
+    category: 'restaurant',
+    serviceIds: ['restaurant'],
+    service_ids: ['restaurant'],
+    activeServiceId: 'restaurant',
+    active_service_id: 'restaurant',
+    primary_service_id: 'restaurant',
+    isApproved: true,
+    approvalStatus: 'approved',
+    adminPreRegistered: true,
+    admin_pre_registered: true,
+    name: resolvedStoreName,
+    store_name: resolvedStoreName,
+    address,
+    restaurantCategory: venue,
+    restaurant_category: venue,
+    serviceSubCategory: cuisine,
+    service_sub_category: cuisine,
+    productSections: sections,
+    product_sections: sections,
+  };
+
+  const merchantState = (await getUserState(phoneKey)) || {};
+  await saveUserState(phoneKey, {
+    ...merchantState,
+    userRole: merchantState.userRole || merchantState.user_role || 'merchant',
+    user_role: merchantState.user_role || merchantState.userRole || 'merchant',
+    merchantProfileComplete: false,
+    merchantStore: merchantStoreStub,
+    adminPreRegisteredMerchant: true,
+    adminPreRegisteredAt: nowIso(),
+    adminPreRegisteredBy: adminPhone,
+    multiRoleAccount: true,
+  });
+
+  return {
+    success: true,
+    phone: phoneKey,
+    storeName: resolvedStoreName,
+    primaryServiceId: 'restaurant',
+    venue,
+    cuisine,
+    address,
+    sectionsCount: sections.length,
+    productsCount: createdProducts,
+    merchantProfileComplete: false,
+  };
+}
+
 async function updateProfessionalCategoryByAdmin(adminPhone, payload = {}) {
   await assertAdminAccess(adminPhone);
 
@@ -5509,6 +5743,7 @@ module.exports = {
   ensurePlatformAdminAccess,
   assertPlatformAdminAccess,
   preRegisterMerchantAccount,
+  registerRestaurantOwnerAccount,
   updateMerchantCategoryByAdmin,
   updateProfessionalCategoryByAdmin,
   preRegisterCustomerAccount,

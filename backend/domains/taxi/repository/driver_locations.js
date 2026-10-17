@@ -139,7 +139,7 @@ async function setDriverOnlineLegacy(driverPhone, isOnline) {
 }
 
 async function getFreshDriverLocation(driverPhone, maxAgeMs = 120_000) {
-  const phone = await resolvePhoneKey(driverPhone);
+  const phone = normalizeDriverPhoneFast(driverPhone);
   if (!phone) return null;
 
   const cached = await withRedis(async (client) => client.get(`taxi:driver:${phone}:location`), null);
@@ -160,12 +160,14 @@ async function getFreshDriverLocation(driverPhone, maxAgeMs = 120_000) {
     .from('driver_locations')
     .select('lat,lng,location_updated_at,updated_at')
     .in('phone', variants)
-    .maybeSingle();
+    .order('location_updated_at', { ascending: false })
+    .limit(1);
   if (error) throw new Error(error.message);
-  const updatedAt = data?.location_updated_at || data?.updated_at;
+  const latest = data?.[0];
+  const updatedAt = latest?.location_updated_at || latest?.updated_at;
   const age = updatedAt ? Date.now() - Date.parse(updatedAt) : Number.POSITIVE_INFINITY;
-  if (Number(data?.lat) && Number(data?.lng) && age >= 0 && age <= maxAgeMs) {
-    return { lat: Number(data.lat), lng: Number(data.lng), updatedAt };
+  if (Number(latest?.lat) && Number(latest?.lng) && age >= 0 && age <= maxAgeMs) {
+    return { lat: Number(latest.lat), lng: Number(latest.lng), updatedAt };
   }
   return null;
 }

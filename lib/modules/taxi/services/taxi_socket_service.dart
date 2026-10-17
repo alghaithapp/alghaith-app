@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import '../../../../core/config/app_config.dart';
+import '../../../../core/utils/phone_utils.dart';
 
 /// اتصال Socket.io للطلبات الفورية في خدمة التكسي.
 ///
@@ -49,6 +50,11 @@ class TaxiSocketService {
     if (digits.length < 10) return null;
     final last10 = digits.substring(digits.length - 10);
     return 'driver:+964$last10';
+  }
+
+  static String customerRoom(String phone) {
+    final normalized = PhoneUtils.normalize(phone);
+    return normalized.isEmpty ? '' : 'customer:$normalized';
   }
 
   /// ربط الكابتن: ينضم لغرفة نوعه (وغرفته الشخصية إن وُجد الرقم) ويستمع لطلبات جديدة.
@@ -101,6 +107,7 @@ class TaxiSocketService {
       });
     }
     _connect();
+    if (isConnected) rejoin();
   }
 
   /// ربط الزبون: ينضم لغرفته ويستمع لتحديثات حالة الرحلة وموقع الكابتن.
@@ -109,9 +116,8 @@ class TaxiSocketService {
     required void Function(Map<String, dynamic> data) onStatus,
     void Function(Map<String, dynamic> data)? onLocation,
   }) {
-    final digits = phone.trim().replaceAll(RegExp(r'\D'), '');
-    final normalized = digits.startsWith('964') ? digits : '964$digits';
-    final room = 'customer:+$normalized';
+    final room = customerRoom(phone);
+    if (room.isEmpty) return;
     _addOnConnect(() {
       _socket?.emit('join', room);
     });
@@ -126,6 +132,7 @@ class TaxiSocketService {
       });
     }
     _connect();
+    if (isConnected) _socket?.emit('join', room);
   }
 
   /// إرسال أمر/فعل عبر الـ Socket (قبول، استلام زبون، إكمال...):

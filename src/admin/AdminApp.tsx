@@ -40,6 +40,10 @@ const RegisterMerchantPage = lazyNamed(
   () => import('./features/merchants/RegisterMerchantPage'),
   'RegisterMerchantPage',
 );
+const RegisterRestaurantPage = lazyNamed(
+  () => import('./features/merchants/RegisterRestaurantPage'),
+  'RegisterRestaurantPage',
+);
 const RegisterDoctorPage = lazyNamed(
   () => import('./features/doctors/RegisterDoctorPage'),
   'RegisterDoctorPage',
@@ -303,6 +307,7 @@ function ProtectedRoutes() {
         <Route path="customers/new" element={<RegisterCustomerPage />} />
         <Route path="merchants" element={<MerchantsPage />} />
         <Route path="merchants/new" element={<RegisterMerchantPage />} />
+        <Route path="restaurants/new" element={<RegisterRestaurantPage />} />
         <Route path="merchants/:phone" element={<MerchantDetailPage />} />
         <Route path="admins" element={<AdminsPage />} />
         <Route path="notifications" element={<PushNotificationsPage />} />

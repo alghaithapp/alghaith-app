@@ -11,6 +11,7 @@
  */
 
 const crypto = require('crypto');
+const { normalizePhoneToE164 } = require('./phone_e164');
 
 const MIN_KEY_LENGTH = 24;
 /** مفاتيح معروفة/قديمة — مرفوضة حتى لو طُبّقت يدوياً في البيئة */
@@ -139,7 +140,8 @@ function driverRoom(phone) {
 
 /** غرفة الزبون (تُحجز عند تسجيل دخول الزبون في التطبيق). */
 function customerRoom(phone) {
-  return `customer:${String(phone || '').trim()}`;
+  const normalized = normalizePhoneToE164(phone) || String(phone || '').trim();
+  return normalized ? `customer:${normalized}` : '';
 }
 
 /** غرفة رحلة محددة (التتبع اللحظي للكابتن). */

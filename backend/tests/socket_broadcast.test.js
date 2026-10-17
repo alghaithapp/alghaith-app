@@ -1,6 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { getBroadcastConfig, MIN_KEY_LENGTH } = require('../lib/socket_broadcast');
+const { getBroadcastConfig, customerRoom, MIN_KEY_LENGTH } = require('../lib/socket_broadcast');
+
+test('customer location broadcasts use the same room for local and international phones', () => {
+  assert.equal(customerRoom('07744009992'), 'customer:+9647744009992');
+  assert.equal(customerRoom('+9647744009992'), customerRoom('07744009992'));
+});
 
 test('rejects missing or short key and non-https url', () => {
   assert.equal(getBroadcastConfig({}).ok, false);

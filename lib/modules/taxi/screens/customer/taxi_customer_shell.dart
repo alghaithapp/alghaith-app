@@ -68,12 +68,6 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
     final provider = context.read<TaxiProvider>();
     final phone = context.authProvider.authPhone;
     provider.startPolling(phone: phone);
-    await provider.loadActiveRequest();
-    await provider.loadHistory();
-    await provider.loadFavoritePlaces();
-    await provider.checkPendingRating();
-
-    // اتصال Socket.io لحظي: حالة الرحلة + موقع الكابتن للخريطة الفورية.
     if (phone != null && phone.trim().isNotEmpty) {
       TaxiSocketService.instance.connectCustomer(
         phone: phone,
@@ -87,6 +81,10 @@ class _TaxiCustomerShellState extends State<TaxiCustomerShell> {
         },
       );
     }
+    await provider.loadActiveRequest();
+    await provider.loadHistory();
+    await provider.loadFavoritePlaces();
+    await provider.checkPendingRating();
   }
 
   @override

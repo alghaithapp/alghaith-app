@@ -66,6 +66,7 @@ const {
   saveUserState,
   deleteUserState,
   preRegisterMerchantAccount,
+  registerRestaurantOwnerAccount,
   updateMerchantCategoryByAdmin,
   updateProfessionalCategoryByAdmin,
   updateMerchantProfileByAdmin,
@@ -970,6 +971,30 @@ router.post('/admin/merchant-pre-register', async (req, res) => {
           message.includes('لا يمكن') ||
           message.includes('مطلوب') ||
           message.includes('غير صالح')
+        ? 400
+        : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+router.post('/admin/restaurant-owner-register', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canRegister');
+    const result = await registerRestaurantOwnerAccount(phone, req.body || {});
+    return res.json(result);
+  } catch (error) {
+    console.error('restaurant owner register error:', error);
+    const message = error?.message || 'Failed to register restaurant owner.';
+    const status = message.includes('Admin access')
+      ? 403
+      : message.includes('بالفعل') ||
+          message.includes('لا يمكن') ||
+          message.includes('مطلوب') ||
+          message.includes('غير صالح') ||
+          message.includes('يرجى') ||
+          message.includes('بلا اسم')
         ? 400
         : 500;
     return res.status(status).json({ message });

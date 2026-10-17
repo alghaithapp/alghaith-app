@@ -12,6 +12,14 @@ const LATE_ETA_FACTOR = 1.6;
 const AVG_SPEED_KMH = 28;
 /** هامش إضافي على تقدير وصول الكابتن (خط مستقيم بسرعة ثابتة). */
 const LIVE_ETA_BUFFER_FACTOR = 1.3;
+const ACTIVE_LOCATION_STATUSES = new Set([
+  'accepted', 'on_way', 'arrived', 'picked_up', 'in_progress',
+  'cancel_requested', 'return_waiting', 'return_on_way', 'return_arrived',
+]);
+
+function canTrackDriverLocation(statusKey) {
+  return ACTIVE_LOCATION_STATUSES.has(String(statusKey || '').trim());
+}
 
 /** يمنع إرسال نفس إشعار القرب/التأخر أكثر من مرة أثناء تحديثات موقع متزامنة. */
 const notifyClaimLocks = new Set();
@@ -224,6 +232,7 @@ async function maybeNotifyProximityAndDelay(row, meta, nextPayload) {
 module.exports = {
   PENDING_AUTO_CANCEL_MS,
   MIN_TRIP_DISTANCE_KM,
+  canTrackDriverLocation,
   haversineDistance,
   estimateDrivingSeconds,
   computeLiveEta,

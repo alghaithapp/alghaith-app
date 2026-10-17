@@ -146,6 +146,7 @@ export function accessKeyForPath(pathname: string): AdminAccessKey | null {
   if (p.startsWith('/admin/support-chat')) return 'supportChat';
   if (p.startsWith('/admin/moderation')) return 'moderation';
   if (p.startsWith('/admin/accounts')) return 'accounts';
+  if (p.startsWith('/admin/restaurants/new')) return 'merchantRegister';
   if (p.startsWith('/admin/merchants/new')) return 'merchantRegister';
   if (p.startsWith('/admin/merchants')) return 'merchants';
   if (p.startsWith('/admin/drivers/new')) return 'driverRegister';
