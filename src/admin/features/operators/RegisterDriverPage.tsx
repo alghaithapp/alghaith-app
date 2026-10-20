@@ -161,16 +161,16 @@ export function RegisterDriverPage() {
                     />
                     <button
                       type="button"
-                      className="adm-btn adm-btn-sm adm-btn-secondary"
+                      className="adm-btn adm-btn-xs adm-btn-secondary"
                       disabled={docBusy !== null}
                       onClick={() => docInputs.current[def.key]?.click()}
                     >
-                      <Upload size={14} /> {url ? 'استبدال' : 'رفع'}
+                      <Upload size={11} /> {url ? 'استبدال' : 'رفع'}
                     </button>
                     {url ? (
                       <button
                         type="button"
-                        className="adm-btn adm-btn-sm adm-btn-danger"
+                        className="adm-btn adm-btn-xs adm-btn-danger"
                         disabled={docBusy !== null}
                         onClick={() =>
                           setDocuments((current) => {
@@ -180,7 +180,7 @@ export function RegisterDriverPage() {
                           })
                         }
                       >
-                        <X size={14} /> إزالة
+                        <X size={11} /> إزالة
                       </button>
                     ) : null}
                   </div>

@@ -383,6 +383,13 @@
   font-size: 0.82rem;
 }
 
+.adm-btn-xs {
+  padding: 3px 7px;
+  font-size: 0.72rem;
+  gap: 4px;
+  min-height: 0;
+}
+
 .adm-nav-group {
   margin-top: 6px;
   padding-top: 6px;

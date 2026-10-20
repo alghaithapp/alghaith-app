@@ -120,27 +120,27 @@ export function OperatorDocumentsPanel({ kind, row, canEdit }: Props) {
                 />
                 <button
                   type="button"
-                  className="adm-btn adm-btn-sm adm-btn-secondary"
+                  className="adm-btn adm-btn-xs adm-btn-secondary"
                   disabled={busyKey !== null}
                   onClick={() => inputs.current[item.key]?.click()}
                 >
                   {busyKey === item.key ? (
-                    <LoaderCircle size={14} className="spin" />
+                    <LoaderCircle size={11} className="spin" />
                   ) : item.url ? (
-                    <RefreshCw size={14} />
+                    <RefreshCw size={11} />
                   ) : (
-                    <Upload size={14} />
+                    <Upload size={11} />
                   )}
                   {item.url ? ' استبدال' : ' رفع'}
                 </button>
                 {item.url ? (
                   <button
                     type="button"
-                    className="adm-btn adm-btn-sm adm-btn-danger"
+                    className="adm-btn adm-btn-xs adm-btn-danger"
                     disabled={busyKey !== null}
                     onClick={() => void remove(item.key, item.label)}
                   >
-                    <X size={14} /> حذف
+                    <X size={11} /> حذف
                   </button>
                 ) : null}
               </div>
