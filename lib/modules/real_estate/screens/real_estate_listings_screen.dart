@@ -895,6 +895,7 @@ class _PropertyCard extends StatelessWidget {
                     chatLabel: isRent ? 'استفسار إيجار' : 'مراسلة',
                     callLabel: 'اتصال',
                     merchantProfile: merchant,
+                    externalContact: true,
                   ),
                 ],
               ],

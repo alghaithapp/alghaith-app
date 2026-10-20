@@ -354,6 +354,7 @@ class _RealEstateDetailScreenState extends State<RealEstateDetailScreen> {
                   chatLabel: _isRent ? 'استفسار إيجار' : 'مراسلة',
                   callLabel: 'اتصال',
                   merchantProfile: merchant,
+                  externalContact: true,
                 ),
               ),
             ),

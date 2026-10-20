@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
+import '../core/utils/phone_utils.dart';
 import '../utils/call_navigation.dart';
 import '../modules/chat/utils/chat_navigation.dart';
 import '../utils/guest_gate.dart';
+import '../utils/helpers.dart';
 import '../utils/merchant_profile_fields.dart';
 import '../utils/store_chat_thread.dart';
 
@@ -18,6 +20,8 @@ class InternalContactButtons extends StatelessWidget {
   final Map<String, dynamic>? merchantProfile;
   /// true = زرّان ممتلئان تركوازيان (موكاب الصيدلية/العيادة/الصالون)
   final bool filledPair;
+  /// true = عند الضغط يظهر اختيار: داخل التطبيق أو خارجية (واتساب / اتصال هاتفي)
+  final bool externalContact;
 
   const InternalContactButtons({
     super.key,
@@ -29,6 +33,7 @@ class InternalContactButtons extends StatelessWidget {
     this.callLabel = 'اتصال',
     this.merchantProfile,
     this.filledPair = false,
+    this.externalContact = false,
   });
 
   factory InternalContactButtons.order({
@@ -76,6 +81,7 @@ class InternalContactButtons extends StatelessWidget {
     String chatLabel = 'مراسلة',
     String callLabel = 'اتصال',
     bool filledPair = false,
+    bool externalContact = false,
   }) {
     final phone = merchantPhone.trim();
     final threadId = StoreChatThread.buildId(
@@ -93,6 +99,7 @@ class InternalContactButtons extends StatelessWidget {
       chatLabel: chatLabel,
       callLabel: callLabel,
       filledPair: filledPair,
+      externalContact: externalContact,
     );
   }
 
@@ -130,6 +137,128 @@ class InternalContactButtons extends StatelessWidget {
       otherPartyName: otherPartyName,
       receiverPhone: receiverPhone,
       merchantProfile: merchantProfile,
+    );
+  }
+
+  String get _waPhone {
+    final normalized = PhoneUtils.normalize(receiverPhone ?? '');
+    return normalized.replaceAll('+', '');
+  }
+
+  void _openWhatsApp() {
+    final wa = _waPhone;
+    if (wa.isEmpty) return;
+    AppHelpers.launchWhatsApp(wa, 'مرحباً، بخصوص إعلانك في تطبيق الغيث.');
+  }
+
+  void _showContactSheet(
+    BuildContext context, {
+    required String title,
+    required List<Widget> options,
+  }) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+              ...options,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sheetOption({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    Color? color,
+  }) {
+    return ListTile(
+      leading: Icon(icon, color: color ?? AppColors.primary),
+      title: Text(
+        label,
+        style: const TextStyle(fontFamily: 'Cairo', fontSize: 14),
+      ),
+      onTap: onTap,
+    );
+  }
+
+  void _onChatPressed(BuildContext context) {
+    if (!externalContact || _waPhone.isEmpty) {
+      _openChat(context);
+      return;
+    }
+    _showContactSheet(
+      context,
+      title: 'مراسلة $otherPartyName',
+      options: [
+        _sheetOption(
+          icon: Icons.chat_bubble_outline,
+          label: 'مراسلة داخل التطبيق',
+          onTap: () {
+            Navigator.of(context).pop();
+            _openChat(context);
+          },
+        ),
+        _sheetOption(
+          icon: Icons.message,
+          label: 'مراسلة عبر واتساب',
+          color: const Color(0xFF25D366),
+          onTap: () {
+            Navigator.of(context).pop();
+            _openWhatsApp();
+          },
+        ),
+      ],
+    );
+  }
+
+  void _onCallPressed(BuildContext context) {
+    final externalPhone = (receiverPhone ?? '').trim();
+    if (!externalContact || externalPhone.isEmpty) {
+      _startCall(context);
+      return;
+    }
+    _showContactSheet(
+      context,
+      title: 'اتصال بـ $otherPartyName',
+      options: [
+        _sheetOption(
+          icon: Icons.call,
+          label: 'اتصال داخل التطبيق',
+          onTap: () {
+            Navigator.of(context).pop();
+            _startCall(context);
+          },
+        ),
+        _sheetOption(
+          icon: Icons.phone_forwarded,
+          label: 'اتصال خارج التطبيق',
+          onTap: () {
+            Navigator.of(context).pop();
+            AppHelpers.makePhoneCall(externalPhone);
+          },
+        ),
+      ],
     );
   }
 
@@ -173,7 +302,7 @@ class InternalContactButtons extends StatelessWidget {
     final blockedMessage = _callsBlockedMessage;
     final chatBtn = filledPair
         ? FilledButton.icon(
-            onPressed: () => _openChat(context),
+            onPressed: () => _onChatPressed(context),
             icon: const Icon(Icons.chat_bubble_outline, size: 16),
             label: Text(
               chatLabel,
@@ -193,7 +322,7 @@ class InternalContactButtons extends StatelessWidget {
             ),
           )
         : OutlinedButton.icon(
-            onPressed: () => _openChat(context),
+            onPressed: () => _onChatPressed(context),
             icon: const Icon(Icons.chat_bubble_outline, size: 16),
             label: Text(
               chatLabel,
@@ -214,7 +343,7 @@ class InternalContactButtons extends StatelessWidget {
           );
     final callBtn = filledPair
         ? FilledButton.icon(
-            onPressed: () => _startCall(context),
+            onPressed: () => _onCallPressed(context),
             icon: const Icon(Icons.call, size: 16),
             label: Text(
               callLabel,
@@ -234,7 +363,7 @@ class InternalContactButtons extends StatelessWidget {
             ),
           )
         : OutlinedButton.icon(
-            onPressed: () => _startCall(context),
+            onPressed: () => _onCallPressed(context),
             icon: const Icon(Icons.call, size: 16),
             label: Text(
               callLabel,
