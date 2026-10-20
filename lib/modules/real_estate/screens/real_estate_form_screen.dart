@@ -47,6 +47,7 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
   final _floorsController = TextEditingController();
   final _areaController = TextEditingController();
   final _priceController = TextEditingController();
+  final _descriptionController = TextEditingController();
 
   final List<String?> _galleryImages =
       List<String?>.filled(_maxGalleryImages, null);
@@ -70,6 +71,7 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
     _floorsController.text = item?.floorCount?.toString() ?? '';
     _areaController.text = item?.areaSquareMeter?.toString() ?? '';
     _priceController.text = item?.price.toString() ?? '';
+    _descriptionController.text = item?.descriptionAr.trim() ?? '';
     _selectedSubCategoryId =
         item?.subCategory ?? widget.initialSubCategoryId ?? 'house';
     _videoUrl = item?.videoUrl?.trim().isNotEmpty == true
@@ -95,6 +97,7 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
     _floorsController.dispose();
     _areaController.dispose();
     _priceController.dispose();
+    _descriptionController.dispose();
     super.dispose();
   }
 
@@ -260,6 +263,18 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
                                 }
                                 return null;
                               },
+                            ),
+                            _buildField(
+                              label: 'تفاصيل العقار',
+                              controller: _descriptionController,
+                              hint: 'اكتب وصفاً كاملاً للعقار: عدد الغرف، الحمامات، الحالة، الملاحق...',
+                              maxLines: 4,
+                              validator: (value) =>
+                                  (value == null || value.trim().isEmpty)
+                                      ? 'أدخل تفاصيل العقار'
+                                      : value.trim().length < 10
+                                          ? 'التفاصيل قصيرة جداً — اكتب وصفاً أوضح'
+                                          : null,
                             ),
                           ],
                         ),
@@ -486,7 +501,10 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
     final area = int.parse(_areaController.text.trim());
     final price = int.parse(_priceController.text.trim());
     final title = '${selectedSubCategory.titleAr} — $neighborhood';
+    // وصف حر من الناشر + ملخص آلي بالحقول المهيكلة.
     final description = [
+      _descriptionController.text.trim(),
+      '',
       'الحي: $neighborhood',
       'الواجهة: $facade',
       'النزال: $floors',
@@ -750,6 +768,7 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
     required String? Function(String?) validator,
     String? hint,
     TextInputType keyboardType = TextInputType.text,
+    int maxLines = 1,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -781,6 +800,7 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
             controller: controller,
             keyboardType: keyboardType,
             validator: validator,
+            maxLines: maxLines,
             style: const TextStyle(
               fontFamily: 'Cairo',
               fontWeight: FontWeight.w700,
