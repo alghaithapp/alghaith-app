@@ -1480,6 +1480,56 @@ export async function uploadMerchantImage(
   throw new Error('لم يتم استلام رابط الصورة من الخادم.');
 }
 
+export async function uploadOperatorDocumentImage(
+  token: string,
+  file: File,
+  ownerType: 'driver' | 'courier',
+  ownerId: string,
+): Promise<string> {
+  const imageBase64 = await fileToBase64(file);
+  const result = await request<{
+    url?: string;
+    urls?: Record<string, string>;
+  }>(DATABASE_API_BASE_URL, '/db/media/upload', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({
+      imageBase64,
+      ownerType,
+      ownerId: ownerId.trim(),
+      role: 'documents',
+    }),
+  });
+
+  const direct = result.url?.trim();
+  if (direct) return direct;
+  const urls = result.urls || {};
+  for (const key of ['512', '256', 'thumbnail', 'original']) {
+    const candidate = urls[key]?.trim();
+    if (candidate) return candidate;
+  }
+  throw new Error('لم يتم استلام رابط الصورة من الخادم.');
+}
+
+export async function saveOperatorDocuments(
+  token: string,
+  payload: {
+    phone: string;
+    kind: 'driver' | 'courier';
+    documents: Partial<Record<import('./admin-types').OperatorDocumentKey, string>>;
+  },
+) {
+  return request<{ success: boolean; documents: Record<string, string> }>(
+    DATABASE_API_BASE_URL,
+    '/db/admin/operator-documents',
+    {
+      method: 'PUT',
+      token,
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
 export async function markSupportThreadRead(token: string, userPhone: string) {
   const encoded = encodeURIComponent(userPhone.trim());
   return request<{ success: boolean }>(

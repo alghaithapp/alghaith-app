@@ -70,6 +70,7 @@ const {
   driverApprovalStatus,
   driverRejectionMessage,
   mapDriverForAdmin,
+  OPERATOR_DOCUMENT_KEYS,
 } = require('./couriers_drivers');
 const {
   readOrderMeta,
@@ -3857,6 +3858,73 @@ async function updateMerchantProfileByAdmin(adminPhone, merchantPhone, patch = {
   };
 }
 
+/**
+ * يعقّم خريطة مستندات المشغل القادمة من الإدارة — يقبل فقط المفاتيح
+ * المعروفة وروابط http(s). القيمة الفارغة تمسح المستند.
+ */
+function sanitizeOperatorDocuments(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
+  const out = {};
+  for (const key of OPERATOR_DOCUMENT_KEYS) {
+    if (!(key in input)) continue;
+    const url = String(input[key] ?? '').trim();
+    if (url && !/^https?:\/\//i.test(url)) {
+      throw new Error(`رابط المستند (${key}) غير صالح.`);
+    }
+    out[key] = url;
+  }
+  return out;
+}
+
+/**
+ * تحديث مستندات سائق/مندوب من لوحة الإدارة — يدمج الروابط في الملف
+ * ويعيد خريطة المستندات النهائية.
+ */
+async function updateOperatorDocuments(adminPhone, payload = {}) {
+  await assertAdminAccess(adminPhone);
+
+  const rawPhone = String(
+    payload.phone ?? payload.driverPhone ?? payload.courierPhone ?? '',
+  ).trim();
+  if (!rawPhone) {
+    throw new Error('رقم الهاتف مطلوب.');
+  }
+  const kind = String(payload.kind ?? 'driver').trim().toLowerCase();
+  if (kind !== 'driver' && kind !== 'courier') {
+    throw new Error('نوع المشغل غير صالح.');
+  }
+  const patch = sanitizeOperatorDocuments(payload.documents);
+  if (Object.keys(patch).length === 0) {
+    throw new Error('لا توجد مستندات صالحة للتحديث.');
+  }
+
+  const phoneKey = await resolvePhoneKey(rawPhone);
+  const existing =
+    kind === 'driver'
+      ? await getDriverProfile(phoneKey)
+      : await getCourierProfile(phoneKey);
+  if (!existing) {
+    throw new Error('لا يوجد ملف لهذا الرقم بعد.');
+  }
+
+  const saved =
+    kind === 'driver'
+      ? await saveDriverProfile(phoneKey, patch)
+      : await saveCourierProfile(phoneKey, patch);
+
+  // مزامنة نسخة app_state حتى تراها شاشة الملف في التطبيق فوراً.
+  const stateKey = kind === 'driver' ? 'driverProfile' : 'courierProfile';
+  const existingState = (await getUserState(phoneKey)) || {};
+  await saveUserState(phoneKey, { ...existingState, [stateKey]: saved });
+
+  const documents = {};
+  for (const key of OPERATOR_DOCUMENT_KEYS) {
+    const url = String(saved?.[key] ?? '').trim();
+    if (url) documents[key] = url;
+  }
+  return { success: true, phone: phoneKey, kind, documents };
+}
+
 async function preRegisterDriverAccount(adminPhone, payload = {}) {
   await assertAdminAccess(adminPhone);
 
@@ -3871,6 +3939,7 @@ async function preRegisterDriverAccount(adminPhone, payload = {}) {
   }
 
   const note = String(payload.note ?? payload.notes ?? '').trim();
+  const documents = sanitizeOperatorDocuments(payload.documents);
   const taxiTypeRaw = String(payload.taxiType ?? payload.taxi_type ?? 'economic')
     .trim()
     .toLowerCase();
@@ -3921,6 +3990,7 @@ async function preRegisterDriverAccount(adminPhone, payload = {}) {
     available: false,
     adminPreRegistered: true,
     adminNote: note || undefined,
+    ...documents,
   });
 
   await saveUserState(phoneKey, {
@@ -5747,6 +5817,7 @@ module.exports = {
   updateMerchantCategoryByAdmin,
   updateProfessionalCategoryByAdmin,
   preRegisterCustomerAccount,
+  updateOperatorDocuments,
   preRegisterDriverAccount,
   preRegisterCourierAccount,
   preRegisterProfessionalAccount,

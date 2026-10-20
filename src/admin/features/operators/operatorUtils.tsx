@@ -1,7 +1,32 @@
-import type { CourierSummary, DriverSummary, OperatorDocuments } from '../../../admin-types';
+import type {
+  CourierSummary,
+  DriverSummary,
+  OperatorDocumentKey,
+  OperatorDocuments,
+} from '../../../admin-types';
 import { AdminAvatar } from '../../components/AdminAvatar';
 
 export type OperatorKind = 'driver' | 'courier';
+
+export interface OperatorDocumentDef {
+  key: OperatorDocumentKey;
+  label: string;
+}
+
+/** المستندات المطلوبة لكل نوع مشغل — ترتيب العرض في اللوحة ونموذج التسجيل. */
+export function operatorDocumentDefs(kind: OperatorKind): OperatorDocumentDef[] {
+  const vehicleLabel = kind === 'driver' ? 'صورة السيارة' : 'صورة الدراجة';
+  const regLabel = kind === 'driver' ? 'سنوية السيارة' : 'سنوية المركبة';
+  return [
+    { key: 'profileImage', label: 'صورة شخصية' },
+    { key: kind === 'driver' ? 'carImage' : 'vehicleImage', label: vehicleLabel },
+    { key: 'idFrontImage', label: 'هوية (الوجه)' },
+    { key: 'idBackImage', label: 'هوية (الظهر)' },
+    { key: 'residenceCardImage', label: 'بطاقة السكن' },
+    { key: 'vehicleRegFrontImage', label: `${regLabel} (الوجه)` },
+    { key: 'vehicleRegBackImage', label: `${regLabel} (الظهر)` },
+  ];
+}
 export type OperatorFilter = 'all' | 'pending' | 'approved' | 'rejected' | 'suspended';
 
 export function operatorAvatarUrl(row: DriverSummary | CourierSummary) {
@@ -55,7 +80,7 @@ export function OperatorAvatar({ row }: { row: DriverSummary | CourierSummary })
 export function operatorDocumentItems(
   kind: OperatorKind,
   row: DriverSummary | CourierSummary,
-): Array<{ label: string; url?: string }> {
+): Array<{ key: OperatorDocumentKey; label: string; url?: string }> {
   const docs: OperatorDocuments = {
     ...(row.documents || {}),
   };
@@ -68,15 +93,14 @@ export function operatorDocumentItems(
     if (!docs.vehicleImage && courier.vehicleImage) docs.vehicleImage = courier.vehicleImage;
   }
 
-  return [
-    { label: 'صورة شخصية', url: docs.profileImage },
-    { label: kind === 'driver' ? 'صورة السيارة' : 'صورة الدراجة', url: docs.carImage || docs.vehicleImage },
-    { label: 'هوية (الوجه)', url: docs.idFrontImage },
-    { label: 'هوية (الظهر)', url: docs.idBackImage },
-    { label: 'بطاقة السكن', url: docs.residenceCardImage },
-    { label: 'سنوية السيارة (الوجه)', url: docs.vehicleRegFrontImage },
-    { label: 'سنوية السيارة (الظهر)', url: docs.vehicleRegBackImage },
-  ];
+  return operatorDocumentDefs(kind).map((def) => ({
+    key: def.key,
+    label: def.label,
+    url:
+      def.key === 'carImage'
+        ? docs.carImage || docs.vehicleImage
+        : docs[def.key],
+  }));
 }
 
 export function matchesOperatorFilter(

@@ -216,6 +216,7 @@ function mapDriverForAdmin(phone, user, profile) {
 }
 
 module.exports = {
+  OPERATOR_DOCUMENT_KEYS,
   readCourierProfileFromState,
   isCourierProfileComplete,
   isCourierApproved,

@@ -278,12 +278,24 @@ export interface MerchantPreRegisterResponse {
   storeName: string;
 }
 
+export type OperatorDocumentKey =
+  | 'profileImage'
+  | 'vehicleImage'
+  | 'carImage'
+  | 'idFrontImage'
+  | 'idBackImage'
+  | 'residenceCardImage'
+  | 'vehicleRegFrontImage'
+  | 'vehicleRegBackImage';
+
 export interface DriverPreRegisterPayload {
   driverPhone: string;
   fullName: string;
   note?: string;
   /** economic | starx11 — نوع مركبة الكابتن للمطابقة مع طلبات الزبون */
   taxiType?: string;
+  /** روابط مستندات الكابتن المرفوعة مسبقاً عبر /db/media/upload */
+  documents?: Partial<Record<OperatorDocumentKey, string>>;
 }
 
 export interface DriverPreRegisterResponse {

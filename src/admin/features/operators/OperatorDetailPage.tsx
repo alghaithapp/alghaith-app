@@ -13,15 +13,14 @@ import {
   toggleDriverApproval,
 } from '../../../admin-api';
 import type { CourierSummary, DriverSummary } from '../../../admin-types';
-import { AdminMediaGallery } from '../../components/AdminAvatar';
 import { WhatsAppButton } from '../../components/WhatsAppButton';
 import { formatAdminDateTime } from '../../utils/formatNumbers';
 import { googleMapsPinUrl, isValidMapCoord } from '../../utils/googleMaps';
 import { useAdminToken, useAuth } from '../../context/AuthContext';
+import { OperatorDocumentsPanel } from './OperatorDocumentsPanel';
 import {
   ApprovalStatusBadge,
   OperatorAvatar,
-  operatorDocumentItems,
   taxiTypeLabel,
   type OperatorKind,
 } from './operatorUtils';
@@ -265,7 +264,11 @@ export function OperatorDetailPage({ kind }: Props) {
 
       <div className="adm-card" style={{ marginBottom: 16 }}>
         <h3 style={{ marginTop: 0 }}>الصور والمستندات</h3>
-        <AdminMediaGallery items={operatorDocumentItems(kind, row)} />
+        <OperatorDocumentsPanel
+          kind={kind}
+          row={row}
+          canEdit={hasPermission('canApprove')}
+        />
       </div>
 
       {(hasPermission('canApprove') || hasPermission('canSuspend')) && (

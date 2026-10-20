@@ -72,6 +72,7 @@ const {
   updateMerchantProfileByAdmin,
   preRegisterCustomerAccount,
   preRegisterDriverAccount,
+  updateOperatorDocuments,
   preRegisterCourierAccount,
   preRegisterProfessionalAccount,
   preRegisterBeautyAccount,
@@ -1060,6 +1061,30 @@ router.post('/admin/driver-pre-register', async (req, res) => {
           message.includes('لا يمكن') ||
           message.includes('مطلوب') ||
           message.includes('غير صالح')
+        ? 400
+        : 500;
+    return res.status(status).json({ message });
+  }
+});
+
+// رفع/استبدال مستندات سائق أو مندوب من لوحة الإدارة —
+// الصور تُرفع أولاً عبر /db/media/upload ثم تُحفظ الروابط هنا.
+router.put('/admin/operator-documents', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canApprove');
+    const result = await updateOperatorDocuments(phone, req.body || {});
+    return res.json(result);
+  } catch (error) {
+    console.error('operator documents update error:', error);
+    const message = error?.message || 'Failed to update operator documents.';
+    const status = message.includes('Admin access')
+      ? 403
+      : message.includes('مطلوب') ||
+          message.includes('غير صالح') ||
+          message.includes('لا يوجد') ||
+          message.includes('لا توجد')
         ? 400
         : 500;
     return res.status(status).json({ message });
