@@ -27,6 +27,106 @@ const DOMAINS = Object.freeze({
 const MIRROR_TO_MERCHANT_PRODUCTS =
   String(process.env.CUSTOMER_LISTINGS_MIRROR_MERCHANT || '1').trim() !== '0';
 
+// ── تحويل صور الإعلانات من base64 إلى روابط R2 ─────────────────────────────
+// الصور المخزنة كـ base64 تضخم الاستعلامات والاستجابات (مئات KB لكل إعلان).
+// نرفعها إلى R2 ونخزن رابط https في نفس الحقول — AppImage في التطبيق يعرض
+// الروابط مباشرة فلا يحتاج العميل أي تحديث.
+
+function isBase64ImageBlob(value) {
+  const s = String(value || '').trim();
+  if (s.length < 300) return false;
+  if (/^https?:\/\//i.test(s)) return false;
+  return /^(iVBOR|\/9j\/|R0lG|UklGR|data:image)/.test(s);
+}
+
+async function uploadListingImage(base64, { id, ownerPhone }) {
+  const { decodeBase64Image, uploadMediaWithVariants } = require('../services/media_service');
+  const buffer = decodeBase64Image(base64);
+  if (!buffer) return null;
+  const uploaded = await uploadMediaWithVariants({
+    phone: ownerPhone || '',
+    buffer,
+    ownerType: 'listing',
+    ownerId: String(id || ownerPhone || 'shared'),
+    role: 'gallery',
+  });
+  return uploaded.w512 || uploaded.url || uploaded.original || null;
+}
+
+/**
+ * يستبدل أي صور base64 في الـ payload بروابط R2.
+ * يُرجع null إن لم توجد صور base64 أو فشل الرفع (يبقى السلوك القديم).
+ */
+async function convertListingImagesToUrls(payload = {}) {
+  const { isR2Configured } = require('../services/r2_storage');
+  if (!isR2Configured()) return null;
+
+  const galleryRaw = Array.isArray(payload.gallery_images_base64)
+    ? payload.gallery_images_base64
+    : Array.isArray(payload.galleryImagesBase64)
+      ? payload.galleryImagesBase64
+      : [];
+  const blobs = [];
+  if (isBase64ImageBlob(payload.image_base64 ?? payload.imageBase64)) {
+    blobs.push(payload.image_base64 ?? payload.imageBase64);
+  }
+  for (const entry of galleryRaw) {
+    if (isBase64ImageBlob(entry)) blobs.push(entry);
+  }
+  if (!blobs.length) return null;
+
+  const ctx = {
+    id: payload.id,
+    ownerPhone: String(payload.owner_phone ?? payload.phone ?? '').trim(),
+  };
+  const urls = [];
+  for (const blob of blobs) {
+    try {
+      const url = await uploadListingImage(blob, ctx);
+      if (url) urls.push(url);
+    } catch (error) {
+      console.warn('listing image upload failed:', error?.message || error);
+    }
+  }
+  if (!urls.length) return null;
+
+  const cover = urls[0];
+  return {
+    image: cover,
+    image_url: cover,
+    image_base64: cover,
+    gallery_images_base64: urls,
+  };
+}
+
+/**
+ * هجرة صف واحد مخزّن بصور base64 إلى روابط R2 — تُستخدم عند القراءة الكسولة
+ * وسكربت الترحيل الشامل. يُرجع الصف بعد التحديث.
+ */
+async function migrateListingImagesToUrls(row, table = 'customer_listings') {
+  if (!row?.id) return row;
+  const patch = await convertListingImagesToUrls({
+    id: row.id,
+    owner_phone: row.owner_phone || row.phone,
+    image_base64: row.image_base64,
+    gallery_images_base64: row.gallery_images_base64,
+  });
+  if (!patch) return row;
+
+  const clean = {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (await hasColumn(table, key)) clean[key] = value;
+  }
+  try {
+    await updateRow(table, 'id', String(row.id), clean);
+  } catch (error) {
+    console.warn(`migrateListingImagesToUrls ${table} update failed:`, error?.message || error);
+  }
+  return { ...row, ...patch };
+}
+
+
+
 function domainFromCategory(category, listingMode) {
   const cat = String(category || '').trim();
   const mode = String(listingMode || '').trim();
@@ -198,15 +298,21 @@ async function mirrorListingToMerchantProducts(listingRow) {
  * يُرجع شكل merchant_products للتوافق مع الواجهة الحالية.
  */
 async function saveCustomerListingRecord(payload, meta = {}) {
-  const listing = await upsertCustomerListing(payload, meta);
+  // حوّل صور base64 الواردة إلى روابط R2 قبل الحفظ حتى تبقى القاعدة والردود خفيفة.
+  const imageUrls = await convertListingImagesToUrls({
+    ...payload,
+    owner_phone: meta.ownerPhone || payload.owner_phone || payload.phone,
+  }).catch(() => null);
+  const merged = imageUrls ? { ...payload, ...imageUrls } : payload;
+  const listing = await upsertCustomerListing(merged, meta);
   if (listing) {
     await mirrorListingToMerchantProducts(listing).catch(() => null);
     return listingToProductShape(listing);
   }
   // إن لم يوجد الجدول بعد — اكتب القديم فقط (مرحلة انتقالية).
   const fallback = {
-    ...payload,
-    phone: meta.ownerPhone || payload.phone,
+    ...merged,
+    phone: meta.ownerPhone || merged.phone,
     updated_at: nowIso(),
   };
   const saved = await saveRow('merchant_products', fallback, 'id');
@@ -377,6 +483,9 @@ async function countCustomerListingsByDomain() {
 module.exports = {
   DOMAINS,
   MIRROR_TO_MERCHANT_PRODUCTS,
+  isBase64ImageBlob,
+  convertListingImagesToUrls,
+  migrateListingImagesToUrls,
   domainFromCategory,
   isCustomerListingDomainRow,
   toListingRow,

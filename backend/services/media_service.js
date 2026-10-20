@@ -26,9 +26,11 @@ async function uploadMediaWithVariants({
   if (!isR2Configured()) {
     throw new Error('R2 is not configured for media uploads.');
   }
-  const phoneKey = await resolvePhoneKey(phone);
-  await ensureAppUser(phoneKey);
-  const resolvedOwnerId = String(ownerId || phoneKey).trim();
+  const phoneKey = phone ? await resolvePhoneKey(phone) : '';
+  if (phoneKey) {
+    await ensureAppUser(phoneKey);
+  }
+  const resolvedOwnerId = String(ownerId || phoneKey || 'shared').trim();
   const assetId = uuidv4();
   const variants = await generateImageVariants(buffer);
   const urls = {};

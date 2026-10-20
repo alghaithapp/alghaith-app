@@ -4015,6 +4015,9 @@ async function listRealEstateListings(
   const chunkSize = Math.max(pageSize * 2, 40);
   const maxScan = pageOffset + pageSize + chunkSize;
 
+  // تتبع الجدول المصدري لكل صف حتى تُهجّر صوره في المكان الصحيح.
+  const tableById = new Map();
+
   // ابدأ بصفوف الجدول الجديد ثم أكمل من الأرشيف القديم.
   try {
     const {
@@ -4049,6 +4052,7 @@ async function listRealEstateListings(
         if (!rowNeighborhood.includes(neighborhoodFilter)) continue;
       }
       collected.push(row);
+      tableById.set(String(row.id), 'customer_listings');
     }
   } catch (error) {
     console.warn('listRealEstateListings customer_listings:', error?.message || error);
@@ -4090,12 +4094,33 @@ async function listRealEstateListings(
       }
       seenIds.add(String(row.id));
       collected.push(row);
+      tableById.set(String(row.id), 'merchant_products');
       if (collected.length >= pageOffset + pageSize + 1) break;
     }
     if (exhausted) break;
   }
 
-  const pageRows = collected.slice(pageOffset, pageOffset + pageSize);
+  // هجرة كسولة: استبدل صور base64 المخزنة بروابط R2 عند أول قراءة لكل صفحة.
+  let pageRows = collected.slice(pageOffset, pageOffset + pageSize);
+  const { isBase64ImageBlob, migrateListingImagesToUrls } = require('./customer_listings');
+  pageRows = await Promise.all(
+    pageRows.map(async (row) => {
+      const gallery = Array.isArray(row.gallery_images_base64)
+        ? row.gallery_images_base64
+        : [];
+      const hasBlob =
+        isBase64ImageBlob(row.image_base64) || gallery.some(isBase64ImageBlob);
+      if (!hasBlob) return row;
+      try {
+        return await migrateListingImagesToUrls(
+          row,
+          tableById.get(String(row.id)) || 'customer_listings',
+        );
+      } catch (_) {
+        return row;
+      }
+    }),
+  );
   const hasMore =
     collected.length > pageOffset + pageSize ||
     (!exhausted && collected.length >= pageOffset + pageSize);
