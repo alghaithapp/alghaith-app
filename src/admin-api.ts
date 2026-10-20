@@ -1519,13 +1519,18 @@ export async function saveOperatorDocuments(
     documents: Partial<Record<import('./admin-types').OperatorDocumentKey, string>>;
   },
 ) {
+  // لا نرسل phone في الجسم لأن وسيط المصادقة يقارنه برقم جلسة المشرف —
+  // نرسل رقم المشغل المستهدف بحقل driverPhone/courierPhone بدلاً منه.
+  const { phone, kind, documents } = payload;
+  const body =
+    kind === 'driver' ? { driverPhone: phone, kind, documents } : { courierPhone: phone, kind, documents };
   return request<{ success: boolean; documents: Record<string, string> }>(
     DATABASE_API_BASE_URL,
     '/db/admin/operator-documents',
     {
       method: 'PUT',
       token,
-      body: JSON.stringify(payload),
+      body: JSON.stringify(body),
     },
   );
 }
