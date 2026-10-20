@@ -330,7 +330,7 @@ export function OperatorDetailPage({ kind }: Props) {
               </button>
             )}
           </div>
-          {hasPermission('canApprove') && (
+          {hasPermission('canApprove') && !isApproved && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 420 }}>
             <input
               className="adm-input"
