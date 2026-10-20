@@ -6,7 +6,7 @@ const {
   getOwnerMediaGrouped,
 } = require('../services/media_service');
 const { pickVariantUrl } = require('../supabase_repo/media_assets');
-const { requireAuthorizedPhone } = require('./_middleware');
+const { requireOptionalAuthorizedPhone } = require('./_middleware');
 const { resolvePhoneKey } = require('../supabase_repo/common');
 const { phonesOverlap } = require('../supabase_repo/common');
 
@@ -15,7 +15,7 @@ const { getAdminRole } = require('../supabase_repo/admin_roles');
 async function resolveAuthorizedOwnerId(authPhone, requestedOwnerId) {
   const authKey = await resolvePhoneKey(authPhone);
   const ownerId = String(requestedOwnerId || authKey).trim();
-  
+
   // Allow admins to upload for anyone
   const adminRole = await getAdminRole(authKey);
   if (adminRole) {
@@ -30,7 +30,7 @@ async function resolveAuthorizedOwnerId(authPhone, requestedOwnerId) {
 
 router.post('/media/upload', async (req, res) => {
   try {
-    const phone = requireAuthorizedPhone(req, res);
+    const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
 
     const base64 = req.body?.imageBase64 ?? req.body?.image_base64 ?? req.body?.data;
@@ -62,7 +62,7 @@ router.post('/media/upload', async (req, res) => {
 
 router.get('/media/assets', async (req, res) => {
   try {
-    const phone = requireAuthorizedPhone(req, res);
+    const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const ownerType = String(req.query?.ownerType ?? req.query?.owner_type ?? 'user').trim();
     const ownerId = await resolveAuthorizedOwnerId(
