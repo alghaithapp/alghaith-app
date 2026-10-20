@@ -501,16 +501,8 @@ class _RealEstateFormScreenState extends State<RealEstateFormScreen> {
     final area = int.parse(_areaController.text.trim());
     final price = int.parse(_priceController.text.trim());
     final title = '${selectedSubCategory.titleAr} — $neighborhood';
-    // وصف حر من الناشر + ملخص آلي بالحقول المهيكلة.
-    final description = [
-      _descriptionController.text.trim(),
-      '',
-      'الحي: $neighborhood',
-      'الواجهة: $facade',
-      'النزال: $floors',
-      'المساحة الكلية: $area م²',
-      'نوع العقار: ${selectedSubCategory.titleAr}',
-    ].join('\n');
+    // وصف حر من الناشر — الحقول المهيكلة تُعرض منفصلة في صفحة التفاصيل.
+    final description = _descriptionController.text.trim();
 
     final sessionPhone = (context.authProvider.authPhone ?? '').trim();
     final profilePhone = context.customerProvider.customerPhone.trim();
