@@ -1458,6 +1458,8 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
         chatLabel: 'مراسلة',
         callLabel: 'اتصال',
         halfSheetChat: request.statusKey == 'arrived',
+        whatsappMessage:
+            'مرحباً ${TaxiLabels.captainTitle(request.driverName)}، أنا زبون رحلة تكسي في تطبيق الغيث.',
       ),
       if (!request.hasFreshDriverLocation) ...[
         const SizedBox(height: 8),

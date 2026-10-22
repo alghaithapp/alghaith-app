@@ -25,6 +25,10 @@ class TaxiPartyContactButtons extends StatelessWidget {
   /// فتح محادثة بنصف الشاشة (أسلوب Bolt) بدل الشاشة الكاملة.
   final bool halfSheetChat;
 
+  /// رسالة الواتساب الجاهزة — الافتراضي بصيغة الكابتن (شاشة الكابتن).
+  /// شاشة الزبون تمرّر رسالة بصيغة الزبون.
+  final String? whatsappMessage;
+
   const TaxiPartyContactButtons({
     super.key,
     required this.requestId,
@@ -35,6 +39,7 @@ class TaxiPartyContactButtons extends StatelessWidget {
     this.bothOutlined = false,
     this.externalCallDefault = false,
     this.halfSheetChat = false,
+    this.whatsappMessage,
   });
 
   String _resolveChatThreadId(BuildContext context) {
@@ -173,7 +178,7 @@ class TaxiPartyContactButtons extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'رقم الزبون غير متوفر حالياً',
+            'رقم الهاتف غير متوفر حالياً',
             style: TextStyle(fontFamily: 'Cairo'),
           ),
         ),
@@ -182,7 +187,7 @@ class TaxiPartyContactButtons extends StatelessWidget {
     }
     await AppHelpers.launchWhatsApp(
       phone,
-      'مرحباً، أنا كابتن رحلتك في تطبيق الغيث.',
+      whatsappMessage ?? 'مرحباً، أنا كابتن رحلتك في تطبيق الغيث.',
     );
   }
 
@@ -354,6 +359,8 @@ class TaxiCustomerContactSection extends StatelessWidget {
           requestId: requestId,
           otherPartyName: driverName,
           externalPhone: phone.isNotEmpty ? phone : null,
+          whatsappMessage:
+              'مرحباً ${TaxiLabels.captainTitle(driverName)}، أنا زبون رحلة تكسي في تطبيق الغيث.',
         ),
         if (phone.isNotEmpty) ...[
           const SizedBox(height: 8),
