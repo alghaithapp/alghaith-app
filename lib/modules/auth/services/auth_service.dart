@@ -1413,6 +1413,25 @@ class AuthService extends ChangeNotifier {
     }
   }
 
+  /// تحديث التوكن بعد تجديد الجلسة صامتاً (upgrade-session) — بدون إعادة
+  /// بناء الجلسة كاملة. يُستدعى من ApiClient.onSessionRefreshed.
+  void applyRefreshedSessionToken(String token) {
+    final normalized = _trimmedOrNull(token);
+    if (normalized == null) return;
+    _sessionToken = normalized;
+    SupabaseService.setSessionToken(normalized);
+    final phone = _trimmedOrNull(_authPhone);
+    if (phone != null) {
+      unawaited(
+        AccountRepository.instance.persistSession(
+          phone: phone,
+          token: normalized,
+          role: _trimmedOrNull(_userRole),
+        ),
+      );
+    }
+  }
+
   Future<void> persistSessionBackup() => _persistLocalBackup();
 
   Future<void> _persistLocalBackup() async {

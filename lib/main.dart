@@ -112,6 +112,10 @@ Future<void> main() async {
         debugPrint('SESSION_EXPIRED: auto logout triggered');
         authService.resetAll();
       };
+      // تجديد صامت للتوكن الملغى (epoch) — يُخزَّن الجديد محلياً.
+      ApiClient.onSessionRefreshed = (token) {
+        authService.applyRefreshedSessionToken(token);
+      };
       runApp(
         MultiProvider(
           providers: [

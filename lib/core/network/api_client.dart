@@ -20,6 +20,12 @@ class ApiClient {
   /// تلقائياً ويوجه المستخدم لشاشة الدخول بدل ظهور نص تقني.
   static void Function()? onSessionExpired;
 
+  /// يُستدعى بعد تجديد التوكن صامتاً عبر /auth/upgrade-session ليُخزَّن محلياً.
+  static void Function(String token)? onSessionRefreshed;
+
+  /// dedupe — طلب واحد فقط لترقية الجلسة مهما تزامنت طلبات 401.
+  Future<bool>? _sessionUpgrade;
+
   void setSessionToken(String? token) {
     final normalized = token?.trim();
     _sessionToken =
@@ -71,11 +77,6 @@ class ApiClient {
 
     final uri = Uri.parse('$baseUrl$path')
         .replace(queryParameters: queryParameters);
-    final headers = <String, String>{'Content-Type': 'application/json'};
-    final token = _sessionToken;
-    if (authenticated && token != null && token.isNotEmpty) {
-      headers['Authorization'] = 'Bearer $token';
-    }
 
     // إعادة المحاولة عند أخطاء الشبكة/المهلة — فقط GET (الطلبات غير المتحولة).
     final maxAttempts = method == 'GET' ? 3 : 1;
@@ -85,30 +86,7 @@ class ApiClient {
     while (true) {
       attempt++;
       try {
-        switch (method) {
-          case 'GET':
-            response = await http
-                .get(uri, headers: headers)
-                .timeout(AppConfig.apiTimeout);
-          case 'PUT':
-            response = await http
-                .put(uri,
-                    headers: headers,
-                    body: body == null ? null : jsonEncode(body))
-                .timeout(AppConfig.apiTimeout);
-          case 'POST':
-            response = await http
-                .post(uri,
-                    headers: headers,
-                    body: body == null ? null : jsonEncode(body))
-                .timeout(AppConfig.apiTimeout);
-          case 'DELETE':
-            response = await http
-                .delete(uri, headers: headers)
-                .timeout(AppConfig.apiTimeout);
-          default:
-            throw ApiException('تعذر تنفيذ الطلب حالياً.');
-        }
+        response = await _sendOnce(method, uri, body, authenticated);
         break;
       } catch (error) {
         if (error is ApiException) rethrow;
@@ -118,6 +96,21 @@ class ApiClient {
         }
         // مهلة تصاعدية بسيطة قبل إعادة المحاولة (1ث، 2ث).
         await Future<void>.delayed(Duration(seconds: attempt));
+      }
+    }
+
+    // التوكن قد يكون ملغى عبر epoch (تسجيل خروج سابق / جلسة على جهاز آخر)
+    // بينما توقيعه وتاريخه ما زالا صالحين — نرقّيه صامتاً ونعيد الطلب مرة
+    // قبل إعلان انتهاء الجلسة للمستخدم.
+    if (response.statusCode == 401 &&
+        authenticated &&
+        _sessionToken != null &&
+        await _tryUpgradeSession(baseUrl)) {
+      try {
+        response = await _sendOnce(method, uri, body, authenticated);
+      } catch (error) {
+        if (error is ApiException) rethrow;
+        throw ApiException(AppConfigService.instance.networkErrorMessage);
       }
     }
 
@@ -189,5 +182,78 @@ class ApiClient {
     }
 
     throw ApiException(message, statusCode: response.statusCode, code: code);
+  }
+
+  /// إرسال فعلي واحد — يبني الترويسات من التوكن الحالي في كل استدعاء
+  /// حتى تلتقط إعادة الإرسال بعد ترقية الجلسة التوكن الجديد.
+  Future<http.Response> _sendOnce(
+    String method,
+    Uri uri,
+    Object? body,
+    bool authenticated,
+  ) {
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    final token = _sessionToken;
+    if (authenticated && token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+    switch (method) {
+      case 'GET':
+        return http.get(uri, headers: headers).timeout(AppConfig.apiTimeout);
+      case 'PUT':
+        return http
+            .put(uri,
+                headers: headers,
+                body: body == null ? null : jsonEncode(body))
+            .timeout(AppConfig.apiTimeout);
+      case 'POST':
+        return http
+            .post(uri,
+                headers: headers,
+                body: body == null ? null : jsonEncode(body))
+            .timeout(AppConfig.apiTimeout);
+      case 'DELETE':
+        return http
+            .delete(uri, headers: headers)
+            .timeout(AppConfig.apiTimeout);
+      default:
+        throw ApiException('تعذر تنفيذ الطلب حالياً.');
+    }
+  }
+
+  Future<bool> _tryUpgradeSession(String baseUrl) {
+    return _sessionUpgrade ??=
+        _doUpgradeSession(baseUrl).whenComplete(() => _sessionUpgrade = null);
+  }
+
+  /// ترقية الجلسة صامتاً: التوكن الملغى عبر epoch يبقى صالح التوقيع،
+  /// و/auth/upgrade-session لا يفحص الـepoch فيصدر توكناً جديداً سليماً.
+  /// التوكن المنتهي فعلياً (exp/توقيع) يفشل هنا — فنبقي مسار انتهاء الجلسة.
+  Future<bool> _doUpgradeSession(String baseUrl) async {
+    final token = _sessionToken;
+    if (token == null || token.isEmpty) return false;
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$baseUrl/auth/upgrade-session'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(AppConfig.apiTimeout);
+      if (res.statusCode < 200 || res.statusCode >= 300) return false;
+      final decoded = jsonDecode(res.body);
+      final next = decoded is Map ? decoded['token']?.toString().trim() : null;
+      if (next == null || next.isEmpty || next == token) return false;
+      _sessionToken = next;
+      _sessionExpiredNotified = false;
+      try {
+        onSessionRefreshed?.call(next);
+      } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }
