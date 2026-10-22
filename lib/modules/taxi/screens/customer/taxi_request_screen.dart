@@ -672,6 +672,7 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                         )
                       : null,
                   stops: _draft.stops,
+                  activeStopIndex: _draft.editingStopIndex,
                   onStopTap: (index) => _draft.focusStopSearch(index),
                   onRemoveStop: (index) => _draft.removeStopField(index),
                   onAddStop: _draft.addStopField,
@@ -1247,6 +1248,7 @@ class _TaxiRequestPanel extends StatelessWidget {
     this.onStopTap,
     this.onRemoveStop,
     this.onAddStop,
+    this.activeStopIndex,
     this.showCollapse = false,
     this.onCollapse,
   });
@@ -1271,6 +1273,9 @@ class _TaxiRequestPanel extends StatelessWidget {
   final ValueChanged<int>? onStopTap;
   final ValueChanged<int>? onRemoveStop;
   final VoidCallback? onAddStop;
+
+  /// التوقف قيد التحرير — المكتملة غيره تُعرض مضغوطة.
+  final int? activeStopIndex;
   final bool showCollapse;
   final VoidCallback? onCollapse;
 
@@ -1381,14 +1386,32 @@ class _TaxiRequestPanel extends StatelessWidget {
               if (showStops) ...[
                 const SizedBox(height: 12),
                 for (var i = 0; i < stops.length; i++) ...[
-                  _StopFieldRow(
-                    controller: stops[i].controller,
-                    hasCoord: stops[i].coord != null,
-                    index: i,
-                    onTap: onStopTap != null ? () => onStopTap!(i) : null,
-                    onRemove:
-                        onRemoveStop != null ? () => onRemoveStop!(i) : null,
-                  ),
+                  // التوقف المكتمل يظهر مضغوطاً (سطر واحد) — الموسَّع فقط
+                  // ما يُحرَّر الآن أو ما لم يكتمل بعد، حتى لا تتضخم اللوحة.
+                  (stops[i].coord != null &&
+                          stops[i].controller.text.trim().isNotEmpty &&
+                          i != activeStopIndex)
+                      ? _CompactStopRow(
+                          address: stops[i].controller.text.trim(),
+                          index: i,
+                          onTap: onStopTap != null
+                              ? () => onStopTap!(i)
+                              : null,
+                          onRemove: onRemoveStop != null
+                              ? () => onRemoveStop!(i)
+                              : null,
+                        )
+                      : _StopFieldRow(
+                          controller: stops[i].controller,
+                          hasCoord: stops[i].coord != null,
+                          index: i,
+                          onTap: onStopTap != null
+                              ? () => onStopTap!(i)
+                              : null,
+                          onRemove: onRemoveStop != null
+                              ? () => onRemoveStop!(i)
+                              : null,
+                        ),
                   const SizedBox(height: 8),
                 ],
                 if (mapPickLabel != null && onMapPick != null) ...[
@@ -2391,6 +2414,77 @@ class _StopFieldRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// نقطة توقف مكتملة مضغوطة — سطر واحد بالعنوان، النقر يفتحها للتحرير.
+class _CompactStopRow extends StatelessWidget {
+  const _CompactStopRow({
+    required this.address,
+    required this.index,
+    this.onTap,
+    this.onRemove,
+  });
+
+  final String address;
+  final int index;
+  final VoidCallback? onTap;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: AppColors.accent.withValues(alpha: 0.5),
+              width: 1.3,
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.flag_circle_rounded,
+                size: 18,
+                color: AppColors.accent,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  address,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: onRemove,
+                icon: const Icon(Icons.close_rounded,
+                    size: 16, color: Colors.grey),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(
+                  minWidth: 28,
+                  minHeight: 28,
+                ),
+                tooltip: 'حذف التوقف',
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
