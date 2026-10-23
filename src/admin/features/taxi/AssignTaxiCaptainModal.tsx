@@ -6,7 +6,7 @@ import { useAdminToken } from '../../context/AuthContext';
 
 const TAXI_TYPE_LABELS: Record<string, string> = {
   economic: 'اقتصادي',
-  seven_seater: '7 مقاعد',
+  six_seater: '6 مقاعد',
   starx11: 'ستاركس 11',
 };
 

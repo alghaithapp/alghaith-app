@@ -217,7 +217,7 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
 
   const serviceKind = String(requestMeta.serviceKind || options.serviceKind || '').trim();
   const isDelivery = serviceKind === 'taxi_delivery';
-  const taxiTypeAr = { economic: 'تكسي', seven_seater: 'سيارة 7 مقاعد', starx11: 'ستاركس 11' }[requestMeta.taxiType] || 'تكسي';
+  const taxiTypeAr = { economic: 'تكسي', six_seater: 'سيارة 6 مقاعد', starx11: 'ستاركس 11' }[requestMeta.taxiType] || 'تكسي';
   const isAdminCustomer = Boolean(
     requestMeta?.isAdminCustomer ??
       requestMeta?.payload?.isAdminCustomer ??

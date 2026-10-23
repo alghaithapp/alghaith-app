@@ -12,6 +12,6 @@ class TaxiTypeAvailability {
     return type != TaxiType.tuktuk && type != TaxiType.wazz;
   }
 
-  /// سيارة 7 مقاعد متاحة للاختيار من الزبون والسائق والأدمن.
-  static const bool sevenSeaterAvailable = true;
+  /// سيارة 6 مقاعد متاحة للاختيار من الزبون والسائق والأدمن.
+  static const bool sixSeaterAvailable = true;
 }

@@ -56,7 +56,7 @@ class TaxiTripDraftController extends ChangeNotifier {
   int fareTuktuk = 0;
   int fareWazz = 0;
   int fareEconomic = 0;
-  int fareSevenSeater = 0;
+  int fareSixSeater = 0;
   int fareStarx11 = 0;
   int _fareEstimateToken = 0;
 
@@ -155,8 +155,8 @@ class TaxiTripDraftController extends ChangeNotifier {
         return fareWazz;
       case TaxiType.economic:
         return fareEconomic;
-      case TaxiType.sevenSeater:
-        return fareSevenSeater;
+      case TaxiType.sixSeater:
+        return fareSixSeater;
       case TaxiType.starx11:
         return fareStarx11;
     }
@@ -426,7 +426,7 @@ class TaxiTripDraftController extends ChangeNotifier {
     fareTuktuk = 0;
     fareWazz = 0;
     fareEconomic = 0;
-    fareSevenSeater = 0;
+    fareSixSeater = 0;
     showCarSelection = false;
   }
 
@@ -773,8 +773,8 @@ class TaxiTripDraftController extends ChangeNotifier {
       } else if (fares.containsKey('economic')) {
         fareStarx11 = (fares['economic'] ?? 0) + waitFee;
       }
-      if (fares.containsKey('seven_seater')) {
-        fareSevenSeater = (fares['seven_seater'] ?? 0) + waitFee;
+      if (fares.containsKey('six_seater')) {
+        fareSixSeater = (fares['six_seater'] ?? 0) + waitFee;
       }
       notifyListeners();
     } catch (error) {

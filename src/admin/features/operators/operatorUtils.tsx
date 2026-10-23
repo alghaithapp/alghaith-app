@@ -45,8 +45,8 @@ export function taxiTypeLabel(value?: string | null) {
   switch (String(value || '').trim()) {
     case 'starx11':
       return 'ستاركس 11 راكب';
-    case 'seven_seater':
-      return 'سيارة 7 مقاعد';
+    case 'six_seater':
+      return 'سيارة 6 مقاعد';
     case 'economic':
       return 'تكسي اقتصادي';
     default:

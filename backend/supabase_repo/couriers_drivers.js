@@ -191,7 +191,7 @@ function mapDriverForAdmin(phone, user, profile) {
     carImage,
     taxiType: String(
       profile.taxiType ||
-        (['economic', 'seven_seater', 'starx11'].includes(
+        (['economic', 'six_seater', 'starx11'].includes(
           String(profile.type || '').trim().toLowerCase(),
         )
           ? profile.type

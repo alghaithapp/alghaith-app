@@ -3,15 +3,15 @@ import 'package:flutter/material.dart';
 import '../utils/taxi_distance_calculator.dart';
 
 /// أنواع خدمة التنقل
-enum TaxiType { economic, sevenSeater, starx11 }
+enum TaxiType { economic, sixSeater, starx11 }
 
 extension TaxiTypeX on TaxiType {
   String get toApiName {
     switch (this) {
       case TaxiType.economic:
         return 'economic';
-      case TaxiType.sevenSeater:
-        return 'seven_seater';
+      case TaxiType.sixSeater:
+        return 'six_seater';
       case TaxiType.starx11:
         return 'starx11';
     }
@@ -21,8 +21,8 @@ extension TaxiTypeX on TaxiType {
     switch (this) {
       case TaxiType.economic:
         return 'تكسي اقتصادي';
-      case TaxiType.sevenSeater:
-        return 'سيارة 7 مقاعد';
+      case TaxiType.sixSeater:
+        return 'سيارة 6 مقاعد';
       case TaxiType.starx11:
         return 'ستاركس 11 راكب';
     }
@@ -32,8 +32,8 @@ extension TaxiTypeX on TaxiType {
     switch (this) {
       case TaxiType.economic:
         return '4 مقاعد، سيارة';
-      case TaxiType.sevenSeater:
-        return '7 مقاعد، فان';
+      case TaxiType.sixSeater:
+        return '6 مقاعد، فان';
       case TaxiType.starx11:
         return '11 مقعد';
     }
@@ -44,8 +44,8 @@ extension TaxiTypeX on TaxiType {
     switch (this) {
       case TaxiType.economic:
         return 'assets/images/taxi_economy.png';
-      case TaxiType.sevenSeater:
-        return 'assets/images/taxi_seven_seater.png';
+      case TaxiType.sixSeater:
+        return 'assets/images/taxi_six_seater.png';
       case TaxiType.starx11:
         return 'assets/images/taxi_starx11.png';
     }
@@ -58,7 +58,7 @@ extension TaxiTypeX on TaxiType {
     switch (this) {
       case TaxiType.economic:
         return Icons.local_taxi_rounded;
-      case TaxiType.sevenSeater:
+      case TaxiType.sixSeater:
         return Icons.directions_car_rounded;
       case TaxiType.starx11:
         return Icons.airport_shuttle_rounded;
@@ -69,7 +69,7 @@ extension TaxiTypeX on TaxiType {
     switch (this) {
       case TaxiType.economic:
         return const Color(0xFF1B5E20);
-      case TaxiType.sevenSeater:
+      case TaxiType.sixSeater:
         return const Color(0xFF0288D1);
       case TaxiType.starx11:
         return const Color(0xFF6A1B9A);
@@ -81,11 +81,11 @@ extension TaxiTypeX on TaxiType {
       case 'starx11':
       case 'starx':
         return TaxiType.starx11;
-      case 'seven_seater':
-      case 'sevenseater':
-      case '7seater':
-      case '7':
-        return TaxiType.sevenSeater;
+      case 'six_seater':
+      case 'sixseater':
+      case '6seater':
+      case '6':
+        return TaxiType.sixSeater;
       case 'super':
       case 'economic':
       default:

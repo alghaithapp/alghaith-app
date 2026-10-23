@@ -18,7 +18,7 @@ const DEFAULT_STARX11_MARKUP_PERCENT = 50;
 
 const _DEFAULTS = {
   economic: { base: 2000, extraKm: 500, min: 2000, includedKm: 1.5 },
-  seven_seater: { base: 3500, extraKm: 500, min: 3500, includedKm: 1.5 },
+  six_seater: { base: 3500, extraKm: 500, min: 3500, includedKm: 1.5 },
   starx11MarkupPercent: DEFAULT_STARX11_MARKUP_PERCENT,
   includedKm: 2.0,
   longDistanceThresholdKm: 15.0,
@@ -50,9 +50,9 @@ async function _pricing() {
 function normalizeTaxiType(value) {
   const type = String(value || 'economic').trim().toLowerCase();
   if (type === 'starx11' || type === 'starx') return 'starx11';
-  if (type === 'seven_seater' || type === 'sevenseater' || type === '7seater' || type === '7') return 'seven_seater';
+  if (type === 'six_seater' || type === 'sixseater' || type === '6seater' || type === '6') return 'six_seater';
   if (type === 'super') return 'economic';
-  return type in { economic: 1, seven_seater: 1, starx11: 1 } ? type : 'economic';
+  return type in { economic: 1, six_seater: 1, starx11: 1 } ? type : 'economic';
 }
 
 function isEconomicOnlyDistance(distanceKm) {
@@ -62,7 +62,7 @@ function isEconomicOnlyDistance(distanceKm) {
 
 function isAllowedOnLongDistance(taxiType) {
   const type = normalizeTaxiType(taxiType);
-  return type === 'economic' || type === 'seven_seater' || type === 'starx11';
+  return type === 'economic' || type === 'six_seater' || type === 'starx11';
 }
 
 function starx11MarkupPercent(pricing) {
