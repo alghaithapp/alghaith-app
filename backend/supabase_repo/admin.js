@@ -3946,8 +3946,8 @@ async function preRegisterDriverAccount(adminPhone, payload = {}) {
   const taxiType =
     taxiTypeRaw === 'starx11' || taxiTypeRaw === 'starx'
       ? 'starx11'
-      : taxiTypeRaw === 'tuktuk' || taxiTypeRaw === 'wazz'
-        ? taxiTypeRaw
+      : taxiTypeRaw === 'seven_seater' || taxiTypeRaw === 'sevenseater' || taxiTypeRaw === '7seater' || taxiTypeRaw === '7'
+        ? 'seven_seater'
         : 'economic';
   const phoneKey = await resolvePhoneKey(rawPhone);
 

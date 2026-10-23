@@ -3,9 +3,8 @@
  *
  * الأسعار تُقرأ من app_configs (قابلة للتعديل بدون تحديث).
  * القيم الافتراضية:
- *   تكتك: حتى 2 كم = 1,000 د.ع، ثم +250 لكل كم إضافي
- *   واز: حتى 2 كم = 1,500 د.ع، ثم +300 لكل كم إضافي
- *   تكسي اقتصادي (يومية حتى 15 كم): حتى 1.5 كم = 2,000 د.ع، ثم +500 لكل كم
+ *   تكسي اقتصادي 4 مقاعد (يومية حتى 15 كم): حتى 1.5 كم = 2,000 د.ع، ثم +500 لكل كم إضافي
+ *   سيارة 7 مقاعد (فان): حتى 1.5 كم = 3,500 د.ع، ثم +500 لكل كم إضافي (سعر كم مثل الاقتصادي)
  *   ستاركس 11: أجرة الاقتصادي + نسبة قابلة للتعديل (افتراضي +50٪)
  *   ذهاب وعودة ≤ 15 كم: الذهاب + 70٪ عودة
  *   فوق 15 كم: 300 د.ع لكل كم من أول كيلومتر (ذهاب وعودة = الذهاب + 60٪)
@@ -18,9 +17,8 @@ const DEFAULT_FLAT_KM_RATE_MIN_KM = 15;
 const DEFAULT_STARX11_MARKUP_PERCENT = 50;
 
 const _DEFAULTS = {
-  tuktuk: { base: 1000, extraKm: 250, min: 1000 },
-  wazz: { base: 1500, extraKm: 300, min: 1500 },
   economic: { base: 2000, extraKm: 500, min: 2000, includedKm: 1.5 },
+  seven_seater: { base: 3500, extraKm: 500, min: 3500, includedKm: 1.5 },
   starx11MarkupPercent: DEFAULT_STARX11_MARKUP_PERCENT,
   includedKm: 2.0,
   longDistanceThresholdKm: 15.0,
@@ -51,11 +49,10 @@ async function _pricing() {
 
 function normalizeTaxiType(value) {
   const type = String(value || 'economic').trim().toLowerCase();
-  if (type === 'tuktuk' || type === 'tuk_tuk') return 'tuktuk';
-  if (type === 'wazz') return 'wazz';
   if (type === 'starx11' || type === 'starx') return 'starx11';
+  if (type === 'seven_seater' || type === 'sevenseater' || type === '7seater' || type === '7') return 'seven_seater';
   if (type === 'super') return 'economic';
-  return type in { tuktuk: 1, wazz: 1, economic: 1, starx11: 1 } ? type : 'economic';
+  return type in { economic: 1, seven_seater: 1, starx11: 1 } ? type : 'economic';
 }
 
 function isEconomicOnlyDistance(distanceKm) {
@@ -65,7 +62,7 @@ function isEconomicOnlyDistance(distanceKm) {
 
 function isAllowedOnLongDistance(taxiType) {
   const type = normalizeTaxiType(taxiType);
-  return type === 'economic' || type === 'starx11';
+  return type === 'economic' || type === 'seven_seater' || type === 'starx11';
 }
 
 function starx11MarkupPercent(pricing) {

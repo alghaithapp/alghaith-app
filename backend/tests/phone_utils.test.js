@@ -52,8 +52,6 @@ test('phonesEqual مطابقة دقيقة مستقلة عن الصيغة', () =>
 
 test('normalizeTaxiType يعيد القيم الصالحة فقط', () => {
   assert.equal(normalizeTaxiType('economic'), 'economic');
-  assert.equal(normalizeTaxiType('tuktuk'), 'tuktuk');
-  assert.equal(normalizeTaxiType('wazz'), 'wazz');
   assert.equal(normalizeTaxiType('غير معروف'), 'economic');
   assert.equal(normalizeTaxiType(''), 'economic');
 });

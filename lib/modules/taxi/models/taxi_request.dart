@@ -3,17 +3,15 @@ import 'package:flutter/material.dart';
 import '../utils/taxi_distance_calculator.dart';
 
 /// أنواع خدمة التنقل
-enum TaxiType { tuktuk, wazz, economic, starx11 }
+enum TaxiType { economic, sevenSeater, starx11 }
 
 extension TaxiTypeX on TaxiType {
   String get toApiName {
     switch (this) {
-      case TaxiType.tuktuk:
-        return 'tuktuk';
-      case TaxiType.wazz:
-        return 'wazz';
       case TaxiType.economic:
         return 'economic';
+      case TaxiType.sevenSeater:
+        return 'seven_seater';
       case TaxiType.starx11:
         return 'starx11';
     }
@@ -21,12 +19,10 @@ extension TaxiTypeX on TaxiType {
 
   String get labelAr {
     switch (this) {
-      case TaxiType.tuktuk:
-        return 'تكتك';
-      case TaxiType.wazz:
-        return 'واز جيب';
       case TaxiType.economic:
         return 'تكسي اقتصادي';
+      case TaxiType.sevenSeater:
+        return 'سيارة 7 مقاعد';
       case TaxiType.starx11:
         return 'ستاركس 11 راكب';
     }
@@ -34,12 +30,10 @@ extension TaxiTypeX on TaxiType {
 
   String get subtitleAr {
     switch (this) {
-      case TaxiType.tuktuk:
-        return 'رحلة اقتصادية';
-      case TaxiType.wazz:
-        return 'سيارة جيب';
       case TaxiType.economic:
         return '4 مقاعد، سيارة';
+      case TaxiType.sevenSeater:
+        return '7 مقاعد، فان';
       case TaxiType.starx11:
         return '11 مقعد';
     }
@@ -48,12 +42,10 @@ extension TaxiTypeX on TaxiType {
   /// مسار صورة النوع داخل assets/images/
   String get imageAsset {
     switch (this) {
-      case TaxiType.tuktuk:
-        return 'assets/images/taxi_tuktuk.png';
-      case TaxiType.wazz:
-        return 'assets/images/taxi_wazz.png';
       case TaxiType.economic:
         return 'assets/images/taxi_economy.png';
+      case TaxiType.sevenSeater:
+        return 'assets/images/taxi_seven_seater.png';
       case TaxiType.starx11:
         return 'assets/images/taxi_starx11.png';
     }
@@ -64,12 +56,10 @@ extension TaxiTypeX on TaxiType {
 
   IconData get icon {
     switch (this) {
-      case TaxiType.tuktuk:
-        return Icons.electric_rickshaw_rounded;
-      case TaxiType.wazz:
-        return Icons.two_wheeler_rounded;
       case TaxiType.economic:
         return Icons.local_taxi_rounded;
+      case TaxiType.sevenSeater:
+        return Icons.directions_car_rounded;
       case TaxiType.starx11:
         return Icons.airport_shuttle_rounded;
     }
@@ -77,12 +67,10 @@ extension TaxiTypeX on TaxiType {
 
   Color get accentColor {
     switch (this) {
-      case TaxiType.tuktuk:
-        return const Color(0xFF2E7D32);
-      case TaxiType.wazz:
-        return const Color(0xFF1565C0);
       case TaxiType.economic:
         return const Color(0xFF1B5E20);
+      case TaxiType.sevenSeater:
+        return const Color(0xFF0288D1);
       case TaxiType.starx11:
         return const Color(0xFF6A1B9A);
     }
@@ -90,14 +78,14 @@ extension TaxiTypeX on TaxiType {
 
   static TaxiType fromApiName(String? name) {
     switch (name?.trim().toLowerCase()) {
-      case 'tuktuk':
-      case 'tuk_tuk':
-        return TaxiType.tuktuk;
-      case 'wazz':
-        return TaxiType.wazz;
       case 'starx11':
       case 'starx':
         return TaxiType.starx11;
+      case 'seven_seater':
+      case 'sevenseater':
+      case '7seater':
+      case '7':
+        return TaxiType.sevenSeater;
       case 'super':
       case 'economic':
       default:

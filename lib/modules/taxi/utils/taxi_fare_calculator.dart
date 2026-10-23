@@ -50,6 +50,7 @@ class TaxiFareCalculator {
     final key = switch (type) {
       TaxiType.tuktuk => 'tuktuk',
       TaxiType.wazz => 'wazz',
+      TaxiType.sevenSeater => 'seven_seater',
       TaxiType.starx11 => 'starx11',
       TaxiType.economic => 'economic',
     };
@@ -88,6 +89,12 @@ class TaxiFareCalculator {
   static int get wazzBase => _getInt(_pricingForType(TaxiType.wazz), 'base', 1500);
   static int get wazzExtraKm => _getInt(_pricingForType(TaxiType.wazz), 'extraKm', 300);
   static int get wazzMin => _getInt(_pricingForType(TaxiType.wazz), 'min', 1500);
+
+  static int get sevenSeaterBase => _getInt(_pricingForType(TaxiType.sevenSeater), 'base', 3500);
+  static int get sevenSeaterExtraKm => _getInt(_pricingForType(TaxiType.sevenSeater), 'extraKm', 500);
+  static int get sevenSeaterMin => _getInt(_pricingForType(TaxiType.sevenSeater), 'min', 3500);
+  static double get sevenSeaterIncludedKm =>
+      _getDouble(_pricingForType(TaxiType.sevenSeater), 'includedKm', 1.5);
 
   static int get economicBase => _getInt(_pricingForType(TaxiType.economic), 'base', 2000);
   static int get economicExtraKm => _getInt(_pricingForType(TaxiType.economic), 'extraKm', 500);
@@ -261,6 +268,16 @@ class TaxiFareCalculator {
           typeIncludedKm,
         );
         minFare = wazzMin;
+      case TaxiType.sevenSeater:
+        extraKmPrice = sevenSeaterExtraKm;
+        typeIncludedKm = sevenSeaterIncludedKm;
+        raw = _rawTieredFare(
+          safeDistance,
+          sevenSeaterBase,
+          extraKmPrice,
+          typeIncludedKm,
+        );
+        minFare = sevenSeaterMin;
       case TaxiType.economic:
         extraKmPrice = economicExtraKm;
         typeIncludedKm = economicIncludedKm;

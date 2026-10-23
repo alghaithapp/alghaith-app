@@ -1015,6 +1015,7 @@ class _TaxiTypePicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final options = [
       (id: 'economic', type: TaxiType.economic),
+      (id: 'seven_seater', type: TaxiType.sevenSeater),
       (id: 'starx11', type: TaxiType.starx11),
     ];
 

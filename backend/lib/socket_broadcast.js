@@ -124,7 +124,7 @@ async function socketBroadcast({ room, event, payload }) {
   }
 }
 
-/** غرفة الكباتن من نفس النوع (economic/tuktuk/wazz...). */
+/** غرفة الكباتن من نفس النوع (economic/seven_seater/starx11). */
 function driverTypeRoom(taxiType) {
   const type = String(taxiType || 'economic').trim() || 'economic';
   return `drivers:${type}`;

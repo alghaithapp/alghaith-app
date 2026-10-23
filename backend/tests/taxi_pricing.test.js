@@ -22,7 +22,6 @@ test('calculateFare المسافة الأطول أجرة أعلى', async () => 
 
 test('normalizeTaxiType يعيد الاقتصادي للقيم غير الصالحة', () => {
   assert.equal(pricing.normalizeTaxiType('economic'), 'economic');
-  assert.equal(pricing.normalizeTaxiType('tuktuk'), 'tuktuk');
   assert.equal(pricing.normalizeTaxiType('xyz'), 'economic');
   assert.equal(pricing.normalizeTaxiType(undefined), 'economic');
 });

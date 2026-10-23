@@ -352,7 +352,7 @@ class TaxiApiService {
       '$_basePath/estimate-fare',
       queryParameters: {
         'distance': distanceKm.toStringAsFixed(2),
-        'types': ['economic', 'starx11'].join(','),
+        'types': ['economic', 'seven_seater', 'starx11'].join(','),
         'tripType': tripType,
         if (pickupAddress.trim().isNotEmpty) 'pickupAddress': pickupAddress.trim(),
         if (dropoffAddress.trim().isNotEmpty) 'dropoffAddress': dropoffAddress.trim(),

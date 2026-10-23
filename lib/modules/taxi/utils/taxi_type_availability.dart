@@ -11,4 +11,7 @@ class TaxiTypeAvailability {
     if (starx11ComingSoon && type == TaxiType.starx11) return false;
     return type != TaxiType.tuktuk && type != TaxiType.wazz;
   }
+
+  /// سيارة 7 مقاعد متاحة للاختيار من الزبون والسائق والأدمن.
+  static const bool sevenSeaterAvailable = true;
 }
