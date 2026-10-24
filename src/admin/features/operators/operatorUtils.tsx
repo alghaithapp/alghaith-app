@@ -44,9 +44,9 @@ export function operatorAvatarUrl(row: DriverSummary | CourierSummary) {
 export function taxiTypeLabel(value?: string | null) {
   switch (String(value || '').trim()) {
     case 'starx11':
-      return 'ستاركس 11 راكب';
+      return 'سيارة 11 راكب';
     case 'six_seater':
-      return 'سيارة 6 مقاعد';
+      return 'سيارة 6 مقعد';
     case 'economic':
       return 'تكسي اقتصادي';
     default:

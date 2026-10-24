@@ -66,7 +66,7 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
       case 'wazz':
         return 'صورة الواز';
       case 'starx11':
-        return 'صورة ستاركس 11';
+        return 'صورة سيارة 11 راكب';
       default:
         return 'صورة السيارة';
     }
@@ -79,7 +79,7 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
       case 'wazz':
         return 'صورة واضحة للدراجة';
       case 'starx11':
-        return 'صورة واضحة لسيارة ستاركس 11 راكب';
+        return 'صورة واضحة لسيارة 11 راكب';
       default:
         return 'صورة واضحة للمركبة';
     }
@@ -373,7 +373,7 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
           _selectedTaxiType != 'starx11' &&
           _selectedTaxiType != 'tuktuk' &&
           _selectedTaxiType != 'wazz') {
-        _showMessage('اختر نوع الخدمة: تكسي اقتصادي أو ستاركس 11 راكب');
+        _showMessage('اختر نوع الخدمة: تكسي اقتصادي أو سيارة 11 راكب');
         return;
       }
       if (plate.isEmpty) {
@@ -642,7 +642,7 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
             const _SectionTitle(text: 'نوع المركبة'),
             const SizedBox(height: 8),
             const Text(
-              'اختر تكسي اقتصادي أو ستاركس 11 — ستصلك فقط طلبات النوع الذي تسجّل به.',
+              'اختر تكسي اقتصادي أو سيارة 11 راكب — ستصلك فقط طلبات النوع الذي تسجّل به.',
               style: TextStyle(
                 fontFamily: 'Cairo',
                 fontSize: 12,
@@ -666,7 +666,7 @@ class _OperatorSetupScreenState extends State<OperatorSetupScreen> {
                   : _selectedTaxiType == 'wazz'
                       ? 'مثال: دراجة نارية — هوندا'
                       : _selectedTaxiType == 'starx11'
-                          ? 'مثال: ستاركس — 11 راكب'
+                          ? 'مثال: سيارة 11 راكب'
                           : 'مثال: سيارة صالون — تاكسي',
               controller: _vehicleController,
             ),

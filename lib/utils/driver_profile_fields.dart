@@ -79,8 +79,10 @@ class DriverProfileFields {
         return 'تكتك';
       case 'wazz':
         return 'واز';
+      case 'six_seater':
+        return 'سيارة 6 مقعد';
       case 'starx11':
-        return 'ستاركس 11 راكب';
+        return 'سيارة 11 راكب';
       default:
         return 'تكسي اقتصادي';
     }

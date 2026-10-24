@@ -40,6 +40,32 @@ function signKashierToken({ merchantPhone, staffId, role, department, displayNam
   return `${encodedPayload}.${base64UrlEncode(signature)}`;
 }
 
+async function loginKashierHub({ username, pin }) {
+  const expectedUser = String(process.env.KASHIER_HUB_USER || 'cashier').trim().toLowerCase();
+  const expectedPin = String(process.env.KASHIER_HUB_PIN || 'cashier123');
+  const name = String(username || '').trim().toLowerCase();
+  if (name !== expectedUser || String(pin || '') !== expectedPin) {
+    throw new Error('اسم المستخدم أو الرمز غير صحيح.');
+  }
+  const token = signKashierToken({
+    merchantPhone: '9647700000999',
+    staffId: 'hub',
+    role: 'cashier',
+    department: 'hub',
+    displayName: 'موظف الكاشير',
+  });
+  return {
+    token,
+    staff: {
+      id: 'hub',
+      username: expectedUser,
+      role: 'cashier',
+      department: 'hub',
+      displayName: 'موظف الكاشير',
+    },
+  };
+}
+
 async function loginKashierStaff({ merchantPhone, username, pin }) {
   const phone = await resolvePhoneKey(merchantPhone);
   const supabase = assertSupabaseAdmin();
@@ -582,6 +608,7 @@ module.exports = {
   hashPin,
   verifyPin,
   loginKashierStaff,
+  loginKashierHub,
   listKashierStaff,
   upsertKashierStaff,
   enablePosStore,

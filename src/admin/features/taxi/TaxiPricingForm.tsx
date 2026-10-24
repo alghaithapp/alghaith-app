@@ -22,7 +22,16 @@ type Draft = {
   economicExtraKm: number;
   longDistanceThresholdKm: number;
   longDistanceExtraKm: number;
-  starx11MarkupPercent: number;
+  starxBase: number;
+  starxIncludedKm: number;
+  starxExtraKm: number;
+  starxLongKm: number;
+  starxMin: number;
+  sixSeaterBase: number;
+  sixSeaterIncludedKm: number;
+  sixSeaterExtraKm: number;
+  sixSeaterMin: number;
+  sixSeaterLongKm: number;
   tuktukBase: number;
   tuktukExtraKm: number;
   tuktukMin: number;
@@ -45,7 +54,16 @@ const DEFAULT_DRAFT: Draft = {
   economicExtraKm: 500,
   longDistanceThresholdKm: 15,
   longDistanceExtraKm: 400,
-  starx11MarkupPercent: 50,
+  starxBase: 5000,
+  starxIncludedKm: 1.5,
+  starxExtraKm: 600,
+  starxLongKm: 450,
+  starxMin: 5000,
+  sixSeaterBase: 3000,
+  sixSeaterIncludedKm: 1.5,
+  sixSeaterExtraKm: 500,
+  sixSeaterMin: 3000,
+  sixSeaterLongKm: 350,
   tuktukBase: 1000,
   tuktukExtraKm: 250,
   tuktukMin: 1000,
@@ -84,6 +102,12 @@ function draftFromConfig(raw: Record<string, unknown>): Draft {
     min: 2000,
     includedKm: 1.5,
   });
+  const sixSeater = typePricing(raw.six_seater ?? raw.seven_seater, {
+    base: 3000,
+    extraKm: 500,
+    min: 3000,
+    includedKm: 1.5,
+  });
   const tuktuk = typePricing(raw.tuktuk, { base: 1000, extraKm: 250, min: 1000 });
   const wazz = typePricing(raw.wazz, { base: 1500, extraKm: 300, min: 1500 });
   const returnRate = num(raw.interGovernorateReturnRate, 0.6);
@@ -104,7 +128,16 @@ function draftFromConfig(raw: Record<string, unknown>): Draft {
     economicExtraKm: economic.extraKm,
     longDistanceThresholdKm: num(raw.longDistanceThresholdKm, 15),
     longDistanceExtraKm: num(raw.longDistanceExtraKm, 400),
-    starx11MarkupPercent: num(raw.starx11MarkupPercent, 50),
+    starxBase: typePricing(raw.starx11, { base: 5000, extraKm: 600, min: 5000, includedKm: 1.5 }).base,
+    starxIncludedKm: typePricing(raw.starx11, { base: 5000, extraKm: 600, min: 5000, includedKm: 1.5 }).includedKm ?? 1.5,
+    starxExtraKm: typePricing(raw.starx11, { base: 5000, extraKm: 600, min: 5000, includedKm: 1.5 }).extraKm,
+    starxLongKm: num(asRecord(raw.starx11).longDistanceExtraKm, 450),
+    starxMin: typePricing(raw.starx11, { base: 5000, extraKm: 600, min: 5000, includedKm: 1.5 }).min,
+    sixSeaterBase: sixSeater.base,
+    sixSeaterIncludedKm: sixSeater.includedKm ?? 1.5,
+    sixSeaterExtraKm: sixSeater.extraKm,
+    sixSeaterMin: sixSeater.min,
+    sixSeaterLongKm: num(asRecord(raw.six_seater).longDistanceExtraKm, 350),
     tuktukBase: tuktuk.base,
     tuktukExtraKm: tuktuk.extraKm,
     tuktukMin: tuktuk.min,
@@ -237,8 +270,8 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
       setError('نسبة العودة للرحلات القصيرة يجب أن تكون بين 0 و 200.');
       return;
     }
-    if (draft.starx11MarkupPercent < 0 || draft.starx11MarkupPercent > 500) {
-      setError('نسبة زيادة ستاركس يجب أن تكون بين 0 و 500.');
+    if (draft.starxExtraKm <= 0 || draft.starxLongKm <= 0) {
+      setError('سعر كيلومتر سيارة 11 راكب يجب أن يكون أكبر من صفر.');
       return;
     }
     setSaving(true);
@@ -269,7 +302,22 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
           min: draft.economicBase,
           includedKm: draft.economicIncludedKm,
         },
-        starx11MarkupPercent: draft.starx11MarkupPercent,
+        six_seater: {
+          ...asRecord(loaded.six_seater),
+          base: draft.sixSeaterBase,
+          extraKm: draft.sixSeaterExtraKm,
+          min: draft.sixSeaterMin,
+          includedKm: draft.sixSeaterIncludedKm,
+          longDistanceExtraKm: draft.sixSeaterLongKm,
+        },
+        starx11: {
+          ...asRecord(loaded.starx11),
+          base: draft.starxBase,
+          extraKm: draft.starxExtraKm,
+          min: draft.starxMin,
+          includedKm: draft.starxIncludedKm,
+          longDistanceExtraKm: draft.starxLongKm,
+        },
         includedKm: draft.includedKm,
         longDistanceThresholdKm: draft.longDistanceThresholdKm,
         longDistanceExtraKm: draft.longDistanceExtraKm,
@@ -442,31 +490,82 @@ export function TaxiPricingForm({ token, canOperate }: Props) {
       </div>
 
       <div className="adm-card">
-        <h2 style={{ margin: '0 0 8px', fontSize: '1.1rem' }}>سيارة 11 راكب ستاركس</h2>
+        <h2 style={{ margin: '0 0 8px', fontSize: '1.1rem' }}>سيارة 6 مقعد</h2>
         <p style={{ color: 'var(--adm-muted)', marginTop: 0 }}>
-          تسعير منفصل عن التكسي الاقتصادي ومندوب التوصيل. الأجرة = أجرة الاقتصادي × (1 + النسبة٪)،
-          ويُحفظ التغيير في الإعدادات فوراً دون تحديث التطبيق.
+          تُحسب من الخادم مثل التكسي الاقتصادي. تغيير هذه الأرقام يصل للتطبيق دون بناء نسخة جديدة.
         </p>
         <div className="adm-grid adm-grid-2" style={{ gap: 16 }}>
           <Field
-            label="نسبة الزيادة عن أجرة الاقتصادي (%)"
-            hint="مثال: 50 تعني أجرة ستاركس = أجرة الاقتصادي + 50٪"
-            value={draft.starx11MarkupPercent}
+            label="افتتاحية سيارة 6 مقعد (د.ع)"
+            value={draft.sixSeaterBase}
             disabled={!canOperate}
-            onChange={(starx11MarkupPercent) => patch({ starx11MarkupPercent })}
+            onChange={(sixSeaterBase) => patch({ sixSeaterBase })}
           />
-          <div>
-            <div className="adm-stat-label">معاينة ذهاب (حسب المسافة أعلاه)</div>
-            <div className="adm-stat-value">
-              {preview ? formatAdminMoney(preview.starxOneWay) : '—'}
-            </div>
-            <div className="adm-stat-label" style={{ marginTop: 8 }}>
-              معاينة ذهاب وعودة
-            </div>
-            <div className="adm-stat-value" style={{ fontSize: '1.25rem' }}>
-              {preview ? formatAdminMoney(preview.starxRoundTrip) : '—'}
-            </div>
-          </div>
+          <Field
+            label="الكيلومترات المشمولة في الافتتاحية"
+            value={draft.sixSeaterIncludedKm}
+            step="0.1"
+            disabled={!canOperate}
+            onChange={(sixSeaterIncludedKm) => patch({ sixSeaterIncludedKm })}
+          />
+          <Field
+            label="سعر الكم (د.ع)"
+            value={draft.sixSeaterExtraKm}
+            disabled={!canOperate}
+            onChange={(sixSeaterExtraKm) => patch({ sixSeaterExtraKm })}
+          />
+          <Field
+            label="الحد الأدنى للأجرة (د.ع)"
+            value={draft.sixSeaterMin}
+            disabled={!canOperate}
+            onChange={(sixSeaterMin) => patch({ sixSeaterMin })}
+          />
+          <Field
+            label="سعر الكم بعد 15 كم (د.ع)"
+            value={draft.sixSeaterLongKm}
+            disabled={!canOperate}
+            onChange={(sixSeaterLongKm) => patch({ sixSeaterLongKm })}
+          />
+        </div>
+      </div>
+
+      <div className="adm-card">
+        <h2 style={{ margin: '0 0 8px', fontSize: '1.1rem' }}>سيارة 11 راكب</h2>
+        <p style={{ color: 'var(--adm-muted)', marginTop: 0 }}>
+          تسعيرة مستقلة من الخادم. الافتتاحية 5,000 دينار وتشمل 1.5 كم، ثم 600 دينار للكم حتى 15 كم، و450 دينار بعد 15 كم.
+        </p>
+        <div className="adm-grid adm-grid-2" style={{ gap: 16 }}>
+          <Field
+            label="افتتاحية سيارة 11 راكب (د.ع)"
+            value={draft.starxBase}
+            disabled={!canOperate}
+            onChange={(starxBase) => patch({ starxBase })}
+          />
+          <Field
+            label="الكيلومترات المشمولة في الافتتاحية"
+            value={draft.starxIncludedKm}
+            step="0.1"
+            disabled={!canOperate}
+            onChange={(starxIncludedKm) => patch({ starxIncludedKm })}
+          />
+          <Field
+            label="سعر الكم حتى 15 كم (د.ع)"
+            value={draft.starxExtraKm}
+            disabled={!canOperate}
+            onChange={(starxExtraKm) => patch({ starxExtraKm })}
+          />
+          <Field
+            label="سعر الكم بعد 15 كم (د.ع)"
+            value={draft.starxLongKm}
+            disabled={!canOperate}
+            onChange={(starxLongKm) => patch({ starxLongKm })}
+          />
+          <Field
+            label="الحد الأدنى للأجرة (د.ع)"
+            value={draft.starxMin}
+            disabled={!canOperate}
+            onChange={(starxMin) => patch({ starxMin })}
+          />
         </div>
       </div>
 

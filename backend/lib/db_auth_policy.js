@@ -20,6 +20,7 @@ const PUBLIC_DB_PATHS = Object.freeze([
   '/real-estate-listings',
   '/customer/global-stores',
   '/kashier/login',
+  '/kashier/hub/login',
 ]);
 
 function isPublicDbPath(path) {

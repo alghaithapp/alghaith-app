@@ -38,13 +38,31 @@ function _mergeWithDefaults(key, config, defaults) {
 }
 
 // ── Taxi Pricing ──────────────────────────────────────────────────
+function _mergeTaxiPricing(config, defaults) {
+  const source = config && typeof config === 'object' ? config : {};
+  const merged = { ...defaults, ...source };
+  for (const key of ['economic', 'six_seater', 'starx11', 'tuktuk', 'wazz']) {
+    const inherited =
+      key === 'six_seater' && !source.six_seater && source.seven_seater && typeof source.seven_seater === 'object'
+        ? source.seven_seater
+        : {};
+    merged[key] = {
+      ...(defaults[key] || {}),
+      ...inherited,
+      ...(merged[key] && typeof merged[key] === 'object' ? merged[key] : {}),
+    };
+  }
+  return merged;
+}
+
 async function getTaxiPricing() {
   const configs = await _getConfigs();
-  return _mergeWithDefaults('taxi_pricing', configs['taxi_pricing'], {
+  return _mergeTaxiPricing(configs['taxi_pricing'], {
     tuktuk: { base: 1000, extraKm: 250, min: 1000 },
     wazz: { base: 1500, extraKm: 300, min: 1500 },
     economic: { base: 2000, extraKm: 500, min: 2000, includedKm: 1.5 },
-    starx11MarkupPercent: 50,
+    six_seater: { base: 3000, extraKm: 500, min: 3000, includedKm: 1.5, longDistanceExtraKm: 350 },
+    starx11: { base: 5000, extraKm: 600, min: 5000, includedKm: 1.5, longDistanceExtraKm: 450 },
     includedKm: 2.0,
     longDistanceThresholdKm: 15.0,
     longDistanceExtraKm: 400,

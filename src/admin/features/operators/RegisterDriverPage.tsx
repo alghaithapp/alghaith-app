@@ -79,7 +79,7 @@ export function RegisterDriverPage() {
       <form className="adm-card" style={{ maxWidth: 720 }} onSubmit={submit}>
         <p style={{ marginTop: 0, color: 'var(--adm-muted)', lineHeight: 1.7 }}>
           يُنشأ حساب السائق ويُرسل له إشعار لإكمال المستندات من التطبيق. اختر نوع المركبة
-          ليصلته فقط طلبات هذا النوع (اقتصادي أو ستاركس 11).
+          ليصلته فقط طلبات هذا النوع (اقتصادي أو سيارة 11 راكب).
         </p>
         <div className="adm-field">
           <label className="adm-label">رقم هاتف السائق *</label>
@@ -108,7 +108,7 @@ export function RegisterDriverPage() {
             onChange={(e) => setTaxiType(e.target.value as 'economic' | 'starx11')}
           >
             <option value="economic">تكسي اقتصادي</option>
-            <option value="starx11">سيارة 11 راكب ستاركس</option>
+            <option value="starx11">سيارة 11 راكب</option>
           </select>
         </div>
         <div className="adm-field">

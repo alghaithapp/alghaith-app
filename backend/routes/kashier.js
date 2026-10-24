@@ -11,7 +11,9 @@ const {
   saveChatMessage,
 } = require('../supabase_repo/chat');
 const { requireOptionalAuthorizedPhone } = require('./_middleware');
-const { loginKashierStaff, getOpenShift, openShift, closeShift, getKashierReports } = require('../supabase_repo/kashier_staff');
+const { loginKashierStaff, loginKashierHub, getOpenShift, openShift, closeShift, getKashierReports } = require('../supabase_repo/kashier_staff');
+const { listDeskOrders, deskUpdateOrderStatus } = require('../supabase_repo/admin_ops');
+const { saveCustomerOrder } = require('../supabase_repo/orders');
 const {
   orderTouchesDepartment,
   allPosTicketsReady,
@@ -81,6 +83,142 @@ function mapInboxThread(row, merchantPhone) {
     merchantPhone,
   };
 }
+
+function requireHub(req, res) {
+  if (req.kashierStaff?.department !== 'hub') {
+    res.status(403).json({ message: 'هذه الشاشة لموظف كاشير الغيث فقط.' });
+    return false;
+  }
+  return true;
+}
+
+function deskPhase(order) {
+  const status = String(order.statusKey || '').trim();
+  const delivery = String(order.deliveryStatusKey || '').trim();
+  const courier = String(order.courierPhone || order.assignedCourierName || '').trim();
+  if (status === 'rejected' || status === 'cancelled') return 'rejected';
+  if (['picked_up', 'on_way', 'delivered', 'accepted'].includes(delivery) && status === 'delivering') {
+    return delivery === 'waiting' ? 'ready' : 'picked';
+  }
+  if (status === 'delivering' && (courier && delivery !== 'waiting')) return 'picked';
+  if (status === 'delivering') return 'ready';
+  if (status === 'completed') return 'picked';
+  if (status === 'accepted' || status === 'preparing') return 'waiting';
+  return 'pending';
+}
+
+router.post('/hub/login', async (req, res) => {
+  try {
+    const result = await loginKashierHub({
+      username: req.body?.username,
+      pin: req.body?.pin || req.body?.password,
+    });
+    return res.json(result);
+  } catch (error) {
+    return res.status(401).json({ message: error?.message || 'تعذر تسجيل الدخول.' });
+  }
+});
+
+router.get('/hub/orders', async (req, res) => {
+  try {
+    if (!requireHub(req, res)) return;
+    const items = await listDeskOrders({ limit: 120 });
+    const rows = (items || [])
+      .filter((order) => String(order.merchantPhone || '').trim())
+      .map((order) => ({
+        id: order.id,
+        orderNumber: order.orderNumber || '',
+        customerName: order.customerNameAr || order.customerNameEn || '',
+        customerPhone: order.customerPhone || order.phone || '',
+        merchantName: order.merchantStoreName || order.merchantPhone || '',
+        merchantPhone: order.merchantPhone || '',
+        kind: order.isRestaurantOrder ? 'restaurant' : 'store',
+        statusKey: order.statusKey || 'pending',
+        deliveryStatusKey: order.deliveryStatusKey || '',
+        phase: deskPhase(order),
+        total: Number(order.price || 0),
+        createdAt: order.createdAt || '',
+        items: (order.lineItems || []).map((item) => ({
+          name: String(item.nameAr || item.name || item.nameEn || 'صنف'),
+          quantity: Number(item.quantity || 1),
+          unitPrice: Number(item.price || item.unitPrice || 0),
+        })),
+      }));
+    return res.json(rows);
+  } catch (error) {
+    console.error('kashier hub orders error:', error);
+    return res.status(500).json({ message: error?.message || 'تعذر تحميل الطلبات.' });
+  }
+});
+
+router.put('/hub/orders/:id/status', async (req, res) => {
+  try {
+    if (!requireHub(req, res)) return;
+    const action = String(req.body?.action || '').trim();
+    const statusKey =
+      action === 'accept' ? 'accepted' : action === 'reject' ? 'rejected' : action === 'ready' ? 'delivering' : '';
+    if (!statusKey) return res.status(400).json({ message: 'الإجراء غير معروف.' });
+    const order = await deskUpdateOrderStatus(req.params.id, {
+      statusKey,
+      adminNote: action === 'reject' ? 'رفض من كاشير الغيث' : undefined,
+    });
+    return res.json({ id: order.id, statusKey: order.statusKey, deliveryStatusKey: order.deliveryStatusKey || '' });
+  } catch (error) {
+    console.error('kashier hub status error:', error);
+    return res.status(500).json({ message: error?.message || 'تعذر تحديث الطلب.' });
+  }
+});
+
+router.post('/hub/orders', async (req, res) => {
+  try {
+    if (!requireHub(req, res)) return;
+    const body = req.body || {};
+    const customerPhone = String(body.customerPhone || '').trim();
+    const merchantPhone = String(body.merchantPhone || '').trim();
+    const items = Array.isArray(body.items) ? body.items : [];
+    if (!customerPhone || !merchantPhone || items.length === 0) {
+      return res.status(400).json({ message: 'أدخل هاتف الزبون ومتجراً ومنتجاً واحداً على الأقل.' });
+    }
+    const total = items.reduce(
+      (sum, item) => sum + Number(item.unitPrice || item.price || 0) * Number(item.quantity || 1),
+      0,
+    );
+    const id = `kashier-${Date.now()}`;
+    const order = {
+      id,
+      orderNumber: String(Date.now()).slice(-6),
+      statusKey: 'pending',
+      statusAr: 'بانتظار الموافقة',
+      statusEn: 'Pending',
+      customerNameAr: String(body.customerName || '').trim(),
+      customerPhone,
+      merchantPhone,
+      merchantStoreName: String(body.merchantName || '').trim(),
+      isRestaurantOrder: body.kind === 'restaurant',
+      price: total,
+      itemsSubtotalIqd: total,
+      paymentMethodAr: 'نقداً',
+      source: 'kashier',
+      items: items.map((item) => ({
+        id: String(item.productId || item.id || ''),
+        nameAr: String(item.name || ''),
+        quantity: Number(item.quantity || 1),
+        price: Number(item.unitPrice || item.price || 0),
+      })),
+      lineItems: items.map((item) => ({
+        id: String(item.productId || item.id || ''),
+        nameAr: String(item.name || ''),
+        quantity: Number(item.quantity || 1),
+        price: Number(item.unitPrice || item.price || 0),
+      })),
+    };
+    await saveCustomerOrder(customerPhone, { order, merchant_phone: merchantPhone });
+    return res.json({ id, total });
+  } catch (error) {
+    console.error('kashier hub create error:', error);
+    return res.status(500).json({ message: error?.message || 'تعذر إنشاء الطلب.' });
+  }
+});
 
 router.post('/login', async (req, res) => {
   try {

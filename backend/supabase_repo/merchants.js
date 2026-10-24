@@ -2775,6 +2775,7 @@ const LISTING_PRODUCT_SELECT_FALLBACK = [
   'rating',
   'category',
   'sub_category',
+  'section_id',
   'image',
   'listing_mode',
   'is_available',

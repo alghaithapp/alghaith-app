@@ -47,8 +47,8 @@ const DELIVERY_LABELS: Record<string, string> = {
 
 const TAXI_TYPE_LABELS: Record<string, string> = {
   economic: 'اقتصادي',
-  six_seater: '6 مقاعد',
-  starx11: 'ستاركس 11',
+  six_seater: 'سيارة 6 مقعد',
+  starx11: 'سيارة 11 راكب',
 };
 
 const TRIP_VIEW_CHIPS: Array<{ value: string; label: string }> = [

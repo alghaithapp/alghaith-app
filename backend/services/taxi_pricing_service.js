@@ -18,7 +18,7 @@ const DEFAULT_STARX11_MARKUP_PERCENT = 50;
 
 const _DEFAULTS = {
   economic: { base: 2000, extraKm: 500, min: 2000, includedKm: 1.5 },
-  six_seater: { base: 3500, extraKm: 500, min: 3500, includedKm: 1.5 },
+  six_seater: { base: 3000, extraKm: 500, min: 3000, includedKm: 1.5, longDistanceExtraKm: 350 },
   starx11MarkupPercent: DEFAULT_STARX11_MARKUP_PERCENT,
   includedKm: 2.0,
   longDistanceThresholdKm: 15.0,
@@ -84,11 +84,6 @@ async function fareForType(distanceKm, taxiType, options = {}) {
   const roundingStep = Number(pricing.roundingStep) || 250;
   const safeDistance = Number.isFinite(distanceKm) && distanceKm > 0 ? distanceKm : 0;
 
-  if (type === 'starx11') {
-    const economic = await fareForType(distanceKm, 'economic', options);
-    return applyStarx11Markup(economic, pricing);
-  }
-
   if (options.interGovernorate && type === 'economic') {
     const rate = Number(pricing.interGovernorateKmRate) || 300;
     const raw = Math.round(safeDistance * rate);
@@ -102,7 +97,8 @@ async function fareForType(distanceKm, taxiType, options = {}) {
     Number(pricing.longDistanceThresholdKm) || 15,
     includedKm,
   );
-  const longDistanceExtraKm = Number(pricing.longDistanceExtraKm) || 400;
+  const longDistanceExtraKm =
+    Number(config.longDistanceExtraKm) || Number(pricing.longDistanceExtraKm) || 400;
 
   const regularDistance = Math.max(
     Math.min(safeDistance, longDistanceThresholdKm) - includedKm,

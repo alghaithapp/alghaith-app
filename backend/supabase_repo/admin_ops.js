@@ -214,7 +214,7 @@ function enrichAdminOrder(mapped, meta) {
 }
 
 async function getAdminOrders(adminPhone, query = {}) {
-  await assertAdminAccess(adminPhone);
+  if (adminPhone != null) await assertAdminAccess(adminPhone);
   const sinceIso = sinceDaysIso(7);
   const status = String(query.status || '').trim();
   const deliveryStatus = String(query.deliveryStatus || '').trim();
@@ -475,6 +475,7 @@ const ADMIN_ORDER_STATUS_LABELS = {
   preparing: ['قيد التجهيز', 'Preparing'],
   delivering: ['قيد التوصيل', 'Out for delivery'],
   cancelled: ['ملغي من الإدارة', 'Cancelled by admin'],
+  rejected: ['مرفوض', 'Rejected'],
   completed: ['مكتمل', 'Completed'],
   return_pending: ['بانتظار إرجاع الطلب للمتجر', 'Awaiting return to store'],
 };
@@ -488,7 +489,7 @@ const ADMIN_DELIVERY_STATUS_LABELS = {
 };
 
 async function adminUpdateOrderStatus(adminPhone, orderId, body = {}) {
-  await assertAdminAccess(adminPhone);
+  if (adminPhone != null) await assertAdminAccess(adminPhone);
   const order = await patchAdminOrder(orderId, async ({ nextPayload }) => {
     const statusKey = String(body.statusKey || '').trim();
     const deliveryStatusKey = String(body.deliveryStatusKey || '').trim();
@@ -2298,6 +2299,8 @@ async function deleteMerchantReviewForAdmin(adminPhone, reviewId) {
 
 module.exports = {
   getAdminOrders,
+  listDeskOrders: (query = {}) => getAdminOrders(null, query),
+  deskUpdateOrderStatus: (orderId, body = {}) => adminUpdateOrderStatus(null, orderId, body),
   getAdminOrderById,
   adminUpdateOrderStatus,
   adminConfirmOrderReturn,

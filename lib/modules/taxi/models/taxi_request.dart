@@ -22,9 +22,9 @@ extension TaxiTypeX on TaxiType {
       case TaxiType.economic:
         return 'تكسي اقتصادي';
       case TaxiType.sixSeater:
-        return 'سيارة 6 مقاعد';
+        return 'سيارة 6 مقعد';
       case TaxiType.starx11:
-        return 'ستاركس 11 راكب';
+        return 'سيارة 11 راكب';
     }
   }
 
@@ -33,7 +33,7 @@ extension TaxiTypeX on TaxiType {
       case TaxiType.economic:
         return '4 مقاعد، سيارة';
       case TaxiType.sixSeater:
-        return '6 مقاعد، فان';
+        return '6 مقعد، فان';
       case TaxiType.starx11:
         return '11 مقعد';
     }
