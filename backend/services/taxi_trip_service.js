@@ -3,6 +3,7 @@
  */
 
 const { nowIso } = require('../supabase_repo/common');
+const { roadRouteMetrics } = require('../lib/mapbox_road_distance');
 
 const PENDING_AUTO_CANCEL_MS = 300 * 1000;
 const APPROACHING_KM = 0.1; // 100 متر
@@ -108,6 +109,94 @@ function buildRoutePointsFromRequest(payload = {}) {
   return points;
 }
 
+/**
+ * ETA بطريق حقيقي (Mapbox) — كاش يُحدَّث في الخلفية كل 25 ثانية أو كل 300م تحرك،
+ * مع رجوع للتقدير الجوي فقط عند تعذّر Mapbox.
+ */
+const _roadEtaCache = new Map();
+const ROAD_ETA_TTL_MS = 25_000;
+const ROAD_ETA_MIN_MOVE_KM = 0.3;
+const ROAD_ETA_BUFFER_FACTOR = 1.15;
+const ROAD_ETA_CACHE_MAX = 500;
+
+function _roadEtaKey(base, targetLat, targetLng) {
+  const id = String(base.id || base.requestNumber || 'x');
+  const status = String(base.statusKey || '').trim();
+  return `${id}:${status}:${targetLat.toFixed(4)},${targetLng.toFixed(4)}`;
+}
+
+/** يجدّد ETA الطريقية في الخلفية دون إبطاء مسار التحديث. */
+function _scheduleRoadEtaRefresh(key, driverLat, driverLng, targetLat, targetLng) {
+  const entry = _roadEtaCache.get(key);
+  if (entry?.fetching) return;
+  if (
+    entry &&
+    Date.now() - entry.at < ROAD_ETA_TTL_MS &&
+    haversineDistance(driverLat, driverLng, entry.fromLat, entry.fromLng) <
+      ROAD_ETA_MIN_MOVE_KM
+  ) {
+    return;
+  }
+  if (_roadEtaCache.size >= ROAD_ETA_CACHE_MAX) _roadEtaCache.clear();
+  _roadEtaCache.set(key, {
+    ...(entry || {}),
+    fetching: true,
+    fromLat: driverLat,
+    fromLng: driverLng,
+  });
+  roadRouteMetrics(
+    { lat: driverLat, lng: driverLng },
+    { lat: targetLat, lng: targetLng },
+  )
+    .then((m) => {
+      if (m) {
+        _roadEtaCache.set(key, {
+          etaSeconds: Math.max(
+            60,
+            Math.round(m.durationSeconds * ROAD_ETA_BUFFER_FACTOR),
+          ),
+          distanceKm: m.distanceKm,
+          at: Date.now(),
+          fromLat: driverLat,
+          fromLng: driverLng,
+        });
+      } else {
+        const cur = _roadEtaCache.get(key);
+        if (cur) {
+          cur.fetching = false;
+          _roadEtaCache.set(key, cur);
+        }
+      }
+    })
+    .catch(() => {
+      const cur = _roadEtaCache.get(key);
+      if (cur) {
+        cur.fetching = false;
+        _roadEtaCache.set(key, cur);
+      }
+    });
+}
+
+/** ETA طريقي متزامن (Accept) — يجرب Mapbox ويسقط للجوي عند الفشل. */
+async function computeLiveEtaRoad(driverLat, driverLng, targetLat, targetLng) {
+  try {
+    const road = await roadRouteMetrics(
+      { lat: driverLat, lng: driverLng },
+      { lat: targetLat, lng: targetLng },
+    );
+    if (road) {
+      return {
+        distanceKm: road.distanceKm,
+        etaSeconds: Math.max(
+          60,
+          Math.round(road.durationSeconds * ROAD_ETA_BUFFER_FACTOR),
+        ),
+      };
+    }
+  } catch (_) {}
+  return computeLiveEta(driverLat, driverLng, targetLat, targetLng);
+}
+
 function attachLiveEtaToClientRequest(base) {
   if (!base) return base;
   const status = String(base.statusKey || '').trim();
@@ -133,9 +222,17 @@ function attachLiveEtaToClientRequest(base) {
     return base;
   }
 
-  const live = computeLiveEta(driverLat, driverLng, targetLat, targetLng);
-  base.liveEtaSeconds = live.etaSeconds;
-  base.liveEtaDistanceKm = live.distanceKm;
+  const key = _roadEtaKey(base, targetLat, targetLng);
+  const cached = _roadEtaCache.get(key);
+  if (cached && Number.isFinite(cached.etaSeconds)) {
+    base.liveEtaSeconds = cached.etaSeconds;
+    base.liveEtaDistanceKm = cached.distanceKm;
+  } else {
+    const live = computeLiveEta(driverLat, driverLng, targetLat, targetLng);
+    base.liveEtaSeconds = live.etaSeconds;
+    base.liveEtaDistanceKm = live.distanceKm;
+  }
+  _scheduleRoadEtaRefresh(key, driverLat, driverLng, targetLat, targetLng);
   return base;
 }
 
@@ -236,6 +333,8 @@ module.exports = {
   haversineDistance,
   estimateDrivingSeconds,
   computeLiveEta,
+  computeLiveEtaRoad,
+  _roadEtaCache,
   sumWaypointDistanceKm,
   buildRoutePointsFromRequest,
   attachLiveEtaToClientRequest,

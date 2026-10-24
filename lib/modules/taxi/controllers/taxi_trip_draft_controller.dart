@@ -149,10 +149,6 @@ class TaxiTripDraftController extends ChangeNotifier {
   int get selectedFare {
     if (isOpenTrip) return openTripBaseFare;
     switch (selectedTaxiType) {
-      case TaxiType.tuktuk:
-        return fareTuktuk;
-      case TaxiType.wazz:
-        return fareWazz;
       case TaxiType.economic:
         return fareEconomic;
       case TaxiType.sixSeater:
@@ -212,7 +208,7 @@ class TaxiTripDraftController extends ChangeNotifier {
     fareTuktuk = 0;
     fareWazz = 0;
     fareEconomic = 0;
-    fareSevenSeater = 0;
+    fareSixSeater = 0;
     fareStarx11 = 0;
     selectedTaxiType = TaxiType.economic;
     isRoundTrip = false;
@@ -231,8 +227,6 @@ class TaxiTripDraftController extends ChangeNotifier {
 
   void setSelectedTaxiType(TaxiType type) {
     if (!TaxiTypeAvailability.isCustomerSelectable(type)) {
-      selectedTaxiType = TaxiType.economic;
-    } else if (type == TaxiType.tuktuk || type == TaxiType.wazz) {
       selectedTaxiType = TaxiType.economic;
     } else if (isEconomicOnlyTrip &&
         !TaxiFareCalculator.isAllowedOnLongDistance(type)) {
@@ -297,7 +291,7 @@ class TaxiTripDraftController extends ChangeNotifier {
       fareEconomic = openTripBaseFare;
       fareTuktuk = 0;
       fareWazz = 0;
-      fareSevenSeater = 0;
+      fareSixSeater = 0;
       fareStarx11 = 0;
       showCarSelection = false;
     } else {
@@ -749,7 +743,7 @@ class TaxiTripDraftController extends ChangeNotifier {
     fareTuktuk = 0;
     fareWazz = 0;
     fareEconomic = 0;
-    fareSevenSeater = 0;
+    fareSixSeater = 0;
     fareStarx11 = 0;
     notifyListeners();
 
@@ -830,9 +824,7 @@ class TaxiTripDraftController extends ChangeNotifier {
       selectedTaxiType = TaxiType.economic;
       fareEconomic = openTripBaseFare;
     } else {
-      if (selectedTaxiType == TaxiType.tuktuk ||
-          selectedTaxiType == TaxiType.wazz ||
-          !TaxiTypeAvailability.isCustomerSelectable(selectedTaxiType)) {
+      if (!TaxiTypeAvailability.isCustomerSelectable(selectedTaxiType)) {
         selectedTaxiType = TaxiType.economic;
       }
       await calculateFares();

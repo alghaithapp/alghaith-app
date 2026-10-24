@@ -17,9 +17,10 @@ function haversineKm(lat1, lng1, lat2, lng2) {
 }
 
 /**
- * @returns {Promise<number|null>} مسافة الطريق بالكيلومتر، أو null عند الفشل.
+ * يجلب مسار القيادة الأول من Mapbox Directions.
+ * @returns {Promise<object|null>} كائن route أو null.
  */
-async function roadDistanceKm(origin, destination, { timeoutMs = 2500 } = {}) {
+async function _fetchDrivingRoute(origin, destination, timeoutMs) {
   const oLat = Number(origin?.lat ?? origin?.latitude);
   const oLng = Number(origin?.lng ?? origin?.longitude);
   const dLat = Number(destination?.lat ?? destination?.latitude);
@@ -45,14 +46,35 @@ async function roadDistanceKm(origin, destination, { timeoutMs = 2500 } = {}) {
     );
     if (!response.ok) return null;
     const payload = await response.json();
-    const meters = Number(payload?.routes?.[0]?.distance);
-    if (!Number.isFinite(meters) || meters <= 0) return null;
-    return meters / 1000;
+    return payload?.routes?.[0] ?? null;
   } catch (_) {
     return null;
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * @returns {Promise<number|null>} مسافة الطريق بالكيلومتر، أو null عند الفشل.
+ */
+async function roadDistanceKm(origin, destination, { timeoutMs = 2500 } = {}) {
+  const route = await _fetchDrivingRoute(origin, destination, timeoutMs);
+  const meters = Number(route?.distance);
+  if (!Number.isFinite(meters) || meters <= 0) return null;
+  return meters / 1000;
+}
+
+/**
+ * مسافة الطريق + زمن القيادة الحقيقي من Mapbox.
+ * @returns {Promise<{distanceKm:number, durationSeconds:number}|null>} أو null عند الفشل.
+ */
+async function roadRouteMetrics(origin, destination, { timeoutMs = 2500 } = {}) {
+  const route = await _fetchDrivingRoute(origin, destination, timeoutMs);
+  const meters = Number(route?.distance);
+  const seconds = Number(route?.duration);
+  if (!Number.isFinite(meters) || meters <= 0) return null;
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  return { distanceKm: meters / 1000, durationSeconds: seconds };
 }
 
 /**
@@ -135,6 +157,7 @@ function formatDriverAwayRoadAr(km) {
 module.exports = {
   haversineKm,
   roadDistanceKm,
+  roadRouteMetrics,
   roadDistancesKmBatch,
   formatDriverAwayRoadAr,
 };

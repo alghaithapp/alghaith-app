@@ -1357,8 +1357,8 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
       driverLngAtAccept = Number(fastLocation.lng ?? 0);
     }
     if (driverLatAtAccept && driverLngAtAccept && meta.pickupLat && meta.pickupLng) {
-      const { computeLiveEta } = require('../../../services/taxi_trip_service');
-      const live = computeLiveEta(
+      const { computeLiveEtaRoad } = require('../../../services/taxi_trip_service');
+      const live = await computeLiveEtaRoad(
         driverLatAtAccept,
         driverLngAtAccept,
         meta.pickupLat,

@@ -48,8 +48,6 @@ class TaxiFareCalculator {
   static Map<String, dynamic> _pricingForType(TaxiType type) {
     final config = AppConfigService.instance.taxiPricing;
     final key = switch (type) {
-      TaxiType.tuktuk => 'tuktuk',
-      TaxiType.wazz => 'wazz',
       TaxiType.sixSeater => 'six_seater',
       TaxiType.starx11 => 'starx11',
       TaxiType.economic => 'economic',
@@ -81,14 +79,6 @@ class TaxiFareCalculator {
       _getInt(AppConfigService.instance.taxiPricing, 'interGovernorateMinOneWayFare', 0);
   static int get interGovernorateMinRoundTripFare =>
       _getInt(AppConfigService.instance.taxiPricing, 'interGovernorateMinRoundTripFare', 0);
-
-  static int get tuktukBase => _getInt(_pricingForType(TaxiType.tuktuk), 'base', 1000);
-  static int get tuktukExtraKm => _getInt(_pricingForType(TaxiType.tuktuk), 'extraKm', 250);
-  static int get tuktukMin => _getInt(_pricingForType(TaxiType.tuktuk), 'min', 1000);
-
-  static int get wazzBase => _getInt(_pricingForType(TaxiType.wazz), 'base', 1500);
-  static int get wazzExtraKm => _getInt(_pricingForType(TaxiType.wazz), 'extraKm', 300);
-  static int get wazzMin => _getInt(_pricingForType(TaxiType.wazz), 'min', 1500);
 
   static int get sixSeaterBase => _getInt(_pricingForType(TaxiType.sixSeater), 'base', 3500);
   static int get sixSeaterExtraKm => _getInt(_pricingForType(TaxiType.sixSeater), 'extraKm', 500);
@@ -248,26 +238,6 @@ class TaxiFareCalculator {
     late final double typeIncludedKm;
 
     switch (type) {
-      case TaxiType.tuktuk:
-        extraKmPrice = tuktukExtraKm;
-        typeIncludedKm = includedKm;
-        raw = _rawTieredFare(
-          safeDistance,
-          tuktukBase,
-          extraKmPrice,
-          typeIncludedKm,
-        );
-        minFare = tuktukMin;
-      case TaxiType.wazz:
-        extraKmPrice = wazzExtraKm;
-        typeIncludedKm = includedKm;
-        raw = _rawTieredFare(
-          safeDistance,
-          wazzBase,
-          extraKmPrice,
-          typeIncludedKm,
-        );
-        minFare = wazzMin;
       case TaxiType.sixSeater:
         extraKmPrice = sixSeaterExtraKm;
         typeIncludedKm = sixSeaterIncludedKm;
