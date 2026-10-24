@@ -807,6 +807,16 @@ class _TaxiRequestScreenState extends State<TaxiRequestScreen> {
                             ),
                             const SizedBox(height: 8),
                             _FareOptionCard(
+                              type: TaxiType.sixSeater,
+                              price: '${_draft.fareSixSeater} د.ع',
+                              isSelected: _draft.selectedTaxiType ==
+                                  TaxiType.sixSeater,
+                              enabled: TaxiTypeAvailability.sixSeaterAvailable,
+                              onTap: () => _draft
+                                  .setSelectedTaxiType(TaxiType.sixSeater),
+                            ),
+                            const SizedBox(height: 8),
+                            _FareOptionCard(
                               type: TaxiType.starx11,
                               price: '${_draft.fareStarx11} د.ع',
                               isSelected: _draft.selectedTaxiType ==

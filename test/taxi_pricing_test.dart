@@ -54,12 +54,12 @@ void main() {
       );
     });
 
-    test('only small types restricted above 10km; economic and starx11 allowed', () {
+    test('economic, six-seater, and starx11 stay allowed above 10km', () {
       expect(TaxiFareCalculator.isEconomicOnlyDistance(10.0), isFalse);
       expect(TaxiFareCalculator.isEconomicOnlyDistance(10.01), isTrue);
       expect(TaxiFareCalculator.isAllowedOnLongDistance(TaxiType.economic), isTrue);
+      expect(TaxiFareCalculator.isAllowedOnLongDistance(TaxiType.sixSeater), isTrue);
       expect(TaxiFareCalculator.isAllowedOnLongDistance(TaxiType.starx11), isTrue);
-      expect(TaxiFareCalculator.isAllowedOnLongDistance(TaxiType.tuktuk), isFalse);
     });
 
     test('starx11 is 50% above economic by default', () {

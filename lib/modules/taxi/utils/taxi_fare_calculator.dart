@@ -102,9 +102,11 @@ class TaxiFareCalculator {
     return roundFareToNearestStep((economicFare * factor).round());
   }
 
-  /// الأنواع المسموحة للمسافات الطويلة (فوق عتبة التكتك/الواز).
+  /// الأنواع المسموحة فوق 10 كم. سيارة 6 مقاعد ضمن خيارات الزبون.
   static bool isAllowedOnLongDistance(TaxiType type) =>
-      type == TaxiType.economic || type == TaxiType.starx11;
+      type == TaxiType.economic ||
+      type == TaxiType.sixSeater ||
+      type == TaxiType.starx11;
 
   static int roundFareToNearestStep(int raw) {
     final safe = raw < 0 ? 0 : raw;
