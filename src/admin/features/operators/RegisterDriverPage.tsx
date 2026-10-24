@@ -14,7 +14,7 @@ export function RegisterDriverPage() {
   const navigate = useNavigate();
   const [driverPhone, setDriverPhone] = useState('');
   const [fullName, setFullName] = useState('');
-  const [taxiType, setTaxiType] = useState<'economic' | 'starx11'>('economic');
+  const [taxiType, setTaxiType] = useState<'economic' | 'six_seater' | 'starx11'>('economic');
   const [note, setNote] = useState('');
   const [documents, setDocuments] = useState<Partial<Record<OperatorDocumentKey, string>>>({});
   const [docBusy, setDocBusy] = useState<OperatorDocumentKey | null>(null);
@@ -79,7 +79,7 @@ export function RegisterDriverPage() {
       <form className="adm-card" style={{ maxWidth: 720 }} onSubmit={submit}>
         <p style={{ marginTop: 0, color: 'var(--adm-muted)', lineHeight: 1.7 }}>
           يُنشأ حساب السائق ويُرسل له إشعار لإكمال المستندات من التطبيق. اختر نوع المركبة
-          ليصلته فقط طلبات هذا النوع (اقتصادي أو سيارة 11 راكب).
+          ليصلته فقط طلبات هذا النوع (اقتصادي، سيارة 6 مقعد، أو سيارة 11 راكب).
         </p>
         <div className="adm-field">
           <label className="adm-label">رقم هاتف السائق *</label>
@@ -105,9 +105,10 @@ export function RegisterDriverPage() {
           <select
             className="adm-input"
             value={taxiType}
-            onChange={(e) => setTaxiType(e.target.value as 'economic' | 'starx11')}
+            onChange={(e) => setTaxiType(e.target.value as 'economic' | 'six_seater' | 'starx11')}
           >
             <option value="economic">تكسي اقتصادي</option>
+            <option value="six_seater">سيارة 6 مقعد</option>
             <option value="starx11">سيارة 11 راكب</option>
           </select>
         </div>
