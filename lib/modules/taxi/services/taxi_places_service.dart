@@ -142,7 +142,8 @@ class TaxiPlacesService {
         'language': 'ar',
         'components': 'country:iq',
         'location': '${center.latitude},${center.longitude}',
-        'radius': '80000',
+        'radius': '20000',
+        'strictbounds': 'true',
       };
       final uri = Uri.https(
         'maps.googleapis.com',

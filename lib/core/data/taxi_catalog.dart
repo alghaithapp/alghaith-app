@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -111,39 +110,64 @@ class TaxiCatalog {
       indexed.add(PlaceSearchHit(place: place, source: 'server'));
     }
 
-    final words = q.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final nq = normalizeArabic(q);
+    final words = nq.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
     if (words.isEmpty) return [];
 
     final scored = <({PlaceSearchHit hit, int score, double distanceKm})>[];
     for (final hit in indexed) {
       final place = hit.place;
+      final name = normalizeArabic(place.name);
       var score = 0;
 
-      if (place.name.startsWith(q)) {
+      if (name.startsWith(nq)) {
         score += 100;
-      } else if (place.name.contains(q)) {
+      } else if (name.contains(nq)) {
         score += 60;
       } else {
         var matchCount = 0;
         for (final word in words) {
-          if (place.name.contains(word)) matchCount++;
+          if (name.contains(word)) matchCount++;
         }
         if (matchCount == 0) continue;
         score += matchCount * 25;
       }
 
-      score += math.max(0, 10 - place.name.length);
       final dist = from != null ? place.distanceKm(from) : 0.0;
       scored.add((hit: hit, score: score, distanceKm: dist));
     }
 
-    scored.sort((a, b) {
+    int byRelevance(
+      ({PlaceSearchHit hit, int score, double distanceKm}) a,
+      ({PlaceSearchHit hit, int score, double distanceKm}) b,
+    ) {
       final cmp = b.score.compareTo(a.score);
       if (cmp != 0) return cmp;
       return a.distanceKm.compareTo(b.distanceKm);
-    });
+    }
 
-    return scored.take(maxResults).map((s) => s.hit).toList();
+    // الأماكن القريبة أولاً؛ البعيدة تأتي بعدها فقط لملء النتائج.
+    final near = scored.where((s) => s.distanceKm <= maxNearKm).toList()
+      ..sort(byRelevance);
+    final far = scored.where((s) => s.distanceKm > maxNearKm).toList()
+      ..sort(byRelevance);
+
+    return [...near, ...far].take(maxResults).map((s) => s.hit).toList();
+  }
+
+  /// أبعد مسافة (كم) تُعدّ قريبة من مركز البحث ويُعطى أصحابها الأولوية.
+  static const double maxNearKm = 25;
+
+  /// توحيد الحروف العربية والحالة لمقارنة البحث.
+  static String normalizeArabic(String input) {
+    return input
+        .toLowerCase()
+        .replaceAll(RegExp(r'[ً-ْـ]'), '')
+        .replaceAll(RegExp(r'[إأآٱ]'), 'ا')
+        .replaceAll('ى', 'ي')
+        .replaceAll('ة', 'ه')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
   }
 
   static SuwayraPlace? _placeFromJson(Map<dynamic, dynamic> item) {
