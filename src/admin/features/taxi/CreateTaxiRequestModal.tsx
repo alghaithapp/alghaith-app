@@ -20,6 +20,7 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [targetMode, setTargetMode] = useState<'general' | 'specific'>('general');
+  const [taxiType, setTaxiType] = useState<'economic' | 'six_seater' | 'starx11'>('economic');
   const [drivers, setDrivers] = useState<DriverSummary[]>([]);
   const [selectedDriver, setSelectedDriver] = useState('');
   const [driversLoading, setDriversLoading] = useState(false);
@@ -69,7 +70,7 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
         customerName: customerName.trim() || undefined,
         pickupAddress: pickupAddress.trim() || undefined,
         tripMode: 'open',
-        taxiType: 'economic',
+        taxiType: taxiType,
       });
       if (targetMode === 'specific' && selectedDriver.trim() && trip?.id) {
         await adminAssignTaxiCaptain(token, trip.id, {
@@ -207,6 +208,18 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
               value={customerPhone}
               onChange={(e) => setCustomerPhone(e.target.value)}
             />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span style={{ fontSize: 12, fontWeight: 700 }}>نوع التكسي</span>
+            <select
+              className="adm-input"
+              value={taxiType}
+              onChange={(e) => setTaxiType(e.target.value as 'economic' | 'six_seater' | 'starx11')}
+            >
+              <option value="economic">اقتصادي (تكسي)</option>
+              <option value="six_seater">سيارة 6 مقعد</option>
+              <option value="starx11">سيارة 11 راكب</option>
+            </select>
           </label>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span style={{ fontSize: 12, fontWeight: 700 }}>اسم الزبون (اختياري)</span>

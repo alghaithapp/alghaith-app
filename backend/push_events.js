@@ -400,6 +400,30 @@ async function onOrderSaved({ previousMeta, nextMeta, isNew }) {
           { showSystemBanner: true, immediate: true }
         );
       }
+    } else if (nextStatus === 'ready_handoff' && nextMeta.customerPhone) {
+      await sendPushToPhone(
+        nextMeta.customerPhone,
+        buildPushPayload({
+          title: 'جاهز لتسليم المندوب',
+          body: `طلبك ${orderNumber} جاهز لتسليم المندوب`,
+          audience: 'customer',
+          orderId,
+          eventKey: `customer:${orderId}:ready_handoff`,
+        }),
+        { showSystemBanner: true, immediate: true }
+      );
+    } else if (nextStatus === 'courier_picked' && nextMeta.customerPhone) {
+      await sendPushToPhone(
+        nextMeta.customerPhone,
+        buildPushPayload({
+          title: 'استلم المندوب الطلب',
+          body: `المندوب استلم طلبك ${orderNumber}`,
+          audience: 'customer',
+          orderId,
+          eventKey: `customer:${orderId}:courier_picked`,
+        }),
+        { showSystemBanner: true, immediate: true }
+      );
     } else if (nextStatus === 'preparing' && nextMeta.customerPhone) {
       await sendPushToPhone(
         nextMeta.customerPhone,

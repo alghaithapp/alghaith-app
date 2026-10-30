@@ -36,6 +36,8 @@ const ACTIVE_ORDER_STATUSES = [
   'ready',
   'waiting',
   'return_pending',
+  'ready_handoff',
+  'courier_picked',
 ];
 
 const ACTIVE_TAXI_STATUSES = [
@@ -525,6 +527,8 @@ async function adminUpdateOrderStatus(adminPhone, orderId, body = {}) {
       }
     }
     if (adminNote) nextPayload.adminNote = adminNote;
+    if (body.statusAr) nextPayload.statusAr = String(body.statusAr).trim();
+    if (body.statusEn) nextPayload.statusEn = String(body.statusEn).trim();
   });
   await recordOrderAudit(adminPhone, 'order.status', order, {
     summaryAr: `تعديل حالة الطلب إلى ${order.statusAr || order.statusKey}`,
@@ -869,7 +873,7 @@ async function adminCreateTaxiTrip(adminPhone, body = {}) {
       dropoffLat: 0,
       dropoffLng: 0,
       distanceKm: 0,
-      taxiType: 'economic',
+      taxiType: body.taxiType || 'economic',
       tripMode: 'open',
       serviceKind: 'open_trip',
       customerName: body.customerName || body.fullName,

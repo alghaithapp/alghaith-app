@@ -97,12 +97,21 @@ function deskPhase(order) {
   const delivery = String(order.deliveryStatusKey || '').trim();
   const courier = String(order.courierPhone || order.assignedCourierName || '').trim();
   if (status === 'rejected' || status === 'cancelled') return 'rejected';
+  if (status === 'completed' || status === 'cash_received') return 'settled';
+  if (status === 'courier_picked') return 'picked';
+  if (
+    status === 'ready_handoff' ||
+    (String(order.adminNote || '').includes('تسليم مباشر') &&
+      status !== 'completed')
+  ) {
+    return 'direct';
+  }
   if (['picked_up', 'on_way', 'delivered', 'accepted'].includes(delivery) && status === 'delivering') {
     return delivery === 'waiting' ? 'ready' : 'picked';
   }
   if (status === 'delivering' && (courier && delivery !== 'waiting')) return 'picked';
   if (status === 'delivering') return 'ready';
-  if (status === 'completed') return 'picked';
+  if (status === 'completed') return 'settled';
   if (status === 'accepted' || status === 'preparing') return 'waiting';
   return 'pending';
 }
@@ -156,11 +165,48 @@ router.put('/hub/orders/:id/status', async (req, res) => {
     if (!requireHub(req, res)) return;
     const action = String(req.body?.action || '').trim();
     const statusKey =
-      action === 'accept' ? 'accepted' : action === 'reject' ? 'rejected' : action === 'ready' ? 'delivering' : '';
+      action === 'accept'
+        ? 'accepted'
+        : action === 'reject'
+          ? 'rejected'
+          : action === 'ready'
+            ? 'ready_handoff'
+            : action === 'handover'
+              ? 'courier_picked'
+              : action === 'cash'
+                ? 'completed'
+                : '';
     if (!statusKey) return res.status(400).json({ message: 'الإجراء غير معروف.' });
+    const direct = action === 'ready' || action === 'handover' || action === 'cash';
     const order = await deskUpdateOrderStatus(req.params.id, {
       statusKey,
-      adminNote: action === 'reject' ? 'رفض من كاشير الغيث' : undefined,
+      deliveryStatusKey: direct ? '' : undefined,
+      adminNote:
+        action === 'reject'
+          ? 'رفض من كاشير الغيث'
+          : action === 'ready'
+            ? 'جاهز للتسليم المباشر'
+            : action === 'handover'
+              ? 'استلم المندوب الطلب مباشرة'
+              : action === 'cash'
+                ? 'استلام نقدي من المندوب'
+                : undefined,
+      statusAr:
+        action === 'ready'
+          ? 'جاهز لتسليم المندوب'
+          : action === 'handover'
+            ? 'استلم المندوب الطلب'
+            : action === 'cash'
+              ? 'تم استلام المبلغ'
+              : undefined,
+      statusEn:
+        action === 'ready'
+          ? 'Ready to hand to courier'
+          : action === 'handover'
+            ? 'Courier received the order'
+            : action === 'cash'
+              ? 'Cash received from courier'
+              : undefined,
     });
     return res.json({ id: order.id, statusKey: order.statusKey, deliveryStatusKey: order.deliveryStatusKey || '' });
   } catch (error) {
