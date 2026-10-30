@@ -1065,12 +1065,18 @@ async function getAllDrivers(adminPhone) {
     const role = String(user?.role ?? '').trim();
     const accountType = String(user?.account_type ?? '').trim();
 
-    // Accept if it's explicitly a driver account or has a non-empty name
-    const isDriverAccount = role === 'driver' || accountType === 'driver' || name.length > 0;
+    // Accept if it's explicitly a driver account, has a non-empty name, or is a
+    // pending application (the summary badge counts pending profiles, so they
+    // must also appear in the list even when the profile is still empty).
+    const isPendingApplication =
+      String(dbProfile.approvalStatus ?? '').trim().toLowerCase() === 'pending';
+    const isDriverAccount =
+      role === 'driver' || accountType === 'driver' || name.length > 0 || isPendingApplication;
     if (!isDriverAccount) continue;
 
     seen.add(phone);
-    drivers.push(mapDriverForAdmin(phone, user, dbProfile));
+    const displayName = name || String(user?.full_name ?? '').trim();
+    drivers.push(mapDriverForAdmin(phone, user, { ...dbProfile, name: displayName }));
   }
 
   const liveByKey = await readCourierLiveLocations(drivers.map((item) => item.phone));
