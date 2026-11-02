@@ -1252,7 +1252,48 @@ async function performAtomicTaxiAccept({
   return data;
 }
 
+/**
+ * يكمل وقت الوصول المتوقع بعد الرد على الكابتن، لأن حسابه عبر الطرق قد يكون بطيئاً.
+ * لا يكتب إن تغيّر الطلب منذ قراءته، حتى لا يطغى على تحديث حالة أحدث.
+ */
+async function fillInitialPickupEta(id, driverLat, driverLng, pickupLat, pickupLng) {
+  const { computeLiveEtaRoad } = require('../../../services/taxi_trip_service');
+  const live = await computeLiveEtaRoad(driverLat, driverLng, pickupLat, pickupLng);
+  const etaSeconds = Number(live.etaSeconds ?? 0) || 0;
+  if (!etaSeconds) return;
+
+  const latest = await selectSingle('taxi_requests', 'id', id);
+  if (!latest || latest.status_key !== 'accepted') return;
+
+  const supabase = assertSupabaseAdmin();
+  const { data: updated, error } = await supabase
+    .from('taxi_requests')
+    .update({
+      request_payload: { ...(latest.request_payload || {}), initialPickupEtaSeconds: etaSeconds },
+    })
+    .eq('id', id)
+    .eq('status_key', 'accepted')
+    .eq('updated_at', latest.updated_at)
+    .select()
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!updated) return;
+
+  const { socketBroadcast, tripRoom, customerRoom } = require('../../../lib/socket_broadcast');
+  const payload = formatTaxiRequestForClient(updated);
+  void socketBroadcast({ room: tripRoom(id), event: 'taxi:status', payload });
+  void socketBroadcast({ room: customerRoom(readTaxiMeta(updated).customerPhone), event: 'taxi:status', payload });
+}
+
 async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
+  const startedAt = Date.now();
+  const timings = {};
+  let lastMark = startedAt;
+  const mark = (step) => {
+    const now = Date.now();
+    timings[step] = now - lastMark;
+    lastMark = now;
+  };
   const normalizedDriver = await resolvePhoneKey(driverPhone);
   const id = String(requestId || '').trim();
   if (!id) throw new Error('Request id is required.');
@@ -1272,11 +1313,13 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
 
   // عند القبول المتزامن ينتظر الكابتن الثاني انتهاء الأول ليحصل على النتيجة الفعلية
   // («قبله كابتن آخر»). إن طال القفل نكمل: دالة القبول الذرّية تمنع القبول المزدوج.
+  mark('freeze');
   let lock = await acquireLock(`taxi:accept:${id}`, 10_000);
   for (let attempt = 0; !lock.ok && attempt < 10; attempt++) {
     await new Promise((resolve) => setTimeout(resolve, 400));
     lock = await acquireLock(`taxi:accept:${id}`, 10_000);
   }
+  mark('lock');
 
   try {
   // تنفيذ الاستعلامات المستقلة بالتوازي لتسريع الرد.
@@ -1286,6 +1329,7 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
     getDriverActiveRequest(normalizedDriver).catch(() => null),
     driverLocations.getFreshDriverLocation(normalizedDriver).catch(() => null),
   ]);
+  mark('reads');
   if (!row) throw new Error('Request not found.');
 
   if (row.status_key !== 'pending') {
@@ -1318,6 +1362,7 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
     }
   } catch (_) {}
 
+  mark('profile');
   const meta = readTaxiMeta(row);
   if (isBazaarDeliveryPayload(meta.payload)) {
     await assertDesignatedBazaarDriver(normalizedDriver);
@@ -1353,23 +1398,10 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
 
   let driverLatAtAccept = 0;
   let driverLngAtAccept = 0;
-  let initialPickupEtaSeconds = 0;
-  try {
-    if (fastLocation) {
-      driverLatAtAccept = Number(fastLocation.lat ?? 0);
-      driverLngAtAccept = Number(fastLocation.lng ?? 0);
-    }
-    if (driverLatAtAccept && driverLngAtAccept && meta.pickupLat && meta.pickupLng) {
-      const { computeLiveEtaRoad } = require('../../../services/taxi_trip_service');
-      const live = await computeLiveEtaRoad(
-        driverLatAtAccept,
-        driverLngAtAccept,
-        meta.pickupLat,
-        meta.pickupLng
-      );
-      initialPickupEtaSeconds = Number(live.etaSeconds ?? 0) || 0;
-    }
-  } catch (_) {}
+  if (fastLocation) {
+    driverLatAtAccept = Number(fastLocation.lat ?? 0);
+    driverLngAtAccept = Number(fastLocation.lng ?? 0);
+  }
 
   const nextPayload = {
     ...meta.payload,
@@ -1388,7 +1420,7 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
     driverLocationUpdatedAt: fastLocation?.updatedAt || null,
     driverLatAtAccept: driverLatAtAccept || null,
     driverLngAtAccept: driverLngAtAccept || null,
-    initialPickupEtaSeconds,
+    initialPickupEtaSeconds: 0,
     acceptedAt,
     updatedAt: acceptedAt,
   };
@@ -1436,6 +1468,8 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
     updated = legacyUpdated;
   }
 
+  mark('reserve');
+
   // إشعار للزبون
   try {
     const { notifyDriverAccepted } = require('../../../push/taxi_push_events');
@@ -1447,13 +1481,24 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
   }
 
   // أثناء الرحلة النشطة: لا يستقبل كابتن مطابقة طلبات جديدة.
-  try {
-    await driverLocations.upsertDriverLocation(normalizedDriver, {
-      isOnline: true,
-      available: false,
+  // لا يؤخر الرد: دالة القبول الذرّية تمنع أصلاً قبول رحلة ثانية.
+  void Promise.resolve()
+    .then(() =>
+      driverLocations.upsertDriverLocation(normalizedDriver, {
+        isOnline: true,
+        available: false,
+      }),
+    )
+    .catch((e) => {
+      console.error('taxi accept mark unavailable error:', e?.message || e);
     });
-  } catch (e) {
-    console.error('taxi accept mark unavailable error:', e?.message || e);
+
+  if (driverLatAtAccept && driverLngAtAccept && meta.pickupLat && meta.pickupLng) {
+    void fillInitialPickupEta(id, driverLatAtAccept, driverLngAtAccept, meta.pickupLat, meta.pickupLng).catch(
+      (e) => {
+        console.error('taxi accept eta error:', e?.message || e);
+      },
+    );
   }
 
   const { recordRequestAccepted, recordDriverAccepted } = require('../../../services/taxi_metrics_service');
@@ -1472,6 +1517,8 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
     console.error('taxi socket broadcast accept error:', socketError?.message || socketError);
   }
 
+  mark('notify');
+  console.log(`[taxi-accept-timing] request=${id} total=${Date.now() - startedAt}ms ${JSON.stringify(timings)}`);
   return formatTaxiRequestForClient(updated);
   } finally {
     if (lock.ok) await releaseLock(`taxi:accept:${id}`, lock.token);
