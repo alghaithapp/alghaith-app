@@ -10,6 +10,8 @@ const APPROACHING_KM = 0.1; // 100 متر
 /** أقل مسافة مسموحة بين الانطلاق والوصول (100 متر). */
 const MIN_TRIP_DISTANCE_KM = 0.1;
 const LATE_ETA_FACTOR = 1.6;
+/** لا إشعار تأخر قبل هذه المدة من القبول، مهما كان الكابتن قريباً. */
+const MIN_LATE_ALERT_SECONDS = 300;
 const AVG_SPEED_KMH = 28;
 /** هامش إضافي على تقدير وصول الكابتن (خط مستقيم بسرعة ثابتة). */
 const LIVE_ETA_BUFFER_FACTOR = 1.3;
@@ -299,7 +301,7 @@ async function maybeNotifyProximityAndDelay(row, meta, nextPayload) {
     Boolean(nextPayload.driverLateNotified);
   if (
     expectedEta > 0 &&
-    elapsedSec > Math.round(expectedEta * LATE_ETA_FACTOR) &&
+    elapsedSec > Math.max(MIN_LATE_ALERT_SECONDS, Math.round(expectedEta * LATE_ETA_FACTOR)) &&
     !lateAlready
   ) {
     const claimKey = requestId ? `late:${requestId}` : '';

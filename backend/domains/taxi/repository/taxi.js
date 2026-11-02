@@ -1254,7 +1254,8 @@ async function performAtomicTaxiAccept({
 
 /**
  * يكمل وقت الوصول المتوقع بعد الرد على الكابتن، لأن حسابه عبر الطرق قد يكون بطيئاً.
- * لا يكتب إن تغيّر الطلب منذ قراءته، حتى لا يطغى على تحديث حالة أحدث.
+ * لا يكتب إن تغيّر الطلب منذ قراءته، حتى لا يطغى على تحديث حالة أحدث، بل يعيد المحاولة.
+ * ويتحقق بعد الكتابة، لأن تحديث موقع متزامناً قد يعيد كتابة الطلب بنسخة أقدم.
  */
 async function fillInitialPickupEta(id, driverLat, driverLng, pickupLat, pickupLng) {
   const { computeLiveEtaRoad } = require('../../../services/taxi_trip_service');
@@ -1262,27 +1263,36 @@ async function fillInitialPickupEta(id, driverLat, driverLng, pickupLat, pickupL
   const etaSeconds = Number(live.etaSeconds ?? 0) || 0;
   if (!etaSeconds) return;
 
-  const latest = await selectSingle('taxi_requests', 'id', id);
-  if (!latest || latest.status_key !== 'accepted') return;
-
   const supabase = assertSupabaseAdmin();
-  const { data: updated, error } = await supabase
-    .from('taxi_requests')
-    .update({
-      request_payload: { ...(latest.request_payload || {}), initialPickupEtaSeconds: etaSeconds },
-    })
-    .eq('id', id)
-    .eq('status_key', 'accepted')
-    .eq('updated_at', latest.updated_at)
-    .select()
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  if (!updated) return;
-
   const { socketBroadcast, tripRoom, customerRoom } = require('../../../lib/socket_broadcast');
-  const payload = formatTaxiRequestForClient(updated);
-  void socketBroadcast({ room: tripRoom(id), event: 'taxi:status', payload });
-  void socketBroadcast({ room: customerRoom(readTaxiMeta(updated).customerPhone), event: 'taxi:status', payload });
+  for (let attempt = 0; attempt < 6; attempt++) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 700));
+
+    const latest = await selectSingle('taxi_requests', 'id', id);
+    if (!latest || latest.status_key !== 'accepted') return;
+    if (Number(latest.request_payload?.initialPickupEtaSeconds ?? 0) > 0) {
+      if (attempt > 0) return;
+      continue;
+    }
+
+    const { data: updated, error } = await supabase
+      .from('taxi_requests')
+      .update({
+        request_payload: { ...(latest.request_payload || {}), initialPickupEtaSeconds: etaSeconds },
+      })
+      .eq('id', id)
+      .eq('status_key', 'accepted')
+      .eq('updated_at', latest.updated_at)
+      .select()
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!updated) continue;
+
+    const payload = formatTaxiRequestForClient(updated);
+    void socketBroadcast({ room: tripRoom(id), event: 'taxi:status', payload });
+    void socketBroadcast({ room: customerRoom(readTaxiMeta(updated).customerPhone), event: 'taxi:status', payload });
+  }
+  console.warn(`[taxi-accept-eta] could not confirm saved ETA request=${id}`);
 }
 
 async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
