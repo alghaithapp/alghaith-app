@@ -1270,9 +1270,12 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
     }
   }
 
-  const lock = await acquireLock(`taxi:accept:${id}`, 10_000);
-  if (!lock.ok) {
-    throw new Error('Request is being accepted. Try again.');
+  // عند القبول المتزامن ينتظر الكابتن الثاني انتهاء الأول ليحصل على النتيجة الفعلية
+  // («قبله كابتن آخر»). إن طال القفل نكمل: دالة القبول الذرّية تمنع القبول المزدوج.
+  let lock = await acquireLock(`taxi:accept:${id}`, 10_000);
+  for (let attempt = 0; !lock.ok && attempt < 10; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    lock = await acquireLock(`taxi:accept:${id}`, 10_000);
   }
 
   try {
@@ -1471,7 +1474,7 @@ async function acceptTaxiRequest(driverPhone, requestId, data = {}) {
 
   return formatTaxiRequestForClient(updated);
   } finally {
-    await releaseLock(`taxi:accept:${id}`, lock.token);
+    if (lock.ok) await releaseLock(`taxi:accept:${id}`, lock.token);
   }
 }
 

@@ -36,7 +36,6 @@ Future<bool> handleDriverAcceptRequest(
       ? DriverProfileFields.plate(profile)
       : (profile['plateNumber'] as String?)?.trim() ?? '';
 
-  // التحديث التفاؤلي يحدث قبل أول await داخل acceptRequest.
   final ok = await taxi.acceptRequest(
     request.id,
     requestSnapshot: request,
@@ -49,16 +48,13 @@ Future<bool> handleDriverAcceptRequest(
 
   if (ok) {
     unawaited(taxi.refreshDriverTaxiRequests());
-    final confirming = taxi.isBackendActionPending(request.id);
     messenger.showSnackBar(
-      SnackBar(
+      const SnackBar(
         content: Text(
-          confirming
-              ? 'جاري تأكيد القبول… الاتصال ضعيف'
-              : 'تم قبول الطلب بنجاح',
-          style: const TextStyle(fontFamily: 'Cairo'),
+          'تم قبول الطلب بنجاح',
+          style: TextStyle(fontFamily: 'Cairo'),
         ),
-        backgroundColor: confirming ? AppColors.accent : Colors.green,
+        backgroundColor: Colors.green,
       ),
     );
     if (navigateToTrip && context.mounted) {

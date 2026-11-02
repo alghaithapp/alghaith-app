@@ -595,8 +595,6 @@ class TaxiProvider extends ChangeNotifier {
     }
 
     if (_pendingBackendActionIds.contains(trimmedId)) {
-      _error = 'جاري تأكيد القبول… الاتصال ضعيف';
-      notifyListeners();
       return false;
     }
 
@@ -616,34 +614,9 @@ class TaxiProvider extends ChangeNotifier {
       return false;
     }
 
-    final previousIncoming = List<TaxiRequest>.from(_incomingRequests);
-    final previousInjected = Map<String, DateTime>.from(_injectedIncomingRequests);
-    final previousCurrent = _currentRequest;
-    final previousAssigned =
-        List<TaxiRequest>.from(_syncedDriverAssignedRequests);
-
-    final optimistic = pending.copyWith(
-      statusKey: 'accepted',
-      statusAr: 'مقبول',
-      acceptedAt: DateTime.now(),
-      driverName: driverName ?? pending.driverName,
-      vehicleModel: vehicleModel ?? pending.vehicleModel,
-      plateNumber: plateNumber ?? pending.plateNumber,
-      driverPhoto: driverPhoto ?? pending.driverPhoto,
-      carImage: carImage ?? pending.carImage,
-    );
-
+    // لا تظهر الرحلة قبل تأكيد الخادم: قد يكون كابتن آخر قبلها في اللحظة نفسها.
     _error = null;
     _beginBackendAction(trimmedId);
-    _currentRequest = optimistic;
-    unawaited(TaxiActiveTripStore.instance.save(optimistic));
-    _incomingRequests.removeWhere((r) => r.id == trimmedId);
-    _injectedIncomingRequests.remove(trimmedId);
-    _syncedDriverAssignedRequests = _dedupeTaxiByStatusSource([
-      ..._syncedDriverAssignedRequests.where((r) => r.id != optimistic.id),
-      optimistic,
-    ]);
-    notifyListeners();
 
     try {
       final accepted = await _acceptRequestWithRetries(
@@ -670,42 +643,25 @@ class TaxiProvider extends ChangeNotifier {
     } catch (e) {
       final message = _driverAcceptErrorMessage(e);
       final gone = _isTaxiRequestGoneError(message);
-      final transient = _isTransientTaxiApiError(e) && !gone;
 
-      if (transient) {
-        // لا نعيد الطلب للوارد — نبقي الرحلة ونعيد المحاولة في الخلفية.
-        _error = 'جاري تأكيد القبول… الاتصال ضعيف';
+      if (_isTransientTaxiApiError(e) && !gone) {
+        // ربما وصل القبول وضاع الرد — الخادم هو من يحدد هل الرحلة لهذا الكابتن.
+        await loadDriverActiveRequest();
+        if (_currentRequest?.id == trimmedId) {
+          _incomingRequests.removeWhere((r) => r.id == trimmedId);
+          _injectedIncomingRequests.remove(trimmedId);
+          _error = null;
+          _endBackendAction(trimmedId);
+          notifyListeners();
+          return true;
+        }
+        _error = 'تعذر تأكيد القبول. تحقق من الشبكة وحاول مرة أخرى.';
+        _endBackendAction(trimmedId);
         notifyListeners();
-        unawaited(
-          _retryAcceptInBackground(
-            trimmedId,
-            previousIncoming: previousIncoming,
-            previousInjected: previousInjected,
-            previousCurrent: previousCurrent,
-            previousAssigned: previousAssigned,
-            driverName: driverName,
-            vehicleModel: vehicleModel,
-            plateNumber: plateNumber,
-            driverPhoto: driverPhoto,
-            carImage: carImage,
-          ),
-        );
-        // true حتى تبقى واجهة الرحلة ولا يعود زر القبول.
-        return true;
+        return false;
       }
 
       _error = message;
-      _incomingRequests = previousIncoming;
-      _injectedIncomingRequests
-        ..clear()
-        ..addAll(previousInjected);
-      _currentRequest = previousCurrent;
-      _syncedDriverAssignedRequests = previousAssigned;
-      if (previousCurrent != null) {
-        unawaited(TaxiActiveTripStore.instance.save(previousCurrent));
-      } else {
-        unawaited(TaxiActiveTripStore.instance.clear());
-      }
       if (gone) {
         removeIncomingRequest(trimmedId, cancelled: true);
       }
@@ -793,103 +749,6 @@ class TaxiProvider extends ChangeNotifier {
     return accepted;
   }
 
-  Future<void> _retryAcceptInBackground(
-    String trimmedId, {
-    required List<TaxiRequest> previousIncoming,
-    required Map<String, DateTime> previousInjected,
-    required TaxiRequest? previousCurrent,
-    required List<TaxiRequest> previousAssigned,
-    String? driverName,
-    String? vehicleModel,
-    String? plateNumber,
-    String? driverPhoto,
-    String? carImage,
-  }) async {
-    try {
-      final accepted = await _acceptRequestWithRetries(
-        trimmedId,
-        driverName: driverName,
-        vehicleModel: vehicleModel,
-        plateNumber: plateNumber,
-        driverPhoto: driverPhoto,
-        carImage: carImage,
-      );
-      if (_currentRequest?.id != trimmedId &&
-          previousCurrent?.id != trimmedId) {
-        // الكابتن انتقل لرحلة أخرى — لا نفرض الاستعادة.
-        _endBackendAction(trimmedId);
-        return;
-      }
-      _currentRequest = accepted;
-      unawaited(TaxiActiveTripStore.instance.save(accepted));
-      _incomingRequests.removeWhere((r) => r.id == trimmedId);
-      _injectedIncomingRequests.remove(trimmedId);
-      _syncedDriverAssignedRequests = _dedupeTaxiByStatusSource([
-        ..._syncedDriverAssignedRequests.where((r) => r.id != accepted.id),
-        accepted,
-      ]);
-      _error = null;
-      _endBackendAction(trimmedId);
-      unawaited(refreshTaxiRequests());
-      notifyListeners();
-    } catch (e) {
-      final message = _driverAcceptErrorMessage(e);
-      final gone = _isTaxiRequestGoneError(message);
-      if (gone || !_isTransientTaxiApiError(e)) {
-        _error = message;
-        if (_currentRequest?.id == trimmedId) {
-          _incomingRequests = previousIncoming;
-          _injectedIncomingRequests
-            ..clear()
-            ..addAll(previousInjected);
-          _currentRequest = previousCurrent;
-          _syncedDriverAssignedRequests = previousAssigned;
-          if (previousCurrent != null) {
-            unawaited(TaxiActiveTripStore.instance.save(previousCurrent));
-          } else {
-            unawaited(TaxiActiveTripStore.instance.clear());
-          }
-        }
-        if (gone) {
-          removeIncomingRequest(trimmedId, cancelled: true);
-        }
-        _endBackendAction(trimmedId);
-        notifyListeners();
-        return;
-      }
-
-      // ما زال مؤقتاً بعد كل المحاولات: تحقّق من الخادم دون إعادة زر القبول.
-      try {
-        await loadDriverActiveRequest();
-        if (_currentRequest?.id == trimmedId) {
-          _error = null;
-          _endBackendAction(trimmedId);
-          notifyListeners();
-          return;
-        }
-      } catch (_) {}
-
-      // لا نُبقِ رحلة شبحاً بعد فشل التأكيد — نزامن مع الخادم ونُفرغ إن لم تُقبل.
-      if (_currentRequest?.id == trimmedId) {
-        _incomingRequests = previousIncoming;
-        _injectedIncomingRequests
-          ..clear()
-          ..addAll(previousInjected);
-        _currentRequest = previousCurrent;
-        _syncedDriverAssignedRequests = previousAssigned;
-        if (previousCurrent != null) {
-          unawaited(TaxiActiveTripStore.instance.save(previousCurrent));
-        } else {
-          unawaited(TaxiActiveTripStore.instance.clear());
-        }
-      }
-      _error =
-          'تعذر تأكيد القبول. تحقق من الشبكة — إن لم تظهر الرحلة في الإدارة فهي غير مقبولة.';
-      _endBackendAction(trimmedId);
-      notifyListeners();
-      unawaited(loadDriverActiveRequest());
-    }
-  }
 
   // ── رفض الطلب ──
 
