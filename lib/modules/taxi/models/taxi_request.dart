@@ -378,8 +378,8 @@ class TaxiRequest {
   double get meterFreeDistanceKm => tripFreeKm > 0 ? tripFreeKm : 1.2;
 
   int get openTripBaseFare => tripMeterBase > 0 ? tripMeterBase : 2000;
-  int get openTripPerKm => tripPerKm > 0 ? tripPerKm : 330;
-  int get openTripPerMin => tripPerMin > 0 ? tripPerMin : 70;
+  int get openTripPerKm => tripPerKm > 0 ? tripPerKm : 340;
+  int get openTripPerMin => tripPerMin > 0 ? tripPerMin : 100;
 
   /// رحلات قديمة: freeKm صغير → الوقت من بداية العداد مباشرة.
   bool get _openTripLegacyImmediateTime => meterFreeDistanceKm < 1.0;
