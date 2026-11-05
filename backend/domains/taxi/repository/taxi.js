@@ -722,8 +722,14 @@ async function createTaxiRequest(customerPhone, data = {}, options = {}) {
         ? 'open_trip'
         : '';
   // رحلة مفتوحة (عداد): بدون وجهة — الأجرة بالمسافة + الوقت.
+  // بعض نسخ التطبيق ترسل «رحلة مفتوحة» بلا tripMode، فتُحسب كرحلة عادية بأجرة البداية فقط.
+  const openTripWithoutFlag =
+    serviceKind !== 'taxi_delivery' &&
+    String(data.dropoffAddress || '').trim() === 'رحلة مفتوحة' &&
+    !Number(data.dropoffLat) &&
+    !Number(data.dropoffLng);
   const tripMode =
-    String(data.tripMode || '').trim() === 'open' || serviceKind === 'open_trip'
+    String(data.tripMode || '').trim() === 'open' || serviceKind === 'open_trip' || openTripWithoutFlag
       ? 'open'
       : '';
   const {
