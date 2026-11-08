@@ -43,7 +43,6 @@ const {
   matchingWaveIndex,
   matchingRadiusKm,
   isWithinSearchTimeout,
-  LOCATION_PING_WAIT_MS,
 } = require('../../../lib/expanding_search_radius');
 const {
   PRIORITY_EXCLUSIVE_MS,
@@ -3156,26 +3155,21 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
   ) {
     const radiusKm = matchingRadiusKm(createdAt);
     const pingRequestId = String(saved?.id || requestPayload.id || '').trim();
-    // قبل المطابقة: طلب موقع حي من كل كباتن النوع — تطبيقاتهم ترد بـ GPS
-    // طازج فتعمل الموجات ومسافة «يبعد عنك» على الإحداثيات الحقيقية.
-    // الإنشاء: ping بقناتيه (سوكيت + FCM صامت يوقظ التطبيق المغلق) ثم انتظار
-    // قصير لردودهم. الموجات التالية: ping سوكيت مجاني بدون انتظار ولا FCM.
+    // طلب موقع حي من كل كباتن النوع — تطبيقاتهم ترد بـ GPS طازج للموجات التالية.
+    // لا ننتظر الردود: الإشعار الأول يخرج فوراً بآخر المواقع المعروفة، لأن الانتظار
+    // كان يؤخره ~13 ثانية فيلغي بعض الزبائن قبل أن يصل الطلب لأي كابتن.
+    // الإنشاء: ping بقناتيه (سوكيت + FCM صامت يوقظ التطبيق المغلق). الموجات التالية: سوكيت فقط.
     try {
       const { pingDriversForFreshLocation } = require('../../../push/taxi_push_events');
-      if (trigger === 'create') {
-        await pingDriversForFreshLocation({
+      void Promise.resolve(
+        pingDriversForFreshLocation({
           taxiType,
           requestId: pingRequestId,
-          viaFcm: true,
-        });
-        await new Promise((resolve) => setTimeout(resolve, LOCATION_PING_WAIT_MS));
-      } else {
-        void pingDriversForFreshLocation({
-          taxiType,
-          requestId: pingRequestId,
-          viaFcm: false,
-        });
-      }
+          viaFcm: trigger === 'create',
+        }),
+      ).catch((error) => {
+        console.error('taxi location ping error:', error?.message || error);
+      });
     } catch (error) {
       console.error('taxi location ping error:', error?.message || error);
     }
