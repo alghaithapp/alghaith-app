@@ -2,6 +2,8 @@ import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
 
+import 'core/config/app_flavor.dart';
+
 /// Firebase options — مُولَّدة من google-services.json و GoogleService-Info.plist
 class DefaultFirebaseOptions {
   static const String _placeholder = 'REPLACE_ME';
@@ -19,9 +21,9 @@ class DefaultFirebaseOptions {
     }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
-        return android;
+        return AppFlavor.isCaptain ? captainAndroid : android;
       case TargetPlatform.iOS:
-        return ios;
+        return AppFlavor.isCaptain ? captainIos : ios;
       case TargetPlatform.macOS:
         return ios;
       default:
@@ -46,5 +48,23 @@ class DefaultFirebaseOptions {
     projectId: 'algaithapp',
     storageBucket: 'algaithapp.firebasestorage.app',
     iosBundleId: 'com.alghaith.app',
+  );
+
+  /// تطبيق كابتن الغيث — نفس مشروع Firebase بمعرّف تطبيق مستقل.
+  static const FirebaseOptions captainAndroid = FirebaseOptions(
+    apiKey: 'AIzaSyD343P0c3e8yTFfbapgDYKjwjnrSsf7DE8',
+    appId: '1:1058536503582:android:564d7ed29865767bdef10f',
+    messagingSenderId: '1058536503582',
+    projectId: 'algaithapp',
+    storageBucket: 'algaithapp.firebasestorage.app',
+  );
+
+  static const FirebaseOptions captainIos = FirebaseOptions(
+    apiKey: 'AIzaSyBADwgcdPVuQDdbFvpOh7UWo6kt7ie0Jeg',
+    appId: '1:1058536503582:ios:9fc6408a359003f3def10f',
+    messagingSenderId: '1058536503582',
+    projectId: 'algaithapp',
+    storageBucket: 'algaithapp.firebasestorage.app',
+    iosBundleId: 'com.alghaith.captain',
   );
 }

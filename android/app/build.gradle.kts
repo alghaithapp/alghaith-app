@@ -13,6 +13,12 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+val captainKeystoreProperties = Properties()
+val captainKeystorePropertiesFile = rootProject.file("captain-key.properties")
+if (captainKeystorePropertiesFile.exists()) {
+    captainKeystoreProperties.load(FileInputStream(captainKeystorePropertiesFile))
+}
+
 android {
     namespace = "com.alghaith.app"
     compileSdk = 36
@@ -31,6 +37,15 @@ android {
             storeFile = keystoreProperties["storeFile"]?.let { file(it) }
             storePassword = keystoreProperties["storePassword"] as String?
         }
+        // كابتن الغيث تطبيق مستقل على المتجر بمفتاح رفع خاص به.
+        if (captainKeystorePropertiesFile.exists()) {
+            create("captainRelease") {
+                keyAlias = captainKeystoreProperties["keyAlias"] as String?
+                keyPassword = captainKeystoreProperties["keyPassword"] as String?
+                storeFile = captainKeystoreProperties["storeFile"]?.let { rootProject.file(it) }
+                storePassword = captainKeystoreProperties["storePassword"] as String?
+            }
+        }
     }
 
     defaultConfig {
@@ -43,13 +58,36 @@ android {
         versionName = flutter.versionName
     }
 
-    buildTypes {
-        release {
+    // تطبيقان من نفس الكود: الغيث (الزبائن) وكابتن الغيث (السائقون والمندوبون).
+    //   flutter build appbundle --flavor alghaith -t lib/main.dart
+    //   flutter build appbundle --flavor captain -t lib/main_captain.dart
+    flavorDimensions += "app"
+    productFlavors {
+        create("alghaith") {
+            dimension = "app"
+            applicationId = "com.alghaith.app"
+            resValue("string", "app_name", "الغيث")
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")
             }
+        }
+        create("captain") {
+            dimension = "app"
+            applicationId = "com.alghaith.captain"
+            resValue("string", "app_name", "كابتن الغيث")
+            signingConfig = if (captainKeystorePropertiesFile.exists()) {
+                signingConfigs.getByName("captainRelease")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // التوقيع يُحدَّد لكل تطبيق في productFlavors أعلاه.
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

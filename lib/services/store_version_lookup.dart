@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/config/app_flavor.dart';
+
 class StoreVersionInfo {
   final String version;
   final int? buildNumber;
@@ -29,7 +31,7 @@ class StoreVersionLookup {
   static const Duration timeout = Duration(seconds: 10);
   static const String iosBundleId = 'com.alghaith.app';
   static const String iosAppId = '6776741811';
-  static const String androidPackageId = 'com.alghaith.app';
+  static String get androidPackageId => AppFlavor.androidPackage;
 
   static Future<StoreVersionInfo?> fetch({String? currentVersion}) async {
     if (kIsWeb) return null;
