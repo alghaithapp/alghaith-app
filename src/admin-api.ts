@@ -367,6 +367,36 @@ export async function suspendAdminAccount(
   });
 }
 
+export type BlockedOperatorPhone = {
+  phone: string;
+  reason?: string;
+  blockedAt?: string;
+  blockedBy?: string;
+};
+
+/** أرقام محظورة من التسجيل كسائق تكسي أو مندوب توصيل. */
+export async function loadBlockedOperatorPhones(token: string): Promise<BlockedOperatorPhone[]> {
+  const result = await request<{ items?: BlockedOperatorPhone[] }>(
+    DATABASE_API_BASE_URL,
+    '/db/admin/blocked-operator-phones',
+    { token },
+  );
+  return Array.isArray(result?.items) ? result.items : [];
+}
+
+export async function setOperatorPhoneBlocked(
+  token: string,
+  accountPhone: string,
+  blocked: boolean,
+  reason?: string,
+) {
+  return request(DATABASE_API_BASE_URL, '/db/admin/blocked-operator-phones', {
+    method: 'PUT',
+    token,
+    body: JSON.stringify({ accountPhone, blocked, reason }),
+  });
+}
+
 export async function updateAdminAccountRole(token: string, accountPhone: string, role: string) {
   return request(DATABASE_API_BASE_URL, '/db/admin/account-role', {
     method: 'PUT', token, body: JSON.stringify({ accountPhone, role }),
