@@ -1407,6 +1407,8 @@ async function createTaxiRequest(customerPhone, data = {}, options = {}) {
     fareSuper,
     customerPhone: normalizedPhone,
     serviceKind: serviceKind || undefined,
+    waitingMinutes: waitingMinutes || null,
+    stopWaitFee: waitFee || 0,
     tripCode: requestPayload.tripCode || undefined,
     outboundFareDue: requestPayload.outboundFareDue,
     returnFareDue: requestPayload.returnFareDue,

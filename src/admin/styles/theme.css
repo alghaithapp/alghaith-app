@@ -2424,6 +2424,30 @@ a.adm-btn-support-chat {
   border: none !important;
 }
 
+/* ── خريطة اختيار نقاط الرحلة (إنشاء رحلة زبون) ── */
+.adm-taxi-pick-map {
+  position: relative;
+  height: 320px;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius);
+  overflow: hidden;
+  background: #e8eef0;
+  z-index: 0;
+}
+
+.adm-taxi-pick-leaflet {
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  cursor: crosshair;
+}
+
+@media (max-width: 900px) {
+  .adm-taxi-pick-map {
+    height: 240px;
+  }
+}
+
 .adm-live-map-popup {
   font-family: Cairo, sans-serif;
   font-size: 13px;

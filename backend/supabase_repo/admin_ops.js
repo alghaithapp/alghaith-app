@@ -855,6 +855,36 @@ async function adminCreateTaxiTrip(adminPhone, body = {}) {
   if (tripMode !== 'open' && !coordsOk(pickupLat, pickupLng)) {
     throw new Error('حدد نقطة الانطلاق على الخريطة.');
   }
+  if (tripMode !== 'open' && !coordsOk(dropoffLat, dropoffLng)) {
+    throw new Error('حدد نقطة الوصول على الخريطة.');
+  }
+
+  // نقطة التوقف/الانتظار اختيارية — لكن إن أُرسلت فيجب أن تكون مدة معتمدة.
+  const {
+    normalizeStopWaitMinutes,
+  } = require('../services/taxi_stop_wait_service');
+  let waitingMinutes = null;
+  if (tripMode !== 'open' && body.waitingMinutes != null && body.waitingMinutes !== '') {
+    waitingMinutes = normalizeStopWaitMinutes(body.waitingMinutes);
+    if (!waitingMinutes) {
+      throw new Error('مدة التوقف غير معتمدة. اختر مدة من القائمة.');
+    }
+  }
+
+  // رسالة أوضح للأدمن: الزبون لديه رحلة نشطة بالفعل.
+  try {
+    const { getCustomerActiveRequest } = require('../domains/taxi/repository/taxi');
+    const { resolvePhoneKey } = require('./common');
+    const active = await getCustomerActiveRequest(await resolvePhoneKey(customerPhone));
+    if (active) {
+      const meta = require('../domains/taxi/repository/taxi').readTaxiMeta(active);
+      throw new Error(
+        `الزبون لديه رحلة نشطة بالفعل${meta.requestNumber ? ` (${meta.requestNumber})` : ''} — أكملها أو ألغِها أولاً.`
+      );
+    }
+  } catch (error) {
+    if (/رحلة نشطة/.test(String(error?.message || ''))) throw error;
+  }
 
   const pickupAddress =
     String(body.pickupAddress || '').trim() ||
@@ -883,10 +913,6 @@ async function adminCreateTaxiTrip(adminPhone, body = {}) {
     return trip;
   }
 
-  if (!coordsOk(dropoffLat, dropoffLng)) {
-    throw new Error('حدد نقطة الوصول على الخريطة.');
-  }
-
   const dropoffAddress =
     String(body.dropoffAddress || '').trim() ||
     `وصول (${dropoffLat.toFixed(5)}, ${dropoffLng.toFixed(5)})`;
@@ -902,7 +928,7 @@ async function adminCreateTaxiTrip(adminPhone, body = {}) {
     confirmedFare: body.confirmedFare,
     taxiType: body.taxiType || 'economic',
     tripType: body.tripType || 'one_way',
-    waitingMinutes: body.waitingMinutes,
+    waitingMinutes: waitingMinutes || undefined,
     waypoints: body.waypoints,
     customerName: body.customerName || body.fullName,
     createdViaAdmin: true,

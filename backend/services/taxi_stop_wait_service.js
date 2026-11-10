@@ -96,8 +96,10 @@ async function stopWaitFee(minutes, distanceKm = 0) {
 module.exports = {
   CITY_STOP_WAIT_OPTIONS,
   STOP_WAIT_OPTIONS: CITY_STOP_WAIT_OPTIONS,
+  LONG_TRIP_HOUR_MINUTES,
   ALL_ALLOWED_MINUTES,
   DEFAULTS,
+  longTripWaitConfig,
   normalizeStopWaitMinutes,
   isLongTripWait,
   stopWaitFeeSync,
