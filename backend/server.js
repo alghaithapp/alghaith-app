@@ -217,9 +217,15 @@ app.use('/db', (req, res, next) => {
 
 // ── Health endpoint ─────────────────────────────────────────────────────
 
-app.get('/health', (_, res) => {
+app.get('/health', async (_, res) => {
   const voice = describeVoiceStatus();
   const { getDbCircuitState } = require('./lib/db_circuit');
+  // rpc = دوال الدمج الذرّي مركّبة في القاعدة، cas = مسار الخادم الاحتياطي.
+  let taxiAtomicPayloadMerges = 'unknown';
+  try {
+    taxiAtomicPayloadMerges = await require('./domains/taxi/repository/taxi')
+      .getTaxiAtomicPayloadMode();
+  } catch (_) {}
   res.json({
     ok: true,
     version: backendVersion,
@@ -233,6 +239,7 @@ app.get('/health', (_, res) => {
     cache: cacheStats(),
     redis: redisStats(),
     dbCircuit: getDbCircuitState(),
+    taxi: { atomicPayloadMerges: taxiAtomicPayloadMerges },
   });
 });
 
