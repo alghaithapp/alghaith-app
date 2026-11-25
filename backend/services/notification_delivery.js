@@ -23,9 +23,21 @@ function normalizeData(data = {}) {
 
 const FCM_BATCH_SIZE = 500;
 
+/** وسم إشعار نظام طلب التكسي للكابتن — يستبدله التطبيق بإشعاره الكامل (قبول/رفض). */
+function taxiDriverNotificationTag(orderId) {
+  return `taxi_req_${orderId}`;
+}
+
 async function sendPushToTokensDirect(
   tokens,
-  { title, body, data = {}, showSystemBanner = false, dataOnly = false } = {}
+  {
+    title,
+    body,
+    data = {},
+    showSystemBanner = false,
+    dataOnly = false,
+    androidCompanionTokens = [],
+  } = {}
 ) {
   const uniqueTokens = [
     ...new Set((tokens || []).map((item) => String(item || '').trim()).filter(Boolean)),
@@ -66,6 +78,10 @@ async function sendPushToTokensDirect(
   // إشعارات الكابتن تذهب data-only على أندرويد (بلا إشعار نظام جاهز)
   // حتى يبني التطبيق إشعاره المحلي بأزرار قبول/رفض حتى في الخلفية.
   const isTaxiDriver = isTaxiRequest && audienceRole === 'driver';
+  // طلب جديد في الـ pool فقط — هو ما يعرضه التطبيق كإشعار كامل بأزرار.
+  const isTaxiDriverPool =
+    isTaxiDriver &&
+    (eventKey.includes(':pool_new') || eventKey.includes(':pool_returned'));
   const wantsBanner = !dataOnly &&
     (showSystemBanner ||
       isIncomingCall ||
@@ -144,6 +160,9 @@ async function sendPushToTokensDirect(
       if (isTaxiCustomerStatus) {
         msg.android.notification.tag = `${eventKey}:${orderId || Date.now()}`;
       }
+      if (isTaxiDriverPool && orderId) {
+        msg.android.notification.tag = taxiDriverNotificationTag(orderId);
+      }
       if (isIncomingCall) {
         msg.android.collapseKey = 'alghaith_incoming_call';
         msg.android.ttl = 120000;
@@ -182,6 +201,34 @@ async function sendPushToTokensDirect(
     }
   }
 
+  // أندرويد: إشعار النظام أعلاه لا يوقظ كود التطبيق في الخلفية، فيظهر سطراً عادياً
+  // بلا أزرار. رسالة بيانات مرافقة توقظ التطبيق ليستبدله بإشعار الطلب الكامل
+  // (قبول/رفض + صوت التكسي). إن تعذّر تشغيل التطبيق يبقى إشعار النظام كما هو.
+  const companionTokens = [
+    ...new Set(
+      (androidCompanionTokens || [])
+        .map((item) => String(item || '').trim())
+        .filter((token) => token && uniqueTokens.includes(token))
+    ),
+  ];
+  if (isTaxiDriverPool && wantsBanner && orderId && companionTokens.length) {
+    try {
+      await messaging.sendEachForMulticast({
+        tokens: companionTokens,
+        data: normalizeData({
+          ...data,
+          title: safeTitle,
+          body: safeBody,
+          companion: '1',
+          systemNotificationTag: taxiDriverNotificationTag(orderId),
+        }),
+        android: { priority: 'high', ttl: 600000 },
+      });
+    } catch (companionError) {
+      console.warn('push: taxi driver companion send error:', companionError?.message || companionError);
+    }
+  }
+
   return {
     sent: totalSent,
     failed: totalFailed,
@@ -192,4 +239,5 @@ async function sendPushToTokensDirect(
 
 module.exports = {
   sendPushToTokensDirect,
+  taxiDriverNotificationTag,
 };
