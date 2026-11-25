@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/config/app_flavor.dart';
 import '../../../firebase_options.dart';
 import '../../../services/supabase_service.dart';
 import '../../../core/utils/phone_utils.dart';
@@ -28,6 +29,7 @@ class PushBindResult {
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await AppFlavor.detectFromPackage();
   if (!DefaultFirebaseOptions.isConfigured) return;
   if (Firebase.apps.isEmpty) {
     try {

@@ -7,6 +7,7 @@ import 'app_bootstrap.dart';
 import 'core/config/app_flavor.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
+import 'data/repositories/account_repository.dart';
 import 'modules/auth/screens/captain_login_screen.dart';
 import 'modules/auth/services/auth_service.dart';
 import 'modules/common/screens/operator_setup_screen.dart';
@@ -41,6 +42,10 @@ class _CaptainAppState extends State<CaptainApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   bool _settingRole = false;
 
+  /// رقم الجلسة الذي فُحصت ملفاته على الخادم (سائق/مندوب) قبل عرض اختيار الدور.
+  String? _profilesCheckedFor;
+  bool _checkingProfiles = false;
+
   @override
   void initState() {
     super.initState();
@@ -49,20 +54,59 @@ class _CaptainAppState extends State<CaptainApp> {
   }
 
   /// يختار دور الكابتن تلقائياً حسب ملفه، ويعيد false إن لم يكن له ملف سائق ولا مندوب.
+  /// السائق مقدَّم على المندوب لأن التطبيق للتكسي أولاً.
   bool _autoPickOperatorRole(
     AuthService auth,
     DriverService driver,
     DeliveryService courier,
   ) {
     if (auth.userRole == 'driver' || auth.userRole == 'delivery') return true;
-    final String? role = courier.hasCourierProfile
-        ? 'delivery'
-        : driver.hasDriverProfile
-            ? 'driver'
+    final String? role = driver.hasDriverProfile
+        ? 'driver'
+        : courier.hasCourierProfile
+            ? 'delivery'
             : null;
-    if (role == null) return false;
-    unawaited(_setRole(role));
-    return true;
+    if (role != null) {
+      unawaited(_setRole(role));
+      return true;
+    }
+    // الملفات لا تُحمَّل إلا بعد اختيار دور — فحساب بدور زبون/أدمن يبدو بلا ملف.
+    // نسأل الخادم مرة قبل أن نطلب من الكابتن التسجيل من جديد.
+    final phone = auth.authPhone?.trim() ?? '';
+    if (phone.isNotEmpty && _profilesCheckedFor != phone) {
+      unawaited(_pickRoleFromServerProfiles(phone));
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> _pickRoleFromServerProfiles(String phone) async {
+    if (_checkingProfiles) return;
+    _checkingProfiles = true;
+    String? role;
+    try {
+      final bundle = await AccountRepository.instance.fetchRemoteAccount(
+        phone,
+        includeMerchant: false,
+        includeDriver: true,
+        includeCourier: true,
+        includeMerchantProducts: false,
+      );
+      bool named(Map<String, dynamic>? profile) =>
+          (profile?['name']?.toString().trim() ?? '').isNotEmpty;
+      role = named(bundle.driverProfile)
+          ? 'driver'
+          : named(bundle.courierProfile)
+              ? 'delivery'
+              : null;
+    } catch (e) {
+      debugPrint('CAPTAIN_PROFILE_CHECK: $e');
+    } finally {
+      _checkingProfiles = false;
+    }
+    if (role != null) await _setRole(role);
+    if (!mounted) return;
+    setState(() => _profilesCheckedFor = phone);
   }
 
   Future<void> _setRole(String role) async {
@@ -113,6 +157,13 @@ class _CaptainAppState extends State<CaptainApp> {
 
       if (!auth.hasPhoneSession) {
         return const ExitConfirmScope(child: CaptainLoginScreen());
+      }
+
+      // أثناء جلب الملفات/تبديل الدور: لا نعرض نموذج التسجيل قبل وصول الملف.
+      if (_checkingProfiles || _settingRole) {
+        return const ExitConfirmScope(
+          child: AppLoadingOverlay(message: 'جاري تحميل بيانات الكابتن...'),
+        );
       }
 
       if (!_autoPickOperatorRole(auth, driver, courier)) {

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/config/app_flavor.dart';
 import '../../../core/network/api_client.dart';
 import '../../auth/storage/local_session_store.dart';
 import '../../taxi/services/taxi_api_service.dart';
@@ -73,6 +74,38 @@ class PushNotificationInbox {
     }
   }
 
+  static final Map<String, DateTime> _recentDriverRequestAlerts = {};
+
+  static bool _wasDriverRequestAlertedRecently(String requestId) {
+    final now = DateTime.now();
+    _recentDriverRequestAlerts.removeWhere(
+      // نافذة قصيرة: الإشعار ومرافقه يصلان خلال ثوانٍ، وإعادة البث بعد التحويل تبقى تُنبِّه.
+      (_, at) => now.difference(at) > const Duration(seconds: 20),
+    );
+    if (_recentDriverRequestAlerts.containsKey(requestId)) return true;
+    _recentDriverRequestAlerts[requestId] = now;
+    return false;
+  }
+
+  /// يزيل إشعار النظام العادي لطلب التكسي (بلا أزرار) بعد عرض الإشعار الكامل.
+  /// يُكرَّر لأن إشعار النظام قد يصل بعد رسالة البيانات المرافقة.
+  static Future<void> _replaceSystemTaxiNotification(String tag) async {
+    if (!Platform.isAndroid || tag.isEmpty) return;
+    for (final delay in const [
+      Duration.zero,
+      Duration(seconds: 2),
+      Duration(seconds: 5),
+    ]) {
+      if (delay > Duration.zero) await Future<void>.delayed(delay);
+      try {
+        await _localNotifications.cancel(0, tag: tag);
+      } catch (error) {
+        debugPrint('replaceSystemTaxiNotification error: $error');
+        return;
+      }
+    }
+  }
+
   static int _notificationCounter = 0;
 
   static int _nextNotificationId() {
@@ -104,6 +137,17 @@ class PushNotificationInbox {
         eventKey.startsWith('taxi:');
 
     if (isTaxiForDriver && requestId.isNotEmpty) {
+      // رسالة البيانات المرافقة لأندرويد فقط — iOS يعرض تنبيه APNs بنفسه.
+      final isCompanion = _isTruthyFlag(message.data['companion']);
+      if (isCompanion && !Platform.isAndroid) return;
+      final systemTag =
+          (message.data['systemNotificationTag'] ?? 'taxi_req_$requestId')
+              .toString();
+      // الإشعار العادي + المرافق قد يصلان معاً والتطبيق مفتوح — تنبيه واحد فقط.
+      if (_wasDriverRequestAlertedRecently(requestId)) {
+        await _replaceSystemTaxiNotification(systemTag);
+        return;
+      }
       final isAdminCustomer = _isTruthyFlag(message.data['isAdminCustomer']);
       final displayTitle = isAdminCustomer &&
               !title.contains('الادمن') &&
@@ -130,6 +174,7 @@ class PushNotificationInbox {
         requestId: requestId,
         requestData: taxiRequestDataFromMessageData(message.data, requestId),
       );
+      await _replaceSystemTaxiNotification(systemTag);
       return;
     }
 
@@ -167,6 +212,8 @@ class PushNotificationInbox {
     }
 
     if (isIncomingCall) {
+      // تطبيق الكابتن بلا مكالمات داخلية — لا رنين لمكالمة لا يمكن الرد عليها.
+      if (AppFlavor.isCaptain) return;
       if (message.notification == null) {
         await _showIncomingCallNotification(
           id: incomingCallNotificationId(
@@ -573,6 +620,10 @@ class PushNotificationInbox {
     if (id.isEmpty) return;
     try {
       _localNotifications.cancel(id.hashCode);
+      // إشعار النظام العادي إن بقي (لم يستيقظ التطبيق لاستبداله).
+      if (Platform.isAndroid) {
+        _localNotifications.cancel(0, tag: 'taxi_req_$id');
+      }
     } catch (error) {
       debugPrint('cancelTaxiRequestNotification error: $error');
     }

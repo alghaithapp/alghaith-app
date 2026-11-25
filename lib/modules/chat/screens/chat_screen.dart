@@ -1980,13 +1980,13 @@ class _ChatScreenState extends State<ChatScreen>
           ),
           tooltip: _isSearchOpen ? 'إغلاق البحث' : 'بحث',
         ),
-        if (!_isSupportThread)
+        if (!_isSupportThread && CallNavigation.isAvailable)
           IconButton(
             onPressed: _showCallHistory,
             icon: const Icon(Icons.history),
             tooltip: 'سجل المكالمات',
           ),
-        if (_canCall)
+        if (_canCall && CallNavigation.isAvailable)
           IconButton(
             onPressed: _startCall,
             icon: const Icon(Icons.call),
