@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/config/app_flavor.dart';
 import '../core/network/api_client.dart';
 import '../core/utils/phone_utils.dart';
 
@@ -14,6 +15,10 @@ class IncomingCallWatcher {
 
   Timer? _timer;
   String? _boundPhone;
+
+  /// يتغيّر مع كل إيقاف — يُبطل ردّاً وصل بعد تبديل الحساب أو إيقاف المراقبة.
+  int _generation = 0;
+  int? _pollingGeneration;
   final Set<String> _handledCallIds = {};
   final Map<String, String> _activeCalls = {}; // callId -> status
   void Function(Map<String, dynamic> data)? onIncomingCall;
@@ -21,31 +26,18 @@ class IncomingCallWatcher {
 
   bool get isActive => _timer != null;
 
-  void bind(String phone) async {
+  /// متزامنة عمداً: أي انتظار قبل حفظ المؤقّت يسمح باستدعاء ثانٍ ينشئ مؤقّتاً
+  /// آخر لا يمكن إيقافه، فتتراكم طلبات الفحص.
+  void bind(String phone) {
     final normalized = PhoneUtils.normalize(phone);
     if (normalized.isEmpty) return;
     if (_boundPhone == normalized && _timer != null) return;
 
     unbind();
+    // تطبيق الكابتن بلا مكالمات داخلية — لا داعي للفحص.
+    if (AppFlavor.isCaptain) return;
+
     _boundPhone = normalized;
-
-    // جلب المكالمات النشطة عند الربط
-    try {
-      final initial = await ApiClient.instance.get('/db/voice/pending');
-      if (initial is List) {
-        for (final item in initial) {
-          if (item is! Map) continue;
-          final r = Map<String, dynamic>.from(item);
-          final id = r['id']?.toString() ?? '';
-          final st = r['status']?.toString() ?? '';
-          final recv = r['receiver_phone']?.toString() ?? '';
-          if (id.isNotEmpty && PhoneUtils.overlap(recv, normalized) && st == 'ringing') {
-            _activeCalls[id] = st;
-          }
-        }
-      }
-    } catch (_) {}
-
     _timer = Timer.periodic(const Duration(seconds: 15), (_) {
       unawaited(_poll());
     });
@@ -57,6 +49,7 @@ class IncomingCallWatcher {
     _timer?.cancel();
     _timer = null;
     _boundPhone = null;
+    _generation++;
     _handledCallIds.clear();
     _activeCalls.clear();
   }
@@ -64,10 +57,14 @@ class IncomingCallWatcher {
   Future<void> _poll() async {
     final phone = _boundPhone;
     if (phone == null || phone.isEmpty) return;
+    final generation = _generation;
+    // شبكة بطيئة: لا نبدأ فحصاً جديداً قبل انتهاء السابق.
+    if (_pollingGeneration == generation) return;
+    _pollingGeneration = generation;
 
     try {
       final data = await ApiClient.instance.get('/db/voice/pending');
-      if (data is! List) return;
+      if (generation != _generation || data is! List) return;
 
       final seenInResponse = <String>{};
 
@@ -117,6 +114,8 @@ class IncomingCallWatcher {
       }
     } catch (error) {
       debugPrint('IncomingCallWatcher poll error: $error');
+    } finally {
+      if (_pollingGeneration == generation) _pollingGeneration = null;
     }
   }
 }

@@ -514,6 +514,13 @@ class _PushNotificationLifecycleScopeState
         await presence.ensureOnline();
       }
     }
+    // قد يكون التطبيق انتقل للخلفية أثناء الانتظار أعلاه.
+    if (!mounted) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle == AppLifecycleState.paused ||
+        lifecycle == AppLifecycleState.detached) {
+      return;
+    }
     if (_watchedPhone == phone && IncomingCallWatcher.instance.isActive) return;
     _watchedPhone = phone;
     IncomingCallWatcher.instance.bind(phone);
