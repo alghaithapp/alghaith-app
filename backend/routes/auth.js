@@ -17,12 +17,17 @@ const { resolvePhoneKey, canonicalPhone } = require('../supabase_repo/common');
 const {
   getSessionGate,
   isAccountSuspended,
-  bumpSessionEpoch,
+  revokeSession,
+  isSessionRevoked,
   isBlockedForScope,
   buildBlockPayload,
 } = require('../lib/session_gate');
 
+const { isAdminAccount, getAppUser } = require('../supabase_repo/users');
+const { sessionExpiry, canRenewSession } = require('../lib/session_policy');
+
 const ISSUE_SESSION_BUDGET_MS = 4_000;
+const NEW_LOGIN_WINDOW_SECONDS = 10 * 60;
 
 // ── Config ──────────────────────────────────────────────────────────────
 const otpiqApiKey = process.env.OTPIQ_API_KEY;
@@ -215,15 +220,23 @@ function base64UrlEncode(input) {
     .replace(/=+$/g, '');
 }
 
-function createSessionToken(phone, se = 0) {
+/**
+ * from: الجلسة المُجدَّدة — نُبقي معرّف الجهاز ووقت الدخول الأصلي.
+ * isAdmin: عند تعذّر معرفته نستخدم العمر الأقصر.
+ */
+function createSessionToken(phone, se = 0, { isAdmin = true, from = null } = {}) {
   if (!sessionSecret) {
     throw new Error('SESSION_SECRET is not configured.');
   }
 
+  const now = Math.floor(Date.now() / 1000);
+  const authAt = from?.authAt || now;
   const payload = {
     phone: normalizePhone(phone),
-    iat: Math.floor(Date.now() / 1000),
-    exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30,
+    iat: now,
+    at: authAt,
+    sid: from?.sid || crypto.randomBytes(16).toString('hex'),
+    exp: sessionExpiry({ now, authAt, isAdmin }),
   };
   // se = null يعني توكناً بلا epoch (يُعفى من فحص الإلغاء — مثل التوكنات القديمة).
   if (se !== null && se !== undefined) payload.se = se;
@@ -233,6 +246,11 @@ function createSessionToken(phone, se = 0) {
     .update(encodedPayload)
     .digest();
   return `${encodedPayload}.${base64UrlEncode(signature)}`;
+}
+
+function tokenLifetimeSeconds(token) {
+  const { verifySessionToken } = require('../lib/session');
+  return Math.max(0, verifySessionToken(token).exp - Math.floor(Date.now() / 1000));
 }
 
 async function issueSessionToken(phone) {
@@ -249,7 +267,10 @@ async function issueSessionToken(phone) {
       throw err;
     }
     const gate = await getSessionGate(phoneKey);
-    return createSessionToken(phoneKey, gate.epoch);
+    // بوابة احتياطية تعطي epoch=0 — جلسة بهذا الرقم قد تولد ملغاة.
+    if (gate.degraded) throw new Error('session_gate_unavailable');
+    const isAdmin = await isAdminAccount(phoneKey);
+    return createSessionToken(phoneKey, gate.epoch, { isAdmin });
   };
 
   try {
@@ -268,6 +289,64 @@ async function issueSessionToken(phone) {
     console.warn('issueSessionToken fallback:', error?.message || error);
     return createSessionToken(fallbackKey, null);
   }
+}
+
+/**
+ * شروط تجديد جلسة موجودة: توقيع سليم، ضمن المهلة، غير ملغاة وغير محظورة.
+ * يُرجع response إذا رُدّ على الطلب. تعثّر قاعدة البيانات = 503 وليس 401،
+ * حتى لا يُخرَج المستخدم بسبب عطل مؤقت.
+ */
+async function checkRenewable(req, res) {
+  const authorization = String(req.headers.authorization || '').trim();
+  if (!authorization.startsWith('Bearer ')) {
+    return { response: res.status(401).json({ message: 'Missing authorization token.' }) };
+  }
+  const { verifySessionToken } = require('../lib/session');
+  const session = verifySessionToken(
+    authorization.slice('Bearer '.length).trim(),
+    undefined,
+    { allowExpired: true },
+  );
+
+  let gate;
+  let isAdmin;
+  let appUser;
+  try {
+    [gate, isAdmin, appUser] = await Promise.all([
+      getSessionGate(session.phone),
+      isAdminAccount(session.phone),
+      getAppUser(session.phone),
+    ]);
+    if (gate.degraded) throw new Error('session_gate_unavailable');
+  } catch (error) {
+    console.warn('session renewal unavailable:', error?.message || error);
+    return {
+      response: res.status(503).json({
+        code: 'SESSION_RENEWAL_UNAVAILABLE',
+        message: 'الخدمة غير متاحة حالياً. حاول بعد قليل.',
+      }),
+    };
+  }
+
+  if (isBlockedForScope(gate, 'all')) {
+    return { response: res.status(403).json(buildBlockPayload(gate)) };
+  }
+  const now = Math.floor(Date.now() / 1000);
+  // دخول جديد عبر الـWorker قد لا يملك حساباً بعد؛ أما الأقدم فحسابه محذوف.
+  const accountDeleted = !appUser && now - session.iat > NEW_LOGIN_WINDOW_SECONDS;
+  if (
+    !canRenewSession(session, { now, isAdmin }) ||
+    isSessionRevoked(session, gate) ||
+    accountDeleted
+  ) {
+    return {
+      response: res.status(401).json({
+        code: 'SESSION_REVOKED',
+        message: 'انتهت الجلسة — سجل الدخول مجدداً.',
+      }),
+    };
+  }
+  return { session, gate, isAdmin };
 }
 
 // ── Rate limiters ───────────────────────────────────────────────────────
@@ -381,7 +460,7 @@ router.post('/verify-code', authVerifyCodeLimiter, async (req, res) => {
         success: true,
         token,
         phoneNumber: normalizePhoneForDisplay(phone),
-        expiresInSeconds: 60 * 60 * 24 * 30,
+        expiresInSeconds: tokenLifetimeSeconds(token),
       });
     }
 
@@ -404,7 +483,7 @@ router.post('/verify-code', authVerifyCodeLimiter, async (req, res) => {
         manual: true,
         token,
         phoneNumber: normalizePhoneForDisplay(phone),
-        expiresInSeconds: 60 * 60 * 24 * 30,
+        expiresInSeconds: tokenLifetimeSeconds(token),
       });
     }
 
@@ -425,7 +504,7 @@ router.post('/verify-code', authVerifyCodeLimiter, async (req, res) => {
       success: true,
       token,
       phoneNumber: normalizePhoneForDisplay(phone),
-      expiresInSeconds: 60 * 60 * 24 * 30,
+      expiresInSeconds: tokenLifetimeSeconds(token),
     });
   } catch (error) {
     console.error('verify-code error:', error);
@@ -471,7 +550,7 @@ router.post('/login-email', async (req, res) => {
       success: true,
       token,
       phoneNumber: normalizePhoneForDisplay(phone),
-      expiresInSeconds: 60 * 60 * 24 * 30,
+      expiresInSeconds: tokenLifetimeSeconds(token),
     });
   } catch (error) {
     console.error('login-email error:', error);
@@ -642,24 +721,17 @@ router.post('/register-email', async (req, res) => {
  */
 router.post('/upgrade-session', async (req, res) => {
   try {
-    const authorization = String(req.headers.authorization || '').trim();
-    if (!authorization.startsWith('Bearer ')) {
-      return res.status(401).json({ message: 'Missing authorization token.' });
-    }
-    const { verifySessionToken } = require('../lib/session');
-    const session = verifySessionToken(authorization.slice('Bearer '.length).trim());
+    const { session, gate, isAdmin, response } = await checkRenewable(req, res);
+    if (response) return response;
     const phone = session.phone;
-    if (!phone) {
-      return res.status(401).json({ message: 'Invalid session token.' });
-    }
 
     await ensureAppUser(phone);
-    const token = await issueSessionToken(phone);
+    const token = createSessionToken(gate.phone, gate.epoch, { isAdmin, from: session });
     return res.json({
       success: true,
       token,
       phoneNumber: normalizePhoneForDisplay(phone),
-      expiresInSeconds: 60 * 60 * 24 * 30,
+      expiresInSeconds: tokenLifetimeSeconds(token),
     });
   } catch (error) {
     console.error('upgrade-session error:', error);
@@ -682,27 +754,21 @@ router.post('/upgrade-session', async (req, res) => {
  */
 router.post('/exchange-session', async (req, res) => {
   try {
-    const authorization = String(req.headers.authorization || '').trim();
-    if (!authorization.startsWith('Bearer ')) {
-      return res.status(401).json({ message: 'Missing authorization token.' });
-    }
-    const { verifySessionToken } = require('../lib/session');
-    const { assertAdminAccess } = require('../supabase_repo/users');
-    const session = verifySessionToken(authorization.slice('Bearer '.length).trim());
+    const { session, gate, response } = await checkRenewable(req, res);
+    if (response) return response;
     const phone = session.phone;
-    if (!phone) {
-      return res.status(401).json({ message: 'Invalid session token.' });
-    }
+    const { assertAdminAccess } = require('../supabase_repo/users');
 
     await ensurePlatformAdminAccess(phone);
     await assertAdminAccess(phone);
     await ensureAppUser(phone);
-    const token = await issueSessionToken(phone);
+    // ensurePlatformAdminAccess قد يمنح الصلاحية للتو — جلسة الإدارة محدودة دائماً.
+    const token = createSessionToken(gate.phone, gate.epoch, { isAdmin: true, from: session });
     return res.json({
       success: true,
       token,
       phoneNumber: normalizePhoneForDisplay(phone),
-      expiresInSeconds: 60 * 60 * 24 * 30,
+      expiresInSeconds: tokenLifetimeSeconds(token),
     });
   } catch (error) {
     console.error('exchange-session error:', error);
@@ -728,8 +794,12 @@ router.post('/logout', async (req, res) => {
     const authorization = String(req.headers.authorization || '').trim();
     if (!authorization.startsWith('Bearer ')) return res.json({ success: true });
     const { verifySessionToken } = require('../lib/session');
-    const session = verifySessionToken(authorization.slice('Bearer '.length).trim());
-    await bumpSessionEpoch(session.phone);
+    const session = verifySessionToken(
+      authorization.slice('Bearer '.length).trim(),
+      undefined,
+      { allowExpired: true },
+    );
+    if (session.typ === 'session') await revokeSession(session.phone, session.sid);
     return res.json({ success: true });
   } catch (_) {
     return res.json({ success: true });

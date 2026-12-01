@@ -114,9 +114,58 @@ async function getUserState(phone) {
   return sanitizeAppState(row.state);
 }
 
+/** مفاتيح يكتبها السيرفر فقط — merge_app_state تحذفها من الصف عند كل حفظ. */
+const SERVER_SESSION_KEYS = ['sessionEpoch', 'revokedSessions'];
+
+const stateLocks = new Map();
+
+/** يُسلسل كتابات app_state للرقم نفسه داخل هذه العملية. */
+async function withStateLock(phoneKey, task) {
+  const previous = stateLocks.get(phoneKey) || Promise.resolve();
+  const run = previous.then(task, task);
+  const settled = run.catch(() => {});
+  stateLocks.set(phoneKey, settled);
+  try {
+    return await run;
+  } finally {
+    if (stateLocks.get(phoneKey) === settled) stateLocks.delete(phoneKey);
+  }
+}
+
+async function readRawState(phoneKey) {
+  const row = await selectSingleByPhone('app_state', phoneKey);
+  return row?.state && typeof row.state === 'object' && !Array.isArray(row.state)
+    ? { ...row.state }
+    : {};
+}
+
+async function writeRawState(phoneKey, state) {
+  const { error } = await assertSupabaseAdmin()
+    .from('app_state')
+    .upsert({ phone: phoneKey, state, updated_at: nowIso() }, { onConflict: 'phone' });
+  if (error) throw new Error(error.message);
+}
+
 async function saveUserState(phone, state = {}) {
   const phoneKey = await resolvePhoneKey(phone);
   await ensureAppUser(phoneKey);
+  return withStateLock(phoneKey, async () => {
+    const before = await readRawState(phoneKey);
+    const kept = SERVER_SESSION_KEYS.filter((key) => before[key] !== undefined);
+    const result = await mergeUserState(phoneKey, state);
+    if (kept.length > 0) {
+      // الحفظ حذف إلغاء الجلسات — نعيده وإلا عادت الجلسات الملغاة صالحة.
+      const after = await readRawState(phoneKey);
+      if (kept.some((key) => after[key] === undefined)) {
+        for (const key of kept) after[key] = before[key];
+        await writeRawState(phoneKey, after);
+      }
+    }
+    return result;
+  });
+}
+
+async function mergeUserState(phoneKey, state) {
   const sanitized = sanitizeAppState(stripBase64Deep(state || {}));
   // استخدام دالة merge_app_state للدمج الذري بدلاً من الاستبدال الكامل
   // هذا يمنع فقدان بيانات driverProfile, courierProfile, merchantStore, إلخ.
@@ -168,6 +217,8 @@ async function getUserGateState(phone) {
     accountSuspendedReason: String(raw.accountSuspendedReason || '').trim(),
     accountSuspendedScope: String(raw.accountSuspendedScope || 'all').trim() || 'all',
     sessionEpoch: Number(raw.sessionEpoch || raw.session_epoch || 0),
+    revokedSessions:
+      raw.revokedSessions && typeof raw.revokedSessions === 'object' ? raw.revokedSessions : {},
   };
 }
 
@@ -179,28 +230,43 @@ async function getUserGateState(phone) {
  * Intentional: نُبقيه غير قابل للكتابة من العملاء، ونكتبه من السيرفر فقط.
  */
 async function bumpSessionEpochState(phone) {
+  return updateRawSessionState(phone, (rawState) => {
+    rawState.sessionEpoch = Number(rawState.sessionEpoch || 0) + 1;
+    return rawState.sessionEpoch;
+  });
+}
+
+const MAX_REVOKED_SESSIONS = 100;
+
+/** يُلغي جلسة جهاز واحد حتى until (ثوانٍ). محجوب عن العميل مثل sessionEpoch. */
+async function revokeSessionState(phone, sid, until) {
+  return updateRawSessionState(phone, (rawState) => {
+    const now = Math.floor(Date.now() / 1000);
+    const revoked = Object.fromEntries(
+      Object.entries(rawState.revokedSessions || {}).filter(([, exp]) => Number(exp) > now),
+    );
+    revoked[sid] = until;
+    if (Object.keys(revoked).length > MAX_REVOKED_SESSIONS) {
+      // لا نُسقط إلغاءً قديماً بصمت — نُلغي كل الجلسات بدلاً من ذلك.
+      rawState.sessionEpoch = Number(rawState.sessionEpoch || 0) + 1;
+      rawState.revokedSessions = { [sid]: until };
+      return;
+    }
+    rawState.revokedSessions = revoked;
+  });
+}
+
+async function updateRawSessionState(phone, mutate) {
   const phoneKey = await resolvePhoneKey(phone);
   await ensureAppUser(phoneKey);
 
-  // نقرأ الحالة الخام (بدون sanitize) حتى لا نفقد أي مفتاح موجود.
-  const row = await selectSingleByPhone('app_state', phoneKey);
-  const rawState =
-    row?.state && typeof row.state === 'object' && !Array.isArray(row.state)
-      ? { ...row.state }
-      : {};
-
-  const nextEpoch = Number(rawState.sessionEpoch || 0) + 1;
-  rawState.sessionEpoch = nextEpoch;
-
-  const supabase = assertSupabaseAdmin();
-  const { error } = await supabase
-    .from('app_state')
-    .upsert(
-      { phone: phoneKey, state: rawState, updated_at: nowIso() },
-      { onConflict: 'phone' }
-    );
-  if (error) throw new Error(error.message);
-  return nextEpoch;
+  return withStateLock(phoneKey, async () => {
+    // الحالة الخام (بدون sanitize) حتى لا نفقد أي مفتاح موجود.
+    const rawState = await readRawState(phoneKey);
+    const result = mutate(rawState);
+    await writeRawState(phoneKey, rawState);
+    return result;
+  });
 }
 
 async function getConfiguredAdminPhones() {
@@ -217,6 +283,26 @@ async function getConfiguredAdminPhones() {
     }
   }
   return expanded;
+}
+
+/**
+ * فحص صارم لتحديد عمر الجلسة: يرمي عند تعثّر قاعدة البيانات بدل اعتبار
+ * المشرف مستخدماً عادياً.
+ */
+async function isAdminAccount(phone) {
+  const configured = await getConfiguredAdminPhones();
+  if (getPhoneVariants(phone).some((item) => configured.has(item))) return true;
+  const phoneKey = await resolvePhoneKey(phone);
+  const variants = getPhoneVariants(phoneKey);
+  if (variants.some((item) => configured.has(item))) return true;
+  const { data, error } = await assertSupabaseAdmin()
+    .from('admin_roles')
+    .select('role')
+    .in('phone', variants)
+    .limit(1);
+  if (error) throw new Error(error.message);
+  if (data?.[0]?.role) return true;
+  return String((await getAppUser(phoneKey))?.role ?? '').trim() === 'admin';
 }
 
 async function assertAdminAccess(phone) {
@@ -271,6 +357,8 @@ module.exports = {
   saveUserState,
   deleteUserState,
   bumpSessionEpochState,
+  revokeSessionState,
+  isAdminAccount,
   getUserGateState,
   getConfiguredAdminPhones,
   assertAdminAccess,

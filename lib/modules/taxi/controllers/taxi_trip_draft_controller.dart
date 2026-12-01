@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/network/api_exception.dart';
 import '../models/taxi_request.dart';
 import '../models/taxi_trip_draft_step.dart';
 import '../models/taxi_trip_stop_draft.dart';
@@ -59,6 +60,9 @@ class TaxiTripDraftController extends ChangeNotifier {
   int fareSixSeater = 0;
   int fareStarx11 = 0;
   int _fareEstimateToken = 0;
+
+  /// سبب فشل آخر تقدير للأجرة (انتهاء الجلسة/الشبكة/الخادم).
+  String? _fareError;
 
   TaxiType selectedTaxiType = TaxiType.economic;
   bool showCarSelection = false;
@@ -734,6 +738,7 @@ class TaxiTripDraftController extends ChangeNotifier {
 
     final roundTrip = isRoundTrip;
     final token = ++_fareEstimateToken;
+    _fareError = null;
     final waitFee = extraWaitFee;
     final pickup = pickupCoord;
     final dropoff = dropoffCoord;
@@ -775,6 +780,9 @@ class TaxiTripDraftController extends ChangeNotifier {
       // بدون تسعير محلي بديل — تبقى الأجرة 0 حتى إعادة المحاولة.
       // نسجّل السبب الحقيقي (401/شبكة/سيرفر) بدل إخفائه خلف رسالة عامة.
       debugPrint('estimateFares failed: $error');
+      if (token == _fareEstimateToken && error is ApiException) {
+        _fareError = error.message;
+      }
     } finally {
       if (token == _fareEstimateToken) {
         _isCalculatingFares = false;
@@ -830,7 +838,7 @@ class TaxiTripDraftController extends ChangeNotifier {
       await calculateFares();
     }
     if (selectedFare <= 0) {
-      return 'تعذّر حساب الأجرة. حاول مجدداً.';
+      return _fareError ?? 'تعذّر حساب الأجرة. حاول مجدداً.';
     }
     showCarSelection = true;
     notifyListeners();

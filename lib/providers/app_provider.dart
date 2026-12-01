@@ -414,7 +414,10 @@ class AppProvider extends ChangeNotifier {
     try {
       final accountRepo = AccountRepository.instance;
       final stored = await accountRepo.readStoredSession();
-      if (stored != null) {
+      if (stored != null && stored.token == null) {
+        // رقم محفوظ بلا توكن: يظهر «داخلاً» وكل طلباته مرفوضة — ابدأ كضيف.
+        await accountRepo.clearSession(phone: stored.phone);
+      } else if (stored != null) {
         await auth.setPhoneSession(stored.phone, sessionToken: stored.token);
         // بعد استعادة الجلسة يجب مزامنة TaxiProvider (هاتف/دور)
         // وإلا تبقى رحلات الكابتن فارغة بعد القبول رغم وجود طلب نشط في السيرفر.

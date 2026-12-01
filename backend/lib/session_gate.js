@@ -1,3 +1,4 @@
+const { SESSION_MAX_AGE_SECONDS } = require('./session_policy');
 const { getUserGateState } = require('../supabase_repo/users');
 const { resolvePhoneKey, canonicalPhone } = require('../supabase_repo/common');
 
@@ -14,6 +15,9 @@ function emptyGate(phone = '') {
     reason: '',
     scope: 'all',
     epoch: 0,
+    revokedSessions: {},
+    // لم تُقرأ الحالة من قاعدة البيانات — لا يُعتمد عليها لإصدار/تجديد جلسة.
+    degraded: true,
   };
 }
 
@@ -42,6 +46,8 @@ async function getSessionGate(phone) {
           reason: suspended ? state.accountSuspendedReason : '',
           scope: suspended ? state.accountSuspendedScope : 'all',
           epoch: Number(state.sessionEpoch || 0),
+          revokedSessions: state.revokedSessions || {},
+          degraded: false,
         };
       })(),
       new Promise((resolve) => setTimeout(() => resolve(null), 2500)),
@@ -79,6 +85,21 @@ async function bumpSessionEpoch(phone) {
   return next;
 }
 
+/** خروج من جهاز واحد: يُلغي جلسته فقط ولا يمسّ بقية الأجهزة. */
+async function revokeSession(phone, sid) {
+  const { revokeSessionState } = require('../supabase_repo/users');
+  await revokeSessionState(phone, sid, Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SECONDS);
+  invalidateSessionGate(phone);
+}
+
+/** هل أُلغيت الجلسة (خروج من هذا الجهاز، أو إلغاء شامل عبر epoch)؟ */
+function isSessionRevoked(session, gate) {
+  if (!gate) return false;
+  if (session.sid && gate.revokedSessions && gate.revokedSessions[session.sid]) return true;
+  // فقط التوكنات التي تحمل se صراحةً تخضع لإلغاء الجلسة عبر epoch.
+  return session.hasSe === true && gate.epoch > 0 && Number(session.se || 0) < gate.epoch;
+}
+
 async function isAccountSuspended(phone) {
   return (await getSessionGate(phone)).suspended;
 }
@@ -112,6 +133,8 @@ module.exports = {
   getSessionGate,
   invalidateSessionGate,
   bumpSessionEpoch,
+  revokeSession,
+  isSessionRevoked,
   isAccountSuspended,
   isBlockedForScope,
   buildBlockPayload,
