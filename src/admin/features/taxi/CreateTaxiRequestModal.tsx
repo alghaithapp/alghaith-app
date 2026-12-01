@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { MapContainer, Marker, Polyline, TileLayer, useMapEvents } from 'react-leaflet';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
@@ -9,6 +9,7 @@ import {
   fetchDrivingRoute,
   loadDrivers,
   loadMapDefaults,
+  loadTaxiPlaces,
   loadTaxiStopWaitOptions,
   reverseGeocodePoint,
   type DrivingRoutePoint,
@@ -16,7 +17,8 @@ import {
   type TaxiStopWaitOptionsConfig,
 } from '../../../admin-api';
 import { useAdminToken } from '../../context/AuthContext';
-import type { DriverSummary } from '../../../admin-types';
+import type { DriverSummary, TaxiSavedPlace } from '../../../admin-types';
+import { SavedPlaceInput } from './SavedPlaceInput';
 
 type Props = {
   onClose: () => void;
@@ -77,6 +79,24 @@ function MapClickCatcher({ onPick }: { onPick: (lat: number, lng: number) => voi
   return null;
 }
 
+/** يُظهر النقاط المختارة من القائمة — نقر الخريطة لا يحرّكها. */
+function MapFocus({ points, trigger }: { points: MapPoint[]; trigger: number }) {
+  const map = useMap();
+  useEffect(() => {
+    if (trigger === 0 || points.length === 0) return;
+    if (points.length === 1) {
+      map.setView([points[0].lat, points[0].lng], Math.max(map.getZoom(), 15));
+      return;
+    }
+    map.fitBounds(
+      points.map((point) => [point.lat, point.lng] as [number, number]),
+      { padding: [40, 40], maxZoom: 16 },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trigger]);
+  return null;
+}
+
 function readNumber(value: unknown, fallback: number) {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
@@ -103,6 +123,12 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
   const [fares, setFares] = useState<Record<string, number>>({});
   const [stopConfig, setStopConfig] = useState<TaxiStopWaitOptionsConfig | null>(null);
   const [geoLoading, setGeoLoading] = useState(false);
+  const [places, setPlaces] = useState<TaxiSavedPlace[]>([]);
+  const [placesLoading, setPlacesLoading] = useState(false);
+  const [placesError, setPlacesError] = useState('');
+  const [focusTrigger, setFocusTrigger] = useState(0);
+  /** يُبطل جلب اسم مكان قديم إذا تغيّرت النقطة قبل وصوله. */
+  const pointVersion = useRef<Record<PickTarget, number>>({ pickup: 0, dropoff: 0 });
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -134,6 +160,35 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
         if (!cancelled) setStopConfig(cfg);
       } catch {
         if (!cancelled) setStopConfig(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  // ── الأماكن المحفوظة للبحث بالكتابة ─────────────────────────────
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    setPlacesLoading(true);
+    setPlacesError('');
+    void (async () => {
+      try {
+        const result = await loadTaxiPlaces(token);
+        if (cancelled) return;
+        setPlaces(
+          result.places.filter(
+            (place) =>
+              place.enabled !== false &&
+              Number.isFinite(place.latitude) &&
+              Number.isFinite(place.longitude),
+          ),
+        );
+      } catch {
+        if (!cancelled) setPlacesError('تعذّر تحميل الأماكن المحفوظة — حدّد النقطة على الخريطة.');
+      } finally {
+        if (!cancelled) setPlacesLoading(false);
       }
     })();
     return () => {
@@ -273,6 +328,7 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
         lng: round(lng),
         address: `${round(lat)}, ${round(lng)}`,
       };
+      const version = ++pointVersion.current[target];
       if (target === 'pickup') setPickup(point);
       else setDropoff(point);
 
@@ -281,7 +337,7 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
       try {
         const geo = await reverseGeocodePoint(token, { lat: point.lat, lng: point.lng });
         const label = geo.name || geo.address;
-        if (!label) return;
+        if (!label || version !== pointVersion.current[target]) return;
         const withLabel = { ...point, address: label };
         if (target === 'pickup') setPickup(withLabel);
         else setDropoff(withLabel);
@@ -298,10 +354,24 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
     void setPointAt(pickTarget, lat, lng);
   }
 
+  function selectSavedPlace(target: PickTarget, place: TaxiSavedPlace) {
+    pointVersion.current[target] += 1;
+    const point: MapPoint = { lat: place.latitude, lng: place.longitude, address: place.name };
+    if (target === 'pickup') {
+      setPickup(point);
+      if (!dropoff) setPickTarget('dropoff');
+    } else {
+      setDropoff(point);
+    }
+    setError('');
+    setFocusTrigger((count) => count + 1);
+  }
+
   function switchMode(next: TripMode) {
     setMode(next);
     setError('');
     if (next === 'open') {
+      pointVersion.current.dropoff += 1;
       setDropoff(null);
       setWithStop(false);
       setStopMinutes(null);
@@ -310,6 +380,8 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
   }
 
   function resetPoints() {
+    pointVersion.current.pickup += 1;
+    pointVersion.current.dropoff += 1;
     setPickup(null);
     setDropoff(null);
     setPickTarget('pickup');
@@ -327,11 +399,11 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
     }
     if (mode === 'route') {
       if (!pickup) {
-        setError('حدّد نقطة الانطلاق على الخريطة.');
+        setError('اختر نقطة الانطلاق من الأماكن المحفوظة أو حدّدها على الخريطة.');
         return;
       }
       if (!dropoff) {
-        setError('حدّد نقطة الوصول على الخريطة.');
+        setError('اختر نقطة الوصول من الأماكن المحفوظة أو حدّدها على الخريطة.');
         return;
       }
       if (distanceKm < MIN_TRIP_KM) {
@@ -415,7 +487,7 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
           <div>
             <h2 style={{ marginTop: 0, marginBottom: 6 }}>إنشاء رحلة زبون</h2>
             <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--adm-muted)' }}>
-              رحلة عادية بنقطة انطلاق ووصول على الخريطة، أو رحلة مفتوحة بالعداد. نقطة التوقف
+              رحلة عادية بنقطة انطلاق ووصول من الأماكن المحفوظة أو الخريطة، أو رحلة مفتوحة بالعداد. نقطة التوقف
               اختيارية وتزيد الأجرة حسب جدول الخادم.
             </p>
           </div>
@@ -470,6 +542,10 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
             <MapClickCatcher onPick={handleMapPick} />
+            <MapFocus
+              points={[pickup, dropoff].filter((point): point is MapPoint => point !== null)}
+              trigger={focusTrigger}
+            />
             {routePoints.length > 1 ? (
               <Polyline
                 positions={routePoints.map((point) => [point.latitude, point.longitude] as [number, number])}
@@ -567,21 +643,40 @@ export function CreateTaxiRequestModal({ onClose, onCreated }: Props) {
               </span>
             )}
           </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span style={{ fontSize: 12, fontWeight: 700 }}>نقطة الانطلاق (من الخريطة)</span>
-            <input
-              className="adm-input"
-              value={pickup?.address || ''}
-              readOnly
-              placeholder={mode === 'open' ? 'اختياري — يساعد الكابتن على الوصول' : '—'}
-            />
-          </label>
           {mode === 'route' ? (
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: '1 / -1' }}>
-              <span style={{ fontSize: 12, fontWeight: 700 }}>نقطة الوصول (من الخريطة)</span>
-              <input className="adm-input" value={dropoff?.address || ''} readOnly placeholder="—" />
+            <>
+              <SavedPlaceInput
+                label="نقطة الانطلاق *"
+                value={pickup?.address || ''}
+                places={places}
+                loading={placesLoading}
+                loadError={placesError}
+                placeholder="اكتب اسم مكان محفوظ أو اضغط على الخريطة"
+                onFocus={() => setPickTarget('pickup')}
+                onSelect={(place) => selectSavedPlace('pickup', place)}
+              />
+              <SavedPlaceInput
+                label="نقطة الوصول *"
+                value={dropoff?.address || ''}
+                places={places}
+                loading={placesLoading}
+                loadError={placesError}
+                placeholder="اكتب اسم مكان محفوظ أو اضغط على الخريطة"
+                onFocus={() => setPickTarget('dropoff')}
+                onSelect={(place) => selectSavedPlace('dropoff', place)}
+              />
+            </>
+          ) : (
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ fontSize: 12, fontWeight: 700 }}>نقطة الانطلاق (من الخريطة)</span>
+              <input
+                className="adm-input"
+                value={pickup?.address || ''}
+                readOnly
+                placeholder="اختياري — يساعد الكابتن على الوصول"
+              />
             </label>
-          ) : null}
+          )}
         </div>
 
         {/* نقطة التوقف / الانتظار — اختيارية */}
