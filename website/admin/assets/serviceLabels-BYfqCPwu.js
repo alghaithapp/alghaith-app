@@ -1,1 +1,0 @@
-import{T as E}from"./index-DvB_28Sx.js";import{P as i}from"./constants-Cl4IWhQj.js";const o={...Object.fromEntries(E.map(r=>[r.id,r.titleAr])),...i,pharmacy:"صيدلية"};function m(r){const t=String(r||"").trim();return t?o[t]||t:"—"}export{m as f};
