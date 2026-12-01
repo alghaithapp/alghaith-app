@@ -117,9 +117,7 @@ function iraqTomorrowStartIso() {
  * @param {string} raw
  * @returns {{ period: 'today'|'yesterday'|'week'|'month'|'all', sinceIso: string|null, untilIso: string|null }}
  *
- * `untilIso` حدّ أعلى حصري. نافذتا «اليوم» و«أمس» محدودتان من الطرفين حتى لا
- * تظهر رحلات قديمة كُتب عليها نشاط لاحق (كانت المشكلة: رحلة عمرها أشهر تظهر ضمن
- * «اليوم» لأن updated_at حُدِّث اليوم فتظهر بتاريخها القديم).
+ * `untilIso` حدّ أعلى حصري لنافذتي «اليوم» و«أمس».
  */
 function resolveTaxiStatsPeriod(raw) {
   const period = String(raw || 'today').trim().toLowerCase();
@@ -170,25 +168,20 @@ async function countTaxiRequests(filters = []) {
 }
 
 /**
- * رحلات الفترة = أُنشئت أو حُدّثت أو اكتملت ضمن النافذة (وليس فقط created_at).
+ * رحلات الفترة = أُنشئت ضمن النافذة — نفس التاريخ المعروض في الجدول.
  *
- * عند تمرير `untilIso` تُبنى كل مجموعة بحدّين (gte + lt) حتى تكون النافذة مغلقة،
- * فلا تظهر رحلة قديمة ضمن «اليوم» لمجرد أن updated_at تغيّر لاحقاً.
- * PostgREST: or=(and(created_at.gte.A,created_at.lt.B),...)
+ * لا نستخدم updated_at: أي تعديل لاحق (تقييم، شكوى، صيانة بيانات) كان يُدخل رحلة
+ * قديمة ضمن «اليوم».
  */
-function taxiPeriodActivityFilter(sinceIso, untilIso = null) {
+function taxiPeriodCreatedFilter(sinceIso, untilIso = null) {
   const since = String(sinceIso || '').trim();
   if (!since) return null;
   const until = String(untilIso || '').trim();
-  const columns = ['created_at', 'updated_at', 'completed_at'];
-  const groups = columns.map((column) =>
-    until
-      ? `and(${column}.gte.${since},${column}.lt.${until})`
-      : `${column}.gte.${since}`,
-  );
   return {
     method: 'or',
-    value: groups.join(','),
+    value: until
+      ? `and(created_at.gte.${since},created_at.lt.${until})`
+      : `created_at.gte.${since}`,
   };
 }
 
@@ -1197,11 +1190,11 @@ async function buildTaxiTripStats({ identityFilters, period, sinceIso, untilIso 
   if (periodActivity) {
     periodFilters.push(periodActivity);
   }
-  const todayActivity = taxiPeriodActivityFilter(
+  const todayActivity = taxiPeriodCreatedFilter(
     iraqTodayStartIso(),
     iraqTomorrowStartIso(),
   );
-  const yesterdayActivity = taxiPeriodActivityFilter(
+  const yesterdayActivity = taxiPeriodCreatedFilter(
     iraqYesterdayStartIso(),
     iraqTodayStartIso(),
   );
@@ -1318,7 +1311,7 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
     (status === 'completed' || status === 'cancelled' || status === '');
 
   const periodActivity = sinceIso
-    ? taxiPeriodActivityFilter(sinceIso, untilIso)
+    ? taxiPeriodCreatedFilter(sinceIso, untilIso)
     : null;
 
   if (statsOnly) {
@@ -1347,26 +1340,24 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
   }
 
   const offset = (page - 1) * limit;
-  const listOrderColumn = periodAppliesToList ? 'updated_at' : 'created_at';
   let [total, rows] = await Promise.all([
     countTaxiRequests(listFilters),
     selectMany(
       'taxi_requests',
       listFilters,
-      { column: listOrderColumn, ascending: false },
+      { column: 'created_at', ascending: false },
       limit,
       offset,
     ),
   ]);
 
-  // في «كل الحالات» خلال «اليوم»: أظهر النشطة الأقدم بلا نشاط اليوم في الصفحة الأولى
+  // في «كل الحالات» خلال «اليوم»: أظهر النشطة الأقدم في أعلى الصفحة الأولى
   // (رحلات جارية فعلاً — لا يجوز إخفاؤها)، مع وسمها حتى لا تبدو تواريخها خطأً.
   let olderActiveIds = new Set();
   if (!lookingUpTrip && status === '' && sinceIso && page === 1 && period === 'today') {
     const olderFilters = [
       { method: 'in', column: 'status_key', value: ACTIVE_TAXI_STATUSES },
       { method: 'lt', column: 'created_at', value: sinceIso },
-      { method: 'lt', column: 'updated_at', value: sinceIso },
       ...identityFilters,
     ];
     const activeOlder = await selectMany(
@@ -1381,17 +1372,9 @@ async function getAdminTaxiTripsFiltered(adminPhone, query = {}) {
       for (const row of [...activeOlder, ...rows]) {
         byId.set(String(row.id), row);
       }
-      rows = Array.from(byId.values())
-        .sort(
-          (a, b) =>
-            Date.parse(b.updated_at || b.created_at || 0) -
-            Date.parse(a.updated_at || a.created_at || 0),
-        )
-        .slice(0, limit);
-      try {
-        const olderActiveCount = await countTaxiRequests(olderFilters);
-        total += olderActiveCount;
-      } catch (_) {}
+      // لا تُقتطع رحلات اليوم ولا يُزاد العدد: الصفحات التالية تبدأ من رحلات اليوم
+      // نفسها، فالاقتطاع كان يُخفي بعضها من كل الصفحات.
+      rows = Array.from(byId.values());
     }
   }
 
