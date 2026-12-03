@@ -302,6 +302,19 @@ function requireManager(req, res) {
   return true;
 }
 
+/** إدخال المنتجات واستلام البضاعة: المدير أو موظف الإدخال. */
+function requireProductEditor(req, res) {
+  const staff = staffOf(req);
+  if (staff && staff.role !== 'stock') {
+    res.status(403).json({ message: 'إدخال المنتجات للمدير وموظف الإدخال فقط.' });
+    return false;
+  }
+  return true;
+}
+
+// موظف الإدخال يرى المنتجات فقط: لا بيع ولا طلبات ولا تقارير.
+const STOCK_ROLE_PATHS = [/^\/me\/?$/, /^\/products(\/.*)?$/];
+
 // توكن الموظف يبطل فوراً عند إيقافه أو تغيير كلمة مروره.
 router.use(async (req, res, next) => {
   const staff = req.kashierStaff;
@@ -316,6 +329,14 @@ router.use(async (req, res, next) => {
   } catch (error) {
     return sendError(res, error, 'staff token');
   }
+});
+
+router.use((req, res, next) => {
+  const staff = staffOf(req);
+  if (staff?.role === 'stock' && !STOCK_ROLE_PATHS.some((re) => re.test(req.path))) {
+    return res.status(403).json({ message: 'هذا الحساب لإدخال المنتجات فقط.' });
+  }
+  return next();
 });
 
 router.post('/login', async (req, res) => {
@@ -350,7 +371,7 @@ router.get('/me', async (req, res) => {
       storeName: store.storeName,
       appName: store.appName,
       selfManagedOrders: store.selfManaged,
-      role: staff ? 'cashier' : 'manager',
+      role: staff ? (staff.role === 'stock' ? 'stock' : 'cashier') : 'manager',
       staff: staff
         ? { id: staff.staffId, displayName: staff.displayName || '' }
         : null,
@@ -635,6 +656,11 @@ router.get('/products', async (req, res) => {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const q = String(req.query.q || '').trim().toLowerCase();
+    const marketStore = await market.getStore(phone);
+    if (marketStore?.selfManaged) {
+      // ماركت الغيث: كل المنتجات مع الباركود وحالة النشر في التطبيق.
+      return res.json(await market.listStoreProducts(phone));
+    }
     const rows = await getMerchantProducts(phone);
     let mapped = (rows || []).map(mapProductRow);
     mapped = filterByDepartment(mapped, staffDepartment(req), (p, dept) => {
@@ -661,18 +687,38 @@ router.put('/products', async (_req, res) => {
   });
 });
 
-/** المدير يعدّل السعر والكمية والباركود والتوفر لمنتج موجود. */
+/** منتج جديد بالباركود (أو بباركود يولّده النظام). بدون صورة يبقى معلّقاً في التطبيق. */
+router.post('/products', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireProductEditor(req, res)) return;
+    const { saveMerchantProduct } = require('../supabase_repo/merchants');
+    return res.json(await market.createProduct(phone, req.body || {}, saveMerchantProduct));
+  } catch (error) {
+    return sendError(res, error, 'product create');
+  }
+});
+
+/** استلام بضاعة: تُضاف الكمية لمخزون منتج موجود. */
+router.post('/products/:id/receive', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireProductEditor(req, res)) return;
+    return res.json(await market.receiveStock(phone, req.params.id, req.body?.quantity));
+  } catch (error) {
+    return sendError(res, error, 'product receive');
+  }
+});
+
+/** تعديل الاسم والسعر والكمية والباركود والتوفر لمنتج موجود. */
 router.put('/products/:id', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    if (!requireManager(req, res)) return;
-    const owned = (await getMerchantProducts(phone)) || [];
-    await market.updateProduct(phone, req.params.id, req.body || {}, owned);
-    const fresh = ((await getMerchantProducts(phone)) || []).find(
-      (p) => String(p.id) === String(req.params.id),
-    );
-    return res.json(fresh ? mapProductRow(fresh) : { id: req.params.id });
+    if (!requireProductEditor(req, res)) return;
+    return res.json(await market.updateProduct(phone, req.params.id, req.body || {}));
   } catch (error) {
     return sendError(res, error, 'product update');
   }
@@ -683,7 +729,7 @@ router.post('/sales', async (req, res) => {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const staff = staffOf(req);
-    const products = ((await getMerchantProducts(phone)) || []).map(mapProductRow);
+    const products = await market.listStoreProducts(phone);
     const { sale, duplicate } = await market.recordSale(phone, staff, req.body || {}, products);
     let stock = null;
     if (!duplicate) {

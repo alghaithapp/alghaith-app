@@ -37,6 +37,10 @@ Object.assign(market, {
     { id: 's', displayName: 'سارة', isActive: true },
   ],
   createStaff: async (_p, body) => ({ id: 'n', ...body }),
+  listStoreProducts: async () => [{ id: 'p1', nameAr: 'رز', price: 2000, stockQuantity: 5, barcode: '111' }],
+  createProduct: async (_p, body) => ({ id: 'new', ...body }),
+  receiveStock: async (_p, id, qty) => ({ product: { id }, added: Number(qty) }),
+  updateProduct: async (_p, id, body) => ({ id, ...body }),
   recordSale: async (_p, staff, body, products) => {
     const { total } = market.priceSale(body.items, products);
     const sale = { id: 'x', total, staffId: staff?.staffId || null, items: [] };
@@ -53,7 +57,13 @@ app.use((req, _res, next) => {
   const who = req.headers['x-who'];
   req.kashierStaff = who === 'manager'
     ? null
-    : { staffId: who, displayName: who === 'a' ? 'علي' : 'سارة', department: 'both', iat: 1 };
+    : {
+        staffId: who,
+        displayName: who === 'a' ? 'علي' : who === 'k' ? 'كريم' : 'سارة',
+        role: who === 'k' ? 'stock' : 'cashier',
+        department: 'both',
+        iat: 1,
+      };
   next();
 });
 app.use('/kashier', router);
@@ -136,4 +146,26 @@ test('البيع يُحسب بسعر المتجر ويُنسب للموظف، و
   assert.equal(sale.body.total, 4000);
   assert.equal(sale.body.staffId, 'a');
   assert.equal((await call('gone', 'GET', '/kashier/orders')).status, 401);
+});
+
+test('موظف الإدخال يدخل المنتجات فقط، والكاشير لا يدخلها', async () => {
+  assert.equal((await call('k', 'GET', '/kashier/me')).body.role, 'stock');
+  assert.equal((await call('k', 'GET', '/kashier/products')).body[0].barcode, '111');
+  assert.equal((await call('k', 'POST', '/kashier/products', { nameAr: 'شاي' })).status, 200);
+  assert.equal((await call('k', 'POST', '/kashier/products/p1/receive', { quantity: 5 })).body.added, 5);
+  assert.equal((await call('k', 'PUT', '/kashier/products/p1', { price: 3000 })).status, 200);
+  for (const [method, path] of [
+    ['GET', '/kashier/orders'],
+    ['POST', '/kashier/sales'],
+    ['GET', '/kashier/reports'],
+    ['POST', '/kashier/shift/open'],
+    ['GET', '/kashier/staff'],
+    ['PUT', '/kashier/orders/o1/status'],
+  ]) {
+    assert.equal((await call('k', method, path, method === 'GET' ? undefined : {})).status, 403, `${method} ${path}`);
+  }
+  assert.equal((await call('a', 'POST', '/kashier/products', { nameAr: 'شاي' })).status, 403);
+  assert.equal((await call('a', 'POST', '/kashier/products/p1/receive', { quantity: 5 })).status, 403);
+  assert.equal((await call('manager', 'POST', '/kashier/products', { nameAr: 'شاي' })).status, 200);
+  assert.equal((await call('manager', 'POST', '/kashier/products/p1/receive', { quantity: 2 })).status, 200);
 });

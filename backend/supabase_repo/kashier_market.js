@@ -3,7 +3,8 @@
  * كاشير متجر واحد بعدة موظفين: كل موظف له مبيعاته ودوامه وطلبات التطبيق التي قبلها،
  * والمدير (صاحب المتجر) يدير الموظفين ويتابع الجميع.
  */
-const { assertSupabaseAdmin, resolvePhoneKey } = require('./common');
+const crypto = require('crypto');
+const { assertSupabaseAdmin, resolvePhoneKey, getPhoneVariants } = require('./common');
 const { hashPin } = require('./kashier_staff');
 
 const PASSWORD_MIN = 6;
@@ -107,10 +108,20 @@ async function requirePosStore(merchantPhone) {
 
 const STAFF_COLUMNS = 'id, username, display_name, role, department, is_active, created_at';
 
+/** cashier = بيع في المحل وطلبات التطبيق، stock = إدخال المنتجات واستلام البضاعة فقط. */
+const STAFF_ROLES = new Set(['cashier', 'stock']);
+
+function cleanRole(raw) {
+  const role = String(raw || 'cashier').trim();
+  if (!STAFF_ROLES.has(role)) throw new KashierError('نوع الحساب غير صحيح.');
+  return role;
+}
+
 function mapStaff(row) {
   return {
     id: row.id,
     username: row.username,
+    role: row.role === 'stock' ? 'stock' : 'cashier',
     displayName: row.display_name || row.username,
     isActive: row.is_active !== false,
     createdAt: row.created_at,
@@ -155,6 +166,7 @@ async function createStaff(merchantPhone, input = {}) {
   const username = cleanUsername(input.username);
   const displayName = cleanDisplayName(input.displayName);
   const password = cleanPassword(input.password);
+  const role = cleanRole(input.role);
   const existing = await listStaff(store.phone);
   if (existing.length >= STAFF_LIMIT) throw new KashierError('وصلت للحد الأعلى لعدد الموظفين.');
   if (existing.some((s) => s.username === username)) {
@@ -167,7 +179,7 @@ async function createStaff(merchantPhone, input = {}) {
       username,
       display_name: displayName,
       pin_hash: hashPin(password),
-      role: 'cashier',
+      role,
       department: 'both',
       is_active: true,
       token_valid_after: tokenCutoffIso(),
@@ -192,8 +204,10 @@ async function updateStaff(merchantPhone, staffId, input = {}) {
     patch.pin_hash = hashPin(cleanPassword(input.password));
   }
   if (input.isActive !== undefined) patch.is_active = input.isActive === true;
+  if (input.role !== undefined) patch.role = cleanRole(input.role);
   if (!Object.keys(patch).length) throw new KashierError('لا يوجد تعديل.');
-  if (patch.pin_hash || patch.is_active === false) {
+  // الصلاحية محفوظة داخل التوكن، فتغييرها يُخرج الموظف ليدخل بالصلاحية الجديدة.
+  if (patch.pin_hash || patch.is_active === false || patch.role) {
     patch.token_valid_after = tokenCutoffIso();
   }
   const { data, error } = await assertSupabaseAdmin()
@@ -550,6 +564,7 @@ async function buildReport(merchantPhone, { staffId, from, to } = {}) {
     return people.get(key);
   };
   for (const s of staffList) {
+    if (s.role === 'stock') continue;
     if (!staffId || s.id === staffId) person(s.id, s.displayName);
   }
   for (const sale of sales) {
@@ -611,47 +626,251 @@ async function buildReport(merchantPhone, { staffId, from, to } = {}) {
   };
 }
 
-// ── منتجات المتجر (المدير يعدّل السعر والمخزون) ──────────────────────────
+// ── منتجات المتجر: إدخال بالباركود واستلام البضاعة وتعديل السعر ──────────────
 
-async function updateProduct(merchantPhone, productId, input = {}, ownedProducts) {
+const PRODUCT_COLUMNS =
+  'id, phone, name_ar, price, stock_quantity, barcode, category, sub_category, image, image_url, is_available, is_approved, approval_status, created_at';
+const PRODUCT_PAGE = 1000;
+const PRODUCT_MAX = 5000;
+const SUB_CATEGORIES = new Set([
+  'food_items',
+  'home_goods',
+  'grocery',
+  'meat',
+  'electrical_appliances',
+  'clothing',
+  'shoes_bags',
+  'cosmetics',
+  'gifts',
+  'construction',
+]);
+
+/** حالة المنتج في تطبيق الغيث كما يراها الموظف. */
+function appStatusOf(row, hasImage) {
+  if (row.is_approved === true) return 'published';
+  if (String(row.approval_status || '') === 'rejected') return 'rejected';
+  return hasImage ? 'pending' : 'needs_image';
+}
+
+function mapStoreProduct(row) {
+  const image = String(row.image_url || row.image || '').trim();
+  const hasImage = Boolean(image);
+  return {
+    id: String(row.id),
+    nameAr: String(row.name_ar || ''),
+    barcode: String(row.barcode || ''),
+    price: Number(row.price || 0),
+    stockQuantity: row.stock_quantity === null || row.stock_quantity === undefined ? null : Number(row.stock_quantity),
+    category: String(row.category || ''),
+    subCategory: String(row.sub_category || ''),
+    // الصور المحفوظة نصاً (base64) ثقيلة؛ نرسل الرابط فقط.
+    image: /^https?:\/\//i.test(image) ? image : '',
+    hasImage,
+    appStatus: appStatusOf(row, hasImage),
+    isAvailable: row.is_available !== false,
+  };
+}
+
+/** كل منتجات المتجر مع الباركود (حتى 5000). */
+async function listStoreProducts(merchantPhone) {
   const store = await requirePosStore(merchantPhone);
-  const product = ownedProducts.find((p) => String(p.id) === String(productId));
-  if (!product) throw new KashierError('المنتج غير موجود في متجرك.', 404);
-  const patch = {};
-  if (input.price !== undefined) {
-    const price = Number.parseInt(String(input.price), 10);
-    if (!(price >= 0 && price <= 100_000_000)) throw new KashierError('سعر غير صحيح.');
-    patch.price = price;
+  const variants = getPhoneVariants(store.phone);
+  const rows = [];
+  for (let from = 0; from < PRODUCT_MAX; from += PRODUCT_PAGE) {
+    const { data, error } = await assertSupabaseAdmin()
+      .from('merchant_products')
+      .select(PRODUCT_COLUMNS)
+      .in('phone', variants.length ? variants : [store.phone])
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, from + PRODUCT_PAGE - 1);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < PRODUCT_PAGE) break;
   }
-  if (input.stockQuantity !== undefined) {
-    if (input.stockQuantity === null || input.stockQuantity === '') {
-      patch.stock_quantity = null;
-    } else {
-      const stock = Number.parseInt(String(input.stockQuantity), 10);
-      if (!(stock >= 0 && stock <= 1_000_000)) throw new KashierError('كمية غير صحيحة.');
-      patch.stock_quantity = stock;
-      if (stock === 0) patch.is_available = false;
+  return rows.map(mapStoreProduct);
+}
+
+function cleanProductName(raw) {
+  const name = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (name.length < 2 || name.length > 80) throw new KashierError('اسم المنتج من 2 إلى 80 حرفاً.');
+  return name;
+}
+
+function cleanPrice(raw) {
+  const price = Number.parseInt(String(raw ?? ''), 10);
+  if (!(price > 0 && price <= 100_000_000)) throw new KashierError('اكتب سعر بيع صحيح.');
+  return price;
+}
+
+function cleanQuantity(raw, { min = 0 } = {}) {
+  const qty = Number.parseInt(String(raw ?? ''), 10);
+  if (!(qty >= min && qty <= 1_000_000)) throw new KashierError('كمية غير صحيحة.');
+  return qty;
+}
+
+function cleanBarcode(raw) {
+  const barcode = String(raw || '').replace(/\s+/g, '').trim();
+  if (!barcode) return '';
+  if (!/^[0-9A-Za-z.\-]{3,32}$/.test(barcode)) throw new KashierError('الباركود غير صحيح.');
+  return barcode;
+}
+
+function ean13CheckDigit(first12) {
+  let sum = 0;
+  for (let i = 0; i < 12; i += 1) sum += Number(first12[i]) * (i % 2 ? 3 : 1);
+  return String((10 - (sum % 10)) % 10);
+}
+
+/** باركود داخلي EAN-13 يبدأ بـ 20 (مخصص للاستخدام داخل المحل) غير مكرر في المتجر. */
+function generateStoreBarcode(taken, rand = () => crypto.randomInt(0, 10_000_000_000)) {
+  for (let i = 0; i < 50; i += 1) {
+    const body = `20${String(rand()).padStart(10, '0')}`;
+    const code = body + ean13CheckDigit(body);
+    if (!taken.has(code)) return code;
+  }
+  throw new KashierError('تعذّر توليد باركود. حاول مجدداً.', 500);
+}
+
+function assertBarcodeFree(products, barcode, exceptId) {
+  const other = products.find((p) => p.barcode === barcode && p.id !== String(exceptId || ''));
+  if (other) throw new KashierError(`هذا الباركود مسجّل لمنتج آخر: ${other.nameAr}`, 409);
+}
+
+async function invalidateCatalogCaches() {
+  try {
+    const { invalidateCache, invalidateCachePrefix } = require('../lib/response_cache');
+    await Promise.all([
+      invalidateCachePrefix('marketplace:catalog-products:'),
+      invalidateCachePrefix('marketplace:store-products:'),
+    ]);
+    invalidateCache('marketplace:offer-catalog-products');
+  } catch (_) {
+    // الكاش اختياري
+  }
+}
+
+const productLocks = new Map();
+
+/** ينفّذ عمليات المنتجات لمتجر واحد بالتتابع (منع تكرار الباركود عند الإدخال المتزامن). */
+function withStoreProductLock(phone, fn) {
+  const previous = productLocks.get(phone) || Promise.resolve();
+  const run = previous.catch(() => {}).then(fn);
+  const tail = run.catch(() => {});
+  productLocks.set(phone, tail);
+  tail.then(() => {
+    if (productLocks.get(phone) === tail) productLocks.delete(phone);
+  });
+  return run;
+}
+
+/**
+ * منتج جديد من البرنامج. بدون صورة يبقى «معلّقاً» في تطبيق التاجر حتى تُضاف صورته.
+ * @param {(phone:string, data:object) => Promise<object>} saveProduct saveMerchantProduct
+ */
+async function createProduct(merchantPhone, input = {}, saveProduct) {
+  const store = await requirePosStore(merchantPhone);
+  const nameAr = cleanProductName(input.nameAr);
+  const price = cleanPrice(input.price);
+  const quantity = cleanQuantity(input.quantity);
+  const subCategory = SUB_CATEGORIES.has(String(input.subCategory || '')) ? String(input.subCategory) : 'food_items';
+  const wanted = cleanBarcode(input.barcode);
+  return withStoreProductLock(store.phone, async () => {
+    const products = await listStoreProducts(store.phone);
+    let barcode = wanted;
+    if (barcode) assertBarcodeFree(products, barcode);
+    else barcode = generateStoreBarcode(new Set(products.map((p) => p.barcode).filter(Boolean)));
+    const saved = await saveProduct(store.phone, {
+      name_ar: nameAr,
+      price,
+      stock_quantity: quantity,
+      barcode,
+      category: 'product',
+      service_id: 'product',
+      sub_category: subCategory,
+      is_available: quantity > 0,
+    });
+    return mapStoreProduct(saved || {});
+  });
+}
+
+/** استلام بضاعة لمنتج موجود: تُضاف الكمية إلى المخزون. */
+async function receiveStock(merchantPhone, productId, rawQuantity) {
+  const store = await requirePosStore(merchantPhone);
+  const quantity = cleanQuantity(rawQuantity, { min: 1 });
+  const variants = getPhoneVariants(store.phone);
+  const db = assertSupabaseAdmin();
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const { data: row, error } = await db
+      .from('merchant_products')
+      .select(PRODUCT_COLUMNS)
+      .eq('id', String(productId || ''))
+      .in('phone', variants.length ? variants : [store.phone])
+      .maybeSingle();
+    if (error) throw error;
+    if (!row) throw new KashierError('المنتج غير موجود في متجرك.', 404);
+    const current = row.stock_quantity === null || row.stock_quantity === undefined ? null : Number(row.stock_quantity);
+    const next = (current || 0) + quantity;
+    if (next > 1_000_000) throw new KashierError('الكمية كبيرة جداً.');
+    let update = db
+      .from('merchant_products')
+      .update({ stock_quantity: next, is_available: true, updated_at: new Date().toISOString() })
+      .eq('id', row.id);
+    // لا نكتب فوق بيع حدث بين القراءة والكتابة: نعيد المحاولة إن تغيّرت الكمية.
+    update = current === null ? update.is('stock_quantity', null) : update.eq('stock_quantity', current);
+    const { data: saved, error: saveError } = await update.select(PRODUCT_COLUMNS).maybeSingle();
+    if (saveError) throw saveError;
+    if (saved) {
+      await invalidateCatalogCaches();
+      return { product: mapStoreProduct(saved), added: quantity };
     }
   }
-  if (input.barcode !== undefined) {
-    const barcode = String(input.barcode || '').trim();
-    if (barcode.length > 64) throw new KashierError('الباركود طويل جداً.');
-    patch.barcode = barcode || null;
-  }
-  if (input.isAvailable !== undefined && patch.is_available === undefined) {
-    patch.is_available = input.isAvailable === true;
-  }
-  if (!Object.keys(patch).length) throw new KashierError('لا يوجد تعديل.');
-  patch.updated_at = new Date().toISOString();
-  const { data, error } = await assertSupabaseAdmin()
-    .from('merchant_products')
-    .update(patch)
-    .eq('id', String(product.id))
-    .select('id')
-    .maybeSingle();
-  if (error) throw error;
-  if (!data) throw new KashierError('تعذّر حفظ المنتج.');
-  return { id: data.id, store: store.phone };
+  throw new KashierError('المنتج يتغيّر الآن. حاول مجدداً.', 409);
+}
+
+/** تعديل الاسم والسعر والكمية والباركود والتوفر لمنتج موجود. */
+async function updateProduct(merchantPhone, productId, input = {}) {
+  const store = await requirePosStore(merchantPhone);
+  return withStoreProductLock(store.phone, async () => {
+    const products = await listStoreProducts(store.phone);
+    const product = products.find((p) => p.id === String(productId));
+    if (!product) throw new KashierError('المنتج غير موجود في متجرك.', 404);
+    const patch = {};
+    if (input.nameAr !== undefined) patch.name_ar = cleanProductName(input.nameAr);
+    if (input.price !== undefined) patch.price = cleanPrice(input.price);
+    if (input.subCategory !== undefined) {
+      if (!SUB_CATEGORIES.has(String(input.subCategory))) throw new KashierError('القسم غير صحيح.');
+      patch.sub_category = String(input.subCategory);
+    }
+    if (input.stockQuantity !== undefined) {
+      if (input.stockQuantity === null || input.stockQuantity === '') {
+        patch.stock_quantity = null;
+      } else {
+        patch.stock_quantity = cleanQuantity(input.stockQuantity);
+        if (patch.stock_quantity === 0) patch.is_available = false;
+      }
+    }
+    if (input.barcode !== undefined) {
+      const barcode = cleanBarcode(input.barcode);
+      if (barcode) assertBarcodeFree(products, barcode, product.id);
+      patch.barcode = barcode || null;
+    }
+    if (input.isAvailable !== undefined && patch.is_available === undefined) {
+      patch.is_available = input.isAvailable === true;
+    }
+    if (!Object.keys(patch).length) throw new KashierError('لا يوجد تعديل.');
+    patch.updated_at = new Date().toISOString();
+    const { data, error } = await assertSupabaseAdmin()
+      .from('merchant_products')
+      .update(patch)
+      .eq('id', product.id)
+      .select(PRODUCT_COLUMNS)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) throw new KashierError('تعذّر حفظ المنتج.');
+    await invalidateCatalogCaches();
+    return mapStoreProduct(data);
+  });
 }
 
 module.exports = {
@@ -682,4 +901,11 @@ module.exports = {
   listSales,
   buildReport,
   updateProduct,
+  listStoreProducts,
+  mapStoreProduct,
+  createProduct,
+  receiveStock,
+  generateStoreBarcode,
+  ean13CheckDigit,
+  SUB_CATEGORIES,
 };

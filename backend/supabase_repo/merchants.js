@@ -469,6 +469,19 @@ function isProductImageResyncEquivalent(existing, data = {}) {
   return false;
 }
 
+/** متجر يدير منتجاته بنفسه (pos_config.selfPublishProducts): لا يمر بمراجعة الإدارة. */
+function merchantSelfPublishesProducts(profile) {
+  let config = profile?.pos_config;
+  if (typeof config === 'string') {
+    try {
+      config = JSON.parse(config);
+    } catch (_) {
+      config = null;
+    }
+  }
+  return Boolean(profile?.pos_enabled === true && config && config.selfPublishProducts === true);
+}
+
 function merchantProductModerationContentChanged(existing, data = {}) {
   if (!existing) return true;
 
@@ -2410,6 +2423,22 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
       );
       if (await hasColumn('merchant_products', 'rejected_at')) {
         payload.rejected_at = nowIso();
+      }
+    } else if (!adminSave && merchantSelfPublishesProducts(merchantProfile)) {
+      // متجر ينشر بنفسه (ماركت الغيث): المنتج بدون صورة يبقى معلّقاً عند التاجر،
+      // وحين يضيف صورته من التطبيق يُنشر فوراً بلا طابور مراجعة الإدارة.
+      const hasImage = Boolean(
+        String(
+          payload.image || payload.image_url || existingProduct?.image || existingProduct?.image_url || '',
+        ).trim(),
+      );
+      payload.is_approved = hasImage;
+      payload.approval_status = hasImage ? 'approved' : 'awaiting_image';
+      if (await hasColumn('merchant_products', 'rejection_message_ar')) {
+        payload.rejection_message_ar = null;
+      }
+      if (await hasColumn('merchant_products', 'rejected_at')) {
+        payload.rejected_at = null;
       }
     } else if (!adminSave) {
       const contentChanged = merchantProductModerationContentChanged(

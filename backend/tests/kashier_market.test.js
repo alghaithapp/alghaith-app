@@ -12,6 +12,7 @@ function fakeQuery(name) {
   let single = false;
   let limit = Infinity;
   let order = null;
+  let offset = 0;
   const q = {
     select() { return q; },
     eq(c, v) { filters.push((r) => r[c] === v); return q; },
@@ -22,6 +23,7 @@ function fakeQuery(name) {
     in(c, v) { filters.push((r) => v.includes(r[c])); return q; },
     order(c, o = {}) { order = [c, o.ascending !== false]; return q; },
     limit(n) { limit = n; return q; },
+    range(a, b) { offset = a; limit = b - a + 1; return q; },
     insert(p) { mode = 'insert'; payload = p; return q; },
     update(p) { mode = 'update'; payload = p; return q; },
     maybeSingle() { single = true; return q; },
@@ -46,7 +48,7 @@ function fakeQuery(name) {
       const [c, asc] = order;
       matched = [...matched].sort((a, b) => (String(a[c]) < String(b[c]) ? -1 : 1) * (asc ? 1 : -1));
     }
-    matched = matched.slice(0, limit);
+    matched = matched.slice(offset, offset + limit);
     return { data: single ? matched[0] || null : matched, error: null };
   }
   return q;
@@ -239,4 +241,80 @@ test('المدير يعدّل منتجاً من متجره فقط', async () => 
   );
   await assert.rejects(market.updateProduct(STORE, 'p9', { price: 1 }, [{ id: 'p1' }]), /غير موجود/);
   await assert.rejects(market.updateProduct(STORE, 'p1', { price: -5 }, [{ id: 'p1' }]), /سعر/);
+});
+
+test('صلاحية موظف الإدخال وتغييرها يُخرجه', async () => {
+  reset();
+  const k = await market.createStaff(STORE, { displayName: 'كريم', username: 'karim', password: '123456', role: 'stock' });
+  assert.equal(k.role, 'stock');
+  await assert.rejects(market.createStaff(STORE, { displayName: 'سعد', username: 'xx1', password: '123456', role: 'boss' }), /نوع الحساب/);
+  const iat = Math.floor(Date.now() / 1000);
+  await market.updateStaff(STORE, k.id, { role: 'cashier' });
+  assert.equal(tables.kashier_staff[0].role, 'cashier');
+  await assert.rejects(market.assertStaffTokenValid({ staffId: k.id, iat, merchantPhone: STORE }), /انتهت/);
+  // موظف الإدخال لا يظهر في تقرير المبيعات.
+  await market.createStaff(STORE, { displayName: 'مدخل', username: 'entry', password: '123456', role: 'stock' });
+  const report = await market.buildReport(STORE, {});
+  assert.deepEqual(report.byStaff.map((p) => p.name), ['كريم']);
+});
+
+test('إدخال منتج بالباركود أو بباركود مولّد، ومنع تكرار الباركود', async () => {
+  reset();
+  tables.merchant_products = [
+    { id: 'p1', phone: STORE, name_ar: 'رز', price: 2500, stock_quantity: 4, barcode: '6281000000011', image_url: 'https://x/y.jpg', is_approved: true, created_at: '2026-01-01' },
+    { id: 'p2', phone: STORE, name_ar: 'ملح', price: 500, stock_quantity: null, barcode: null, image: '', is_approved: false, approval_status: 'awaiting_image', created_at: '2026-01-02' },
+  ];
+  const saved = [];
+  const save = async (phone, data) => {
+    const row = { id: `n${saved.length + 1}`, phone, image: '', is_approved: false, approval_status: 'awaiting_image', created_at: '2026-02-01', ...data };
+    saved.push(row);
+    tables.merchant_products.push(row);
+    return row;
+  };
+  const list = await market.listStoreProducts(STORE);
+  assert.equal(list.find((p) => p.id === 'p1').appStatus, 'published');
+  assert.equal(list.find((p) => p.id === 'p2').appStatus, 'needs_image');
+  assert.equal(list.find((p) => p.id === 'p2').stockQuantity, null);
+
+  const scanned = await market.createProduct(STORE, { nameAr: ' شاي  أحمد ', price: '3000', quantity: '24', barcode: '6290000000017' }, save);
+  assert.equal(scanned.nameAr, 'شاي أحمد');
+  assert.equal(scanned.barcode, '6290000000017');
+  assert.equal(scanned.stockQuantity, 24);
+  assert.equal(saved[0].category, 'product');
+  assert.equal(saved[0].sub_category, 'food_items');
+
+  await assert.rejects(market.createProduct(STORE, { nameAr: 'آخر', price: 1, quantity: 1, barcode: '6281000000011' }, save), /رز/);
+  await assert.rejects(market.createProduct(STORE, { nameAr: 'بلا سعر', price: 0, quantity: 1 }, save), /سعر/);
+
+  const generated = await market.createProduct(STORE, { nameAr: 'خبز', price: 250, quantity: 0, subCategory: 'grocery' }, save);
+  assert.match(generated.barcode, /^20\d{11}$/);
+  assert.equal(generated.barcode.slice(-1), market.ean13CheckDigit(generated.barcode.slice(0, 12)));
+  assert.equal(saved[1].is_available, false);
+  assert.equal(saved[1].sub_category, 'grocery');
+
+  // الباركود المولّد لا يكرر رمزاً موجوداً.
+  let n = 0;
+  const code = market.generateStoreBarcode(new Set(['2000000000008']), () => (n++ === 0 ? 0 : 1));
+  assert.equal(code, '2000000000015');
+});
+
+test('استلام البضاعة يضيف للمخزون، والتعديل يمنع تكرار الباركود', async () => {
+  reset();
+  tables.merchant_products = [
+    { id: 'p1', phone: STORE, name_ar: 'رز', price: 2500, stock_quantity: 4, barcode: '111', is_available: false, created_at: '2026-01-01' },
+    { id: 'p2', phone: STORE, name_ar: 'ملح', price: 500, stock_quantity: null, barcode: '222', created_at: '2026-01-02' },
+    { id: 'x9', phone: '+9647700000099', name_ar: 'لغيري', price: 1, stock_quantity: 1, created_at: '2026-01-03' },
+  ];
+  const r = await market.receiveStock(STORE, 'p1', '10');
+  assert.equal(r.product.stockQuantity, 14);
+  assert.equal(tables.merchant_products[0].is_available, true);
+  assert.equal((await market.receiveStock(STORE, 'p2', 3)).product.stockQuantity, 3);
+  await assert.rejects(market.receiveStock(STORE, 'p1', 0), /كمية/);
+  await assert.rejects(market.receiveStock(STORE, 'x9', 5), /غير موجود/);
+
+  await assert.rejects(market.updateProduct(STORE, 'p2', { barcode: '111' }), /رز/);
+  const edited = await market.updateProduct(STORE, 'p2', { nameAr: 'ملح طعام', price: 750, barcode: '333' });
+  assert.equal(edited.nameAr, 'ملح طعام');
+  assert.equal(edited.price, 750);
+  assert.equal(edited.barcode, '333');
 });
