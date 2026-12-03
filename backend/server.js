@@ -282,6 +282,7 @@ app.use('/db', async (req, res, next) => {
             role: session.role,
             department: session.dept,
             displayName: session.name,
+            iat: session.iat,
           }
         : null;
     if (session.typ === 'kashier' && !String(req.path || '').startsWith('/kashier')) {

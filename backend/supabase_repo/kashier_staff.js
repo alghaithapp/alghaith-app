@@ -76,7 +76,7 @@ async function loginKashierStaff({ merchantPhone, username, pin }) {
     .maybeSingle();
   if (profileError) throw profileError;
   if (!profile || profile.pos_enabled !== true) {
-    throw new Error('هذا المتجر غير مفعّل للكاشير.');
+    throw Object.assign(new Error('هذا المتجر غير مفعّل للكاشير.'), { status: 403 });
   }
 
   const { data: staff, error } = await supabase
@@ -87,7 +87,9 @@ async function loginKashierStaff({ merchantPhone, username, pin }) {
     .maybeSingle();
   if (error) throw error;
   if (!staff || staff.is_active === false || !verifyPin(pin, staff.pin_hash)) {
-    throw new Error('اسم المستخدم أو الرمز غير صحيح.');
+    throw Object.assign(new Error('اسم المستخدم أو كلمة المرور غير صحيحة.'), {
+      code: 'BAD_CREDENTIALS',
+    });
   }
   if (staff.role === 'catalog') {
     throw new Error('مدخل المنتجات غير مستخدم في الكاشير. استخدم كاشير غذائية أو منزلية.');

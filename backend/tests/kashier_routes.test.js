@@ -1,0 +1,139 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const express = require('express');
+
+// مستودعات وهمية — نختبر ربط المسارات والصلاحيات فقط.
+const STORE = '+9647700000027';
+let orders;
+const orderOpts = [];
+const ordersRepo = require('../supabase_repo/orders');
+ordersRepo.getMerchantIncomingOrders = async (_phone, opts) => {
+  orderOpts.push(opts);
+  return orders.map((o) => ({ ...o, order_payload: { ...o.order_payload } }));
+};
+ordersRepo.updateIncomingOrderStatus = async (_phone, id, updates, opts) => {
+  orderOpts.push(opts);
+  const row = orders.find((o) => o.id === id);
+  await new Promise((r) => setTimeout(r, 5));
+  row.status_key = updates.statusKey;
+  row.order_payload = { ...row.order_payload, ...updates };
+  return { ...row };
+};
+const merchantsRepo = require('../supabase_repo/merchants');
+merchantsRepo.getMerchantProducts = async () => [{ id: 'p1', name_ar: 'رز', price: 2000, stock_quantity: 5 }];
+merchantsRepo.decrementStockForPosSale = async () => ({ skipped: false, updates: [] });
+
+const market = require('../supabase_repo/kashier_market');
+const sales = [];
+Object.assign(market, {
+  getStore: async () => ({ phone: STORE, posEnabled: true, selfManaged: true, storeName: 'الغيث' }),
+  requirePosStore: async () => ({ phone: STORE, posEnabled: true, selfManaged: true, storeName: 'الغيث' }),
+  assertStaffTokenValid: async ({ staffId }) => {
+    if (staffId === 'gone') throw new market.KashierError('انتهت جلسة الموظف. سجّل الدخول مجدداً.', 401);
+  },
+  listStaff: async () => [
+    { id: 'a', displayName: 'علي', isActive: true },
+    { id: 's', displayName: 'سارة', isActive: true },
+  ],
+  createStaff: async (_p, body) => ({ id: 'n', ...body }),
+  recordSale: async (_p, staff, body, products) => {
+    const { total } = market.priceSale(body.items, products);
+    const sale = { id: 'x', total, staffId: staff?.staffId || null, items: [] };
+    sales.push(sale);
+    return { sale, duplicate: false };
+  },
+});
+const router = require('../routes/kashier');
+
+const app = express();
+app.use(express.json());
+app.use((req, _res, next) => {
+  req.authPhone = STORE;
+  const who = req.headers['x-who'];
+  req.kashierStaff = who === 'manager'
+    ? null
+    : { staffId: who, displayName: who === 'a' ? 'علي' : 'سارة', department: 'both', iat: 1 };
+  next();
+});
+app.use('/kashier', router);
+
+let base;
+let server;
+test.before(async () => {
+  server = app.listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+test.after(() => server.close());
+
+async function call(who, method, path, body) {
+  const res = await fetch(base + path, {
+    method,
+    headers: { 'content-type': 'application/json', 'x-who': who },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+test.beforeEach(() => {
+  orders = [
+    { id: 'o1', status_key: 'pending', order_payload: { statusKey: 'pending', price: 9000 } },
+    { id: 'o2', status_key: 'pending', order_payload: { statusKey: 'pending', price: 3000 } },
+  ];
+  orderOpts.length = 0;
+});
+
+test('قبول متزامن: علي يأخذ الطلب وسارة ترفض بـ409 ولا تراه', async () => {
+  const [a, s] = await Promise.all([
+    call('a', 'PUT', '/kashier/orders/o1/status', { statusKey: 'accepted' }),
+    call('s', 'PUT', '/kashier/orders/o1/status', { statusKey: 'accepted' }),
+  ]);
+  assert.equal(a.status, 200);
+  assert.equal(a.body.handledBy.name, 'علي');
+  assert.equal(a.body.payload, undefined);
+  assert.equal(s.status, 409);
+  assert.match(s.body.message, /علي/);
+  assert.ok(orderOpts.every((o) => o.selfManaged === true));
+
+  const saraList = await call('s', 'GET', '/kashier/orders');
+  assert.deepEqual(saraList.body.map((o) => o.id), ['o2']);
+  const aliList = await call('a', 'GET', '/kashier/orders');
+  assert.deepEqual(aliList.body.map((o) => o.id).sort(), ['o1', 'o2']);
+
+  assert.equal((await call('s', 'PUT', '/kashier/orders/o1/status', { statusKey: 'delivering' })).status, 403);
+  assert.equal((await call('a', 'PUT', '/kashier/orders/o1/status', { statusKey: 'delivering' })).status, 200);
+  assert.equal((await call('a', 'PUT', '/kashier/orders/o1/status', { statusKey: 'completed' })).status, 400);
+});
+
+test('المدير يرى كل الطلبات وينقل طلباً قبل تجهيزه فقط', async () => {
+  await call('a', 'PUT', '/kashier/orders/o1/status', { statusKey: 'accepted' });
+  const list = await call('manager', 'GET', '/kashier/orders');
+  assert.equal(list.body.length, 2);
+  const moved = await call('manager', 'POST', '/kashier/orders/o1/assign', { staffId: 's' });
+  assert.equal(moved.status, 200);
+  assert.equal(moved.body.handledBy.name, 'سارة');
+  assert.equal((await call('a', 'POST', '/kashier/orders/o1/assign', { staffId: 'a' })).status, 403);
+  assert.equal((await call('manager', 'POST', '/kashier/orders/o2/assign', { staffId: 'zzz' })).status, 400);
+  await call('s', 'PUT', '/kashier/orders/o1/status', { statusKey: 'delivering' });
+  assert.equal((await call('manager', 'POST', '/kashier/orders/o1/assign', { staffId: 'a' })).status, 409);
+});
+
+test('الموظف لا يدير الموظفين ولا المنتجات، والمدير يستطيع', async () => {
+  assert.equal((await call('a', 'GET', '/kashier/staff')).status, 403);
+  assert.equal((await call('a', 'POST', '/kashier/staff', { username: 'x' })).status, 403);
+  assert.equal((await call('a', 'PUT', '/kashier/products/p1', { price: 1 })).status, 403);
+  assert.equal((await call('manager', 'GET', '/kashier/staff')).body.length, 2);
+  assert.equal((await call('manager', 'POST', '/kashier/staff', { username: 'new' })).status, 200);
+  const me = await call('a', 'GET', '/kashier/me');
+  assert.equal(me.body.role, 'cashier');
+  assert.equal((await call('manager', 'GET', '/kashier/me')).body.role, 'manager');
+});
+
+test('البيع يُحسب بسعر المتجر ويُنسب للموظف، والموظف الموقوف يُرفض', async () => {
+  const sale = await call('a', 'POST', '/kashier/sales', { items: [{ productId: 'p1', quantity: 2, unitPrice: 1 }], total: 2 });
+  assert.equal(sale.status, 200);
+  assert.equal(sale.body.total, 4000);
+  assert.equal(sale.body.staffId, 'a');
+  assert.equal((await call('gone', 'GET', '/kashier/orders')).status, 401);
+});
