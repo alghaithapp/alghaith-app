@@ -167,7 +167,7 @@ test('سعر البيع من منتجات المتجر لا من البرنام�
   assert.throws(() => market.priceSale([], products), /فارغة/);
 });
 
-test('الوردية والمبيعات والتقرير منفصلة لكل موظف', async () => {
+test('الدوام والمبيعات والتقرير منفصلة لكل موظف', async () => {
   reset();
   const products = [
     { id: 'p1', nameAr: 'رز', price: 2000 },
@@ -178,7 +178,7 @@ test('الوردية والمبيعات والتقرير منفصلة لكل م�
   const ali = { staffId: aliRow.id, displayName: 'علي' };
   const sara = { staffId: saraRow.id, displayName: 'سارة' };
 
-  await assert.rejects(market.recordSale(STORE, ali, { items: [{ productId: 'p1' }] }, products), /افتح ورديتك/);
+  await assert.rejects(market.recordSale(STORE, ali, { items: [{ productId: 'p1' }] }, products), /افتح دوامك/);
   await market.openStaffShift(STORE, ali, 10000);
   await market.openStaffShift(STORE, sara, 5000);
   assert.equal((await market.openStaffShift(STORE, ali, 999)).opening_cash, 10000);
@@ -225,7 +225,7 @@ test('الوردية والمبيعات والتقرير منفصلة لكل م�
   assert.equal(closed.closing_cash, 13500);
   assert.equal(await market.getOpenStaffShift(STORE, ali.staffId), null);
   assert.ok(await market.getOpenStaffShift(STORE, sara.staffId));
-  await assert.rejects(market.closeStaffShift(STORE, ali, 0), /لا توجد وردية/);
+  await assert.rejects(market.closeStaffShift(STORE, ali, 0), /لا يوجد دوام/);
 });
 
 test('المدير يعدّل منتجاً من متجره فقط', async () => {

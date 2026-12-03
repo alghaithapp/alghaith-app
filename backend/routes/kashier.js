@@ -793,7 +793,7 @@ router.post('/chat/:customerPhone/messages', async (req, res) => {
   }
 });
 
-// ── الوردية: لكل موظف وردية مستقلة بصندوقه ──
+// ── الدوام: لكل موظف دوام مستقل بصندوقه ──
 
 router.get('/shift', async (req, res) => {
   try {
@@ -813,7 +813,7 @@ router.post('/shift/open', async (req, res) => {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const staff = staffOf(req);
-    if (!staff) return res.status(403).json({ message: 'الوردية للموظفين فقط.' });
+    if (!staff) return res.status(403).json({ message: 'الدوام للموظفين فقط.' });
     return res.json(await market.openStaffShift(phone, staff, req.body?.openingCash));
   } catch (error) {
     return sendError(res, error, 'shift open');
@@ -825,7 +825,7 @@ router.post('/shift/close', async (req, res) => {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const staff = staffOf(req);
-    if (!staff) return res.status(403).json({ message: 'الوردية للموظفين فقط.' });
+    if (!staff) return res.status(403).json({ message: 'الدوام للموظفين فقط.' });
     return res.json(
       await market.closeStaffShift(phone, staff, req.body?.closingCash, req.body?.notes),
     );

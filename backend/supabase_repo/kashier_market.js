@@ -1,6 +1,6 @@
 'use strict';
 /**
- * كاشير متجر واحد بعدة موظفين: كل موظف له مبيعاته وورديته وطلبات التطبيق التي قبلها،
+ * كاشير متجر واحد بعدة موظفين: كل موظف له مبيعاته ودوامه وطلبات التطبيق التي قبلها،
  * والمدير (صاحب المتجر) يدير الموظفين ويتابع الجميع.
  */
 const { assertSupabaseAdmin, resolvePhoneKey } = require('./common');
@@ -304,7 +304,7 @@ async function withOrderLock(orderId, task) {
   }
 }
 
-// ── الورديات (لكل موظف وردية مستقلة) ──────────────────────────────────────
+// ── الدوام (لكل موظف دوام مستقل) ──────────────────────────────────────
 
 async function getOpenStaffShift(merchantPhone, staffId) {
   const { data, error } = await assertSupabaseAdmin()
@@ -363,7 +363,7 @@ async function sumSales(merchantPhone, staffId, sinceIso, untilIso) {
 async function closeStaffShift(merchantPhone, staff, closingCash, notes) {
   const store = await requirePosStore(merchantPhone);
   const open = await getOpenStaffShift(store.phone, staff.staffId);
-  if (!open) throw new KashierError('لا توجد وردية مفتوحة.');
+  if (!open) throw new KashierError('لا يوجد دوام مفتوح.');
   const counted = Number(closingCash);
   if (!Number.isFinite(counted) || counted < 0) throw new KashierError('اكتب النقد الموجود في الصندوق الآن.');
   const sales = await sumSales(store.phone, staff.staffId, open.opened_at);
@@ -382,7 +382,7 @@ async function closeStaffShift(merchantPhone, staff, closingCash, notes) {
     .select()
     .maybeSingle();
   if (error) throw error;
-  if (!data) throw new KashierError('أُغلقت الوردية مسبقاً.', 409);
+  if (!data) throw new KashierError('أُغلق الدوام مسبقاً.', 409);
   return data;
 }
 
@@ -426,7 +426,7 @@ function priceSale(items, products) {
 async function recordSale(merchantPhone, staff, body, products) {
   const store = await requirePosStore(merchantPhone);
   if (staff && !(await getOpenStaffShift(store.phone, staff.staffId))) {
-    throw new KashierError('افتح ورديتك أولاً.');
+    throw new KashierError('افتح دوامك أولاً.');
   }
   const paymentMethod = String(body.paymentMethod || 'cash');
   if (!PAYMENT_METHODS.has(paymentMethod)) throw new KashierError('طريقة دفع غير معروفة.');
