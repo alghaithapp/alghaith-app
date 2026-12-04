@@ -32,6 +32,22 @@ router.get('/shopping-stores', async (req, res) => {
   }
 });
 
+/** واجهة «مواد غذائية»: ماركت الغيث بأقسامه وعروضه ومخزونه (كاش قصير لأن المخزون حي). */
+router.get('/grocery-market', async (_req, res) => {
+  try {
+    const { loadGroceryStorefront } = require('../supabase_repo/grocery_market');
+    const cached = await remember('marketplace:store-products:grocery-market:v1', 30_000, () =>
+      loadGroceryStorefront()
+    );
+    setCacheHeader(res, cached.cacheHit, cached.cacheSource);
+    if (!cached.value) return res.json({ profile: null, sections: [], products: [], storefront: null });
+    return res.json(cached.value);
+  } catch (error) {
+    console.error('grocery-market error:', error);
+    return res.status(500).json({ message: error?.message || 'Failed to load grocery market.' });
+  }
+});
+
 router.get('/restaurant-stores', async (req, res) => {
   try {
     const subCategoryId = String(parseQueryValue(req.query.subCategoryId) || '').trim();

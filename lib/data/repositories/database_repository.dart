@@ -89,6 +89,16 @@ class DatabaseRepository {
         .toList();
   }
 
+  /// واجهة «مواد غذائية»: ماركت الغيث بأقسامه وعروضه ومخزونه في طلب واحد.
+  Future<Map<String, dynamic>?> loadGroceryMarket() async {
+    final result = await ApiClient.instance.get(
+      '/db/grocery-market',
+      authenticated: false,
+    );
+    if (result is! Map) return null;
+    return Map<String, dynamic>.from(result);
+  }
+
   Future<List<Map<String, dynamic>>> loadRestaurantStores({
     String? subCategoryId,
     bool compact = true,

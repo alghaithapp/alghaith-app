@@ -313,7 +313,13 @@ function requireProductEditor(req, res) {
 }
 
 // موظف الإدخال يرى المنتجات فقط: لا بيع ولا طلبات ولا تقارير.
-const STOCK_ROLE_PATHS = [/^\/me\/?$/, /^\/products(\/.*)?$/, /^\/stock-alerts\/?$/, /^\/notices(\/.*)?$/];
+const STOCK_ROLE_PATHS = [
+  /^\/me\/?$/,
+  /^\/products(\/.*)?$/,
+  /^\/stock-alerts\/?$/,
+  /^\/notices(\/.*)?$/,
+  /^\/storefront(\/sections)?\/?$/,
+];
 
 // توكن الموظف يبطل فوراً عند إيقافه أو تغيير كلمة مروره.
 router.use(async (req, res, next) => {
@@ -814,6 +820,54 @@ router.put('/stock-alerts', async (req, res) => {
     return res.json({ defaultAt: alerts.defaultAt, expiryWarnDays: alerts.expiryWarnDays });
   } catch (error) {
     return sendError(res, error, 'stock alerts save');
+  }
+});
+
+// ── واجهة «مواد غذائية» في التطبيق: أقسام المنتجات ووقت التوصيل ──
+
+router.get('/storefront', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    return res.json(await market.getStorefront(phone));
+  } catch (error) {
+    return sendError(res, error, 'storefront');
+  }
+});
+
+/** فئات المنتجات بالترتيب: { sections: [{id?, nameAr}] } (المدير أو موظف الإدخال). */
+router.put('/storefront/sections', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireProductEditor(req, res)) return;
+    return res.json(await market.saveSections(phone, req.body?.sections, market.actorOf(staffOf(req))));
+  } catch (error) {
+    return sendError(res, error, 'storefront sections');
+  }
+});
+
+/** فئة جديدة من نموذج المنتج: { nameAr } → الفئات + sectionId (المدير أو موظف الإدخال). */
+router.post('/storefront/sections', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireProductEditor(req, res)) return;
+    return res.json(await market.addSection(phone, req.body?.nameAr, market.actorOf(staffOf(req))));
+  } catch (error) {
+    return sendError(res, error, 'storefront section add');
+  }
+});
+
+/** وقت التوصيل بالدقائق: { min, max } — min فارغ يخفيه (المدير). */
+router.put('/storefront/delivery', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireManager(req, res)) return;
+    return res.json(await market.saveDelivery(phone, { min: req.body?.min, max: req.body?.max }));
+  } catch (error) {
+    return sendError(res, error, 'storefront delivery');
   }
 });
 

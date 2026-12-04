@@ -3206,13 +3206,15 @@ async function listStoreProductsForCustomer({
   productCategory = '',
   subCategoryId = '',
   marketplaceCategory = '',
+  ignoreOpen = false,
+  includeSoldOut = false,
 } = {}) {
   const phoneKey = String(merchantPhone || '').trim();
   if (!phoneKey) return [];
 
   const profile = await getMerchantProfile(phoneKey);
   if (!profile) return [];
-  if (profile.is_open === false) return [];
+  if (profile.is_open === false && !ignoreOpen) return [];
   if (isMerchantFrozen(profile)) return [];
   if (!isMerchantApproved(profile)) return [];
 
@@ -3225,7 +3227,8 @@ async function listStoreProductsForCustomer({
   return rows
     .filter((row) =>
       productMatchesStoreListing({
-        row,
+        // includeSoldOut: المنتج النافد يبقى في القائمة (يُعرض باهتاً في واجهة الغذائية).
+        row: includeSoldOut ? { ...row, is_available: true, stock_quantity: null } : row,
         profile,
         productCategory: category || listingChannel,
         subCategoryId: String(subCategoryId || '').trim(),
