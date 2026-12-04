@@ -3241,13 +3241,18 @@ async function listStoreProductsForCustomer({
 }
 
 async function listShoppingStores(subCategoryId = '', { compact = false } = {}) {
-  return listMerchantStoresByService({
+  const stores = await listMerchantStoresByService({
     serviceId: 'product',
     productCategory: 'product',
     subCategoryId,
     marketplaceCategory: 'product',
     compact,
   });
+  // «مواد غذائية» لماركت الغيث وحده — باقي المتاجر مخفية من هذا القسم.
+  const groceryMarket = require('./grocery_market');
+  if (!groceryMarket.isGroceryMarketSection(subCategoryId)) return stores;
+  const marketPhones = await groceryMarket.listMarketStorePhones();
+  return groceryMarket.onlyMarketStores(stores, marketPhones);
 }
 
 async function listServiceStores(
