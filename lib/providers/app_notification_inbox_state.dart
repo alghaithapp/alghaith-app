@@ -78,9 +78,13 @@ class AppNotificationInboxState {
       final byId = items.indexWhere((n) => n.id == id);
       if (byId >= 0) return (id: items[byId].id, wasAdded: false);
     }
+    final at = createdAtMs ?? DateTime.now().millisecondsSinceEpoch;
     if (eventKey != null) {
       final byKey = items.indexWhere(
-        (n) => n.eventKey == eventKey && n.audience == audience,
+        (n) =>
+            n.eventKey == eventKey &&
+            n.audience == audience &&
+            _sameOccurrence(n.createdAtMs, at),
       );
       if (byKey >= 0) return (id: items[byKey].id, wasAdded: false);
     }
@@ -99,7 +103,7 @@ class AppNotificationInboxState {
       body: body,
       audience: audience,
       read: false,
-      createdAtMs: createdAtMs ?? DateTime.now().millisecondsSinceEpoch,
+      createdAtMs: at,
       orderNumber: orderNumber,
       category: category,
       priority: priority,
@@ -160,7 +164,10 @@ class AppNotificationInboxState {
       }
       if (item.eventKey != null) {
         final byKey = items.indexWhere(
-          (n) => n.eventKey == item.eventKey && n.audience == item.audience,
+          (n) =>
+              n.eventKey == item.eventKey &&
+              n.audience == item.audience &&
+              _sameOccurrence(n.createdAtMs, item.createdAtMs),
         );
         if (byKey >= 0) continue;
       }
@@ -200,6 +207,13 @@ class AppNotificationInboxState {
     }
     return changed;
   }
+
+  /// نفس مفتاح الحدث خلال دقائق = الإشعار نفسه وصل من طريقين (دفع + مزامنة).
+  /// مفاتيح ثابتة مثل chat:new تتكرر لأحداث مختلفة، فلا نطابقها إلى الأبد.
+  static const int _sameEventWindowMs = 3 * 60 * 1000;
+
+  static bool _sameOccurrence(int a, int b) =>
+      (a - b).abs() <= _sameEventWindowMs;
 
   static String _newId() {
     final rng = math.Random.secure();

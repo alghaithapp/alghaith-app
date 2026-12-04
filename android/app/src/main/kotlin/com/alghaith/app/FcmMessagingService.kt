@@ -23,7 +23,10 @@ class FcmMessagingService : FlutterFirebaseMessagingService() {
         val data = message.data
         val eventKey = data["eventKey"] ?: ""
         val audience = data["audience"] ?: ""
-        if (eventKey == "taxi:pool_new" && audience == "driver") {
+        // الإشعار العادي ورسالة البيانات المرافقة قد يصلان معاً — شاشة واحدة للطلب.
+        if (eventKey == "taxi:pool_new" && audience == "driver" &&
+            claimTaxiAlert(data["requestId"] ?: data["orderId"] ?: "")
+        ) {
             try {
                 val intent = android.content.Intent(
                     this,
@@ -109,6 +112,18 @@ class FcmMessagingService : FlutterFirebaseMessagingService() {
 
     companion object {
         private const val TAG = "AlGhaithFcm"
+        private const val TAXI_ALERT_DEDUP_MS = 20_000L
+        private val recentTaxiAlerts = HashMap<String, Long>()
+
+        @Synchronized
+        private fun claimTaxiAlert(requestId: String): Boolean {
+            if (requestId.isEmpty()) return true
+            val now = System.currentTimeMillis()
+            recentTaxiAlerts.entries.removeAll { now - it.value > TAXI_ALERT_DEDUP_MS }
+            if (recentTaxiAlerts.containsKey(requestId)) return false
+            recentTaxiAlerts[requestId] = now
+            return true
+        }
 
         // نفس ملف SharedPreferences الذي يستخدمه plugin shared_preferences في Flutter.
         private const val PREFS_FILE = "FlutterSharedPreferences"

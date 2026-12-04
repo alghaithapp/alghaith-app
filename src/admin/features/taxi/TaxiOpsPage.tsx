@@ -848,7 +848,7 @@ export function TaxiOpsPage() {
           </div>
 
           <p style={{ margin: '0 0 12px', color: 'var(--adm-muted)', fontSize: 13 }}>
-            الفترة المعتمدة: {PERIOD_LABELS[statsPeriod]} (إنشاء أو تحديث أو إكمال ضمن الفترة).{' '}
+            الفترة المعتمدة: {PERIOD_LABELS[statsPeriod]} (حسب تاريخ إنشاء الرحلة).{' '}
             {status === 'active' && 'عرض الرحلات النشطة فقط (بانتظار + قيد التنفيذ).'}
             {status === 'completed' && `عرض الرحلات المكتملة ضمن ${PERIOD_LABELS[statsPeriod]}.`}
             {status === 'cancelled' && `عرض الرحلات الملغاة ضمن ${PERIOD_LABELS[statsPeriod]}.`}

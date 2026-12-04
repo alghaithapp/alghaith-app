@@ -14,6 +14,7 @@ import '../salary_cashout/models/salary_cashout_request.dart';
 import '../salary_cashout/screens/customer/salary_cashout_request_screen.dart';
 import 'screens/catalog_products_screen.dart';
 import 'screens/category_hub_screen.dart';
+import 'screens/grocery_market_screen.dart';
 import 'screens/offers_catalog_screen.dart';
 import 'screens/shopping_stores_screen.dart';
 import 'screens/shopping_shared_widgets.dart';
@@ -202,6 +203,16 @@ class MarketplaceRouter {
             initialSubCategoryId: sub.id,
             hideBack: false,
           ),
+        ),
+      );
+      return;
+    }
+
+    // «مواد غذائية» تفتح منتجات ماركت الغيث مباشرة.
+    if (category.id == 'product' && sub.id == 'food_items') {
+      Navigator.of(context).push(
+        CupertinoPageRoute(
+          builder: (_) => GroceryMarketScreen(subCategory: sub),
         ),
       );
       return;

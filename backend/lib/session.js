@@ -21,10 +21,11 @@ function base64UrlEncode(input) {
 /**
  * @param {string} token - The HMAC-signed session token
  * @param {string} [secret] - The secret key (defaults to SESSION_SECRET env var)
+ * @param {{allowExpired?: boolean}} [options] - للتجديد/الخروج فقط: يقبل توكناً منتهي التاريخ سليم التوقيع
  * @returns {{phone: string, exp: number}}
  * @throws {Error} If token is invalid or expired
  */
-function verifySessionToken(token, secret) {
+function verifySessionToken(token, secret, { allowExpired = false } = {}) {
   const resolvedSecret = secret || String(process.env.SESSION_SECRET || '').trim();
   if (!resolvedSecret) {
     throw new Error('SESSION_SECRET is not configured.');
@@ -59,15 +60,23 @@ function verifySessionToken(token, secret) {
   const phone = normalizePhone(payload?.phone);
   const exp = Number(payload?.exp || 0);
   const now = Math.floor(Date.now() / 1000);
-  if (!phone || !exp || exp <= now) {
+  if (!phone || !exp || (!allowExpired && exp <= now)) {
     throw new Error('Token expired or invalid.');
   }
 
   // توكنات Cloudflare Worker القديمة لا تتضمن se — لا تُعامل كـ 0 ملغى.
   const hasSe = Object.prototype.hasOwnProperty.call(payload || {}, 'se');
+  const iat = Number(payload?.iat || 0);
   return {
     phone,
     exp,
+    iat,
+    // وقت تسجيل الدخول الفعلي — لا يتغيّر مع التجديد.
+    authAt: Number(payload?.at || 0) || iat,
+    // معرّف جلسة الجهاز — ثابت عبر التجديد. التوكنات القديمة تُعرَّف ببصمتها.
+    sid:
+      String(payload?.sid || '') ||
+      crypto.createHash('sha256').update(encodedPayload).digest('hex').slice(0, 32),
     se: hasSe ? Number(payload.se || 0) : null,
     hasSe,
     typ: String(payload?.typ || 'session'),

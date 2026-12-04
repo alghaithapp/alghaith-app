@@ -469,6 +469,19 @@ function isProductImageResyncEquivalent(existing, data = {}) {
   return false;
 }
 
+/** متجر يدير منتجاته بنفسه (pos_config.selfPublishProducts): لا يمر بمراجعة الإدارة. */
+function merchantSelfPublishesProducts(profile) {
+  let config = profile?.pos_config;
+  if (typeof config === 'string') {
+    try {
+      config = JSON.parse(config);
+    } catch (_) {
+      config = null;
+    }
+  }
+  return Boolean(profile?.pos_enabled === true && config && config.selfPublishProducts === true);
+}
+
 function merchantProductModerationContentChanged(existing, data = {}) {
   if (!existing) return true;
 
@@ -2411,6 +2424,22 @@ async function saveMerchantProduct(phone, data = {}, options = {}) {
       if (await hasColumn('merchant_products', 'rejected_at')) {
         payload.rejected_at = nowIso();
       }
+    } else if (!adminSave && merchantSelfPublishesProducts(merchantProfile)) {
+      // متجر ينشر بنفسه (ماركت الغيث): المنتج بدون صورة يبقى معلّقاً عند التاجر،
+      // وحين يضيف صورته من التطبيق يُنشر فوراً بلا طابور مراجعة الإدارة.
+      const hasImage = Boolean(
+        String(
+          payload.image || payload.image_url || existingProduct?.image || existingProduct?.image_url || '',
+        ).trim(),
+      );
+      payload.is_approved = hasImage;
+      payload.approval_status = hasImage ? 'approved' : 'awaiting_image';
+      if (await hasColumn('merchant_products', 'rejection_message_ar')) {
+        payload.rejection_message_ar = null;
+      }
+      if (await hasColumn('merchant_products', 'rejected_at')) {
+        payload.rejected_at = null;
+      }
     } else if (!adminSave) {
       const contentChanged = merchantProductModerationContentChanged(
         existingProduct,
@@ -3177,13 +3206,15 @@ async function listStoreProductsForCustomer({
   productCategory = '',
   subCategoryId = '',
   marketplaceCategory = '',
+  ignoreOpen = false,
+  includeSoldOut = false,
 } = {}) {
   const phoneKey = String(merchantPhone || '').trim();
   if (!phoneKey) return [];
 
   const profile = await getMerchantProfile(phoneKey);
   if (!profile) return [];
-  if (profile.is_open === false) return [];
+  if (profile.is_open === false && !ignoreOpen) return [];
   if (isMerchantFrozen(profile)) return [];
   if (!isMerchantApproved(profile)) return [];
 
@@ -3196,7 +3227,8 @@ async function listStoreProductsForCustomer({
   return rows
     .filter((row) =>
       productMatchesStoreListing({
-        row,
+        // includeSoldOut: المنتج النافد يبقى في القائمة (يُعرض باهتاً في واجهة الغذائية).
+        row: includeSoldOut ? { ...row, is_available: true, stock_quantity: null } : row,
         profile,
         productCategory: category || listingChannel,
         subCategoryId: String(subCategoryId || '').trim(),
@@ -3212,13 +3244,18 @@ async function listStoreProductsForCustomer({
 }
 
 async function listShoppingStores(subCategoryId = '', { compact = false } = {}) {
-  return listMerchantStoresByService({
+  const stores = await listMerchantStoresByService({
     serviceId: 'product',
     productCategory: 'product',
     subCategoryId,
     marketplaceCategory: 'product',
     compact,
   });
+  // «مواد غذائية» لماركت الغيث وحده — باقي المتاجر مخفية من هذا القسم.
+  const groceryMarket = require('./grocery_market');
+  if (!groceryMarket.isGroceryMarketSection(subCategoryId)) return stores;
+  const marketPhones = await groceryMarket.listMarketStorePhones();
+  return groceryMarket.onlyMarketStores(stores, marketPhones);
 }
 
 async function listServiceStores(
@@ -3784,10 +3821,15 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
     getEdenPrintingStoreNameForPhone,
   } = require('../lib/eden_printing');
 
+  // «مواد غذائية» لماركت الغيث وحده — منتجات المتاجر الأخرى فيها لا تظهر في البحث والكتالوج.
+  const groceryMarket = require('./grocery_market');
+  const marketPhones = await groceryMarket.listMarketStorePhones();
+
   const nowMs = Date.now();
   return mergedProducts
     .filter((row) => {
       if (row.is_available === false) return false;
+      if (groceryMarket.isOtherGroceryProduct(row, marketPhones)) return false;
   if (
     row.stock_quantity !== null &&
     row.stock_quantity !== undefined &&

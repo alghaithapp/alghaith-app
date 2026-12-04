@@ -142,6 +142,9 @@ async function sendPushToPhone(phone, payload, options = {}) {
       data: payload?.data || {},
       showSystemBanner,
       dataOnly: options.dataOnly === true,
+      androidCompanionTokens: rows
+        .filter((row) => String(row.platform || '').trim().toLowerCase() === 'android')
+        .map((row) => row.token),
     });
     if (result.invalidTokens?.length) {
       await removeDeviceTokens(result.invalidTokens);

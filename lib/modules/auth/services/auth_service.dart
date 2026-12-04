@@ -848,9 +848,17 @@ class AuthService extends ChangeNotifier {
     final previousPhone = _authPhone;
     final previousToken = _sessionToken;
 
-    if (previousToken != null && previousToken.trim().isNotEmpty) {
-      unawaited(_notifyServerLogout(previousToken));
-    }
+    // فك ربط الجهاز أولاً بجلسة الحساب الخارج، ثم إلغاء الجلسة عند الخادم —
+    // لو أُلغيت الجلسة قبل حذف التوكن لبقي الجهاز يستقبل إشعارات الحساب.
+    unawaited(() async {
+      await PushNotificationService.instance.unbindFromUser(
+        phone: previousPhone,
+        sessionToken: previousToken,
+      );
+      if (previousToken != null && previousToken.trim().isNotEmpty) {
+        await _notifyServerLogout(previousToken);
+      }
+    }());
 
     _authPhone = null;
     _sessionToken = null;
@@ -864,8 +872,6 @@ class AuthService extends ChangeNotifier {
     _driverProfile = null;
     _courierProfile = null;
 
-    unawaited(
-        PushNotificationService.instance.unbindFromUser(phone: previousPhone));
     if (previousPhone != null && previousPhone.trim().isNotEmpty) {
       unawaited(DriverPresenceService.instance.releaseForLogout(previousPhone));
     }

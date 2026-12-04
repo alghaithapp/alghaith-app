@@ -99,6 +99,53 @@ async function getTaxiConfig() {
   });
 }
 
+/**
+ * خيارات نقطة التوقف/الانتظار كما يفرضها الخادم (مصدر واحد للواجهات).
+ * cityOptions: مدة + رسم ثابت للرحلات القصيرة.
+ * longTripOptions: للرحلات الطويلة — أول ساعات مجانية ثم رسم لكل ساعة.
+ */
+async function getTaxiStopWaitConfig() {
+  const {
+    CITY_STOP_WAIT_OPTIONS,
+    LONG_TRIP_HOUR_MINUTES,
+    longTripWaitConfig,
+  } = require('./taxi_stop_wait_service');
+  const pricing = await getTaxiPricing();
+  const longTrip = longTripWaitConfig(pricing);
+
+  return {
+    cityOptions: CITY_STOP_WAIT_OPTIONS.map((row) => ({
+      minutes: row.minutes,
+      labelAr: formatWaitLabelAr(row.minutes),
+      extraFare: row.extraFare,
+    })),
+    longTripOptions: LONG_TRIP_HOUR_MINUTES.map((minutes) => {
+      const extraHours = Math.max(0, Math.floor(minutes / 60) - longTrip.freeHours);
+      return {
+        minutes,
+        labelAr: formatWaitLabelAr(minutes),
+        extraFare: extraHours * longTrip.hourlyFee,
+      };
+    }),
+    longTripWaitMinKm: longTrip.minKm,
+    longTripWaitFreeHours: longTrip.freeHours,
+    longTripWaitHourlyFee: longTrip.hourlyFee,
+  };
+}
+
+function formatWaitLabelAr(minutes) {
+  const value = Number(minutes);
+  if (!Number.isFinite(value) || value <= 0) return '';
+  if (value < 60) return `${value} دقيقة`;
+  const hours = value / 60;
+  if (Number.isInteger(hours)) {
+    if (hours === 1) return '1 ساعة';
+    if (hours === 2) return '2 ساعة';
+    return `${hours} ساعات`;
+  }
+  return `${value} دقيقة`;
+}
+
 async function getVoiceCallsEnabled() {
   const configs = await _getConfigs();
   const merged = _mergeWithDefaults('voice_calls', configs['voice_calls'], { enabled: true });
@@ -511,6 +558,7 @@ async function getAllConfigs() {
 module.exports = {
   getTaxiPricing,
   getTaxiConfig,
+  getTaxiStopWaitConfig,
   isTaxiTypeEnabled,
   getEnabledTaxiTypes,
   getVoiceCallsEnabled,

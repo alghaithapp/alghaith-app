@@ -367,6 +367,36 @@ export async function suspendAdminAccount(
   });
 }
 
+export type BlockedOperatorPhone = {
+  phone: string;
+  reason?: string;
+  blockedAt?: string;
+  blockedBy?: string;
+};
+
+/** أرقام محظورة من التسجيل كسائق تكسي أو مندوب توصيل. */
+export async function loadBlockedOperatorPhones(token: string): Promise<BlockedOperatorPhone[]> {
+  const result = await request<{ items?: BlockedOperatorPhone[] }>(
+    DATABASE_API_BASE_URL,
+    '/db/admin/blocked-operator-phones',
+    { token },
+  );
+  return Array.isArray(result?.items) ? result.items : [];
+}
+
+export async function setOperatorPhoneBlocked(
+  token: string,
+  accountPhone: string,
+  blocked: boolean,
+  reason?: string,
+) {
+  return request(DATABASE_API_BASE_URL, '/db/admin/blocked-operator-phones', {
+    method: 'PUT',
+    token,
+    body: JSON.stringify({ accountPhone, blocked, reason }),
+  });
+}
+
 export async function updateAdminAccountRole(token: string, accountPhone: string, role: string) {
   return request(DATABASE_API_BASE_URL, '/db/admin/account-role', {
     method: 'PUT', token, body: JSON.stringify({ accountPhone, role }),
@@ -1782,6 +1812,8 @@ export type AdminCreateTaxiTripBody = {
   tripType?: 'one_way' | 'round_trip';
   /** open = رحلة مفتوحة؛ غير ذلك = رحلة عادية */
   tripMode?: 'open' | 'normal';
+  /** دقائق نقطة التوقف/الانتظار — اختيارية، وتزيد الأجرة وفق جدول الخادم. */
+  waitingMinutes?: number | null;
 };
 
 export async function adminCreateTaxiTrip(token: string, body: AdminCreateTaxiTripBody) {
@@ -1888,6 +1920,81 @@ export async function estimateTaxiFare(
     fare,
     fareEconomic,
     interGovernorate: Boolean(payload.interGovernorate),
+  };
+}
+
+/** أسعار كل أنواع التكسي معاً لنفس المسافة (شاشة إنشاء رحلة باسم الزبون). */
+export async function estimateTaxiFaresMulti(
+  token: string,
+  params: {
+    distanceKm: number;
+    tripType?: 'one_way' | 'round_trip';
+    taxiTypes?: string[];
+    pickupLat?: number;
+    pickupLng?: number;
+    dropoffLat?: number;
+    dropoffLng?: number;
+    pickupAddress?: string;
+    dropoffAddress?: string;
+  },
+): Promise<{ fares: Record<string, number>; interGovernorate: boolean }> {
+  const qs = new URLSearchParams();
+  qs.set('distance', String(params.distanceKm));
+  qs.set('types', (params.taxiTypes?.length ? params.taxiTypes : ['economic']).join(','));
+  qs.set('tripType', params.tripType || 'one_way');
+  if (params.pickupLat != null) qs.set('pickupLat', String(params.pickupLat));
+  if (params.pickupLng != null) qs.set('pickupLng', String(params.pickupLng));
+  if (params.dropoffLat != null) qs.set('dropoffLat', String(params.dropoffLat));
+  if (params.dropoffLng != null) qs.set('dropoffLng', String(params.dropoffLng));
+  if (params.pickupAddress) qs.set('pickupAddress', params.pickupAddress);
+  if (params.dropoffAddress) qs.set('dropoffAddress', params.dropoffAddress);
+
+  const payload = await request<{
+    interGovernorate?: boolean;
+    results?: Record<string, { fare?: number; fareEconomic?: number; fareSuper?: number }>;
+  }>(DATABASE_API_BASE_URL, `/db/taxi/estimate-fare?${qs.toString()}`, { token });
+
+  const fares: Record<string, number> = {};
+  for (const [type, row] of Object.entries(payload.results || {})) {
+    const fare = Number(row?.fare ?? row?.fareSuper ?? 0) || 0;
+    if (fare > 0) fares[type] = fare;
+  }
+  return { fares, interGovernorate: Boolean(payload.interGovernorate) };
+}
+
+/** خيارات نقطة التوقف/الانتظار (مدد + رسوم) من إعدادات الخادم. */
+export type TaxiStopWaitOption = { minutes: number; labelAr: string; extraFare: number };
+export type TaxiStopWaitOptionsConfig = {
+  cityOptions: TaxiStopWaitOption[];
+  longTripOptions: TaxiStopWaitOption[];
+  longTripWaitMinKm: number;
+  longTripWaitFreeHours: number;
+  longTripWaitHourlyFee: number;
+};
+
+export async function loadTaxiStopWaitOptions(
+  token: string,
+): Promise<TaxiStopWaitOptionsConfig> {
+  return loadAppConfig<TaxiStopWaitOptionsConfig>(token, 'taxi-stop-wait');
+}
+
+/** عكس الترميز: إحداثيات → عنوان روسمي (لتسمية نقاط الانطلاق/الوصول). */
+export async function reverseGeocodePoint(
+  token: string,
+  input: { lat: number; lng: number },
+): Promise<{ name: string; address: string }> {
+  const payload = await request<{ name?: string; address?: string }>(
+    DATABASE_API_BASE_URL,
+    '/maps/reverse-geocode',
+    {
+      method: 'POST',
+      token,
+      body: JSON.stringify({ latitude: input.lat, longitude: input.lng }),
+    },
+  );
+  return {
+    name: String(payload?.name || '').trim(),
+    address: String(payload?.address || '').trim(),
   };
 }
 

@@ -312,6 +312,275 @@ async function withTaxiPushAuditLock(requestId, fn) {
   }
 }
 
+// ── كتابة ذرّية لحقول request_payload ───────────────────────────────────────
+// أي كتابة تستبدل الحمولة كاملة (read-modify-write) قادرة على محو حقول كتبها
+// مسار آخر في نفس اللحظة — وهذا ما أفقد رحلة مفتوحة عدّادها (meterStartedAt)
+// فبقيت مسافتها صفراً وأجرتها أجرة البداية فقط.
+//
+// لذلك كل كتابة هنا تدمج الحقول المطلوبة فقط، بطبقتين:
+//   1) دوال القاعدة الذرّية (قفل صف + دمج jsonb) —
+//      supabase/20261110_taxi_payload_atomic.sql
+//   2) إن لم تُطبَّق الهجرة بعد: CAS على updated_at مع إعادة المحاولة
+//      (لا تُكتب الحمولة إلا إذا لم يتغيّر الصف منذ قراءته) — يحمي من نفس
+//      السباق اليوم، قبل وبعد الهجرة.
+
+const TAXI_ATOMIC_RPC_UNAVAILABLE =
+  /could not find the function|function .*does not exist|schema cache|PGRST202|42883/i;
+
+function isTaxiAtomicRpcUnavailable(error) {
+  return TAXI_ATOMIC_RPC_UNAVAILABLE.test(String(error?.message || error || ''));
+}
+
+// يُسجَّل مرة واحدة لكل عملية تشغيل — يوضّح من اللوجات هل هجرة الذرّية مُطبَّقة.
+let _taxiAtomicFallbackWarned = false;
+function noteTaxiAtomicRpcFallback(rpcName) {
+  if (_taxiAtomicFallbackWarned) return;
+  _taxiAtomicFallbackWarned = true;
+  console.warn(
+    `[taxi] RPC ${rpcName} غير مركّبة — يعمل الخادم بمسار CAS الآمن. ` +
+      'طبّق supabase/20261110_taxi_payload_atomic.sql للانتقال إلى قفل الصف.'
+  );
+}
+
+/** فرق مفتاح/قيمة بين حمولتين — نرسل الحقول المتغيّرة فقط. */
+function taxiPayloadDiff(before, after) {
+  const prev = before && typeof before === 'object' ? before : {};
+  const next = after && typeof after === 'object' ? after : {};
+  const patch = {};
+  for (const [key, value] of Object.entries(next)) {
+    if (JSON.stringify(prev[key]) !== JSON.stringify(value)) patch[key] = value;
+  }
+  return patch;
+}
+
+function taxiStatusConflictError() {
+  const conflict = new Error(
+    'تعذر تحديث حالة الرحلة لأنها تغيّرت. حدّث الصفحة وحاول مجدداً.'
+  );
+  conflict.code = 'STATUS_CHANGED';
+  return conflict;
+}
+
+/**
+ * دمج مُحصَّن (CAS) لحقول محددة في request_payload.
+ * يُعيد الصف المحدَّث، أو null إذا تعذّر بعد كل المحاولات.
+ *
+ * @param {string} requestId
+ * @param {(row: object, attempt: number) => ({patch?: object, columns?: object, skip?: boolean}|null)} buildPatch
+ * @param {{expectedStatuses?: string[], maxAttempts?: number}} [options]
+ */
+async function casMergeTaxiPayload(requestId, buildPatch, options = {}) {
+  const id = String(requestId || '').trim();
+  if (!id) throw new Error('Request id is required.');
+
+  const supabase = assertSupabaseAdmin();
+  const expectedStatuses = Array.isArray(options.expectedStatuses)
+    ? options.expectedStatuses.map((s) => String(s || '').trim()).filter(Boolean)
+    : [];
+  const maxAttempts = Math.max(1, Number(options.maxAttempts) || 4);
+  let lastError = null;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 90 * attempt));
+
+    const row = await selectSingle('taxi_requests', 'id', id);
+    if (!row) return null;
+    if (expectedStatuses.length && !expectedStatuses.includes(String(row.status_key || ''))) {
+      throw taxiStatusConflictError();
+    }
+
+    const built = await buildPatch(row, attempt);
+    if (!built) return row;
+    if (built.skip) return row;
+
+    const patch = built.patch && typeof built.patch === 'object' ? built.patch : {};
+    if (Object.keys(patch).length === 0 && !built.columns) return row;
+
+    // .eq('updated_at', …) = قفل تفاؤلي: لا نكتب فوق تعديل لم نقرأه.
+    let writeQuery = supabase
+      .from('taxi_requests')
+      .update({
+        ...(built.columns || {}),
+        request_payload: { ...(row.request_payload || {}), ...patch },
+      })
+      .eq('id', id);
+    if (row.updated_at) writeQuery = writeQuery.eq('updated_at', row.updated_at);
+    const { data, error } = await writeQuery.select();
+
+    if (error) {
+      lastError = error;
+      continue;
+    }
+    const updated = Array.isArray(data) ? data[0] : data;
+    if (updated) return updated;
+    // تغيّر الصف بين القراءة والكتابة → نعيد القراءة ونطبّق الحقول من جديد.
+  }
+
+  if (lastError) throw new Error(lastError.message);
+  return null;
+}
+
+/** دمج حقول محددة في الحمولة — لا يمسّ أي مفتاح آخر. */
+async function mergeTaxiRequestPayload(requestId, patch) {
+  const id = String(requestId || '').trim();
+  const safePatch = patch && typeof patch === 'object' ? patch : {};
+  if (!id || Object.keys(safePatch).length === 0) return null;
+
+  const supabase = assertSupabaseAdmin();
+  const { data, error } = await supabase.rpc('taxi_merge_request_payload', {
+    p_request_id: id,
+    p_patch: safePatch,
+  });
+  if (!error) return data || null;
+  if (!isTaxiAtomicRpcUnavailable(error)) throw new Error(error.message);
+  noteTaxiAtomicRpcFallback('taxi_merge_request_payload');
+
+  return casMergeTaxiPayload(id, () => ({ patch: safePatch }));
+}
+
+/**
+ * تحديث موقع الكابتن + تجميع عدّاد الرحلة المفتوحة.
+ * - مع الهجرة: كل شيء داخل قفل صف في القاعدة (taxi_apply_driver_location).
+ * - بدون الهجرة: CAS + نفس منطق التجميع في JS.
+ * @returns {Promise<{row: object|null}>}
+ */
+async function applyTaxiDriverLocationPatch({
+  requestId,
+  lat,
+  lng,
+  liveEtaSeconds = null,
+  liveEtaKm = null,
+  patch = {},
+}) {
+  const id = String(requestId || '').trim();
+  if (!id) throw new Error('Request id is required.');
+  const locationPatch = patch && typeof patch === 'object' ? patch : {};
+
+  const supabase = assertSupabaseAdmin();
+  const etaSeconds = Number(liveEtaSeconds);
+  const etaKm = Number(liveEtaKm);
+  const { data, error } = await supabase.rpc('taxi_apply_driver_location', {
+    p_request_id: id,
+    p_lat: Number(lat),
+    p_lng: Number(lng),
+    p_live_eta_seconds: Number.isFinite(etaSeconds) ? Math.round(etaSeconds) : null,
+    p_live_eta_km: Number.isFinite(etaKm) ? etaKm : null,
+    p_patch: locationPatch,
+  });
+  if (!error) return { row: data || null };
+  if (!isTaxiAtomicRpcUnavailable(error)) throw new Error(error.message);
+  noteTaxiAtomicRpcFallback('taxi_apply_driver_location');
+
+  // احتياط (قاعدة بلا الهجرة): CAS + تجميع العداد على الحمولة الطازجة.
+  const { isOpenTrip, accumulateOpenTripMeter } = require('../../../services/taxi_open_trip_service');
+  const row = await casMergeTaxiPayload(id, (freshRow) => {
+    const current = {
+      ...(freshRow.request_payload || {}),
+      ...locationPatch,
+      driverLat: Number(lat),
+      driverLng: Number(lng),
+    };
+    const next =
+      String(freshRow.status_key || '').trim() === 'picked_up' && isOpenTrip(current)
+        ? accumulateOpenTripMeter(current, lat, lng)
+        : current;
+    return { patch: taxiPayloadDiff(freshRow.request_payload || {}, next) };
+  });
+  return { row };
+}
+
+/**
+ * انتقال حالة الرحلة مع دمج جزئي للحمولة + تحقق شرطي من الحالة الحالية.
+ * @returns {Promise<{row: object|null}>}
+ */
+async function applyTaxiStatusTransition({
+  requestId,
+  expectedStatuses = null,
+  statusKey,
+  patch = {},
+  completedAt = null,
+  cashCollected = null,
+  cancellationReason = null,
+  fare = null,
+  fareEconomic = null,
+  fareSuper = null,
+}) {
+  const id = String(requestId || '').trim();
+  if (!id) throw new Error('Request id is required.');
+
+  const safeExpected = Array.isArray(expectedStatuses)
+    ? expectedStatuses.map((s) => String(s || '').trim()).filter(Boolean)
+    : [];
+  const toInt = (value) => (Number.isFinite(Number(value)) ? Math.round(Number(value)) : null);
+  const columns = {
+    status_key: statusKey,
+    ...(completedAt ? { completed_at: completedAt } : {}),
+    ...(typeof cashCollected === 'boolean' ? { cash_collected: cashCollected } : {}),
+    ...(cancellationReason ? { cancellation_reason: cancellationReason } : {}),
+    ...(toInt(fare) !== null ? { fare: toInt(fare) } : {}),
+    ...(toInt(fareEconomic) !== null ? { fare_economic: toInt(fareEconomic) } : {}),
+    ...(toInt(fareSuper) !== null ? { fare_super: toInt(fareSuper) } : {}),
+  };
+
+  const supabase = assertSupabaseAdmin();
+  const { data, error } = await supabase.rpc('taxi_apply_status_transition', {
+    p_request_id: id,
+    p_expected_status: safeExpected[0] || null,
+    p_expected_status_alt: safeExpected[1] || null,
+    p_status_key: statusKey,
+    p_patch: patch && typeof patch === 'object' ? patch : {},
+    p_completed_at: completedAt || null,
+    p_cash_collected: typeof cashCollected === 'boolean' ? cashCollected : null,
+    p_cancellation_reason: cancellationReason || null,
+    p_fare: toInt(fare),
+    p_fare_economic: toInt(fareEconomic),
+    p_fare_super: toInt(fareSuper),
+  });
+  if (!error) return { row: data || null };
+
+  const message = String(error.message || '');
+  if (/STATUS_CHANGED/.test(message)) throw taxiStatusConflictError();
+  if (/REQUEST_NOT_FOUND/.test(message)) throw new Error('Request not found.');
+  if (!isTaxiAtomicRpcUnavailable(error)) throw new Error(message);
+  noteTaxiAtomicRpcFallback('taxi_apply_status_transition');
+
+  // احتياط (قاعدة بلا الهجرة): CAS على updated_at مع تحقق الحالة.
+  const row = await casMergeTaxiPayload(
+    id,
+    () => ({ patch: patch && typeof patch === 'object' ? patch : {}, columns }),
+    { expectedStatuses: safeExpected }
+  );
+  return { row };
+}
+
+/**
+ * وضع كتابة حمولة التكسي: 'rpc' (دوال ذرّية في القاعدة) أو 'cas' (احتياط الخادم).
+ * يُستخدم في /health للمراقبة، ومُخزَّن 5 دقائق حتى لا يُثقل نقطة الصحة.
+ */
+let _taxiAtomicModeCache = { mode: null, at: 0 };
+const TAXI_ATOMIC_MODE_TTL_MS = 5 * 60_000;
+
+async function getTaxiAtomicPayloadMode() {
+  const now = Date.now();
+  if (_taxiAtomicModeCache.mode && now - _taxiAtomicModeCache.at < TAXI_ATOMIC_MODE_TTL_MS) {
+    return _taxiAtomicModeCache.mode;
+  }
+  let mode = 'cas';
+  try {
+    const supabase = assertSupabaseAdmin();
+    // معرّف فارغ ⇒ الدالة تُرجع null دون أي كتابة — فحص تركيب فقط.
+    const { error } = await supabase.rpc('taxi_merge_request_payload', {
+      p_request_id: '',
+      p_patch: {},
+    });
+    if (!error) mode = 'rpc';
+  } catch (_) {
+    mode = 'cas';
+  }
+  _taxiAtomicModeCache = { mode, at: now };
+  return mode;
+}
+
 function buildDriverPushAuditEntry(wave = {}) {
   return {
     id: uuidv4(),
@@ -1138,6 +1407,8 @@ async function createTaxiRequest(customerPhone, data = {}, options = {}) {
     fareSuper,
     customerPhone: normalizedPhone,
     serviceKind: serviceKind || undefined,
+    waitingMinutes: waitingMinutes || null,
+    stopWaitFee: waitFee || 0,
     tripCode: requestPayload.tripCode || undefined,
     outboundFareDue: requestPayload.outboundFareDue,
     returnFareDue: requestPayload.returnFareDue,
@@ -1932,6 +2203,16 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
     dbUpdate.cash_collected = true;
   }
 
+  // حماية بيانات: رحلة مفتوحة تُنهى دون أن يعمل عدّادها = لا مسافة ولا وقت
+  // محتسبان. نوسمها للمراجعة بدل أن تُحتسب أجرة البداية بصمت.
+  if (statusKey === 'completed' && isOpen && !nextPayload.meterStartedAt) {
+    nextPayload.meterDataMissing = true;
+    nextPayload.adminReviewRequired = true;
+    console.warn(
+      `[taxi] open trip completed without meter start request=${id} fare=${nextPayload.fare}`
+    );
+  }
+
   if (statusKey === 'on_way') {
     nextPayload.statusAr = 'الكابتن في الطريق إليك';
     nextPayload.onWayAt = nextPayload.onWayAt || nowIso();
@@ -1943,22 +2224,25 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
   }
 
   if (statusKey === 'picked_up') {
-    nextPayload.pickedUpAt = nowIso();
+    nextPayload.pickedUpAt = nextPayload.pickedUpAt || nowIso();
     if (isOpen) {
       // بدء تجميع المسافة لحظة «صعد زبون» — احتساب الوقت/المسافة المدفوعة بعد freeKm.
       const { computeOpenTripFare, openTripPricing } =
         require('../../../services/taxi_open_trip_service');
       const pricing = openTripPricing(nextPayload);
-      nextPayload.meterStartedAt = nowIso();
-      nextPayload.meterChargeStartedAt = null;
-      nextPayload.tripDistanceKm = 0;
-      nextPayload.tripLastLat = Number(nextPayload.driverLat) || null;
-      nextPayload.tripLastLng = Number(nextPayload.driverLng) || null;
-      nextPayload.meterFare = computeOpenTripFare({
-        km: 0,
-        minutes: 0,
-        pricing: nextPayload,
-      });
+      if (!nextPayload.meterStartedAt) {
+        nextPayload.meterStartedAt = nowIso();
+        nextPayload.meterChargeStartedAt = null;
+        nextPayload.tripDistanceKm = 0;
+        nextPayload.tripLastLat = Number(nextPayload.driverLat) || null;
+        nextPayload.tripLastLng = Number(nextPayload.driverLng) || null;
+        nextPayload.meterFare = computeOpenTripFare({
+          km: 0,
+          minutes: 0,
+          pricing: nextPayload,
+        });
+      }
+      // إعادة إرسال picked_up لا تصفّر عدّاداً يعمل بالفعل.
       nextPayload.statusAr = pricing.freeKm >= 1
         ? `في الرحلة — العداد بعد ${pricing.freeKm} كم`
         : 'في الرحلة — العداد يعمل';
@@ -2026,22 +2310,27 @@ async function updateTaxiRequestStatus(actorPhone, requestId, statusKey, options
     nextPayload.returnArrivedAt = nowIso();
   }
 
-  dbUpdate.request_payload = nextPayload;
-
-  // تحديث شرطي على الحالة الحالية لتفادي السباقات التي تترك الرحلة عالقة.
-  const supabase = assertSupabaseAdmin();
-  let statusQuery = supabase
-    .from('taxi_requests')
-    .update(dbUpdate)
-    .eq('id', id);
-  if (currentStatusRaw === 'in_progress') {
-    statusQuery = statusQuery.in('status_key', ['in_progress', 'picked_up']);
-  } else if (currentStatusRaw) {
-    statusQuery = statusQuery.eq('status_key', currentStatusRaw);
-  }
-  const { data: updatedRows, error: statusUpdateError } = await statusQuery.select();
-  if (statusUpdateError) throw new Error(statusUpdateError.message);
-  const updatedRow = Array.isArray(updatedRows) ? updatedRows[0] : updatedRows;
+  // نرسل حقول الانتقال فقط — لا نستبدل الحمولة كاملة حتى لا نمحو بيانات
+  // العداد/الموقع التي يكتبها مسار آخر في نفس اللحظة.
+  const statusPatch = taxiPayloadDiff(meta.payload, nextPayload);
+  const transition = await applyTaxiStatusTransition({
+    requestId: id,
+    expectedStatuses:
+      currentStatusRaw === 'in_progress'
+        ? ['in_progress', 'picked_up']
+        : currentStatusRaw
+          ? [currentStatusRaw]
+          : null,
+    statusKey,
+    patch: statusPatch,
+    completedAt: dbUpdate.completed_at ?? null,
+    cashCollected: dbUpdate.cash_collected ?? null,
+    cancellationReason: dbUpdate.cancellation_reason ?? null,
+    fare: dbUpdate.fare ?? null,
+    fareEconomic: dbUpdate.fare_economic ?? null,
+    fareSuper: dbUpdate.fare_super ?? null,
+  });
+  const updatedRow = transition.row;
   if (!updatedRow) {
     throw new Error('تعذر تحديث حالة الرحلة لأنها تغيّرت. حدّث الصفحة وحاول مجدداً.');
   }
@@ -2591,19 +2880,19 @@ async function updateDriverTripLocation(driverPhone, requestId, lat, lng) {
     nextPayload.liveEtaSeconds = liveBase.liveEtaSeconds;
     nextPayload.liveEtaDistanceKm = liveBase.liveEtaDistanceKm;
 
-    // الرحلة المفتوحة: تجميع المسافة المقطوعة أثناء الرحلة (بعد صعود الزبون).
-    if (meta.statusKey === 'picked_up') {
-      const { isOpenTrip, accumulateOpenTripMeter } =
-        require('../../../services/taxi_open_trip_service');
-      if (isOpenTrip(meta.payload)) {
-        nextPayload = accumulateOpenTripMeter(nextPayload, driverLat, driverLng);
-      }
-    }
-
-    await updateRow('taxi_requests', 'id', id, {
-      request_payload: nextPayload,
-      updated_at: updatedAt,
+    // المسافة والعداد يُحسبان داخل القاعدة (قفل صف) في دالة ذرّية.
+    // لا نكتب الحمولة كاملة هنا حتى لا نمحو حقول كتبها مسار آخر
+    // (meterStartedAt / pickedUpAt …) في نفس اللحظة.
+    const applied = await applyTaxiDriverLocationPatch({
+      requestId: id,
+      lat: driverLat,
+      lng: driverLng,
+      liveEtaSeconds: nextPayload.liveEtaSeconds,
+      liveEtaKm: nextPayload.liveEtaDistanceKm,
+      patch: taxiPayloadDiff(meta.payload, nextPayload),
     });
+
+    const updatedRow = applied.row;
 
     broadcastTripLocation(meta.customerPhone, {
       updatedAt,
@@ -2611,7 +2900,8 @@ async function updateDriverTripLocation(driverPhone, requestId, lat, lng) {
       liveEtaDistanceKm: nextPayload.liveEtaDistanceKm,
     });
 
-    return formatTaxiRequestForClient(await selectSingle('taxi_requests', 'id', id));
+    const finalRow = updatedRow || (await selectSingle('taxi_requests', 'id', id));
+    return formatTaxiRequestForClient(finalRow);
   } finally {
     if (lock.ok) await releaseLock(`taxi:location:${id}`, lock.token);
   }
@@ -2865,9 +3155,9 @@ async function remindDriversToCompleteTrips() {
     }
 
     const sentAt = nowIso();
-    await updateRow('taxi_requests', 'id', meta.id, {
-      request_payload: { ...meta.payload, completionReminderSentAt: sentAt },
-      updated_at: sentAt,
+    // دمج حقل واحد فقط — نسخة الحمولة القديمة كانت قد تمحو عداداً يعمل.
+    await mergeTaxiRequestPayload(meta.id, {
+      completionReminderSentAt: sentAt,
     }).catch((updateError) =>
       console.error('taxi complete reminder mark error:', updateError?.message || updateError)
     );
@@ -5291,6 +5581,12 @@ module.exports = {
   formatTaxiRequestForClient,
   formatTaxiRequestForDriver,
   formatTaxiRequestForAdmin,
+  // أدوات الدمج الذرّي — مُصدَّرة للاختبارات ولسكربت التحقق بعد النشر.
+  taxiPayloadDiff,
+  mergeTaxiRequestPayload,
+  applyTaxiDriverLocationPatch,
+  applyTaxiStatusTransition,
+  getTaxiAtomicPayloadMode,
   attachTaxiPushAudits,
   hideCustomerPhoneFromTaxiRequest,
   enrichTaxiRequestForClient,

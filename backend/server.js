@@ -153,7 +153,12 @@ function rateLimitKey(req) {
   const authorization = String(req.headers.authorization || '').trim();
   if (authorization.startsWith('Bearer ')) {
     try {
-      const session = verifySessionToken(authorization.slice('Bearer '.length).trim());
+      // المنتهي يُقبل هنا كمفتاح عدّ فقط — حتى لا يتقاسم مستخدمو شبكة واحدة حدّ التجديد.
+      const session = verifySessionToken(
+        authorization.slice('Bearer '.length).trim(),
+        undefined,
+        { allowExpired: true },
+      );
       const phone = String(session?.phone || '').trim();
       if (phone) return `phone:${phone}`;
     } catch (_) {
@@ -217,9 +222,15 @@ app.use('/db', (req, res, next) => {
 
 // ── Health endpoint ─────────────────────────────────────────────────────
 
-app.get('/health', (_, res) => {
+app.get('/health', async (_, res) => {
   const voice = describeVoiceStatus();
   const { getDbCircuitState } = require('./lib/db_circuit');
+  // rpc = دوال الدمج الذرّي مركّبة في القاعدة، cas = مسار الخادم الاحتياطي.
+  let taxiAtomicPayloadMerges = 'unknown';
+  try {
+    taxiAtomicPayloadMerges = await require('./domains/taxi/repository/taxi')
+      .getTaxiAtomicPayloadMode();
+  } catch (_) {}
   res.json({
     ok: true,
     version: backendVersion,
@@ -233,6 +244,7 @@ app.get('/health', (_, res) => {
     cache: cacheStats(),
     redis: redisStats(),
     dbCircuit: getDbCircuitState(),
+    taxi: { atomicPayloadMerges: taxiAtomicPayloadMerges },
   });
 });
 
@@ -270,24 +282,19 @@ app.use('/db', async (req, res, next) => {
             role: session.role,
             department: session.dept,
             displayName: session.name,
+            iat: session.iat,
           }
         : null;
     if (session.typ === 'kashier' && !String(req.path || '').startsWith('/kashier')) {
       return res.status(403).json({ message: 'صلاحية الكاشير لا تشمل هذا المسار.' });
     }
     try {
-      const { getSessionGate, isBlockedForScope, buildBlockPayload } = require('./lib/session_gate');
+      const { getSessionGate, isBlockedForScope, isSessionRevoked, buildBlockPayload } = require('./lib/session_gate');
       const gate = await getSessionGate(req.authPhone);
       if (isBlockedForScope(gate, 'all')) {
         return res.status(403).json(buildBlockPayload(gate));
       }
-      // فقط التوكنات التي تحمل se صراحةً تخضع لإلغاء الجلسة عبر epoch.
-      if (
-        session.typ !== 'kashier' &&
-        session.hasSe === true &&
-        gate.epoch > 0 &&
-        Number(session.se || 0) < gate.epoch
-      ) {
+      if (session.typ !== 'kashier' && isSessionRevoked(session, gate)) {
         return res.status(401).json({ code: 'SESSION_REVOKED', message: 'انتهت الجلسة — سجل الدخول مجدداً.' });
       }
     } catch (error) {

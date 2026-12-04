@@ -13,6 +13,7 @@ const PUBLIC_DB_PATHS = Object.freeze([
   '/restaurant-stores',
   '/service-stores',
   '/store-products',
+  '/grocery-market',
   '/catalog-products',
   '/offer-catalog-products',
   '/marketplace-stats',

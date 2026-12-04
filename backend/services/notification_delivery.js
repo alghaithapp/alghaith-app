@@ -23,9 +23,39 @@ function normalizeData(data = {}) {
 
 const FCM_BATCH_SIZE = 500;
 
+/**
+ * هل الخطأ يعني أن التوكن نفسه ميت؟ invalid-argument وحده قد يكون خطأً في الرسالة
+ * (بيانات كبيرة/حقل خاطئ) فلا نحذف به توكنات سليمة إلا إن كان عن التوكن.
+ */
+function isDeadTokenError(code = '', message = '') {
+  const c = String(code || '');
+  if (
+    c === 'messaging/registration-token-not-registered' ||
+    c === 'messaging/invalid-registration-token'
+  ) {
+    return true;
+  }
+  if (c === 'messaging/invalid-argument') {
+    return /registration token/i.test(String(message || ''));
+  }
+  return false;
+}
+
+/** وسم إشعار نظام طلب التكسي للكابتن — يستبدله التطبيق بإشعاره الكامل (قبول/رفض). */
+function taxiDriverNotificationTag(orderId) {
+  return `taxi_req_${orderId}`;
+}
+
 async function sendPushToTokensDirect(
   tokens,
-  { title, body, data = {}, showSystemBanner = false, dataOnly = false } = {}
+  {
+    title,
+    body,
+    data = {},
+    showSystemBanner = false,
+    dataOnly = false,
+    androidCompanionTokens = [],
+  } = {}
 ) {
   const uniqueTokens = [
     ...new Set((tokens || []).map((item) => String(item || '').trim()).filter(Boolean)),
@@ -66,6 +96,10 @@ async function sendPushToTokensDirect(
   // إشعارات الكابتن تذهب data-only على أندرويد (بلا إشعار نظام جاهز)
   // حتى يبني التطبيق إشعاره المحلي بأزرار قبول/رفض حتى في الخلفية.
   const isTaxiDriver = isTaxiRequest && audienceRole === 'driver';
+  // طلب جديد في الـ pool فقط — هو ما يعرضه التطبيق كإشعار كامل بأزرار.
+  const isTaxiDriverPool =
+    isTaxiDriver &&
+    (eventKey.includes(':pool_new') || eventKey.includes(':pool_returned'));
   const wantsBanner = !dataOnly &&
     (showSystemBanner ||
       isIncomingCall ||
@@ -144,6 +178,9 @@ async function sendPushToTokensDirect(
       if (isTaxiCustomerStatus) {
         msg.android.notification.tag = `${eventKey}:${orderId || Date.now()}`;
       }
+      if (isTaxiDriverPool && orderId) {
+        msg.android.notification.tag = taxiDriverNotificationTag(orderId);
+      }
       if (isIncomingCall) {
         msg.android.collapseKey = 'alghaith_incoming_call';
         msg.android.ttl = 120000;
@@ -171,7 +208,7 @@ async function sendPushToTokensDirect(
         if (item.success) return;
         const code = item.error?.code || '';
         const message = item.error?.message || '';
-        if (code.includes('registration-token-not-registered') || code.includes('invalid')) {
+        if (isDeadTokenError(code, message)) {
           allInvalidTokens.push(batch[index]);
         }
         errors.push({ index, code, message });
@@ -179,6 +216,34 @@ async function sendPushToTokensDirect(
     } catch (batchError) {
       console.error('push: FCM batch send error:', batchError?.message || batchError);
       totalFailed += batch.length;
+    }
+  }
+
+  // أندرويد: إشعار النظام أعلاه لا يوقظ كود التطبيق في الخلفية، فيظهر سطراً عادياً
+  // بلا أزرار. رسالة بيانات مرافقة توقظ التطبيق ليستبدله بإشعار الطلب الكامل
+  // (قبول/رفض + صوت التكسي). إن تعذّر تشغيل التطبيق يبقى إشعار النظام كما هو.
+  const companionTokens = [
+    ...new Set(
+      (androidCompanionTokens || [])
+        .map((item) => String(item || '').trim())
+        .filter((token) => token && uniqueTokens.includes(token))
+    ),
+  ];
+  if (isTaxiDriverPool && wantsBanner && orderId && companionTokens.length) {
+    try {
+      await messaging.sendEachForMulticast({
+        tokens: companionTokens,
+        data: normalizeData({
+          ...data,
+          title: safeTitle,
+          body: safeBody,
+          companion: '1',
+          systemNotificationTag: taxiDriverNotificationTag(orderId),
+        }),
+        android: { priority: 'high', ttl: 600000 },
+      });
+    } catch (companionError) {
+      console.warn('push: taxi driver companion send error:', companionError?.message || companionError);
     }
   }
 
@@ -192,4 +257,6 @@ async function sendPushToTokensDirect(
 
 module.exports = {
   sendPushToTokensDirect,
+  isDeadTokenError,
+  taxiDriverNotificationTag,
 };

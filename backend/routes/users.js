@@ -27,6 +27,7 @@ const {
   parseQueryValue,
 } = require('./_middleware');
 const { getUserState, saveUserState } = require('../supabase_repo');
+const { assertOperatorPhoneNotBlocked } = require('../lib/blocked_operator_phones');
 const {
   getDriverProfile,
   saveDriverProfile,
@@ -373,11 +374,15 @@ router.put('/driver-profile', async (req, res) => {
   try {
     const phone = requireAuthorizedPhone(req, res);
     if (!phone) return;
+    await assertOperatorPhoneNotBlocked(phone);
     const profile = await saveDriverProfile(phone, req.body || {});
     return res.json(profile);
   } catch (error) {
     console.error('save driver-profile error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to save driver profile.' });
+    return res.status(Number(error?.statusCode) || 500).json({
+      message: error?.message || 'Failed to save driver profile.',
+      code: error?.code || undefined,
+    });
   }
 });
 
@@ -397,11 +402,15 @@ router.put('/courier-profile', async (req, res) => {
   try {
     const phone = requireAuthorizedPhone(req, res);
     if (!phone) return;
+    await assertOperatorPhoneNotBlocked(phone);
     const profile = await saveCourierProfile(phone, req.body || {});
     return res.json(profile);
   } catch (error) {
     console.error('save courier-profile error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to save courier profile.' });
+    return res.status(Number(error?.statusCode) || 500).json({
+      message: error?.message || 'Failed to save courier profile.',
+      code: error?.code || undefined,
+    });
   }
 });
 

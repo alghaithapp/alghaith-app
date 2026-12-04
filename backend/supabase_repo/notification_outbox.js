@@ -14,7 +14,8 @@ async function insertOutboxRow(row) {
     title: String(row.title || 'الغيث').trim(),
     body: String(row.body || '').trim(),
     data: row.data && typeof row.data === 'object' ? row.data : {},
-    status: 'pending',
+    // 'processing' = محجوز لمن أدخله (إرسال فوري) حتى لا يلتقطه المُستطلع ويرسله ثانية.
+    status: row.status === 'processing' ? 'processing' : 'pending',
     attempts: 0,
     scheduled_at: row.scheduled_at || row.scheduledAt || nowIso(),
     created_at: nowIso(),
@@ -42,13 +43,45 @@ async function claimPendingOutboxBatch(limit = 25) {
   if (!rows?.length) return [];
 
   const ids = rows.map((row) => row.id);
-  const { error: updateError } = await supabase
+  // نُرجع فقط ما حجزناه فعلاً: صف حجزه عامل آخر بين القراءة والتحديث لا يُرسل مرتين.
+  const { data: claimed, error: updateError } = await supabase
     .from('notification_outbox')
     .update({ status: 'processing', updated_at: nowIso() })
     .eq('status', 'pending')
-    .in('id', ids);
+    .in('id', ids)
+    .select();
   if (updateError) throw new Error(updateError.message);
-  return rows;
+  return claimed || [];
+}
+
+/**
+ * صفوف بقيت «قيد المعالجة» لأن الخادم توقف أثناء الإرسال (نشر/إعادة تشغيل).
+ * الحديثة تعود للانتظار لتُرسل، والقديمة جداً تُغلق حتى لا يصل إشعار فات وقته.
+ */
+async function releaseStaleOutboxRows({ staleMs = 2 * 60_000, maxAgeMs = 30 * 60_000 } = {}) {
+  const supabase = assertSupabaseAdmin();
+  const now = Date.now();
+  const staleBefore = new Date(now - staleMs).toISOString();
+  const tooOldBefore = new Date(now - maxAgeMs).toISOString();
+
+  const { data: expired, error: expireError } = await supabase
+    .from('notification_outbox')
+    .update({ status: 'failed', last_error: 'stale_processing', updated_at: nowIso() })
+    .eq('status', 'processing')
+    .lt('updated_at', staleBefore)
+    .lt('created_at', tooOldBefore)
+    .select('id');
+  if (expireError) throw new Error(expireError.message);
+
+  const { data: released, error: releaseError } = await supabase
+    .from('notification_outbox')
+    .update({ status: 'pending', scheduled_at: nowIso(), updated_at: nowIso() })
+    .eq('status', 'processing')
+    .lt('updated_at', staleBefore)
+    .select('id');
+  if (releaseError) throw new Error(releaseError.message);
+
+  return { released: released?.length || 0, expired: expired?.length || 0 };
 }
 
 async function markOutboxSent(id) {
@@ -64,10 +97,11 @@ async function markOutboxSent(id) {
     .eq('id', id);
 }
 
-async function markOutboxFailed(id, message, attempts) {
+async function markOutboxFailed(id, message, attempts, { final = false } = {}) {
   const supabase = assertSupabaseAdmin();
   const nextAttempts = Number(attempts || 0) + 1;
-  const retry = nextAttempts < 5;
+  // final: لا فائدة من إعادة المحاولة (كل التوكنات ميتة مثلاً).
+  const retry = !final && nextAttempts < 5;
   await supabase
     .from('notification_outbox')
     .update({
@@ -85,6 +119,7 @@ async function markOutboxFailed(id, message, attempts) {
 module.exports = {
   insertOutboxRow,
   claimPendingOutboxBatch,
+  releaseStaleOutboxRows,
   markOutboxSent,
   markOutboxFailed,
 };

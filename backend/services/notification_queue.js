@@ -1,6 +1,7 @@
 const {
   insertOutboxRow,
   claimPendingOutboxBatch,
+  releaseStaleOutboxRows,
   markOutboxSent,
   markOutboxFailed,
 } = require('../supabase_repo/notification_outbox');
@@ -95,7 +96,10 @@ async function enqueuePushNotification({
     return { queued: false, reason: 'no_tokens' };
   }
 
+  const inline = !isQueueEnabled();
   const row = await insertOutboxRow({
+    // الإرسال الفوري يحجز الصف عند إدخاله حتى لا يرسله المُستطلع مرة ثانية.
+    status: inline ? 'processing' : 'pending',
     event_key: eventKey,
     audience_role: audienceRole,
     target_phone: targetPhone,
@@ -109,7 +113,7 @@ async function enqueuePushNotification({
     },
   });
 
-  if (isQueueEnabled()) {
+  if (!inline) {
     await initBullMq();
     await bullQueue.add('deliver', { outboxId: row.id }, { removeOnComplete: true });
     return { queued: true, outboxId: row.id, via: 'bullmq', sent: 0, failed: 0, invalidTokens: [] };
@@ -134,7 +138,15 @@ async function deliverOutboxRow(row) {
     if (result.sent > 0) {
       await markOutboxSent(row.id);
     } else {
-      await markOutboxFailed(row.id, 'no_tokens_delivered', row.attempts);
+      // كل التوكنات ميتة (وحُذفت): إعادة المحاولة لن توصل شيئاً.
+      const allInvalid =
+        tokens.length > 0 && (result.invalidTokens?.length || 0) >= tokens.length;
+      await markOutboxFailed(
+        row.id,
+        allInvalid ? 'all_tokens_invalid' : 'no_tokens_delivered',
+        row.attempts,
+        { final: allInvalid }
+      );
     }
     return { ...result, queued: true, outboxId: row.id, via: 'inline' };
   } catch (error) {
@@ -143,7 +155,25 @@ async function deliverOutboxRow(row) {
   }
 }
 
+const STALE_SWEEP_MS = 60_000;
+let lastStaleSweepAt = 0;
+
+async function sweepStaleOutboxRows() {
+  const now = Date.now();
+  if (now - lastStaleSweepAt < STALE_SWEEP_MS) return;
+  lastStaleSweepAt = now;
+  try {
+    const { released, expired } = await releaseStaleOutboxRows();
+    if (released || expired) {
+      console.warn(`notification outbox: released=${released} expired=${expired} stale rows`);
+    }
+  } catch (error) {
+    console.error('notification outbox stale sweep error:', error?.message || error);
+  }
+}
+
 async function processOutboxBatch() {
+  await sweepStaleOutboxRows();
   const rows = await claimPendingOutboxBatch(25);
   for (const row of rows) {
     try {

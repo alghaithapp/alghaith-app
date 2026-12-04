@@ -11,7 +11,8 @@ const {
   saveChatMessage,
 } = require('../supabase_repo/chat');
 const { requireOptionalAuthorizedPhone } = require('./_middleware');
-const { loginKashierStaff, loginKashierHub, getOpenShift, openShift, closeShift, getKashierReports } = require('../supabase_repo/kashier_staff');
+const { loginKashierStaff, loginKashierHub } = require('../supabase_repo/kashier_staff');
+const market = require('../supabase_repo/kashier_market');
 const { listDeskOrders, deskUpdateOrderStatus } = require('../supabase_repo/admin_ops');
 const { saveCustomerOrder } = require('../supabase_repo/orders');
 const {
@@ -23,16 +24,28 @@ const {
 function readOrderMeta(row) {
   const payload =
     row?.order_payload && typeof row.order_payload === 'object' ? row.order_payload : {};
-  const items = Array.isArray(payload.items)
-    ? payload.items
-    : Array.isArray(payload.lineItems)
+  // بعد تعديل الطلب تتغير lineItems فقط — هي الأحدث إن وُجدت.
+  const items =
+    Array.isArray(payload.lineItems) && payload.lineItems.length
       ? payload.lineItems
-      : [];
+      : Array.isArray(payload.items)
+        ? payload.items
+        : [];
+  const handledBy =
+    payload.handledBy && typeof payload.handledBy === 'object' ? payload.handledBy : null;
   return {
+    payload,
+    handledBy,
     id: String(row?.id || payload.id || ''),
     orderNumber: String(payload.orderNumber || ''),
     customerPhone: String(row?.phone || payload.customerPhone || ''),
     customerName: String(payload.customerNameAr || payload.customerNameEn || ''),
+    addressAr: String(
+      payload.addressAr || payload.address || payload.deliveryAddress || payload.customerAddress || '',
+    ),
+    itemsNameAr: String(payload.itemsNameAr || ''),
+    promoDiscountIqd: Number(payload.promoDiscountIqd || 0),
+    paymentMethodAr: String(payload.paymentMethodAr || ''),
     statusKey: String(row?.status_key || payload.statusKey || 'pending'),
     deliveryStatusKey: String(row?.delivery_status_key || payload.deliveryStatusKey || ''),
     total: Number(payload.price || payload.total || 0),
@@ -43,6 +56,7 @@ function readOrderMeta(row) {
       name: String(item.nameAr || item.name || item.nameEn || 'صنف'),
       quantity: Number(item.quantity || 1),
       unitPrice: Number(item.price || item.unitPrice || 0),
+      isAvailable: item.isAvailable !== false,
       posDepartment:
         String(item.posDepartment || item.pos_department || '').trim() ||
         departmentFromSubCategory(item.subCategory || item.sub_category),
@@ -266,17 +280,89 @@ router.post('/hub/orders', async (req, res) => {
   }
 });
 
-router.post('/login', async (req, res) => {
+// ── متجر بعدة موظفين: المدير = صاحب المتجر (جلسة عادية)، الموظف = توكن كاشير ──
+
+/** الموظف الحالي، أو null إن كان المدير. */
+function staffOf(req) {
+  const staff = req.kashierStaff;
+  return staff && staff.staffId && staff.staffId !== 'hub' ? staff : null;
+}
+
+function sendError(res, error, label) {
+  const status = Number(error?.status) || (/not allowed/i.test(String(error?.message || '')) ? 403 : 500);
+  if (status >= 500) console.error(`kashier ${label} error:`, error);
+  return res.status(status).json({ message: error?.message || 'تعذّر تنفيذ الطلب.' });
+}
+
+function requireManager(req, res) {
+  if (req.kashierStaff) {
+    res.status(403).json({ message: 'هذه الصفحة للمدير فقط.' });
+    return false;
+  }
+  return true;
+}
+
+/** إدخال المنتجات واستلام البضاعة: المدير أو موظف الإدخال. */
+function requireProductEditor(req, res) {
+  const staff = staffOf(req);
+  if (staff && staff.role !== 'stock') {
+    res.status(403).json({ message: 'إدخال المنتجات للمدير وموظف الإدخال فقط.' });
+    return false;
+  }
+  return true;
+}
+
+// موظف الإدخال يرى المنتجات فقط: لا بيع ولا طلبات ولا تقارير.
+const STOCK_ROLE_PATHS = [
+  /^\/me\/?$/,
+  /^\/products(\/.*)?$/,
+  /^\/stock-alerts\/?$/,
+  /^\/notices(\/.*)?$/,
+  /^\/storefront(\/sections)?\/?$/,
+];
+
+// توكن الموظف يبطل فوراً عند إيقافه أو تغيير كلمة مروره.
+router.use(async (req, res, next) => {
+  const staff = req.kashierStaff;
+  if (!staff || staff.staffId === 'hub') return next();
   try {
-    const result = await loginKashierStaff({
-      merchantPhone: req.body?.merchantPhone || req.body?.phone,
-      username: req.body?.username,
-      pin: req.body?.pin,
+    await market.assertStaffTokenValid({
+      staffId: staff.staffId,
+      iat: staff.iat,
+      merchantPhone: req.authPhone,
     });
+    return next();
+  } catch (error) {
+    return sendError(res, error, 'staff token');
+  }
+});
+
+router.use((req, res, next) => {
+  const staff = staffOf(req);
+  if (staff?.role === 'stock' && !STOCK_ROLE_PATHS.some((re) => re.test(req.path))) {
+    return res.status(403).json({ message: 'هذا الحساب لإدخال المنتجات فقط.' });
+  }
+  return next();
+});
+
+router.post('/login', async (req, res) => {
+  let lockKey = '';
+  try {
+    const { resolvePhoneKey } = require('../supabase_repo/common');
+    const merchantPhone = await resolvePhoneKey(req.body?.merchantPhone || req.body?.phone || '');
+    lockKey = market.loginLockKey(merchantPhone, req.body?.username);
+    market.assertNotLocked(lockKey);
+    const result = await loginKashierStaff({
+      merchantPhone,
+      username: req.body?.username,
+      pin: req.body?.password ?? req.body?.pin,
+    });
+    market.clearLoginFailures(lockKey);
     return res.json(result);
   } catch (error) {
-    console.error('kashier login error:', error);
-    return res.status(401).json({ message: error?.message || 'تعذر تسجيل الدخول.' });
+    if (error?.code === 'BAD_CREDENTIALS' && lockKey) market.recordLoginFailure(lockKey);
+    const status = Number(error?.status) || 401;
+    return res.status(status).json({ message: error?.message || 'تعذر تسجيل الدخول.' });
   }
 });
 
@@ -284,13 +370,20 @@ router.get('/me', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
+    const store = await market.requirePosStore(phone);
+    const staff = staffOf(req);
     return res.json({
-      merchantPhone: phone,
-      staff: req.kashierStaff || null,
-      socketUrl: 'https://socket.alghaithst.com',
+      merchantPhone: store.phone,
+      storeName: store.storeName,
+      appName: store.appName,
+      selfManagedOrders: store.selfManaged,
+      role: staff ? (staff.role === 'stock' ? 'stock' : 'cashier') : 'manager',
+      staff: staff
+        ? { id: staff.staffId, displayName: staff.displayName || '' }
+        : null,
     });
   } catch (error) {
-    return res.status(500).json({ message: error?.message || 'Failed.' });
+    return sendError(res, error, 'me');
   }
 });
 
@@ -305,54 +398,34 @@ function filterByDepartment(items, department, pick) {
   return items.filter((item) => pick(item, department));
 }
 
+async function storeOrders(phone) {
+  const store = await market.getStore(phone);
+  return getMerchantIncomingOrders(phone, { selfManaged: store?.selfManaged === true });
+}
+
 router.get('/ops/snapshot', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const [orders, products, inbox] = await Promise.all([
-      getMerchantIncomingOrders(phone),
+      storeOrders(phone),
       getMerchantProducts(phone),
       getChatInbox(phone),
     ]);
     const mapped = orders.map(readOrderMeta);
     const lowStock = (products || []).filter((p) => Number(p.stock_quantity ?? 0) <= 5).length;
     const unreadChats = (inbox || []).reduce((sum, t) => sum + Number(t.unread_count || 0), 0);
-    const today = new Date().toISOString().slice(0, 10);
-    let todaySalesTotal = mapped
-      .filter((o) => String(o.createdAt).startsWith(today) && o.statusKey === 'completed')
-      .reduce((sum, o) => sum + Number(o.total || 0), 0);
-
-    try {
-      const { assertSupabaseAdmin } = require('../supabase_repo/common');
-      const supabase = assertSupabaseAdmin();
-      const { data: posSales } = await supabase
-        .from('kashier_pos_sales')
-        .select('total')
-        .eq('merchant_phone', phone)
-        .gte('created_at', `${today}T00:00:00.000Z`)
-        .lte('created_at', `${today}T23:59:59.999Z`);
-      if (Array.isArray(posSales)) {
-        todaySalesTotal += posSales.reduce((sum, row) => sum + Number(row.total || 0), 0);
-      }
-    } catch {
-      /* table may not exist yet */
-    }
-
     return res.json({
       pendingOrders: mapped.filter((o) => o.statusKey === 'pending').length,
-      preparingOrders: mapped.filter((o) =>
-        ['accepted', 'preparing'].includes(o.statusKey),
-      ).length,
+      preparingOrders: mapped.filter((o) => ['accepted', 'preparing'].includes(o.statusKey)).length,
       awaitingCourier: mapped.filter(
         (o) => o.statusKey === 'delivering' && o.deliveryStatusKey === 'waiting',
       ).length,
       unreadChats,
       lowStockCount: lowStock,
-      todaySalesTotal,
     });
   } catch (error) {
-    console.error('kashier ops snapshot error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to load ops snapshot.' });
+    return sendError(res, error, 'ops snapshot');
   }
 });
 
@@ -360,55 +433,153 @@ router.get('/orders', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
+    await market.requirePosStore(phone);
+    const staff = staffOf(req);
     const status = String(req.query.status || '').trim();
-    const rows = await getMerchantIncomingOrders(phone);
+    const rows = await storeOrders(phone);
     let mapped = rows.map(readOrderMeta);
     mapped = filterByDepartment(mapped, staffDepartment(req), (o, dept) =>
       orderTouchesDepartment(o, dept),
     );
+    mapped = mapped.filter((o) => market.visibleToStaff(o, staff));
     if (status) mapped = mapped.filter((o) => o.statusKey === status);
-    return res.json(mapped.slice(0, 100));
+    return res.json(mapped.slice(0, 150).map(({ payload, ...rest }) => rest));
   } catch (error) {
-    console.error('kashier orders error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to load orders.' });
+    return sendError(res, error, 'orders');
   }
 });
+
+/** يقرأ طلب المتجر ويتأكد أن المستخدم يحق له التصرف فيه. */
+async function loadActionableOrder(phone, orderId, staff, kind) {
+  const rows = await storeOrders(phone);
+  const row = rows.find((r) => String(r.id) === orderId);
+  if (!row) throw Object.assign(new Error('الطلب غير موجود.'), { status: 404 });
+  const order = readOrderMeta(row);
+  market.assertCanActOnOrder(order, staff, kind);
+  return order;
+}
+
+const TAKE_STATUSES = new Set(['accepted', 'rejected']);
+const CONTINUE_STATUSES = new Set(['preparing', 'delivering']);
 
 router.put('/orders/:id/status', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
+    const store = await market.requirePosStore(phone);
+    const staff = staffOf(req);
     const orderId = String(req.params.id || '').trim();
     const statusKey = String(req.body?.statusKey || '').trim();
-    if (!orderId || !statusKey) {
-      return res.status(400).json({ message: 'order id and statusKey are required.' });
+    const take = TAKE_STATUSES.has(statusKey);
+    if (!orderId || (!take && !CONTINUE_STATUSES.has(statusKey))) {
+      return res.status(400).json({ message: 'حالة غير مسموحة.' });
     }
 
-    const updates = {
-      statusKey,
-      noteAr: req.body?.note || req.body?.noteAr,
-    };
-
-    if (statusKey === 'delivering') {
-      updates.deliveryStatusKey = 'waiting';
-      updates.deliveryStatusAr = 'بانتظار مندوب';
-      updates.deliveryStatusEn = 'Waiting for courier';
-    }
-    if (statusKey === 'accepted') {
-      updates.statusAr = 'مقبول';
-      updates.statusEn = 'Accepted';
-    }
-    if (statusKey === 'rejected') {
-      updates.statusAr = 'مرفوض';
-      updates.statusEn = 'Rejected';
-    }
-
-    const row = await updateIncomingOrderStatus(phone, orderId, updates);
-    return res.json(readOrderMeta(row));
+    const saved = await market.withOrderLock(orderId, async () => {
+      await loadActionableOrder(phone, orderId, staff, take ? 'take' : 'continue');
+      const updates = { statusKey };
+      const note = req.body?.note ?? req.body?.noteAr;
+      if (note !== undefined) updates.noteAr = note;
+      if (take) updates.handledBy = market.actorStamp(staff);
+      if (statusKey === 'accepted') {
+        updates.statusAr = 'مقبول — قيد التجهيز';
+        updates.statusEn = 'Accepted';
+        updates.merchantDecisionAt = new Date().toISOString();
+      } else if (statusKey === 'rejected') {
+        updates.statusAr = 'مرفوض';
+        updates.statusEn = 'Rejected';
+        updates.merchantDecisionAt = new Date().toISOString();
+      } else if (statusKey === 'preparing') {
+        updates.statusAr = 'قيد التجهيز';
+        updates.statusEn = 'Preparing';
+      } else if (statusKey === 'delivering') {
+        updates.statusAr = 'جاهز — بانتظار المندوب';
+        updates.statusEn = 'Ready for delivery';
+      }
+      return updateIncomingOrderStatus(phone, orderId, updates, { selfManaged: store.selfManaged });
+    });
+    const { payload, ...order } = readOrderMeta(saved);
+    return res.json(order);
   } catch (error) {
-    console.error('kashier order status error:', error);
-    const status = String(error?.message || '').includes('not allowed') ? 403 : 500;
-    return res.status(status).json({ message: error?.message || 'Failed to update order.' });
+    return sendError(res, error, 'order status');
+  }
+});
+
+/** نقص صنف: تعديل الطلب بانتظار موافقة الزبون (يُحسب على من عدّله). */
+router.post('/orders/:id/adjust', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const store = await market.requirePosStore(phone);
+    const staff = staffOf(req);
+    const orderId = String(req.params.id || '').trim();
+    const body = req.body || {};
+    const lineItems = Array.isArray(body.lineItems) ? body.lineItems : [];
+    if (!lineItems.length) return res.status(400).json({ message: 'يجب أن يبقى صنف واحد على الأقل.' });
+    const saved = await market.withOrderLock(orderId, async () => {
+      await loadActionableOrder(phone, orderId, staff, 'take');
+      return updateIncomingOrderStatus(
+        phone,
+        orderId,
+        {
+          statusKey: 'adjustment_pending',
+          statusAr: 'بانتظار موافقة الزبون',
+          statusEn: 'Waiting customer approval',
+          handledBy: market.actorStamp(staff),
+          lineItems,
+          price: body.price,
+          itemsCount: body.itemsCount,
+          itemsNameAr: body.itemsNameAr,
+          itemsNameEn: body.itemsNameEn,
+          itemsSubtotalIqd: body.itemsSubtotalIqd,
+          originalPrice: body.originalPrice,
+          promoDiscountIqd: body.promoDiscountIqd,
+          noteAr: body.noteAr,
+          noteEn: body.noteEn,
+          merchantDecisionAt: new Date().toISOString(),
+        },
+        { selfManaged: store.selfManaged },
+      );
+    });
+    const { payload, ...order } = readOrderMeta(saved);
+    return res.json(order);
+  } catch (error) {
+    return sendError(res, error, 'order adjust');
+  }
+});
+
+/** المدير ينقل طلباً إلى موظف آخر (مثلاً عند غياب الموظف). */
+router.post('/orders/:id/assign', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireManager(req, res)) return;
+    const store = await market.requirePosStore(phone);
+    const orderId = String(req.params.id || '').trim();
+    const target = (await market.listStaff(phone)).find(
+      (s) => s.id === String(req.body?.staffId || '') && s.isActive,
+    );
+    if (!target) return res.status(400).json({ message: 'اختر موظفاً فعّالاً.' });
+    const saved = await market.withOrderLock(orderId, async () => {
+      const order = await loadActionableOrder(phone, orderId, null, 'continue');
+      // بعد خروج الطلب مع المندوب لا يُنقل — وتجنّب إعادة ضبط المندوب.
+      if (!['pending', 'adjustment_pending', 'accepted', 'preparing'].includes(order.statusKey)) {
+        throw Object.assign(new Error('لا يمكن نقل الطلب بعد تجهيزه.'), { status: 409 });
+      }
+      return updateIncomingOrderStatus(
+        phone,
+        orderId,
+        {
+          statusKey: order.statusKey,
+          handledBy: { staffId: target.id, name: target.displayName, at: new Date().toISOString(), assignedByManager: true },
+        },
+        { selfManaged: store.selfManaged },
+      );
+    });
+    const { payload, ...order } = readOrderMeta(saved);
+    return res.json(order);
+  } catch (error) {
+    return sendError(res, error, 'order assign');
   }
 });
 
@@ -467,17 +638,22 @@ router.post('/orders/:id/settle-cod', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
+    const store = await market.requirePosStore(phone);
+    const staff = staffOf(req);
     const orderId = String(req.params.id || '').trim();
-    const row = await updateIncomingOrderStatus(phone, orderId, {
-      statusKey: 'completed',
-      statusAr: 'مكتمل',
-      statusEn: 'Completed',
-      codConfirmed: true,
+    const row = await market.withOrderLock(orderId, async () => {
+      await loadActionableOrder(phone, orderId, staff, 'continue');
+      return updateIncomingOrderStatus(
+        phone,
+        orderId,
+        { statusKey: 'completed', statusAr: 'مكتمل', statusEn: 'Completed', codConfirmed: true },
+        { selfManaged: store.selfManaged },
+      );
     });
-    return res.json(readOrderMeta(row));
+    const { payload, ...order } = readOrderMeta(row);
+    return res.json(order);
   } catch (error) {
-    console.error('kashier settle error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to settle order.' });
+    return sendError(res, error, 'settle');
   }
 });
 
@@ -486,13 +662,17 @@ router.get('/products', async (req, res) => {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const q = String(req.query.q || '').trim().toLowerCase();
+    const marketStore = await market.getStore(phone);
+    if (marketStore?.selfManaged) {
+      // ماركت الغيث: كل المنتجات مع الباركود وحالة النشر في التطبيق.
+      return res.json(await market.listStoreProducts(phone));
+    }
     const rows = await getMerchantProducts(phone);
     let mapped = (rows || []).map(mapProductRow);
     mapped = filterByDepartment(mapped, staffDepartment(req), (p, dept) => {
       const itemDept = departmentFromSubCategory(p.subCategory);
       return !itemDept || itemDept === dept;
     });
-    // Cashier catalog: no images by design
     if (q) {
       mapped = mapped.filter(
         (p) =>
@@ -503,8 +683,7 @@ router.get('/products', async (req, res) => {
     }
     return res.json(mapped.slice(0, 500));
   } catch (error) {
-    console.error('kashier products error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to load products.' });
+    return sendError(res, error, 'products');
   }
 });
 
@@ -514,70 +693,205 @@ router.put('/products', async (_req, res) => {
   });
 });
 
+/** منتج جديد بالباركود (أو بباركود يولّده النظام). بدون صورة يبقى معلّقاً في التطبيق. */
+router.post('/products', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireProductEditor(req, res)) return;
+    const { saveMerchantProduct } = require('../supabase_repo/merchants');
+    return res.json(
+      await market.createProduct(phone, req.body || {}, saveMerchantProduct, market.actorOf(staffOf(req))),
+    );
+  } catch (error) {
+    return sendError(res, error, 'product create');
+  }
+});
+
+/** استلام بضاعة: تُضاف الكمية لمخزون منتج موجود. */
+router.post('/products/:id/receive', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireProductEditor(req, res)) return;
+    return res.json(
+      await market.receiveStock(phone, req.params.id, req.body?.quantity, {
+        expiresOn: req.body?.expiresOn,
+        actor: market.actorOf(staffOf(req)),
+      }),
+    );
+  } catch (error) {
+    return sendError(res, error, 'product receive');
+  }
+});
+
+/** تعديل الاسم والسعر والكمية والباركود والتوفر لمنتج موجود. */
+router.put('/products/:id', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireProductEditor(req, res)) return;
+    return res.json(
+      await market.updateProduct(phone, req.params.id, req.body || {}, market.actorOf(staffOf(req))),
+    );
+  } catch (error) {
+    return sendError(res, error, 'product update');
+  }
+});
+
+/** تواريخ انتهاء صلاحية المنتج: [{on, qty}]. */
+router.put('/products/:id/expiry', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireProductEditor(req, res)) return;
+    return res.json(await market.setExpiryBatches(phone, req.params.id, req.body?.batches));
+  } catch (error) {
+    return sendError(res, error, 'product expiry');
+  }
+});
+
+/** عرض خصم (المدير): { kind: 'percent'|'amount', value, endsOn? }. */
+router.post('/products/:id/offer', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireManager(req, res)) return;
+    return res.json(await market.setOffer(phone, req.params.id, req.body || {}, market.actorOf(null)));
+  } catch (error) {
+    return sendError(res, error, 'offer set');
+  }
+});
+
+router.delete('/products/:id/offer', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireManager(req, res)) return;
+    return res.json(await market.endOffer(phone, req.params.id, market.actorOf(null)));
+  } catch (error) {
+    return sendError(res, error, 'offer end');
+  }
+});
+
+// ── الإشعارات: لكل دور ما يخصه، وحالة القراءة لكل مستخدم ──
+
+router.get('/notices', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    return res.json(await market.listNotices(phone, staffOf(req)));
+  } catch (error) {
+    return sendError(res, error, 'notices');
+  }
+});
+
+router.post('/notices/seen', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    return res.json(await market.markNoticesSeen(phone, staffOf(req)));
+  } catch (error) {
+    return sendError(res, error, 'notices seen');
+  }
+});
+
+// حد تنبيه «قارب على النفاد» العام للمتجر (حد كل منتج يُعدّل من PUT /products/:id).
+router.get('/stock-alerts', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const store = await market.requirePosStore(phone);
+    return res.json({ defaultAt: store.stockAlerts.defaultAt, expiryWarnDays: store.expiry.warnDays });
+  } catch (error) {
+    return sendError(res, error, 'stock alerts');
+  }
+});
+
+router.put('/stock-alerts', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireProductEditor(req, res)) return;
+    const alerts = await market.saveStockAlerts(phone, {
+      defaultAt: req.body?.defaultAt,
+      expiryWarnDays: req.body?.expiryWarnDays,
+    });
+    return res.json({ defaultAt: alerts.defaultAt, expiryWarnDays: alerts.expiryWarnDays });
+  } catch (error) {
+    return sendError(res, error, 'stock alerts save');
+  }
+});
+
+// ── واجهة «مواد غذائية» في التطبيق: أقسام المنتجات ووقت التوصيل ──
+
+router.get('/storefront', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    return res.json(await market.getStorefront(phone));
+  } catch (error) {
+    return sendError(res, error, 'storefront');
+  }
+});
+
+/** فئات المنتجات بالترتيب: { sections: [{id?, nameAr}] } (المدير أو موظف الإدخال). */
+router.put('/storefront/sections', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireProductEditor(req, res)) return;
+    return res.json(await market.saveSections(phone, req.body?.sections, market.actorOf(staffOf(req))));
+  } catch (error) {
+    return sendError(res, error, 'storefront sections');
+  }
+});
+
+/** فئة جديدة من نموذج المنتج: { nameAr } → الفئات + sectionId (المدير أو موظف الإدخال). */
+router.post('/storefront/sections', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireProductEditor(req, res)) return;
+    return res.json(await market.addSection(phone, req.body?.nameAr, market.actorOf(staffOf(req))));
+  } catch (error) {
+    return sendError(res, error, 'storefront section add');
+  }
+});
+
+/** وقت التوصيل بالدقائق: { min, max } — min فارغ يخفيه (المدير). */
+router.put('/storefront/delivery', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireManager(req, res)) return;
+    return res.json(await market.saveDelivery(phone, { min: req.body?.min, max: req.body?.max }));
+  } catch (error) {
+    return sendError(res, error, 'storefront delivery');
+  }
+});
+
 router.post('/sales', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const body = req.body || {};
-    const items = Array.isArray(body.items) ? body.items : [];
-    if (items.length === 0) {
-      return res.status(400).json({ message: 'items are required.' });
-    }
-    const { resolvePhoneKey, assertSupabaseAdmin } = require('../supabase_repo/common');
-    const merchantPhone = await resolvePhoneKey(phone);
-    const total = Number(body.total || 0);
-    const paymentMethod = String(body.paymentMethod || body.payment_method || 'cash').trim() || 'cash';
-    const cashierName = String(body.cashierName || body.cashier_name || '').trim();
-    const saleId = String(body.id || `sale-${Date.now()}`).trim();
-    const { decrementStockForPosSale } = require('../supabase_repo/merchants');
-
-    const saleRow = {
-      id: saleId,
-      merchant_phone: merchantPhone,
-      total,
-      payment_method: paymentMethod,
-      items: items.map((item) => ({
-        productId: String(item.productId || item.id || ''),
-        name: String(item.name || item.nameAr || 'صنف'),
-        qty: Number(item.quantity ?? item.qty ?? 1),
-        unitPrice: Number(item.unitPrice ?? item.price ?? 0),
-      })),
-      cashier_name: cashierName || req.kashierStaff?.displayName || null,
-      department: staffDepartment(req) || body.department || null,
-      created_at: body.createdAt || body.created_at || new Date().toISOString(),
-    };
-
-    const supabase = assertSupabaseAdmin();
-    const [stockResult, upsertResult] = await Promise.all([
-      decrementStockForPosSale(
-        items.map((item) => ({
-          productId: item.productId || item.id,
-          quantity: item.quantity ?? item.qty,
-        })),
-      ),
-      supabase.from('kashier_pos_sales').upsert(saleRow, { onConflict: 'id' }),
-    ]);
-    const { error } = upsertResult;
-    if (error) {
-      if (/does not exist|relation/i.test(error.message || '')) {
-        console.warn('kashier sale persist skipped (table missing):', error.message);
-      } else {
-        throw new Error(error.message || 'Failed to persist sale.');
+    const staff = staffOf(req);
+    const products = await market.listStoreProducts(phone);
+    const { sale, duplicate } = await market.recordSale(phone, staff, req.body || {}, products);
+    let stock = null;
+    if (!duplicate) {
+      const { decrementStockForPosSale } = require('../supabase_repo/merchants');
+      try {
+        stock = await decrementStockForPosSale(
+          sale.items.map((item) => ({ productId: item.productId, quantity: item.qty })),
+        );
+      } catch (stockError) {
+        console.error('kashier sale stock error:', stockError?.message || stockError);
       }
     }
-
-    return res.json({
-      id: saleId,
-      total,
-      paymentMethod,
-      cashierName,
-      createdAt: saleRow.created_at,
-      items: saleRow.items,
-      stock: stockResult,
-    });
+    return res.json({ ...sale, stock, duplicate });
   } catch (error) {
-    console.error('kashier create sale error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to create sale.' });
+    return sendError(res, error, 'create sale');
   }
 });
 
@@ -585,40 +899,16 @@ router.get('/sales', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const day = String(req.query.date || new Date().toISOString().slice(0, 10)).trim();
-    try {
-      const { assertSupabaseAdmin } = require('../supabase_repo/common');
-      const supabase = assertSupabaseAdmin();
-      const start = `${day}T00:00:00.000Z`;
-      const end = `${day}T23:59:59.999Z`;
-      const { data, error } = await supabase
-        .from('kashier_pos_sales')
-        .select('*')
-        .eq('merchant_phone', phone)
-        .gte('created_at', start)
-        .lte('created_at', end)
-        .order('created_at', { ascending: false })
-        .limit(200);
-      if (error) throw error;
-      return res.json(
-        (data || []).map((row) => ({
-          id: String(row.id),
-          total: Number(row.total || 0),
-          paymentMethod: String(row.payment_method || 'cash'),
-          cashierName: String(row.cashier_name || ''),
-          items: Array.isArray(row.items) ? row.items : [],
-          createdAt: String(row.created_at || ''),
-        })),
-      );
-    } catch (err) {
-      if (/does not exist|relation/i.test(String(err?.message || ''))) {
-        return res.json([]);
-      }
-      throw err;
-    }
+    const store = await market.requirePosStore(phone);
+    const staff = staffOf(req);
+    const sales = await market.listSales(store.phone, {
+      staffId: staff ? staff.staffId : String(req.query.staffId || '').trim() || undefined,
+      from: req.query.from || req.query.date,
+      to: req.query.to || req.query.date,
+    });
+    return res.json(sales);
   } catch (error) {
-    console.error('kashier list sales error:', error);
-    return res.status(500).json({ message: error?.message || 'Failed to load sales.' });
+    return sendError(res, error, 'list sales');
   }
 });
 
@@ -696,14 +986,18 @@ router.post('/chat/:customerPhone/messages', async (req, res) => {
   }
 });
 
+// ── الدوام: لكل موظف دوام مستقل بصندوقه ──
+
 router.get('/shift', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const shift = await getOpenShift(phone, staffDepartment(req));
-    return res.json(shift || null);
+    const staff = staffOf(req);
+    if (!staff) return res.json(null);
+    const store = await market.requirePosStore(phone);
+    return res.json(await market.currentShiftSummary(store.phone, staff));
   } catch (error) {
-    return res.status(500).json({ message: error?.message || 'Failed to load shift.' });
+    return sendError(res, error, 'shift');
   }
 });
 
@@ -711,16 +1005,11 @@ router.post('/shift/open', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const shift = await openShift({
-      merchantPhone: phone,
-      staffId: req.kashierStaff?.staffId || null,
-      department: staffDepartment(req),
-      cashierName: req.kashierStaff?.displayName || '',
-      openingCash: req.body?.openingCash,
-    });
-    return res.json(shift);
+    const staff = staffOf(req);
+    if (!staff) return res.status(403).json({ message: 'الدوام للموظفين فقط.' });
+    return res.json(await market.openStaffShift(phone, staff, req.body?.openingCash));
   } catch (error) {
-    return res.status(400).json({ message: error?.message || 'Failed to open system.' });
+    return sendError(res, error, 'shift open');
   }
 });
 
@@ -728,26 +1017,65 @@ router.post('/shift/close', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const shift = await closeShift({
-      merchantPhone: phone,
-      department: staffDepartment(req),
-      closingCash: req.body?.closingCash,
-      notes: req.body?.notes,
-    });
-    return res.json(shift);
+    const staff = staffOf(req);
+    if (!staff) return res.status(403).json({ message: 'الدوام للموظفين فقط.' });
+    return res.json(
+      await market.closeStaffShift(phone, staff, req.body?.closingCash, req.body?.notes),
+    );
   } catch (error) {
-    return res.status(400).json({ message: error?.message || 'Failed to close shift.' });
+    return sendError(res, error, 'shift close');
   }
 });
 
+/** تقرير الفترة: الموظف يرى نفسه فقط، والمدير يرى الجميع أو موظفاً محدداً. */
 router.get('/reports', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    const reports = await getKashierReports(phone, staffDepartment(req));
-    return res.json(reports);
+    const staff = staffOf(req);
+    const report = await market.buildReport(phone, {
+      staffId: staff ? staff.staffId : String(req.query.staffId || '').trim() || undefined,
+      from: req.query.from,
+      to: req.query.to,
+    });
+    return res.json(report);
   } catch (error) {
-    return res.status(500).json({ message: error?.message || 'Failed to load reports.' });
+    return sendError(res, error, 'reports');
+  }
+});
+
+// ── الموظفون: المدير وحده ينشئهم ويضع أسماءهم وكلمات مرورهم ──
+
+router.get('/staff', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireManager(req, res)) return;
+    return res.json(await market.listStaff(phone));
+  } catch (error) {
+    return sendError(res, error, 'staff list');
+  }
+});
+
+router.post('/staff', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireManager(req, res)) return;
+    return res.json(await market.createStaff(phone, req.body || {}));
+  } catch (error) {
+    return sendError(res, error, 'staff create');
+  }
+});
+
+router.put('/staff/:id', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireManager(req, res)) return;
+    return res.json(await market.updateStaff(phone, req.params.id, req.body || {}));
+  } catch (error) {
+    return sendError(res, error, 'staff update');
   }
 });
 

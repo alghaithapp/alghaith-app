@@ -234,6 +234,11 @@ class InternalContactButtons extends StatelessWidget {
 
   void _onCallPressed(BuildContext context) {
     final externalPhone = (receiverPhone ?? '').trim();
+    // تطبيق الكابتن بلا مكالمات داخلية: اتصال هاتفي مباشر فقط.
+    if (!CallNavigation.isAvailable && externalPhone.isNotEmpty) {
+      AppHelpers.makePhoneCall(externalPhone);
+      return;
+    }
     if (!externalContact || externalPhone.isEmpty) {
       _startCall(context);
       return;

@@ -90,8 +90,18 @@ class TaxiPartyContactButtons extends StatelessWidget {
   /// وإلا نافذة اختيار (داخلي VoIP أو خارجي برقم الزبون).
   Future<void> _onCallPressed(BuildContext context) async {
     final phone = externalPhone?.trim() ?? '';
-    if (externalCallDefault && phone.isNotEmpty) {
+    // تطبيق الكابتن بلا مكالمات داخلية: اتصال هاتفي مباشر فقط.
+    if ((externalCallDefault || !CallNavigation.isAvailable) && phone.isNotEmpty) {
       await AppHelpers.makePhoneCall(phone);
+      return;
+    }
+    if (!CallNavigation.isAvailable) {
+      await CallNavigation.openTaxiCall(
+        context,
+        requestId: requestId,
+        otherPartyName: otherPartyName,
+        receiverPhone: phone,
+      );
       return;
     }
     await _showCallOptions(context);

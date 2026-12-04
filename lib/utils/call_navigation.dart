@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../core/config/app_flavor.dart';
 import '../core/theme/app_colors.dart';
 import '../modules/notifications/screens/incoming_call_screen.dart';
 import '../modules/notifications/services/push_notification_inbox.dart';
@@ -28,6 +29,20 @@ class CallNavigation {
   static String? _visibleChannelName;
   static String? _visibleThreadId;
 
+  /// تطبيق الكابتن بلا مكالمات داخلية (لا صلاحية ميكروفون) — الاتصال برقم الهاتف فقط.
+  static bool get isAvailable => !AppFlavor.isCaptain;
+
+  static void _showUnavailable(BuildContext context) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'المكالمة الداخلية غير متاحة في تطبيق الكابتن — استخدم الاتصال الهاتفي.',
+          style: TextStyle(fontFamily: 'Cairo'),
+        ),
+      ),
+    );
+  }
+
   static Future<void> openOutgoing(
     BuildContext context, {
     required String threadType,
@@ -37,6 +52,10 @@ class CallNavigation {
     String? callerName,
     Map<String, dynamic>? merchantProfile,
   }) async {
+    if (!isAvailable) {
+      _showUnavailable(context);
+      return;
+    }
     if (!GuestGate.requireAccount(
       context,
       message: 'سجّل دخولك لإجراء مكالمة داخل التطبيق.',
@@ -85,6 +104,7 @@ class CallNavigation {
     String? otherPartyPhone,
     String? callLogId,
   }) async {
+    if (!isAvailable) return;
     if (!GuestGate.requireAccount(
       context,
       message: 'سجّل دخولك للرد على المكالمة.',
@@ -150,6 +170,7 @@ class CallNavigation {
       return;
     }
     if (eventKey != 'call:incoming') return;
+    if (!isAvailable) return;
     if (_incomingCallVisible) return;
 
     final threadType = data['threadType']?.toString() ?? 'order';

@@ -1475,6 +1475,61 @@ router.put('/admin/account-suspend', async (req, res) => {
   }
 });
 
+// ── حظر رقم من التسجيل كسائق تكسي أو مندوب ─────────────────────────────
+
+router.get('/admin/blocked-operator-phones', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canSuspend');
+    const { listBlockedOperatorPhones } = require('../lib/blocked_operator_phones');
+    return res.json({ items: await listBlockedOperatorPhones() });
+  } catch (error) {
+    console.error('admin blocked phones list error:', error);
+    const message = error?.message || 'Failed to load blocked phones.';
+    return res.status(message.includes('Admin access') ? 403 : 500).json({ message });
+  }
+});
+
+router.put('/admin/blocked-operator-phones', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    await assertAdminPermission(phone, 'canSuspend');
+    const accountPhone = String(req.body?.accountPhone || '').trim();
+    if (!accountPhone) {
+      return res.status(400).json({ message: 'accountPhone is required.' });
+    }
+    const { blockOperatorPhone, unblockOperatorPhone } = require('../lib/blocked_operator_phones');
+    const blocked = req.body?.blocked === true;
+    const reason = String(req.body?.reason || '').trim();
+    if (blocked) {
+      await blockOperatorPhone(accountPhone, { reason, blockedBy: phone });
+    } else {
+      await unblockOperatorPhone(accountPhone);
+    }
+    await auditAdminAction(phone, {
+      action: blocked ? 'operator_phone_block' : 'operator_phone_unblock',
+      entityType: 'phone',
+      entityId: accountPhone,
+      summaryAr: blocked
+        ? `حظر الرقم ${accountPhone} من تسجيل السائقين والمندوبين`
+        : `رفع حظر الرقم ${accountPhone}`,
+      details: { reason },
+    });
+    return res.json({ success: true, blocked });
+  } catch (error) {
+    console.error('admin blocked phones update error:', error);
+    const message = error?.message || 'Failed to update blocked phone.';
+    const status = message.includes('Admin access')
+      ? 403
+      : message.includes('غير صالح')
+        ? 400
+        : 500;
+    return res.status(status).json({ message });
+  }
+});
+
 router.put('/admin/account-role', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);

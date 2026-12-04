@@ -20,7 +20,23 @@ import AVFoundation
       UNUserNotificationCenter.current().delegate = self
     }
     application.registerForRemoteNotifications()
+    // الإشعارات تضع الرقم 1 على الأيقونة — يُمسح كلما فُتح التطبيق.
+    NotificationCenter.default.addObserver(
+      forName: UIApplication.didBecomeActiveNotification,
+      object: nil,
+      queue: .main
+    ) { _ in
+      Task { @MainActor in AppDelegate.clearAppBadge() }
+    }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  static func clearAppBadge() {
+    if #available(iOS 16.0, *) {
+      UNUserNotificationCenter.current().setBadgeCount(0) { _ in }
+    } else {
+      UIApplication.shared.applicationIconBadgeNumber = 0
+    }
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {

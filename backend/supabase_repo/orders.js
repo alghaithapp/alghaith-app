@@ -1366,9 +1366,13 @@ async function cancelAssignedDeliveryOrderCore(courierPhone, orderId, extra = {}
   });
 }
 
-async function getMerchantIncomingOrders(merchantPhone) {
+/**
+ * @param {{ selfManaged?: boolean }} [options] selfManaged: متجر يدير طلباته بنفسه
+ *   (كاشير مفعّل له) حتى لو كانت الطلبات تُدار من لوحة الإدارة لبقية المتاجر.
+ */
+async function getMerchantIncomingOrders(merchantPhone, options = {}) {
   // الطلبات تُدار من لوحة الإدارة — التاجر لا يستلم طلبات في تطبيقه.
-  if (ordersAdminManaged()) return [];
+  if (ordersAdminManaged() && options.selfManaged !== true) return [];
   const variants = getPhoneVariants(merchantPhone);
   if (await hasColumn('customer_orders', 'merchant_phone')) {
     return selectMany(
@@ -1392,8 +1396,8 @@ async function getMerchantIncomingOrders(merchantPhone) {
   });
 }
 
-async function updateIncomingOrderStatus(merchantPhone, orderId, updates = {}) {
-  if (ordersAdminManaged()) {
+async function updateIncomingOrderStatus(merchantPhone, orderId, updates = {}, options = {}) {
+  if (ordersAdminManaged() && options.selfManaged !== true) {
     throw new Error('الطلبات تُدار من لوحة الإدارة حالياً.');
   }
   const normalizedMerchant = await resolvePhoneKey(merchantPhone);
@@ -1478,6 +1482,10 @@ async function updateIncomingOrderStatus(merchantPhone, orderId, updates = {}) {
   }
   if (updates.isPriceLocked !== undefined) {
     nextOrder.isPriceLocked = Boolean(updates.isPriceLocked);
+  }
+  // من قبل/رفض الطلب في الكاشير (موظف أو المدير) — تُحسب عليه مبيعاته.
+  if (updates.handledBy !== undefined) {
+    nextOrder.handledBy = updates.handledBy;
   }
 
   const previousStatus = String(payload.statusKey || '').trim().toLowerCase();

@@ -4,10 +4,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   deleteAdminAccount,
   deleteDriverAccount,
+  loadBlockedOperatorPhones,
   loadCouriers,
   loadDrivers,
   rejectCourierApplication,
   rejectDriverApplication,
+  setOperatorPhoneBlocked,
   suspendAdminAccount,
   toggleCourierApproval,
   toggleDriverApproval,
@@ -79,6 +81,22 @@ export function OperatorDetailPage({ kind }: Props) {
   const suspendMut = useMutation({
     mutationFn: (isSuspended: boolean) => suspendAdminAccount(token, operatorPhone, isSuspended),
     onSuccess: invalidate,
+  });
+
+  const { data: blockedPhones = [] } = useQuery({
+    queryKey: ['blocked-operator-phones'],
+    queryFn: () => loadBlockedOperatorPhones(token),
+    enabled: hasPermission('canSuspend'),
+  });
+  const blockedEntry = useMemo(() => {
+    const key = operatorPhone.replace(/\D/g, '').slice(-10);
+    return blockedPhones.find((item) => item.phone.replace(/\D/g, '').slice(-10) === key);
+  }, [blockedPhones, operatorPhone]);
+
+  const blockMut = useMutation({
+    mutationFn: ({ blocked, reason }: { blocked: boolean; reason?: string }) =>
+      setOperatorPhoneBlocked(token, operatorPhone, blocked, reason),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['blocked-operator-phones'] }),
   });
 
   const deleteMut = useMutation({
@@ -279,6 +297,13 @@ export function OperatorDetailPage({ kind }: Props) {
               هذا الكابتن موقوف: لن تصله طلبات تكسي ولا إشعارات طلبات حتى يُرفع الإيقاف.
             </div>
           ) : null}
+          {blockedEntry ? (
+            <div className="adm-alert adm-alert-error" style={{ marginBottom: 12 }}>
+              هذا الرقم محظور: لا يستطيع تقديم طلب جديد كسائق تكسي أو مندوب
+              {blockedEntry.reason ? ` — السبب: ${blockedEntry.reason}` : ''}
+              {blockedEntry.blockedAt ? ` (${formatAdminDateTime(blockedEntry.blockedAt)})` : ''}.
+            </div>
+          ) : null}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
             {hasPermission('canApprove') &&
               (!isApproved ? (
@@ -327,6 +352,28 @@ export function OperatorDetailPage({ kind }: Props) {
                   : isDriver
                     ? 'تعليق الكابتن'
                     : 'إيقاف الحساب'}
+              </button>
+            )}
+            {hasPermission('canSuspend') && (
+              <button
+                type="button"
+                className={blockedEntry ? 'adm-btn adm-btn-secondary' : 'adm-btn adm-btn-danger'}
+                disabled={blockMut.isPending}
+                onClick={() => {
+                  if (blockedEntry) {
+                    if (!window.confirm('رفع حظر هذا الرقم والسماح له بالتسجيل من جديد؟')) return;
+                    blockMut.mutate({ blocked: false });
+                    return;
+                  }
+                  const reason = window.prompt(
+                    'حظر هذا الرقم من تقديم أي طلب جديد كسائق تكسي أو مندوب؟\nاكتب السبب (اختياري):',
+                    'تسجيل متكرر',
+                  );
+                  if (reason === null) return;
+                  blockMut.mutate({ blocked: true, reason });
+                }}
+              >
+                {blockedEntry ? 'رفع حظر الرقم' : 'حظر الرقم من التسجيل'}
               </button>
             )}
           </div>

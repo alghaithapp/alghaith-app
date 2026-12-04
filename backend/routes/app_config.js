@@ -23,6 +23,7 @@ const {
   getCategoryConfig,
   getDeliveryConfig,
   getErrorMessages,
+  getTaxiStopWaitConfig,
 } = require('../services/app_config_service');
 
 // ── Public: قراءة إعدادات محددة ────────────────────────────────────
@@ -39,6 +40,16 @@ router.get('/taxi-pricing', async (_req, res) => {
 router.get('/taxi-config', async (_req, res) => {
   try {
     const data = await getTaxiConfig();
+    return res.json(data);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+// خيارات نقطة التوقف/الانتظار (مدد + رسوم) — مصدر واحد للتطبيق ولوحة الإدارة.
+router.get('/taxi-stop-wait', async (_req, res) => {
+  try {
+    const data = await getTaxiStopWaitConfig();
     return res.json(data);
   } catch (error) {
     return res.status(500).json({ message: error.message });

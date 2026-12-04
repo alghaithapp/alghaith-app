@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  كابتن الغيث بلا مكالمات داخلية: لا ميكروفون ولا مشاركة شاشة.
+  تُزال الصلاحيات حتى لو أضافتها مكتبات المكالمات (LiveKit / Zego) — حتى لا
+  يطلب Google Play فيديو تبرير للميكروفون.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission
+        android:name="android.permission.RECORD_AUDIO"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.MODIFY_AUDIO_SETTINGS"
+        tools:node="remove" />
+
+    <application>
+        <service
+            android:name="im.zego.internal.screencapture.ZegoScreenCaptureService"
+            tools:node="remove" />
+        <activity
+            android:name="im.zego.internal.screencapture.ZegoScreenCaptureManager$ZegoScreenCaptureAssistantActivity"
+            tools:node="remove" />
+    </application>
+</manifest>

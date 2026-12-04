@@ -2424,6 +2424,74 @@ a.adm-btn-support-chat {
   border: none !important;
 }
 
+/* ── خريطة اختيار نقاط الرحلة (إنشاء رحلة زبون) ── */
+.adm-taxi-pick-map {
+  position: relative;
+  height: 320px;
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius);
+  overflow: hidden;
+  background: #e8eef0;
+  z-index: 0;
+}
+
+.adm-taxi-pick-leaflet {
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  cursor: crosshair;
+}
+
+@media (max-width: 900px) {
+  .adm-taxi-pick-map {
+    height: 240px;
+  }
+}
+
+.adm-place-suggest {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  z-index: 20;
+  margin-top: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--adm-surface, #fff);
+  border: 1px solid var(--adm-border);
+  border-radius: var(--adm-radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.adm-place-suggest button {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.adm-place-suggest button:hover,
+.adm-place-suggest button.is-active {
+  background: rgba(20, 91, 102, 0.12);
+}
+
+.adm-place-suggest span,
+.adm-place-suggest p {
+  margin: 0;
+  font-size: 11px;
+  color: var(--adm-muted);
+}
+
+.adm-place-suggest p {
+  padding: 10px 12px;
+}
+
 .adm-live-map-popup {
   font-family: Cairo, sans-serif;
   font-size: 13px;
