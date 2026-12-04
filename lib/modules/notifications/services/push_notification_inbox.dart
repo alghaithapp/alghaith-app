@@ -113,8 +113,21 @@ class PushNotificationInbox {
     return DateTime.now().millisecondsSinceEpoch.hashCode ^ _notificationCounter;
   }
 
-  static Future<void> handleIncoming(RemoteMessage message) async {
+  /// هل يعرض النظام نفسه إشعاراً لهذه الرسالة؟ رسالة فيها notification تظهر
+  /// تلقائياً والتطبيق في الخلفية (أندرويد وiOS)، وعلى iOS أيضاً والتطبيق مفتوح
+  /// (خيارات العرض الأمامي). أندرويد لا يعرضها والتطبيق مفتوح.
+  static bool systemShowsBanner(RemoteMessage message, {required bool foreground}) {
+    if (message.notification == null) return false;
+    if (!foreground) return true;
+    return Platform.isIOS;
+  }
+
+  static Future<void> handleIncoming(
+    RemoteMessage message, {
+    bool foreground = false,
+  }) async {
     await ensureInitialized();
+    final systemShows = systemShowsBanner(message, foreground: foreground);
 
     final title = _readTitle(message);
     final body = _readBody(message);
@@ -140,6 +153,8 @@ class PushNotificationInbox {
       // رسالة البيانات المرافقة لأندرويد فقط — iOS يعرض تنبيه APNs بنفسه.
       final isCompanion = _isTruthyFlag(message.data['companion']);
       if (isCompanion && !Platform.isAndroid) return;
+      // iOS: تنبيه النظام ظاهر أصلاً — إشعار محلي فوقه يكرّره.
+      if (Platform.isIOS && systemShows) return;
       final systemTag =
           (message.data['systemNotificationTag'] ?? 'taxi_req_$requestId')
               .toString();
@@ -189,15 +204,18 @@ class PushNotificationInbox {
       if (!externalEvents.contains(eventKey)) {
         return;
       }
-      final notifId = eventKey.hashCode ^
-          (requestId.isNotEmpty ? requestId.hashCode : _nextNotificationId());
-      await _showCustomerTaxiStatusNotification(
-        id: notifId.abs() % 2147483647,
-        title: title,
-        body: body,
-        eventKey: eventKey,
-        requestId: requestId,
-      );
+      if (!systemShows) {
+        final notifId = eventKey.hashCode ^
+            (requestId.isNotEmpty ? requestId.hashCode : _nextNotificationId());
+        await _showCustomerTaxiStatusNotification(
+          id: notifId.abs() % 2147483647,
+          title: title,
+          body: body,
+          eventKey: eventKey,
+          requestId: requestId,
+          payload: _encodePushPayload(message.data),
+        );
+      }
       await _saveToInbox(title, body, requestId, eventKey);
       return;
     }
@@ -228,6 +246,7 @@ class PushNotificationInbox {
     }
 
     if (eventKey == 'chat:new') {
+      if (systemShows) return;
       final threadId = message.data['threadId']?.toString() ?? requestId;
       await _showChatNotification(
         id: 'chat:$threadId'.hashCode,
@@ -244,8 +263,8 @@ class PushNotificationInbox {
         category == 'delivery' &&
         requestId.isNotEmpty &&
         (eventKey.contains(':pool_new') || eventKey.contains(':pool_returned'));
-    final systemShowsBanner = message.notification != null;
-    if (!systemShowsBanner) {
+    // إشعار فيه notification: يعرضه النظام في الخلفية، والبانر الداخلي في المقدمة.
+    if (message.notification == null) {
       final notifId = _nextNotificationId();
       await _showNotificationWithSound(
         id: notifId,
@@ -258,7 +277,7 @@ class PushNotificationInbox {
                 'audience': audience,
                 'category': 'delivery',
               })}'
-            : message.data['orderId'],
+            : _encodePushPayload(message.data),
       );
     }
     await _saveToInbox(title, body, requestId, eventKey);
@@ -580,6 +599,50 @@ class PushNotificationInbox {
       } catch (error) {
         debugPrint('PushAction: failed to decode delivery payload: $error');
       }
+      return;
+    }
+    if (payload.startsWith(_pushPayloadPrefix)) {
+      try {
+        final decoded = jsonDecode(payload.substring(_pushPayloadPrefix.length));
+        if (decoded is Map) {
+          onPushPayloadTapped?.call(Map<String, dynamic>.from(decoded));
+        }
+      } catch (error) {
+        debugPrint('PushAction: failed to decode push payload: $error');
+      }
+    }
+  }
+
+  static const String _pushPayloadPrefix = 'push:';
+
+  /// بيانات رسالة FCM كاملة داخل payload الإشعار المحلي — حتى يوجَّه الضغط عليه
+  /// كما يوجَّه الضغط على إشعار النظام.
+  static String _encodePushPayload(Map<String, dynamic> data) {
+    final clean = <String, String>{};
+    data.forEach((key, value) {
+      if (value != null) clean[key] = value.toString();
+    });
+    return '$_pushPayloadPrefix${jsonEncode(clean)}';
+  }
+
+  /// الضغط على إشعار محلي عام (طلب، حالة رحلة...) — يوجَّه مثل إشعار النظام.
+  static void Function(Map<String, dynamic> data)? onPushPayloadTapped;
+
+  static bool _launchNotificationConsumed = false;
+
+  /// إشعار محلي فتح التطبيق وهو مغلق تماماً: onDidReceiveNotificationResponse
+  /// لا يُستدعى لهذا الضغط، فنقرؤه هنا مرة واحدة بعد جاهزية الواجهة.
+  static Future<void> consumeLaunchNotification() async {
+    if (_launchNotificationConsumed) return;
+    _launchNotificationConsumed = true;
+    try {
+      await ensureInitialized();
+      final details = await _localNotifications.getNotificationAppLaunchDetails();
+      final response = details?.notificationResponse;
+      if (details?.didNotificationLaunchApp != true || response == null) return;
+      _onNotificationAction(response);
+    } catch (error) {
+      debugPrint('PushAction: launch notification read failed: $error');
     }
   }
 
@@ -791,6 +854,7 @@ class PushNotificationInbox {
     required String body,
     required String eventKey,
     required String requestId,
+    String? payload,
   }) async {
     await ensureInitialized();
     if (Platform.isAndroid) {
@@ -837,7 +901,7 @@ class PushNotificationInbox {
               : 'taxi-customer-status',
         ),
       ),
-      payload: requestId,
+      payload: payload ?? requestId,
     );
   }
 

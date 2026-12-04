@@ -13,6 +13,8 @@ import '../../taxi/providers/taxi_provider.dart';
 import '../../taxi/utils/taxi_rating_navigation.dart';
 import '../../taxi/services/driver_presence_service.dart';
 import '../../auth/providers/auth_provider_context.dart';
+import '../../auth/services/auth_service.dart';
+import '../../driver/services/driver_service.dart';
 import '../../../models/app_notification.dart';
 import '../../../providers/app_shell_context.dart';
 import '../../driver/providers/driver_provider_context.dart';
@@ -39,6 +41,8 @@ class _PushNotificationLifecycleScopeState
   final Set<String> _alertedIncomingIds = {};
   TaxiProvider? _taxiProvider;
   Timer? _tokenRebindTimer;
+  // آخر حالة رُبط عليها الجهاز (رقم + هل هو كابتن) — الربط يُعاد عند تغيّرها فقط.
+  String? _syncedBindingKey;
 
   @override
   void initState() {
@@ -55,6 +59,8 @@ class _PushNotificationLifecycleScopeState
       if (!mounted) return;
       _taxiProvider = context.read<TaxiProvider>();
       _taxiProvider!.onNewIncomingRequests = _handleNewIncomingRequests;
+      // إشعار محلي فتح التطبيق وهو مغلق (طلب، محادثة، قبول/رفض الكابتن).
+      unawaited(PushNotificationInbox.consumeLaunchNotification());
     });
     // شبكة أمان: إعادة تسجيل توكن FCM دورياً لكل الأدوار — يغطي فشل
     // التسجيل الأول أو فقدان التوكن من الخادم دون انتظار إعادة التشغيل.
@@ -413,7 +419,10 @@ class _PushNotificationLifecycleScopeState
           : 'admin:${message.messageId}',
     );
     if (!mounted || !tapped) return;
-    await Navigator.of(context, rootNavigator: true).push(
+    // هذا الويدجت فوق MaterialApp — لا Navigator في سياقه، نستعمل مفتاح الجذر.
+    final navigator = PushNotificationService.rootNavigatorKey?.currentState;
+    if (navigator == null || !navigator.mounted) return;
+    await navigator.push(
       MaterialPageRoute(builder: (_) => const NotificationsScreen()),
     );
   }
@@ -578,11 +587,22 @@ class _PushNotificationLifecycleScopeState
 
   @override
   Widget build(BuildContext context) {
-    context.watchShellProvider();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      unawaited(_syncIncomingCallWatcher());
-    });
+    // الربط عند الدخول/الخروج أو تبدّل صلاحية الكابتن فقط — لا مع كل إعادة رسم.
+    // العودة للتطبيق والمؤقت الدوري يتكفلان بالباقي.
+    final phone = context.select<AuthService, String>(
+      (a) => a.hasPhoneSession ? (a.authPhone?.trim() ?? '') : '',
+    );
+    final isCaptain = context.select<DriverService, bool>(
+      (d) => d.hasDriverProfile && d.isDriverApproved,
+    );
+    final bindingKey = '$phone|${phone.isNotEmpty && isCaptain}';
+    if (bindingKey != _syncedBindingKey) {
+      _syncedBindingKey = bindingKey;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(_syncIncomingCallWatcher());
+      });
+    }
     return widget.child;
   }
 }

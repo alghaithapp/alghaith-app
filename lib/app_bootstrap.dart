@@ -90,7 +90,11 @@ Future<void> runAlGhaithRoot(Widget app) async {
           return false;
         }
         debugPrint('SESSION_EXPIRED: auto logout triggered');
+        // نفس تنظيف الخروج اليدوي (AppProvider.resetAll): لا تبقى إشعارات
+        // الحساب السابق ولا سلته لمن يدخل بعده.
         authService.resetAll();
+        customerCheckoutService.reset();
+        appShellProvider.reset();
         return true;
       };
       // تجديد صامت للتوكن الملغى (epoch) — يُخزَّن الجديد محلياً.

@@ -23,6 +23,24 @@ function normalizeData(data = {}) {
 
 const FCM_BATCH_SIZE = 500;
 
+/**
+ * هل الخطأ يعني أن التوكن نفسه ميت؟ invalid-argument وحده قد يكون خطأً في الرسالة
+ * (بيانات كبيرة/حقل خاطئ) فلا نحذف به توكنات سليمة إلا إن كان عن التوكن.
+ */
+function isDeadTokenError(code = '', message = '') {
+  const c = String(code || '');
+  if (
+    c === 'messaging/registration-token-not-registered' ||
+    c === 'messaging/invalid-registration-token'
+  ) {
+    return true;
+  }
+  if (c === 'messaging/invalid-argument') {
+    return /registration token/i.test(String(message || ''));
+  }
+  return false;
+}
+
 /** وسم إشعار نظام طلب التكسي للكابتن — يستبدله التطبيق بإشعاره الكامل (قبول/رفض). */
 function taxiDriverNotificationTag(orderId) {
   return `taxi_req_${orderId}`;
@@ -190,7 +208,7 @@ async function sendPushToTokensDirect(
         if (item.success) return;
         const code = item.error?.code || '';
         const message = item.error?.message || '';
-        if (code.includes('registration-token-not-registered') || code.includes('invalid')) {
+        if (isDeadTokenError(code, message)) {
           allInvalidTokens.push(batch[index]);
         }
         errors.push({ index, code, message });
@@ -239,5 +257,6 @@ async function sendPushToTokensDirect(
 
 module.exports = {
   sendPushToTokensDirect,
+  isDeadTokenError,
   taxiDriverNotificationTag,
 };

@@ -5,8 +5,10 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/config/app_flavor.dart';
 import '../../../firebase_options.dart';
 import '../../../services/supabase_service.dart';
@@ -61,6 +63,12 @@ class PushNotificationService {
   String? _currentToken;
   String? _boundPhone;
   DateTime? _lastTokenSelfHealAt;
+  // آخر تسجيل ناجح (رقم|توكن) — لا نعيد إرسال التوكن نفسه للخادم كل لحظة.
+  String? _lastRegisteredKey;
+  DateTime? _lastRegisteredAt;
+  static const Duration _registerFreshFor = Duration(minutes: 5);
+  // أُبطل التوكن عند الخروج ولم يُسجَّل غيره بعد — خروج ثانٍ لا يفعل شيئاً.
+  bool _tokenRevoked = false;
 
   bool get isAvailable => _initialized;
   String? get boundPhone => _boundPhone;
@@ -120,21 +128,43 @@ class PushNotificationService {
         _backgroundHandlerRegistered = true;
       }
 
+      final messaging = FirebaseMessaging.instance;
+
+      // المستمعون أولاً: لا يتوقف استقبال الإشعارات أو الضغط عليها إن تأخر
+      // المستخدم في الرد على نافذة الإذن أو تأخرت تهيئة الإشعارات المحلية.
+      if (!_messageListenersAttached) {
+        FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
+        FirebaseMessaging.onMessageOpenedApp.listen(_handleOpenedMessage);
+        messaging.onTokenRefresh.listen((token) {
+          _currentToken = token;
+          _lastRegisteredKey = null;
+          final phone = _boundPhone;
+          if (phone != null && phone.isNotEmpty) {
+            unawaited(_registerTokenWithRetry(phone, token));
+          }
+        });
+        PushNotificationInbox.onPushPayloadTapped = _handleOpenedData;
+        _messageListenersAttached = true;
+      }
+
       await PushNotificationInbox.ensureInitialized().timeout(
         const Duration(seconds: 8),
+        onTimeout: () {
+          debugPrint('Push: local notifications init timed out — continuing.');
+        },
       );
       await PushNotificationInbox.requestAndroidCallPermissions().timeout(
         const Duration(seconds: 8),
         onTimeout: () {},
       );
 
-      final messaging = FirebaseMessaging.instance;
       await messaging.setForegroundNotificationPresentationOptions(
         alert: true,
         badge: true,
         sound: true,
       );
 
+      // نافذة الإذن قد تبقى مفتوحة طويلاً — لا نوقف التهيئة بانتظارها.
       final settings = await messaging
           .requestPermission(
             alert: true,
@@ -142,21 +172,11 @@ class PushNotificationService {
             sound: true,
             provisional: false,
           )
-          .timeout(const Duration(seconds: 12));
-      debugPrint('Push: permission=${settings.authorizationStatus.name}');
-
-      if (!_messageListenersAttached) {
-        FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
-        FirebaseMessaging.onMessageOpenedApp.listen(_handleOpenedMessage);
-        messaging.onTokenRefresh.listen((token) {
-          _currentToken = token;
-          final phone = _boundPhone;
-          if (phone != null && phone.isNotEmpty) {
-            unawaited(_registerTokenWithRetry(phone, token));
-          }
-        });
-        _messageListenersAttached = true;
-      }
+          .then<NotificationSettings?>((value) => value)
+          .timeout(const Duration(seconds: 12), onTimeout: () => null);
+      debugPrint(
+        'Push: permission=${settings?.authorizationStatus.name ?? 'pending'}',
+      );
 
       final initialMessage = await messaging.getInitialMessage().timeout(
         const Duration(seconds: 3),
@@ -244,6 +264,16 @@ class PushNotificationService {
     // ثبّت الرقم مبكراً — حتى لو تأخر ظهور التوكن (iOS APNs مثلاً)،
     // معالج onTokenRefresh سيعرف الرقم ويعيد تسجيل التوكن فور وصوله.
     _boundPhone = normalized;
+
+    // سُجّل التوكن نفسه لهذا الرقم قبل قليل — لا داعي لإرساله مجدداً.
+    final known = _currentToken;
+    final lastAt = _lastRegisteredAt;
+    if (known != null &&
+        _lastRegisteredKey == '$normalized|$known' &&
+        lastAt != null &&
+        DateTime.now().difference(lastAt) < _registerFreshFor) {
+      return true;
+    }
 
     // احتياط: توكن حُفظ من كود أندرويد الأصلي عند تبديله والتطبيق مقفول.
     // إن فشل تسجيله من الخدمة الأصلية (جلسة قديمة) نعيد تسجيله هنا.
@@ -420,24 +450,76 @@ class PushNotificationService {
     return ensureUserBinding(phone);
   }
 
-  Future<void> unbindFromUser({String? phone}) async {
-    if (!_initialized) return;
-    final token = _currentToken ?? await FirebaseMessaging.instance.getToken();
+  /// فك ربط الجهاز عند الخروج. [sessionToken] جلسة الحساب الخارج — يُرسل بها
+  /// الحذف صراحة لأن الجلسة العامة تُمسح فوراً عند الخروج.
+  Future<void> unbindFromUser({String? phone, String? sessionToken}) async {
     final targetPhone = (phone ?? _boundPhone)?.trim();
+    _boundPhone = null;
+    _lastRegisteredKey = null;
+    _lastRegisteredAt = null;
+    if (!_initialized || _tokenRevoked) return;
+    String? token = _currentToken;
+    if (token == null || token.isEmpty) {
+      try {
+        token = await FirebaseMessaging.instance.getToken().timeout(
+              const Duration(seconds: 5),
+              onTimeout: () => null,
+            );
+      } catch (_) {}
+    }
     if (targetPhone != null &&
         targetPhone.isNotEmpty &&
         token != null &&
         token.isNotEmpty) {
       try {
-        await SupabaseService.deleteDeviceToken(
+        await _deleteTokenOnServer(
           phone: targetPhone,
           token: token,
+          sessionToken: sessionToken,
         );
       } catch (error) {
         debugPrint('Push: failed to delete token: $error');
       }
     }
-    _boundPhone = null;
+    // إبطال التوكن عند Firebase نفسه: حتى لو فشل الحذف من الخادم (جلسة منتهية
+    // أو بلا إنترنت) لا يصل لهذا الجهاز أي إشعار للحساب السابق، ويحذفه الخادم
+    // عند أول إرسال. الدخول التالي يأخذ توكناً جديداً.
+    try {
+      await FirebaseMessaging.instance.deleteToken().timeout(
+            const Duration(seconds: 8),
+          );
+    } catch (error) {
+      debugPrint('Push: deleteToken on logout failed: $error');
+    }
+    _currentToken = null;
+    _tokenRevoked = true;
+    await _clearNativePendingToken();
+  }
+
+  Future<void> _deleteTokenOnServer({
+    required String phone,
+    required String token,
+    String? sessionToken,
+  }) async {
+    final session = sessionToken?.trim() ?? '';
+    final baseUrl = AppConfig.normalizedDatabaseUrl;
+    if (session.isEmpty || baseUrl.isEmpty) {
+      await SupabaseService.deleteDeviceToken(phone: phone, token: token);
+      return;
+    }
+    final uri = Uri.parse('$baseUrl/db/device-token').replace(
+      queryParameters: {'token': token},
+    );
+    final response = await http.delete(
+      uri,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $session',
+      },
+    ).timeout(const Duration(seconds: 8));
+    if (response.statusCode >= 400) {
+      throw Exception('delete device-token ${response.statusCode}');
+    }
   }
 
   Future<String?> _readNativePendingToken() async {
@@ -464,6 +546,9 @@ class PushNotificationService {
         platform: _platformLabel() ?? 'unknown',
       );
       await _clearNativePendingToken();
+      _lastRegisteredKey = '$phone|$token';
+      _lastRegisteredAt = DateTime.now();
+      _tokenRevoked = false;
       debugPrint('Push: token registered for $phone');
       return true;
     } catch (error) {
@@ -537,7 +622,7 @@ class PushNotificationService {
       onIncomingCall?.call(Map<String, dynamic>.from(message.data));
     }
 
-    await PushNotificationInbox.handleIncoming(message);
+    await PushNotificationInbox.handleIncoming(message, foreground: true);
 
     onForegroundInApp?.call(message);
 
@@ -576,19 +661,24 @@ class PushNotificationService {
   }
 
   void _handleOpenedMessage(RemoteMessage message) {
-    debugPrint('Push: opened ${message.data}');
+    _handleOpenedData(Map<String, dynamic>.from(message.data));
+  }
+
+  /// فتح إشعار (نظام أو محلي) — التوجيه نفسه في الحالتين.
+  void _handleOpenedData(Map<String, dynamic> data) {
+    debugPrint('Push: opened $data');
     unawaited(PushNotificationInbox.clearUnread());
     unawaited(PushNotificationInbox.onCourierStatusPush?.call());
-    final category = message.data['category']?.toString() ?? '';
+    final category = data['category']?.toString() ?? '';
     if (category == 'taxi') {
-      unawaited(PushNotificationInbox.onTaxiStatusPush
-          ?.call(Map<String, dynamic>.from(message.data)));
+      unawaited(PushNotificationInbox.onTaxiStatusPush?.call(data));
     }
 
     // إبلاغ الـ Provider بفتح إشعار للقيام بالتوجيه
-    _lastOpenedNotificationData = message.data;
     if (_onNotificationOpened != null) {
-      _onNotificationOpened!(message.data);
+      _onNotificationOpened!(data);
+    } else {
+      _lastOpenedNotificationData = data;
     }
   }
 
