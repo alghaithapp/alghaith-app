@@ -124,3 +124,12 @@ test('low stock, sold out last, expired quantity removed or hidden', () => {
   assert.equal(byId[1].storefront.soldOut, true);
   assert.equal(out.storefront.isOpen, false);
 });
+
+test('other stores food items are hidden from the catalog, market ones stay', () => {
+  const { isOtherGroceryProduct } = require('../supabase_repo/grocery_market');
+  const market = new Set(['+9647700000001']);
+  assert.equal(isOtherGroceryProduct({ sub_category: 'food_items', phone: '+9647711111111' }, market), true);
+  assert.equal(isOtherGroceryProduct({ sub_category: 'food_items', phone: '+9647700000001' }, market), false);
+  assert.equal(isOtherGroceryProduct({ sub_category: 'home_goods', phone: '+9647711111111' }, market), false);
+  assert.equal(isOtherGroceryProduct({ category: 'restaurant', phone: '+9647711111111' }, market), false);
+});

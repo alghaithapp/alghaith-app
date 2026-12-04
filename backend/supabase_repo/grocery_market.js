@@ -51,6 +51,13 @@ function isGroceryMarketSection(subCategoryId) {
   return String(subCategoryId || '').trim() === GROCERY_MARKET_SUB_CATEGORY;
 }
 
+/** منتج «مواد غذائية» لمتجر غير ماركت الغيث — لا يظهر في الكتالوج والبحث. */
+function isOtherGroceryProduct(row, marketPhones) {
+  if (!isGroceryMarketSection(row?.sub_category ?? row?.subCategory)) return false;
+  const phone = String(row?.phone || row?.merchant_phone || row?.merchantPhone || '').trim();
+  return !marketPhones.has(phone);
+}
+
 function resetMarketPhonesCache() {
   cached = { at: 0, phones: null };
 }
@@ -219,6 +226,7 @@ module.exports = {
   listMarketStorePhones,
   onlyMarketStores,
   isGroceryMarketSection,
+  isOtherGroceryProduct,
   resetMarketPhonesCache,
   readSections,
   readDelivery,

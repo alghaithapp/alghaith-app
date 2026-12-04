@@ -3821,10 +3821,15 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
     getEdenPrintingStoreNameForPhone,
   } = require('../lib/eden_printing');
 
+  // «مواد غذائية» لماركت الغيث وحده — منتجات المتاجر الأخرى فيها لا تظهر في البحث والكتالوج.
+  const groceryMarket = require('./grocery_market');
+  const marketPhones = await groceryMarket.listMarketStorePhones();
+
   const nowMs = Date.now();
   return mergedProducts
     .filter((row) => {
       if (row.is_available === false) return false;
+      if (groceryMarket.isOtherGroceryProduct(row, marketPhones)) return false;
   if (
     row.stock_quantity !== null &&
     row.stock_quantity !== undefined &&
