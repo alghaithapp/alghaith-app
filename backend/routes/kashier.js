@@ -313,7 +313,7 @@ function requireProductEditor(req, res) {
 }
 
 // موظف الإدخال يرى المنتجات فقط: لا بيع ولا طلبات ولا تقارير.
-const STOCK_ROLE_PATHS = [/^\/me\/?$/, /^\/products(\/.*)?$/];
+const STOCK_ROLE_PATHS = [/^\/me\/?$/, /^\/products(\/.*)?$/, /^\/stock-alerts\/?$/];
 
 // توكن الموظف يبطل فوراً عند إيقافه أو تغيير كلمة مروره.
 router.use(async (req, res, next) => {
@@ -721,6 +721,30 @@ router.put('/products/:id', async (req, res) => {
     return res.json(await market.updateProduct(phone, req.params.id, req.body || {}));
   } catch (error) {
     return sendError(res, error, 'product update');
+  }
+});
+
+// حد تنبيه «قارب على النفاد» العام للمتجر (حد كل منتج يُعدّل من PUT /products/:id).
+router.get('/stock-alerts', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const store = await market.requirePosStore(phone);
+    return res.json({ defaultAt: store.stockAlerts.defaultAt });
+  } catch (error) {
+    return sendError(res, error, 'stock alerts');
+  }
+});
+
+router.put('/stock-alerts', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireProductEditor(req, res)) return;
+    const alerts = await market.saveStockAlerts(phone, { defaultAt: req.body?.defaultAt });
+    return res.json({ defaultAt: alerts.defaultAt });
+  } catch (error) {
+    return sendError(res, error, 'stock alerts save');
   }
 });
 

@@ -74,6 +74,62 @@ function clearLoginFailures(key) {
 
 const storeCache = new Map();
 
+// ── تنبيه المخزون: حد عام للمتجر، وحد خاص لأي منتج (في pos_config.stockAlerts) ──
+
+const DEFAULT_LOW_STOCK_AT = 5;
+
+function cleanAlertAt(raw) {
+  const n = Number.parseInt(String(raw), 10);
+  if (!Number.isFinite(n) || n < 0 || n > 9999) throw new KashierError('حد التنبيه رقم من 0 إلى 9999.');
+  return n;
+}
+
+function readStockAlerts(config) {
+  const raw = config && typeof config.stockAlerts === 'object' && config.stockAlerts ? config.stockAlerts : {};
+  let defaultAt = DEFAULT_LOW_STOCK_AT;
+  try {
+    if (raw.defaultAt !== undefined) defaultAt = cleanAlertAt(raw.defaultAt);
+  } catch {
+    defaultAt = DEFAULT_LOW_STOCK_AT;
+  }
+  const byProduct = {};
+  if (raw.byProduct && typeof raw.byProduct === 'object') {
+    for (const [id, value] of Object.entries(raw.byProduct)) {
+      const n = Number.parseInt(String(value), 10);
+      if (Number.isFinite(n) && n >= 0 && n <= 9999) byProduct[id] = n;
+    }
+  }
+  return { defaultAt, byProduct };
+}
+
+/** يحفظ حد التنبيه العام أو حد منتج واحد (null = يرجع للحد العام). */
+async function saveStockAlerts(merchantPhone, { defaultAt, productId, productAt } = {}) {
+  const store = await requirePosStore(merchantPhone);
+  return withStoreProductLock(`alerts:${store.phone}`, async () => {
+    const { data, error } = await assertSupabaseAdmin()
+      .from('merchant_profiles')
+      .select('pos_config')
+      .eq('phone', store.phone)
+      .maybeSingle();
+    if (error) throw error;
+    const config = data?.pos_config && typeof data.pos_config === 'object' ? { ...data.pos_config } : {};
+    const alerts = readStockAlerts(config);
+    if (defaultAt !== undefined) alerts.defaultAt = cleanAlertAt(defaultAt);
+    if (productId) {
+      if (productAt === null || productAt === '') delete alerts.byProduct[String(productId)];
+      else alerts.byProduct[String(productId)] = cleanAlertAt(productAt);
+    }
+    config.stockAlerts = alerts;
+    const { error: saveError } = await assertSupabaseAdmin()
+      .from('merchant_profiles')
+      .update({ pos_config: config })
+      .eq('phone', store.phone);
+    if (saveError) throw saveError;
+    storeCache.delete(store.phone);
+    return alerts;
+  });
+}
+
 async function getStore(merchantPhone) {
   const phone = await resolvePhoneKey(merchantPhone);
   const cached = storeCache.get(phone);
@@ -92,6 +148,7 @@ async function getStore(merchantPhone) {
         posEnabled: data.pos_enabled === true,
         selfManaged: data.pos_enabled === true && config.selfManagedOrders === true,
         appName: String(config.appName || ''),
+        stockAlerts: readStockAlerts(config),
       }
     : null;
   storeCache.set(phone, { at: Date.now(), store });
@@ -688,7 +745,14 @@ async function listStoreProducts(merchantPhone) {
     rows.push(...(data || []));
     if (!data || data.length < PRODUCT_PAGE) break;
   }
-  return rows.map(mapStoreProduct);
+  return rows.map((row) => withAlert(mapStoreProduct(row), store.stockAlerts));
+}
+
+/** الحد الذي يُعدّ عنده المنتج «قارب على النفاد». */
+function withAlert(product, alerts) {
+  const a = alerts || { defaultAt: DEFAULT_LOW_STOCK_AT, byProduct: {} };
+  const own = a.byProduct[product.id];
+  return { ...product, lowStockAt: own ?? a.defaultAt, lowStockOwn: own !== undefined };
 }
 
 function cleanProductName(raw) {
@@ -790,7 +854,7 @@ async function createProduct(merchantPhone, input = {}, saveProduct) {
       sub_category: subCategory,
       is_available: quantity > 0,
     });
-    return mapStoreProduct(saved || {});
+    return withAlert(mapStoreProduct(saved || {}), store.stockAlerts);
   });
 }
 
@@ -822,7 +886,7 @@ async function receiveStock(merchantPhone, productId, rawQuantity) {
     if (saveError) throw saveError;
     if (saved) {
       await invalidateCatalogCaches();
-      return { product: mapStoreProduct(saved), added: quantity };
+      return { product: withAlert(mapStoreProduct(saved), store.stockAlerts), added: quantity };
     }
   }
   throw new KashierError('المنتج يتغيّر الآن. حاول مجدداً.', 409);
@@ -858,6 +922,11 @@ async function updateProduct(merchantPhone, productId, input = {}) {
     if (input.isAvailable !== undefined && patch.is_available === undefined) {
       patch.is_available = input.isAvailable === true;
     }
+    let alerts = store.stockAlerts;
+    if (input.lowStockAt !== undefined) {
+      alerts = await saveStockAlerts(store.phone, { productId: product.id, productAt: input.lowStockAt });
+      if (!Object.keys(patch).length) return withAlert(product, alerts);
+    }
     if (!Object.keys(patch).length) throw new KashierError('لا يوجد تعديل.');
     patch.updated_at = new Date().toISOString();
     const { data, error } = await assertSupabaseAdmin()
@@ -869,11 +938,14 @@ async function updateProduct(merchantPhone, productId, input = {}) {
     if (error) throw error;
     if (!data) throw new KashierError('تعذّر حفظ المنتج.');
     await invalidateCatalogCaches();
-    return mapStoreProduct(data);
+    return withAlert(mapStoreProduct(data), alerts);
   });
 }
 
 module.exports = {
+  saveStockAlerts,
+  readStockAlerts,
+  DEFAULT_LOW_STOCK_AT,
   KashierError,
   PASSWORD_MIN,
   baghdadToday,

@@ -28,7 +28,8 @@ const market = require('../supabase_repo/kashier_market');
 const sales = [];
 Object.assign(market, {
   getStore: async () => ({ phone: STORE, posEnabled: true, selfManaged: true, storeName: 'الغيث' }),
-  requirePosStore: async () => ({ phone: STORE, posEnabled: true, selfManaged: true, storeName: 'الغيث' }),
+  requirePosStore: async () => ({ phone: STORE, posEnabled: true, selfManaged: true, storeName: 'الغيث', stockAlerts: { defaultAt: 5, byProduct: {} } }),
+  saveStockAlerts: async (_p, { defaultAt }) => ({ defaultAt: Number(defaultAt), byProduct: {} }),
   assertStaffTokenValid: async ({ staffId }) => {
     if (staffId === 'gone') throw new market.KashierError('انتهت جلسة الموظف. سجّل الدخول مجدداً.', 401);
   },
@@ -168,4 +169,9 @@ test('موظف الإدخال يدخل المنتجات فقط، والكاشي�
   assert.equal((await call('a', 'POST', '/kashier/products/p1/receive', { quantity: 5 })).status, 403);
   assert.equal((await call('manager', 'POST', '/kashier/products', { nameAr: 'شاي' })).status, 200);
   assert.equal((await call('manager', 'POST', '/kashier/products/p1/receive', { quantity: 2 })).status, 200);
+  // حد تنبيه المخزون: يراه الجميع، ويغيّره المدير وموظف الإدخال فقط.
+  assert.equal((await call('a', 'GET', '/kashier/stock-alerts')).body.defaultAt, 5);
+  assert.equal((await call('k', 'PUT', '/kashier/stock-alerts', { defaultAt: 8 })).body.defaultAt, 8);
+  assert.equal((await call('manager', 'PUT', '/kashier/stock-alerts', { defaultAt: 4 })).status, 200);
+  assert.equal((await call('a', 'PUT', '/kashier/stock-alerts', { defaultAt: 1 })).status, 403);
 });

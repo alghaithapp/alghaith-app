@@ -318,3 +318,32 @@ test('استلام البضاعة يضيف للمخزون، والتعديل ي�
   assert.equal(edited.price, 750);
   assert.equal(edited.barcode, '333');
 });
+
+test('حد تنبيه المخزون: عام للمتجر وخاص لكل منتج', async () => {
+  reset();
+  tables.merchant_products = [
+    { id: 'p1', phone: STORE, name_ar: 'رز', price: 2500, stock_quantity: 8, created_at: '2026-01-01' },
+    { id: 'p2', phone: STORE, name_ar: 'ملح', price: 500, stock_quantity: 2, created_at: '2026-01-02' },
+  ];
+  let list = await market.listStoreProducts(STORE);
+  assert.deepEqual(list.map((p) => p.lowStockAt), [5, 5]);
+
+  await market.saveStockAlerts(STORE, { defaultAt: 3 });
+  const edited = await market.updateProduct(STORE, 'p1', { lowStockAt: 10 });
+  assert.equal(edited.lowStockAt, 10);
+  assert.equal(edited.lowStockOwn, true);
+  assert.equal(tables.merchant_products[0].updated_at, undefined, 'حد التنبيه وحده لا يغيّر صف المنتج');
+  // الإعدادات الأخرى في pos_config تبقى كما هي.
+  assert.equal(tables.merchant_profiles[0].pos_config.selfManagedOrders, true);
+
+  list = await market.listStoreProducts(STORE);
+  assert.deepEqual(list.map((p) => [p.id, p.lowStockAt]), [['p1', 10], ['p2', 3]]);
+
+  // null يرجع المنتج للحد العام.
+  await market.updateProduct(STORE, 'p1', { lowStockAt: null });
+  list = await market.listStoreProducts(STORE);
+  assert.equal(list[0].lowStockAt, 3);
+  assert.equal(list[0].lowStockOwn, false);
+
+  await assert.rejects(market.saveStockAlerts(STORE, { defaultAt: -1 }), /حد التنبيه/);
+});
