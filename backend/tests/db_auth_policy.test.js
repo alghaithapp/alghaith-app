@@ -31,6 +31,7 @@ function mockRes() {
 test('public db paths allowlist is explicit', () => {
   assert.equal(isPublicDbPath('/professionals'), true);
   assert.equal(isPublicDbPath('/validate-promo'), true);
+  assert.equal(isPublicDbPath('/grocery-market'), true);
   assert.equal(isPublicDbPath('/admin/notifications'), false);
   assert.equal(isPublicDbPath('/customer/global-stores'), true);
   assert.equal(isPublicDbPath('/customer/global-store/store-1'), true);
