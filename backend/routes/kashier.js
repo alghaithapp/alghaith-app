@@ -313,7 +313,7 @@ function requireProductEditor(req, res) {
 }
 
 // موظف الإدخال يرى المنتجات فقط: لا بيع ولا طلبات ولا تقارير.
-const STOCK_ROLE_PATHS = [/^\/me\/?$/, /^\/products(\/.*)?$/, /^\/stock-alerts\/?$/];
+const STOCK_ROLE_PATHS = [/^\/me\/?$/, /^\/products(\/.*)?$/, /^\/stock-alerts\/?$/, /^\/notices(\/.*)?$/];
 
 // توكن الموظف يبطل فوراً عند إيقافه أو تغيير كلمة مروره.
 router.use(async (req, res, next) => {
@@ -694,7 +694,9 @@ router.post('/products', async (req, res) => {
     if (!phone) return;
     if (!requireProductEditor(req, res)) return;
     const { saveMerchantProduct } = require('../supabase_repo/merchants');
-    return res.json(await market.createProduct(phone, req.body || {}, saveMerchantProduct));
+    return res.json(
+      await market.createProduct(phone, req.body || {}, saveMerchantProduct, market.actorOf(staffOf(req))),
+    );
   } catch (error) {
     return sendError(res, error, 'product create');
   }
@@ -706,7 +708,12 @@ router.post('/products/:id/receive', async (req, res) => {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     if (!requireProductEditor(req, res)) return;
-    return res.json(await market.receiveStock(phone, req.params.id, req.body?.quantity));
+    return res.json(
+      await market.receiveStock(phone, req.params.id, req.body?.quantity, {
+        expiresOn: req.body?.expiresOn,
+        actor: market.actorOf(staffOf(req)),
+      }),
+    );
   } catch (error) {
     return sendError(res, error, 'product receive');
   }
@@ -718,9 +725,68 @@ router.put('/products/:id', async (req, res) => {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     if (!requireProductEditor(req, res)) return;
-    return res.json(await market.updateProduct(phone, req.params.id, req.body || {}));
+    return res.json(
+      await market.updateProduct(phone, req.params.id, req.body || {}, market.actorOf(staffOf(req))),
+    );
   } catch (error) {
     return sendError(res, error, 'product update');
+  }
+});
+
+/** تواريخ انتهاء صلاحية المنتج: [{on, qty}]. */
+router.put('/products/:id/expiry', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireProductEditor(req, res)) return;
+    return res.json(await market.setExpiryBatches(phone, req.params.id, req.body?.batches));
+  } catch (error) {
+    return sendError(res, error, 'product expiry');
+  }
+});
+
+/** عرض خصم (المدير): { kind: 'percent'|'amount', value, endsOn? }. */
+router.post('/products/:id/offer', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireManager(req, res)) return;
+    return res.json(await market.setOffer(phone, req.params.id, req.body || {}, market.actorOf(null)));
+  } catch (error) {
+    return sendError(res, error, 'offer set');
+  }
+});
+
+router.delete('/products/:id/offer', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireManager(req, res)) return;
+    return res.json(await market.endOffer(phone, req.params.id, market.actorOf(null)));
+  } catch (error) {
+    return sendError(res, error, 'offer end');
+  }
+});
+
+// ── الإشعارات: لكل دور ما يخصه، وحالة القراءة لكل مستخدم ──
+
+router.get('/notices', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    return res.json(await market.listNotices(phone, staffOf(req)));
+  } catch (error) {
+    return sendError(res, error, 'notices');
+  }
+});
+
+router.post('/notices/seen', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    return res.json(await market.markNoticesSeen(phone, staffOf(req)));
+  } catch (error) {
+    return sendError(res, error, 'notices seen');
   }
 });
 
@@ -730,7 +796,7 @@ router.get('/stock-alerts', async (req, res) => {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const store = await market.requirePosStore(phone);
-    return res.json({ defaultAt: store.stockAlerts.defaultAt });
+    return res.json({ defaultAt: store.stockAlerts.defaultAt, expiryWarnDays: store.expiry.warnDays });
   } catch (error) {
     return sendError(res, error, 'stock alerts');
   }
@@ -741,8 +807,11 @@ router.put('/stock-alerts', async (req, res) => {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     if (!requireProductEditor(req, res)) return;
-    const alerts = await market.saveStockAlerts(phone, { defaultAt: req.body?.defaultAt });
-    return res.json({ defaultAt: alerts.defaultAt });
+    const alerts = await market.saveStockAlerts(phone, {
+      defaultAt: req.body?.defaultAt,
+      expiryWarnDays: req.body?.expiryWarnDays,
+    });
+    return res.json({ defaultAt: alerts.defaultAt, expiryWarnDays: alerts.expiryWarnDays });
   } catch (error) {
     return sendError(res, error, 'stock alerts save');
   }

@@ -28,8 +28,24 @@ const market = require('../supabase_repo/kashier_market');
 const sales = [];
 Object.assign(market, {
   getStore: async () => ({ phone: STORE, posEnabled: true, selfManaged: true, storeName: 'الغيث' }),
-  requirePosStore: async () => ({ phone: STORE, posEnabled: true, selfManaged: true, storeName: 'الغيث', stockAlerts: { defaultAt: 5, byProduct: {} } }),
-  saveStockAlerts: async (_p, { defaultAt }) => ({ defaultAt: Number(defaultAt), byProduct: {} }),
+  requirePosStore: async () => ({
+    phone: STORE,
+    posEnabled: true,
+    selfManaged: true,
+    storeName: 'الغيث',
+    stockAlerts: { defaultAt: 5, byProduct: {} },
+    expiry: { warnDays: 10, byProduct: {} },
+  }),
+  saveStockAlerts: async (_p, { defaultAt, expiryWarnDays }) => ({
+    defaultAt: Number(defaultAt ?? 5),
+    byProduct: {},
+    expiryWarnDays: Number(expiryWarnDays ?? 10),
+  }),
+  setExpiryBatches: async (_p, id, batches) => ({ id, batches }),
+  setOffer: async (_p, id, body) => ({ id, offer: body }),
+  endOffer: async (_p, id) => ({ id }),
+  listNotices: async (_p, staff) => ({ items: [], who: staff ? staff.staffId : 'manager' }),
+  markNoticesSeen: async () => ({ seenAt: 'now' }),
   assertStaffTokenValid: async ({ staffId }) => {
     if (staffId === 'gone') throw new market.KashierError('انتهت جلسة الموظف. سجّل الدخول مجدداً.', 401);
   },
@@ -173,5 +189,25 @@ test('موظف الإدخال يدخل المنتجات فقط، والكاشي�
   assert.equal((await call('a', 'GET', '/kashier/stock-alerts')).body.defaultAt, 5);
   assert.equal((await call('k', 'PUT', '/kashier/stock-alerts', { defaultAt: 8 })).body.defaultAt, 8);
   assert.equal((await call('manager', 'PUT', '/kashier/stock-alerts', { defaultAt: 4 })).status, 200);
+  assert.equal((await call('a', 'GET', '/kashier/stock-alerts')).body.expiryWarnDays, 10);
+  assert.equal((await call('manager', 'PUT', '/kashier/stock-alerts', { expiryWarnDays: 7 })).body.expiryWarnDays, 7);
+});
+
+test('الصلاحية للمدير وموظف الإدخال، والعروض للمدير فقط، والإشعارات للجميع', async () => {
+  const batches = [{ on: '2027-01-01', qty: 3 }];
+  assert.equal((await call('k', 'PUT', '/kashier/products/p1/expiry', { batches })).status, 200);
+  assert.equal((await call('manager', 'PUT', '/kashier/products/p1/expiry', { batches })).status, 200);
+  assert.equal((await call('a', 'PUT', '/kashier/products/p1/expiry', { batches })).status, 403);
+  const offer = { kind: 'percent', value: 10 };
+  assert.equal((await call('manager', 'POST', '/kashier/products/p1/offer', offer)).body.offer.value, 10);
+  assert.equal((await call('manager', 'DELETE', '/kashier/products/p1/offer')).status, 200);
+  for (const who of ['a', 'k']) {
+    assert.equal((await call(who, 'POST', '/kashier/products/p1/offer', offer)).status, 403, who);
+    assert.equal((await call(who, 'DELETE', '/kashier/products/p1/offer')).status, 403, who);
+  }
+  for (const who of ['manager', 'a', 'k']) {
+    assert.equal((await call(who, 'GET', '/kashier/notices')).body.who, who);
+    assert.equal((await call(who, 'POST', '/kashier/notices/seen', {})).status, 200, who);
+  }
   assert.equal((await call('a', 'PUT', '/kashier/stock-alerts', { defaultAt: 1 })).status, 403);
 });
