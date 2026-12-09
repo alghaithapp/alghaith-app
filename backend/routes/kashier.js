@@ -752,6 +752,21 @@ router.put('/products/:id', async (req, res) => {
   }
 });
 
+/** صورة المنتج: من حاسوب الكاشير أو من هاتف موظف الإدخال/المدير. */
+router.post('/products/:id/image', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireProductEditor(req, res)) return;
+    const base64 = req.body?.imageBase64 ?? req.body?.image_base64;
+    return res.json(
+      await market.setProductImage(phone, req.params.id, base64, market.actorOf(staffOf(req))),
+    );
+  } catch (error) {
+    return sendError(res, error, 'product image');
+  }
+});
+
 /** البيع بالوزن: رقم الصنف في ميزان الباركود (فارغ = بالقطعة). */
 router.put('/products/:id/scale', async (req, res) => {
   try {

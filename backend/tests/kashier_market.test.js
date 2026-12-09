@@ -657,3 +657,25 @@ test('البيع بالوزن: الكمية بالغرام والسعر للكي
   assert.throws(() => posConfig.cleanScaleCode('123456'), /رقم الميزان/);
   assert.deepEqual(posConfig.readScale({ scale: { byProduct: { a: '7', b: 'x' } } }), { byProduct: { a: '00007' } });
 });
+
+test('رفع صورة المنتج من الكاشير أو الهاتف يعيده للمراجعة', async () => {
+  reset();
+  tables.merchant_products = [
+    { id: 'p9', phone: STORE, name_ar: 'زيت', price: 4000, stock_quantity: 3, barcode: '6281000000099', image: '', is_approved: false, approval_status: 'awaiting_image', created_at: '2026-01-01' },
+  ];
+  const uploads = [];
+  const media = {
+    decodeBase64Image: (v) => (v ? Buffer.from(String(v), 'base64') : null),
+    uploadMediaWithVariants: async (opts) => { uploads.push(opts); return { url: 'https://cdn/x/256.webp' }; },
+  };
+  const img = Buffer.alloc(500, 7).toString('base64');
+  await assert.rejects(market.setProductImage(STORE, 'p9', '', market.actorOf(null), { media }), /صورة صالحة/);
+  await assert.rejects(market.setProductImage(STORE, 'nope', img, market.actorOf(null), { media }), /غير موجود/);
+  const p = await market.setProductImage(STORE, 'p9', `data:image/png;base64,${img}`, market.actorOf(null), { media });
+  assert.equal(p.image, 'https://cdn/x/256.webp');
+  assert.equal(p.appStatus, 'pending');
+  assert.equal(uploads[0].ownerType, 'product');
+  assert.equal(tables.merchant_products[0].image_url, 'https://cdn/x/256.webp');
+  assert.equal(tables.merchant_products[0].approval_status, 'pending');
+  await assert.rejects(market.setProductImage('+9647700000099', 'p9', img, market.actorOf(null), { media }));
+});

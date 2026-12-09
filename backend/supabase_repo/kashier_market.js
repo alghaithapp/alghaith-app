@@ -1646,6 +1646,59 @@ async function receiveStock(merchantPhone, productId, rawQuantity, { expiresOn: 
 }
 
 /** تعديل الاسم والسعر والكمية والباركود والتوفر لمنتج موجود. */
+/** صورة المنتج من الكاشير أو الهاتف: تُرفع للتخزين ويعود المنتج للمراجعة قبل نشره في التطبيق. */
+const PRODUCT_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+
+async function setProductImage(merchantPhone, productId, imageBase64, actor = actorOf(null), deps = {}) {
+  const store = await requirePosStore(merchantPhone);
+  const media = deps.media || require('../services/media_service');
+  const buffer = media.decodeBase64Image(imageBase64);
+  if (!buffer || buffer.length < 100) throw new KashierError('اختر صورة صالحة.');
+  if (buffer.length > PRODUCT_IMAGE_MAX_BYTES) throw new KashierError('الصورة كبيرة جداً (الحد 8 ميغابايت).');
+  const product = await findStoreProduct(store, productId);
+  let uploaded;
+  try {
+    uploaded = await media.uploadMediaWithVariants({
+      phone: store.phone,
+      buffer,
+      ownerType: 'product',
+      ownerId: store.phone,
+      role: 'product',
+    });
+  } catch (error) {
+    console.error('kashier product image upload error:', error?.message || error);
+    throw new KashierError('تعذّر رفع الصورة. تأكد أنها صورة (JPG أو PNG) وحاول مجدداً.', 400);
+  }
+  const url = String(uploaded?.url || uploaded?.original || '').trim();
+  if (!url) throw new KashierError('تعذّر رفع الصورة. حاول مجدداً.', 500);
+  const { data, error } = await assertSupabaseAdmin()
+    .from('merchant_products')
+    .update({
+      image_url: url,
+      image: url,
+      is_approved: false,
+      approval_status: 'pending',
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', product.id)
+    .in('phone', phonesOf(store))
+    .select(PRODUCT_COLUMNS)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new KashierError('المنتج غير موجود في متجرك.', 404);
+  await invalidateCatalogCaches();
+  if (actor.role !== 'manager') {
+    await notify(store.phone, {
+      kind: 'product',
+      text: `${actor.name} أضاف صورة لـ «${product.nameAr}»`,
+      roles: ['manager'],
+      by: actor.key,
+      productId: product.id,
+    });
+  }
+  return decorate(mapStoreProduct(data), await requirePosStore(store.phone));
+}
+
 async function updateProduct(merchantPhone, productId, input = {}, actor = actorOf(null)) {
   const store = await requirePosStore(merchantPhone);
   return withStoreProductLock(store.phone, async () => {
@@ -2185,6 +2238,7 @@ module.exports = {
   listSales,
   buildReport,
   updateProduct,
+  setProductImage,
   listStoreProducts,
   listStoreProductsByIds,
   listReturns,
