@@ -73,7 +73,7 @@ npm run dev
 
 - Codemagic (`codemagic.yaml`) — CI/CD build pipeline
 - Vercel (`website/vercel.json`, root `vercel.json`) — website + admin dashboard (`/admin`)
-- Railway (`backend/railway.toml`) — **Node.js API only** (see below)
+- Railway (settings in the Railway dashboard: Nixpacks, `npm start`, root `backend/`) — **Node.js API only** (see below)
 - Cloudflare Worker (`cloudflare_worker.js`, `wrangler.toml`) — edge script
 
 ## Railway backend deployment
