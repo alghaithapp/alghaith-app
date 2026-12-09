@@ -13,13 +13,15 @@ function fakeQuery(name) {
   let limit = Infinity;
   let order = null;
   let offset = 0;
+  let countHead = false;
   const q = {
-    select() { return q; },
+    select(_cols, opts = {}) { countHead = opts.count === 'exact' && opts.head === true; return q; },
     eq(c, v) { filters.push((r) => r[c] === v); return q; },
     neq(c, v) { filters.push((r) => r[c] !== v); return q; },
     is(c, v) { filters.push((r) => (r[c] ?? null) === v); return q; },
     gte(c, v) { filters.push((r) => String(r[c]) >= v); return q; },
     lt(c, v) { filters.push((r) => String(r[c]) < v); return q; },
+    gt(c, v) { filters.push((r) => r[c] !== undefined && r[c] !== null && String(r[c]) > v); return q; },
     in(c, v) { filters.push((r) => v.includes(r[c])); return q; },
     order(c, o = {}) { order = [c, o.ascending !== false]; return q; },
     limit(n) { limit = n; return q; },
@@ -40,6 +42,7 @@ function fakeQuery(name) {
       return { data: single ? row : [row], error: null };
     }
     let matched = rows().filter((r) => filters.every((f) => f(r)));
+    if (countHead && mode === 'select') return { data: null, count: matched.length, error: null };
     if (mode === 'update') {
       matched.forEach((r) => Object.assign(r, payload));
       return { data: single ? matched[0] || null : matched, error: null };
@@ -61,6 +64,8 @@ const market = require('../supabase_repo/kashier_market');
 const { verifyPin } = require('../supabase_repo/kashier_staff');
 
 const STORE = '+9647700000027';
+// الصلاحية إجبارية عند الإدخال والاستلام.
+const EXP = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
 function reset() {
   for (const k of Object.keys(tables)) delete tables[k];
   tables.merchant_profiles = [
@@ -180,7 +185,7 @@ test('الدوام والمبيعات والتقرير منفصلة لكل مو�
   const ali = { staffId: aliRow.id, displayName: 'علي' };
   const sara = { staffId: saraRow.id, displayName: 'سارة' };
 
-  await assert.rejects(market.recordSale(STORE, ali, { items: [{ productId: 'p1' }] }, products), /افتح دوامك/);
+  await assert.rejects(market.recordSale(STORE, ali, { items: [{ productId: 'p1' }] }, products), /افتح النظام/);
   await market.openStaffShift(STORE, ali, 10000);
   await market.openStaffShift(STORE, sara, 5000);
   assert.equal((await market.openStaffShift(STORE, ali, 999)).opening_cash, 10000);
@@ -227,7 +232,7 @@ test('الدوام والمبيعات والتقرير منفصلة لكل مو�
   assert.equal(closed.closing_cash, 13500);
   assert.equal(await market.getOpenStaffShift(STORE, ali.staffId), null);
   assert.ok(await market.getOpenStaffShift(STORE, sara.staffId));
-  await assert.rejects(market.closeStaffShift(STORE, ali, 0), /لا يوجد دوام/);
+  await assert.rejects(market.closeStaffShift(STORE, ali, 0), /النظام مغلق/);
 });
 
 test('المدير يعدّل منتجاً من متجره فقط', async () => {
@@ -276,21 +281,25 @@ test('إدخال منتج بالباركود أو بباركود مولّد، و
   assert.equal(list.find((p) => p.id === 'p2').appStatus, 'needs_image');
   assert.equal(list.find((p) => p.id === 'p2').stockQuantity, null);
 
-  const scanned = await market.createProduct(STORE, { nameAr: ' شاي  أحمد ', price: '3000', quantity: '24', barcode: '6290000000017' }, save);
+  const scanned = await market.createProduct(STORE, { nameAr: ' شاي  أحمد ', price: '3000', quantity: '24', barcode: '6290000000017', expiresOn: EXP }, save);
   assert.equal(scanned.nameAr, 'شاي أحمد');
   assert.equal(scanned.barcode, '6290000000017');
   assert.equal(scanned.stockQuantity, 24);
   assert.equal(saved[0].category, 'product');
   assert.equal(saved[0].sub_category, 'food_items');
 
-  await assert.rejects(market.createProduct(STORE, { nameAr: 'آخر', price: 1, quantity: 1, barcode: '6281000000011' }, save), /رز/);
-  await assert.rejects(market.createProduct(STORE, { nameAr: 'بلا سعر', price: 0, quantity: 1 }, save), /سعر/);
+  await assert.rejects(market.createProduct(STORE, { nameAr: 'آخر', price: 1, quantity: 1, barcode: '6281000000011', expiresOn: EXP }, save), /رز/);
+  await assert.rejects(market.createProduct(STORE, { nameAr: 'بلا سعر', price: 0, quantity: 1, expiresOn: EXP }, save), /سعر/);
 
-  const generated = await market.createProduct(STORE, { nameAr: 'خبز', price: 250, quantity: 0, subCategory: 'grocery' }, save);
+  // المنزلية بلا صلاحية: لا يُطلب تاريخ انتهاء.
+  const generated = await market.createProduct(STORE, { nameAr: 'منظف', price: 250, quantity: 0, subCategory: 'home_goods' }, save);
   assert.match(generated.barcode, /^20\d{11}$/);
   assert.equal(generated.barcode.slice(-1), market.ean13CheckDigit(generated.barcode.slice(0, 12)));
   assert.equal(saved[1].is_available, false);
-  assert.equal(saved[1].sub_category, 'grocery');
+  assert.equal(saved[1].sub_category, 'home_goods');
+  assert.equal(saved[0].sub_category, 'food_items');
+  await assert.rejects(market.createProduct(STORE, { nameAr: 'عصير', price: 500, quantity: 1, subCategory: 'meat', expiresOn: EXP }, save), /غذائية أو منزلية/);
+  await assert.rejects(market.createProduct(STORE, { nameAr: 'عصير', price: 500, quantity: 1, subCategory: 'food_items' }, save), /تاريخ انتهاء/);
 
   // الباركود المولّد لا يكرر رمزاً موجوداً.
   let n = 0;
@@ -305,12 +314,12 @@ test('استلام البضاعة يضيف للمخزون، والتعديل ي�
     { id: 'p2', phone: STORE, name_ar: 'ملح', price: 500, stock_quantity: null, barcode: '222', created_at: '2026-01-02' },
     { id: 'x9', phone: '+9647700000099', name_ar: 'لغيري', price: 1, stock_quantity: 1, created_at: '2026-01-03' },
   ];
-  const r = await market.receiveStock(STORE, 'p1', '10');
+  const r = await market.receiveStock(STORE, 'p1', '10', { expiresOn: EXP });
   assert.equal(r.product.stockQuantity, 14);
   assert.equal(tables.merchant_products[0].is_available, true);
-  assert.equal((await market.receiveStock(STORE, 'p2', 3)).product.stockQuantity, 3);
+  assert.equal((await market.receiveStock(STORE, 'p2', 3, { expiresOn: EXP })).product.stockQuantity, 3);
   await assert.rejects(market.receiveStock(STORE, 'p1', 0), /كمية/);
-  await assert.rejects(market.receiveStock(STORE, 'x9', 5), /غير موجود/);
+  await assert.rejects(market.receiveStock(STORE, 'x9', 5, { expiresOn: EXP }), /غير موجود/);
 
   await assert.rejects(market.updateProduct(STORE, 'p2', { barcode: '111' }), /رز/);
   const edited = await market.updateProduct(STORE, 'p2', { nameAr: 'ملح طعام', price: 750, barcode: '333' });
@@ -332,7 +341,8 @@ test('حد تنبيه المخزون: عام للمتجر وخاص لكل منت
   const edited = await market.updateProduct(STORE, 'p1', { lowStockAt: 10 });
   assert.equal(edited.lowStockAt, 10);
   assert.equal(edited.lowStockOwn, true);
-  assert.equal(tables.merchant_products[0].updated_at, undefined, 'حد التنبيه وحده لا يغيّر صف المنتج');
+  assert.equal(tables.merchant_products[0].price, 2500, 'حد التنبيه وحده لا يغيّر السعر');
+  assert.ok(tables.merchant_products[0].updated_at, 'لكنه يحدّث وقت التعديل لتلتقطه مزامنة الأجهزة');
   // الإعدادات الأخرى في pos_config تبقى كما هي.
   assert.equal(tables.merchant_profiles[0].pos_config.selfManagedOrders, true);
 
@@ -391,8 +401,19 @@ test('تاريخ الانتهاء عند الاستلام والإدخال، و�
 
   p = await market.setExpiryBatches(STORE, 'p1', [{ on: addDays(-2), qty: 3 }]);
   assert.equal(p.expiry.state, 'expired');
+  // آخر تاريخ لا يُحذف والمنتج في المخزون، ويُحذف بعد نفاده.
+  await assert.rejects(market.setExpiryBatches(STORE, 'p1', []), /آخر تاريخ/);
+  tables.merchant_products[0].stock_quantity = 0;
   p = await market.setExpiryBatches(STORE, 'p1', []);
   assert.equal(p.expiry, undefined);
+  tables.merchant_products[0].stock_quantity = 3;
+  await assert.rejects(market.receiveStock(STORE, 'p1', 2), /تاريخ انتهاء/);
+
+  // المنزلية: الاستلام بلا تاريخ، وأي تاريخ مرسل يُتجاهل.
+  tables.merchant_products.push({ id: 'h1', phone: STORE, name_ar: 'صابون', price: 1000, stock_quantity: 0, sub_category: 'home_goods', created_at: '2026-01-01' });
+  const home = await market.receiveStock(STORE, 'h1', 4, { expiresOn: addDays(3) });
+  assert.equal(home.product.stockQuantity, 4);
+  assert.equal(home.product.expiry, undefined);
 
   const save = async (phone, data) => {
     const row = { id: 'n1', phone, created_at: '2026-02-01', ...data };
@@ -455,7 +476,7 @@ test('الإشعارات: كل دور يرى ما يخصه، والقراءة ل
   ];
   const karim = { staffId: 'k1', displayName: 'كريم', role: 'stock' };
   const ali = { staffId: 'a1', displayName: 'علي', role: 'cashier' };
-  await market.receiveStock(STORE, 'p1', 4, { actor: market.actorOf(karim) });
+  await market.receiveStock(STORE, 'p1', 4, { expiresOn: EXP, actor: market.actorOf(karim) });
   await market.updateProduct(STORE, 'p1', { price: 1250 }, market.actorOf(karim));
   await market.setOffer(STORE, 'p1', { kind: 'percent', value: 10 });
 
@@ -478,4 +499,161 @@ test('الإشعارات: كل دور يرى ما يخصه، والقراءة ل
   for (let i = 0; i < posConfig.NOTICE_LIMIT + 5; i += 1) posConfig.pushNotice(config, { text: `n${i}` });
   assert.equal(config.notices.length, posConfig.NOTICE_LIMIT);
   assert.equal(config.notices[0].text, `n${posConfig.NOTICE_LIMIT + 4}`);
+});
+
+test('التسعير: سعر الشراء + نسبة الربح ← سعر مقرّب لأقرب 250، ولا ينزل عن سعر الشراء', () => {
+  assert.equal(posConfig.priceFromCost(1000, 20), 1250);
+  assert.equal(posConfig.priceFromCost(1000, 10), 1000); // 1100 ← 1000 (أقرب 250)
+  assert.equal(posConfig.priceFromCost(1100, 0), 1250); // لا ينزل عن سعر الشراء
+  assert.equal(posConfig.priceFromCost(100, 10), 250); // أقل سعر 250
+  assert.equal(posConfig.priceFromCost(3400, 25), 4250);
+  const built = posConfig.buildProductPricing({ cost: 2000, retailPct: 25, wholesalePct: 10 });
+  assert.deepEqual([built.retail, built.wholesale], [2500, 2200]); // الجملة بلا تقريب
+  assert.equal(posConfig.buildProductPricing({ cost: 590, retailPct: 50, wholesalePct: 10 }).wholesale, 649);
+  assert.equal(posConfig.wholesaleFromCost(1000, 0), 1000);
+  assert.equal(posConfig.buildProductPricing({ cost: 2000, retailPct: 25, wholesalePct: '' }).wholesale, null);
+  assert.throws(() => posConfig.buildProductPricing({ cost: 2000, retailPct: 10, wholesalePct: 40 }), /أعلى/);
+  assert.throws(() => posConfig.buildProductPricing({ cost: 0, retailPct: 10 }), /سعر شراء/);
+  assert.throws(() => posConfig.buildProductPricing({ cost: 1000, retailPct: '' }), /المفرد/);
+  assert.equal(posConfig.readPricing({}).wholesaleAt, 10000);
+});
+
+test('سعر الجملة: يتحوّل تلقائياً عندما يصل مجموع السلة بسعر المفرد إلى 10000', async () => {
+  reset();
+  tables.merchant_products = [
+    { id: 'w1', phone: STORE, name_ar: 'زيت', price: 1000, stock_quantity: 50, created_at: '2026-01-01' },
+    { id: 'w2', phone: STORE, name_ar: 'ملح', price: 500, stock_quantity: 50, created_at: '2026-01-02' },
+  ];
+  let p = await market.updateProduct(STORE, 'w1', { costPrice: 2000, retailPct: 25, wholesalePct: 10 });
+  assert.deepEqual([p.price, p.costPrice, p.retailPct, p.wholesalePct, p.wholesalePrice], [2500, 2000, 25, 10, 2200]);
+  assert.equal(tables.merchant_products[0].price, 2500);
+
+  const products = await market.listStoreProducts(STORE);
+  const at = (await market.getPricingSettings(STORE)).wholesaleAt;
+  assert.equal(at, 10000);
+
+  // 3 × 2500 + 1 × 500 = 8000 < 10000 ← مفرد
+  let sale = market.priceSale([{ productId: 'w1', quantity: 3 }, { productId: 'w2', quantity: 1 }], products, at);
+  assert.deepEqual([sale.total, sale.wholesale], [8000, false]);
+
+  // 4 × 2500 = 10000 ← جملة: 4 × 2200 = 8800، والصنف بلا سعر جملة يبقى بسعره.
+  sale = market.priceSale([{ productId: 'w1', quantity: 4 }, { productId: 'w2', quantity: 2 }], products, at);
+  assert.equal(sale.wholesale, true);
+  assert.equal(sale.total, 4 * 2200 + 2 * 500);
+  assert.deepEqual([sale.lines[0].unitPrice, sale.lines[0].listPrice, sale.lines[0].wholesale], [2200, 2500, true]);
+  assert.equal(sale.lines[1].wholesale, undefined);
+
+  // البيع المسجّل يطبّق الحد نفسه.
+  const recorded = await market.recordSale(STORE, null, { items: [{ productId: 'w1', quantity: 4 }] }, products);
+  assert.equal(recorded.sale.total, 8800);
+
+  // الحد قابل للتعديل، و0 يعطّل الجملة.
+  await market.savePricingSettings(STORE, { wholesaleAt: 0 });
+  const off = await market.recordSale(STORE, null, { items: [{ productId: 'w1', quantity: 4 }] }, products);
+  assert.equal(off.sale.total, 10000);
+  await assert.rejects(market.savePricingSettings(STORE, { wholesaleAt: -5 }), /حد سعر الجملة/);
+
+  // سعر مكتوب يدوياً يلغي نسبة المفرد ويُبقي سعر الشراء والجملة.
+  p = await market.updateProduct(STORE, 'w1', { price: 3000 });
+  assert.deepEqual([p.price, p.retailPct, p.costPrice, p.wholesalePrice], [3000, undefined, 2000, 2200]);
+
+  // تغيير النسب فقط بلا تغيير في سعر المفرد يُحفظ أيضاً.
+  p = await market.updateProduct(STORE, 'w1', { costPrice: 2000, retailPct: 50, wholesalePct: 20 });
+  assert.deepEqual([p.price, p.wholesalePrice], [3000, 2400]);
+  p = await market.updateProduct(STORE, 'w1', { costPrice: 2000, retailPct: 50, wholesalePct: 25 });
+  assert.deepEqual([p.price, p.wholesalePct, p.wholesalePrice], [3000, 25, 2500]);
+  // إعادة إرسال التسعير نفسه (إعادة محاولة) لا تُرفض.
+  p = await market.updateProduct(STORE, 'w1', { costPrice: 2000, retailPct: 50, wholesalePct: 25 });
+  assert.equal(p.wholesalePrice, 2500);
+
+  // حذف سعر الشراء يحذف التسعير.
+  p = await market.updateProduct(STORE, 'w1', { costPrice: null });
+  assert.deepEqual([p.costPrice, p.wholesalePrice, p.price], [undefined, undefined, 3000]);
+});
+
+test('منتج جديد بسعر الشراء ونسبة الربح', async () => {
+  reset();
+  tables.merchant_products = [];
+  const save = async (phone, data) => {
+    const row = { id: 'n9', phone, created_at: '2026-02-01', ...data };
+    tables.merchant_products.push(row);
+    return row;
+  };
+  const created = await market.createProduct(
+    STORE,
+    { nameAr: 'معكرونة', costPrice: 700, retailPct: 30, wholesalePct: 15, quantity: 5, expiresOn: EXP, lowStockAt: 100 },
+    save,
+  );
+  assert.deepEqual([created.price, created.wholesalePrice, created.costPrice], [1000, 805, 700]);
+  // حد نفاد خاص بالمنتج من شاشة الإدخال.
+  assert.deepEqual([created.lowStockAt, created.lowStockOwn], [100, true]);
+  await assert.rejects(market.createProduct(STORE, { nameAr: 'بلا تاريخ', price: 500, quantity: 1 }, save), /تاريخ انتهاء/);
+  assert.equal(tables.merchant_products[0].price, 1000);
+  // البرامج القديمة ترسل سعر البيع مباشرة.
+  const old = await market.createProduct(STORE, { nameAr: 'خبز', price: 500, quantity: 1, expiresOn: EXP }, async (phone, data) => {
+    const row = { id: 'n10', phone, created_at: '2026-02-02', ...data };
+    tables.merchant_products.push(row);
+    return row;
+  });
+  assert.deepEqual([old.price, old.costPrice], [500, undefined]);
+});
+
+test('مزامنة المنتجات: الكل أولاً ثم ما تغيّر فقط، والبيع يقرأ أصنافه فقط', async () => {
+  reset();
+  const old = '2026-01-01T00:00:00.000Z';
+  tables.merchant_products = [
+    { id: 's1', phone: STORE, name_ar: 'أرز', price: 2000, stock_quantity: 10, barcode: '111', created_at: old, updated_at: old },
+    { id: 's2', phone: STORE, name_ar: 'سكر', price: 1500, stock_quantity: 10, barcode: '222', created_at: old, updated_at: old },
+    { id: 'x9', phone: '+9647700000099', name_ar: 'متجر آخر', price: 1, created_at: old, updated_at: old },
+  ];
+  const full = await market.syncStoreProducts(STORE, '');
+  assert.equal(full.full, true);
+  assert.deepEqual(full.items.map((p) => p.id).sort(), ['s1', 's2']);
+  assert.equal(full.count, 2);
+  assert.ok(full.cursor && full.stamp);
+
+  // لا تغيير: قائمة فارغة.
+  let delta = await market.syncStoreProducts(STORE, '2026-06-01T00:00:00.000Z');
+  assert.deepEqual([delta.full, delta.items.length, delta.count], [false, 0, 2]);
+
+  // تعديل منتج يظهر في المزامنة التالية وحده.
+  const since = new Date(Date.now() - 1000).toISOString();
+  await market.updateProduct(STORE, 's2', { price: 1750 });
+  delta = await market.syncStoreProducts(STORE, since);
+  assert.deepEqual(delta.items.map((p) => [p.id, p.price]), [['s2', 1750]]);
+
+  // تغيير الصلاحية (محفوظة في الإعدادات) يُلتقط أيضاً.
+  const since2 = new Date(Date.now() - 1000).toISOString();
+  tables.merchant_products.find((r) => r.id === 's2').updated_at = old;
+  const future = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
+  await market.setExpiryBatches(STORE, 's1', [{ on: future, qty: 3 }]);
+  delta = await market.syncStoreProducts(STORE, since2);
+  assert.deepEqual(delta.items.map((p) => p.id), ['s1']);
+  assert.equal(delta.items[0].expiry.batches[0].qty, 3);
+
+  // البيع: منتجات السلة فقط، ومن هذا المتجر فقط.
+  const picked = await market.listStoreProductsByIds(STORE, ['s1', 'x9', 's1']);
+  assert.deepEqual(picked.map((p) => p.id), ['s1']);
+
+  // الباركود المكرر يُكشف باستعلام مباشر.
+  await assert.rejects(market.updateProduct(STORE, 's2', { barcode: '111' }), /أرز/);
+});
+
+test('البيع بالوزن: الكمية بالغرام والسعر للكيلو', () => {
+  const products = [
+    { id: 'kg1', nameAr: 'طماطم', price: 1500, scaleCode: '00012', stockQuantity: 20000 },
+    { id: 'u1', nameAr: 'خبز', price: 500, stockQuantity: 10 },
+  ];
+  const sale = market.priceSale(
+    [{ productId: 'kg1', quantity: 1250 }, { productId: 'u1', quantity: 2 }],
+    products,
+    0,
+  );
+  // 1.250 كغم × 1500 = 1875
+  assert.deepEqual([sale.lines[0].weighed, sale.lines[0].amount, sale.total], [true, 1875, 1875 + 1000]);
+  assert.equal(sale.lines[1].weighed, undefined);
+  assert.throws(() => market.priceSale([{ productId: 'u1', quantity: 1000 }], products, 0), /كمية غير صحيحة/);
+  assert.equal(posConfig.cleanScaleCode('12'), '00012');
+  assert.throws(() => posConfig.cleanScaleCode('123456'), /رقم الميزان/);
+  assert.deepEqual(posConfig.readScale({ scale: { byProduct: { a: '7', b: 'x' } } }), { byProduct: { a: '00007' } });
 });

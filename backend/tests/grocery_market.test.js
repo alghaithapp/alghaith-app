@@ -57,6 +57,22 @@ test('sections are read in order and invalid ones dropped', () => {
   assert.equal(readSections(null).length, 0);
 });
 
+test('each market department shows only its own sections', () => {
+  const profile = {
+    product_sections: [
+      { id: 'a', nameAr: 'ألبان', sortOrder: 0 },
+      { id: 'b', nameAr: 'منظفات', sortOrder: 1, department: 'home_goods' },
+      { id: 'c', nameAr: 'معلبات', sortOrder: 2, department: 'food_items' },
+    ],
+  };
+  const food = buildStorefront({ profile, products: [], store: baseStore, today: TODAY });
+  assert.equal(food.department, 'food_items');
+  assert.deepEqual(food.sections.map((s) => s.id), ['a', 'c']);
+  const home = buildStorefront({ profile, products: [], store: baseStore, today: TODAY, department: 'home_goods' });
+  assert.deepEqual(home.sections.map((s) => s.id), ['b']);
+  assert.equal(readSections(profile.product_sections)[0].department, 'food_items');
+});
+
 test('delivery time comes from pos_config.storefront', () => {
   assert.deepEqual(readDelivery({ storefront: { deliveryMin: 30, deliveryMax: 45 } }), { min: 30, max: 45 });
   assert.deepEqual(readDelivery({ storefront: { deliveryMin: 20, deliveryMax: 5 } }), { min: 20, max: 20 });
@@ -132,4 +148,14 @@ test('other stores food items are hidden from the catalog, market ones stay', ()
   assert.equal(isOtherGroceryProduct({ sub_category: 'food_items', phone: '+9647700000001' }, market), false);
   assert.equal(isOtherGroceryProduct({ sub_category: 'home_goods', phone: '+9647711111111' }, market), false);
   assert.equal(isOtherGroceryProduct({ category: 'restaurant', phone: '+9647711111111' }, market), false);
+});
+
+test('products sold by weight are hidden from the app storefront', () => {
+  const store = { ...baseStore, scale: { byProduct: { kg1: '00012' } } };
+  const products = [
+    { id: 'kg1', name_ar: 'طماطم', price: 1500, stock_quantity: 5000 },
+    { id: 'u1', name_ar: 'خبز', price: 500, stock_quantity: 10 },
+  ];
+  const view = buildStorefront({ profile: {}, products, store, today: TODAY });
+  assert.deepEqual(view.products.map((p) => p.id), ['u1']);
 });

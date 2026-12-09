@@ -2,6 +2,7 @@ const {
   insertOutboxRow,
   claimPendingOutboxBatch,
   releaseStaleOutboxRows,
+  purgeOldOutboxRows,
   markOutboxSent,
   markOutboxFailed,
 } = require('../supabase_repo/notification_outbox');
@@ -172,8 +173,24 @@ async function sweepStaleOutboxRows() {
   }
 }
 
+const PURGE_EVERY_MS = 6 * 60 * 60_000;
+let lastPurgeAt = 0;
+
+async function purgeOldOutbox() {
+  const now = Date.now();
+  if (now - lastPurgeAt < PURGE_EVERY_MS) return;
+  lastPurgeAt = now;
+  try {
+    const removed = await purgeOldOutboxRows();
+    if (removed) console.log(`notification outbox: purged ${removed} old rows`);
+  } catch (error) {
+    console.error('notification outbox purge error:', error?.message || error);
+  }
+}
+
 async function processOutboxBatch() {
   await sweepStaleOutboxRows();
+  await purgeOldOutbox();
   const rows = await claimPendingOutboxBatch(25);
   for (const row of rows) {
     try {

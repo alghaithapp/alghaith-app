@@ -81,7 +81,8 @@ const DEFAULT_LOW_STOCK_AT = 5;
 
 function cleanAlertAt(raw) {
   const n = Number.parseInt(String(raw), 10);
-  if (!Number.isFinite(n) || n < 0 || n > 9999) throw new KashierError('حد التنبيه رقم من 0 إلى 9999.');
+  // حتى 1,000,000 (منتجات الوزن بالغرام).
+  if (!Number.isFinite(n) || n < 0 || n > 1_000_000) throw new KashierError('حد التنبيه رقم من 0 إلى 1000000.');
   return n;
 }
 
@@ -97,7 +98,7 @@ function readStockAlerts(config) {
   if (raw.byProduct && typeof raw.byProduct === 'object') {
     for (const [id, value] of Object.entries(raw.byProduct)) {
       const n = Number.parseInt(String(value), 10);
-      if (Number.isFinite(n) && n >= 0 && n <= 9999) byProduct[id] = n;
+      if (Number.isFinite(n) && n >= 0 && n <= 1_000_000) byProduct[id] = n;
     }
   }
   return { defaultAt, byProduct };
@@ -189,6 +190,8 @@ async function getStore(merchantPhone) {
         stockAlerts: readStockAlerts(config),
         expiry: posConfig.readExpiry(config),
         offers: posConfig.readOffers(config),
+        pricing: posConfig.readPricing(config),
+        scale: posConfig.readScale(config),
         config,
       }
     : null;
@@ -347,12 +350,19 @@ async function loadStaffAuth(staffId) {
 }
 
 /** يرمي إن أُوقف الموظف أو تغيّرت كلمة مروره بعد إصدار التوكن. */
+/** المقارنة بالأرقام فقط: التوكن يحمل 964… والجدول قد يحفظ ‎+964… */
+function samePhone(a, b) {
+  const { normalizePhoneToE164Digits } = require('../lib/phone_e164');
+  const left = normalizePhoneToE164Digits(a);
+  return Boolean(left) && left === normalizePhoneToE164Digits(b);
+}
+
 async function assertStaffTokenValid({ staffId, iat, merchantPhone }) {
   const state = await loadStaffAuth(String(staffId || ''));
   if (
     !state ||
     !state.active ||
-    state.merchantPhone !== merchantPhone ||
+    !samePhone(state.merchantPhone, merchantPhone) ||
     !(Number(iat) >= state.validAfter)
   ) {
     throw new KashierError('انتهت جلسة الموظف. سجّل الدخول مجدداً.', 401);
@@ -452,7 +462,7 @@ async function openStaffShift(merchantPhone, staff, openingCash) {
   if (error) throw error;
   await notify(store.phone, {
     kind: 'shift',
-    text: `${staff.displayName || 'موظف'} بدأ دوامه — نقد الصندوق ${fmt(cash)}`,
+    text: `${staff.displayName || 'موظف'} فتح النظام — نقد الصندوق ${fmt(cash)}`,
     roles: ['manager'],
     by: actorOf(staff).key,
   });
@@ -462,7 +472,7 @@ async function openStaffShift(merchantPhone, staff, openingCash) {
 async function sumSales(merchantPhone, staffId, sinceIso, untilIso) {
   let query = assertSupabaseAdmin()
     .from('kashier_pos_sales')
-    .select('total, payment_method')
+    .select('*')
     .eq('merchant_phone', merchantPhone)
     .eq('staff_id', staffId)
     .gte('created_at', sinceIso);
@@ -471,17 +481,37 @@ async function sumSales(merchantPhone, staffId, sinceIso, untilIso) {
   if (error) throw error;
   let total = 0;
   let cash = 0;
+  let partners = 0;
   for (const row of data || []) {
     total += Number(row.total || 0);
+    partners += Number(row.partners_total || 0);
     if (String(row.payment_method || 'cash') === 'cash') cash += Number(row.total || 0);
   }
-  return { total, cash, count: (data || []).length };
+  const refunds = await sumReturns(merchantPhone, staffId, sinceIso, untilIso);
+  return { total, cash, count: (data || []).length, partners, refunds };
+}
+
+/** مبالغ الاسترجاع المُعادة من صندوق الموظف (0 إن لم يُنشأ الجدول بعد). */
+async function sumReturns(merchantPhone, staffId, sinceIso, untilIso) {
+  let query = assertSupabaseAdmin()
+    .from('kashier_returns')
+    .select('amount')
+    .eq('merchant_phone', merchantPhone)
+    .eq('staff_id', staffId)
+    .gte('created_at', sinceIso);
+  if (untilIso) query = query.lt('created_at', untilIso);
+  const { data, error } = await query;
+  if (error) {
+    if (/kashier_returns/.test(String(error.message || ''))) return 0;
+    throw error;
+  }
+  return (data || []).reduce((sum, row) => sum + Number(row.amount || 0), 0);
 }
 
 async function closeStaffShift(merchantPhone, staff, closingCash, notes) {
   const store = await requirePosStore(merchantPhone);
   const open = await getOpenStaffShift(store.phone, staff.staffId);
-  if (!open) throw new KashierError('لا يوجد دوام مفتوح.');
+  if (!open) throw new KashierError('النظام مغلق.');
   const counted = Number(closingCash);
   if (!Number.isFinite(counted) || counted < 0) throw new KashierError('اكتب النقد الموجود في الصندوق الآن.');
   const sales = await sumSales(store.phone, staff.staffId, open.opened_at);
@@ -490,9 +520,14 @@ async function closeStaffShift(merchantPhone, staff, closingCash, notes) {
     .update({
       closed_at: new Date().toISOString(),
       closing_cash: counted,
-      expected_cash: Number(open.opening_cash || 0) + sales.cash,
+      expected_cash: Number(open.opening_cash || 0) + sales.cash - sales.refunds,
       sales_total: sales.total,
       orders_count: sales.count,
+      // تفاصيل الصندوق لفاتورة الإغلاق واستلام المدير.
+      cash_sales: sales.cash,
+      card_sales: sales.total - sales.cash,
+      refunds_total: sales.refunds,
+      partners_total: sales.partners,
       notes: String(notes || '').trim().slice(0, 300) || null,
     })
     .eq('id', open.id)
@@ -500,12 +535,12 @@ async function closeStaffShift(merchantPhone, staff, closingCash, notes) {
     .select()
     .maybeSingle();
   if (error) throw error;
-  if (!data) throw new KashierError('أُغلق الدوام مسبقاً.', 409);
+  if (!data) throw new KashierError('أُغلق النظام مسبقاً.', 409);
   const diff = counted - Number(data.expected_cash || 0);
   const cashNote = diff === 0 ? 'الصندوق مطابق' : diff > 0 ? `زيادة ${fmt(diff)}` : `نقص ${fmt(-diff)}`;
   await notify(store.phone, {
     kind: diff === 0 ? 'shift' : 'warn',
-    text: `${staff.displayName || 'موظف'} أغلق دوامه — المبيعات ${fmt(sales.total)} · ${cashNote}`,
+    text: `${staff.displayName || 'موظف'} أغلق النظام — المبيعات ${fmt(sales.total)} · ${cashNote}`,
     roles: ['manager'],
     by: actorOf(staff).key,
   });
@@ -520,7 +555,10 @@ async function currentShiftSummary(merchantPhone, staff) {
     ...open,
     salesTotal: sales.total,
     salesCount: sales.count,
-    expectedCash: Number(open.opening_cash || 0) + sales.cash,
+    // منها لمنتجات المساهمين، والمبالغ المُعادة للزبائن (استرجاع).
+    partnersTotal: sales.partners,
+    refundsTotal: sales.refunds,
+    expectedCash: Number(open.opening_cash || 0) + sales.cash - sales.refunds,
   };
 }
 
@@ -530,9 +568,10 @@ const PAYMENT_METHODS = new Set(['cash', 'card']);
 
 /**
  * السعر والإجمالي يُحسبان من منتجات المتجر نفسه — لا يُوثق بسعر يرسله البرنامج.
- * @param {Array<{id:string,price:number,stockQuantity:number|null,nameAr:string}>} products منتجات المتجر
+ * عندما يصل المجموع بسعر المفرد إلى `wholesaleAt` تُحسب الأصناف التي لها سعر جملة بسعر الجملة.
+ * @param {Array<{id:string,price:number,wholesalePrice?:number,stockQuantity:number|null,nameAr:string}>} products منتجات المتجر
  */
-function priceSale(items, products) {
+function priceSale(items, products, wholesaleAt = 0) {
   const byId = new Map(products.map((p) => [String(p.id), p]));
   const lines = [];
   for (const raw of Array.isArray(items) ? items : []) {
@@ -540,26 +579,51 @@ function priceSale(items, products) {
     const qty = Number.parseInt(String(raw?.quantity ?? raw?.qty ?? 1), 10);
     const product = byId.get(id);
     if (!product) throw new KashierError('منتج غير موجود في المتجر. حدّث القائمة.');
-    if (!(qty >= 1 && qty <= 999)) throw new KashierError('كمية غير صحيحة.');
+    // بالوزن: الكمية بالغرام (حتى 999 كغم).
+    const weighed = Boolean(product.scaleCode) && !product.partnerId;
+    if (!(qty >= 1 && qty <= (weighed ? 999_999 : 999))) throw new KashierError('كمية غير صحيحة.');
     const line = { productId: id, name: product.nameAr || 'صنف', qty, unitPrice: Number(product.price || 0) };
-    // منتج عليه عرض: نحفظ السعر قبل الخصم ليظهر في الفاتورة.
-    if (Number(product.basePrice) > line.unitPrice) line.listPrice = Number(product.basePrice);
+    if (weighed) line.weighed = true;
+    if (product.partnerId) {
+      // منتج مساهم: سعره كما هو (بلا جملة ولا عروض)، ونسبة الماركت وقت البيع.
+      line.partnerId = String(product.partnerId);
+      line.commissionPct = Number(product.commissionPct || 0);
+    } else if (Number(product.basePrice) > line.unitPrice) {
+      // منتج عليه عرض: نحفظ السعر قبل الخصم ليظهر في الفاتورة.
+      line.listPrice = Number(product.basePrice);
+    }
     lines.push(line);
   }
   if (!lines.length) throw new KashierError('السلة فارغة.');
   if (lines.length > 200) throw new KashierError('أصناف كثيرة في بيع واحد.');
-  const total = lines.reduce((sum, l) => sum + l.qty * l.unitPrice, 0);
-  return { lines, total };
+  // حد الجملة يُحسب من منتجات الماركت فقط.
+  const retailTotal = lines.reduce((sum, l) => sum + (l.partnerId ? 0 : posConfig.lineAmount(l)), 0);
+  const wholesale = posConfig.wholesaleApplies(retailTotal, wholesaleAt);
+  if (wholesale) {
+    for (const line of lines) {
+      if (line.partnerId) continue;
+      const wholesalePrice = Number(byId.get(line.productId)?.wholesalePrice);
+      if (wholesalePrice > 0 && wholesalePrice < line.unitPrice) {
+        line.listPrice = Math.max(Number(line.listPrice || 0), line.unitPrice);
+        line.unitPrice = wholesalePrice;
+        line.wholesale = true;
+      }
+    }
+  }
+  for (const line of lines) if (line.weighed) line.amount = posConfig.lineAmount(line);
+  const total = lines.reduce((sum, l) => sum + posConfig.lineAmount(l), 0);
+  const partnersTotal = lines.reduce((sum, l) => sum + (l.partnerId ? posConfig.lineAmount(l) : 0), 0);
+  return { lines, total, wholesale, storeTotal: total - partnersTotal, partnersTotal };
 }
 
 async function recordSale(merchantPhone, staff, body, products) {
   const store = await requirePosStore(merchantPhone);
   if (staff && !(await getOpenStaffShift(store.phone, staff.staffId))) {
-    throw new KashierError('افتح دوامك أولاً.');
+    throw new KashierError('افتح النظام أولاً.');
   }
   const paymentMethod = String(body.paymentMethod || 'cash');
   if (!PAYMENT_METHODS.has(paymentMethod)) throw new KashierError('طريقة دفع غير معروفة.');
-  const { lines, total } = priceSale(body.items, products);
+  const { lines, total, storeTotal, partnersTotal } = priceSale(body.items, products, store.pricing?.wholesaleAt ?? 0);
   const clientId = String(body.id || '').trim();
   const id = /^[A-Za-z0-9-]{8,64}$/.test(clientId) ? clientId : `sale-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const row = {
@@ -571,6 +635,7 @@ async function recordSale(merchantPhone, staff, body, products) {
     total,
     payment_method: paymentMethod,
     items: lines,
+    ...(partnersTotal > 0 ? { store_total: storeTotal, partners_total: partnersTotal } : {}),
     created_at: new Date().toISOString(),
   };
   // id ثابت من البرنامج: إعادة الإرسال بعد انقطاع لا تُسجّل البيع مرتين.
@@ -598,6 +663,9 @@ function mapSale(row) {
   return {
     id: String(row.id),
     total: Number(row.total || 0),
+    // قسم الماركت (بدون منتجات المساهمين) وقسم المساهمين.
+    storeTotal: row.store_total === null || row.store_total === undefined ? Number(row.total || 0) : Number(row.store_total),
+    partnersTotal: Number(row.partners_total || 0),
     paymentMethod: String(row.payment_method || 'cash'),
     staffId: row.staff_id || null,
     cashierName: String(row.cashier_name || ''),
@@ -635,8 +703,9 @@ async function buildReport(merchantPhone, { staffId, from, to } = {}) {
   const store = await requirePosStore(merchantPhone);
   const range = dayRange(from, to);
   const supabase = assertSupabaseAdmin();
-  const [sales, ordersRes, shiftsRes, staffList] = await Promise.all([
+  const [sales, returns, ordersRes, shiftsRes, staffList] = await Promise.all([
     listSales(store.phone, { staffId, from: range.from, to: range.to }),
+    listReturns(store.phone, { staffId, from: range.from, to: range.to }),
     supabase
       .from('customer_orders')
       .select('id, status_key, order_payload, created_at')
@@ -670,6 +739,9 @@ async function buildReport(merchantPhone, { staffId, from, to } = {}) {
         name: name || (id ? 'موظف' : 'المدير'),
         posTotal: 0,
         posCount: 0,
+        partnersTotal: 0,
+        returnsTotal: 0,
+        returnsCount: 0,
         ordersAccepted: 0,
         ordersCompleted: 0,
         ordersTotal: 0,
@@ -684,8 +756,15 @@ async function buildReport(merchantPhone, { staffId, from, to } = {}) {
   }
   for (const sale of sales) {
     const p = person(sale.staffId, sale.cashierName);
-    p.posTotal += sale.total;
-    p.posCount += 1;
+    // مبيعات الماركت فقط؛ منتجات المساهمين في حسابهم.
+    p.posTotal += sale.storeTotal;
+    p.partnersTotal += sale.partnersTotal;
+    if (sale.storeTotal > 0) p.posCount += 1;
+  }
+  for (const r of returns) {
+    const p = person(r.staffId, r.cashierName);
+    p.returnsTotal += r.amount;
+    p.returnsCount += 1;
   }
 
   let waiting = 0;
@@ -719,6 +798,9 @@ async function buildReport(merchantPhone, { staffId, from, to } = {}) {
     totals: {
       posTotal: sum('posTotal'),
       posCount: sum('posCount'),
+      partnersTotal: sum('partnersTotal'),
+      returnsTotal: sum('returnsTotal'),
+      returnsCount: sum('returnsCount'),
       ordersAccepted: sum('ordersAccepted'),
       ordersCompleted: sum('ordersCompleted'),
       ordersTotal: sum('ordersTotal'),
@@ -738,13 +820,140 @@ async function buildReport(merchantPhone, { staffId, from, to } = {}) {
       salesTotal: Number(s.sales_total || 0),
     })),
     sales: sales.slice(0, 200),
+    returns: returns.slice(0, 200),
   };
+}
+
+// ── استرجاع منتجات الماركت ────────────────────────────────────────────────
+
+function mapReturn(row) {
+  return {
+    id: String(row.id),
+    productId: String(row.product_id || ''),
+    productName: String(row.product_name || ''),
+    barcode: String(row.barcode || ''),
+    qty: Number(row.qty || 0),
+    unitPrice: Number(row.unit_price || 0),
+    amount: Number(row.amount || 0),
+    staffId: row.staff_id || null,
+    cashierName: String(row.cashier_name || ''),
+    note: String(row.note || ''),
+    createdAt: String(row.created_at || ''),
+  };
+}
+
+async function listReturns(merchantPhone, { staffId, from, to } = {}) {
+  const range = dayRange(from, to);
+  let query = assertSupabaseAdmin()
+    .from('kashier_returns')
+    .select('*')
+    .eq('merchant_phone', merchantPhone)
+    .gte('created_at', range.startIso)
+    .lt('created_at', range.endIso)
+    .order('created_at', { ascending: false })
+    .limit(500);
+  if (staffId === 'manager') query = query.is('staff_id', null);
+  else if (staffId) query = query.eq('staff_id', staffId);
+  const { data, error } = await query;
+  if (error) {
+    if (/kashier_returns/.test(String(error.message || ''))) return [];
+    throw error;
+  }
+  return (data || []).map(mapReturn);
+}
+
+/**
+ * زبون أرجع منتجاً من الماركت: تعود الكمية للمخزون (المنتج النافد يصبح متوفراً)
+ * ويُسجَّل المبلغ المُعاد له من الصندوق.
+ * @param {{productId:string, quantity:number, amount?:number, note?:string}} input
+ */
+async function recordReturn(merchantPhone, staff, input = {}) {
+  const store = await requirePosStore(merchantPhone);
+  if (staff && !(await getOpenStaffShift(store.phone, staff.staffId))) {
+    throw new KashierError('افتح النظام أولاً.');
+  }
+  const qty = cleanQuantity(input.quantity, { min: 1 });
+  const product = await findStoreProduct(store, input.productId);
+  // بالوزن: الكمية بالغرام.
+  const weighed = Boolean(product.scaleCode);
+  if (qty > (weighed ? 999_999 : 999)) throw new KashierError('كمية غير صحيحة.');
+  const unitPrice = Number(product.price || 0);
+  // المبلغ المُعاد: سعر المنتج × الكمية، ويمكن كتابة مبلغ أقل (بيع بخصم أو بسعر الجملة).
+  const fullAmount = posConfig.lineAmount({ qty, unitPrice, weighed });
+  const maxAmount = posConfig.lineAmount({ qty, unitPrice: Math.max(unitPrice, Number(product.basePrice || 0)), weighed });
+  let amount = fullAmount;
+  if (input.amount !== undefined && input.amount !== null && input.amount !== '') {
+    amount = Number.parseInt(String(input.amount), 10);
+    if (!(Number.isInteger(amount) && amount >= 0 && amount <= maxAmount)) {
+      throw new KashierError(`المبلغ المُعاد من 0 إلى ${fmt(maxAmount)}.`);
+    }
+  }
+  const note = String(input.note || '').trim().slice(0, 200) || null;
+  const db = assertSupabaseAdmin();
+  let saved = null;
+  for (let attempt = 0; attempt < 5 && !saved; attempt += 1) {
+    const { data: row, error } = await db
+      .from('merchant_products')
+      .select('id, stock_quantity, is_available')
+      .eq('id', product.id)
+      .in('phone', phonesOf(store))
+      .maybeSingle();
+    if (error) throw error;
+    if (!row) throw new KashierError('المنتج غير موجود في متجرك.', 404);
+    const current = row.stock_quantity === null || row.stock_quantity === undefined ? null : Number(row.stock_quantity);
+    // منتج بلا عدّ للكمية: لا شيء يُضاف.
+    if (current === null) {
+      saved = { stock: null };
+      break;
+    }
+    const next = Math.max(0, current) + qty;
+    const patch = { stock_quantity: next, updated_at: new Date().toISOString() };
+    if (current <= 0) patch.is_available = true; // كان نافداً فأوقفه البيع
+    const { data: updated, error: saveError } = await db
+      .from('merchant_products')
+      .update(patch)
+      .eq('id', row.id)
+      .eq('stock_quantity', current)
+      .select('id, stock_quantity')
+      .maybeSingle();
+    if (saveError) throw saveError;
+    if (updated) saved = { stock: next };
+  }
+  if (!saved) throw new KashierError('المنتج يتغيّر الآن. حاول مجدداً.', 409);
+  const { data, error } = await db
+    .from('kashier_returns')
+    .insert({
+      merchant_phone: store.phone,
+      product_id: product.id,
+      product_name: product.nameAr,
+      barcode: product.barcode || null,
+      qty,
+      unit_price: unitPrice,
+      amount,
+      staff_id: staff ? staff.staffId : null,
+      cashier_name: staff ? staff.displayName || '' : 'المدير',
+      note,
+    })
+    .select()
+    .maybeSingle();
+  if (error) throw error;
+  await invalidateCatalogCaches();
+  if (staff) {
+    await notify(store.phone, {
+      kind: 'stock',
+      text: `${staff.displayName || 'موظف'} استرجع ${qty} × «${product.nameAr}» — أُعيد للزبون ${fmt(amount)}`,
+      roles: ['manager'],
+      by: actorOf(staff).key,
+      productId: product.id,
+    });
+  }
+  return { return: mapReturn(data), stockQuantity: saved.stock };
 }
 
 // ── منتجات المتجر: إدخال بالباركود واستلام البضاعة وتعديل السعر ──────────────
 
 const PRODUCT_COLUMNS =
-  'id, phone, name_ar, price, stock_quantity, barcode, category, sub_category, section_id, image, image_url, is_available, is_approved, approval_status, created_at';
+  'id, phone, name_ar, price, stock_quantity, barcode, category, sub_category, section_id, image, image_url, is_available, is_approved, approval_status, created_at, updated_at';
 const PRODUCT_PAGE = 1000;
 const PRODUCT_MAX = 5000;
 const SUB_CATEGORIES = new Set([
@@ -791,6 +1000,7 @@ function mapStoreProduct(row) {
 async function listStoreProducts(merchantPhone) {
   let store = await requirePosStore(merchantPhone);
   if (await endExpiredOffers(store)) store = await requirePosStore(store.phone);
+  if (await switchDuePrices(store)) store = await requirePosStore(store.phone);
   const variants = getPhoneVariants(store.phone);
   const rows = [];
   for (let from = 0; from < PRODUCT_MAX; from += PRODUCT_PAGE) {
@@ -808,15 +1018,169 @@ async function listStoreProducts(merchantPhone) {
   return rows.map((row) => decorate(mapStoreProduct(row), store));
 }
 
+const phonesOf = (store) => {
+  const variants = getPhoneVariants(store.phone);
+  return variants.length ? variants : [store.phone];
+};
+
+/** صفوف منتجات محددة من المتجر — بدل تحميل القائمة كلها. */
+async function fetchStoreRows(store, ids) {
+  const unique = [...new Set((ids || []).map((id) => String(id || '').trim()).filter(Boolean))].slice(0, 500);
+  if (!unique.length) return [];
+  const { data, error } = await assertSupabaseAdmin()
+    .from('merchant_products')
+    .select(PRODUCT_COLUMNS)
+    .in('id', unique)
+    .in('phone', phonesOf(store));
+  if (error) throw error;
+  return data || [];
+}
+
+/** منتجات محددة (أصناف بيع مثلاً) بنفس شكل listStoreProducts. */
+async function listStoreProductsByIds(merchantPhone, ids) {
+  let store = await requirePosStore(merchantPhone);
+  if (await endExpiredOffers(store)) store = await requirePosStore(store.phone);
+  return (await fetchStoreRows(store, ids)).map((row) => decorate(mapStoreProduct(row), store));
+}
+
+async function findStoreProduct(store, productId) {
+  const [row] = await fetchStoreRows(store, [productId]);
+  if (!row) throw new KashierError('المنتج غير موجود في متجرك.', 404);
+  return decorate(mapStoreProduct(row), store);
+}
+
+/** منتج آخر في المتجر بنفس الباركود (استعلام مباشر). */
+async function productWithBarcode(store, barcode, exceptId) {
+  const { data, error } = await assertSupabaseAdmin()
+    .from('merchant_products')
+    .select('id, name_ar')
+    .eq('barcode', barcode)
+    .in('phone', phonesOf(store))
+    .limit(5);
+  if (error) throw error;
+  const own = (data || []).find((row) => String(row.id) !== String(exceptId || ''));
+  if (own) return own;
+  // الباركود لا يتكرر بين منتجات الماركت ومنتجات المساهمين.
+  const partner = await assertSupabaseAdmin()
+    .from('kashier_partner_products')
+    .select('id, name_ar')
+    .eq('merchant_phone', store.phone)
+    .eq('barcode', barcode)
+    .limit(5);
+  if (partner.error) {
+    if (/kashier_partner_products/.test(String(partner.error.message || ''))) return null; // الجدول لم يُنشأ بعد
+    throw partner.error;
+  }
+  return (partner.data || []).find((row) => String(row.id) !== String(exceptId || '')) || null;
+}
+
+async function assertBarcodeFreeInStore(store, barcode, exceptId) {
+  const other = await productWithBarcode(store, barcode, exceptId);
+  if (other) throw new KashierError(`هذا الباركود مسجّل لمنتج آخر: ${other.name_ar || ''}`, 409);
+}
+
+async function generateFreeBarcode(store) {
+  for (let i = 0; i < 20; i += 1) {
+    const code = generateStoreBarcode(new Set());
+    if (!(await productWithBarcode(store, code))) return code;
+  }
+  throw new KashierError('تعذّر توليد باركود. حاول مجدداً.', 500);
+}
+
+/** يحدّث وقت تعديل المنتج حتى تلتقطه مزامنة الأجهزة (تغيير صلاحية/عرض/تسعير محفوظ في الإعدادات). */
+async function touchProduct(store, productId) {
+  try {
+    await assertSupabaseAdmin()
+      .from('merchant_products')
+      .update({ updated_at: new Date().toISOString() })
+      .eq('id', String(productId))
+      .in('phone', phonesOf(store));
+  } catch (error) {
+    console.error('kashier touch product error:', error?.message || error);
+  }
+}
+
+const SYNC_OVERLAP_MS = 10_000;
+// أقل من حد صفوف Supabase (1000) حتى يُكشف التجاوز ويُحمّل كل شيء.
+const SYNC_MAX_CHANGES = 500;
+
+/** يتغيّر عندما يجب على الأجهزة إعادة تحميل كل المنتجات (يوم جديد أو تغيّر الحدود العامة). */
+function syncStamp(store, today = baghdadToday()) {
+  return `${today}|${store.stockAlerts?.defaultAt ?? ''}|${store.expiry?.warnDays ?? ''}`;
+}
+
+/**
+ * مزامنة منتجات الكاشير: بدون `since` كل المنتجات، ومعه ما تغيّر بعده فقط.
+ * `count` لكشف المحذوف: إن اختلف عن عدد منتجات الجهاز يعيد التحميل كاملاً.
+ */
+async function syncStoreProducts(merchantPhone, since) {
+  let store = await requirePosStore(merchantPhone);
+  if (await endExpiredOffers(store)) store = await requirePosStore(store.phone);
+  if (await switchDuePrices(store)) store = await requirePosStore(store.phone);
+  const cursor = new Date(Date.now() - SYNC_OVERLAP_MS).toISOString();
+  const stamp = syncStamp(store);
+  const sinceIso = typeof since === 'string' && !Number.isNaN(Date.parse(since)) ? new Date(since).toISOString() : '';
+  // منتجات المساهمين تُباع من الكاشير مع منتجات الماركت (ولا تظهر في التطبيق).
+  const partners = require('./kashier_partners');
+  const fullList = async () => {
+    const [own, partnerItems] = await Promise.all([listStoreProducts(store.phone), partners.posProducts(store)]);
+    return [...own, ...partnerItems];
+  };
+  if (!sinceIso) {
+    const items = await fullList();
+    return { full: true, items, count: items.length, cursor, stamp };
+  }
+  const db = assertSupabaseAdmin();
+  const [changed, counted, partnerChanged, partnerCount] = await Promise.all([
+    db
+      .from('merchant_products')
+      .select(PRODUCT_COLUMNS)
+      .in('phone', phonesOf(store))
+      .gt('updated_at', sinceIso)
+      .order('updated_at', { ascending: true })
+      .limit(SYNC_MAX_CHANGES),
+    db.from('merchant_products').select('id', { count: 'exact', head: true }).in('phone', phonesOf(store)),
+    partners.posProducts(store, sinceIso),
+    partners.posProductCount(store),
+  ]);
+  if (changed.error) throw changed.error;
+  if (counted.error) throw counted.error;
+  const rows = changed.data || [];
+  if (rows.length + partnerChanged.length >= SYNC_MAX_CHANGES) {
+    const items = await fullList();
+    return { full: true, items, count: items.length, cursor, stamp };
+  }
+  return {
+    full: false,
+    items: [...rows.map((row) => decorate(mapStoreProduct(row), store)), ...partnerChanged],
+    count: Number(counted.count || 0) + partnerCount,
+    cursor,
+    stamp,
+  };
+}
+
 /**
  * يضيف للمنتج: حد «قارب على النفاد»، وحالة الصلاحية، والعرض الحالي (السعر قبل الخصم).
  * @param {{stockAlerts?:object, expiry?:object, offers?:object}} store
  */
 function decorate(product, store, today = baghdadToday()) {
-  const { expiry: _expiry, offer: _offer, basePrice: _base, ...plain } = product;
+  const {
+    expiry: _expiry,
+    offer: _offer,
+    basePrice: _base,
+    costPrice: _cost,
+    retailPct: _retailPct,
+    wholesalePct: _wholesalePct,
+    wholesalePrice: _wholesale,
+    scaleCode: _scaleCode,
+    ...plain
+  } = product;
   const a = store?.stockAlerts || { defaultAt: DEFAULT_LOW_STOCK_AT, byProduct: {} };
   const own = a.byProduct[plain.id];
   const out = { ...plain, lowStockAt: own ?? a.defaultAt, lowStockOwn: own !== undefined };
+  // بالوزن: المخزون بالغرام والسعر للكيلو.
+  const scaleCode = store?.scale?.byProduct?.[plain.id];
+  if (scaleCode) out.scaleCode = scaleCode;
   const expiry = store?.expiry;
   const batches = expiry?.byProduct?.[product.id];
   if (batches?.length) {
@@ -828,7 +1192,186 @@ function decorate(product, store, today = baghdadToday()) {
     out.offer = { kind: offer.kind, value: offer.value, endsOn: offer.endsOn };
     out.basePrice = offer.basePrice;
   }
+  const pricing = store?.pricing?.byProduct?.[product.id];
+  if (pricing) {
+    out.costPrice = pricing.cost;
+    if (pricing.retailPct !== null) out.retailPct = pricing.retailPct;
+    if (pricing.wholesalePct !== null) out.wholesalePct = pricing.wholesalePct;
+    if (pricing.wholesale) out.wholesalePrice = pricing.wholesale;
+    if (pricing.next) {
+      out.nextPrice = {
+        retail: pricing.next.retail,
+        wholesale: pricing.next.wholesale,
+        cost: pricing.next.cost,
+        // القطع القديمة الباقية بالسعر الحالي قبل التحوّل للسعر الجديد.
+        oldQtyLeft: Math.max(0, Number(product.stockQuantity || 0) - pricing.next.switchAtQty),
+        supplierName: pricing.next.supplierName,
+      };
+    }
+  }
   return out;
+}
+
+// ── سعر الدفعة الجديدة بعد نفاد القديمة (قوائم الشراء) ─────────────────────
+
+/** يؤجّل سعر الدفعة الجديدة حتى تنفد القطع القديمة. يرجع false إن لم يكن للمنتج تسعير. */
+async function setPendingPrice(merchantPhone, productId, next) {
+  const store = await requirePosStore(merchantPhone);
+  const saved = await updatePosConfig(store.phone, (config) => {
+    const pricing = posConfig.readPricing(config);
+    const entry = pricing.byProduct[String(productId)];
+    if (!entry) return false;
+    const clean = posConfig.readNextPrice(next);
+    if (!clean) return false;
+    entry.next = clean;
+    config.pricing = pricing;
+    return true;
+  });
+  if (saved) await touchProduct(store, productId);
+  return saved;
+}
+
+/** حذف صنف بسعر مؤجَّل: تنقص قطع الدفعة الجديدة، ويُلغى السعر المؤجَّل إن لم يبقَ منها شيء. */
+async function reducePendingPrice(merchantPhone, productId, rawQty) {
+  const store = await requirePosStore(merchantPhone);
+  const qty = Math.max(0, Number(rawQty) || 0);
+  const changed = await updatePosConfig(store.phone, (config) => {
+    const pricing = posConfig.readPricing(config);
+    const entry = pricing.byProduct[String(productId)];
+    if (!entry?.next) return false;
+    const left = entry.next.switchAtQty - qty;
+    if (left > 0) entry.next = { ...entry.next, switchAtQty: left };
+    else delete entry.next;
+    config.pricing = pricing;
+    return true;
+  });
+  if (changed) await touchProduct(store, productId);
+  return changed;
+}
+
+const switchingPrices = new Set();
+
+/** المنتجات التي نفدت كميتها القديمة: يُطبَّق سعر الدفعة الجديدة عليها الآن. */
+async function switchDuePrices(store) {
+  const pending = Object.entries(store.pricing?.byProduct || {}).filter(([, p]) => p.next);
+  if (!pending.length || switchingPrices.has(store.phone)) return false;
+  switchingPrices.add(store.phone);
+  let switched = false;
+  try {
+    const rows = await fetchStoreRows(store, pending.map(([id]) => id));
+    const stockById = new Map(rows.map((r) => [String(r.id), r.stock_quantity]));
+    for (const [id, entry] of pending) {
+      const stock = stockById.get(id);
+      if (stock === undefined || stock === null || Number(stock) > entry.next.switchAtQty) continue;
+      const next = entry.next;
+      const product = await updateProduct(
+        store.phone,
+        id,
+        { costPrice: next.cost, retailPct: next.retailPct, wholesalePct: next.wholesalePct },
+        { key: 'system', name: 'النظام', role: 'manager' },
+      );
+      switched = true;
+      await notify(store.phone, {
+        kind: 'price',
+        text: `نفدت الكمية القديمة من «${product.nameAr}» — السعر الجديد ${fmt(product.basePrice ?? product.price)}`,
+        roles: ['manager', 'cashier', 'stock'],
+        productId: id,
+      });
+    }
+  } catch (error) {
+    console.error('kashier switch prices error:', error?.message || error);
+  } finally {
+    switchingPrices.delete(store.phone);
+  }
+  return switched;
+}
+
+/** يرجع كمية أُدخلت بالخطأ (حذف صنف من قائمة شراء): من المخزون ومن دفعة صلاحيتها. */
+async function removeReceivedStock(merchantPhone, productId, rawQty, expiresOn) {
+  const store = await requirePosStore(merchantPhone);
+  const qty = cleanQuantity(rawQty, { min: 1 });
+  const db = assertSupabaseAdmin();
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const [row] = await fetchStoreRows(store, [productId]);
+    if (!row) throw new KashierError('المنتج غير موجود في متجرك.', 404);
+    const current = row.stock_quantity === null || row.stock_quantity === undefined ? null : Number(row.stock_quantity);
+    if (current === null) break;
+    const next = Math.max(0, current - qty);
+    const patch = { stock_quantity: next, updated_at: new Date().toISOString() };
+    if (next === 0) patch.is_available = false;
+    const { data: saved, error } = await db
+      .from('merchant_products')
+      .update(patch)
+      .eq('id', row.id)
+      .eq('stock_quantity', current)
+      .select('id')
+      .maybeSingle();
+    if (error) throw error;
+    if (saved) break;
+    if (attempt === 4) throw new KashierError('المنتج يتغيّر الآن. حاول مجدداً.', 409);
+  }
+  if (expiresOn) {
+    await updatePosConfig(store.phone, (config) => {
+      const expiry = posConfig.readExpiry(config);
+      const left = posConfig.removeBatchQty(expiry.byProduct[String(productId)], String(expiresOn).slice(0, 10), qty);
+      if (left.length) expiry.byProduct[String(productId)] = left;
+      else delete expiry.byProduct[String(productId)];
+      config.expiry = expiry;
+    });
+  }
+  await invalidateCatalogCaches();
+  await touchProduct(store, productId);
+}
+
+/** منتج واحد من المتجر (للاستعمال من وحدات أخرى). */
+async function getStoreProduct(merchantPhone, productId) {
+  const store = await requirePosStore(merchantPhone);
+  return findStoreProduct(store, productId);
+}
+
+/** يحفظ تسعير منتج (سعر الشراء والنسب وسعر الجملة)؛ null = يحذفه. */
+async function savePricingEntry(phone, productId, entry) {
+  return updatePosConfig(phone, (config) => {
+    const pricing = posConfig.readPricing(config);
+    if (entry) pricing.byProduct[String(productId)] = entry;
+    else delete pricing.byProduct[String(productId)];
+    config.pricing = pricing;
+    return pricing;
+  });
+}
+
+/** سعر شراء ونسب ربح مرسلة؟ (costPrice فارغ = بلا تسعير). */
+function hasCostInput(input) {
+  return input.costPrice !== undefined && input.costPrice !== null && String(input.costPrice).trim() !== '';
+}
+
+const samePricing = (a, b) =>
+  (a || null) === (b || null) ||
+  Boolean(
+    a &&
+      b &&
+      a.cost === b.cost &&
+      a.retailPct === b.retailPct &&
+      a.wholesalePct === b.wholesalePct &&
+      a.wholesale === b.wholesale &&
+      !a.next === !b.next,
+  );
+
+/** حد التحوّل لسعر الجملة (مجموع السلة بسعر المفرد). */
+async function getPricingSettings(merchantPhone) {
+  const store = await requirePosStore(merchantPhone);
+  return { wholesaleAt: store.pricing.wholesaleAt };
+}
+
+async function savePricingSettings(merchantPhone, { wholesaleAt } = {}) {
+  const store = await requirePosStore(merchantPhone);
+  const value = posConfig.cleanWholesaleAt(wholesaleAt);
+  return updatePosConfig(store.phone, (config) => {
+    const pricing = posConfig.readPricing(config);
+    pricing.wholesaleAt = value;
+    config.pricing = pricing;
+    return { wholesaleAt: value };
+  });
 }
 
 function cleanProductName(raw) {
@@ -872,11 +1415,6 @@ function generateStoreBarcode(taken, rand = () => crypto.randomInt(0, 10_000_000
   throw new KashierError('تعذّر توليد باركود. حاول مجدداً.', 500);
 }
 
-function assertBarcodeFree(products, barcode, exceptId) {
-  const other = products.find((p) => p.barcode === barcode && p.id !== String(exceptId || ''));
-  if (other) throw new KashierError(`هذا الباركود مسجّل لمنتج آخر: ${other.nameAr}`, 409);
-}
-
 async function invalidateCatalogCaches() {
   try {
     const { invalidateCache, invalidateCachePrefix } = require('../lib/response_cache');
@@ -904,12 +1442,28 @@ function withStoreProductLock(phone, fn) {
   return run;
 }
 
-/** تاريخ انتهاء لدفعة جديدة: اختياري، ولا يكون قد مضى. */
+/** تاريخ انتهاء لدفعة جديدة: إجباري، ولا يكون قد مضى. */
 function cleanNewExpiry(raw) {
-  if (raw === undefined || raw === null || raw === '') return null;
+  if (raw === undefined || raw === null || raw === '') throw new KashierError('اختر تاريخ انتهاء الصلاحية.');
   const on = posConfig.cleanExpiryDate(raw);
   if (on < baghdadToday()) throw new KashierError('تاريخ الانتهاء مضى.');
   return on;
+}
+
+/** قسما الماركت في التطبيق: الغذائية (لها صلاحية) والمنزلية (بلا صلاحية). */
+const DEPARTMENTS = new Set(['food_items', 'home_goods']);
+
+function cleanDepartment(raw, fallback = 'food_items') {
+  const value = String(raw ?? '').trim();
+  if (!value) return fallback;
+  if (!DEPARTMENTS.has(value)) throw new KashierError('اختر القسم: غذائية أو منزلية.');
+  return value;
+}
+
+/** الصلاحية للغذائية فقط (إجبارية)؛ المنزلية بلا صلاحية. */
+function expiryFor(subCategory, raw) {
+  if (String(subCategory || '') === 'home_goods') return null;
+  return cleanNewExpiry(raw);
 }
 
 async function addExpiryBatch(phone, productId, on, qty) {
@@ -925,20 +1479,81 @@ async function addExpiryBatch(phone, productId, on, qty) {
  * منتج جديد من البرنامج. بدون صورة يبقى «معلّقاً» في تطبيق التاجر حتى تُضاف صورته.
  * @param {(phone:string, data:object) => Promise<object>} saveProduct saveMerchantProduct
  */
+// ── البيع بالوزن ───────────────────────────────────────────────────────────
+
+function assertScaleCodeFree(store, code, exceptId) {
+  const taken = Object.entries(store.scale?.byProduct || {}).find(([id, c]) => c === code && id !== String(exceptId || ''));
+  if (taken) throw new KashierError(`رقم الميزان ${code} مستعمل لمنتج آخر.`);
+}
+
+/** يحفظ رقم ميزان منتج (null = يحذفه) ويرجع إعداد الميزان. */
+async function writeScaleCode(phone, productId, code) {
+  return updatePosConfig(phone, (config) => {
+    const scale = posConfig.readScale(config);
+    if (code) {
+      const taken = Object.entries(scale.byProduct).find(([id, c]) => c === code && id !== String(productId));
+      if (taken) throw new KashierError(`رقم الميزان ${code} مستعمل لمنتج آخر.`);
+      scale.byProduct[String(productId)] = code;
+    } else {
+      delete scale.byProduct[String(productId)];
+    }
+    config.scale = scale;
+    return scale;
+  });
+}
+
+/**
+ * يجعل المنتج بالوزن (رقم ميزان) أو بالقطعة (فارغ). تغيير النوع يغيّر وحدة المخزون
+ * (غرام ↔ قطعة)، لذلك يُسمح به فقط والمخزون صفر.
+ */
+async function setScaleCode(merchantPhone, productId, raw, actor = actorOf(null)) {
+  const store = await requirePosStore(merchantPhone);
+  const product = await findStoreProduct(store, productId);
+  const code = raw === null || raw === undefined || String(raw).trim() === '' ? null : posConfig.cleanScaleCode(raw);
+  const wasWeighed = Boolean(product.scaleCode);
+  if (wasWeighed !== Boolean(code) && Number(product.stockQuantity || 0) > 0) {
+    throw new KashierError('صفّر مخزون المنتج أولاً ثم غيّر البيع بالوزن.');
+  }
+  if (code) assertScaleCodeFree(store, code, product.id);
+  const scale = await writeScaleCode(store.phone, product.id, code);
+  await touchProduct(store, product.id);
+  if (actor.role !== 'manager' && (product.scaleCode || null) !== code) {
+    await notify(store.phone, {
+      kind: 'product',
+      text: code
+        ? `${actor.name} جعل «${product.nameAr}» بالوزن (رقم الميزان ${code})`
+        : `${actor.name} جعل «${product.nameAr}» بالقطعة`,
+      roles: ['manager'],
+      by: actor.key,
+      productId: product.id,
+    });
+  }
+  return decorate(product, { ...(await requirePosStore(store.phone)), scale });
+}
+
 async function createProduct(merchantPhone, input = {}, saveProduct, actor = actorOf(null)) {
   const store = await requirePosStore(merchantPhone);
   const nameAr = cleanProductName(input.nameAr);
-  const price = cleanPrice(input.price);
+  // سعر الشراء ونسبة الربح ← سعر البيع (مقرّباً لأقرب 250). بدونهما: سعر بيع مكتوب مباشرة.
+  const built = hasCostInput(input)
+    ? posConfig.buildProductPricing({ cost: input.costPrice, retailPct: input.retailPct, wholesalePct: input.wholesalePct })
+    : null;
+  const price = built ? built.retail : cleanPrice(input.price);
   const quantity = cleanQuantity(input.quantity);
-  const subCategory = SUB_CATEGORIES.has(String(input.subCategory || '')) ? String(input.subCategory) : 'food_items';
+  const subCategory = cleanDepartment(input.subCategory);
   const wanted = cleanBarcode(input.barcode);
-  const expiresOn = cleanNewExpiry(input.expiresOn);
-  const sectionId = await cleanSectionId(store.phone, input.sectionId);
+  const expiresOn = expiryFor(subCategory, input.expiresOn);
+  // حد نفاد الكمية الخاص بهذا المنتج (فارغ = الحد العام).
+  const lowStockAt =
+    input.lowStockAt === undefined || input.lowStockAt === null || input.lowStockAt === '' ? null : cleanAlertAt(input.lowStockAt);
+  const sectionId = await cleanSectionId(store.phone, input.sectionId, subCategory);
+  // بالوزن: الكمية بالغرام، ورقم الميزان غير مكرر في المتجر.
+  const scaleCode = input.scaleCode ? posConfig.cleanScaleCode(input.scaleCode) : null;
+  if (scaleCode) assertScaleCodeFree(store, scaleCode);
   const created = await withStoreProductLock(store.phone, async () => {
-    const products = await listStoreProducts(store.phone);
     let barcode = wanted;
-    if (barcode) assertBarcodeFree(products, barcode);
-    else barcode = generateStoreBarcode(new Set(products.map((p) => p.barcode).filter(Boolean)));
+    if (barcode) await assertBarcodeFreeInStore(store, barcode);
+    else barcode = await generateFreeBarcode(store);
     const saved = await saveProduct(store.phone, {
       name_ar: nameAr,
       price,
@@ -956,6 +1571,17 @@ async function createProduct(merchantPhone, input = {}, saveProduct, actor = act
   if (expiresOn && quantity > 0 && created.id) {
     current = { ...store, expiry: await addExpiryBatch(store.phone, created.id, expiresOn, quantity) };
   }
+  if (built && created.id) {
+    current = { ...current, pricing: await savePricingEntry(store.phone, created.id, built.entry) };
+  }
+  if (scaleCode && created.id) {
+    current = { ...current, scale: await writeScaleCode(store.phone, created.id, scaleCode) };
+  }
+  if (lowStockAt !== null && created.id) {
+    const alerts = await saveStockAlerts(store.phone, { productId: created.id, productAt: lowStockAt });
+    current = { ...current, stockAlerts: { defaultAt: alerts.defaultAt, byProduct: alerts.byProduct } };
+  }
+  if (created.id && (built || scaleCode || lowStockAt !== null || (expiresOn && quantity > 0))) await touchProduct(store, created.id);
   if (actor.role !== 'manager') {
     await notify(store.phone, {
       kind: 'product',
@@ -972,7 +1598,7 @@ async function createProduct(merchantPhone, input = {}, saveProduct, actor = act
 async function receiveStock(merchantPhone, productId, rawQuantity, { expiresOn: rawExpiry, actor = actorOf(null) } = {}) {
   const store = await requirePosStore(merchantPhone);
   const quantity = cleanQuantity(rawQuantity, { min: 1 });
-  const expiresOn = cleanNewExpiry(rawExpiry);
+  let expiresOn;
   const variants = getPhoneVariants(store.phone);
   const db = assertSupabaseAdmin();
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -984,6 +1610,7 @@ async function receiveStock(merchantPhone, productId, rawQuantity, { expiresOn: 
       .maybeSingle();
     if (error) throw error;
     if (!row) throw new KashierError('المنتج غير موجود في متجرك.', 404);
+    if (expiresOn === undefined) expiresOn = expiryFor(row.sub_category, rawExpiry);
     const current = row.stock_quantity === null || row.stock_quantity === undefined ? null : Number(row.stock_quantity);
     const next = (current || 0) + quantity;
     if (next > 1_000_000) throw new KashierError('الكمية كبيرة جداً.');
@@ -999,7 +1626,10 @@ async function receiveStock(merchantPhone, productId, rawQuantity, { expiresOn: 
       await invalidateCatalogCaches();
       const product = mapStoreProduct(saved);
       let latest = store;
-      if (expiresOn) latest = { ...store, expiry: await addExpiryBatch(store.phone, product.id, expiresOn, quantity) };
+      if (expiresOn) {
+        latest = { ...store, expiry: await addExpiryBatch(store.phone, product.id, expiresOn, quantity) };
+        await touchProduct(store, product.id);
+      }
       if (actor.role !== 'manager') {
         await notify(store.phone, {
           kind: 'stock',
@@ -1019,17 +1649,32 @@ async function receiveStock(merchantPhone, productId, rawQuantity, { expiresOn: 
 async function updateProduct(merchantPhone, productId, input = {}, actor = actorOf(null)) {
   const store = await requirePosStore(merchantPhone);
   return withStoreProductLock(store.phone, async () => {
-    const products = await listStoreProducts(store.phone);
-    const product = products.find((p) => p.id === String(productId));
-    if (!product) throw new KashierError('المنتج غير موجود في متجرك.', 404);
+    const product = await findStoreProduct(store, productId);
     const fresh = await requirePosStore(store.phone);
     const offer = fresh.offers[product.id] && product.offer ? fresh.offers[product.id] : null;
     const oldBase = product.basePrice ?? product.price;
+    const currentPricing = fresh.pricing?.byProduct?.[product.id] || null;
+    // undefined = بلا تغيير، null = حذف التسعير، كائن = تسعير جديد.
+    let pricingEntry;
+    let price = input.price;
+    if (input.costPrice !== undefined) {
+      if (hasCostInput(input)) {
+        const built = posConfig.buildProductPricing({
+          cost: input.costPrice,
+          retailPct: input.retailPct,
+          wholesalePct: input.wholesalePct,
+        });
+        pricingEntry = built.entry;
+        price = built.retail;
+      } else {
+        pricingEntry = null;
+      }
+    }
     let newBase = null;
     const patch = {};
     if (input.nameAr !== undefined) patch.name_ar = cleanProductName(input.nameAr);
-    if (input.price !== undefined) {
-      const base = cleanPrice(input.price);
+    if (price !== undefined) {
+      const base = cleanPrice(price);
       if (base !== oldBase) {
         newBase = base;
         // أثناء العرض: السعر المكتوب هو السعر الأصلي، ويُعاد حساب سعر العرض منه.
@@ -1037,11 +1682,16 @@ async function updateProduct(merchantPhone, productId, input = {}, actor = actor
       }
     }
     if (input.subCategory !== undefined) {
-      if (!SUB_CATEGORIES.has(String(input.subCategory))) throw new KashierError('القسم غير صحيح.');
-      patch.sub_category = String(input.subCategory);
+      patch.sub_category = cleanDepartment(input.subCategory);
     }
-    if (input.sectionId !== undefined) {
-      const sectionId = await cleanSectionId(store.phone, input.sectionId);
+    if (input.sectionId !== undefined || patch.sub_category) {
+      const department = (patch.sub_category || product.subCategory) === 'home_goods' ? 'home_goods' : 'food_items';
+      const wantedSection = input.sectionId !== undefined ? input.sectionId : product.sectionId;
+      // فئة من القسم الآخر تُترك (يبقى المنتج بلا فئة) عند تغيير القسم وحده.
+      const sectionId =
+        input.sectionId === undefined
+          ? await cleanSectionId(store.phone, wantedSection, department).catch(() => '')
+          : await cleanSectionId(store.phone, wantedSection, department);
       if (sectionId !== product.sectionId) patch.section_id = sectionId || null;
     }
     if (input.stockQuantity !== undefined) {
@@ -1054,19 +1704,31 @@ async function updateProduct(merchantPhone, productId, input = {}, actor = actor
     }
     if (input.barcode !== undefined) {
       const barcode = cleanBarcode(input.barcode);
-      if (barcode) assertBarcodeFree(products, barcode, product.id);
+      if (barcode) await assertBarcodeFreeInStore(store, barcode, product.id);
       patch.barcode = barcode || null;
     }
     if (input.isAvailable !== undefined && patch.is_available === undefined) {
       patch.is_available = input.isAvailable === true;
     }
+    // سعر بيع مكتوب يدوياً: نسبة ربح المفرد المحفوظة لم تعد تنطبق.
+    if (pricingEntry === undefined && newBase !== null && currentPricing && currentPricing.retailPct !== null) {
+      pricingEntry = { ...currentPricing, retailPct: null };
+    }
+    const pricingChanged = pricingEntry !== undefined && !samePricing(currentPricing, pricingEntry);
     let latest = fresh;
     if (input.lowStockAt !== undefined) {
       const alerts = await saveStockAlerts(store.phone, { productId: product.id, productAt: input.lowStockAt });
       latest = { ...latest, stockAlerts: { defaultAt: alerts.defaultAt, byProduct: alerts.byProduct } };
-      if (!Object.keys(patch).length) return decorate(product, latest);
     }
-    if (!Object.keys(patch).length) throw new KashierError('لا يوجد تعديل.');
+    if (!Object.keys(patch).length) {
+      // تسعير مُرسل مطابق للمحفوظ (إعادة محاولة مثلاً) ليس خطأ.
+      if (input.lowStockAt === undefined && !pricingChanged && input.costPrice === undefined) {
+        throw new KashierError('لا يوجد تعديل.');
+      }
+      if (pricingChanged) latest = { ...latest, pricing: await savePricingEntry(store.phone, product.id, pricingEntry) };
+      if (pricingChanged || input.lowStockAt !== undefined) await touchProduct(store, product.id);
+      return decorate(product, latest);
+    }
     patch.updated_at = new Date().toISOString();
     const { data, error } = await assertSupabaseAdmin()
       .from('merchant_products')
@@ -1077,6 +1739,8 @@ async function updateProduct(merchantPhone, productId, input = {}, actor = actor
     if (error) throw error;
     if (!data) throw new KashierError('تعذّر حفظ المنتج.');
     await invalidateCatalogCaches();
+    if (pricingChanged) latest = { ...latest, pricing: await savePricingEntry(store.phone, product.id, pricingEntry) };
+    if (pricingChanged || input.lowStockAt !== undefined) await touchProduct(store, product.id);
     if (newBase !== null) {
       if (offer) {
         latest = await updatePosConfig(store.phone, (config) => {
@@ -1101,10 +1765,12 @@ async function updateProduct(merchantPhone, productId, input = {}, actor = actor
 /** يستبدل تواريخ انتهاء منتج: [{on, qty}] (قائمة فارغة = بلا تاريخ). */
 async function setExpiryBatches(merchantPhone, productId, rawBatches) {
   const store = await requirePosStore(merchantPhone);
-  const products = await listStoreProducts(store.phone);
-  const product = products.find((p) => p.id === String(productId));
-  if (!product) throw new KashierError('المنتج غير موجود في متجرك.', 404);
+  const product = await findStoreProduct(store, productId);
   if (!Array.isArray(rawBatches)) throw new KashierError('قائمة التواريخ غير صحيحة.');
+  // الصلاحية إجبارية: منتج في المخزون لا يبقى بلا تاريخ.
+  if (!rawBatches.length && Number(product.stockQuantity || 0) > 0) {
+    throw new KashierError('لا يمكن حذف آخر تاريخ صلاحية والمنتج في المخزون. أضف التاريخ الصحيح أولاً.');
+  }
   if (rawBatches.length > 12) throw new KashierError('أقصى عدد 12 تاريخاً للمنتج.');
   let batches = [];
   for (const raw of rawBatches) {
@@ -1117,6 +1783,7 @@ async function setExpiryBatches(merchantPhone, productId, rawBatches) {
     config.expiry = next;
     return next;
   });
+  await touchProduct(store, product.id);
   return decorate(product, { ...(await requirePosStore(store.phone)), expiry });
 }
 
@@ -1135,12 +1802,14 @@ async function readStoreSections(phone) {
   return readSections(data?.product_sections);
 }
 
-/** قسم المنتج: معرّف قسم موجود في المتجر، أو '' (بلا قسم). */
-async function cleanSectionId(phone, raw) {
+/** فئة المنتج: معرّف فئة موجودة في المتجر (ومن نفس القسم إن حُدّد)، أو '' (بلا فئة). */
+async function cleanSectionId(phone, raw, department) {
   const id = String(raw ?? '').trim();
   if (!id) return '';
   const sections = await readStoreSections(phone);
-  if (!sections.some((s) => s.id === id)) throw new KashierError('القسم غير موجود.');
+  const section = sections.find((s) => s.id === id);
+  if (!section) throw new KashierError('الفئة غير موجودة.');
+  if (department && section.department !== department) throw new KashierError('الفئة من القسم الآخر.');
   return id;
 }
 
@@ -1156,15 +1825,32 @@ function cleanDeliveryMinutes(raw) {
   return n;
 }
 
+/** قسم كل منتج فقط (لعدّ منتجات الأقسام) بدل تحميل المنتجات كاملة. */
+async function listSectionIds(store) {
+  const out = [];
+  for (let from = 0; from < PRODUCT_MAX; from += PRODUCT_PAGE) {
+    const { data, error } = await assertSupabaseAdmin()
+      .from('merchant_products')
+      .select('id, section_id')
+      .in('phone', phonesOf(store))
+      .order('id', { ascending: true })
+      .range(from, from + PRODUCT_PAGE - 1);
+    if (error) throw error;
+    for (const row of data || []) out.push(String(row.section_id || ''));
+    if (!data || data.length < PRODUCT_PAGE) break;
+  }
+  return out;
+}
+
 /** الأقسام مع عدد منتجات كل قسم، ووقت التوصيل. */
 async function getStorefront(merchantPhone) {
   const { readDelivery } = require('./grocery_market');
   const store = await requirePosStore(merchantPhone);
-  const [sections, products] = await Promise.all([readStoreSections(store.phone), listStoreProducts(store.phone)]);
+  const [sections, rows] = await Promise.all([readStoreSections(store.phone), listSectionIds(store)]);
   const counts = {};
-  for (const p of products) if (p.sectionId) counts[p.sectionId] = (counts[p.sectionId] || 0) + 1;
+  for (const sectionId of rows) if (sectionId) counts[sectionId] = (counts[sectionId] || 0) + 1;
   return {
-    sections: sections.map((s) => ({ id: s.id, nameAr: s.nameAr, count: counts[s.id] || 0 })),
+    sections: sections.map((s) => ({ id: s.id, nameAr: s.nameAr, department: s.department, count: counts[s.id] || 0 })),
     delivery: readDelivery(store.config),
   };
 }
@@ -1189,15 +1875,17 @@ async function saveSections(merchantPhone, rawList, actor = actorOf(null)) {
   if (rawList.length > SECTION_MAX) throw new KashierError(`أقصى عدد ${SECTION_MAX} قسماً.`);
   const change = await withStoreProductLock(`sections:${store.phone}`, async () => {
     const current = await readStoreSections(store.phone);
-    const known = new Set(current.map((s) => s.id));
+    const known = new Map(current.map((s) => [s.id, s]));
     const names = new Set();
     const next = rawList.map((raw, i) => {
       const nameAr = cleanSectionName(raw?.nameAr);
-      if (names.has(nameAr)) throw new KashierError(`القسم «${nameAr}» مكرر.`);
-      names.add(nameAr);
       let id = String(raw?.id || '').trim();
-      if (!known.has(id)) id = `sec_${crypto.randomBytes(5).toString('hex')}`;
-      return { id, name_ar: nameAr, nameAr, sort_order: i, sortOrder: i };
+      const old = known.get(id);
+      if (!old) id = `sec_${crypto.randomBytes(5).toString('hex')}`;
+      const department = cleanDepartment(raw?.department, old?.department || 'food_items');
+      if (names.has(`${department}|${nameAr}`)) throw new KashierError(`الفئة «${nameAr}» مكررة.`);
+      names.add(`${department}|${nameAr}`);
+      return { id, name_ar: nameAr, nameAr, department, sort_order: i, sortOrder: i };
     });
     const db = assertSupabaseAdmin();
     const { error } = await db
@@ -1242,19 +1930,21 @@ async function saveSections(merchantPhone, rawList, actor = actorOf(null)) {
 }
 
 /** يضيف فئة واحدة في آخر القائمة (أو يعيد الموجودة بنفس الاسم). */
-async function addSection(merchantPhone, rawName, actor = actorOf(null)) {
+async function addSection(merchantPhone, rawName, actor = actorOf(null), rawDepartment) {
   const store = await requirePosStore(merchantPhone);
   const nameAr = cleanSectionName(rawName);
+  const department = cleanDepartment(rawDepartment);
   const result = await withStoreProductLock(`sections:${store.phone}`, async () => {
     const current = await readStoreSections(store.phone);
-    const same = current.find((s) => s.nameAr === nameAr);
+    const same = current.find((s) => s.nameAr === nameAr && s.department === department);
     if (same) return { id: same.id, created: false };
     if (current.length >= SECTION_MAX) throw new KashierError(`أقصى عدد ${SECTION_MAX} فئة.`);
     const id = `sec_${crypto.randomBytes(5).toString('hex')}`;
-    const next = [...current, { id, nameAr, sortOrder: current.length }].map((s, i) => ({
+    const next = [...current, { id, nameAr, department, sortOrder: current.length }].map((s, i) => ({
       id: s.id,
       name_ar: s.nameAr,
       nameAr: s.nameAr,
+      department: s.department,
       sort_order: i,
       sortOrder: i,
     }));
@@ -1331,9 +2021,7 @@ function offerText(name, price, base, kind, value, endsOn) {
 async function setOffer(merchantPhone, productId, input = {}, actor = actorOf(null)) {
   const store = await requirePosStore(merchantPhone);
   return withStoreProductLock(store.phone, async () => {
-    const products = await listStoreProducts(store.phone);
-    const product = products.find((p) => p.id === String(productId));
-    if (!product) throw new KashierError('المنتج غير موجود في متجرك.', 404);
+    const product = await findStoreProduct(await requirePosStore(store.phone), productId);
     const base = product.basePrice ?? product.price;
     const kind = input.kind === 'amount' ? 'amount' : input.kind === 'percent' ? 'percent' : '';
     const value = Number(input.value);
@@ -1387,6 +2075,7 @@ async function endOffer(merchantPhone, productId, actor = actorOf(null)) {
       delete offers[String(productId)];
       config.offers = offers;
     });
+    await touchProduct(store, productId);
     await invalidateCatalogCaches();
     await notify(store.phone, {
       kind: 'offer',
@@ -1421,6 +2110,7 @@ async function endExpiredOffers(store) {
           });
         }
       });
+      await touchProduct(store, id);
     }
     await invalidateCatalogCaches();
     return true;
@@ -1448,6 +2138,7 @@ async function markNoticesSeen(merchantPhone, staff) {
 }
 
 module.exports = {
+  setScaleCode,
   getStorefront,
   saveSections,
   addSection,
@@ -1463,6 +2154,8 @@ module.exports = {
   markNoticesSeen,
   saveStockAlerts,
   readStockAlerts,
+  getPricingSettings,
+  savePricingSettings,
   DEFAULT_LOW_STOCK_AT,
   KashierError,
   PASSWORD_MIN,
@@ -1478,6 +2171,7 @@ module.exports = {
   createStaff,
   updateStaff,
   assertStaffTokenValid,
+  samePhone,
   assertCanActOnOrder,
   visibleToStaff,
   actorStamp,
@@ -1492,6 +2186,28 @@ module.exports = {
   buildReport,
   updateProduct,
   listStoreProducts,
+  listStoreProductsByIds,
+  listReturns,
+  recordReturn,
+  productWithBarcode,
+  assertBarcodeFreeInStore,
+  generateFreeBarcode,
+  withStoreProductLock,
+  cleanProductName,
+  cleanPrice,
+  cleanQuantity,
+  cleanBarcode,
+  phonesOf,
+  syncStoreProducts,
+  getStoreProduct,
+  setPendingPrice,
+  reducePendingPrice,
+  cleanNewExpiry,
+  cleanDepartment,
+  expiryFor,
+  switchDuePrices,
+  removeReceivedStock,
+  notify,
   mapStoreProduct,
   createProduct,
   receiveStock,

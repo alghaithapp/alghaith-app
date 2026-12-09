@@ -47,6 +47,7 @@ async function getSessionGate(phone) {
           scope: suspended ? state.accountSuspendedScope : 'all',
           epoch: Number(state.sessionEpoch || 0),
           revokedSessions: state.revokedSessions || {},
+          revokedBefore: Number(state.sessionsRevokedBefore || 0),
           degraded: false,
         };
       })(),
@@ -96,6 +97,8 @@ async function revokeSession(phone, sid) {
 function isSessionRevoked(session, gate) {
   if (!gate) return false;
   if (session.sid && gate.revokedSessions && gate.revokedSessions[session.sid]) return true;
+  // نقل رقم لحساب آخر: كل دخول سابق لهذا الوقت ملغى، ولو كان التوكن قديماً بلا se.
+  if (gate.revokedBefore > 0 && Number(session.authAt || session.iat || 0) < gate.revokedBefore) return true;
   // فقط التوكنات التي تحمل se صراحةً تخضع لإلغاء الجلسة عبر epoch.
   return session.hasSe === true && gate.epoch > 0 && Number(session.se || 0) < gate.epoch;
 }

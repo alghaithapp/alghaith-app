@@ -21,6 +21,9 @@ function verifyPin(pin, stored) {
   return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
 }
 
+/** جلسة الموظف تدوم شهراً، ثم يُطلب منه تسجيل الدخول من جديد. */
+const KASHIER_STAFF_SESSION_SECONDS = 30 * 24 * 60 * 60;
+
 function signKashierToken({ merchantPhone, staffId, role, department, displayName }) {
   const secret = String(process.env.SESSION_SECRET || '').trim();
   if (!secret) throw new Error('SESSION_SECRET is not configured.');
@@ -32,7 +35,7 @@ function signKashierToken({ merchantPhone, staffId, role, department, displayNam
     dept: department,
     name: displayName,
     iat: Math.floor(Date.now() / 1000),
-    exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 14,
+    exp: Math.floor(Date.now() / 1000) + KASHIER_STAFF_SESSION_SECONDS,
     se: 0,
   };
   const encodedPayload = base64UrlEncode(JSON.stringify(payload));

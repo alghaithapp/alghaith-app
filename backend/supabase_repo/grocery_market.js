@@ -71,7 +71,7 @@ function plainObject(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
-/** أقسام المتجر مرتبة: [{id, nameAr, sortOrder}]. */
+/** فئات المتجر مرتبة: [{id, nameAr, department, sortOrder}] (department: food_items | home_goods). */
 function readSections(raw) {
   const out = [];
   const seen = new Set();
@@ -81,7 +81,8 @@ function readSections(raw) {
     if (!id || !nameAr || seen.has(id)) continue;
     seen.add(id);
     const order = Number(item?.sort_order ?? item?.sortOrder);
-    out.push({ id, nameAr, sortOrder: Number.isFinite(order) ? order : out.length });
+    const department = String(item?.department || '') === 'home_goods' ? 'home_goods' : 'food_items';
+    out.push({ id, nameAr, department, sortOrder: Number.isFinite(order) ? order : out.length });
   }
   return out.sort((a, b) => a.sortOrder - b.sortOrder || a.nameAr.localeCompare(b.nameAr));
 }
@@ -98,11 +99,13 @@ function readDelivery(config) {
 /**
  * يجهّز منتج الواجهة: سعر قبل الخصم ونسبته، والمخزون الصالح للبيع
  * (بعد طرح الكمية المنتهية الصلاحية)، و«باقي N»، و«نفد».
- * يعيد null للمنتج الذي انتهت صلاحية كل كميته.
+ * يعيد null للمنتج الذي انتهت صلاحية كل كميته، وللمنتج المباع بالوزن.
  */
 function storefrontProduct(row, store, today) {
   const posConfig = require('./kashier_pos_config');
   const id = String(row?.id || '');
+  // البيع بالوزن (ميزان الكاشير) لا يناسب الطلب بالقطعة من التطبيق.
+  if (store?.scale?.byProduct?.[id]) return null;
   const price = Number(row?.price || 0);
   const out = { ...row };
 
@@ -149,7 +152,7 @@ function storefrontProduct(row, store, today) {
  * يبني واجهة الماركت من الملف والمنتجات وإعدادات الكاشير:
  * المنتجات المتوفرة أولاً ثم النافدة، والمنتهية الصلاحية كلها مخفية.
  */
-function buildStorefront({ profile, products, store, today }) {
+function buildStorefront({ profile, products, store, today, department = GROCERY_MARKET_SUB_CATEGORY }) {
   const items = [];
   for (const row of Array.isArray(products) ? products : []) {
     const item = storefrontProduct(row, store, today);
@@ -161,7 +164,10 @@ function buildStorefront({ profile, products, store, today }) {
   const name = String(config.appName || store?.appName || profile?.store_name || profile?.storeName || '').trim();
   return {
     profile,
-    sections: readSections(profile?.product_sections ?? profile?.productSections),
+    department,
+    sections: readSections(profile?.product_sections ?? profile?.productSections)
+      .filter((s) => s.department === department)
+      .map(({ id, nameAr, sortOrder }) => ({ id, nameAr, sortOrder })),
     products: [...available, ...soldOut],
     storefront: {
       name,
@@ -189,8 +195,16 @@ async function findMarketProfileRow() {
   return null;
 }
 
-/** كل ما تحتاجه واجهة «مواد غذائية» في طلب واحد (null إن لم يوجد متجر). */
-async function loadGroceryStorefront() {
+const MARKET_DEPARTMENTS = new Set(['food_items', 'home_goods']);
+
+function cleanMarketDepartment(raw) {
+  const value = String(raw || '').trim();
+  return MARKET_DEPARTMENTS.has(value) ? value : GROCERY_MARKET_SUB_CATEGORY;
+}
+
+/** واجهة قسم من أقسام هايبر ماركت الغيث (الغذائية أو المنزلية) في طلب واحد (null إن لم يوجد متجر). */
+async function loadGroceryStorefront(rawDepartment) {
+  const department = cleanMarketDepartment(rawDepartment);
   const merchants = require('./merchants');
   const market = require('./kashier_market');
   const { serializeMerchantProfileForClient } = require('../services/image_refs');
@@ -202,7 +216,7 @@ async function loadGroceryStorefront() {
     merchants.listStoreProductsForCustomer({
       merchantPhone: raw.phone,
       productCategory: 'product',
-      subCategoryId: GROCERY_MARKET_SUB_CATEGORY,
+      subCategoryId: department,
       marketplaceCategory: 'product',
       ignoreOpen: true,
       includeSoldOut: true,
@@ -217,11 +231,13 @@ async function loadGroceryStorefront() {
     products,
     store,
     today: market.baghdadToday(),
+    department,
   });
 }
 
 module.exports = {
   GROCERY_MARKET_SUB_CATEGORY,
+  cleanMarketDepartment,
   isMarketProfile,
   listMarketStorePhones,
   onlyMarketStores,

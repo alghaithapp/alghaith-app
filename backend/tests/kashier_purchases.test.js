@@ -1,0 +1,401 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+
+// قاعدة بيانات وهمية في الذاكرة تدعم ما تستعمله قوائم الشراء والكاشير.
+const tables = {};
+let nextId = 1;
+const DEFAULTS = {
+  kashier_purchases: { status: 'open', payment_type: 'cash', total: 0, paid: 0, due_date: null, closed_at: null },
+};
+function fakeQuery(name) {
+  const rows = () => (tables[name] ||= []);
+  const filters = [];
+  let mode = 'select';
+  let payload = null;
+  let single = false;
+  let limit = Infinity;
+  let order = null;
+  let offset = 0;
+  let countHead = false;
+  const q = {
+    select(_cols, opts = {}) { countHead = opts.count === 'exact' && opts.head === true; return q; },
+    eq(c, v) { filters.push((r) => r[c] === v); return q; },
+    neq(c, v) { filters.push((r) => r[c] !== v); return q; },
+    is(c, v) { filters.push((r) => (r[c] ?? null) === v); return q; },
+    ilike(c, v) { filters.push((r) => String(r[c] || '').toLowerCase() === String(v).toLowerCase()); return q; },
+    gte(c, v) { filters.push((r) => String(r[c]) >= v); return q; },
+    lte(c, v) { filters.push((r) => r[c] !== undefined && r[c] !== null && String(r[c]) <= v); return q; },
+    lt(c, v) { filters.push((r) => String(r[c]) < v); return q; },
+    gt(c, v) { filters.push((r) => r[c] !== undefined && r[c] !== null && String(r[c]) > v); return q; },
+    in(c, v) { filters.push((r) => v.includes(r[c])); return q; },
+    order(c, o = {}) { order = [c, o.ascending !== false]; return q; },
+    limit(n) { limit = n; return q; },
+    range(a, b) { offset = a; limit = b - a + 1; return q; },
+    insert(p) { mode = 'insert'; payload = p; return q; },
+    update(p) { mode = 'update'; payload = p; return q; },
+    delete() { mode = 'delete'; return q; },
+    maybeSingle() { single = true; return q; },
+    then(resolve, reject) { return Promise.resolve().then(run).then(resolve, reject); },
+  };
+  function run() {
+    if (mode === 'insert') {
+      const stamp = new Date(Date.now() + nextId).toISOString();
+      const row = { ...(DEFAULTS[name] || {}), id: payload.id || `id${nextId++}`, created_at: stamp, ...payload };
+      rows().push(row);
+      return { data: single ? row : [row], error: null };
+    }
+    let matched = rows().filter((r) => filters.every((f) => f(r)));
+    if (countHead && mode === 'select') return { data: null, count: matched.length, error: null };
+    if (mode === 'delete') {
+      tables[name] = rows().filter((r) => !matched.includes(r));
+      return { data: matched, error: null };
+    }
+    if (mode === 'update') {
+      matched.forEach((r) => Object.assign(r, payload));
+      return { data: single ? matched[0] || null : matched, error: null };
+    }
+    if (order) {
+      const [c, asc] = order;
+      matched = [...matched].sort((a, b) => (String(a[c]) < String(b[c]) ? -1 : 1) * (asc ? 1 : -1));
+    }
+    matched = matched.slice(offset, offset + limit);
+    return { data: single ? matched[0] || null : matched, error: null };
+  }
+  return q;
+}
+
+const common = require('../supabase_repo/common');
+common.resolvePhoneKey = async (p) => String(p);
+common.assertSupabaseAdmin = () => ({ from: fakeQuery });
+const market = require('../supabase_repo/kashier_market');
+const purchases = require('../supabase_repo/kashier_purchases');
+
+const EXP = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+const MANAGER = market.actorOf(null);
+const WORKER = { key: 'st1', name: 'سالم', role: 'stock' };
+
+let storeNo = 10;
+/** متجر جديد لكل اختبار (ذاكرة المتجر المؤقتة لا تختلط). */
+function freshStore() {
+  for (const k of Object.keys(tables)) delete tables[k];
+  const phone = `+96477000001${storeNo++}`;
+  tables.merchant_profiles = [{ phone, store_name: 'الغيث', pos_enabled: true, pos_config: { selfManagedOrders: true } }];
+  tables.merchant_products = [];
+  return phone;
+}
+const saveProduct = async (phone, data) => {
+  const row = { id: `np${nextId++}`, phone, created_at: new Date().toISOString(), ...data };
+  tables.merchant_products.push(row);
+  return row;
+};
+
+test('قائمة شراء: تاجر جديد، قسم نقداً وقسم آجل، ومنتج جديد يدخل المخزون فوراً', async () => {
+  const STORE = freshStore();
+  const p = await purchases.createPurchase(
+    STORE,
+    { supplierName: 'شركة النور', invoiceNo: 'A-17', paymentType: 'partial', paidAmount: 3000 },
+    WORKER,
+  );
+  assert.equal(p.supplierName, 'شركة النور');
+  assert.equal(p.status, 'open');
+  assert.deepEqual([p.paid, p.payments.length], [3000, 1]);
+
+  const r = await purchases.addPurchaseItem(
+    STORE,
+    p.id,
+    { newProduct: { nameAr: 'زيت' }, quantity: 10, costPrice: 1000, retailPct: 20, wholesalePct: 10, expiresOn: EXP, lowStockAt: 5 },
+    WORKER,
+    saveProduct,
+  );
+  assert.deepEqual([r.product.price, r.product.wholesalePrice, r.product.stockQuantity], [1250, 1100, 10]);
+  assert.equal(r.total, 10000);
+  const full = await purchases.getPurchase(STORE, p.id);
+  assert.deepEqual([full.total, full.remaining, full.items.length], [10000, 7000, 1]);
+
+  // نفس التاجر باسم مختلف الحالة لا يتكرر.
+  const again = await purchases.createPurchase(STORE, { supplierName: 'شركة  النور' }, WORKER);
+  assert.equal(again.supplierId, p.supplierId);
+  await assert.rejects(purchases.createPurchase(STORE, { supplierName: 'x', paymentType: 'partial' }, WORKER), /اسم التاجر|المبلغ/);
+  await assert.rejects(
+    purchases.createPurchase(STORE, { supplierName: 'غد', invoiceDate: '2099-01-01' }, WORKER),
+    /بعد اليوم/,
+  );
+  const suppliers = await purchases.listSuppliers(STORE);
+  assert.equal(suppliers.length, 1);
+  assert.deepEqual([suppliers[0].purchases, suppliers[0].total, suppliers[0].remaining], [2, 10000, 7000]);
+});
+
+test('تغيّر سعر الشراء: تنبيه، ثم القديم بسعره والجديد بعد نفاده', async () => {
+  const STORE = freshStore();
+  const first = await purchases.createPurchase(STORE, { supplierName: 'أحمد' }, MANAGER);
+  const { product } = await purchases.addPurchaseItem(
+    STORE,
+    first.id,
+    { newProduct: { nameAr: 'سكر' }, quantity: 10, costPrice: 1000, retailPct: 20, expiresOn: EXP },
+    MANAGER,
+    saveProduct,
+  );
+  const second = await purchases.createPurchase(STORE, { supplierName: 'محمود' }, MANAGER);
+  const item = { productId: product.id, quantity: 5, costPrice: 1200, retailPct: 20, expiresOn: EXP };
+
+  const check = await purchases.priceCheck(STORE, product.id, 1200);
+  assert.equal(check.changed, true);
+  assert.equal(check.last.supplierName, 'أحمد');
+  assert.equal(check.diffPct, 20);
+  await assert.rejects(purchases.addPurchaseItem(STORE, second.id, item, MANAGER), (e) => {
+    assert.equal(e.status, 409);
+    assert.equal(e.code, 'price_changed');
+    assert.equal(e.details.last.unitCost, 1000);
+    return true;
+  });
+  assert.equal(tables.merchant_products[0].stock_quantity, 10, 'لا تدخل كمية قبل الاختيار');
+
+  const layered = await purchases.addPurchaseItem(STORE, second.id, { ...item, priceMode: 'layered' }, MANAGER);
+  assert.equal(layered.priceMode, 'layered');
+  assert.equal(layered.product.price, 1250, 'القطع القديمة بسعرها');
+  assert.equal(layered.product.stockQuantity, 15);
+  assert.deepEqual([layered.product.nextPrice.retail, layered.product.nextPrice.oldQtyLeft], [1500, 10]);
+
+  // دفعة أخرى بنفس السعر الجديد تُضاف للمؤجَّل بلا سؤال.
+  const more = await purchases.addPurchaseItem(STORE, second.id, { ...item, quantity: 3 }, MANAGER);
+  assert.equal(more.priceMode, 'layered');
+  assert.deepEqual([more.product.stockQuantity, more.product.nextPrice.oldQtyLeft], [18, 10]);
+
+  // بيعت القطع القديمة كلها: يتحوّل للسعر الجديد مع إشعار.
+  tables.merchant_products[0].stock_quantity = 8;
+  assert.equal(await market.switchDuePrices(await market.getStore(STORE)), true);
+  const after = await market.getStoreProduct(STORE, product.id);
+  assert.deepEqual([after.price, after.costPrice, after.nextPrice], [1500, 1200, undefined]);
+  const notices = await market.listNotices(STORE, null);
+  assert.ok(notices.items.some((n) => /نفدت الكمية القديمة/.test(n.text)));
+});
+
+test('سعر موحّد الآن، وحذف صنف يرجع الكمية ويلغي السعر المؤجّل', async () => {
+  const STORE = freshStore();
+  const first = await purchases.createPurchase(STORE, { supplierName: 'أحمد' }, MANAGER);
+  const { product } = await purchases.addPurchaseItem(
+    STORE,
+    first.id,
+    { newProduct: { nameAr: 'شاي' }, quantity: 4, costPrice: 2000, retailPct: 25, expiresOn: EXP },
+    MANAGER,
+    saveProduct,
+  );
+  assert.equal(product.price, 2500);
+  const unified = await purchases.addPurchaseItem(
+    STORE,
+    first.id,
+    { productId: product.id, quantity: 2, costPrice: 2400, retailPct: 25, expiresOn: EXP, priceMode: 'unified' },
+    MANAGER,
+  );
+  assert.deepEqual([unified.product.price, unified.product.stockQuantity], [3000, 6]);
+
+  const layered = await purchases.addPurchaseItem(
+    STORE,
+    first.id,
+    { productId: product.id, quantity: 5, costPrice: 2800, retailPct: 25, expiresOn: EXP, priceMode: 'layered' },
+    MANAGER,
+  );
+  assert.ok(layered.product.nextPrice);
+  const removed = await purchases.removePurchaseItem(STORE, first.id, layered.item.id);
+  assert.equal(removed.items.length, 2);
+  assert.equal(removed.total, 4 * 2000 + 2 * 2400);
+  const back = await market.getStoreProduct(STORE, product.id);
+  assert.deepEqual([back.stockQuantity, back.price, back.nextPrice], [6, 3000, undefined]);
+
+  // القائمة المنتهية لا تقبل أصنافاً.
+  await purchases.setPurchaseStatus(STORE, first.id, 'closed');
+  await assert.rejects(
+    purchases.addPurchaseItem(STORE, first.id, { productId: product.id, quantity: 1, costPrice: 2400, retailPct: 25, expiresOn: EXP }, MANAGER),
+    /منتهية/,
+  );
+  await assert.rejects(purchases.removePurchaseItem(STORE, first.id, unified.item.id), /منتهية/);
+});
+
+test('التسديد: دفعات القائمة الآجلة وتنبيه موعد التسديد', async () => {
+  const STORE = freshStore();
+  const today = market.baghdadToday();
+  const soon = new Date(`${today}T00:00:00Z`);
+  soon.setUTCDate(soon.getUTCDate() + 2);
+  const p = await purchases.createPurchase(
+    STORE,
+    { supplierName: 'التاجر', paymentType: 'credit', dueDate: soon.toISOString().slice(0, 10) },
+    MANAGER,
+  );
+  await purchases.addPurchaseItem(
+    STORE,
+    p.id,
+    { newProduct: { nameAr: 'رز' }, quantity: 10, costPrice: 1000, retailPct: 20, expiresOn: EXP },
+    MANAGER,
+    saveProduct,
+  );
+  let due = await purchases.duePayments(STORE);
+  assert.equal(due.length, 1);
+  assert.deepEqual([due[0].remaining, due[0].daysLeft, due[0].supplierName], [10000, 2, 'التاجر']);
+
+  await assert.rejects(purchases.addPayment(STORE, p.id, { amount: 20000 }, MANAGER), /أكبر من المتبقي/);
+  const paid = await purchases.addPayment(STORE, p.id, { amount: 4000 }, MANAGER);
+  assert.deepEqual([paid.paid, paid.remaining, paid.payments.length], [4000, 6000, 1]);
+  await purchases.addPayment(STORE, p.id, { amount: 6000 }, MANAGER);
+  due = await purchases.duePayments(STORE);
+  assert.equal(due.length, 0, 'المسدّدة لا تنبّه');
+
+  // بلا موعد: لا تنبيه. والنقدية لا تقبل دفعات.
+  const noDue = await purchases.createPurchase(STORE, { supplierName: 'التاجر', paymentType: 'credit' }, MANAGER);
+  assert.equal(noDue.dueDate, null);
+  const cash = await purchases.createPurchase(STORE, { supplierName: 'التاجر' }, MANAGER);
+  await assert.rejects(purchases.addPayment(STORE, cash.id, { amount: 1 }, MANAGER), /نقداً/);
+  await assert.rejects(
+    purchases.createPurchase(STORE, { supplierName: 'التاجر', paymentType: 'credit', dueDate: '2000-01-01' }, MANAGER),
+    /قبل تاريخ القائمة/,
+  );
+});
+
+test('عدة دفعات بسعر مؤجَّل: حذف أي صنف ينقص قطعه فقط، والحذف المكرر لا يرجع الكمية مرتين', async () => {
+  const STORE = freshStore();
+  const p0 = await purchases.createPurchase(STORE, { supplierName: 'أ' + 'حمد' }, MANAGER);
+  const { product } = await purchases.addPurchaseItem(
+    STORE,
+    p0.id,
+    { newProduct: { nameAr: 'عدس' }, quantity: 10, costPrice: 1000, retailPct: 20, expiresOn: EXP },
+    MANAGER,
+    saveProduct,
+  );
+  const item = { productId: product.id, quantity: 5, costPrice: 1200, retailPct: 20, expiresOn: EXP };
+  const p1 = await purchases.createPurchase(STORE, { supplierName: 'محمود' }, MANAGER);
+  const a = await purchases.addPurchaseItem(STORE, p1.id, { ...item, priceMode: 'layered' }, MANAGER);
+  const p2 = await purchases.createPurchase(STORE, { supplierName: 'محمود' }, MANAGER);
+  const b = await purchases.addPurchaseItem(STORE, p2.id, item, MANAGER);
+  assert.deepEqual([b.product.stockQuantity, b.product.nextPrice.oldQtyLeft], [20, 10]);
+
+  await purchases.removePurchaseItem(STORE, p1.id, a.item.id);
+  let now = await market.getStoreProduct(STORE, product.id);
+  assert.deepEqual([now.stockQuantity, now.nextPrice.oldQtyLeft, now.price], [15, 10, 1250]);
+  await assert.rejects(purchases.removePurchaseItem(STORE, p1.id, a.item.id), /غير موجود|حُذف/);
+  now = await market.getStoreProduct(STORE, product.id);
+  assert.equal(now.stockQuantity, 15);
+
+  // سعر ثالث مختلف لا يُؤجَّل فوق المؤجَّل.
+  await assert.rejects(
+    purchases.addPurchaseItem(STORE, p2.id, { ...item, costPrice: 1400, priceMode: 'layered' }, MANAGER),
+    /سعر موحّد/,
+  );
+  assert.equal((await purchases.priceCheck(STORE, product.id, 1400)).canLayer, false);
+
+  await purchases.removePurchaseItem(STORE, p2.id, b.item.id);
+  now = await market.getStoreProduct(STORE, product.id);
+  assert.deepEqual([now.stockQuantity, now.nextPrice], [10, undefined]);
+});
+
+test('تاريخ صلاحية ماضٍ لا يغيّر السعر، واسم تاجر فيه % لا يطابق غيره', async () => {
+  const STORE = freshStore();
+  const p = await purchases.createPurchase(STORE, { supplierName: 'النور' }, MANAGER);
+  const { product } = await purchases.addPurchaseItem(
+    STORE,
+    p.id,
+    { newProduct: { nameAr: 'ملح' }, quantity: 4, costPrice: 400, retailPct: 25, expiresOn: EXP },
+    MANAGER,
+    saveProduct,
+  );
+  await assert.rejects(
+    purchases.addPurchaseItem(
+      STORE,
+      p.id,
+      { productId: product.id, quantity: 2, costPrice: 800, retailPct: 25, expiresOn: '2020-01-01', priceMode: 'unified' },
+      MANAGER,
+    ),
+    /مضى/,
+  );
+  assert.equal((await market.getStoreProduct(STORE, product.id)).price, product.price);
+  const other = await purchases.createPurchase(STORE, { supplierName: 'الن%' }, MANAGER);
+  assert.notEqual(other.supplierId, p.supplierId);
+});
+
+test('قائمة مرّ على آخر إضافة فيها 30 دقيقة: الإضافة بكلمة المرور فقط', async () => {
+  const STORE = freshStore();
+  const p = await purchases.createPurchase(STORE, { supplierName: 'تاجر القفل' }, WORKER);
+  const item = (nameAr, extra = {}) => ({
+    newProduct: { nameAr, subCategory: 'home_goods' }, quantity: 1, costPrice: 1000, retailPct: 20, ...extra,
+  });
+  // قائمة جديدة: بلا كلمة مرور.
+  await purchases.addPurchaseItem(STORE, p.id, item('أول'), WORKER, saveProduct);
+  // تمرّ المدة على القائمة وأصنافها.
+  const old = new Date(Date.now() - purchases.PURCHASE_LOCK_MS - 60_000).toISOString();
+  tables.kashier_purchases.forEach((r) => { r.created_at = old; });
+  tables.kashier_purchase_items.forEach((r) => { r.created_at = old; });
+  await assert.rejects(purchases.addPurchaseItem(STORE, p.id, item('ثاني'), WORKER, saveProduct), (e) => e.code === 'PURCHASE_LOCKED' && e.status === 403);
+  await assert.rejects(purchases.addPurchaseItem(STORE, p.id, item('ثاني', { password: '1111' }), WORKER, saveProduct), /غير صحيحة/);
+  const ok = await purchases.addPurchaseItem(STORE, p.id, item('ثاني', { password: '1984' }), WORKER, saveProduct);
+  assert.equal(ok.product.nameAr, 'ثاني');
+  // بعد الإضافة تُفتح من جديد للمدة نفسها.
+  await purchases.addPurchaseItem(STORE, p.id, item('ثالث'), WORKER, saveProduct);
+});
+
+test('قائمة شراء: منتج بالوزن يُشترى بالكيلو ويُخزَّن بالغرام', async () => {
+  const STORE = freshStore();
+  const p = await purchases.createPurchase(STORE, { supplierName: 'علوة الخضار' }, MANAGER);
+  const r = await purchases.addPurchaseItem(
+    STORE,
+    p.id,
+    { newProduct: { nameAr: 'طماطم', subCategory: 'home_goods', scaleCode: '12' }, quantity: 5, costPrice: 1000, retailPct: 50 },
+    MANAGER,
+    saveProduct,
+  );
+  assert.deepEqual([r.product.scaleCode, r.product.stockQuantity, r.total], ['00012', 5000, 5000]);
+  // رقم الميزان لا يتكرر.
+  await assert.rejects(
+    purchases.addPurchaseItem(STORE, p.id, { newProduct: { nameAr: 'خيار', subCategory: 'home_goods', scaleCode: '00012' }, quantity: 1, costPrice: 500, retailPct: 50 }, MANAGER, saveProduct),
+    /مستعمل/,
+  );
+  // استلام إضافي لنفس المنتج: 2 كغم.
+  const more = await purchases.addPurchaseItem(STORE, p.id, { productId: r.product.id, quantity: 2, costPrice: 1000, retailPct: 50 }, MANAGER, saveProduct);
+  assert.equal(more.product.stockQuantity, 7000);
+  // تغيير النوع والمخزون غير صفر مرفوض.
+  await assert.rejects(market.setScaleCode(STORE, r.product.id, ''), /صفّر مخزون/);
+  // حذف الصنف يُرجع الكيلوات بالغرام.
+  await purchases.removePurchaseItem(STORE, p.id, more.item.id);
+  assert.equal((await market.getStoreProduct(STORE, r.product.id)).stockQuantity, 5000);
+});
+
+test('قائمة بالدولار: الكلفة تُحوَّل للدينار بسعر الصرف، والدَّين والتسديد بالدولار', async () => {
+  const STORE = freshStore();
+  await assert.rejects(
+    purchases.createPurchase(STORE, { supplierName: 'المستورد', currency: 'USD' }, MANAGER),
+    /سعر صرف/,
+  );
+  const p = await purchases.createPurchase(
+    STORE,
+    { supplierName: 'المستورد', currency: 'USD', exchangeRate: 1500, paymentType: 'partial', paidAmount: 2.5 },
+    MANAGER,
+  );
+  assert.deepEqual([p.currency, p.exchangeRate, p.paid], ['USD', 1500, 2.5]);
+  // سعر الصرف يتغيّر ما دامت القائمة فارغة.
+  const edited = await purchases.updatePurchase(STORE, p.id, { exchangeRate: 1480 });
+  assert.equal(edited.exchangeRate, 1480);
+  await purchases.updatePurchase(STORE, p.id, { exchangeRate: 1500 });
+
+  const r = await purchases.addPurchaseItem(
+    STORE,
+    p.id,
+    { newProduct: { nameAr: 'شوكولاتة' }, quantity: 4, costUsd: 2.75, costPrice: 1, retailPct: 20, expiresOn: EXP },
+    MANAGER,
+    saveProduct,
+  );
+  // 2.75 × 1500 = 4125 دينار، والمفرد 4950 ← 5000.
+  assert.deepEqual([r.item.unitCost, r.item.unitCostUsd, r.product.price], [4125, 2.75, 5000]);
+  assert.equal(r.total, 11);
+  const full = await purchases.getPurchase(STORE, p.id);
+  assert.deepEqual([full.total, full.totalIqd, full.remaining], [11, 16500, 8.5]);
+  await assert.rejects(purchases.updatePurchase(STORE, p.id, { exchangeRate: 1400 }), /بعد إضافة أصناف/);
+  await assert.rejects(
+    purchases.addPurchaseItem(STORE, p.id, { newProduct: { nameAr: 'بسكت' }, quantity: 1, retailPct: 20, expiresOn: EXP }, MANAGER, saveProduct),
+    /بالدولار/,
+  );
+
+  await assert.rejects(purchases.addPayment(STORE, p.id, { amount: 9 }, MANAGER), /\$8\.5/);
+  const paid = await purchases.addPayment(STORE, p.id, { amount: 3.25 }, MANAGER);
+  assert.deepEqual([paid.paid, paid.remaining], [5.75, 5.25]);
+
+  const [supplier] = await purchases.listSuppliers(STORE);
+  assert.deepEqual([supplier.total, supplier.totalUsd, supplier.remainingUsd], [0, 11, 5.25]);
+});

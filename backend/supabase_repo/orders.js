@@ -509,8 +509,7 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
     console.warn('order socket broadcast error:', error?.message || error);
   }
 
-  // العدّاد الفعلي لقسم «الأكثر طلباً»: أبطِل كاش العدّادات عند إنشاء
-  // طلب جديد أو تغيّر حالة الطلب (قبول/إتمام/إلغاء) حتى يُعاد الحساب قريباً.
+  // شارة «طلبات جديدة» في اللوحة: تُبطَل عند إنشاء طلب أو تغيّر حالته.
   try {
     const nextStatus = String(
       savedRow?.status_key ?? savedRow?.status ?? orderOut?.statusKey ?? orderOut?.status ?? '',
@@ -518,9 +517,6 @@ async function saveCustomerOrder(phone, data = {}, options = {}) {
     const countedStates = new Set(['', 'pending', 'accepted', 'completed', 'delivered', 'on_way', 'arrived', 'picked_up', 'in_progress', 'cancel_requested']);
     const isNew = !existingRow;
     if (isNew || nextStatus !== String(previousMeta?.statusKey || previousMeta?.status || '').trim().toLowerCase() && countedStates.has(nextStatus)) {
-      const { invalidateProductOrderCountsCache } = require('./merchants');
-      invalidateProductOrderCountsCache();
-      // شارة «طلبات جديدة» في اللوحة تعتمد على ملخص المعلقات — أبطله فوراً.
       const { invalidateCachePrefix } = require('../lib/response_cache');
       await invalidateCachePrefix('admin:moderation-pending-summary');
     }

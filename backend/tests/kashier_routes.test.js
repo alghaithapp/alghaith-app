@@ -55,6 +55,7 @@ Object.assign(market, {
   ],
   createStaff: async (_p, body) => ({ id: 'n', ...body }),
   listStoreProducts: async () => [{ id: 'p1', nameAr: 'رز', price: 2000, stockQuantity: 5, barcode: '111' }],
+  listStoreProductsByIds: async () => [{ id: 'p1', nameAr: 'رز', price: 2000, stockQuantity: 5, barcode: '111' }],
   createProduct: async (_p, body) => ({ id: 'new', ...body }),
   receiveStock: async (_p, id, qty) => ({ product: { id }, added: Number(qty) }),
   updateProduct: async (_p, id, body) => ({ id, ...body }),

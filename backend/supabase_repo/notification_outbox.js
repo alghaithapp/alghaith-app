@@ -116,8 +116,26 @@ async function markOutboxFailed(id, message, attempts, { final = false } = {}) {
     .eq('id', id);
 }
 
+/**
+ * حذف الإشعارات المنتهية (أُرسلت أو فشلت نهائياً) الأقدم من المدة المحددة:
+ * لا فائدة منها بعد الإرسال، وكل صف يحمل توكنات الأجهزة فيكبر الجدول بلا داعٍ.
+ */
+async function purgeOldOutboxRows({ maxAgeMs = 14 * 24 * 60 * 60_000 } = {}) {
+  const supabase = assertSupabaseAdmin();
+  const before = new Date(Date.now() - maxAgeMs).toISOString();
+  const { data, error } = await supabase
+    .from('notification_outbox')
+    .delete()
+    .in('status', ['sent', 'failed'])
+    .lt('created_at', before)
+    .select('id');
+  if (error) throw new Error(error.message);
+  return data?.length || 0;
+}
+
 module.exports = {
   insertOutboxRow,
+  purgeOldOutboxRows,
   claimPendingOutboxBatch,
   releaseStaleOutboxRows,
   markOutboxSent,

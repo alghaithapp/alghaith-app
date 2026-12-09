@@ -45,6 +45,10 @@ function builder(kind, payload) {
           for (const r of hit) Object.assign(r, payload);
           data = hit.map((r) => ({ ...r }));
           if (single) data = data[0] || null;
+        } else if (kind === 'delete') {
+          const hit = rows.filter((r) => matches(r, filters));
+          for (const r of hit) rows.splice(rows.indexOf(r), 1);
+          data = hit.map((r) => ({ ...r }));
         } else {
           data = rows.filter((r) => matches(r, filters)).slice(0, limitN).map((r) => ({ ...r }));
         }
@@ -63,6 +67,7 @@ const fakeSupabase = {
       select: () => builder('select'),
       insert: (p) => builder('insert', p),
       update: (p) => builder('update', p),
+      delete: () => builder('delete'),
     };
   },
 };
@@ -114,6 +119,17 @@ test('final failure is not retried', async () => {
   rows.push({ id: 'r', status: 'processing', attempts: 0 });
   await outbox.markOutboxFailed('r', 'temporary', 0);
   assert.equal(rows[1].status, 'pending');
+});
+
+test('purge removes only finished rows older than the cutoff', async () => {
+  const day = 24 * 60 * 60_000;
+  rows.push({ id: 'oldSent', status: 'sent', created_at: iso(20 * day) });
+  rows.push({ id: 'oldFailed', status: 'failed', created_at: iso(20 * day) });
+  rows.push({ id: 'oldPending', status: 'pending', created_at: iso(20 * day) });
+  rows.push({ id: 'newSent', status: 'sent', created_at: iso(2 * day) });
+  const removed = await outbox.purgeOldOutboxRows();
+  assert.equal(removed, 2);
+  assert.deepEqual(rows.map((r) => r.id).sort(), ['newSent', 'oldPending']);
 });
 
 test('only token errors mark a token as dead', () => {

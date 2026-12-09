@@ -4,6 +4,7 @@
  * - expiry: تواريخ انتهاء الصلاحية لكل منتج (دفعات) ومدة التنبيه قبل الانتهاء.
  * - offers: عروض الخصم (نسبة أو مبلغ) مع السعر الأصلي لإرجاعه عند انتهاء العرض.
  * - notices / noticeSeen: سجل الإشعارات لكل الأدوار وآخر وقت قرأه كل مستخدم.
+ * - pricing: سعر الشراء ونسب الربح وسعر الجملة لكل منتج، وحد التحوّل لسعر الجملة.
  * دوال هذا الملف لا تلمس قاعدة البيانات.
  */
 
@@ -89,6 +90,14 @@ function addBatch(batches, on, qty) {
   else list.push({ on, qty });
   list.sort((a, b) => a.on.localeCompare(b.on));
   return list.slice(-MAX_BATCHES);
+}
+
+/** ينقص كمية من دفعة تاريخ معيّن (حذف صنف أُدخل بالخطأ). */
+function removeBatchQty(batches, on, qty) {
+  const list = readBatches(batches);
+  const same = list.find((b) => b.on === on);
+  if (same) same.qty -= qty;
+  return list.filter((b) => b.qty >= 1);
 }
 
 /**
@@ -177,6 +186,132 @@ function offerEnded(offer, today) {
   return Boolean(offer?.endsOn && offer.endsOn < today);
 }
 
+// ── التسعير: سعر الشراء ونسب الربح وسعر الجملة ─────────────────────────────
+
+const DEFAULT_WHOLESALE_AT = 10_000;
+const PRICE_STEP = 250;
+
+/** يقرّب لأقرب 250 دينار، ولا ينزل عن `floor` (سعر الشراء) ولا عن 250. */
+function roundPrice(raw, floor = 0) {
+  let price = Math.round(Number(raw) / PRICE_STEP) * PRICE_STEP;
+  if (price < floor) price = Math.ceil(floor / PRICE_STEP) * PRICE_STEP;
+  return Math.max(PRICE_STEP, price);
+}
+
+/** سعر البيع من سعر الشراء ونسبة الربح، مقرّباً لأقرب 250. */
+function priceFromCost(cost, pct) {
+  return roundPrice((Number(cost) * (100 + Number(pct))) / 100, Number(cost));
+}
+
+/** سعر الجملة من سعر الشراء ونسبة الربح كما هو بلا تقريب لـ 250 (لأقرب دينار)، ولا ينزل عن سعر الشراء. */
+function wholesaleFromCost(cost, pct) {
+  const c = Number(cost);
+  return Math.max(c, Math.round((c * (100 + Number(pct))) / 100));
+}
+
+function cleanCost(raw) {
+  const cost = Number(String(raw ?? '').trim());
+  if (!(Number.isInteger(cost) && cost >= 1 && cost <= 100_000_000)) throw new ConfigError('اكتب سعر شراء صحيح.');
+  return cost;
+}
+
+function cleanMarkup(raw, label) {
+  const pct = Number(String(raw ?? '').trim());
+  if (String(raw ?? '').trim() === '' || !(Number.isInteger(pct) && pct >= 0 && pct <= 1000)) {
+    throw new ConfigError(`نسبة ربح ${label} رقم من 0 إلى 1000.`);
+  }
+  return pct;
+}
+
+function cleanWholesaleAt(raw) {
+  const n = Number(String(raw ?? '').trim());
+  if (String(raw ?? '').trim() === '' || !(Number.isInteger(n) && n >= 0 && n <= 100_000_000)) {
+    throw new ConfigError('حد سعر الجملة غير صحيح.');
+  }
+  return n;
+}
+
+const isPct = (v) => Number.isInteger(v) && v >= 0 && v <= 1000;
+
+/**
+ * سعر الدفعة الجديدة المؤجَّل: يُطبَّق عندما تنفد الكمية القديمة،
+ * أي عندما يصل المخزون إلى `switchAtQty` (كمية الدفعة الجديدة) أو أقل.
+ */
+function readNextPrice(raw) {
+  const n = obj(raw);
+  const cost = Number(n.cost);
+  const retail = Number(n.retail);
+  const switchAtQty = Number(n.switchAtQty);
+  if (!(Number.isInteger(cost) && cost > 0 && Number.isInteger(retail) && retail > 0)) return null;
+  if (!(Number.isInteger(switchAtQty) && switchAtQty >= 0) || !isPct(n.retailPct)) return null;
+  const wholesale = Number(n.wholesale);
+  return {
+    cost,
+    retailPct: n.retailPct,
+    wholesalePct: isPct(n.wholesalePct) ? n.wholesalePct : null,
+    retail,
+    wholesale: Number.isInteger(wholesale) && wholesale > 0 ? wholesale : null,
+    switchAtQty,
+    purchaseId: n.purchaseId ? String(n.purchaseId) : null,
+    supplierName: String(n.supplierName || ''),
+    at: String(n.at || ''),
+  };
+}
+
+function readProductPricing(raw) {
+  const p = obj(raw);
+  const cost = Number(p.cost);
+  if (!(Number.isInteger(cost) && cost > 0)) return null;
+  const wholesale = Number(p.wholesale);
+  const out = {
+    cost,
+    retailPct: isPct(p.retailPct) ? p.retailPct : null,
+    wholesalePct: isPct(p.wholesalePct) ? p.wholesalePct : null,
+    wholesale: Number.isInteger(wholesale) && wholesale > 0 ? wholesale : null,
+  };
+  const next = readNextPrice(p.next);
+  if (next) out.next = next;
+  return out;
+}
+
+function readPricing(config) {
+  const raw = obj(obj(config).pricing);
+  let wholesaleAt = DEFAULT_WHOLESALE_AT;
+  if (raw.wholesaleAt !== undefined) {
+    try {
+      wholesaleAt = cleanWholesaleAt(raw.wholesaleAt);
+    } catch {
+      wholesaleAt = DEFAULT_WHOLESALE_AT;
+    }
+  }
+  const byProduct = {};
+  for (const [id, entry] of Object.entries(obj(raw.byProduct))) {
+    const p = readProductPricing(entry);
+    if (p) byProduct[id] = p;
+  }
+  return { wholesaleAt, byProduct };
+}
+
+/**
+ * سعر الشراء ونسبتا الربح ← سعر المفرد وسعر الجملة (نسبة الجملة اختيارية).
+ * @returns {{entry:object, retail:number, wholesale:number|null}}
+ */
+function buildProductPricing({ cost: rawCost, retailPct: rawRetail, wholesalePct: rawWholesale }) {
+  const cost = cleanCost(rawCost);
+  const retailPct = cleanMarkup(rawRetail, 'المفرد');
+  const noWholesale = rawWholesale === undefined || rawWholesale === null || String(rawWholesale).trim() === '';
+  const wholesalePct = noWholesale ? null : cleanMarkup(rawWholesale, 'الجملة');
+  const retail = priceFromCost(cost, retailPct);
+  const wholesale = wholesalePct === null ? null : wholesaleFromCost(cost, wholesalePct);
+  if (wholesale !== null && wholesale > retail) throw new ConfigError('سعر الجملة أعلى من سعر المفرد.');
+  return { entry: { cost, retailPct, wholesalePct, wholesale }, retail, wholesale };
+}
+
+/** أسعار الجملة تُطبّق عندما يصل مجموع السلة بسعر المفرد إلى الحد (0 = معطّل). */
+function wholesaleApplies(retailTotal, wholesaleAt) {
+  return Number(wholesaleAt) > 0 && Number(retailTotal) >= Number(wholesaleAt);
+}
+
 // ── الإشعارات ─────────────────────────────────────────────────────────────
 
 function readNotices(config) {
@@ -224,7 +359,44 @@ function markNoticesSeen(config, userKey, now = new Date()) {
   return config.noticeSeen[userKey];
 }
 
+// ── البيع بالوزن (ميزان الباركود) ─────────────────────────────────────────
+// المنتج الذي له «رقم ميزان» يُباع بالوزن: مخزونه وكميات بيعه بالغرام، وسعره للكيلو.
+
+const GRAMS_PER_KG = 1000;
+
+/** رقم الصنف في الميزان: 5 أرقام (صيغة باركود الميزان 27-IIIII-WWWWW-C). */
+function cleanScaleCode(raw) {
+  const code = String(raw ?? '').trim();
+  if (!/^\d{1,5}$/.test(code) || Number(code) < 1) throw new ConfigError('رقم الميزان من 1 إلى 99999.');
+  return code.padStart(5, '0');
+}
+
+/** أرقام الميزان لكل منتج: { productId: '00012' }. */
+function readScale(config) {
+  const raw = obj(obj(config).scale);
+  const byProduct = {};
+  for (const [id, code] of Object.entries(obj(raw.byProduct))) {
+    try {
+      byProduct[id] = cleanScaleCode(code);
+    } catch {
+      /* رقم تالف يُتجاهل */
+    }
+  }
+  return { byProduct };
+}
+
+/** مبلغ سطر: للمنتج بالوزن الكمية بالغرام والسعر للكيلو. */
+function lineAmount(line) {
+  const qty = Number(line?.qty || 0);
+  const price = Number(line?.unitPrice || 0);
+  return line?.weighed ? Math.round((qty * price) / GRAMS_PER_KG) : qty * price;
+}
+
 module.exports = {
+  GRAMS_PER_KG,
+  cleanScaleCode,
+  readScale,
+  lineAmount,
   ConfigError,
   DEFAULT_EXPIRY_WARN_DAYS,
   NOTICE_LIMIT,
@@ -243,6 +415,20 @@ module.exports = {
   readOffers,
   offerPrice,
   offerEnded,
+  DEFAULT_WHOLESALE_AT,
+  PRICE_STEP,
+  roundPrice,
+  priceFromCost,
+  wholesaleFromCost,
+  cleanCost,
+  cleanMarkup,
+  cleanWholesaleAt,
+  readProductPricing,
+  readNextPrice,
+  removeBatchQty,
+  readPricing,
+  buildProductPricing,
+  wholesaleApplies,
   readNotices,
   pushNotice,
   noticesFor,

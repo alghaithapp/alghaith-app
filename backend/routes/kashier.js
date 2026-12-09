@@ -13,6 +13,8 @@ const {
 const { requireOptionalAuthorizedPhone } = require('./_middleware');
 const { loginKashierStaff, loginKashierHub } = require('../supabase_repo/kashier_staff');
 const market = require('../supabase_repo/kashier_market');
+const purchases = require('../supabase_repo/kashier_purchases');
+const partners = require('../supabase_repo/kashier_partners');
 const { listDeskOrders, deskUpdateOrderStatus } = require('../supabase_repo/admin_ops');
 const { saveCustomerOrder } = require('../supabase_repo/orders');
 const {
@@ -291,7 +293,10 @@ function staffOf(req) {
 function sendError(res, error, label) {
   const status = Number(error?.status) || (/not allowed/i.test(String(error?.message || '')) ? 403 : 500);
   if (status >= 500) console.error(`kashier ${label} error:`, error);
-  return res.status(status).json({ message: error?.message || 'تعذّر تنفيذ الطلب.' });
+  const body = { message: error?.message || 'تعذّر تنفيذ الطلب.' };
+  if (error?.code && status < 500) body.code = error.code;
+  if (error?.details && status < 500) body.details = error.details;
+  return res.status(status).json(body);
 }
 
 function requireManager(req, res) {
@@ -319,6 +324,10 @@ const STOCK_ROLE_PATHS = [
   /^\/stock-alerts\/?$/,
   /^\/notices(\/.*)?$/,
   /^\/storefront(\/sections)?\/?$/,
+  /^\/suppliers\/?$/,
+  /^\/purchases(\/.*)?$/,
+  /^\/partners(\/[^/]+\/(products|moves))?\/?$/,
+  /^\/partner-products\/[^/]+(\/stock)?\/?$/,
 ];
 
 // توكن الموظف يبطل فوراً عند إيقافه أو تغيير كلمة مروره.
@@ -664,7 +673,11 @@ router.get('/products', async (req, res) => {
     const q = String(req.query.q || '').trim().toLowerCase();
     const marketStore = await market.getStore(phone);
     if (marketStore?.selfManaged) {
-      // ماركت الغيث: كل المنتجات مع الباركود وحالة النشر في التطبيق.
+      // مزامنة الكاشير: ?sync=1 كل المنتجات، و?since=<وقت> ما تغيّر بعده فقط.
+      if (req.query.sync !== undefined || req.query.since !== undefined) {
+        return res.json(await market.syncStoreProducts(phone, req.query.since ? String(req.query.since) : ''));
+      }
+      // ماركت الغيث (نسخ الكاشير القديمة): كل المنتجات مع الباركود وحالة النشر في التطبيق.
       return res.json(await market.listStoreProducts(phone));
     }
     const rows = await getMerchantProducts(phone);
@@ -739,6 +752,20 @@ router.put('/products/:id', async (req, res) => {
   }
 });
 
+/** البيع بالوزن: رقم الصنف في ميزان الباركود (فارغ = بالقطعة). */
+router.put('/products/:id/scale', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireProductEditor(req, res)) return;
+    return res.json(
+      await market.setScaleCode(phone, req.params.id, req.body?.scaleCode, market.actorOf(staffOf(req))),
+    );
+  } catch (error) {
+    return sendError(res, error, 'product scale');
+  }
+});
+
 /** تواريخ انتهاء صلاحية المنتج: [{on, qty}]. */
 router.put('/products/:id/expiry', async (req, res) => {
   try {
@@ -780,7 +807,18 @@ router.get('/notices', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
-    return res.json(await market.listNotices(phone, staffOf(req)));
+    const staff = staffOf(req);
+    const notices = await market.listNotices(phone, staff);
+    // مواعيد تسديد قوائم الشراء الآجلة: للمدير فقط.
+    if (!staff) {
+      try {
+        notices.duePayments = await purchases.duePayments(phone);
+      } catch (dueError) {
+        console.error('kashier due payments error:', dueError?.message || dueError);
+        notices.duePayments = [];
+      }
+    }
+    return res.json(notices);
   } catch (error) {
     return sendError(res, error, 'notices');
   }
@@ -823,6 +861,28 @@ router.put('/stock-alerts', async (req, res) => {
   }
 });
 
+// حد التحوّل لسعر الجملة: عندما يصل مجموع السلة بسعر المفرد إليه (المدير يعدّله).
+router.get('/pricing', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    return res.json(await market.getPricingSettings(phone));
+  } catch (error) {
+    return sendError(res, error, 'pricing');
+  }
+});
+
+router.put('/pricing', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    if (!requireManager(req, res)) return;
+    return res.json(await market.savePricingSettings(phone, { wholesaleAt: req.body?.wholesaleAt }));
+  } catch (error) {
+    return sendError(res, error, 'pricing save');
+  }
+});
+
 // ── واجهة «مواد غذائية» في التطبيق: أقسام المنتجات ووقت التوصيل ──
 
 router.get('/storefront', async (req, res) => {
@@ -853,7 +913,9 @@ router.post('/storefront/sections', async (req, res) => {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     if (!requireProductEditor(req, res)) return;
-    return res.json(await market.addSection(phone, req.body?.nameAr, market.actorOf(staffOf(req))));
+    return res.json(
+      await market.addSection(phone, req.body?.nameAr, market.actorOf(staffOf(req)), req.body?.department),
+    );
   } catch (error) {
     return sendError(res, error, 'storefront section add');
   }
@@ -871,24 +933,91 @@ router.put('/storefront/delivery', async (req, res) => {
   }
 });
 
+// ── قوائم الشراء من التجار (المدير وموظف الإدخال؛ الدفعات وإعادة الفتح للمدير) ──
+
+function purchaseRoute(method, path, handler, { manager = false } = {}) {
+  router[method](path, async (req, res) => {
+    try {
+      const phone = requireOptionalAuthorizedPhone(req, res);
+      if (!phone) return;
+      if (!requireProductEditor(req, res)) return;
+      if (manager && !requireManager(req, res)) return;
+      return res.json(await handler(phone, req, market.actorOf(staffOf(req))));
+    } catch (error) {
+      return sendError(res, error, `purchases ${method} ${path}`);
+    }
+  });
+}
+
+purchaseRoute('get', '/suppliers', (phone) => purchases.listSuppliers(phone));
+purchaseRoute('get', '/purchases', (phone, req) =>
+  purchases.listPurchases(phone, { supplierId: req.query.supplierId, status: req.query.status }),
+);
+purchaseRoute('post', '/purchases', (phone, req, actor) => purchases.createPurchase(phone, req.body || {}, actor));
+purchaseRoute('get', '/purchases/price-check', (phone, req) =>
+  purchases.priceCheck(phone, req.query.productId, req.query.cost),
+);
+purchaseRoute('get', '/purchases/:id', (phone, req) => purchases.getPurchase(phone, req.params.id));
+// طريقة الدفع وموعد التسديد تغيّر ديون التاجر: للمدير فقط.
+purchaseRoute('put', '/purchases/:id', (phone, req) => purchases.updatePurchase(phone, req.params.id, req.body || {}), {
+  manager: true,
+});
+purchaseRoute('post', '/purchases/:id/close', (phone, req) => purchases.setPurchaseStatus(phone, req.params.id, 'closed'));
+purchaseRoute(
+  'post',
+  '/purchases/:id/reopen',
+  (phone, req) => purchases.setPurchaseStatus(phone, req.params.id, 'open'),
+  { manager: true },
+);
+purchaseRoute('post', '/purchases/:id/items', (phone, req, actor) => {
+  const { saveMerchantProduct } = require('../supabase_repo/merchants');
+  return purchases.addPurchaseItem(phone, req.params.id, req.body || {}, actor, saveMerchantProduct);
+});
+purchaseRoute('delete', '/purchases/:id/items/:itemId', (phone, req) =>
+  purchases.removePurchaseItem(phone, req.params.id, req.params.itemId),
+);
+purchaseRoute(
+  'post',
+  '/purchases/:id/payments',
+  (phone, req, actor) => purchases.addPayment(phone, req.params.id, req.body || {}, actor),
+  { manager: true },
+);
+
 router.post('/sales', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const staff = staffOf(req);
-    const products = await market.listStoreProducts(phone);
-    const { sale, duplicate } = await market.recordSale(phone, staff, req.body || {}, products);
+    // أصناف البيع فقط — لا قائمة المنتجات كلها.
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    const ids = items.map((item) => item?.productId || item?.id);
+    // منتجات الماركت ومنتجات المساهمين في نفس السلة.
+    const [own, partnerItems] = await Promise.all([
+      market.listStoreProductsByIds(phone, ids),
+      partners.saleProducts(phone, ids),
+    ]);
+    const { sale, duplicate } = await market.recordSale(phone, staff, req.body || {}, [...own, ...partnerItems]);
     let stock = null;
     if (!duplicate) {
       const { decrementStockForPosSale } = require('../supabase_repo/merchants');
       try {
         stock = await decrementStockForPosSale(
-          sale.items.map((item) => ({ productId: item.productId, quantity: item.qty })),
+          sale.items
+            .filter((item) => !item.partnerId)
+            .map((item) => ({ productId: item.productId, quantity: item.qty })),
         );
       } catch (stockError) {
         console.error('kashier sale stock error:', stockError?.message || stockError);
       }
+      if (sale.partnersTotal > 0) await partners.decrementSaleStock(phone, sale);
+      // نفدت قطع السعر القديم؟ يُطبّق سعر الدفعة الجديدة.
+      market
+        .getStore(phone)
+        .then((store) => store && market.switchDuePrices(store))
+        .catch((e) => console.error('kashier switch prices error:', e?.message || e));
     }
+    // بنود المساهمين (مرة واحدة لكل بيع): إن فشلت يعيد البرنامج الإرسال بنفس المعرّف.
+    if (sale.partnersTotal > 0) await partners.recordSaleLines(phone, sale);
     return res.json({ ...sale, stock, duplicate });
   } catch (error) {
     return sendError(res, error, 'create sale');
@@ -911,6 +1040,83 @@ router.get('/sales', async (req, res) => {
     return sendError(res, error, 'list sales');
   }
 });
+
+// ── استرجاع منتجات الماركت (المدير والكاشير في دوامه) ──
+
+router.post('/returns', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    return res.json(await market.recordReturn(phone, staffOf(req), req.body || {}));
+  } catch (error) {
+    return sendError(res, error, 'return create');
+  }
+});
+
+router.get('/returns', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const store = await market.requirePosStore(phone);
+    const staff = staffOf(req);
+    return res.json(
+      await market.listReturns(store.phone, {
+        staffId: staff ? staff.staffId : String(req.query.staffId || '').trim() || undefined,
+        from: req.query.from,
+        to: req.query.to,
+      }),
+    );
+  } catch (error) {
+    return sendError(res, error, 'returns list');
+  }
+});
+
+// ── المساهمون: المدير يدير الحسابات والتسويات، وموظف الإدخال يدخل منتجاتهم ──
+
+function partnerRoute(method, path, handler, { manager = false } = {}) {
+  router[method](path, async (req, res) => {
+    try {
+      const phone = requireOptionalAuthorizedPhone(req, res);
+      if (!phone) return;
+      if (!requireProductEditor(req, res)) return;
+      if (manager && !requireManager(req, res)) return;
+      return res.json(await handler(phone, req, market.actorOf(staffOf(req))));
+    } catch (error) {
+      return sendError(res, error, `partners ${method} ${path}`);
+    }
+  });
+}
+
+partnerRoute('get', '/partners', (phone, req) => partners.listPartners(phone, { full: !staffOf(req) }));
+// إضافة مساهم: المدير أو موظف الإدخال. تعديله ونسبته بعد ذلك للمدير فقط.
+partnerRoute('post', '/partners', (phone, req, actor) => partners.createPartner(phone, req.body || {}, actor));
+partnerRoute('put', '/partners/:id', (phone, req) => partners.updatePartner(phone, req.params.id, req.body || {}), {
+  manager: true,
+});
+partnerRoute('get', '/partners/:id/products', (phone, req) => partners.listPartnerProducts(phone, req.params.id));
+partnerRoute('post', '/partners/:id/products', (phone, req, actor) =>
+  partners.createPartnerProduct(phone, req.params.id, req.body || {}, actor),
+);
+partnerRoute('get', '/partners/:id/moves', (phone, req) => partners.listMoves(phone, req.params.id));
+partnerRoute('get', '/partners/:id/account', (phone, req) => partners.partnerAccount(phone, req.params.id), {
+  manager: true,
+});
+partnerRoute('post', '/partners/:id/settle', (phone, req, actor) =>
+  partners.settlePartner(phone, req.params.id, req.body || {}, actor),
+  { manager: true },
+);
+partnerRoute('get', '/partners/:id/settlements', (phone, req) => partners.listSettlements(phone, req.params.id), {
+  manager: true,
+});
+partnerRoute('get', '/partner-settlements/:id', (phone, req) => partners.getSettlement(phone, req.params.id), {
+  manager: true,
+});
+partnerRoute('put', '/partner-products/:id', (phone, req) =>
+  partners.updatePartnerProduct(phone, req.params.id, req.body || {}),
+);
+partnerRoute('post', '/partner-products/:id/stock', (phone, req, actor) =>
+  partners.movePartnerStock(phone, req.params.id, req.body || {}, actor),
+);
 
 router.get('/chat/threads', async (req, res) => {
   try {
@@ -1006,7 +1212,7 @@ router.post('/shift/open', async (req, res) => {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const staff = staffOf(req);
-    if (!staff) return res.status(403).json({ message: 'الدوام للموظفين فقط.' });
+    if (!staff) return res.status(403).json({ message: 'فتح النظام للموظفين فقط.' });
     return res.json(await market.openStaffShift(phone, staff, req.body?.openingCash));
   } catch (error) {
     return sendError(res, error, 'shift open');
@@ -1018,14 +1224,48 @@ router.post('/shift/close', async (req, res) => {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     const staff = staffOf(req);
-    if (!staff) return res.status(403).json({ message: 'الدوام للموظفين فقط.' });
-    return res.json(
-      await market.closeStaffShift(phone, staff, req.body?.closingCash, req.body?.notes),
-    );
+    if (!staff) return res.status(403).json({ message: 'فتح النظام للموظفين فقط.' });
+    const handover = require('../supabase_repo/kashier_handover');
+    // تفاصيل الصندوق تُرجع لطباعة فاتورة الإغلاق.
+    const row = await market.closeStaffShift(phone, staff, req.body?.closingCash, req.body?.notes);
+    return res.json(handover.mapShift(row));
   } catch (error) {
     return sendError(res, error, 'shift close');
   }
 });
+
+// ── تسليم الصندوق للمدير وذمة الموظف ──
+
+function handoverRoute(method, path, handler, { manager = true } = {}) {
+  router[method](path, async (req, res) => {
+    try {
+      const phone = requireOptionalAuthorizedPhone(req, res);
+      if (!phone) return;
+      if (manager && !requireManager(req, res)) return;
+      const handover = require('../supabase_repo/kashier_handover');
+      return res.json(await handler(handover, phone, req, staffOf(req)));
+    } catch (error) {
+      return sendError(res, error, `handover ${method} ${path}`);
+    }
+  });
+}
+
+/** آخر إغلاق للموظف (إعادة طباعة فاتورته). */
+handoverRoute(
+  'get',
+  '/shift/last-closed',
+  (h, phone, req, staff) => (staff ? h.lastClosedShift(phone, staff) : null),
+  { manager: false },
+);
+handoverRoute('get', '/shifts/:id', (h, phone, req, staff) => h.getShift(phone, staff, req.params.id), { manager: false });
+handoverRoute('get', '/handovers', (h, phone, req) =>
+  h.listHandovers(phone, { status: req.query.status, from: req.query.from, to: req.query.to }),
+);
+handoverRoute('post', '/handovers/:id/receive', (h, phone, req) =>
+  h.receiveHandover(phone, req.params.id, req.body || {}, market.actorOf(null)),
+);
+handoverRoute('get', '/staff-debts', (h, phone) => h.listStaffDebts(phone));
+handoverRoute('post', '/staff-debts/payments', (h, phone, req) => h.addDebtPayment(phone, req.body || {}, market.actorOf(null)));
 
 /** تقرير الفترة: الموظف يرى نفسه فقط، والمدير يرى الجميع أو موظفاً محدداً. */
 router.get('/reports', async (req, res) => {

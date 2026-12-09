@@ -2770,8 +2770,6 @@ const LISTING_PRODUCT_SELECT = [
   'description_ar',
   'description_en',
   'price',
-  'discounted_price',
-  'original_price',
   'rating',
   'category',
   'sub_category',
@@ -2788,7 +2786,6 @@ const LISTING_PRODUCT_SELECT = [
   'is_approved',
   'approval_status',
   'section_id',
-  'times_ordered',
   'created_at',
   'updated_at',
 ].join(',');
@@ -2809,6 +2806,9 @@ const LISTING_PRODUCT_SELECT_FALLBACK = [
   'listing_mode',
   'is_available',
   'stock_quantity',
+  // بدونها تمرّ المنتجات المرفوضة أو بانتظار الموافقة إلى الزبائن.
+  'is_approved',
+  'approval_status',
   'created_at',
   'updated_at',
 ].join(',');
@@ -2824,7 +2824,6 @@ const LISTING_PRODUCT_META_SELECT = [
   'is_approved',
   'approval_status',
   'listing_mode',
-  'times_ordered',
 ].join(',');
 
 const LISTING_PRODUCT_META_SELECT_FALLBACK = [
@@ -3244,18 +3243,13 @@ async function listStoreProductsForCustomer({
 }
 
 async function listShoppingStores(subCategoryId = '', { compact = false } = {}) {
-  const stores = await listMerchantStoresByService({
+  return listMerchantStoresByService({
     serviceId: 'product',
     productCategory: 'product',
     subCategoryId,
     marketplaceCategory: 'product',
     compact,
   });
-  // «مواد غذائية» لماركت الغيث وحده — باقي المتاجر مخفية من هذا القسم.
-  const groceryMarket = require('./grocery_market');
-  if (!groceryMarket.isGroceryMarketSection(subCategoryId)) return stores;
-  const marketPhones = await groceryMarket.listMarketStorePhones();
-  return groceryMarket.onlyMarketStores(stores, marketPhones);
 }
 
 async function listServiceStores(
@@ -3821,15 +3815,10 @@ async function listCatalogProducts(category = '', subCategoryId = '') {
     getEdenPrintingStoreNameForPhone,
   } = require('../lib/eden_printing');
 
-  // «مواد غذائية» لماركت الغيث وحده — منتجات المتاجر الأخرى فيها لا تظهر في البحث والكتالوج.
-  const groceryMarket = require('./grocery_market');
-  const marketPhones = await groceryMarket.listMarketStorePhones();
-
   const nowMs = Date.now();
   return mergedProducts
     .filter((row) => {
       if (row.is_available === false) return false;
-      if (groceryMarket.isOtherGroceryProduct(row, marketPhones)) return false;
   if (
     row.stock_quantity !== null &&
     row.stock_quantity !== undefined &&
@@ -4582,88 +4571,6 @@ async function decrementStockForPosSale(items = []) {
   return { skipped: false, updates };
 }
 
-/**
- * يحسب عدد مرات طلب كل منتج من طلبات العملاء المكتملة (customer_orders).
- * يُستخدم لقسم «الأكثر طلباً» — الترتيب يعتمد على طلبات حقيقية.
- * يعيد خريطة { productId: count }.
- *
- * كاش ذكي في الذاكرة (90 ثانية): الحساب كان يُنفَّذ عند كل فتح لقائمة
- * المطاعم فيجلب كل الطلبات — أصبح يُحسب مرة واحدة لكل 90 ثانية،
- * ويُبطَل فوراً عند إنشاء/قبول طلب جديد عبر invalidateProductOrderCountsCache.
- */
-let productOrderCountsCache = { at: 0, data: null };
-const PRODUCT_ORDER_COUNTS_TTL_MS = 90 * 1000;
-
-async function buildProductOrderCounts({ force = false } = {}) {
-  const now = Date.now();
-  if (!force && productOrderCountsCache.data && now - productOrderCountsCache.at < PRODUCT_ORDER_COUNTS_TTL_MS) {
-    return productOrderCountsCache.data;
-  }
-
-  const supabase = assertSupabaseAdmin();
-  const orderColumn = await hasColumn('customer_orders', 'order_payload');
-  const statusColumn = await hasColumn('customer_orders', 'status_key');
-  if (!orderColumn) return new Map();
-
-  let rows = [];
-  const pageSize = 1000;
-  const pageColumns = ['id'];
-  if (statusColumn) pageColumns.push('status_key');
-  pageColumns.push('order_payload');
-
-  let from = 0;
-  // نجلب كل الطلبات غير الملغاة/غير المعاد منها، بشرائح متتالية.
-  // عند تباطؤ/مهلة جدول الطلبات لا نُسقط قائمة المطاعم — نعيد الكاش القديم
-  // (إن وُجد) أو خريطة فارغة؛ القسم يستمر بالعمل.
-  for (;;) {
-    const { data, error } = await supabase
-      .from('customer_orders')
-      .select(pageColumns.join(','))
-      .range(from, from + pageSize - 1)
-      .limit(pageSize);
-    if (error) {
-      console.warn('buildProductOrderCounts fetch error:', error?.message || error);
-      if (productOrderCountsCache.data) return productOrderCountsCache.data;
-      return new Map();
-    }
-    rows = rows.concat(data || []);
-    if (!data || data.length < pageSize) break;
-    from += pageSize;
-  }
-
-  const counts = new Map();
-  const ignoreStatuses = new Set(['cancelled', 'canceled', 'refunded']);
-  for (const row of rows) {
-    if (statusColumn) {
-      const status = String(row.status_key || row.status || '').trim().toLowerCase();
-      if (ignoreStatuses.has(status)) continue;
-    }
-    const payload = normalizeObject(row.order_payload);
-    const items = Array.isArray(payload.lineItems)
-      ? payload.lineItems
-      : Array.isArray(payload.items)
-        ? payload.items
-        : [];
-    for (const item of items) {
-      if (!item || typeof item !== 'object') continue;
-      const productId = String(
-        item.productId || item.product_id || item.id || ''
-      ).trim();
-      if (!productId) continue;
-      const qty = Math.max(1, Number.parseInt(String(item.quantity ?? item.qty ?? 1), 10) || 1);
-      counts.set(productId, (counts.get(productId) || 0) + qty);
-    }
-  }
-
-  productOrderCountsCache = { at: Date.now(), data: counts };
-  return counts;
-}
-
-/** يُستدعى بعد إنشاء/قبول/تحديث طلب حتى يعكس «الأكثر طلباً» فوراً. */
-function invalidateProductOrderCountsCache() {
-  productOrderCountsCache = { at: 0, data: null };
-}
-
 module.exports = {
   resolveMerchantContactVisibility,
   withMerchantCustomerContacts,
@@ -4708,8 +4615,6 @@ module.exports = {
   deleteMerchantProduct,
   decrementStockForAcceptedOrder,
   decrementStockForPosSale,
-  buildProductOrderCounts,
-  invalidateProductOrderCountsCache,
   listProfessionalProfiles,
   listMerchantStoresByService,
   listStoreProductsForCustomer,

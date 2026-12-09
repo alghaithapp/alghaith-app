@@ -115,7 +115,7 @@ async function getUserState(phone) {
 }
 
 /** مفاتيح يكتبها السيرفر فقط — merge_app_state تحذفها من الصف عند كل حفظ. */
-const SERVER_SESSION_KEYS = ['sessionEpoch', 'revokedSessions'];
+const SERVER_SESSION_KEYS = ['sessionEpoch', 'revokedSessions', 'sessionsRevokedBefore'];
 
 const stateLocks = new Map();
 
@@ -219,6 +219,8 @@ async function getUserGateState(phone) {
     sessionEpoch: Number(raw.sessionEpoch || raw.session_epoch || 0),
     revokedSessions:
       raw.revokedSessions && typeof raw.revokedSessions === 'object' ? raw.revokedSessions : {},
+    // كل جلسة سُجّل دخولها قبل هذا الوقت (ثوانٍ) ملغاة — حتى التوكنات التي لا تحمل se.
+    sessionsRevokedBefore: Number(raw.sessionsRevokedBefore || 0),
   };
 }
 
