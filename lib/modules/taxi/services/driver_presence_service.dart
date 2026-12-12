@@ -39,6 +39,19 @@ class DriverPresenceService {
 
   bool get isRunning => _activePhone != null && _activePhone!.isNotEmpty;
 
+  /// الخدمة تعمل لهذا السائق (اتصال كامل وتتبع موقع حي): لا حاجة لإعادة التشغيل.
+  /// يُعاد الإعلان كل 30 دقيقة حتى لا يُعتبر السائق الواقف متروكاً على الخادم.
+  bool isActiveFor(String phone) {
+    final at = _lastAnnouncedAt;
+    return _activePhone == phone.trim() &&
+        !_tripOnly &&
+        _positionSub != null &&
+        at != null &&
+        DateTime.now().difference(at) < const Duration(minutes: 30);
+  }
+
+  DateTime? _lastAnnouncedAt;
+
   /// يضمن أن السائق متصل على الخادم دون إعادة تشغيل التدفقات.
   /// يُستدعى عند استئناف التطبيق وكانت الخدمة تعمل مسبقاً.
   Future<void> ensureOnline() async {
@@ -289,6 +302,7 @@ class DriverPresenceService {
     for (var attempt = 0; attempt < 3; attempt++) {
       try {
         await taxiProvider.setOnline(true, force: true);
+        _lastAnnouncedAt = DateTime.now();
         return;
       } catch (error) {
         debugPrint('DriverPresence: setOnline attempt ${attempt + 1} failed: $error');

@@ -214,6 +214,12 @@ abstract final class DriverReadiness {
         status.taxiServiceOk;
 
     if (wantsOnline && coreReady) {
+      // الفحص الدوري (كل 30 ثانية): السائق متصل والخدمة تعمل — لا نعيد
+      // الاتصال وربط التوكن وتتبع الموقع في كل مرة.
+      if (taxiProvider.isOnline &&
+          DriverPresenceService.instance.isActiveFor(phone)) {
+        return status;
+      }
       await DriverPresenceService.instance.start(
         phone: phone,
         taxiProvider: taxiProvider,

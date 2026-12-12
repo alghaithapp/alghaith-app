@@ -208,8 +208,8 @@ class MarketplaceRouter {
       return;
     }
 
-    // «مواد غذائية» تفتح منتجات ماركت الغيث مباشرة.
-    if (category.id == 'product' && sub.id == 'food_items') {
+    // هايبر ماركت الغيث: قسم الغذائية أو المنزلية من منتجات برنامج الكاشير.
+    if (category.id == MarketplaceCatalog.alghaithMarketCategoryId) {
       Navigator.of(context).push(
         CupertinoPageRoute(
           builder: (_) => GroceryMarketScreen(subCategory: sub),

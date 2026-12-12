@@ -24,6 +24,7 @@ import 'account_deletion_screen.dart';
 import 'account_full_screen.dart';
 import 'app_settings_screen.dart';
 import '../../merchant/screens/merchant_chat_inbox_screen.dart';
+import '../../merchant/screens/market_product_images_screen.dart';
 import '../../marketplace/screens/orders_screen.dart';
 
 /// واجهة حساب الزبون — تصميم موحّد مع هوية الغيث.
@@ -431,6 +432,12 @@ class _SettingsListCard extends StatelessWidget {
         onTap: () => Navigator.of(context, rootNavigator: true).push(
           CupertinoPageRoute(builder: (_) => const AppSettingsScreen()),
         ),
+      ),
+      _SettingsItemData(
+        icon: Icons.add_a_photo_rounded,
+        color: AppColors.primary,
+        title: 'دخول موظف الإدخال',
+        onTap: () => openMarketStaffImages(context),
       ),
       _SettingsItemData(
         icon: Icons.headset_mic_rounded,

@@ -7,53 +7,6 @@ class RealtimeService {
 
   RealtimeService(this._client);
 
-  RealtimeChannel subscribeToOrders({
-    required String phone,
-    required void Function(Map<String, dynamic> payload) onUpsert,
-    required void Function(Map<String, dynamic> payload) onDelete,
-  }) {
-    return _client
-        .channel('public:customer_orders')
-        .onPostgresChanges(
-          event: PostgresChangeEvent.all,
-          schema: 'public',
-          table: 'customer_orders',
-          callback: (payload) {
-            final record = payload.eventType == PostgresChangeEvent.delete
-                ? payload.oldRecord
-                : payload.newRecord;
-            if (record['phone'] == phone ||
-                record['merchant_phone'] == phone ||
-                record['courier_phone'] == phone) {
-              if (payload.eventType == PostgresChangeEvent.delete) {
-                onDelete(payload.oldRecord);
-              } else {
-                onUpsert(payload.newRecord);
-              }
-            }
-          },
-        )
-        .subscribe();
-  }
-
-  RealtimeChannel subscribeToTaxiRequests({
-    required String phone,
-    required void Function(Map<String, dynamic> payload) onNewRequest,
-  }) {
-    return _client
-        .channel('public:taxi_requests')
-        .onPostgresChanges(
-          event: PostgresChangeEvent.insert,
-          schema: 'public',
-          table: 'taxi_requests',
-          callback: (payload) {
-            final newRecord = payload.newRecord;
-            onNewRequest(newRecord);
-          },
-        )
-        .subscribe();
-  }
-
   RealtimeChannel subscribeToChatMessages({
     required String threadType,
     required String threadId,
@@ -105,22 +58,35 @@ class RealtimeService {
     final normalizedValue = filterValue.trim();
     final channelName =
         'public:$table:$filterColumn:$normalizedValue:${event.name}';
-    final useServerFilter = serverSideFilter &&
-        filterColumn != 'phone' &&
-        filterColumn != 'driver_phone';
+    final isPhoneColumn =
+        filterColumn == 'phone' || filterColumn == 'driver_phone';
+    // أعمدة الهاتف قد تُخزَّن بصيغ مختلفة (+964… / 964… / 07…)، فيُفلتر
+    // السيرفر بكل صيغ الرقم بدل إرسال كل تغييرات الجدول لكل جهاز.
+    final phoneVariants =
+        isPhoneColumn ? PhoneUtils.variants(normalizedValue) : const <String>[];
+    PostgresChangeFilter? filter;
+    if (serverSideFilter) {
+      if (!isPhoneColumn) {
+        filter = PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: filterColumn,
+          value: normalizedValue,
+        );
+      } else if (phoneVariants.isNotEmpty) {
+        filter = PostgresChangeFilter(
+          type: PostgresChangeFilterType.inFilter,
+          column: filterColumn,
+          value: phoneVariants,
+        );
+      }
+    }
     return _client
         .channel(channelName)
         .onPostgresChanges(
           event: event,
           schema: 'public',
           table: table,
-          filter: useServerFilter
-              ? PostgresChangeFilter(
-                  type: PostgresChangeFilterType.eq,
-                  column: filterColumn,
-                  value: normalizedValue,
-                )
-              : null,
+          filter: filter,
           callback: (payload) {
             final record = payload.eventType == PostgresChangeEvent.delete
                 ? payload.oldRecord

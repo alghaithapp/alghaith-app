@@ -9,6 +9,7 @@ import '../../../utils/sync_error_message.dart';
 import '../../../widgets/app_image.dart';
 import '../../chat/services/chat_service.dart';
 import '../providers/merchant_provider_context.dart';
+import 'market_product_images_screen.dart';
 import 'merchant_chat_inbox_screen.dart';
 import 'merchant_notifications_screen.dart';
 import 'merchant_offers_screen.dart';
@@ -156,6 +157,16 @@ class MerchantMoreScreen extends StatelessWidget {
                   icon: Icons.sync_rounded,
                   title: 'مزامنة المنتجات',
                   onTap: () => _syncCatalog(context),
+                ),
+              if (isAlghaithMarketPhone(context.merchantProvider.merchantPhone))
+                _MenuRow(
+                  icon: Icons.add_a_photo_rounded,
+                  title: 'صور المنتجات',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const MarketProductImagesScreen(),
+                    ),
+                  ),
                 ),
               _MenuRow(
                 icon: Icons.local_offer_rounded,

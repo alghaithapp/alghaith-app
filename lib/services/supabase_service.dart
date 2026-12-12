@@ -74,8 +74,8 @@ class SupabaseService {
   }) =>
       _db.loadShoppingStores(subCategoryId: subCategoryId, compact: compact);
 
-  static Future<Map<String, dynamic>?> loadGroceryMarket() =>
-      _db.loadGroceryMarket();
+  static Future<Map<String, dynamic>?> loadGroceryMarket({String department = 'food_items'}) =>
+      _db.loadGroceryMarket(department: department);
 
   static Future<List<Map<String, dynamic>>> loadRestaurantStores({
     String? subCategoryId,

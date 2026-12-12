@@ -16,6 +16,7 @@ import 'notifications_screen.dart';
 import '../../merchant/screens/merchant_dashboard_screen.dart';
 import '../../merchant/screens/merchant_orders_screen.dart';
 import '../../merchant/screens/merchant_products_screen.dart';
+import '../../merchant/screens/market_product_images_screen.dart';
 import '../../merchant/screens/merchant_store_settings_screen.dart';
 import 'account_full_screen.dart';
 import 'account_deletion_screen.dart';
@@ -332,6 +333,18 @@ class _MerchantAccountView extends StatelessWidget {
                     onTap: () => Navigator.of(context).push(CupertinoPageRoute(
                         builder: (_) => const MerchantProductsScreen())),
                   ),
+                  if (isAlghaithMarketPhone(merchant.merchantPhone))
+                    _MerchantActionTile(
+                      icon: CupertinoIcons.camera_fill,
+                      title: 'صور المنتجات',
+                      subtitle: 'تصوير المنتجات ورفع صورها',
+                      color: Colors.teal,
+                      onTap: () => Navigator.of(context).push(
+                        CupertinoPageRoute(
+                          builder: (_) => const MarketProductImagesScreen(),
+                        ),
+                      ),
+                    ),
                   if (merchantServiceUsesOrderFlow(
                       merchant.merchantActiveServiceId))
                     _MerchantActionTile(

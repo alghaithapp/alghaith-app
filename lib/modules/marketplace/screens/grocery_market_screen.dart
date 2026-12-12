@@ -18,7 +18,7 @@ import '../services/customer_service.dart';
 import 'cart_screen.dart';
 import 'product_details_screen.dart';
 
-/// «مواد غذائية»: واجهة ماركت الغيث مباشرة — أقسام وعروض ومخزون حي من الكاشير.
+/// قسم من هايبر ماركت الغيث (الغذائية أو المنزلية): فئات وعروض ومخزون حي من الكاشير.
 class GroceryMarketScreen extends StatefulWidget {
   final MarketplaceSubCategory subCategory;
 
@@ -154,7 +154,9 @@ class _GroceryMarketScreenState extends State<GroceryMarketScreen> {
   }
 
   Future<_MarketData?> _load() async {
-    final data = _MarketData.parse(await SupabaseService.loadGroceryMarket());
+    final data = _MarketData.parse(
+      await SupabaseService.loadGroceryMarket(department: widget.subCategory.id),
+    );
     _cartIds.clear();
     _sectionsStart = null;
     return data;
@@ -405,7 +407,7 @@ class _GroceryMarketScreenState extends State<GroceryMarketScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.scaffold,
-      appBar: _appBar(data.name),
+      appBar: _appBar(widget.subCategory.titleAr),
       body: Stack(
         children: [
           RefreshIndicator(

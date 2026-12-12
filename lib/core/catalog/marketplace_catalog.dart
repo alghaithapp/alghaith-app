@@ -118,19 +118,19 @@ class MarketplaceCatalog {
       showCuisineFilters: true,
     ),
     MarketplaceCategoryDefinition(
-      id: 'product',
-      titleAr: 'التسوق',
-      titleEn: 'Shopping',
-      image: 'assets/images/cat_shopping.png',
+      id: alghaithMarketCategoryId,
+      titleAr: 'هايبر ماركت الغيث',
+      titleEn: 'Alghaith Hypermarket',
+      image: 'assets/images/cat_alghaith_market.png',
       entryMode: CategoryEntryMode.subCategoryHub,
       apiServiceId: 'product',
       apiProductCategory: 'product',
-      hubTitleAr: 'أقسام التسوق',
-      hubSubtitleAr: 'تصفح المتاجر حسب القسم',
-      storeTitleAr: 'المتاجر',
-      storeSubtitleAr: 'اختر متجرك واطلب',
-      defaultSubBrowseMode: SubCategoryBrowseMode.stores,
-      subCategories: _shoppingSubCategories,
+      hubTitleAr: 'هايبر ماركت الغيث',
+      hubSubtitleAr: '',
+      storeTitleAr: 'هايبر ماركت الغيث',
+      storeSubtitleAr: '',
+      defaultSubBrowseMode: SubCategoryBrowseMode.catalog,
+      subCategories: _alghaithMarketSubCategories,
     ),
     MarketplaceCategoryDefinition(
       id: 'cars',
@@ -162,6 +162,21 @@ class MarketplaceCatalog {
       showCuisineFilters: false,
       defaultSubBrowseMode: SubCategoryBrowseMode.stores,
       subCategories: _restaurantSubCategories,
+    ),
+    MarketplaceCategoryDefinition(
+      id: 'product',
+      titleAr: 'التسوق',
+      titleEn: 'Shopping',
+      image: 'assets/images/cat_shopping.png',
+      entryMode: CategoryEntryMode.subCategoryHub,
+      apiServiceId: 'product',
+      apiProductCategory: 'product',
+      hubTitleAr: 'أقسام التسوق',
+      hubSubtitleAr: 'تصفح المتاجر حسب القسم',
+      storeTitleAr: 'المتاجر',
+      storeSubtitleAr: 'اختر متجرك واطلب',
+      defaultSubBrowseMode: SubCategoryBrowseMode.stores,
+      subCategories: _shoppingSubCategories,
     ),
     MarketplaceCategoryDefinition(
       id: 'real_estate',
@@ -306,6 +321,7 @@ class MarketplaceCatalog {
   static const Set<String> customerHomeCategoryIds = {
     'product',
     'cars',
+    alghaithMarketCategoryId,
     'restaurant',
     'real_estate',
     'eden_printing',
@@ -374,6 +390,7 @@ class MarketplaceCatalog {
         ..add('restaurant') // نشر من حساب الزبون داخل قسم المطاعم والكوفيات
         ..add('cars') // بيع وطلب السيارات من حساب الزبون
         ..add('product') // تسوق: نشر/إدارة من حساب الزبون
+        ..add(alghaithMarketCategoryId) // هايبر ماركت الغيث: منتجاته من برنامج الكاشير
         ..add('tourism') // السياحة تبقى في الرئيسية للزبون فقط
         ..add('global_shopping') // نشر من حساب الزبون داخل قسم التسوق من الخارج
         ..add('eden_printing'); // مطابع: نشر/إدارة من قسم الزبون
@@ -410,6 +427,26 @@ class MarketplaceCatalog {
       titleEn: 'Bakeries',
       image: 'assets/images/shop_bakery.png',
       browseMode: SubCategoryBrowseMode.stores,
+    ),
+  ];
+
+  /// هايبر ماركت الغيث (متجر برنامج الكاشير): قسما الغذائية والمنزلية.
+  static const String alghaithMarketCategoryId = 'alghaith_market';
+
+  static const List<MarketplaceSubCategory> _alghaithMarketSubCategories = [
+    MarketplaceSubCategory(
+      id: 'food_items',
+      titleAr: 'الغذائية',
+      titleEn: 'Food',
+      image: 'assets/images/shop_food_items.png',
+      browseMode: SubCategoryBrowseMode.catalog,
+    ),
+    MarketplaceSubCategory(
+      id: 'home_goods',
+      titleAr: 'المنزلية',
+      titleEn: 'Household',
+      image: 'assets/images/shop_home_goods.png',
+      browseMode: SubCategoryBrowseMode.catalog,
     ),
   ];
 
