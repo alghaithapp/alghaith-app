@@ -616,6 +616,15 @@ function priceSale(items, products, wholesaleAt = 0) {
   return { lines, total, wholesale, storeTotal: total - partnersTotal, partnersTotal };
 }
 
+/** وقت البيع من البرنامج (يُرسل بالخلفية بعد الطباعة) إن كان معقولاً، وإلا الآن. */
+function saleCreatedAt(raw, now = Date.now()) {
+  const ms = raw ? new Date(String(raw)).getTime() : NaN;
+  if (Number.isFinite(ms) && ms <= now + 2 * 60_000 && ms >= now - 3 * 24 * 60 * 60_000) {
+    return new Date(ms).toISOString();
+  }
+  return new Date(now).toISOString();
+}
+
 async function recordSale(merchantPhone, staff, body, products) {
   const store = await requirePosStore(merchantPhone);
   if (staff && !(await getOpenStaffShift(store.phone, staff.staffId))) {
@@ -636,7 +645,7 @@ async function recordSale(merchantPhone, staff, body, products) {
     payment_method: paymentMethod,
     items: lines,
     ...(partnersTotal > 0 ? { store_total: storeTotal, partners_total: partnersTotal } : {}),
-    created_at: new Date().toISOString(),
+    created_at: saleCreatedAt(body.createdAt),
   };
   // id ثابت من البرنامج: إعادة الإرسال بعد انقطاع لا تُسجّل البيع مرتين.
   const { data, error } = await assertSupabaseAdmin()
@@ -2235,6 +2244,7 @@ module.exports = {
   currentShiftSummary,
   priceSale,
   recordSale,
+  saleCreatedAt,
   listSales,
   buildReport,
   updateProduct,

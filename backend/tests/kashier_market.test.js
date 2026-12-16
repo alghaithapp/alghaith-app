@@ -679,3 +679,12 @@ test('رفع صورة المنتج من الكاشير أو الهاتف يعي�
   assert.equal(tables.merchant_products[0].approval_status, 'pending');
   await assert.rejects(market.setProductImage('+9647700000099', 'p9', img, market.actorOf(null), { media }));
 });
+
+test('وقت البيع من البرنامج يُقبل إن كان معقولاً', () => {
+  const { saleCreatedAt } = require('../supabase_repo/kashier_market');
+  const now = Date.parse('2026-12-16T18:00:00Z');
+  assert.equal(saleCreatedAt('2026-12-16T17:55:00Z', now), '2026-12-16T17:55:00.000Z');
+  assert.equal(saleCreatedAt('2026-12-16T19:00:00Z', now), '2026-12-16T18:00:00.000Z');
+  assert.equal(saleCreatedAt('2026-12-01T10:00:00Z', now), '2026-12-16T18:00:00.000Z');
+  assert.equal(saleCreatedAt('bad', now), '2026-12-16T18:00:00.000Z');
+});
