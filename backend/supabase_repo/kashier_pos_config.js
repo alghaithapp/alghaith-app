@@ -301,9 +301,11 @@ function buildProductPricing({ cost: rawCost, retailPct: rawRetail, wholesalePct
   const retailPct = cleanMarkup(rawRetail, 'المفرد');
   const noWholesale = rawWholesale === undefined || rawWholesale === null || String(rawWholesale).trim() === '';
   const wholesalePct = noWholesale ? null : cleanMarkup(rawWholesale, 'الجملة');
-  const retail = priceFromCost(cost, retailPct);
   const wholesale = wholesalePct === null ? null : wholesaleFromCost(cost, wholesalePct);
-  if (wholesale !== null && wholesale > retail) throw new ConfigError('سعر الجملة أعلى من سعر المفرد.');
+  if (wholesale !== null && wholesalePct > retailPct) throw new ConfigError('نسبة ربح الجملة أكبر من نسبة ربح المفرد.');
+  // تقريب المفرد لأقرب 250 قد ينزله تحت الجملة (500 + 15% = 575 ← 500): يُقرّب للأعلى عندها.
+  let retail = priceFromCost(cost, retailPct);
+  if (wholesale !== null && wholesale > retail) retail = Math.ceil(wholesale / PRICE_STEP) * PRICE_STEP;
   return { entry: { cost, retailPct, wholesalePct, wholesale }, retail, wholesale };
 }
 

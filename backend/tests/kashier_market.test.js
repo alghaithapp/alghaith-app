@@ -512,7 +512,7 @@ test('التسعير: سعر الشراء + نسبة الربح ← سعر مق�
   assert.equal(posConfig.buildProductPricing({ cost: 590, retailPct: 50, wholesalePct: 10 }).wholesale, 649);
   assert.equal(posConfig.wholesaleFromCost(1000, 0), 1000);
   assert.equal(posConfig.buildProductPricing({ cost: 2000, retailPct: 25, wholesalePct: '' }).wholesale, null);
-  assert.throws(() => posConfig.buildProductPricing({ cost: 2000, retailPct: 10, wholesalePct: 40 }), /أعلى/);
+  assert.throws(() => posConfig.buildProductPricing({ cost: 2000, retailPct: 10, wholesalePct: 40 }), /نسبة ربح الجملة/);
   assert.throws(() => posConfig.buildProductPricing({ cost: 0, retailPct: 10 }), /سعر شراء/);
   assert.throws(() => posConfig.buildProductPricing({ cost: 1000, retailPct: '' }), /المفرد/);
   assert.equal(posConfig.readPricing({}).wholesaleAt, 10000);
@@ -687,4 +687,12 @@ test('وقت البيع من البرنامج يُقبل إن كان معقول�
   assert.equal(saleCreatedAt('2026-12-16T19:00:00Z', now), '2026-12-16T18:00:00.000Z');
   assert.equal(saleCreatedAt('2026-12-01T10:00:00Z', now), '2026-12-16T18:00:00.000Z');
   assert.equal(saleCreatedAt('bad', now), '2026-12-16T18:00:00.000Z');
+});
+
+test('تقريب المفرد لا ينزله تحت سعر الجملة', () => {
+  const { buildProductPricing } = require('../supabase_repo/kashier_pos_config');
+  const r = buildProductPricing({ cost: 500, retailPct: 15, wholesalePct: 10 });
+  assert.equal(r.wholesale, 550);
+  assert.equal(r.retail, 750);
+  assert.throws(() => buildProductPricing({ cost: 500, retailPct: 10, wholesalePct: 15 }), /نسبة ربح الجملة/);
 });
