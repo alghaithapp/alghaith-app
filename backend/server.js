@@ -116,6 +116,14 @@ app.use(
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
+// مفتاح الإيقاف المؤقت: SERVER_PAUSED=true في Railway يوقف كل الطلبات (ما عدا /health).
+app.use((req, res, next) => {
+  if (String(process.env.SERVER_PAUSED || '').trim().toLowerCase() !== 'true') return next();
+  if (req.path === '/health') return next();
+  res.set('Retry-After', '300');
+  return res.status(503).json({ message: 'الخدمة متوقفة مؤقتاً. حاول لاحقاً.', paused: true });
+});
+
 app.use((req, res, next) => {
   const startedAt = process.hrtime.bigint();
   const originalWriteHead = res.writeHead;
