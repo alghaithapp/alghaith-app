@@ -27,6 +27,7 @@ const { validatePromoCode } = require('./promo_codes');
 const logger = require('./lib/logger');
 const { errorHandler, notFoundHandler } = require('./lib/error_handler');
 const { verifySessionToken } = require('./lib/session');
+const { createRepeatGuard } = require('./lib/repeat_guard');
 const { cacheStats } = require('./lib/response_cache');
 const { scheduleServerWarmup } = require('./lib/server_warmup');
 const { redisStats } = require('./lib/redis_client');
@@ -320,6 +321,9 @@ app.use('/db', async (req, res, next) => {
     });
   }
 });
+
+// بعد التحقق من الجلسة والحظر: يوقف حلقات التكرار في نسخ التطبيق القديمة.
+app.use('/db', createRepeatGuard());
 
 // ── Route mounts (domain registry) ─────────────────────────────────────
 
