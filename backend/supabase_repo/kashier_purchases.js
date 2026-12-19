@@ -663,6 +663,70 @@ async function removePurchaseItem(merchantPhone, purchaseId, itemId) {
   return getPurchase(store.phone, purchase.id);
 }
 
+// ── حذف منتج أُضيف بالخطأ ─────────────────────────────────────────────────
+
+/** هل بيع المنتج من الكاشير أو طُلب من التطبيق؟ */
+async function productWasSold(store, productId) {
+  const [sales, orders] = await Promise.all([
+    run(
+      db()
+        .from('kashier_pos_sales')
+        .select('id')
+        .eq('merchant_phone', store.phone)
+        .contains('items', JSON.stringify([{ productId }]))
+        .limit(1),
+    ),
+    run(
+      db()
+        .from('customer_orders')
+        .select('id')
+        .in('merchant_phone', market.phonesOf(store))
+        .contains('order_payload', { lineItems: [{ productId }] })
+        .limit(1),
+    ),
+  ]);
+  return Boolean(sales?.length || orders?.length);
+}
+
+/**
+ * حذف منتج نهائياً (المدير): من المنتجات والمخزون ومن القوائم المفتوحة التي أُدخل فيها.
+ * لا يُحذف ما بيع منه (الفواتير والاسترجاع يحتاجانه) ولا ما في قائمة منتهية (حساب التاجر).
+ */
+async function deleteProduct(merchantPhone, productId, actor) {
+  const store = await market.requirePosStore(merchantPhone);
+  return market.withStoreProductLock(store.phone, async () => {
+    const product = await market.getStoreProduct(store.phone, productId);
+    if (await productWasSold(store, product.id)) {
+      throw new KashierError(`لا يمكن حذف «${product.nameAr}» لأنه بيع من قبل. اجعله «غير متوفر» بدل الحذف.`, 409);
+    }
+    const items =
+      (await run(
+        db()
+          .from('kashier_purchase_items')
+          .select('id, purchase_id')
+          .eq('merchant_phone', store.phone)
+          .eq('product_id', product.id),
+      )) || [];
+    const purchaseIds = [...new Set(items.map((i) => i.purchase_id))];
+    const lists = purchaseIds.length ? (await run(db().from('kashier_purchases').select('*').in('id', purchaseIds))) || [] : [];
+    const closed = lists.find((p) => p.status !== 'open');
+    if (closed) {
+      const names = await supplierNames(store.phone, [closed.supplier_id]);
+      throw new KashierError(
+        `«${product.nameAr}» في قائمة منتهية (${names.get(String(closed.supplier_id)) || 'تاجر'} ${closed.invoice_date}). أعد فتح القائمة أولاً.`,
+        409,
+      );
+    }
+    // القوائم أولاً: إن تعذّر حذف المنتج بعدها تكفي إعادة المحاولة.
+    if (items.length) {
+      await run(db().from('kashier_purchase_items').delete().in('id', items.map((i) => i.id)));
+      for (const list of lists) await recomputeTotal(list);
+    }
+    await market.removeProduct(store, product, actor);
+    return { deleted: true, id: product.id, purchaseIds: purchaseIds.map(String) };
+  });
+}
+
 // ── التسديد ───────────────────────────────────────────────────────────────
 
 async function addPayment(merchantPhone, purchaseId, input = {}, actor) {
@@ -742,6 +806,7 @@ module.exports = {
   priceCheck,
   addPurchaseItem,
   removePurchaseItem,
+  deleteProduct,
   addPayment,
   duePayments,
   remainingOf,

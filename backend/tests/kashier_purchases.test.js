@@ -29,6 +29,17 @@ function fakeQuery(name) {
     lt(c, v) { filters.push((r) => String(r[c]) < v); return q; },
     gt(c, v) { filters.push((r) => r[c] !== undefined && r[c] !== null && String(r[c]) > v); return q; },
     in(c, v) { filters.push((r) => v.includes(r[c])); return q; },
+    contains(c, v) {
+      const want = typeof v === 'string' ? JSON.parse(v) : v;
+      const has = (a, b) =>
+        Array.isArray(b)
+          ? Array.isArray(a) && b.every((x) => a.some((y) => has(y, x)))
+          : b && typeof b === 'object'
+            ? Boolean(a) && Object.keys(b).every((k) => has(a[k], b[k]))
+            : a === b;
+      filters.push((r) => has(r[c], want));
+      return q;
+    },
     order(c, o = {}) { order = [c, o.ascending !== false]; return q; },
     limit(n) { limit = n; return q; },
     range(a, b) { offset = a; limit = b - a + 1; return q; },
@@ -398,4 +409,43 @@ test('قائمة بالدولار: الكلفة تُحوَّل للدينار ب
 
   const [supplier] = await purchases.listSuppliers(STORE);
   assert.deepEqual([supplier.total, supplier.totalUsd, supplier.remainingUsd], [0, 11, 5.25]);
+});
+
+test('حذف منتج أُضيف بالخطأ: من المنتجات والقائمة المفتوحة والإعدادات، ولا يُحذف المبيع ولا ما في قائمة منتهية', async () => {
+  const STORE = freshStore();
+  const list = await purchases.createPurchase(STORE, { supplierName: 'الكفيل' }, MANAGER);
+  const add = (nameAr, barcode) =>
+    purchases.addPurchaseItem(
+      STORE,
+      list.id,
+      { newProduct: { nameAr, barcode }, quantity: 4, costPrice: 1000, retailPct: 25, expiresOn: EXP, lowStockAt: 2 },
+      MANAGER,
+      saveProduct,
+    );
+  const good = (await add('زبادي', '6260561255149')).product;
+  const wrong = (await add('زبادي مكرر', '260561255149')).product;
+  const sold = (await add('لبن', '111222333')).product;
+  const ordered = (await add('جبن', '111222444')).product;
+
+  const res = await purchases.deleteProduct(STORE, wrong.id, MANAGER);
+  assert.deepEqual(res, { deleted: true, id: wrong.id, purchaseIds: [list.id] });
+  const after = await purchases.getPurchase(STORE, list.id);
+  assert.deepEqual([after.items.length, after.total], [3, 12000]);
+  assert.ok(after.items.every((i) => i.productId !== wrong.id));
+  assert.equal(tables.merchant_products.some((p) => p.id === wrong.id), false);
+  const config = tables.merchant_profiles[0].pos_config;
+  for (const key of ['stockAlerts', 'expiry', 'pricing']) {
+    assert.equal(wrong.id in config[key].byProduct, false, key);
+    assert.equal(good.id in config[key].byProduct, true, key);
+  }
+  await assert.rejects(purchases.deleteProduct(STORE, wrong.id, MANAGER), /غير موجود/);
+
+  tables.kashier_pos_sales = [{ id: 's1', merchant_phone: STORE, items: [{ productId: sold.id, qty: 1 }] }];
+  await assert.rejects(purchases.deleteProduct(STORE, sold.id, MANAGER), /بيع من قبل/);
+  tables.customer_orders = [{ id: 'o1', merchant_phone: STORE, order_payload: { lineItems: [{ productId: ordered.id }] } }];
+  await assert.rejects(purchases.deleteProduct(STORE, ordered.id, MANAGER), /بيع من قبل/);
+  await purchases.setPurchaseStatus(STORE, list.id, 'closed');
+  await assert.rejects(purchases.deleteProduct(STORE, good.id, MANAGER), /قائمة منتهية/);
+  assert.equal((await purchases.getPurchase(STORE, list.id)).items.length, 3);
+  assert.equal(tables.merchant_products.length, 3);
 });

@@ -1332,6 +1332,31 @@ async function removeReceivedStock(merchantPhone, productId, rawQty, expiresOn) 
   await touchProduct(store, productId);
 }
 
+/** يحذف صف المنتج وما حُفظ له في إعدادات المتجر (الفحوص في kashier_purchases.deleteProduct). */
+async function removeProduct(store, product, actor = actorOf(null)) {
+  const { data, error } = await assertSupabaseAdmin()
+    .from('merchant_products')
+    .delete()
+    .eq('id', product.id)
+    .in('phone', phonesOf(store))
+    .select('id');
+  if (error) throw error;
+  if (!data?.length) throw new KashierError('المنتج حُذف من قبل.', 409);
+  await updatePosConfig(store.phone, (config) => {
+    for (const key of ['stockAlerts', 'expiry', 'pricing', 'scale']) {
+      if (config[key]?.byProduct) delete config[key].byProduct[product.id];
+    }
+    if (config.offers) delete config.offers[product.id];
+  });
+  await invalidateCatalogCaches();
+  await notify(store.phone, {
+    kind: 'stock',
+    text: `حذف ${actor.name} المنتج «${product.nameAr}»`,
+    roles: ['manager', 'stock'],
+    by: actor.key,
+  });
+}
+
 /** منتج واحد من المتجر (للاستعمال من وحدات أخرى). */
 async function getStoreProduct(merchantPhone, productId) {
   const store = await requirePosStore(merchantPhone);
@@ -2271,6 +2296,7 @@ module.exports = {
   expiryFor,
   switchDuePrices,
   removeReceivedStock,
+  removeProduct,
   notify,
   mapStoreProduct,
   createProduct,

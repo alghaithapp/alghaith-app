@@ -194,6 +194,21 @@ test('موظف الإدخال يدخل المنتجات فقط، والكاشي�
   assert.equal((await call('manager', 'PUT', '/kashier/stock-alerts', { expiryWarnDays: 7 })).body.expiryWarnDays, 7);
 });
 
+test('حذف المنتج للمدير فقط', async () => {
+  const purchases = require('../supabase_repo/kashier_purchases');
+  const original = purchases.deleteProduct;
+  const deleted = [];
+  purchases.deleteProduct = async (_p, id, actor) => (deleted.push([id, actor.role]), { deleted: true, id });
+  try {
+    assert.equal((await call('a', 'DELETE', '/kashier/products/p1')).status, 403);
+    assert.equal((await call('k', 'DELETE', '/kashier/products/p1')).status, 403);
+    assert.equal((await call('manager', 'DELETE', '/kashier/products/p1')).body.deleted, true);
+    assert.deepEqual(deleted, [['p1', 'manager']]);
+  } finally {
+    purchases.deleteProduct = original;
+  }
+});
+
 test('الصلاحية للمدير وموظف الإدخال، والعروض للمدير فقط، والإشعارات للجميع', async () => {
   const batches = [{ on: '2027-01-01', qty: 3 }];
   assert.equal((await call('k', 'PUT', '/kashier/products/p1/expiry', { batches })).status, 200);

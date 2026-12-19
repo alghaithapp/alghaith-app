@@ -991,6 +991,10 @@ purchaseRoute('post', '/purchases/:id/items', (phone, req, actor) => {
 purchaseRoute('delete', '/purchases/:id/items/:itemId', (phone, req) =>
   purchases.removePurchaseItem(phone, req.params.id, req.params.itemId),
 );
+/** حذف منتج أُضيف بالخطأ (المدير). */
+purchaseRoute('delete', '/products/:id', (phone, req, actor) => purchases.deleteProduct(phone, req.params.id, actor), {
+  manager: true,
+});
 purchaseRoute(
   'post',
   '/purchases/:id/payments',
