@@ -16,7 +16,23 @@ let running = false;
 let staleDriverCleanupTimer = null;
 let completionReminderTimer = null;
 
+// دورة واحدة في كل وقت: الدورة الأطول من 15 ثانية كانت تتداخل مع التالية.
+// المهلة احتياط حتى لا يوقف نداء معلّق المُجدول نهائياً.
+const TICK_STUCK_MS = 5 * 60 * 1000;
+let tickStartedAt = 0;
+
 async function runTaxiSchedulerTick() {
+  if (tickStartedAt && Date.now() - tickStartedAt < TICK_STUCK_MS) return;
+  const startedAt = Date.now();
+  tickStartedAt = startedAt;
+  try {
+    await runTaxiSchedulerSteps();
+  } finally {
+    if (tickStartedAt === startedAt) tickStartedAt = 0;
+  }
+}
+
+async function runTaxiSchedulerSteps() {
   try {
     const expired = await expireStalePendingTaxiRequests();
     if (expired > 0) {

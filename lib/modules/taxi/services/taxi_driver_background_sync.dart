@@ -81,6 +81,7 @@ abstract final class TaxiDriverBackgroundSync {
 
     final isPool = eventKey.contains('pool_new') ||
         eventKey.contains('pool_returned') ||
+        eventKey == 'taxi:hurry_bump' ||
         eventKey == 'taxi:admin_assigned';
     if (!isPool) return;
 

@@ -303,6 +303,8 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
       eventKey: isHurryBump ? 'taxi:hurry_bump' : 'taxi:pool_new',
       orderId: requestId,
       requestId,
+      // جولة الطلب (تحويل/إعادة إرسال) — يميّز بها التطبيق الإعادة عن التكرار.
+      renewRound: String(Number(requestMeta.renewRound) || 0),
       // بيانات الطلب كاملة — لعرض فوري عند فتح الإشعار دون انتظار الخادم.
       requestNumber: String(
         requestMeta.payload?.requestNumber ||
@@ -473,6 +475,13 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
     if (phone && coords) coordsByPhone.set(phone, coords);
   }
 
+  // كل جولة (رفع أجرة / تحويل / إعادة إرسال) لها مفتاح خاص حتى لا يبتلع منعُ التكرار
+  // في صندوق الوارد التنبيهَ المجدَّد؛ وموجات الجولة الواحدة تبقى مدخلاً واحداً.
+  const renewRound = Math.max(0, Number(requestMeta.renewRound) || 0);
+  const inboxEventKey = isHurryBump
+    ? `taxi:hurry_bump:${requestId}:${Number(requestMeta.hurryBumpCount) || 0}`
+    : `taxi:pool_new:${requestId}${renewRound ? `:${renewRound}` : ''}`;
+
   const sendResults = await mapPool(targetPhones, 8, async (phone) => {
     const away = await resolveDriverAwayToPickup(
       phone,
@@ -499,9 +508,7 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
           body,
           audience: 'driver',
           category: 'taxi',
-          event_key: isHurryBump
-            ? `taxi:hurry_bump:${requestId}`
-            : `taxi:pool_new:${requestId}`,
+          event_key: inboxEventKey,
           is_read: false,
           created_at: nowIso(),
         },
@@ -570,6 +577,10 @@ async function notifyNewTaxiRequest(requestMeta, nearbyDrivers = [], options = {
     }),
     fcmSent,
     fcmFailed,
+    // من فشل إرساله فعلاً (لا من لا توكن له) — يعود للموجة التالية.
+    failedPhones: sendResults
+      .filter((row) => !row.sent && row.failed > 0)
+      .map((row) => row.phone),
   };
 }
 

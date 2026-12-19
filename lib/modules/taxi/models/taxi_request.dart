@@ -234,6 +234,8 @@ class TaxiRequest {
   final int? baseFareBeforeHurry;
   final int hurryBumpStep;
   final int maxHurryBumps;
+  /// جولة العرض على الكباتن: تزيد مع كل تحويل أو إعادة إرسال من الإدارة.
+  final int renewRound;
 
   const TaxiRequest({
     required this.id,
@@ -313,6 +315,7 @@ class TaxiRequest {
     this.baseFareBeforeHurry,
     this.hurryBumpStep = 1000,
     this.maxHurryBumps = 10,
+    this.renewRound = 0,
   });
 
   bool get isBazaarDelivery => serviceKind == 'taxi_delivery';
@@ -812,6 +815,8 @@ class TaxiRequest {
       baseFareBeforeHurry: (map['baseFareBeforeHurry'] as num?)?.toInt(),
       hurryBumpStep: (map['hurryBumpStep'] as num?)?.toInt() ?? 1000,
       maxHurryBumps: (map['maxHurryBumps'] as num?)?.toInt() ?? 10,
+      renewRound: ((map['transferCount'] as num?)?.toInt() ?? 0) +
+          ((map['rematchCount'] as num?)?.toInt() ?? 0),
     );
   }
 
@@ -976,6 +981,7 @@ class TaxiRequest {
       baseFareBeforeHurry: baseFareBeforeHurry ?? this.baseFareBeforeHurry,
       hurryBumpStep: hurryBumpStep ?? this.hurryBumpStep,
       maxHurryBumps: maxHurryBumps ?? this.maxHurryBumps,
+      renewRound: renewRound,
     );
   }
 }

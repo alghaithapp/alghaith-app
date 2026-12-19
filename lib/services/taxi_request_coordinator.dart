@@ -48,6 +48,7 @@ class TaxiRequestCoordinator {
     final id = request.id.trim();
     if (id.isEmpty) return;
     if (_visibleRequestId == id) return;
+    if (PushNotificationInbox.isDriverDeclined(id)) return;
 
     final nav = PushNotificationService.rootNavigatorKey?.currentState;
     if (nav == null || !nav.mounted) {

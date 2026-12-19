@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../services/push_notification_service.dart';
 import '../services/push_notification_inbox.dart';
+import '../services/incoming_alert_ledger.dart';
 import '../../common/screens/notifications_screen.dart';
 import '../widgets/in_app_notification_banner.dart';
 import '../../taxi/models/taxi_request.dart';
@@ -38,7 +39,7 @@ class PushNotificationLifecycleScope extends StatefulWidget {
 class _PushNotificationLifecycleScopeState
     extends State<PushNotificationLifecycleScope> with WidgetsBindingObserver {
   String? _watchedPhone;
-  final Set<String> _alertedIncomingIds = {};
+  final IncomingAlertLedger _incomingAlerts = IncomingAlertLedger();
   TaxiProvider? _taxiProvider;
   Timer? _tokenRebindTimer;
   // آخر حالة رُبط عليها الجهاز (رقم + هل هو كابتن) — الربط يُعاد عند تغيّرها فقط.
@@ -101,14 +102,17 @@ class _PushNotificationLifecycleScopeState
     final fresh = <TaxiRequest>[];
     for (final request in requests) {
       final id = request.id.trim();
-      if (id.isEmpty || _alertedIncomingIds.contains(id)) continue;
-      _alertedIncomingIds.add(id);
+      if (id.isEmpty || PushNotificationInbox.isDriverDeclined(id)) continue;
+      if (!_incomingAlerts.shouldAlertFromList(
+        id,
+        fare: request.fare,
+        round: request.renewRound,
+      )) {
+        continue;
+      }
       fresh.add(request);
     }
     if (fresh.isEmpty) return;
-    if (_alertedIncomingIds.length > 80) {
-      _alertedIncomingIds.remove(_alertedIncomingIds.first);
-    }
 
     final primary = fresh.first;
     final isAdmin = primary.isAdminCustomer;
@@ -225,12 +229,21 @@ class _PushNotificationLifecycleScopeState
         }
         return;
       }
-      if (eventKey == 'taxi:pool_new' || eventKey.contains(':pool_returned')) {
+      if (eventKey == 'taxi:pool_new' ||
+          eventKey == 'taxi:hurry_bump' ||
+          eventKey.contains(':pool_returned')) {
         final requestId = (data['requestId'] ?? data['orderId'] ?? '')
             .toString()
             .trim();
-        if (requestId.isNotEmpty && !_alertedIncomingIds.contains(requestId)) {
-          _alertedIncomingIds.add(requestId);
+        final fare =
+            num.tryParse(data['fare']?.toString() ?? '')?.toInt() ?? 0;
+        if (requestId.isNotEmpty &&
+            !PushNotificationInbox.isDriverDeclined(requestId) &&
+            _incomingAlerts.shouldAlertFromPush(
+              requestId,
+              fare: fare,
+              round: int.tryParse(data['renewRound']?.toString() ?? ''),
+            )) {
           final isAdmin = data['isAdminCustomer']?.toString() == '1' ||
               data['isAdminCustomer']?.toString() == 'true';
           final title = (data['title'] ?? '').toString().trim().isNotEmpty
@@ -251,7 +264,7 @@ class _PushNotificationLifecycleScopeState
               icon: Icons.local_taxi_rounded,
               autoHide: const Duration(seconds: 6),
               dedupeKey: eventKey.isNotEmpty
-                  ? '$eventKey:$requestId'
+                  ? '$eventKey:$requestId:$fare'
                   : 'taxi:pool_new:$requestId',
             ));
           }

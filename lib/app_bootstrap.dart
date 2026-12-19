@@ -286,7 +286,12 @@ void installAppPushHandlers(GlobalKey<NavigatorState> navigatorKey) {
       ...data,
     });
   };
-  PushNotificationService.instance.setOnNotificationOpened((data) {
+  PushNotificationService.instance.setOnNotificationOpened((opened) {
+    // رفع الأجرة للكابتن يُفتح كطلب pool.
+    final data = opened['eventKey'] == 'taxi:hurry_bump' &&
+            opened['audience'] == 'driver'
+        ? <String, dynamic>{...opened, 'eventKey': 'taxi:pool_new'}
+        : opened;
     final nav = navigatorKey.currentState;
     if (nav == null || !nav.mounted) return;
     final context = nav.context;

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- موارد يستدعيها كود Dart (أو رسالة FCM) بالاسم فقط، فيحذف مُقلّص الموارد
+     ملفاتها في بناء الإصدار إن لم تُذكر هنا. تخص التطبيقين (الغيث والكابتن).
+     أي أيقونة أو صوت إشعار جديد يُضاف إلى القائمة. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_notification,@raw/alghaith_notify,@raw/alghaith_incoming_call" />

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/network/api_exception.dart';
 import '../../core/storage/app_state_policy.dart';
 import '../../core/utils/phone_utils.dart';
 import '../../models/app_models.dart';
@@ -397,16 +398,26 @@ class DatabaseRepository {
     });
   }
 
+  /// رمز الخطأ حين يردّ الخادم بأنه أجّل الحفظ — التوكن لم يُحفظ.
+  static const tokenSaveDeferredCode = 'DEVICE_TOKEN_DEFERRED';
+
+  /// يعود بلا خطأ فقط إذا أكد الخادم الحفظ.
   Future<void> saveDeviceToken({
     required String phone,
     required String token,
     required String platform,
   }) async {
-    await ApiClient.instance.put('/db/device-token', body: {
+    final result = await ApiClient.instance.put('/db/device-token', body: {
       'phone': _phone(phone),
       'token': token,
       'platform': platform,
     });
+    if (result is Map && result['deferred'] == true) {
+      throw ApiException(
+        'Device token save deferred by server.',
+        code: tokenSaveDeferredCode,
+      );
+    }
   }
 
   Future<void> deleteDeviceToken({

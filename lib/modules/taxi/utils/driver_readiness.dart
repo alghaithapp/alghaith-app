@@ -188,13 +188,17 @@ abstract final class DriverReadiness {
       taxiProvider.hydrateOnline(true);
     }
 
+    // إعادة الربط القوية (تحذف التوكن) فقط إن لم يوجد توكن أصلاً. توكن لم يؤكد
+    // الخادم حفظه لا يُحذف: ensureUserBinding يعيد رفعه في كل فحص.
+    final needsRebind =
+        !status.pushTokenOk && !PushNotificationService.instance.hasToken;
     if ((wantsOnline || taxiProvider.isOnline) &&
-        (!status.notificationsOk || !status.pushTokenOk) &&
+        (!status.notificationsOk || needsRebind) &&
         phone.isNotEmpty) {
       if (!status.notificationsOk) {
         await requestNotifications();
       }
-      if (!status.pushTokenOk) {
+      if (needsRebind) {
         await PushNotificationService.instance.forceRebindForUser(phone);
       }
       status = await evaluateReadiness(
@@ -270,7 +274,9 @@ abstract final class DriverReadiness {
     await requestNotifications();
     final bind =
         await PushNotificationService.instance.forceRebindForUser(phone);
-    if (!bind.ok) {
+    // تأجيل الحفظ على الخادم عطل مؤقت (يُعاد الرفع تلقائياً) — لا يمنع الاتصال،
+    // ويبقى الشريط ظاهراً حتى يتأكد الربط.
+    if (!bind.ok && !bind.deferred) {
       return (ok: false, messageAr: bind.messageAr);
     }
 
@@ -281,8 +287,10 @@ abstract final class DriverReadiness {
       phone: phone,
     );
 
-    if (!status.isReady) {
-      final hint = offlineHint(status);
+    final blocking = status.issues.where((issue) =>
+        !(bind.deferred && issue == DriverReadinessIssue.pushTokenMissing));
+    if (blocking.isNotEmpty) {
+      final hint = issueTitle(blocking.first);
       return (
         ok: false,
         messageAr:
@@ -296,7 +304,12 @@ abstract final class DriverReadiness {
             'تعذر تفعيل الاتصال على الخادم. تحقق من الإنترنت وحاول مجدداً.',
       );
     }
-    return (ok: true, messageAr: 'أنت متصل الآن وستصلك إشعارات الطلبات.');
+    return (
+      ok: true,
+      messageAr: bind.deferred
+          ? bind.messageAr
+          : 'أنت متصل الآن وستصلك إشعارات الطلبات.',
+    );
   }
 
   static String offlineHint(DriverReadinessStatus status) {
@@ -320,8 +333,13 @@ abstract final class DriverReadiness {
 
     var granted = await push.requestNotificationsPermission();
     if (!granted) {
-      final status = await Permission.notification.request();
-      granted = status.isGranted;
+      // يرمي إن كان طلب إذن آخر جارياً — لا نقطع تجهيز الكابتن.
+      try {
+        final status = await Permission.notification.request();
+        granted = status.isGranted;
+      } catch (error) {
+        debugPrint('DriverReadiness: notification permission failed: $error');
+      }
     }
     return granted || await checkNotificationsAuthorized();
   }

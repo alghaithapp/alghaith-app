@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -63,7 +64,7 @@ class PushNotificationInbox {
   /// تُطلب من الـ main isolate فقط؛ لا تستدعَ داخل FCM background isolate.
   static Future<void> requestAndroidCallPermissions() async {
     if (!Platform.isAndroid) return;
-    await ensureInitialized();
+    // لا ننتظر ensureInitialized: طلب الإذن لا يحتاجها، وفشلها يجب ألا يمنعه.
     final androidPlugin = _localNotifications
         .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
@@ -74,16 +75,68 @@ class PushNotificationInbox {
     }
   }
 
+  static bool get _isIOS =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+  /// cancel() قد يرمي بعد أن يزيل الإشعار فعلاً (ذاكرة Gson في نسخة الإصدار)،
+  /// فلا يجوز أن يقطع العودة للتطبيق أو فتح الإشعار أو إلغاء المكالمة.
+  static Future<void> _safeCancel(int id, {String? tag}) async {
+    try {
+      await _localNotifications.cancel(id, tag: tag);
+    } catch (error) {
+      debugPrint('Push: cancel notification failed: $error');
+    }
+  }
+
+  /// طلبات رفضها الكابتن أو حوّلها أو ألغاها — لا تنبيه عنها بعد ذلك.
+  static final Set<String> _declinedDriverRequests = {};
+
+  static bool isDriverDeclined(String requestId) =>
+      _declinedDriverRequests.contains(requestId.trim());
+
+  static void markDriverDeclined(String requestId) {
+    final id = requestId.trim();
+    if (id.isEmpty) return;
+    _declinedDriverRequests.add(id);
+    cancelTaxiRequestNotification(id);
+  }
+
+  /// فشل الرفض/التحويل على الخادم — يعود الطلب كما كان.
+  static void unmarkDriverDeclined(String requestId) =>
+      _declinedDriverRequests.remove(requestId.trim());
+
+  /// مهلة التنبيه المحلي على iOS: إن وصل Push الطلب خلالها فتنبيه النظام يكفي.
+  @visibleForTesting
+  static Duration iosPushWait = const Duration(seconds: 6);
+  static const Duration _driverPushMemory = Duration(seconds: 30);
+  static final Map<String, DateTime> _driverPushSeen = {};
+  static final Map<String, Timer> _pendingDriverAlerts = {};
+
+  /// وصل Push طلب الكابتن (أو فُتح منه): يُسقط التنبيه المحلي المؤجَّل.
+  static void noteDriverTaxiPush(String requestId) {
+    final id = requestId.trim();
+    if (id.isEmpty) return;
+    final now = DateTime.now();
+    _driverPushSeen
+        .removeWhere((_, at) => now.difference(at) > _driverPushMemory);
+    _driverPushSeen[id] = now;
+    _pendingDriverAlerts.remove(id)?.cancel();
+  }
+
   static final Map<String, DateTime> _recentDriverRequestAlerts = {};
 
-  static bool _wasDriverRequestAlertedRecently(String requestId) {
+  /// الأجرة تأتي نصاً من Push ورقماً من القائمة — توحَّد قبل المقارنة.
+  static String _driverRoundKey(String requestId, Object? fare) =>
+      '$requestId|${num.tryParse('${fare ?? ''}')?.toInt() ?? 0}';
+
+  static bool _wasDriverRequestAlertedRecently(String roundKey) {
     final now = DateTime.now();
     _recentDriverRequestAlerts.removeWhere(
       // نافذة قصيرة: الإشعار ومرافقه يصلان خلال ثوانٍ، وإعادة البث بعد التحويل تبقى تُنبِّه.
       (_, at) => now.difference(at) > const Duration(seconds: 20),
     );
-    if (_recentDriverRequestAlerts.containsKey(requestId)) return true;
-    _recentDriverRequestAlerts[requestId] = now;
+    if (_recentDriverRequestAlerts.containsKey(roundKey)) return true;
+    _recentDriverRequestAlerts[roundKey] = now;
     return false;
   }
 
@@ -97,12 +150,7 @@ class PushNotificationInbox {
       Duration(seconds: 5),
     ]) {
       if (delay > Duration.zero) await Future<void>.delayed(delay);
-      try {
-        await _localNotifications.cancel(0, tag: tag);
-      } catch (error) {
-        debugPrint('replaceSystemTaxiNotification error: $error');
-        return;
-      }
+      await _safeCancel(0, tag: tag);
     }
   }
 
@@ -119,7 +167,7 @@ class PushNotificationInbox {
   static bool systemShowsBanner(RemoteMessage message, {required bool foreground}) {
     if (message.notification == null) return false;
     if (!foreground) return true;
-    return Platform.isIOS;
+    return _isIOS;
   }
 
   static Future<void> handleIncoming(
@@ -140,10 +188,15 @@ class PushNotificationInbox {
         '';
     final isIncomingCall = eventKey == 'call:incoming';
     final isCancelledCall = eventKey == 'call:cancelled';
+    // رفع الأجرة بلا وسم ولا رسالة مرافقة: في خلفية أندرويد يبقى إشعار النظام
+    // وحده (إشعار محلي فوقه يكرّره ولا يمكن استبداله).
+    final isHurryBump = eventKey == 'taxi:hurry_bump';
     final isTaxiForDriver =
         category == 'taxi' &&
         audience == 'driver' &&
-        (eventKey.contains(':pool_new') || eventKey.contains(':pool_returned'));
+        (eventKey.contains(':pool_new') ||
+            eventKey.contains(':pool_returned') ||
+            (isHurryBump && (_isIOS || foreground || !systemShows)));
     final isTaxiForCustomer =
         category == 'taxi' &&
         audience != 'driver' &&
@@ -154,13 +207,29 @@ class PushNotificationInbox {
       final isCompanion = _isTruthyFlag(message.data['companion']);
       if (isCompanion && !Platform.isAndroid) return;
       // iOS: تنبيه النظام ظاهر أصلاً — إشعار محلي فوقه يكرّره.
-      if (Platform.isIOS && systemShows) return;
+      if (_isIOS && systemShows) {
+        noteDriverTaxiPush(requestId);
+        return;
+      }
       final systemTag =
           (message.data['systemNotificationTag'] ?? 'taxi_req_$requestId')
               .toString();
       // الإشعار العادي + المرافق قد يصلان معاً والتطبيق مفتوح — تنبيه واحد فقط.
-      if (_wasDriverRequestAlertedRecently(requestId)) {
-        await _replaceSystemTaxiNotification(systemTag);
+      // رفع الأجرة جولة جديدة ولو خلال ثوانٍ، فمفتاحها يشمل الأجرة.
+      // والتطبيق مفتوح لا ننتظر الإزالة المؤجلة حتى لا تتأخر نافذة الطلب.
+      Future<void> replaceSystem() async {
+        final replacing = _replaceSystemTaxiNotification(systemTag);
+        if (foreground) {
+          unawaited(replacing);
+        } else {
+          await replacing;
+        }
+      }
+
+      final roundKey = _driverRoundKey(requestId, message.data['fare']);
+      if (isDriverDeclined(requestId) ||
+          _wasDriverRequestAlertedRecently(roundKey)) {
+        await replaceSystem();
         return;
       }
       final isAdminCustomer = _isTruthyFlag(message.data['isAdminCustomer']);
@@ -189,7 +258,7 @@ class PushNotificationInbox {
         requestId: requestId,
         requestData: taxiRequestDataFromMessageData(message.data, requestId),
       );
-      await _replaceSystemTaxiNotification(systemTag);
+      await replaceSystem();
       return;
     }
 
@@ -487,7 +556,7 @@ class PushNotificationInbox {
     Map<String, dynamic>? requestData,
   }) async {
     final id = requestId.trim();
-    if (id.isEmpty) return;
+    if (id.isEmpty || isDriverDeclined(id)) return;
     final safeTitle = (title ?? '').trim().isNotEmpty
         ? title!.trim()
         : (isAdminCustomer ? '🚕 الادمن' : '🚕 طلب تكسي');
@@ -496,13 +565,37 @@ class PushNotificationInbox {
         : (isAdminCustomer
             ? 'طلب الادمن — افتح التطبيق لعرض التفاصيل.'
             : 'لديك طلب خدمة توصيل، افتح التطبيق لعرض التفاصيل.');
-    await _showTaxiNotification(
-      id: id.hashCode,
-      title: safeTitle,
-      body: safeBody,
-      requestId: id,
-      requestData: requestData,
-    );
+    Future<void> show() => _showTaxiNotification(
+          id: id.hashCode,
+          title: safeTitle,
+          body: safeBody,
+          requestId: id,
+          requestData: requestData,
+        );
+    if (!_isIOS) {
+      // يُسجَّل حتى لا يعيد الـ Push المتأخر صوت التنبيه نفسه.
+      _wasDriverRequestAlertedRecently(
+        _driverRoundKey(id, requestData?['fare']),
+      );
+      await show();
+      return;
+    }
+    // iOS: القائمة/السوكيت تسبق APNs عادةً، والتنبيهان معاً يصلان الكابتن
+    // مرتين. ننتظر قليلاً، ويبقى المحلي احتياطاً إن لم يصل Push.
+    _pendingDriverAlerts.remove(id)?.cancel();
+    final seenAt = _driverPushSeen[id];
+    if (seenAt != null &&
+        DateTime.now().difference(seenAt) <= _driverPushMemory) {
+      return;
+    }
+    _pendingDriverAlerts[id] = Timer(iosPushWait, () async {
+      _pendingDriverAlerts.remove(id);
+      try {
+        await show();
+      } catch (error) {
+        debugPrint('Push: delayed taxi alert failed: $error');
+      }
+    });
   }
 
   /// يُستدعى عند نتيجة قبول/رفض من زر الإشعار — يحدّث الواجهة.
@@ -663,6 +756,7 @@ class PushNotificationInbox {
       if (accepted) {
         await TaxiApiService.acceptRequest(requestId);
       } else {
+        markDriverDeclined(requestId);
         await TaxiApiService.rejectRequest(requestId);
       }
       success = true;
@@ -670,6 +764,7 @@ class PushNotificationInbox {
       // أزل إشعار الطلب من الشريط بعد القبول/الرفض.
       cancelTaxiRequestNotification(requestId);
     } catch (error) {
+      if (!accepted) unmarkDriverDeclined(requestId);
       debugPrint('PushAction: فشل ${accepted ? 'قبول' : 'رفض'} الطلب $requestId: $error');
     }
     onTaxiRequestAction?.call(requestId, accepted, success);
@@ -681,14 +776,11 @@ class PushNotificationInbox {
   static void cancelTaxiRequestNotification(String requestId) {
     final id = requestId.trim();
     if (id.isEmpty) return;
-    try {
-      _localNotifications.cancel(id.hashCode);
-      // إشعار النظام العادي إن بقي (لم يستيقظ التطبيق لاستبداله).
-      if (Platform.isAndroid) {
-        _localNotifications.cancel(0, tag: 'taxi_req_$id');
-      }
-    } catch (error) {
-      debugPrint('cancelTaxiRequestNotification error: $error');
+    _pendingDriverAlerts.remove(id)?.cancel();
+    unawaited(_safeCancel(id.hashCode));
+    // إشعار النظام العادي إن بقي (لم يستيقظ التطبيق لاستبداله).
+    if (Platform.isAndroid) {
+      unawaited(_safeCancel(0, tag: 'taxi_req_$id'));
     }
   }
 
@@ -762,7 +854,7 @@ class PushNotificationInbox {
       'callLogId': callLogId,
     });
     if (key.endsWith(':')) return;
-    await _localNotifications.cancel(incomingCallNotificationId(key));
+    await _safeCancel(incomingCallNotificationId(key));
   }
 
   static Future<void> _showIncomingCallNotification({
@@ -813,7 +905,7 @@ class PushNotificationInbox {
     await prefs.setInt(unreadCountKey, 0);
     await prefs.remove(inboxItemsKey);
     if (_pluginReady) {
-      await _localNotifications.cancel(summaryNotificationId);
+      await _safeCancel(summaryNotificationId);
     }
   }
 

@@ -242,14 +242,18 @@ class _DriverPendingApprovalScreenState
                               setState(() => _isEnablingNotifications = true);
                               try {
                                 await DriverReadiness.requestNotifications();
-                                await PushNotificationService.instance
+                                final bound = await PushNotificationService
+                                    .instance
                                     .ensureUserBinding(phone);
                                 if (!mounted) return;
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
+                                  SnackBar(
                                     content: Text(
-                                      'تم تجهيز الإشعارات',
-                                      style: TextStyle(fontFamily: 'Cairo'),
+                                      bound
+                                          ? 'تم تجهيز الإشعارات'
+                                          : PushBindResult.saveFailedAr,
+                                      style:
+                                          const TextStyle(fontFamily: 'Cairo'),
                                     ),
                                   ),
                                 );

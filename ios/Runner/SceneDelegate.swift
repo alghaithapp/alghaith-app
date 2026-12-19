@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UserNotifications
 
 @MainActor
 class SceneDelegate: FlutterSceneDelegate {
@@ -21,6 +22,10 @@ class SceneDelegate: FlutterSceneDelegate {
     willConnectTo session: UISceneSession,
     options connectionOptions: UIScene.ConnectionOptions
   ) {
+    // الإضافات سُجّلت مع تحميل الـ storyboard، وضغطة الإشعار لم تصل بعد.
+    (UIApplication.shared.delegate as? AppDelegate)?.startFirebaseMessaging(
+      openedBy: connectionOptions.notificationResponse?.notification.request.content.userInfo
+    )
     if let url = connectionOptions.urlContexts.first?.url {
       Self.storeAndDeliver(url: url)
     }

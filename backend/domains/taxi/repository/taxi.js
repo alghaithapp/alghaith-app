@@ -1923,6 +1923,9 @@ async function transferTaxiRequest(driverPhone, requestId, data = {}) {
       transferredByDriverPhone: normalizedDriver,
       transferReason: reason || null,
       transferCount: Number(meta.payload.transferCount || 0) + 1,
+      // جولة جديدة: من وصلهم الطلب سابقاً (الأقرب غالباً) يُشعَرون مرة أخرى،
+      // والمحوِّل والرافضون يبقون مستبعدين عبر rejectedByDriverIds.
+      notifiedDriverPhones: [],
       updatedAt: transferredAt,
     };
 
@@ -2713,14 +2716,7 @@ async function bumpCustomerTaxiFare(customerPhone, requestId) {
       );
     }
 
-    void notifyDriversForNewRequest(
-      updated,
-      { ...nextPayload, id, hurryBump: true },
-      meta.taxiType || 'economic',
-      'hurry_bump',
-    ).catch((e) =>
-      console.error('taxi bump-fare notify error:', e?.message || e),
-    );
+    scheduleHurryBumpRenotify(id);
 
     return formatted;
   } finally {
@@ -3345,6 +3341,13 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
     notifyOptions = { ...notifyOptions, hurryBump: true, trigger: 'hurry_bump' };
   }
 
+  // رفع الأجرة: من أُشعِر قبله يُبحث عنه ويُحجز من جديد. تبقى القائمة المخزَّنة
+  // كما هي حتى الحجز، فلا تسبقنا إليه موجة متزامنة أثناء البحث.
+  const renewPhones =
+    trigger === 'hurry_bump'
+      ? [].concat(requestPayload.notifiedDriverPhones || [])
+      : null;
+
   if (isBazaarDelivery) {
     // بازار: إشعار حصري للسائقين المعتمدين — بدون فلتر مسافة (يصل للإشعار دائماً).
     const { getTaxiDeliveryConfig, normalizePhoneLast10 } = require('../../../services/app_config_service');
@@ -3464,9 +3467,10 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
       console.error('taxi location ping error:', error?.message || error);
     }
     // كل موجة تُشعِر الكباتن الجدد فقط — من أُشعِر في موجة سابقة يُستبعد.
-    const alreadyNotified = Array.isArray(requestPayload.notifiedDriverPhones)
-      ? requestPayload.notifiedDriverPhones
-      : [];
+    const alreadyNotified =
+      !renewPhones && Array.isArray(requestPayload.notifiedDriverPhones)
+        ? requestPayload.notifiedDriverPhones
+        : [];
     try {
       nearbyDrivers = await getNearbyDrivers(
         requestPayload.pickupLat,
@@ -3534,10 +3538,37 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
     console.error('taxi filter busy drivers error:', error?.message || error);
   }
 
+  const requestId = String(saved?.id || requestPayload.id || '').trim();
+
+  // حجز الموجة قبل أي بث أو إرسال — ما حجزه نداء آخر لا يُرسل من هنا.
+  const radarWave = radarActive && !inPriorityWindow && !broadcastAllEconomic;
+  let claimedPhones = [];
+  if (radarWave) {
+    claimedPhones = await claimMatchingWave(
+      requestId,
+      createdAt,
+      Array.isArray(notifyOptions.restrictToPhones)
+        ? notifyOptions.restrictToPhones
+        : nearbyDrivers.map((d) => d.phone || d.driverPhone),
+      renewPhones,
+    );
+    if (!claimedPhones) return; // لم يعد الطلب معلّقاً.
+    const mine = new Set(claimedPhones);
+    if (Array.isArray(notifyOptions.restrictToPhones)) {
+      notifyOptions.restrictToPhones = notifyOptions.restrictToPhones.filter(
+        (phone) => mine.has(String(phone || '').trim()),
+      );
+    }
+    nearbyDrivers = nearbyDrivers.filter((d) =>
+      mine.has(String(d.phone || d.driverPhone || '').trim()),
+    );
+  } else if (inPriorityWindow) {
+    await claimMatchingWave(requestId, createdAt);
+  }
+
   // بث Socket للكباتن الأحرار فقط (غرف شخصية) بدل غرفة النوع التي تصل للمشغولين.
   try {
     const { socketBroadcast, driverRoom } = require('../../../lib/socket_broadcast');
-    const requestId = String(saved?.id || requestPayload.id || '').trim();
     const row = requestId
       ? await selectSingle('taxi_requests', 'id', requestId).catch(() => null)
       : null;
@@ -3567,90 +3598,166 @@ async function notifyDriversForNewRequest(saved, requestPayloadInput, taxiType, 
     );
   }
 
-  const waveResult = await notifyNewTaxiRequest(
-    {
-      ...saved,
-      taxiType,
-      excludePhones,
-      isAdminCustomer: Boolean(requestPayload.isAdminCustomer),
-      pickupAddress: requestPayload.pickupAddress,
-      dropoffAddress: requestPayload.dropoffAddress,
-      fare: requestPayload.fare,
-      distanceKm: requestPayload.distanceKm,
-      serviceKind: isBazaarDelivery ? 'taxi_delivery' : serviceKind || undefined,
-      matchingRadiusKm: notifyOptions.matchingRadiusKm,
-      hurryBump: Boolean(notifyOptions.hurryBump),
-      hurryBumpCount: requestPayload.hurryBumpCount,
-    },
-    nearbyDrivers,
-    notifyOptions,
-  );
+  let waveResult;
+  try {
+    waveResult = await notifyNewTaxiRequest(
+      {
+        ...saved,
+        taxiType,
+        excludePhones,
+        isAdminCustomer: Boolean(requestPayload.isAdminCustomer),
+        pickupAddress: requestPayload.pickupAddress,
+        dropoffAddress: requestPayload.dropoffAddress,
+        fare: requestPayload.fare,
+        distanceKm: requestPayload.distanceKm,
+        serviceKind: isBazaarDelivery ? 'taxi_delivery' : serviceKind || undefined,
+        matchingRadiusKm: notifyOptions.matchingRadiusKm,
+        hurryBump: Boolean(notifyOptions.hurryBump),
+        hurryBumpCount: requestPayload.hurryBumpCount,
+        renewRound:
+          Number(requestPayload.transferCount || 0) +
+          Number(requestPayload.rematchCount || 0),
+      },
+      nearbyDrivers,
+      notifyOptions,
+    );
+  } catch (error) {
+    if (radarWave) await releaseMatchingClaim(requestId, claimedPhones);
+    throw error;
+  }
+  if (radarWave) await releaseMatchingClaim(requestId, waveResult?.failedPhones);
   await appendDriverPushAudit(saved.id || requestPayload.id, {
     trigger,
     ...waveResult,
   });
+}
 
-  if (
-    radarActive &&
-    !inPriorityWindow &&
-    !broadcastAllEconomic
-  ) {
-    const notifiedPhones = (waveResult?.targets || [])
-      .map((t) => t?.phone)
-      .filter(Boolean);
-    await markMatchingWave(
-      saved.id || requestPayload.id,
-      requestPayload,
-      createdAt,
-      notifiedPhones,
-    );
-  } else if (inPriorityWindow) {
-    await markMatchingWave(
-      saved.id || requestPayload.id,
-      {
-        ...requestPayload,
-        priorityExclusiveActive: true,
+/** مقارنة هواتف الكباتن مهما اختلفت الصيغة (07… / +964…). */
+function wavePhoneKey(phone) {
+  const { phoneLast10 } = require('../../../lib/taxi_driver_busy');
+  return phoneLast10(phone) || String(phone || '').trim();
+}
+
+/**
+ * يحجز موجة البحث ومستلميها «قبل» الإرسال: الحفظ بعده كان يترك المُجدول (كل 15 ث)
+ * يعيد الموجة نفسها أثناء الإرسال فيصل الطلب للكابتن مرتين.
+ *
+ * @param {string[]|null} [renewPhones] جولة مجدَّدة (رفع أجرة): من أُشعِر قبلها.
+ *   يُحجز كل المطلوبين ولو كانوا في القائمة، ويخرج منها من لم يشمله هذا النداء
+ *   من السابقين كي تلتقطه موجة لاحقة.
+ * @returns {Promise<string[]|null>} الهواتف التي حجزها هذا النداء وحده،
+ *   أو null إذا لم يعد الطلب معلّقاً. عند تعذّر الكتابة نرسل ولا نُسقط أحداً.
+ */
+async function claimMatchingWave(requestId, createdAt, phones = [], renewPhones = null) {
+  const id = String(requestId || '').trim();
+  const wanted = (phones || []).map((p) => String(p || '').trim()).filter(Boolean);
+  let claimed = wanted;
+  if (!id) return claimed;
+  try {
+    await casMergeTaxiPayload(
+      id,
+      (row) => {
+        const base = normalizeObject(row.request_payload);
+        const notified = Array.isArray(base.notifiedDriverPhones)
+          ? base.notifiedDriverPhones
+          : [];
+        const seen = new Set(renewPhones ? [] : notified.map(wavePhoneKey));
+        claimed = wanted.filter((phone) => {
+          const key = wavePhoneKey(phone);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        const replaced = new Set(
+          renewPhones ? [...renewPhones, ...claimed].map(wavePhoneKey) : [],
+        );
+        return {
+          patch: {
+            matchingWaveIndex: matchingWaveIndex(createdAt),
+            matchingRadiusKm: matchingRadiusKm(createdAt),
+            matchingWaveAt: nowIso(),
+            notifiedDriverPhones: [
+              ...notified.filter((phone) => !replaced.has(wavePhoneKey(phone))),
+              ...claimed,
+            ],
+            updatedAt: nowIso(),
+          },
+          columns: { updated_at: nowIso() },
+        };
       },
-      createdAt,
+      { expectedStatuses: ['pending'], maxAttempts: 6 },
     );
+  } catch (error) {
+    if (error?.code === 'STATUS_CHANGED') return null;
+    console.error('claimMatchingWave error:', error?.message || error);
+  }
+  return claimed;
+}
+
+/** إرسال فشل: يعود هؤلاء الكباتن للموجة التالية بدل أن يُعدّوا مُشعَرين. */
+async function releaseMatchingClaim(requestId, phones = []) {
+  const failed = new Set((phones || []).map(wavePhoneKey).filter(Boolean));
+  if (!failed.size) return;
+  try {
+    await casMergeTaxiPayload(
+      requestId,
+      (row) => {
+        const notified = normalizeObject(row.request_payload).notifiedDriverPhones;
+        return {
+          patch: {
+            notifiedDriverPhones: (Array.isArray(notified) ? notified : []).filter(
+              (phone) => !failed.has(wavePhoneKey(phone)),
+            ),
+            // -1: يعيد المُجدول المحاولة حتى لو كانت هذه آخر موجة.
+            matchingWaveIndex: -1,
+          },
+          columns: { updated_at: nowIso() },
+        };
+      },
+      { expectedStatuses: ['pending'], maxAttempts: 6 },
+    );
+  } catch (error) {
+    if (error?.code !== 'STATUS_CHANGED') {
+      console.error('releaseMatchingClaim error:', error?.message || error);
+    }
   }
 }
 
-async function markMatchingWave(requestId, requestPayload, createdAt, notifiedPhones = []) {
-  const id = String(requestId || '').trim();
-  if (!id) return;
-  const wave = matchingWaveIndex(createdAt);
-  const radius = matchingRadiusKm(createdAt);
-  try {
-    const row = await selectSingle('taxi_requests', 'id', id);
-    if (!row || row.status_key !== 'pending') return;
-    const base = row.request_payload && typeof row.request_payload === 'object'
-      ? row.request_payload
-      : {};
-    const merged = new Set(
-      (Array.isArray(base.notifiedDriverPhones) ? base.notifiedDriverPhones : [])
-        .map((p) => String(p || '').trim())
-        .filter(Boolean),
-    );
-    for (const phone of notifiedPhones || []) {
-      const key = String(phone || '').trim();
-      if (key) merged.add(key);
-    }
-    const payload = {
-      ...base,
-      matchingWaveIndex: wave,
-      matchingRadiusKm: radius,
-      matchingWaveAt: nowIso(),
-      notifiedDriverPhones: [...merged],
-      updatedAt: nowIso(),
-    };
-    await updateRow('taxi_requests', 'id', id, {
-      request_payload: payload,
-      updated_at: nowIso(),
-    });
-  } catch (error) {
-    console.error('markMatchingWave error:', error?.message || error);
+/** أقل فاصل بين إشعارَي رفع أجرة لنفس الطلب — الرفعات المتتالية تُدمج بآخر أجرة. */
+const HURRY_RENOTIFY_COOLDOWN_MS = 30 * 1000;
+const hurryRenotifyCooldowns = new Map();
+
+function scheduleHurryBumpRenotify(requestId) {
+  const active = hurryRenotifyCooldowns.get(requestId);
+  if (active) {
+    active.pending = true;
+    return;
   }
+  const state = { pending: false };
+  hurryRenotifyCooldowns.set(requestId, state);
+  const timer = setTimeout(() => {
+    hurryRenotifyCooldowns.delete(requestId);
+    if (state.pending) scheduleHurryBumpRenotify(requestId);
+  }, HURRY_RENOTIFY_COOLDOWN_MS);
+  timer.unref?.();
+  void renotifyAfterHurryBump(requestId).catch((e) =>
+    console.error('taxi bump-fare notify error:', e?.message || e),
+  );
+}
+
+/** رفع الأجرة: من وصلهم الطلب سابقاً يُشعَرون من جديد (عدا من رفض). */
+async function renotifyAfterHurryBump(requestId) {
+  // لا كتابة هنا: تفريغ القائمة قبل البحث كان يترك موجة متزامنة تحجز الجميع
+  // بإشعار «طلب جديد» فيضيع إشعار رفع الأجرة — التجديد داخل الحجز نفسه.
+  const row = await selectSingle('taxi_requests', 'id', requestId);
+  if (!row || row.status_key !== 'pending') return;
+  const meta = readTaxiMeta(row);
+  await notifyDriversForNewRequest(
+    row,
+    { ...meta.payload, id: meta.id, hurryBump: true },
+    meta.taxiType || 'economic',
+    'hurry_bump',
+  );
 }
 
 /**
@@ -3755,7 +3862,7 @@ async function getNearbyDrivers(pickupLat, pickupLng, taxiType = 'economic', exc
   const requestedType = normalizeTaxiType(taxiType);
 
   const excludeSet = new Set(
-    (excludeDriverIds || []).map((id) => String(id || '').trim()).filter(Boolean)
+    (excludeDriverIds || []).flatMap((id) => getPhoneVariants(id)).filter(Boolean)
   );
 
   const { data: driverRows, error } = await supabase
@@ -5519,6 +5626,8 @@ async function adminRematchTaxiRequest(requestId, options = {}) {
       adminRematchedBy: String(options.adminPhone || '').trim() || null,
       adminRematchReason: reason || null,
       rematchCount: Number(meta.payload.rematchCount || 0) + 1,
+      // جولة جديدة: من وصلهم الطلب سابقاً يُشعَرون مرة أخرى (عدا المستبعدين).
+      notifiedDriverPhones: [],
       updatedAt: rematchedAt,
     };
 

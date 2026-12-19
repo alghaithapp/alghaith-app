@@ -81,9 +81,11 @@ router.delete('/app-user', async (req, res) => {
 
 router.put('/device-token', async (req, res) => {
   try {
-    const { shouldShedOptionalPolling, isTransientDbFailure } = require('../lib/db_circuit');
+    const { shouldShedOptionalPolling } = require('../lib/db_circuit');
+    // deferred = لم يُحفظ شيء. يبقى الرد 200 حتى لا تتعطل النسخ المثبتة،
+    // والتطبيق يعيد الرفع لاحقاً.
     if (shouldShedOptionalPolling()) {
-      return res.json({ success: true, deferred: true });
+      return res.json({ success: false, deferred: true });
     }
     const phone = requireAuthorizedPhone(req, res);
     if (!phone) return;
@@ -93,7 +95,7 @@ router.put('/device-token', async (req, res) => {
     const { isTransientDbFailure } = require('../lib/db_circuit');
     if (isTransientDbFailure(error)) {
       // لا نُفشل التطبيق بسبب توكن مؤجل — يُعاد لاحقاً.
-      return res.json({ success: true, deferred: true });
+      return res.json({ success: false, deferred: true });
     }
     console.error('save device-token error:', error);
     return res.status(500).json({ message: error?.message || 'Failed to save device token.' });

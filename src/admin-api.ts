@@ -917,6 +917,8 @@ export async function saveMaintenancePolicy(token: string, policy: Record<string
     } | null;
   }>(DATABASE_API_BASE_URL, '/db/admin/maintenance', {
     method: 'PUT', token, body: JSON.stringify(policy),
+    // تغيير حالة الصيانة يبثّ للجميع — لا نقطعه قبل أن ينتهي.
+    timeoutMs: 120000,
   });
 }
 
@@ -974,6 +976,8 @@ export async function sendPushNotification(
       method: 'POST',
       token,
       body: JSON.stringify(payload),
+      // مهلة أطول: لو ظهر البث فاشلاً وهو لا يزال يعمل يُعاد إرساله للجميع.
+      timeoutMs: 120000,
     },
   );
 }

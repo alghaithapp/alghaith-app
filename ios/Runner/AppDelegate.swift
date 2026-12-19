@@ -10,6 +10,8 @@ import AVFoundation
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   var audioRecorder: AVAudioRecorder?
   var audioOutputPath: String?
+  // إضافة Firebase Messaging بانتظار تفعيلها — انظر startFirebaseMessaging.
+  private var pendingMessagingPlugin: NSObject?
 
   override func application(
     _ application: UIApplication,
@@ -20,15 +22,55 @@ import AVFoundation
       UNUserNotificationCenter.current().delegate = self
     }
     application.registerForRemoteNotifications()
-    // الإشعارات تضع الرقم 1 على الأيقونة — يُمسح كلما فُتح التطبيق.
-    NotificationCenter.default.addObserver(
-      forName: UIApplication.didBecomeActiveNotification,
-      object: nil,
-      queue: .main
-    ) { _ in
-      Task { @MainActor in AppDelegate.clearAppBadge() }
+    // الإشعارات تضع الرقم 1 على الأيقونة — يُمسح كلما فُتح التطبيق، وعند مغادرته أيضاً
+    // لأن الإشعار الواصل وهو مفتوح يضع الرقم وقد رآه المستخدم.
+    for name in [
+      UIApplication.didBecomeActiveNotification,
+      UIApplication.didEnterBackgroundNotification,
+    ] {
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+        Task { @MainActor in AppDelegate.clearAppBadge() }
+      }
     }
+    // إن سُجّلت الإضافات قبل هذا الإشعار فإن Firebase Messaging يلتقطه بنفسه.
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(launchNotificationPosted),
+      name: UIApplication.didFinishLaunchingNotification,
+      object: nil
+    )
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  @objc private func launchNotificationPosted() {
+    pendingMessagingPlugin = nil
+  }
+
+  // firebase_messaging 15.x لا يركّب مستقبِلاته إلا داخل معالج انتهاء الإطلاق، ومع UIScene
+  // تُسجَّل الإضافات بعده، فلا يظهر إشعار والتطبيق مفتوح. نستدعي المعالج نفسه مرة واحدة.
+  // يُحذف عند الترقية إلى 16 التي تدعم UIScene.
+  func startFirebaseMessaging(openedBy userInfo: [AnyHashable: Any]?) {
+    let selector = NSSelectorFromString("application_onDidFinishLaunchingNotification:")
+    guard let plugin = pendingMessagingPlugin, plugin.responds(to: selector) else { return }
+    pendingMessagingPlugin = nil
+    // getInitialMessage لا يعيد الإشعار إلا إذا طابق معرّفه _notificationOpenedAppID، وهذا لا
+    // يُضبط إلا في didReceive الذي قد لا يصل الإضافة أو يتأخر عن سؤال Dart. نضبطه من المشهد.
+    if let messageID = userInfo?["gcm.message_id"] as? String,
+      class_getInstanceVariable(type(of: plugin), "_notificationOpenedAppID") != nil
+    {
+      plugin.setValue(messageID, forKey: "_notificationOpenedAppID")
+    }
+    let launchInfo: [AnyHashable: Any]? = userInfo.map {
+      [UIApplication.LaunchOptionsKey.remoteNotification.rawValue: $0]
+    }
+    plugin.perform(
+      selector,
+      with: NSNotification(
+        name: UIApplication.didFinishLaunchingNotification,
+        object: UIApplication.shared,
+        userInfo: launchInfo
+      )
+    )
   }
 
   static func clearAppBadge() {
@@ -41,6 +83,11 @@ import AVFoundation
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+
+    // يفعّلها SceneDelegate ومعه الإشعار الذي فتح التطبيق؛ والـ Task احتياط إن لم يصل إليه.
+    pendingMessagingPlugin =
+      engineBridge.pluginRegistry.valuePublished(byPlugin: "FLTFirebaseMessagingPlugin")
+    Task { @MainActor in self.startFirebaseMessaging(openedBy: nil) }
 
     // في Flutter 3.38+ لم يعد FlutterImplicitEngineBridge يعرض binaryMessenger مباشرة؛
     // نحصل عليه من registrar plugin (API مستقر).

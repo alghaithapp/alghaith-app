@@ -10,6 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/config/app_flavor.dart';
+import '../../../core/network/api_exception.dart';
+import '../../../data/repositories/database_repository.dart';
 import '../../../firebase_options.dart';
 import '../../../services/supabase_service.dart';
 import '../../../core/utils/phone_utils.dart';
@@ -22,10 +24,18 @@ class PushBindResult {
   final String messageAr;
   final bool openSettings;
 
+  /// الخادم استلم الطلب وأجّل الحفظ لأنه مشغول — عطل مؤقت يُعاد تلقائياً،
+  /// لا خلل في الجهاز.
+  final bool deferred;
+
+  static const String saveFailedAr =
+      'تعذر حفظ رمز الجهاز على الخادم. تحقق من الإنترنت ثم حاول مجدداً.';
+
   const PushBindResult({
     required this.ok,
     required this.messageAr,
     this.openSettings = false,
+    this.deferred = false,
   });
 }
 
@@ -67,8 +77,15 @@ class PushNotificationService {
   String? _lastRegisteredKey;
   DateTime? _lastRegisteredAt;
   static const Duration _registerFreshFor = Duration(minutes: 5);
-  // أُبطل التوكن عند الخروج ولم يُسجَّل غيره بعد — خروج ثانٍ لا يفعل شيئاً.
+  // أُبطل التوكن عند الخروج ولم يُرفع غيره بعد — خروج ثانٍ لا يفعل شيئاً.
   bool _tokenRevoked = false;
+  bool _permissionRequested = false;
+  // طلب الإذن الجاري: طلب ثانٍ أثناءه يرمي «A request for permissions is
+  // already running»، فيشترك الجميع في النتيجة نفسها.
+  Future<NotificationSettings>? _permissionInFlight;
+  // نتيجة آخر رفع للتوكن: لم يؤكد الخادم الحفظ / لأنه أجّله (مشغول).
+  bool _lastSaveFailed = false;
+  bool _lastSaveDeferred = false;
 
   bool get isAvailable => _initialized;
   String? get boundPhone => _boundPhone;
@@ -147,16 +164,18 @@ class PushNotificationService {
         _messageListenersAttached = true;
       }
 
-      await PushNotificationInbox.ensureInitialized().timeout(
-        const Duration(seconds: 8),
-        onTimeout: () {
-          debugPrint('Push: local notifications init timed out — continuing.');
-        },
-      );
-      await PushNotificationInbox.requestAndroidCallPermissions().timeout(
-        const Duration(seconds: 8),
-        onTimeout: () {},
-      );
+      // فشل الإشعارات المحلية لا يمنع طلب الإذن ولا ربط التوكن — وتُعاد تهيئتها
+      // عند كل استخدام لأن ensureInitialized لا تُعتبر ناجحة إلا بعد نجاحها.
+      try {
+        await PushNotificationInbox.ensureInitialized().timeout(
+          const Duration(seconds: 8),
+          onTimeout: () {
+            debugPrint('Push: local notifications init timed out — continuing.');
+          },
+        );
+      } catch (error) {
+        debugPrint('Push: local notifications init failed: $error');
+      }
 
       await messaging.setForegroundNotificationPresentationOptions(
         alert: true,
@@ -164,19 +183,9 @@ class PushNotificationService {
         sound: true,
       );
 
-      // نافذة الإذن قد تبقى مفتوحة طويلاً — لا نوقف التهيئة بانتظارها.
-      final settings = await messaging
-          .requestPermission(
-            alert: true,
-            badge: true,
-            sound: true,
-            provisional: false,
-          )
-          .then<NotificationSettings?>((value) => value)
-          .timeout(const Duration(seconds: 12), onTimeout: () => null);
-      debugPrint(
-        'Push: permission=${settings?.authorizationStatus.name ?? 'pending'}',
-      );
+      // طلب واحد فقط: هو نفسه إذن أندرويد POST_NOTIFICATIONS، وطلبه أيضاً عبر
+      // الإشعارات المحلية يُظهر النافذة مرتين متتاليتين لمن رفض.
+      await _requestSystemPermission();
 
       final initialMessage = await messaging.getInitialMessage().timeout(
         const Duration(seconds: 3),
@@ -201,6 +210,36 @@ class PushNotificationService {
         debugPrint('Push: recovered — Firebase app exists, continuing without full init.');
       }
     }
+  }
+
+  /// نافذة إذن الإشعارات (أندرويد 13+ وiOS). إن تعذّر عرضها تبقى
+  /// [_permissionRequested] خاطئة فيُعاد الطلب عند ربط المستخدم.
+  Future<void> _requestSystemPermission() async {
+    try {
+      // نافذة الإذن قد تبقى مفتوحة طويلاً — لا نوقف التهيئة بانتظارها.
+      final settings = await _askPermission()
+          .then<NotificationSettings?>((value) => value)
+          .timeout(const Duration(seconds: 12), onTimeout: () => null);
+      _permissionRequested = true;
+      debugPrint(
+        'Push: permission=${settings?.authorizationStatus.name ?? 'pending'}',
+      );
+    } catch (error) {
+      debugPrint('Push: permission request failed: $error');
+    }
+  }
+
+  Future<NotificationSettings> _askPermission() {
+    return _permissionInFlight ??= FirebaseMessaging.instance
+        .requestPermission(
+          alert: true,
+          badge: true,
+          sound: true,
+          provisional: false,
+        )
+        .whenComplete(() {
+          _permissionInFlight = null;
+        });
   }
 
   Future<void> onAppResumed() async {
@@ -240,14 +279,20 @@ class PushNotificationService {
     }
     if (!_initialized) return false;
 
-    final settings = await FirebaseMessaging.instance.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-      provisional: false,
-    );
-    return settings.authorizationStatus == AuthorizationStatus.authorized ||
-        settings.authorizationStatus == AuthorizationStatus.provisional;
+    try {
+      final settings = await _askPermission();
+      _permissionRequested = true;
+      return settings.authorizationStatus == AuthorizationStatus.authorized ||
+          settings.authorizationStatus == AuthorizationStatus.provisional;
+    } catch (error) {
+      // لا يُفشل تجهيز الكابتن: نعتمد حالة الإذن الحالية.
+      debugPrint('Push: permission request failed: $error');
+      try {
+        return await areNotificationsAuthorized();
+      } catch (_) {
+        return false;
+      }
+    }
   }
 
   /// ربط توكن FCM بالمستخدم مع إعادة المحاولة والتحقق من الخادم.
@@ -264,6 +309,9 @@ class PushNotificationService {
     // ثبّت الرقم مبكراً — حتى لو تأخر ظهور التوكن (iOS APNs مثلاً)،
     // معالج onTokenRefresh سيعرف الرقم ويعيد تسجيل التوكن فور وصوله.
     _boundPhone = normalized;
+
+    // مستخدم مسجّل لم تُعرض عليه نافذة الإذن بعد (تعذّر طلبها عند التهيئة).
+    if (!_permissionRequested) unawaited(_requestSystemPermission());
 
     // سُجّل التوكن نفسه لهذا الرقم قبل قليل — لا داعي لإرساله مجدداً.
     final known = _currentToken;
@@ -286,6 +334,8 @@ class PushNotificationService {
         await _clearNativePendingToken();
         return true;
       }
+      // الخادم مشغول وأجّل الحفظ — لا نزيد الضغط بمحاولات فورية.
+      if (_lastSaveDeferred) return false;
     }
 
     for (var attempt = 0; attempt < 3; attempt++) {
@@ -298,6 +348,7 @@ class PushNotificationService {
       _boundPhone = normalized;
       final registered = await _registerToken(normalized, token);
       if (!registered) {
+        if (_lastSaveDeferred) return false;
         await Future<void>.delayed(Duration(milliseconds: 400 * (attempt + 1)));
         continue;
       }
@@ -312,6 +363,8 @@ class PushNotificationService {
       if (!verifyNow) return true;
       try {
         final status = await SupabaseService.getDeviceTokenStatus(phone: normalized);
+        // الخادم أجّل الفحص (مشغول) — تأكيد الحفظ أعلاه يكفي.
+        if (status['deferred'] == true) return true;
         final serverTokens = (status['tokens'] is List)
             ? (status['tokens'] as List)
                   .map((item) => (item ?? '').toString().trim())
@@ -330,12 +383,13 @@ class PushNotificationService {
         debugPrint('Push: self-heal — re-registering token for $normalized');
         final reRegistered = await _registerToken(normalized, token);
         _lastTokenSelfHealAt = DateTime.now();
-        return reRegistered || hasToken;
+        return reRegistered;
       } catch (_) {
         return true;
       }
     }
-    return hasToken;
+    // لا توكن، أو لم يؤكد الخادم حفظه — يبقى معلّقاً ويُعاد رفعه لاحقاً.
+    return false;
   }
 
   /// إعادة ربط قوية مع رسالة عربية للمستخدم (زر إصلاح عند الكابتن).
@@ -386,10 +440,12 @@ class PushNotificationService {
       );
     }
 
-    // 2) جدّد التوكن من Firebase إن لزم.
-    if (deleteExistingToken) {
+    // 2) جدّد التوكن من Firebase إن لزم. إن كان آخر رفع قد فشل فالخلل في الخادم
+    // أو الشبكة لا في التوكن — حذفه يُبطل توكناً قد يكون الخادم محتفظاً به.
+    if (deleteExistingToken && !_lastSaveFailed) {
       try {
         await FirebaseMessaging.instance.deleteToken();
+        await _clearNativePendingToken();
       } catch (error) {
         debugPrint('Push: deleteToken failed: $error');
       }
@@ -397,6 +453,7 @@ class PushNotificationService {
     }
 
     String? lastError;
+    var deferred = false;
     for (var attempt = 0; attempt < 4; attempt++) {
       final token = await _getMessagingTokenWithRetry();
       if (token == null || token.trim().isEmpty) {
@@ -409,8 +466,8 @@ class PushNotificationService {
 
       final registered = await _registerToken(normalized, token);
       if (!registered) {
-        lastError =
-            'تعذر حفظ رمز الجهاز على الخادم. تحقق من الإنترنت ثم حاول مجدداً.';
+        lastError = PushBindResult.saveFailedAr;
+        deferred = _lastSaveDeferred;
         await Future<void>.delayed(Duration(milliseconds: 400 * (attempt + 1)));
         continue;
       }
@@ -442,7 +499,8 @@ class PushNotificationService {
       ok: false,
       messageAr: lastError ??
           'فشل ربط الإشعارات. تأكد من خدمات Google Play والإنترنت ثم حاول مجدداً.',
-      openSettings: true,
+      openSettings: !deferred,
+      deferred: deferred,
     );
   }
 
@@ -539,6 +597,8 @@ class PushNotificationService {
   }
 
   Future<bool> _registerToken(String phone, String token) async {
+    // قد يصل التوكن للخادم حتى لو لم يؤكد — الخروج يجب أن يُبطله.
+    _tokenRevoked = false;
     try {
       await SupabaseService.saveDeviceToken(
         phone: phone,
@@ -548,11 +608,15 @@ class PushNotificationService {
       await _clearNativePendingToken();
       _lastRegisteredKey = '$phone|$token';
       _lastRegisteredAt = DateTime.now();
-      _tokenRevoked = false;
+      _lastSaveFailed = false;
       debugPrint('Push: token registered for $phone');
       return true;
     } catch (error) {
       debugPrint('Push: failed to register token: $error');
+      _lastSaveFailed = true;
+      _lastSaveDeferred = error is ApiException &&
+          error.code == DatabaseRepository.tokenSaveDeferredCode;
+      _lastRegisteredKey = null;
       // احتفظ بالتوكن محلياً — يُعاد تسجيله عند أول فرصة
       // (إعادة تشغيل التطبيق / العودة له / المؤقت الدوري).
       await _persistNativePendingToken(token);
@@ -671,6 +735,11 @@ class PushNotificationService {
     unawaited(PushNotificationInbox.onCourierStatusPush?.call());
     final category = data['category']?.toString() ?? '';
     if (category == 'taxi') {
+      if (data['audience']?.toString() == 'driver') {
+        PushNotificationInbox.noteDriverTaxiPush(
+          (data['requestId'] ?? data['orderId'] ?? '').toString(),
+        );
+      }
       unawaited(PushNotificationInbox.onTaxiStatusPush?.call(data));
     }
 

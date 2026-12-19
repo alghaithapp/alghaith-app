@@ -3,14 +3,21 @@ const {
   nowIso,
   resolvePhoneKey,
   getPhoneVariants,
-  selectMany,
+  selectManyColumns,
   assertSupabaseAdmin,
 } = require('./common');
 const { assertAdminAccess } = require('./users');
 const { sendPushToTokensDirect } = require('../services/notification_delivery');
-const { recordPushInboxDelivered } = require('./push_notifications');
+const {
+  recordPushInboxDeliveredBulk,
+  selectAllRows,
+  runInChunks,
+  IN_CHUNK_SIZE,
+} = require('./push_notifications');
 
 const INSERT_CHUNK_SIZE = 200;
+// أصغر من IN_CHUNK_SIZE لأن استعلام منع التكرار يحمل قائمتي in() معاً.
+const DEDUP_CHUNK_SIZE = 100;
 
 function mapRoleToAudience(role) {
   const normalized = String(role || '').trim().toLowerCase();
@@ -28,38 +35,21 @@ function mapRoleToAudience(role) {
   }
 }
 
-async function resolveAudiencePhones(audience) {
+async function listAudiencePhones(table) {
   const supabase = assertSupabaseAdmin();
+  const rows = await selectAllRows(() => supabase.from(table).select('phone'), 'phone');
+  return [...new Set(rows.map((row) => String(row.phone || '').trim()).filter(Boolean))];
+}
+
+async function resolveAudiencePhones(audience) {
   const target = String(audience || 'all').trim().toLowerCase();
 
-  if (target === 'all') {
-    const { data, error } = await supabase.from('app_users').select('phone');
-    if (error) throw new Error(error.message);
-    return [...new Set((data || []).map((row) => String(row.phone || '').trim()).filter(Boolean))];
-  }
-
-  if (target === 'customers') {
-    const { data, error } = await supabase.from('customer_profiles').select('phone');
-    if (error) throw new Error(error.message);
-    return [...new Set((data || []).map((row) => String(row.phone || '').trim()).filter(Boolean))];
-  }
-
-  if (target === 'merchants') {
-    const { data, error } = await supabase.from('merchant_profiles').select('phone');
-    if (error) throw new Error(error.message);
-    return [...new Set((data || []).map((row) => String(row.phone || '').trim()).filter(Boolean))];
-  }
-
-  if (target === 'drivers') {
-    const { data, error } = await supabase.from('driver_profiles').select('phone');
-    if (error) throw new Error(error.message);
-    return [...new Set((data || []).map((row) => String(row.phone || '').trim()).filter(Boolean))];
-  }
-
+  if (target === 'all') return listAudiencePhones('app_users');
+  if (target === 'customers') return listAudiencePhones('customer_profiles');
+  if (target === 'merchants') return listAudiencePhones('merchant_profiles');
+  if (target === 'drivers') return listAudiencePhones('driver_profiles');
   if (target === 'delivery' || target === 'couriers') {
-    const { data, error } = await supabase.from('courier_profiles').select('phone');
-    if (error) throw new Error(error.message);
-    return [...new Set((data || []).map((row) => String(row.phone || '').trim()).filter(Boolean))];
+    return listAudiencePhones('courier_profiles');
   }
 
   throw new Error('الجمهور المستهدف غير صالح.');
@@ -69,12 +59,13 @@ async function buildPhoneAudienceMap(phones) {
   const unique = [...new Set((phones || []).map((item) => String(item || '').trim()).filter(Boolean))];
   if (!unique.length) return {};
 
-  const users = await selectMany(
-    'app_users',
-    [{ method: 'in', column: 'phone', value: unique }],
-    { column: 'updated_at', ascending: false },
-    unique.length,
-  );
+  const users = (
+    await runInChunks(unique, IN_CHUNK_SIZE, (chunk) =>
+      selectManyColumns('app_users', 'phone, role', [
+        { method: 'in', column: 'phone', value: chunk },
+      ]),
+    )
+  ).flat();
 
   const map = {};
   for (const phone of unique) {
@@ -103,13 +94,14 @@ async function buildPhoneAudienceMap(phones) {
  * supabase/20260927_dedup_notifications.sql is a backstop against races between
  * backend instances.
  */
-async function insertUserNotificationsBulk(rows) {
+async function insertUserNotificationsBulk(rows, { freshEventKey = false } = {}) {
   const payload = (rows || []).filter(
     (row) => row && String(row.phone || '').trim() && String(row.title || '').trim(),
   );
   if (!payload.length) return 0;
 
-  const deduped = await filterAlreadyNotifiedRows(payload);
+  // مفتاح حدث جديد (بث إداري) لا يمكن أن يكون مكرراً — لا داعي لاستعلام المنع.
+  const deduped = freshEventKey ? payload : await filterAlreadyNotifiedRows(payload);
   if (!deduped.length) return 0;
 
   const supabase = assertSupabaseAdmin();
@@ -161,29 +153,31 @@ async function filterAlreadyNotifiedRows(rows) {
 
   let fresh = candidates;
   try {
-    const phones = [...new Set(candidates.map((row) => String(row.phone || '').trim()))];
-    const eventKeys = [
-      ...new Set(candidates.map((row) => String(row.event_key || '').trim())),
-    ];
-    const { data, error } = await supabase
-      .from('user_notifications')
-      .select('phone, event_key')
-      .in('phone', phones)
-      .in('event_key', eventKeys)
-      .limit(2000);
-    if (!error) {
-      const existing = new Set(
-        (data || []).map(
-          (row) => `${String(row.phone || '').trim()}|${String(row.event_key || '').trim()}`,
-        ),
-      );
-      fresh = candidates.filter(
-        (row) => !existing.has(`${String(row.phone || '').trim()}|${String(row.event_key || '').trim()}`),
-      );
-    } else {
-      // Dedup query unavailable → let the unique index be the only guard.
-      console.error('notification dedup lookup failed:', error.message);
+    const existing = new Set();
+    for (let offset = 0; offset < candidates.length; offset += DEDUP_CHUNK_SIZE) {
+      const chunk = candidates.slice(offset, offset + DEDUP_CHUNK_SIZE);
+      const phones = [...new Set(chunk.map((row) => String(row.phone || '').trim()))];
+      const eventKeys = [
+        ...new Set(chunk.map((row) => String(row.event_key || '').trim())),
+      ];
+      const { data, error } = await supabase
+        .from('user_notifications')
+        .select('phone, event_key')
+        .in('phone', phones)
+        .in('event_key', eventKeys)
+        .limit(2000);
+      if (error) {
+        // Dedup query unavailable → let the unique index be the only guard.
+        console.error('notification dedup lookup failed:', error.message);
+        continue;
+      }
+      for (const row of data || []) {
+        existing.add(`${String(row.phone || '').trim()}|${String(row.event_key || '').trim()}`);
+      }
     }
+    fresh = candidates.filter(
+      (row) => !existing.has(`${String(row.phone || '').trim()}|${String(row.event_key || '').trim()}`),
+    );
   } catch (error) {
     console.error('notification dedup lookup exception:', error?.message || error);
   }
@@ -264,24 +258,21 @@ async function countUnreadUserNotifications(phone) {
   return Number(count || 0);
 }
 
-async function queryDeviceTokensForAudience(audience, platformFilter) {
+// phones = null يعني كل الأجهزة. نقرأ الجدول على صفحات ونصفّي هنا بدل in() بمئات الأرقام.
+async function queryDeviceTokensForAudience(phones, platformFilter) {
   const supabase = assertSupabaseAdmin();
-  let query = supabase.from('device_tokens').select('token, platform, phone');
-
-  if (audience && audience !== 'all') {
-    const phones = await resolveAudiencePhones(audience);
-    if (!phones.length) return [];
-    query = query.in('phone', phones);
-  }
-
   const normalizedPlatform = String(platformFilter || 'all').trim().toLowerCase();
-  if (normalizedPlatform === 'android' || normalizedPlatform === 'ios') {
-    query = query.eq('platform', normalizedPlatform);
-  }
 
-  const { data, error } = await query;
-  if (error) throw new Error(error.message);
-  return data || [];
+  const rows = await selectAllRows(() => {
+    const query = supabase.from('device_tokens').select('id, token, platform, phone');
+    return normalizedPlatform === 'android' || normalizedPlatform === 'ios'
+      ? query.eq('platform', normalizedPlatform)
+      : query;
+  }, 'id');
+
+  if (!phones) return rows;
+  const wanted = new Set(phones);
+  return rows.filter((row) => wanted.has(String(row.phone || '').trim()));
 }
 
 async function broadcastAdminUserMessage(adminPhone, payload = {}) {
@@ -320,7 +311,14 @@ async function broadcastAdminUserMessage(adminPhone, payload = {}) {
     };
   }
 
-  const audienceByPhone = await buildPhoneAudienceMap(targetPhones);
+  // كل القراءات قبل أي حفظ أو إرسال: إن فشلت إحداها يعيد الأدمن المحاولة دون تكرار.
+  const [audienceByPhone, tokenRows] = await Promise.all([
+    buildPhoneAudienceMap(targetPhones),
+    queryDeviceTokensForAudience(audience === 'all' ? null : targetPhones, platformFilter),
+  ]);
+  const uniqueTokens = [...new Set(tokenRows.map((row) => row.token).filter(Boolean))];
+  const platforms = [...new Set(tokenRows.map((row) => row.platform).filter(Boolean))];
+
   const notificationRows = targetPhones.map((phone) => ({
     phone,
     title,
@@ -334,18 +332,25 @@ async function broadcastAdminUserMessage(adminPhone, payload = {}) {
   }));
 
   let inAppCount = 0;
-  try {
-    inAppCount = await insertUserNotificationsBulk(notificationRows);
-  } catch (error) {
-    if (!/does not exist|relation .*user_notifications/i.test(error.message || '')) {
-      throw error;
+  let inAppFailed = 0;
+  let insertError = null;
+  await runInChunks(notificationRows, INSERT_CHUNK_SIZE, async (chunk) => {
+    try {
+      const inserted = await insertUserNotificationsBulk(chunk, { freshEventKey: true });
+      inAppCount += inserted;
+    } catch (error) {
+      if (/does not exist|relation .*user_notifications/i.test(error.message || '')) {
+        console.warn('broadcastAdminUserMessage: user_notifications table missing — push only');
+        return;
+      }
+      console.error('broadcastAdminUserMessage: insert chunk failed:', error.message);
+      inAppFailed += chunk.length;
+      insertError = error;
     }
-    console.warn('broadcastAdminUserMessage: user_notifications table missing — push only');
-  }
-
-  const tokenRows = await queryDeviceTokensForAudience(audience, platformFilter);
-  const uniqueTokens = [...new Set(tokenRows.map((row) => row.token).filter(Boolean))];
-  const platforms = [...new Set(tokenRows.map((row) => row.platform).filter(Boolean))];
+  });
+  // لم يُحفظ شيء ولم يُرسل شيء بعد — إعادة المحاولة آمنة. أما الفشل الجزئي فنكمل
+  // ونبلّغ عنه، لأن رمي الخطأ يدفع الأدمن لإعادة البث فيتكرر على من وصلهم.
+  if (insertError && !inAppCount) throw insertError;
 
   let pushResult = { sent: 0, failed: 0, invalidTokens: [] };
   if (uniqueTokens.length) {
@@ -364,10 +369,7 @@ async function broadcastAdminUserMessage(adminPhone, payload = {}) {
       showSystemBanner: true,
     });
 
-    const phonesWithTokens = [...new Set(tokenRows.map((row) => row.phone).filter(Boolean))];
-    await Promise.allSettled(
-      phonesWithTokens.map((phone) => recordPushInboxDelivered(phone)),
-    );
+    await recordPushInboxDeliveredBulk(tokenRows.map((row) => row.phone));
   }
 
   const platformLabel =
@@ -381,6 +383,9 @@ async function broadcastAdminUserMessage(adminPhone, payload = {}) {
     `تم حفظ الرسالة لـ ${inAppCount} مستخدم داخل التطبيق`,
     pushResult.sent > 0 ? `وإرسال إشعار خارجي إلى ${pushResult.sent} جهاز${platformLabel}` : 'بدون أجهزة push مسجّلة',
   ];
+  if (inAppFailed > 0) {
+    messageParts.push(`تعذّر الحفظ داخل التطبيق لـ ${inAppFailed} مستخدم`);
+  }
   if (pushResult.failed > 0) {
     messageParts.push(`فشل الإرسال الخارجي: ${pushResult.failed}`);
   }

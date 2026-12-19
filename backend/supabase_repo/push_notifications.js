@@ -13,6 +13,43 @@ const {
 // حتى يتأكد الخادم من لاغيته عبر FCM بدل حذفه فوراً.
 const MAX_TOKENS_PER_PLATFORM = 3;
 
+const PAGE_SIZE = 1000;
+// قائمة in() الطويلة تتجاوز طول الرابط فيفشل الطلب (يفشل عند ~900 رقم).
+const IN_CHUNK_SIZE = 200;
+const CHUNK_CONCURRENCY = 4;
+
+/**
+ * Supabase يقطع كل select عند 1000 صف بصمت — نقرأ على صفحات مرتبة بعمود فريد.
+ * @param {() => any} buildQuery استعلام جديد لكل صفحة (يجب أن يشمل keyColumn في الأعمدة)
+ * @param {string} keyColumn
+ */
+async function selectAllRows(buildQuery, keyColumn) {
+  const rows = [];
+  let last = null;
+  for (;;) {
+    let query = buildQuery().order(keyColumn, { ascending: true }).limit(PAGE_SIZE);
+    if (last !== null) query = query.gt(keyColumn, last);
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    rows.push(...(data || []));
+    if ((data || []).length < PAGE_SIZE) return rows;
+    last = data[data.length - 1][keyColumn];
+  }
+}
+
+/** يقسّم القائمة دفعات وينفّذ عدداً محدوداً منها بالتوازي. */
+async function runInChunks(items, size, worker) {
+  const chunks = [];
+  for (let offset = 0; offset < items.length; offset += size) {
+    chunks.push(items.slice(offset, offset + size));
+  }
+  const results = [];
+  for (let i = 0; i < chunks.length; i += CHUNK_CONCURRENCY) {
+    results.push(...(await Promise.all(chunks.slice(i, i + CHUNK_CONCURRENCY).map(worker))));
+  }
+  return results;
+}
+
 async function saveDeviceToken(phone, data = {}) {
   const phoneKey = await resolvePhoneKey(phone);
   // app_user يُنشأ عند تسجيل الدخول — نضمنه في الخلفية دون حجب مسار التوكن الساخن.
@@ -161,6 +198,59 @@ async function recordPushInboxDelivered(phone) {
   return { success: true, unreadCount: nextCount };
 }
 
+/**
+ * مثل recordPushInboxDelivered لكن للبث الجماعي: استعلامان لكل دفعة بدل عدة
+ * استعلامات متزامنة لكل مستلم. الأرقام هنا مأخوذة من device_tokens فلا تحتاج
+ * resolvePhoneKey. فشل دفعة لا يُفشل الباقي لأن الإشعار أُرسل فعلاً.
+ */
+async function recordPushInboxDeliveredBulk(phones) {
+  const unique = [...new Set((phones || []).map((item) => String(item || '').trim()).filter(Boolean))];
+  if (!unique.length) return;
+  const supabase = assertSupabaseAdmin();
+  const now = nowIso();
+
+  await runInChunks(unique, IN_CHUNK_SIZE, async (chunk) => {
+    try {
+      const { data, error: readError } = await supabase
+        .from('push_inbox_state')
+        .select('phone, unread_count')
+        .in('phone', chunk);
+      if (readError) throw new Error(readError.message);
+
+      const counts = new Map(
+        (data || []).map((row) => [row.phone, Number(row.unread_count || 0)]),
+      );
+      const upsertPhones = (list) =>
+        supabase.from('push_inbox_state').upsert(
+          list.map((phone) => ({
+            phone,
+            unread_count: (counts.get(phone) || 0) + 1,
+            last_push_at: now,
+            updated_at: now,
+          })),
+          { onConflict: 'phone' },
+        );
+      let { error } = await upsertPhones(chunk);
+      // 23503: رقم توكن بلا حساب في app_users (لا قيد على device_tokens) يُسقط
+      // الدفعة كلها — نستبعده ونعيد كتابة الباقي.
+      if (error?.code === '23503') {
+        const { data: users, error: usersError } = await supabase
+          .from('app_users')
+          .select('phone')
+          .in('phone', chunk);
+        if (usersError) throw new Error(usersError.message);
+        if (!users?.length) return;
+        ({ error } = await upsertPhones(users.map((row) => row.phone)));
+      }
+      if (error) throw new Error(error.message);
+    } catch (error) {
+      if (!/does not exist/i.test(error.message || '')) {
+        console.error('push inbox bulk update error:', error.message);
+      }
+    }
+  });
+}
+
 async function markPushInboxOpened(phone) {
   const phoneKey = await resolvePhoneKey(phone);
   const supabase = assertSupabaseAdmin();
@@ -220,21 +310,26 @@ async function markPushInboxReminderSent(phone) {
 
 async function listPushInboxStatesNeedingReminder() {
   const supabase = assertSupabaseAdmin();
-  const { data, error } = await supabase.from('push_inbox_state').select('*');
-  if (error) {
+  let data;
+  try {
+    data = await selectAllRows(() => supabase.from('push_inbox_state').select('*'), 'phone');
+  } catch (error) {
     if (/does not exist/i.test(error.message || '')) return [];
-    throw new Error(error.message);
+    throw error;
   }
 
   const reminderAfterMs = 2 * 60 * 60 * 1000;
+  // أقدم من هذا لا يستحق تذكيراً (صفوف قديمة كانت مخفية خلف حد الـ1000).
+  const reminderMaxAgeMs = 7 * 24 * 60 * 60 * 1000;
   const nowMs = Date.now();
 
-  return (data || []).filter((row) => {
+  return data.filter((row) => {
     const unreadCount = Number(row.unread_count || 0);
     if (unreadCount <= 0) return false;
 
     const lastPush = new Date(row.last_push_at || 0);
-    if (Number.isNaN(lastPush.getTime()) || nowMs - lastPush.getTime() < reminderAfterMs) {
+    const pushAgeMs = nowMs - lastPush.getTime();
+    if (Number.isNaN(pushAgeMs) || pushAgeMs < reminderAfterMs || pushAgeMs > reminderMaxAgeMs) {
       return false;
     }
 
@@ -276,7 +371,11 @@ module.exports = {
   getDeviceTokensForPhone,
   removeDeviceTokens,
   recordPushInboxDelivered,
+  recordPushInboxDeliveredBulk,
   markPushInboxOpened,
   markPushInboxReminderSent,
   listPushInboxStatesNeedingReminder,
+  selectAllRows,
+  runInChunks,
+  IN_CHUNK_SIZE,
 };

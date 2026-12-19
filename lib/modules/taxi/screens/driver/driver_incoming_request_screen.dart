@@ -140,11 +140,9 @@ class _DriverIncomingRequestScreenState
       if (remote == null ||
           remote.isCancelled ||
           remote.statusKey != 'pending') {
-        taxi.handleIncomingCancelled(widget.request.id);
-        await _closeBecauseGone(
-          showMessage: true,
-          message: _goneMessageForRemote(remote),
-        );
+        final message = _goneMessageForRemote(remote);
+        _forgetGoneRequest(taxi, message);
+        await _closeBecauseGone(showMessage: true, message: message);
       }
     } catch (error) {
       if (!mounted || _resolved) return;
@@ -153,12 +151,19 @@ class _DriverIncomingRequestScreenState
           text.contains('not available') ||
           text.contains('ألغى') ||
           text.contains('قبله كابتن')) {
-        taxi.handleIncomingCancelled(widget.request.id);
-        await _closeBecauseGone(
-          showMessage: true,
-          message: _goneMessageFromError(text),
-        );
+        final message = _goneMessageFromError(text);
+        _forgetGoneRequest(taxi, message);
+        await _closeBecauseGone(showMessage: true, message: message);
       }
+    }
+  }
+
+  /// الملغى فقط يبقى مخفياً؛ ما أخذه كابتن آخر قد يعود معلّقاً.
+  void _forgetGoneRequest(TaxiProvider taxi, String message) {
+    if (message == 'ألغى الزبون الطلب.') {
+      taxi.handleIncomingCancelled(widget.request.id);
+    } else {
+      taxi.handleIncomingTaken(widget.request.id);
     }
   }
 

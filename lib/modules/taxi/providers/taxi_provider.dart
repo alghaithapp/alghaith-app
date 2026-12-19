@@ -61,6 +61,11 @@ class TaxiProvider extends ChangeNotifier {
   static const Duration _injectedGracePeriod = Duration(seconds: 60);
   final Map<String, DateTime> _cancelledIncomingIds = {};
 
+  /// طلبات «أخذها كابتن» — ليست ملغاة وقد تعود معلّقة (تحويل / إعادة إرسال).
+  /// تُخفى لحظياً عن ردّ متأخر، وتظهر فوراً إن أعادتها قائمة أحدث من الخادم.
+  final Map<String, DateTime> _takenIncomingIds = {};
+  static const Duration _takenMemory = Duration(seconds: 20);
+
   /// إجراءات كابتن بانتظار تأكيد الباكند (قبول / تحديث مرحلة) — يمنع إعادة النقر.
   final Set<String> _pendingBackendActionIds = {};
   static const int _backendActionMaxAttempts = 3;
@@ -90,6 +95,27 @@ class TaxiProvider extends ChangeNotifier {
     );
   }
 
+  bool _isRecentlyTaken(String requestId) {
+    final at = _takenIncomingIds[requestId.trim()];
+    if (at == null) return false;
+    if (DateTime.now().difference(at) <= _takenMemory) return true;
+    _takenIncomingIds.remove(requestId.trim());
+    return false;
+  }
+
+  bool _isHiddenIncoming(String requestId) =>
+      _isRememberedCancelled(requestId) ||
+      _isRecentlyTaken(requestId) ||
+      PushNotificationInbox.isDriverDeclined(requestId);
+
+  void handleIncomingTaken(String requestId) {
+    final id = requestId.trim();
+    if (id.isEmpty) return;
+    _takenIncomingIds[id] = DateTime.now();
+    _seenIncomingRequestIds.remove(id);
+    removeIncomingRequest(id);
+  }
+
   /// عرض فوري للطلب من بيانات الإشعار دون انتظار "متصل" أو جلب الخادم.
   /// يعيد false إذا كان الطلب خارج نطاق البحث المتوسّع للكابتن.
   bool injectIncomingRequest(TaxiRequest request) {
@@ -101,6 +127,9 @@ class TaxiProvider extends ChangeNotifier {
         !active.isCompleted &&
         !active.isCancelled;
     if (busyOnTrip) return false;
+    if (_isRecentlyTaken(id) || PushNotificationInbox.isDriverDeclined(id)) {
+      return false;
+    }
     if (_isRememberedCancelled(id) || request.isCancelled) {
       removeIncomingRequest(id, cancelled: true);
       return false;
@@ -663,7 +692,11 @@ class TaxiProvider extends ChangeNotifier {
 
       _error = message;
       if (gone) {
-        removeIncomingRequest(trimmedId, cancelled: true);
+        if (message == 'ألغى الزبون الطلب.') {
+          removeIncomingRequest(trimmedId, cancelled: true);
+        } else {
+          handleIncomingTaken(trimmedId);
+        }
       }
       _endBackendAction(trimmedId);
       notifyListeners();
@@ -767,12 +800,14 @@ class TaxiProvider extends ChangeNotifier {
     _error = null;
     _incomingRequests.removeWhere((r) => r.id == trimmedId);
     _injectedIncomingRequests.remove(trimmedId);
+    PushNotificationInbox.markDriverDeclined(trimmedId);
     notifyListeners();
 
     try {
       await TaxiApiService.rejectRequest(trimmedId);
       return true;
     } catch (e) {
+      PushNotificationInbox.unmarkDriverDeclined(trimmedId);
       _error = e.toString().replaceFirst('ApiException: ', '');
       _incomingRequests = previousIncoming;
       if (hadInjected && injectedAt != null) {
@@ -808,6 +843,7 @@ class TaxiProvider extends ChangeNotifier {
         .where((r) => r.id != trimmedId)
         .toList(growable: false);
     _incomingRequests.removeWhere((r) => r.id == trimmedId);
+    PushNotificationInbox.markDriverDeclined(trimmedId);
     notifyListeners();
 
     try {
@@ -816,6 +852,7 @@ class TaxiProvider extends ChangeNotifier {
       unawaited(refreshTaxiRequests());
       return true;
     } catch (e) {
+      PushNotificationInbox.unmarkDriverDeclined(trimmedId);
       _error = e.toString().replaceFirst('ApiException: ', '');
       _currentRequest = previousCurrent;
       _syncedDriverAssignedRequests = previousAssigned;
@@ -859,6 +896,7 @@ class TaxiProvider extends ChangeNotifier {
         .where((r) => r.id != trimmedId)
         .toList(growable: false);
     _incomingRequests.removeWhere((r) => r.id == trimmedId);
+    PushNotificationInbox.markDriverDeclined(trimmedId);
     notifyListeners();
 
     try {
@@ -867,6 +905,7 @@ class TaxiProvider extends ChangeNotifier {
       unawaited(loadDriverHistory());
       return true;
     } catch (e) {
+      PushNotificationInbox.unmarkDriverDeclined(trimmedId);
       _error = e.toString().replaceFirst('ApiException: ', '');
       _currentRequest = previousCurrent;
       _syncedDriverAssignedRequests = previousAssigned;
@@ -1557,13 +1596,22 @@ class TaxiProvider extends ChangeNotifier {
   /// جلب الطلبات الواردة للسائق من الخادم (حسب الموقع والنوع)
   Future<void> fetchIncomingRequests() async {
     try {
+      final startedAt = DateTime.now();
       final requests = await TaxiApiService.getIncomingRequests(
         lat: _incomingPollLat,
         lng: _incomingPollLng,
         taxiType: _incomingPollTaxiType,
       );
+      // قائمة طُلبت بعد أخذ الطلب وتعيده معلّقاً: عاد متاحاً.
+      for (final r in requests) {
+        if (!r.isPending) continue;
+        final takenAt = _takenIncomingIds[r.id.trim()];
+        if (takenAt != null && !takenAt.isAfter(startedAt)) {
+          _takenIncomingIds.remove(r.id.trim());
+        }
+      }
       var next = _dedupeTaxiRequestsList(requests)
-          .where((r) => !_isRememberedCancelled(r.id) && !r.isCancelled)
+          .where((r) => !_isHiddenIncoming(r.id) && !r.isCancelled)
           .toList();
 
       // دمج الطلبات المحقونة من الإشعارات مؤقتاً (حتى يرد الخادم بحالتها).
@@ -1574,8 +1622,7 @@ class TaxiProvider extends ChangeNotifier {
         );
         final liveIds = next.map((r) => r.id.trim()).toSet();
         final retained = _injectedIncomingRequests.keys
-            .where((id) =>
-                !liveIds.contains(id) && !_isRememberedCancelled(id))
+            .where((id) => !liveIds.contains(id) && !_isHiddenIncoming(id))
             .toList();
         if (retained.isNotEmpty) {
           final kept = _incomingRequests
