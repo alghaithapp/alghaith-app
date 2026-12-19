@@ -5528,7 +5528,7 @@ async function loadModerationPendingSummaryLite() {
       sb
         .from('merchant_profiles')
         .select(
-          'phone,store_name,full_name,primary_service_id,service_sub_category,approval_status,is_approved,created_at',
+          'phone,store_name,primary_service_id,service_sub_category,approval_status,is_approved,created_at',
         )
         .eq('approval_status', 'pending')
         .order('created_at', { ascending: false })

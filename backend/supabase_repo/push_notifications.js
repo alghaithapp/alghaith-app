@@ -117,7 +117,7 @@ async function pruneDeviceTokens(supabase, phoneKey, platform) {
         : pruneBase.eq('phone', phoneKey);
     const { error: pruneError } = await pruneFiltered
       .eq('platform', platform)
-      .not('id', 'in', keepIds)
+      .not('id', 'in', `(${keepIds.join(',')})`)
       .lt('updated_at', graceCutoff);
     if (pruneError) {
       console.error('device token prune error:', pruneError.message);

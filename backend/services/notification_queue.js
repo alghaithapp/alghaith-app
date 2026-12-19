@@ -10,6 +10,9 @@ const { sendPushToTokensDirect } = require('./notification_delivery');
 const { removeDeviceTokens } = require('../supabase_repo');
 const { assertSupabaseAdmin, nowIso } = require('../supabase_repo/common');
 
+// الإرسال يتم فور إدراج الإشعار؛ هذا الفحص لإعادة المحاولات والصفوف العالقة فقط.
+const POLL_MS = Math.max(5_000, Number.parseInt(process.env.NOTIFICATION_POLL_MS || '', 10) || 30_000);
+
 let bullQueue = null;
 let bullWorker = null;
 
@@ -34,6 +37,19 @@ function getRedisConnection() {
   const url = String(process.env.REDIS_URL || '').trim();
   if (!url) return null;
   return { url };
+}
+
+/** الفحص المتكرر محفوظ في Redis: بدون حذفه يبقى الفحص القديم يعمل بمدته القديمة مع الجديد. */
+async function removeOldPolls(queue) {
+  try {
+    for (const job of await queue.getRepeatableJobs()) {
+      if (job.name === 'poll' && Number(job.every) !== POLL_MS) {
+        await queue.removeRepeatableByKey(job.key);
+      }
+    }
+  } catch (error) {
+    console.error('notification poll cleanup error:', error?.message || error);
+  }
 }
 
 async function initBullMq() {
@@ -66,11 +82,12 @@ async function initBullMq() {
     console.error('notification worker failed:', job?.id, error?.message || error);
   });
 
+  await removeOldPolls(bullQueue);
   await bullQueue.add(
     'poll',
     {},
     {
-      repeat: { every: 5_000 },
+      repeat: { every: POLL_MS },
       removeOnComplete: true,
       removeOnFail: 50,
     }
@@ -209,17 +226,17 @@ function startNotificationWorker() {
     });
     return;
   }
-  const intervalMs = Number.parseInt(process.env.NOTIFICATION_POLL_MS || '5000', 10);
   setInterval(() => {
     processOutboxBatch().catch((error) => {
       console.error('notification poll error:', error?.message || error);
     });
-  }, intervalMs);
+  }, POLL_MS);
 }
 
 module.exports = {
   enqueuePushNotification,
   processOutboxBatch,
+  removeOldPolls,
   startNotificationWorker,
   isQueueEnabled,
 };
