@@ -995,6 +995,10 @@ purchaseRoute('delete', '/purchases/:id/items/:itemId', (phone, req) =>
 purchaseRoute('delete', '/products/:id', (phone, req, actor) => purchases.deleteProduct(phone, req.params.id, actor), {
   manager: true,
 });
+purchaseRoute('post', '/products/:id/damage', (phone, req, actor) => market.recordDamage(phone, req.params.id, req.body, actor), {
+  manager: true,
+});
+purchaseRoute('get', '/damage', (phone, req) => market.listDamage(phone, req.query), { manager: true });
 purchaseRoute(
   'post',
   '/purchases/:id/payments',

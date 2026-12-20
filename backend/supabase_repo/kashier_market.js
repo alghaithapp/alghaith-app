@@ -1332,6 +1332,82 @@ async function removeReceivedStock(merchantPhone, productId, rawQty, expiresOn) 
   await touchProduct(store, productId);
 }
 
+function mapDamage(row) {
+  return {
+    id: row.id,
+    productId: row.product_id,
+    productName: row.product_name,
+    barcode: row.barcode || '',
+    qty: Number(row.qty),
+    weighed: row.weighed === true,
+    stockBefore: Number(row.stock_before),
+    stockAfter: Number(row.stock_after),
+    costTotal: row.cost_total == null ? null : Number(row.cost_total),
+    reason: row.reason,
+    createdByName: row.created_by_name,
+    createdAt: row.created_at,
+  };
+}
+
+async function recordDamage(merchantPhone, productId, input = {}, actor = actorOf(null)) {
+  if (actor.role !== 'manager') throw new KashierError('الإتلاف للمدير فقط.', 403);
+  const id = String(input.id || '').trim();
+  const qty = input.quantity;
+  const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(id)) throw new KashierError('معرّف عملية الإتلاف غير صحيح.');
+  if (!Number.isInteger(qty) || qty < 1 || qty > 1_000_000) throw new KashierError('كمية الإتلاف غير صحيحة.');
+  if (!reason || reason.length > 300) throw new KashierError('اذكر سبب الإتلاف (حتى 300 حرف).');
+  const store = await requirePosStore(merchantPhone);
+  const record = await withStoreProductLock(store.phone, async () => {
+    const { data, error } = await assertSupabaseAdmin().rpc('kashier_record_product_damage', {
+      p_store: store.phone,
+      p_phones: phonesOf(store),
+      p_id: id,
+      p_product: String(productId),
+      p_qty: qty,
+      p_reason: reason,
+      p_actor: actor.name,
+    });
+    if (error) {
+      if (error.message === 'damage_product_missing') throw new KashierError('المنتج غير موجود في متجرك.', 404);
+      if (error.message === 'damage_stock_untracked') throw new KashierError('حدّد مخزون المنتج أولاً.');
+      if (error.message === 'damage_insufficient_stock') throw new KashierError('كمية الإتلاف أكبر من المخزون الحالي. حدّث المنتج وحاول مجدداً.', 409);
+      if (error.message === 'damage_id_conflict') throw new KashierError('معرّف الإتلاف مستخدم لعملية أخرى.', 409);
+      throw error;
+    }
+    return mapDamage(data);
+  });
+  await invalidateCatalogCaches();
+  await switchDuePrices(await requirePosStore(store.phone));
+  return record;
+}
+
+async function listDamage(merchantPhone, { from, to } = {}) {
+  const store = await requirePosStore(merchantPhone);
+  const range = dayRange(from, to);
+  const records = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await assertSupabaseAdmin()
+      .from('kashier_product_damage')
+      .select('*')
+      .eq('merchant_phone', store.phone)
+      .gte('created_at', range.startIso)
+      .lt('created_at', range.endIso)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    records.push(...(data || []).map(mapDamage));
+    if (!data || data.length < pageSize) break;
+  }
+  return {
+    records,
+    totalCost: records.reduce((sum, record) => sum + (record.costTotal ?? 0), 0),
+    unknownCostCount: records.filter((record) => record.costTotal === null).length,
+  };
+}
+
 /** يحذف صف المنتج وما حُفظ له في إعدادات المتجر (الفحوص في kashier_purchases.deleteProduct). */
 async function removeProduct(store, product, actor = actorOf(null)) {
   const { data, error } = await assertSupabaseAdmin()
@@ -2278,6 +2354,8 @@ module.exports = {
   listStoreProductsByIds,
   listReturns,
   recordReturn,
+  recordDamage,
+  listDamage,
   productWithBarcode,
   assertBarcodeFreeInStore,
   generateFreeBarcode,

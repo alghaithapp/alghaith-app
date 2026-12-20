@@ -158,6 +158,29 @@ test('الموظف لا يدير الموظفين ولا المنتجات، وا
   assert.equal((await call('manager', 'GET', '/kashier/me')).body.role, 'manager');
 });
 
+test('إتلاف المنتجات وسجل الإتلاف للمدير فقط', async () => {
+  const originalRecord = market.recordDamage;
+  const originalList = market.listDamage;
+  try {
+    market.recordDamage = async (phone, productId, body, actor) => ({ phone, productId, ...body, actor: actor.role });
+    market.listDamage = async (phone, query) => ({ phone, from: query.from, records: [] });
+    const body = { id: 'damage-123', quantity: 2, reason: 'كسر أثناء النقل' };
+    for (const who of ['a', 'k']) {
+      assert.equal((await call(who, 'POST', '/kashier/products/p1/damage', body)).status, 403);
+      assert.equal((await call(who, 'GET', '/kashier/damage')).status, 403);
+    }
+    const saved = await call('manager', 'POST', '/kashier/products/p1/damage', body);
+    assert.equal(saved.status, 200);
+    assert.deepEqual(saved.body, { phone: STORE, productId: 'p1', ...body, actor: 'manager' });
+    const report = await call('manager', 'GET', '/kashier/damage?from=2026-12-20');
+    assert.equal(report.status, 200);
+    assert.equal(report.body.from, '2026-12-20');
+  } finally {
+    market.recordDamage = originalRecord;
+    market.listDamage = originalList;
+  }
+});
+
 test('البيع يُحسب بسعر المتجر ويُنسب للموظف، والموظف الموقوف يُرفض', async () => {
   const sale = await call('a', 'POST', '/kashier/sales', { items: [{ productId: 'p1', quantity: 2, unitPrice: 1 }], total: 2 });
   assert.equal(sale.status, 200);

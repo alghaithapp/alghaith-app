@@ -4484,6 +4484,28 @@ async function syncMissingMerchantProfilesFromAppState() {
  * Decrement product stock when a merchant accepts an order.
  * When stock hits 0, marks the product unavailable so it disappears from the store.
  */
+// لا تستبدل مخزوناً تغيّر بين القراءة والكتابة (إتلاف أو بيع أو استلام متزامن).
+async function decrementTrackedProductStock(productId, qty) {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const row = await selectSingle('merchant_products', 'id', productId);
+    if (!row || row.stock_quantity == null) return null;
+    const current = Math.max(0, Number.parseInt(String(row.stock_quantity), 10) || 0);
+    const next = Math.max(0, current - qty);
+    const patch = { stock_quantity: next, updated_at: nowIso() };
+    if (next === 0) patch.is_available = false;
+    const { data, error } = await assertSupabaseAdmin()
+      .from('merchant_products')
+      .update(patch)
+      .eq('id', productId)
+      .eq('stock_quantity', row.stock_quantity)
+      .select('id')
+      .maybeSingle();
+    if (error) throw error;
+    if (data) return { productId, from: current, to: next, qty };
+  }
+  throw new Error('Stock changed repeatedly during decrement.');
+}
+
 async function decrementStockForAcceptedOrder(orderPayload = {}) {
   if (!(await hasColumn('merchant_products', 'stock_quantity'))) {
     return { skipped: true, reason: 'no_stock_column' };
@@ -4510,24 +4532,8 @@ async function decrementStockForAcceptedOrder(orderPayload = {}) {
       Number.parseInt(String(line.quantity ?? line.count ?? 1), 10) || 1,
     );
 
-    const row = await selectSingle('merchant_products', 'id', productId);
-    if (!row) continue;
-    if (row.stock_quantity === null || row.stock_quantity === undefined) {
-      continue; // unlimited / not tracked
-    }
-
-    const current = Math.max(0, Number.parseInt(String(row.stock_quantity), 10) || 0);
-    const next = Math.max(0, current - qty);
-    // updateRow only — upsert with partial patch nulls merchant_user_id (NOT NULL).
-    const patch = {
-      stock_quantity: next,
-      updated_at: nowIso(),
-    };
-    if (next <= 0) {
-      patch.is_available = false;
-    }
-    await updateRow('merchant_products', 'id', productId, patch);
-    updates.push({ productId, from: current, to: next, qty });
+    const update = await decrementTrackedProductStock(productId, qty);
+    if (update) updates.push(update);
   }
 
   return { skipped: false, updates };
@@ -4551,20 +4557,7 @@ async function decrementStockForPosSale(items = []) {
 
   const updates = (
     await Promise.all(
-      lines.map(async ({ productId, qty }) => {
-        const row = await selectSingle('merchant_products', 'id', productId);
-        if (!row) return null;
-        if (row.stock_quantity === null || row.stock_quantity === undefined) return null;
-        const current = Math.max(0, Number.parseInt(String(row.stock_quantity), 10) || 0);
-        const next = Math.max(0, current - qty);
-        const patch = {
-          stock_quantity: next,
-          updated_at: nowIso(),
-        };
-        if (next <= 0) patch.is_available = false;
-        await updateRow('merchant_products', 'id', productId, patch);
-        return { productId, from: current, to: next, qty };
-      }),
+      lines.map(({ productId, qty }) => decrementTrackedProductStock(productId, qty)),
     )
   ).filter(Boolean);
 
