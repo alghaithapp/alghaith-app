@@ -5,6 +5,8 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import '../../../models/chat_message.dart';
 import '../../../core/config/app_config.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/utils/phone_utils.dart';
 
 /// خدمة الاتصال بخادم Socket.io للرسائل الفورية
 ///
@@ -64,9 +66,9 @@ class SocketService {
 
   /// الانضمام لغرفة المستخدم (صندوق الوارد) — يبقى مع غرفة المحادثة عند فتحها.
   void joinUserRoom(String phone) {
-    final digits = phone.replaceAll(RegExp(r'\D'), '');
-    if (digits.isEmpty) return;
-    final room = 'user:+$digits';
+    final normalized = PhoneUtils.normalize(phone);
+    if (normalized.isEmpty) return;
+    final room = 'user:$normalized';
     _rooms.add(room);
     if (_socket != null && _socket!.connected) {
       _socket!.emit('join', room);
@@ -85,6 +87,9 @@ class SocketService {
       _serverUrl,
       io.OptionBuilder()
           .setTransports(['websocket'])
+          .setAuthFn((callback) => callback(AppConfig.usesCloudflareRealtime
+              ? {'token': ApiClient.instance.sessionToken ?? ''}
+              : {}))
           .disableAutoConnect()
           .build(),
     );

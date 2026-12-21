@@ -294,7 +294,7 @@ app.use('/db', async (req, res, next) => {
             iat: session.iat,
           }
         : null;
-    if (session.typ === 'kashier' && !String(req.path || '').startsWith('/kashier')) {
+    if (session.typ === 'kashier' && !String(req.path || '').startsWith('/kashier') && req.path !== '/realtime/authorize') {
       return res.status(403).json({ message: 'صلاحية الكاشير لا تشمل هذا المسار.' });
     }
     try {
@@ -324,6 +324,8 @@ app.use('/db', async (req, res, next) => {
 
 // بعد التحقق من الجلسة والحظر: يوقف حلقات التكرار في نسخ التطبيق القديمة.
 app.use('/db', createRepeatGuard());
+
+app.use('/db/realtime', require('./routes/realtime').router);
 
 // ── Route mounts (domain registry) ─────────────────────────────────────
 

@@ -27,6 +27,14 @@ class AppConfig {
     defaultValue: 'http://155.117.43.250:10035',
   );
 
+  /// لا ترسل رمز الدخول إلا إلى خدمة Cloudflare المعتمدة عبر HTTPS.
+  static bool get usesCloudflareRealtime {
+    final uri = Uri.tryParse(vpsSocketUrl);
+    return uri?.scheme == 'https' &&
+        (uri?.host == 'alghaith-realtime.alghaithapp.workers.dev' ||
+            uri?.host == 'realtime.alghaithst.com');
+  }
+
   static const String mapboxPublicToken = String.fromEnvironment(
     'MAPBOX_PUBLIC_TOKEN',
     defaultValue: 'YOUR_MAPBOX_PUBLIC_TOKEN',

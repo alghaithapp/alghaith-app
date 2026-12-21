@@ -12,6 +12,7 @@
 
 const crypto = require('crypto');
 const { normalizePhoneToE164 } = require('./phone_e164');
+const { canonicalRoom } = require('./realtime_rooms');
 
 const MIN_KEY_LENGTH = 24;
 /** مفاتيح معروفة/قديمة — مرفوضة حتى لو طُبّقت يدوياً في البيئة */
@@ -86,21 +87,42 @@ function getBroadcastConfig(env = process.env) {
  * يبث حدثاً إلى غرفة معينة في خادم Socket.io.
  * fire-and-forget — أي فشل يُسجّل فقط ولا يعطل العملية.
  */
+function getCloudflareBroadcastConfig(env = process.env) {
+  if (!env.SOCKET_CLOUDFLARE_URL && !env.SOCKET_CLOUDFLARE_KEY) return null;
+  const config = getBroadcastConfig({
+    SOCKET_BROADCAST_URL: env.SOCKET_CLOUDFLARE_URL,
+    SOCKET_BROADCAST_KEY: env.SOCKET_CLOUDFLARE_KEY,
+  });
+  if (config.ok && config.url.protocol !== 'https:') return { ok: false, reason: 'Cloudflare must use HTTPS' };
+  return config;
+}
+
 async function socketBroadcast({ room, event, payload }) {
-  const config = getBroadcastConfig();
-  if (!config.ok) {
+  const legacy = getBroadcastConfig();
+  const cloudflare = getCloudflareBroadcastConfig();
+  if (!legacy.ok && !cloudflare?.ok) {
     if (!_warnedMissingConfig) {
       _warnedMissingConfig = true;
-      console.warn(`[socket_broadcast] disabled: ${config.reason}`);
+      console.warn(`[socket_broadcast] disabled: ${legacy.reason}`);
     }
     return;
   }
   const r = String(room || '').trim();
   const e = String(event || '').trim();
   if (!r || !e) return;
+  const sends = [];
+  if (legacy.ok) sends.push(sendBroadcast(legacy, r, e, payload));
+  if (cloudflare?.ok) {
+    const normalizedRoom = canonicalRoom(r);
+    if (normalizedRoom) sends.push(sendBroadcast(cloudflare, normalizedRoom, e, payload));
+  }
+  await Promise.allSettled(sends);
+}
+
+async function sendBroadcast(config, r, e, payload) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
     const res = await fetch(config.url.toString(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -112,7 +134,6 @@ async function socketBroadcast({ room, event, payload }) {
       }),
       signal: controller.signal,
     });
-    clearTimeout(timer);
     if (!res.ok) {
       const text = await res.text().catch(() => '');
       console.warn(
@@ -121,6 +142,8 @@ async function socketBroadcast({ room, event, payload }) {
     }
   } catch (error) {
     console.warn(`socket broadcast ${e} -> ${r}:`, error?.message || error);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -199,6 +222,7 @@ module.exports = {
   MIN_KEY_LENGTH,
   timingSafeEqualString,
   getBroadcastConfig,
+  getCloudflareBroadcastConfig,
   socketBroadcast,
   driverTypeRoom,
   driverRoom,

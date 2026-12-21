@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import '../../../../core/config/app_config.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/phone_utils.dart';
 
 /// اتصال Socket.io للطلبات الفورية في خدمة التكسي.
@@ -184,7 +185,7 @@ class TaxiSocketService {
         timer.cancel();
         if (!completer.isCompleted) {
           final map = arg1 is Map
-              ? Map<String, dynamic>.from(arg1 as Map)
+              ? Map<String, dynamic>.from(arg1)
               : <String, dynamic>{};
           completer.complete(map);
         }
@@ -219,6 +220,9 @@ class TaxiSocketService {
       _serverUrl,
       io.OptionBuilder()
           .setTransports(['websocket'])
+          .setAuthFn((callback) => callback(AppConfig.usesCloudflareRealtime
+              ? {'token': ApiClient.instance.sessionToken ?? ''}
+              : {}))
           .enableAutoConnect()
           .setReconnectionAttempts(1000)
           // إعادة اتصال سريعة جداً — الكابتن/الزبون يعود للحظية خلال أقل من ثانية.

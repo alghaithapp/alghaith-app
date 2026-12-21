@@ -34,6 +34,16 @@ type AdminOpsRealtimeState = {
 
 const AdminOpsRealtimeContext = createContext<AdminOpsRealtimeState | null>(null);
 
+function realtimeAuth(url: string, token: string): { token?: string } {
+  try {
+    const endpoint = new URL(url);
+    if (endpoint.protocol === 'https:' && ['alghaith-realtime.alghaithapp.workers.dev', 'realtime.alghaithst.com'].includes(endpoint.hostname)) {
+      return { token };
+    }
+  } catch { /* Keep the legacy connection without a token. */ }
+  return {};
+}
+
 export function AdminOpsRealtimeProvider({ children }: { children: React.ReactNode }) {
   const token = useAdminToken();
   const [connected, setConnected] = useState(false);
@@ -55,6 +65,7 @@ export function AdminOpsRealtimeProvider({ children }: { children: React.ReactNo
       'https://socket.alghaithst.com';
     const socket = io(url, {
       transports: ['websocket', 'polling'],
+      auth: realtimeAuth(url, token),
       upgrade: true,
       timeout: 12000,
       reconnection: true,

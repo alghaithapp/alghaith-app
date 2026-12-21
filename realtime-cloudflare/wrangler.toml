@@ -1,0 +1,16 @@
+name = "alghaith-realtime"
+account_id = "9ce4ad8a31efd7f34b593f4b3d04c144"
+main = "src/index.js"
+compatibility_date = "2026-08-22"
+workers_dev = true
+
+[vars]
+BACKEND_URL = "https://alghaith-app-production.up.railway.app"
+
+[[durable_objects.bindings]]
+name = "REALTIME"
+class_name = "RealtimeHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RealtimeHub"]

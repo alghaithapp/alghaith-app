@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
-import '../../../core/config/app_config.dart';
+import '../core/config/app_config.dart';
+import '../core/network/api_client.dart';
+import '../core/utils/phone_utils.dart';
 
 /// اتصال Socket.io عام لأحداث الطلبات في المتاجر:
 /// - التاجر ينضم لغرفة `merchant:<phone>` ويستقبل `order:new` و`order:status`.
@@ -94,29 +96,22 @@ class AppRealtimeService {
   }
 
   static String merchantRoom(String phone) {
-    final digits = phone.replaceAll(RegExp(r'\D'), '');
-    final normalized = digits.startsWith('964') ? digits : '964$digits';
-    return 'merchant:+$normalized';
+    return 'merchant:${PhoneUtils.normalize(phone)}';
   }
 
   static String customerRoom(String phone) {
-    final digits = phone.replaceAll(RegExp(r'\D'), '');
-    final normalized = digits.startsWith('964') ? digits : '964$digits';
-    return 'customer:+$normalized';
+    return 'customer:${PhoneUtils.normalize(phone)}';
   }
 
   static const String couriersRoom = 'couriers';
 
   static String courierRoom(String phone) {
-    final digits = phone.replaceAll(RegExp(r'\D'), '');
-    final normalized = digits.startsWith('964') ? digits : '964$digits';
-    return 'courier:+$normalized';
+    return 'courier:${PhoneUtils.normalize(phone)}';
   }
 
   void _joinRoom(String room) {
-    if (_rooms.add(room)) {
-      _socket?.emit('join', room);
-    }
+    _rooms.add(room);
+    _socket?.emit('join', room);
   }
 
   void _addOnConnect(void Function() callback) {
@@ -143,6 +138,9 @@ class AppRealtimeService {
       _serverUrl,
       io.OptionBuilder()
           .setTransports(['websocket'])
+          .setAuthFn((callback) => callback(AppConfig.usesCloudflareRealtime
+              ? {'token': ApiClient.instance.sessionToken ?? ''}
+              : {}))
           .enableAutoConnect()
           .setReconnectionAttempts(1000)
           .setReconnectionDelay(500)

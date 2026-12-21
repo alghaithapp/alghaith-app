@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getChatMessages, getChatInbox, saveChatMessage, markThreadAsRead, markAllThreadsAsRead, getUnreadCount, deleteChatThread, deleteChatMessage, toggleChatReaction, searchChatMessages, mapChatAccessError, isAdminChatPhone } = require('../supabase_repo');
+const { getChatMessages, getChatInbox, saveChatMessage, markThreadAsRead, markAllThreadsAsRead, getUnreadCount, deleteChatThread, deleteChatMessage, toggleChatReaction, searchChatMessages, mapChatAccessError, isAdminChatPhone, assertCanAccessThread } = require('../supabase_repo');
 const { requireOptionalAuthorizedPhone } = require('./_middleware');
 const { notifyChatMessage, notifyAdminsSupportMessage } = require('../push_events');
 const { broadcastChatMessage } = require('../lib/socket_broadcast');
@@ -115,13 +115,14 @@ router.post('/:threadType/:threadId/typing', async (req, res) => {
     if (!threadType || !threadId) {
       return res.status(400).json({ message: 'Thread type and id are required.' });
     }
+    await assertCanAccessThread(threadType, threadId, phone);
     const isTyping = Boolean(req.body?.isTyping ?? req.body?.typing ?? false);
     try {
       const { socketBroadcast } = require('../lib/socket_broadcast');
       void socketBroadcast({
         room: `${threadType}:${threadId}`,
         event: 'chat:typing',
-        payload: { threadType, threadId, phone, isTyping },
+        payload: { threadType, threadId, phone, isTyping, otherPartyPhone: req.body?.otherPartyPhone },
       });
     } catch (error) {
       console.error('chat typing broadcast error:', error?.message || error);
@@ -129,7 +130,8 @@ router.post('/:threadType/:threadId/typing', async (req, res) => {
     return res.json({ success: true });
   } catch (error) {
     console.error('chat typing error:', error);
-    return res.status(500).json({ message: 'Failed to send typing indicator.' });
+    const message = chatErrorMessage(error);
+    return res.status(chatErrorStatus(message)).json({ message });
   }
 });
 
@@ -354,6 +356,8 @@ router.delete('/:threadType/:threadId/messages/:messageId', async (req, res) => 
           threadType: req.params.threadType,
           threadId: req.params.threadId,
           messageId: result.id,
+          sender_phone: result.sender_phone,
+          receiver_phone: result.receiver_phone,
         },
       });
     } catch (error) {
@@ -389,6 +393,8 @@ router.post('/:threadType/:threadId/reaction', async (req, res) => {
           threadId: req.params.threadId,
           messageId: result.id,
           reactions: result.reactions,
+          sender_phone: result.sender_phone,
+          receiver_phone: result.receiver_phone,
           myEmoji: result.myEmoji,
         },
       });

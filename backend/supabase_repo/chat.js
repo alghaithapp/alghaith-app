@@ -1366,7 +1366,7 @@ async function deleteChatMessage(threadType, threadId, messageId, requestPhone) 
     err.statusCode = 404;
     throw err;
   }
-  return { success: true, id: data.id, deleted_at: data.deleted_at };
+  return { success: true, id: data.id, deleted_at: data.deleted_at, sender_phone: data.sender_phone, receiver_phone: data.receiver_phone };
 }
 
 /** إضافة/إزالة تفاعل إيموجي على رسالة (من كلا الطرفين). */
@@ -1384,12 +1384,15 @@ async function toggleChatReaction(threadType, threadId, messageId, requestPhone,
   const supabase = assertSupabaseAdmin();
   const { data: row } = await supabase
     .from('chat_messages')
-    .select('id, reactions')
+    .select('id, reactions, sender_phone, receiver_phone')
     .eq('thread_type', trimmedType)
     .eq('thread_id', trimmedId)
     .eq('id', trimmedMessageId)
     .maybeSingle();
   if (!row) throw new Error('Message not found.');
+  if (trimmedType === 'store' && !phonesOverlap(row.sender_phone, phone) && !phonesOverlap(row.receiver_phone, phone)) {
+    throw new Error('Unauthorized to react to this message.');
+  }
 
   const reactions = normalizeObject(row.reactions);
   let phones = Array.isArray(reactions[trimmedEmoji])
@@ -1420,6 +1423,8 @@ async function toggleChatReaction(threadType, threadId, messageId, requestPhone,
     success: true,
     id: updated.id,
     reactions: next,
+    sender_phone: updated.sender_phone,
+    receiver_phone: updated.receiver_phone,
     myEmoji: already ? null : trimmedEmoji,
   };
 }
