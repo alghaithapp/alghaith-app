@@ -18,13 +18,11 @@ class AppConfig {
     defaultValue: 'https://lively-wind-9d98.alghaithapp.workers.dev',
   );
 
-  /// رابط خادم Socket.io على VPS.
-  /// مؤقتاً: المنفذ المنشور 10035 (HTTP) لأن 443 على الـ IP يخدمه Traefik
-  /// بدون مسار لـ socket.alghaithst.com. بعد إصلاح TLS على المضيف أعد
-  /// القيمة إلى https://socket.alghaithst.com
+  /// رابط خدمة الاتصال اللحظي للطلبات والتتبع عبر Cloudflare.
+  /// يمكن تجاوز العنوان عند بناء نسخة تجريبية عبر VPS_SOCKET_URL.
   static const String vpsSocketUrl = String.fromEnvironment(
     'VPS_SOCKET_URL',
-    defaultValue: 'http://155.117.43.250:10035',
+    defaultValue: 'https://alghaith-realtime.alghaithapp.workers.dev',
   );
 
   /// لا ترسل رمز الدخول إلا إلى خدمة Cloudflare المعتمدة عبر HTTPS.
