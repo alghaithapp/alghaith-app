@@ -988,8 +988,8 @@ purchaseRoute('post', '/purchases/:id/items', (phone, req, actor) => {
   const { saveMerchantProduct } = require('../supabase_repo/merchants');
   return purchases.addPurchaseItem(phone, req.params.id, req.body || {}, actor, saveMerchantProduct);
 });
-purchaseRoute('delete', '/purchases/:id/items/:itemId', (phone, req) =>
-  purchases.removePurchaseItem(phone, req.params.id, req.params.itemId),
+purchaseRoute('delete', '/purchases/:id/items/:itemId', (phone, req, actor) =>
+  purchases.removePurchaseItem(phone, req.params.id, req.params.itemId, req.body || {}, actor),
 );
 /** حذف منتج أُضيف بالخطأ (المدير). */
 purchaseRoute('delete', '/products/:id', (phone, req, actor) => purchases.deleteProduct(phone, req.params.id, actor), {

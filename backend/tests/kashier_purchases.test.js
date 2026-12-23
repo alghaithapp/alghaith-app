@@ -208,19 +208,27 @@ test('سعر موحّد الآن، وحذف صنف يرجع الكمية ويل�
     MANAGER,
   );
   assert.ok(layered.product.nextPrice);
-  const removed = await purchases.removePurchaseItem(STORE, first.id, layered.item.id);
+  const removed = await purchases.removePurchaseItem(STORE, first.id, layered.item.id, { password: '1984' }, MANAGER);
   assert.equal(removed.items.length, 2);
   assert.equal(removed.total, 4 * 2000 + 2 * 2400);
   const back = await market.getStoreProduct(STORE, product.id);
   assert.deepEqual([back.stockQuantity, back.price, back.nextPrice], [6, 3000, undefined]);
 
-  // القائمة المنتهية لا تقبل أصنافاً.
+  // القائمة المنتهية لا تقبل أصنافاً جديدة، ويحتاج حذف صنف قديم إلى كلمة المرور.
   await purchases.setPurchaseStatus(STORE, first.id, 'closed');
   await assert.rejects(
     purchases.addPurchaseItem(STORE, first.id, { productId: product.id, quantity: 1, costPrice: 2400, retailPct: 25, expiresOn: EXP }, MANAGER),
     /منتهية/,
   );
-  await assert.rejects(purchases.removePurchaseItem(STORE, first.id, unified.item.id), /منتهية/);
+  await assert.rejects(purchases.removePurchaseItem(STORE, first.id, unified.item.id), (e) => e.status === 403 && e.code === 'PURCHASE_DELETE_PASSWORD');
+  await assert.rejects(purchases.removePurchaseItem(STORE, first.id, unified.item.id, { password: '1111' }, MANAGER), /غير صحيحة/);
+  assert.equal((await purchases.getPurchase(STORE, first.id)).items.length, 2);
+  assert.equal((await market.getStoreProduct(STORE, product.id)).stockQuantity, 6);
+  const corrected = await purchases.removePurchaseItem(STORE, first.id, unified.item.id, { password: '1984' }, MANAGER);
+  assert.equal(corrected.status, 'closed');
+  assert.equal(corrected.items.length, 1);
+  assert.equal(corrected.total, 8000);
+  assert.equal((await market.getStoreProduct(STORE, product.id)).stockQuantity, 4);
 });
 
 test('التسديد: دفعات القائمة الآجلة وتنبيه موعد التسديد', async () => {
@@ -262,6 +270,19 @@ test('التسديد: دفعات القائمة الآجلة وتنبيه موع
   );
 });
 
+test('حذف صنف من قائمة منتهية مسددة يحفظ الدفعات ويحدّث المخزون والمجموع', async () => {
+  const STORE = freshStore();
+  const p = await purchases.createPurchase(STORE, { supplierName: 'التاجر', paymentType: 'credit' }, MANAGER);
+  const { product, item } = await purchases.addPurchaseItem(
+    STORE, p.id, { newProduct: { nameAr: 'رز' }, quantity: 5, costPrice: 1000, retailPct: 20, expiresOn: EXP }, MANAGER, saveProduct,
+  );
+  await purchases.addPayment(STORE, p.id, { amount: 3000 }, MANAGER);
+  await purchases.setPurchaseStatus(STORE, p.id, 'closed');
+  const corrected = await purchases.removePurchaseItem(STORE, p.id, item.id, { password: '1984' }, MANAGER);
+  assert.deepEqual([corrected.status, corrected.total, corrected.paid, corrected.remaining, corrected.payments.length], ['closed', 0, 3000, 0, 1]);
+  assert.equal((await market.getStoreProduct(STORE, product.id)).stockQuantity, 0);
+});
+
 test('عدة دفعات بسعر مؤجَّل: حذف أي صنف ينقص قطعه فقط، والحذف المكرر لا يرجع الكمية مرتين', async () => {
   const STORE = freshStore();
   const p0 = await purchases.createPurchase(STORE, { supplierName: 'أ' + 'حمد' }, MANAGER);
@@ -279,10 +300,10 @@ test('عدة دفعات بسعر مؤجَّل: حذف أي صنف ينقص قط�
   const b = await purchases.addPurchaseItem(STORE, p2.id, item, MANAGER);
   assert.deepEqual([b.product.stockQuantity, b.product.nextPrice.oldQtyLeft], [20, 10]);
 
-  await purchases.removePurchaseItem(STORE, p1.id, a.item.id);
+  await purchases.removePurchaseItem(STORE, p1.id, a.item.id, { password: '1984' }, MANAGER);
   let now = await market.getStoreProduct(STORE, product.id);
   assert.deepEqual([now.stockQuantity, now.nextPrice.oldQtyLeft, now.price], [15, 10, 1250]);
-  await assert.rejects(purchases.removePurchaseItem(STORE, p1.id, a.item.id), /غير موجود|حُذف/);
+  await assert.rejects(purchases.removePurchaseItem(STORE, p1.id, a.item.id, { password: '1984' }, MANAGER), /غير موجود|حُذف/);
   now = await market.getStoreProduct(STORE, product.id);
   assert.equal(now.stockQuantity, 15);
 
@@ -293,7 +314,7 @@ test('عدة دفعات بسعر مؤجَّل: حذف أي صنف ينقص قط�
   );
   assert.equal((await purchases.priceCheck(STORE, product.id, 1400)).canLayer, false);
 
-  await purchases.removePurchaseItem(STORE, p2.id, b.item.id);
+  await purchases.removePurchaseItem(STORE, p2.id, b.item.id, { password: '1984' }, MANAGER);
   now = await market.getStoreProduct(STORE, product.id);
   assert.deepEqual([now.stockQuantity, now.nextPrice], [10, undefined]);
 });
@@ -364,7 +385,7 @@ test('قائمة شراء: منتج بالوزن يُشترى بالكيلو و�
   // تغيير النوع والمخزون غير صفر مرفوض.
   await assert.rejects(market.setScaleCode(STORE, r.product.id, ''), /صفّر مخزون/);
   // حذف الصنف يُرجع الكيلوات بالغرام.
-  await purchases.removePurchaseItem(STORE, p.id, more.item.id);
+  await purchases.removePurchaseItem(STORE, p.id, more.item.id, { password: '1984' }, MANAGER);
   assert.equal((await market.getStoreProduct(STORE, r.product.id)).stockQuantity, 5000);
 });
 

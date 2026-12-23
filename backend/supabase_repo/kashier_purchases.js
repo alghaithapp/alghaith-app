@@ -639,28 +639,37 @@ async function addPurchaseItem(merchantPhone, purchaseId, input = {}, actor, sav
   return { item: mapItem(item), product: created, total, priceMode: 'unified' };
 }
 
-/** حذف صنف أُدخل بالخطأ (القائمة مفتوحة): تُرجع كميته من المخزون. */
-async function removePurchaseItem(merchantPhone, purchaseId, itemId) {
+/** حذف صنف من قائمة مفتوحة أو منتهية بكلمة المرور، وإرجاع كميته من المخزون. */
+async function removePurchaseItem(merchantPhone, purchaseId, itemId, input = {}, actor) {
   const store = await market.requirePosStore(merchantPhone);
-  const purchase = await assertOpen(store.phone, purchaseId);
-  const item = await run(
-    db().from('kashier_purchase_items').select('*').eq('id', String(itemId || '')).eq('purchase_id', purchase.id).maybeSingle(),
-  );
-  if (!item) throw new KashierError('الصنف غير موجود في القائمة.', 404);
-  // الحذف أولاً: ضغطتان متتاليتان لا تُرجعان الكمية مرتين.
-  const deleted = await run(
-    db().from('kashier_purchase_items').delete().eq('id', item.id).eq('purchase_id', purchase.id).select('id'),
-  );
-  if (!deleted?.length) throw new KashierError('الصنف حُذف من قبل.', 409);
-  const unit = await market
-    .getStoreProduct(store.phone, item.product_id)
-    .then(stockUnit)
-    .catch(() => 1);
-  const stockQty = Number(item.qty || 0) * unit;
-  await market.removeReceivedStock(store.phone, item.product_id, stockQty, item.expires_on);
-  if (item.price_mode === 'layered') await market.reducePendingPrice(store.phone, item.product_id, stockQty);
-  await recomputeTotal(purchase);
-  return getPurchase(store.phone, purchase.id);
+  if (String(input.password ?? '').trim() !== PURCHASE_PASSWORD) {
+    throw Object.assign(new KashierError('كلمة المرور غير صحيحة.', 403), { code: 'PURCHASE_DELETE_PASSWORD' });
+  }
+  return market.withStoreProductLock(store.phone, async () => {
+    const purchase = await loadPurchaseRow(store.phone, purchaseId);
+    const item = await run(
+      db().from('kashier_purchase_items').select('*').eq('id', String(itemId || '')).eq('purchase_id', purchase.id).maybeSingle(),
+    );
+    if (!item) throw new KashierError('الصنف غير موجود في القائمة.', 404);
+    const product = await market.getStoreProduct(store.phone, item.product_id);
+    const stockQty = Number(item.qty || 0) * stockUnit(product);
+    // الحذف المشروط بوجود الصف يمنع إرجاع الكمية مرتين عند تكرار الطلب.
+    const deleted = await run(
+      db().from('kashier_purchase_items').delete().eq('id', item.id).eq('purchase_id', purchase.id).select('id'),
+    );
+    if (!deleted?.length) throw new KashierError('الصنف حُذف من قبل.', 409);
+    await market.removeReceivedStock(store.phone, item.product_id, stockQty, item.expires_on);
+    if (item.price_mode === 'layered') await market.reducePendingPrice(store.phone, item.product_id, stockQty);
+    await recomputeTotal(purchase);
+    await market.notify(store.phone, {
+      kind: 'stock',
+      text: `حذف ${actor?.name || 'موظف'} الصنف «${item.product_name}» من قائمة الشراء بتاريخ ${purchase.invoice_date}`,
+      roles: ['manager', 'stock'],
+      by: actor?.key,
+      productId: String(item.product_id),
+    });
+    return getPurchase(store.phone, purchase.id);
+  });
 }
 
 // ── حذف منتج أُضيف بالخطأ ─────────────────────────────────────────────────
