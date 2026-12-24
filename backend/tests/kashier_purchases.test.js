@@ -490,6 +490,7 @@ test('حذف منتج أُضيف بالخطأ: من المنتجات والقا�
   assert.ok(after.items.every((i) => i.productId !== wrong.id));
   assert.equal(tables.merchant_products.some((p) => p.id === wrong.id), false);
   const config = tables.merchant_profiles[0].pos_config;
+  assert.equal(config.productDeletionRevision, 1);
   for (const key of ['stockAlerts', 'expiry', 'pricing']) {
     assert.equal(wrong.id in config[key].byProduct, false, key);
     assert.equal(good.id in config[key].byProduct, true, key);
@@ -516,3 +517,15 @@ test('حذف قائمة الشراء يتطلب كلمة المرور ويرجع
   assert.equal((await market.getStoreProduct(STORE,entry.product.id)).stockQuantity,0);
   await assert.rejects(purchases.getPurchase(STORE,purchase.id));
 });
+
+test('استكمال الصلاحية من قائمة التاجر يحفظ تاريخ الدفعة ويرجعها عند الحذف', async () => {
+  const STORE=freshStore();
+  const list=await purchases.createPurchase(STORE,{supplierName:'تجربة صلاحية القائمة'},MANAGER);
+  const entry=await purchases.addPurchaseItem(STORE,list.id,{newProduct:{nameAr:'بسكويت',subCategory:'food_items',deferBarcode:true},quantity:6,costPrice:1000,retailPct:15,deferExpiry:true},MANAGER,saveProduct);
+  const updated=await purchases.completePurchaseItemExpiry(STORE,list.id,entry.item.id,{expiresOn:EXP});
+  assert.equal(updated.items[0].expiresOn,EXP);
+  assert.equal((await market.getStoreProduct(STORE,entry.product.id)).expiry.batches[0].qty,6);
+  await purchases.deletePurchase(STORE,list.id,{password:'1984'},MANAGER);
+  assert.equal((await market.getStoreProduct(STORE,entry.product.id)).stockQuantity,0);
+});
+

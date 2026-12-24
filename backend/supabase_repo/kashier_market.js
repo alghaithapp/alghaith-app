@@ -1115,7 +1115,7 @@ const SYNC_MAX_CHANGES = 500;
 
 /** يتغيّر عندما يجب على الأجهزة إعادة تحميل كل المنتجات (يوم جديد أو تغيّر الحدود العامة). */
 function syncStamp(store, today = baghdadToday()) {
-  return `${today}|${store.stockAlerts?.defaultAt ?? ''}|${store.expiry?.warnDays ?? ''}`;
+  return `${today}|${store.stockAlerts?.defaultAt ?? ''}|${store.expiry?.warnDays ?? ''}|${store.config?.productDeletionRevision ?? ''}`;
 }
 
 /**
@@ -1419,6 +1419,7 @@ async function removeProduct(store, product, actor = actorOf(null)) {
   if (error) throw error;
   if (!data?.length) throw new KashierError('المنتج حُذف من قبل.', 409);
   await updatePosConfig(store.phone, (config) => {
+    config.productDeletionRevision = Number(config.productDeletionRevision || 0) + 1;
     for (const key of ['stockAlerts', 'expiry', 'pricing', 'scale']) {
       if (config[key]?.byProduct) delete config[key].byProduct[product.id];
     }
