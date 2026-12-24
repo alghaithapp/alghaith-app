@@ -405,6 +405,25 @@ test('إدخال ذكي: المنتج يدخل المخزون ويبقى الب�
   assert.equal(updated.stockQuantity, 24);
 });
 
+test('الإدخال الذكي يؤجل الصلاحية للدفعة الجديدة ثم يسجلها من المنتج', async () => {
+  const STORE = freshStore();
+  const p = await purchases.createPurchase(STORE, { supplierName: 'تاجر الصلاحية المؤجلة' }, MANAGER);
+  const base = { newProduct: { nameAr: 'بسكويت', subCategory: 'food_items', deferBarcode: true }, quantity: 10, costPrice: 1000, retailPct: 15 };
+  await assert.rejects(purchases.addPurchaseItem(STORE, p.id, base, MANAGER, saveProduct));
+  const first = await purchases.addPurchaseItem(STORE, p.id, { ...base, deferExpiry: true }, MANAGER, saveProduct);
+  assert.equal(first.item.expiresOn, null);
+  assert.equal(first.product.stockQuantity, 10);
+  assert.equal(first.product.expiry, undefined);
+  const dated = await market.setExpiryBatches(STORE, first.product.id, [{ on: EXP, qty: 10 }]);
+  assert.equal(dated.expiry.batches[0].qty, 10);
+  const second = await purchases.addPurchaseItem(STORE, p.id, { productId: first.product.id, quantity: 5, costPrice: 1000, retailPct: 15, deferExpiry: true }, MANAGER);
+  assert.equal(second.item.expiresOn, null);
+  assert.equal(second.product.stockQuantity, 15);
+  assert.equal(second.product.expiry.batches[0].qty, 10);
+  const completed = await market.setExpiryBatches(STORE, first.product.id, [{ on: EXP, qty: 15 }]);
+  assert.equal(completed.expiry.batches[0].qty, 15);
+});
+
 test('قائمة بالدولار: الكلفة تُحوَّل للدينار بسعر الصرف، والدَّين والتسديد بالدولار', async () => {
   const STORE = freshStore();
   await assert.rejects(
@@ -485,4 +504,15 @@ test('حذف منتج أُضيف بالخطأ: من المنتجات والقا�
   await assert.rejects(purchases.deleteProduct(STORE, good.id, MANAGER), /قائمة منتهية/);
   assert.equal((await purchases.getPurchase(STORE, list.id)).items.length, 3);
   assert.equal(tables.merchant_products.length, 3);
+});
+
+test('حذف قائمة الشراء يتطلب كلمة المرور ويرجع المخزون', async () => {
+  const STORE = freshStore();
+  const purchase = await purchases.createPurchase(STORE, { supplierName:'تاجر تجربة الحذف' }, MANAGER);
+  const entry = await purchases.addPurchaseItem(STORE, purchase.id, {newProduct:{nameAr:'تجربة حذف',subCategory:'home_goods'},quantity:8,costPrice:1000,retailPct:15}, MANAGER, saveProduct);
+  await assert.rejects(purchases.deletePurchase(STORE,purchase.id,{password:'wrong'},MANAGER),/كلمة المرور/);
+  assert.equal((await market.getStoreProduct(STORE,entry.product.id)).stockQuantity,8);
+  await purchases.deletePurchase(STORE,purchase.id,{password:'1984'},MANAGER);
+  assert.equal((await market.getStoreProduct(STORE,entry.product.id)).stockQuantity,0);
+  await assert.rejects(purchases.getPurchase(STORE,purchase.id));
 });

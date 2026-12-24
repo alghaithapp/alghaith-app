@@ -975,6 +975,30 @@ function purchaseRoute(method, path, handler, { manager = false } = {}) {
   });
 }
 
+router.post('/ai/agent', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    await market.requirePosStore(phone);
+    return res.json(await require('../supabase_repo/kashier_invoice_ai').planCashierAction(req.body || {}));
+  } catch (error) { return sendError(res, error, 'cashier agent'); }
+});
+router.post('/ai/inspect', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    await market.requirePosStore(phone);
+    return res.json(await require('../supabase_repo/kashier_invoice_ai').inspectCashierImage(req.body || {}));
+  } catch (error) { return sendError(res, error, 'cashier image'); }
+});
+router.post('/ai/photo', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone || !requireProductEditor(req, res)) return;
+    await market.requirePosStore(phone);
+    return res.json(await require('../supabase_repo/kashier_invoice_ai').matchProductPhoto(req.body || {}));
+  } catch (error) { return sendError(res, error, 'cashier product photo'); }
+});
 purchaseRoute('get', '/suppliers', (phone) => purchases.listSuppliers(phone));
 purchaseRoute('get', '/purchases', (phone, req) =>
   purchases.listPurchases(phone, { supplierId: req.query.supplierId, status: req.query.status }),
@@ -991,6 +1015,7 @@ purchaseRoute('post', '/purchases/ai/clarify', async (phone, req) => {
   await market.requirePosStore(phone);
   return require('../supabase_repo/kashier_invoice_ai').clarifyInvoice(req.body || {});
 });
+purchaseRoute('delete', '/purchases/:id', (phone, req, actor) => purchases.deletePurchase(phone, req.params.id, req.body || {}, actor));
 purchaseRoute('get', '/purchases/:id', (phone, req) => purchases.getPurchase(phone, req.params.id));
 // طريقة الدفع وموعد التسديد تغيّر ديون التاجر: للمدير فقط.
 purchaseRoute('put', '/purchases/:id', (phone, req) => purchases.updatePurchase(phone, req.params.id, req.body || {}), {
@@ -1007,6 +1032,7 @@ purchaseRoute('post', '/purchases/:id/items', (phone, req, actor) => {
   const { saveMerchantProduct } = require('../supabase_repo/merchants');
   return purchases.addPurchaseItem(phone, req.params.id, req.body || {}, actor, saveMerchantProduct);
 });
+purchaseRoute('put', '/purchases/:id/items/:itemId/expiry', (phone, req) => purchases.completePurchaseItemExpiry(phone, req.params.id, req.params.itemId, req.body || {}));
 purchaseRoute('delete', '/purchases/:id/items/:itemId', (phone, req, actor) =>
   purchases.removePurchaseItem(phone, req.params.id, req.params.itemId, req.body || {}, actor),
 );
@@ -1362,3 +1388,6 @@ router.put('/staff/:id', async (req, res) => {
 });
 
 module.exports = router;
+
+
+

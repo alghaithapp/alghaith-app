@@ -494,14 +494,15 @@ async function addPurchaseItem(merchantPhone, purchaseId, input = {}, actor, sav
   const cost = currency === 'USD' ? costFromUsd(costUsd, Number(purchase.exchange_rate || 0)) : posConfig.cleanCost(input.costPrice);
   // كل التحقق قبل أي كتابة: لا يتغيّر السعر ثم يفشل الاستلام.
   // الصلاحية للغذائية فقط (المنزلية بلا صلاحية).
-  let expiresOn = input.productId ? null : market.expiryFor(market.cleanDepartment(input.newProduct?.subCategory), input.expiresOn);
+  const deferExpiry = input.deferExpiry === true;
+  let expiresOn = input.productId ? null : market.expiryFor(market.cleanDepartment(input.newProduct?.subCategory), input.expiresOn, deferExpiry);
   const built = posConfig.buildProductPricing({ cost, retailPct: input.retailPct, wholesalePct: input.wholesalePct });
 
   let product;
   let priceMode = null;
   if (input.productId) {
     product = await market.getStoreProduct(store.phone, input.productId);
-    expiresOn = market.expiryFor(product.subCategory, input.expiresOn);
+    expiresOn = market.expiryFor(product.subCategory, input.expiresOn, deferExpiry);
     // بالوزن: الكمية في القائمة بالكيلو والمخزون بالغرام.
     const stockQty = quantity * stockUnit(product);
     const check = await priceCheck(store.phone, product.id, cost);
@@ -561,7 +562,7 @@ async function addPurchaseItem(merchantPhone, purchaseId, input = {}, actor, sav
         .maybeSingle(),
     );
     try {
-      const result = await market.receiveStock(store.phone, product.id, stockQty, { expiresOn, actor });
+      const result = await market.receiveStock(store.phone, product.id, stockQty, { expiresOn, deferExpiry, actor });
       product = result.product;
     } catch (error) {
       await run(db().from('kashier_purchase_items').delete().eq('id', item.id));
@@ -600,6 +601,7 @@ async function addPurchaseItem(merchantPhone, purchaseId, input = {}, actor, sav
       scaleCode: np.scaleCode || undefined,
       quantity: quantity * newUnit,
       expiresOn,
+      deferExpiry,
       costPrice: cost,
       retailPct: input.retailPct,
       wholesalePct: input.wholesalePct,
@@ -670,6 +672,49 @@ async function removePurchaseItem(merchantPhone, purchaseId, itemId, input = {},
       productId: String(item.product_id),
     });
     return getPurchase(store.phone, purchase.id);
+  });
+}
+
+async function completePurchaseItemExpiry(merchantPhone, purchaseId, itemId, input = {}) {
+  const store = await market.requirePosStore(merchantPhone);
+  return market.withStoreProductLock(store.phone, async () => {
+    const purchase = await loadPurchaseRow(store.phone, purchaseId);
+    const item = await run(db().from('kashier_purchase_items').select('*').eq('id', String(itemId)).eq('purchase_id', purchase.id).maybeSingle());
+    if (!item) throw new KashierError('الصنف غير موجود.', 404);
+    if (item.expires_on) throw new KashierError('تاريخ هذه الدفعة مسجل مسبقاً.', 409);
+    const date = posConfig.cleanExpiryDate(input.expiresOn);
+    const product = await market.getStoreProduct(store.phone, item.product_id);
+    const existing = (product.expiry?.batches || []).map(b => ({on:b.on,qty:b.qty}));
+    const pending = Number(product.stockQuantity || 0) - existing.reduce((sum,b) => sum+b.qty,0);
+    const qty = Number(item.qty) * stockUnit(product);
+    if (pending < qty) throw new KashierError('الكمية غير المسجلة الصلاحية أقل من كمية الدفعة. راجع المنتج والمخزون.', 409);
+    await market.setExpiryBatches(store.phone, product.id, posConfig.addBatch(existing,date,qty));
+    await run(db().from('kashier_purchase_items').update({expires_on:date}).eq('id',item.id).eq('purchase_id',purchase.id));
+    return getPurchase(store.phone,purchase.id);
+  });
+}
+
+/** حذف قائمة تجريبية أو خاطئة مع إرجاع أصنافها من المخزون. */
+async function deletePurchase(merchantPhone, purchaseId, input = {}, actor) {
+  const store = await market.requirePosStore(merchantPhone);
+  if (String(input.password ?? '').trim() !== PURCHASE_PASSWORD) throw new KashierError('كلمة المرور غير صحيحة.', 403);
+  const purchase = await getPurchase(store.phone, purchaseId);
+  if (purchase.payments?.length) throw new KashierError('القائمة تحتوي دفعات مالية مسجلة. يجب تسوية الدفعات قبل حذفها.', 409);
+  const quantities = new Map();
+  for (const item of purchase.items || []) {
+    const product = await market.getStoreProduct(store.phone, item.productId);
+    const qty = Number(item.qty) * stockUnit(product);
+    const total = (quantities.get(product.id) || 0) + qty;
+    if (Number(product.stockQuantity || 0) < total) throw new KashierError('لا تكفي كمية المخزون الحالية لحذف القائمة.', 409);
+    quantities.set(product.id, total);
+  }
+  for (const item of purchase.items || []) await removePurchaseItem(store.phone, purchase.id, item.id, input, actor);
+  return market.withStoreProductLock(store.phone, async () => {
+    const current = await getPurchase(store.phone, purchase.id);
+    if (current.items?.length || current.payments?.length) throw new KashierError('تغيرت القائمة أثناء الحذف. أعد المحاولة.', 409);
+    const deleted = await run(db().from('kashier_purchases').delete().eq('id', purchase.id).eq('merchant_phone', store.phone).select('id'));
+    if (!deleted?.length) throw new KashierError('القائمة غير موجودة.', 404);
+    return { deleted: true, id: purchase.id };
   });
 }
 
@@ -816,8 +861,12 @@ module.exports = {
   priceCheck,
   addPurchaseItem,
   removePurchaseItem,
+  deletePurchase,
+  completePurchaseItemExpiry,
   deleteProduct,
   addPayment,
   duePayments,
   remainingOf,
 };
+
+

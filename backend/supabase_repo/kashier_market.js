@@ -1571,8 +1571,9 @@ function cleanDepartment(raw, fallback = 'food_items') {
 }
 
 /** الصلاحية للغذائية فقط (إجبارية)؛ المنزلية بلا صلاحية. */
-function expiryFor(subCategory, raw) {
+function expiryFor(subCategory, raw, deferExpiry = false) {
   if (String(subCategory || '') === 'home_goods') return null;
+  if (deferExpiry === true && (raw == null || raw === '')) return null;
   return cleanNewExpiry(raw);
 }
 
@@ -1652,7 +1653,7 @@ async function createProduct(merchantPhone, input = {}, saveProduct, actor = act
   const quantity = cleanQuantity(input.quantity);
   const subCategory = cleanDepartment(input.subCategory);
   const wanted = cleanBarcode(input.barcode);
-  const expiresOn = expiryFor(subCategory, input.expiresOn);
+  const expiresOn = expiryFor(subCategory, input.expiresOn, input.deferExpiry);
   // حد نفاد الكمية الخاص بهذا المنتج (فارغ = الحد العام).
   const lowStockAt =
     input.lowStockAt === undefined || input.lowStockAt === null || input.lowStockAt === '' ? null : cleanAlertAt(input.lowStockAt);
@@ -1706,7 +1707,7 @@ async function createProduct(merchantPhone, input = {}, saveProduct, actor = act
 }
 
 /** استلام بضاعة لمنتج موجود: تُضاف الكمية إلى المخزون، مع تاريخ انتهائها إن وُجد. */
-async function receiveStock(merchantPhone, productId, rawQuantity, { expiresOn: rawExpiry, actor = actorOf(null) } = {}) {
+async function receiveStock(merchantPhone, productId, rawQuantity, { expiresOn: rawExpiry, deferExpiry = false, actor = actorOf(null) } = {}) {
   const store = await requirePosStore(merchantPhone);
   const quantity = cleanQuantity(rawQuantity, { min: 1 });
   let expiresOn;
@@ -1721,7 +1722,7 @@ async function receiveStock(merchantPhone, productId, rawQuantity, { expiresOn: 
       .maybeSingle();
     if (error) throw error;
     if (!row) throw new KashierError('المنتج غير موجود في متجرك.', 404);
-    if (expiresOn === undefined) expiresOn = expiryFor(row.sub_category, rawExpiry);
+    if (expiresOn === undefined) expiresOn = expiryFor(row.sub_category, rawExpiry, deferExpiry);
     const current = row.stock_quantity === null || row.stock_quantity === undefined ? null : Number(row.stock_quantity);
     const next = (current || 0) + quantity;
     if (next > 1_000_000) throw new KashierError('الكمية كبيرة جداً.');
