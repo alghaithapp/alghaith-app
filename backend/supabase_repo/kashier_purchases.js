@@ -594,6 +594,7 @@ async function addPurchaseItem(merchantPhone, purchaseId, input = {}, actor, sav
     {
       nameAr: np.nameAr,
       barcode: np.barcode,
+      deferBarcode: np.deferBarcode === true,
       subCategory: np.subCategory,
       sectionId: np.sectionId,
       scaleCode: np.scaleCode || undefined,

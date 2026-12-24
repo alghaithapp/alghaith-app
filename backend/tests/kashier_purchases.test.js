@@ -389,6 +389,22 @@ test('قائمة شراء: منتج بالوزن يُشترى بالكيلو و�
   assert.equal((await market.getStoreProduct(STORE, r.product.id)).stockQuantity, 5000);
 });
 
+test('إدخال ذكي: المنتج يدخل المخزون ويبقى الباركود فارغاً حتى تعيينه', async () => {
+  const STORE = freshStore();
+  const p = await purchases.createPurchase(STORE, { supplierName: 'تاجر الإدخال الذكي' }, MANAGER);
+  const { product, item } = await purchases.addPurchaseItem(STORE, p.id, {
+    newProduct: { nameAr: 'صنف من صورة القائمة', subCategory: 'home_goods', deferBarcode: true },
+    quantity: 24, costPrice: 1000, retailPct: 25, wholesalePct: 15,
+  }, MANAGER, saveProduct);
+  assert.equal(product.barcode, '');
+  assert.equal(item.barcode, '');
+  assert.equal(product.stockQuantity, 24);
+  const generated = await market.generateFreeBarcode(await market.getStore(STORE));
+  const updated = await market.updateProduct(STORE, product.id, { barcode: generated }, MANAGER);
+  assert.equal(updated.barcode, generated);
+  assert.equal(updated.stockQuantity, 24);
+});
+
 test('قائمة بالدولار: الكلفة تُحوَّل للدينار بسعر الصرف، والدَّين والتسديد بالدولار', async () => {
   const STORE = freshStore();
   await assert.rejects(

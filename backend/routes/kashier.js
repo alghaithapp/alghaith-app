@@ -752,6 +752,17 @@ router.put('/products/:id', async (req, res) => {
   }
 });
 
+router.post('/products/:id/generate-barcode', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone || !requireProductEditor(req, res)) return;
+    const store = await market.requirePosStore(phone);
+    await market.getStoreProduct(store.phone, req.params.id);
+    // اقتراح باركود فقط؛ الحفظ من بطاقة المنتج بعد موافقة الموظف.
+    return res.json({ barcode: await market.generateFreeBarcode(store) });
+  } catch (error) { return sendError(res, error, 'generate product barcode'); }
+});
+
 /** صورة المنتج: من حاسوب الكاشير أو من هاتف موظف الإدخال/المدير. */
 router.post('/products/:id/image', async (req, res) => {
   try {
@@ -972,6 +983,10 @@ purchaseRoute('post', '/purchases', (phone, req, actor) => purchases.createPurch
 purchaseRoute('get', '/purchases/price-check', (phone, req) =>
   purchases.priceCheck(phone, req.query.productId, req.query.cost),
 );
+purchaseRoute('post', '/purchases/ai/analyze', async (phone, req) => {
+  await market.requirePosStore(phone);
+  return require('../supabase_repo/kashier_invoice_ai').analyzeInvoice(req.body?.image);
+});
 purchaseRoute('get', '/purchases/:id', (phone, req) => purchases.getPurchase(phone, req.params.id));
 // طريقة الدفع وموعد التسديد تغيّر ديون التاجر: للمدير فقط.
 purchaseRoute('put', '/purchases/:id', (phone, req) => purchases.updatePurchase(phone, req.params.id, req.body || {}), {

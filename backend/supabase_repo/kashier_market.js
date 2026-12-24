@@ -1663,6 +1663,7 @@ async function createProduct(merchantPhone, input = {}, saveProduct, actor = act
   const created = await withStoreProductLock(store.phone, async () => {
     let barcode = wanted;
     if (barcode) await assertBarcodeFreeInStore(store, barcode);
+    else if (input.deferBarcode === true) barcode = null;
     else barcode = await generateFreeBarcode(store);
     const saved = await saveProduct(store.phone, {
       name_ar: nameAr,
