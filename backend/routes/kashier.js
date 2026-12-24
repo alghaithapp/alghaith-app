@@ -987,6 +987,10 @@ purchaseRoute('post', '/purchases/ai/analyze', async (phone, req) => {
   await market.requirePosStore(phone);
   return require('../supabase_repo/kashier_invoice_ai').analyzeInvoice(req.body?.image);
 });
+purchaseRoute('post', '/purchases/ai/clarify', async (phone, req) => {
+  await market.requirePosStore(phone);
+  return require('../supabase_repo/kashier_invoice_ai').clarifyInvoice(req.body || {});
+});
 purchaseRoute('get', '/purchases/:id', (phone, req) => purchases.getPurchase(phone, req.params.id));
 // طريقة الدفع وموعد التسديد تغيّر ديون التاجر: للمدير فقط.
 purchaseRoute('put', '/purchases/:id', (phone, req) => purchases.updatePurchase(phone, req.params.id, req.body || {}), {
