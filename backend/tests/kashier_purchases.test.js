@@ -901,3 +901,25 @@ test('one purchase batch creates a new product, receives an existing product and
   await assert.rejects(purchases.previewPurchaseBatch(store,{...plan,operations:[{kind:'correct',itemId:corrected.item.id,patch:{qty:4,paymentMethod:'cash'}}]}));
   await assert.rejects(purchases.deletePurchase(store,invoice.id,{password:'1984'},MANAGER),{code:'PURCHASE_NOT_EMPTY'});
 });
+
+test('supplier deletion requires confirmation, password, ownership and no linked purchases', async () => {
+  const store = freshStore();
+  tables.kashier_suppliers = [
+    { id: 'empty', merchant_phone: store, name: 'Empty' },
+    { id: 'linked', merchant_phone: store, name: 'Linked' },
+    { id: 'foreign', merchant_phone: '+964999999', name: 'Foreign' },
+  ];
+  tables.kashier_purchases = [{ id: 'list', merchant_phone: store, supplier_id: 'linked', total: 100, paid: 0 }];
+  assert.equal((await purchases.previewSupplierDeletion(store, 'empty')).eligible, true);
+  assert.equal((await purchases.previewSupplierDeletion(store, 'linked')).eligible, false);
+  const password = process.env.KASHIER_PURCHASE_PASSWORD || '1984';
+  await assert.rejects(purchases.deleteSupplier(store, 'empty', { confirmed: true, password: 'wrong' }));
+  await assert.rejects(purchases.deleteSupplier(store, 'empty', { password }));
+  await assert.rejects(purchases.deleteSupplier(store, 'linked', { confirmed: true, password }));
+  await assert.rejects(purchases.deleteSupplier(store, 'foreign', { confirmed: true, password }));
+  assert.equal(tables.kashier_suppliers.length, 3);
+  assert.equal((await purchases.deleteSupplier(store, 'empty', { confirmed: true, password })).deleted, true);
+  assert.equal(tables.kashier_suppliers.length, 2);
+  assert.equal(tables.kashier_purchases.length, 1);
+  await assert.rejects(purchases.deleteSupplier(store, 'empty', { confirmed: true, password }));
+});

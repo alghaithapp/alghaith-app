@@ -225,6 +225,35 @@ async function updateSupplier(merchantPhone, supplierId, input = {}) {
   return { id: String(data.id), name: String(data.name), phone: String(data.phone || '') };
 }
 
+/** Read-only check. All supplier balances derive from its purchase lists. */
+async function previewSupplierDeletion(merchantPhone, supplierId) {
+  const store = await market.requirePosStore(merchantPhone);
+  const supplier = await run(db().from('kashier_suppliers').select('id,name,phone')
+    .eq('merchant_phone', store.phone).eq('id', String(supplierId)).maybeSingle());
+  if (!supplier) throw new KashierError('التاجر غير موجود.', 404);
+  const linked = await run(db().from('kashier_purchases').select('id')
+    .eq('supplier_id', supplier.id).limit(1));
+  return { id: String(supplier.id), name: supplier.name, phone: supplier.phone || '', eligible: !linked.length };
+}
+
+async function deleteSupplier(merchantPhone, supplierId, input = {}) {
+  requirePurchaseEditPassword(input);
+  if (input.confirmed !== true) throw new KashierError('يجب تأكيد حذف التاجر.', 400);
+  const store = await market.requirePosStore(merchantPhone);
+  return market.withStoreProductLock(`purchase-create:${store.phone}:${supplierId}`, async () => {
+    const supplier = await previewSupplierDeletion(store.phone, supplierId);
+    const blocked = () => Object.assign(new KashierError('لا يمكن حذف التاجر لوجود قوائم مشتريات مرتبطة به. يجب تسويتها وحذفها أولاً.', 409), { code: 'SUPPLIER_HAS_PURCHASES' });
+    if (!supplier.eligible) throw blocked();
+    // The restrictive database foreign key also protects against concurrent list creation.
+    const { data, error } = await db().from('kashier_suppliers').delete()
+      .eq('merchant_phone', store.phone).eq('id', supplier.id).select('id');
+    if (error?.code === '23503') throw blocked();
+    if (error) throw dbError(error);
+    if (!data?.length) throw new KashierError('التاجر غير موجود.', 404);
+    return { deleted: true, id: supplier.id, name: supplier.name };
+  });
+}
+
 /** التجار مع عدد القوائم ومجموعها والمتبقي عليها. */
 async function listSuppliers(merchantPhone) {
   const store = await market.requirePosStore(merchantPhone);
@@ -1367,6 +1396,8 @@ module.exports = {
   listSuppliers,
   authorizeSupplierEdit,
   updateSupplier,
+  previewSupplierDeletion,
+  deleteSupplier,
   listPurchases,
   getPurchase,
   createPurchase,

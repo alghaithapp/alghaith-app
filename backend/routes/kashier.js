@@ -1008,6 +1008,8 @@ purchaseRoute('post', '/accounting/reversals', (phone, req, actor) => accounting
 purchaseRoute('get', '/suppliers', (phone) => purchases.listSuppliers(phone));
 purchaseRoute('post', '/suppliers/:id/edit-authorize', (phone, req) => purchases.authorizeSupplierEdit(phone, req.params.id, req.body || {}));
 purchaseRoute('put', '/suppliers/:id', (phone, req) => purchases.updateSupplier(phone, req.params.id, req.body || {}));
+purchaseRoute('get', '/suppliers/:id/delete-preview', (phone, req) => purchases.previewSupplierDeletion(phone, req.params.id), { manager: true });
+purchaseRoute('delete', '/suppliers/:id', (phone, req) => purchases.deleteSupplier(phone, req.params.id, req.body || {}), { manager: true });
 purchaseRoute('get', '/purchases', (phone, req) =>
   purchases.listPurchases(phone, { supplierId: req.query.supplierId, status: req.query.status }),
 );
