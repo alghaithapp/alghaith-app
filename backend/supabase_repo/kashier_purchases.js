@@ -742,14 +742,12 @@ function requirePurchaseEditPassword(input) {
   }
 }
 
-async function authorizeCatalogEdit(merchantPhone, productId, input = {}) {
-  requirePurchaseEditPassword(input);
+async function authorizeCatalogEdit(merchantPhone, productId) {
   await market.getStoreProduct(merchantPhone, productId);
   return { authorized: true };
 }
 
 async function updateCatalogGrid(merchantPhone, productId, input = {}, actor) {
-  requirePurchaseEditPassword(input);
   const store = await market.requirePosStore(merchantPhone);
   return market.withStoreProductLock(store.phone, async () => {
     const product = await market.getStoreProduct(store.phone, productId);
@@ -801,8 +799,7 @@ async function updateCatalogGrid(merchantPhone, productId, input = {}, actor) {
   });
 }
 
-async function authorizePurchaseEdit(merchantPhone, purchaseId, input = {}) {
-  requirePurchaseEditPassword(input);
+async function authorizePurchaseEdit(merchantPhone, purchaseId) {
   const store = await market.requirePosStore(merchantPhone);
   await loadPurchaseRow(store.phone, purchaseId);
   return { authorized: true };
@@ -810,7 +807,6 @@ async function authorizePurchaseEdit(merchantPhone, purchaseId, input = {}) {
 
 /** تعديل سطر الشراء: القيم المحاسبية والكمية وتفاصيل المنتج. */
 async function updatePurchaseItemDetails(merchantPhone, purchaseId, itemId, input = {}, actor = market.actorOf(null)) {
-  requirePurchaseEditPassword(input);
   const store = await market.requirePosStore(merchantPhone);
   return market.withStoreProductLock(store.phone, async () => {
     const purchase = await loadPurchaseRow(store.phone, purchaseId);

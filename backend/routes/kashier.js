@@ -1000,7 +1000,7 @@ router.post('/ai/photo', async (req, res) => {
   } catch (error) { return sendError(res, error, 'cashier product photo'); }
 });
 purchaseRoute('get', '/products/:id/latest-receipt', (phone, req) => purchases.latestReceiptQuantity(phone, req.params.id));
-purchaseRoute('post', '/products/:id/grid-authorize', (phone, req) => purchases.authorizeCatalogEdit(phone, req.params.id, req.body || {}));
+purchaseRoute('post', '/products/:id/grid-authorize', (phone, req) => purchases.authorizeCatalogEdit(phone, req.params.id));
 purchaseRoute('put', '/products/:id/grid', (phone, req, actor) => purchases.updateCatalogGrid(phone, req.params.id, req.body || {}, actor));
 purchaseRoute('get', '/accounting', (phone, req) => accounting.report(phone, req.query || {}), { manager: true });
 purchaseRoute('post', '/accounting/entries', (phone, req, actor) => accounting.postEntry(phone, req.body || {}, actor), { manager: true });
@@ -1040,10 +1040,10 @@ purchaseRoute('post', '/purchases/:id/items', (phone, req, actor) => {
   const { saveMerchantProduct } = require('../supabase_repo/merchants');
   return purchases.addPurchaseItem(phone, req.params.id, req.body || {}, actor, saveMerchantProduct);
 });
-purchaseRoute('post', '/purchases/:id/edit-authorize', (phone, req) => purchases.authorizePurchaseEdit(phone, req.params.id, req.body || {}));
+purchaseRoute('post', '/purchases/:id/edit-authorize', (phone, req) => purchases.authorizePurchaseEdit(phone, req.params.id));
 purchaseRoute('put', '/purchases/:id/items/:itemId/details', (phone, req, actor) => purchases.updatePurchaseItemDetails(phone, req.params.id, req.params.itemId, req.body || {}, actor));
 purchaseRoute('put', '/purchases/:id/items/:itemId/expiry', async (phone, req) => {
-  await purchases.authorizePurchaseEdit(phone, req.params.id, req.body || {});
+  await purchases.authorizePurchaseEdit(phone, req.params.id);
   return purchases.completePurchaseItemExpiry(phone, req.params.id, req.params.itemId, req.body || {});
 });
 purchaseRoute('delete', '/purchases/:id/items/:itemId', (phone, req, actor) =>

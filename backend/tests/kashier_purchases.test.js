@@ -553,8 +553,7 @@ test('تفاصيل سطر الشراء تحفظ الكراتين والوحدة 
     newProduct: { nameAr: 'اختبار', subCategory: 'home_goods' }, quantity: 24, costPrice: 1000, retailPct: 15
   }, MANAGER, saveProduct);
   const details = { cartons: 2, unit: 'قطعة', notes: '12 في الكارتون' };
-  await assert.rejects(purchases.updatePurchaseItemDetails(store, purchase.id, added.item.id, details), /كلمة المرور/);
-  const saved = await purchases.updatePurchaseItemDetails(store, purchase.id, added.item.id, { ...details, password: '1984' });
+  const saved = await purchases.updatePurchaseItemDetails(store, purchase.id, added.item.id, details);
   assert.deepEqual({ cartons: saved.items[0].cartons, unit: saved.items[0].unit, notes: saved.items[0].notes }, details);
   assert.equal(saved.total, 24000);
   assert.equal(saved.items[0].qty, 24);
@@ -562,15 +561,14 @@ test('تفاصيل سطر الشراء تحفظ الكراتين والوحدة 
   await assert.rejects(purchases.updatePurchaseItemDetails(store, purchase.id, added.item.id, { ...details, cartons: -1, password: '1984' }));
 });
 
-test('تصحيح سطر شراء محمي: الاسم والباركود والكمية والأسعار والدين', async () => {
+test('تصحيح سطر شراء دون كلمة مرور: الاسم والباركود والكمية والأسعار والدين', async () => {
   const store = freshStore();
   const p = await purchases.createPurchase(store, { supplierName: 'تاجر اختبار', paymentType: 'credit' }, MANAGER);
   const added = await purchases.addPurchaseItem(store, p.id, {
     newProduct: { nameAr: 'بسكويت', subCategory: 'home_goods' }, quantity: 24, costPrice: 1000, retailPct: 15
   }, MANAGER, saveProduct);
-  const patch = { password: '1984', productName: 'بسكويت جديد', barcode: '123456789', qty: 20, unitCost: 1200, retailPrice: 1500, wholesalePrice: 1400, cartons: 2, unit: 'قطعة', notes: 'مراجعة' };
-  await assert.rejects(purchases.authorizePurchaseEdit(store, p.id, { password: '1111' }), /كلمة المرور/);
-  assert.equal((await purchases.authorizePurchaseEdit(store, p.id, patch)).authorized, true);
+  const patch = { productName: 'بسكويت جديد', barcode: '123456789', qty: 20, unitCost: 1200, retailPrice: 1500, wholesalePrice: 1400, cartons: 2, unit: 'قطعة', notes: 'مراجعة' };
+  assert.equal((await purchases.authorizePurchaseEdit(store, p.id)).authorized, true);
   const updated = await purchases.updatePurchaseItemDetails(store, p.id, added.item.id, patch);
   assert.equal(updated.total, 24000);
   assert.equal(updated.remaining, 24000);
@@ -636,14 +634,14 @@ test('إنشاء قائمة من صفحة التاجر يتطلب إنهاء ا�
   assert.notEqual(second.id, first.id);
 });
 
-test('تحرير جدول المنتجات محمي ويحفظ الأسعار المباشرة والكمية', async () => {
+test('تحرير جدول المنتجات دون كلمة مرور يحفظ الأسعار المباشرة والكمية', async () => {
   const store = freshStore();
   const p = await purchases.createPurchase(store, { supplierName: 'تاجر', paymentType: 'cash' }, MANAGER);
   const { product } = await purchases.addPurchaseItem(store, p.id, {
     newProduct: { nameAr: 'بسكويت', subCategory: 'home_goods' }, quantity: 6, costPrice: 1000, retailPct: 15
   }, MANAGER, saveProduct);
-  await assert.rejects(purchases.updateCatalogGrid(store, product.id, { nameAr: 'جديد' }, MANAGER), /كلمة المرور/);
-  const saved = await purchases.updateCatalogGrid(store, product.id, { password: '1984', nameAr: 'جديد', price: 1150, costPrice: 1000, wholesalePrice: 1100, stockQuantity: 8, expectedStockQuantity: 6 }, MANAGER);
+  assert.equal((await purchases.authorizeCatalogEdit(store, product.id)).authorized, true);
+  const saved = await purchases.updateCatalogGrid(store, product.id, { nameAr: 'جديد', price: 1150, costPrice: 1000, wholesalePrice: 1100, stockQuantity: 8, expectedStockQuantity: 6 }, MANAGER);
   assert.equal(saved.nameAr, 'جديد');
   assert.equal(saved.price, 1150);
   assert.equal(saved.wholesalePrice, 1100);
