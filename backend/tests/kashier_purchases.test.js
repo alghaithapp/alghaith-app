@@ -650,3 +650,51 @@ test('تحرير جدول المنتجات محمي ويحفظ الأسعار ا
   assert.equal(saved.stockQuantity, 8);
   await assert.rejects(purchases.updateCatalogGrid(store, product.id, { password: '1984', stockQuantity: 9, expectedStockQuantity: 6 }, MANAGER), /تغير مخزون/);
 });
+
+test('المحاسبة: القيد مزدوج متوازن، مشتريات وبيع واسترجاع وإتلاف ومصروف', () => {
+  const a=require('../supabase_repo/kashier_accounting');
+  const d='2026-01-10', at=d+'T10:00:00Z';
+  const ledger=a.buildLedger({
+    purchases:[{id:'p',supplier_id:'s',invoice_date:d,total:10000,total_iqd:10000,payment_type:'credit'}],
+    items:[{purchase_id:'p',product_id:'a',unit_cost:1000,created_at:at}], suppliers:[{id:'s',name:'تاجر'}],
+    payments:[{id:'pay',purchase_id:'p',amount:2000,paid_on:d}],
+    sales:[{id:'sale',created_at:at,total:3000,items:[{productId:'a',unitPrice:1500,qty:2,costTotal:2000}],payment_method:'cash'}],
+    returns:[{id:'r',created_at:at,product_id:'a',qty:1,amount:1500}],damage:[{id:'d',created_at:at,cost_total:1000}],
+    staffDebts:[],settlements:[],products:[],orders:[]
+  },{accounting:{returnCosts:{r:{value:1000}},entries:[a.manualEntry({id:'expense-0001',date:d,kind:'expense',category:'rent',amount:500,description:'إيجار'},MANAGER)]}});
+  assert.ok(ledger.journal.every(e=>a.balanced(e.lines)));
+  const report=a.summarize(ledger.journal);
+  assert.equal(report.totalDebit,report.totalCredit);
+  assert.equal(report.byId.suppliers,8000);
+  assert.equal(report.byId.inventory,8000);
+  assert.equal(report.byId.cash,-1000);
+  assert.equal(report.profit,-1000);
+  assert.equal(report.assets,report.liabilities+report.equity);
+  assert.equal(ledger.issues.length,0);
+});
+
+test('المحاسبة: منع تكرار مصروف وعكسه بقيد مقابل مع حفظ سجل العملية', async () => {
+  const a=require('../supabase_repo/kashier_accounting');
+  const store=freshStore();
+  const input={id:'expense-test-001',date:market.baghdadToday(),kind:'expense',category:'utilities',amount:150000,description:'كهرباء'};
+  const first=await a.postEntry(store,input,MANAGER);
+  const same=await a.postEntry(store,input,MANAGER);
+  assert.equal(same.id,first.id);
+  await assert.rejects(a.postEntry(store,{...input,amount:200000},MANAGER),/معرف العملية/);
+  const reversal=await a.reverseEntry(store,{id:first.id,reason:'تصحيح',date:market.baghdadToday()},MANAGER);
+  assert.equal(reversal.reverses,first.id);
+  const records=tables.merchant_profiles[0].pos_config.accounting.entries;
+  assert.equal(records.length,2);
+  assert.equal(a.summarize(records).profit,0);
+  assert.equal(a.summarize(records).byId.cash,0);
+});
+
+test('المحاسبة: منع قيد غير متوازن وحفظ رواتب وسلف الموظف',()=>{
+  const a=require('../supabase_repo/kashier_accounting');
+  const date=market.baghdadToday(),staff=[{id:'emp',displayName:'موظف'}];
+  const base={id:'salary-test-0001',date,description:'راتب',staffId:'emp'};
+  assert.throws(()=>a.manualEntry({...base,kind:'journal',lines:[{account:'cash',debit:1000},{account:'capital',credit:500}]},MANAGER,staff),/غير متوازن/);
+  const entries=[a.manualEntry({...base,kind:'salaryAccrual',amount:500000},MANAGER,staff),a.manualEntry({...base,id:'advance-test-0001',kind:'advance',amount:100000},MANAGER,staff),a.manualEntry({...base,id:'offset-test-0001',kind:'salaryOffset',amount:100000},MANAGER,staff),a.manualEntry({...base,id:'payment-test-0001',kind:'salaryPayment',amount:400000},MANAGER,staff)];
+  const r=a.summarize(entries);
+  assert.equal(r.byId.payroll,0);assert.equal(r.byId.staffReceivable,0);assert.equal(r.byId.salary,500000);assert.equal(r.byId.cash,-500000);
+});

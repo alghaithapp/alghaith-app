@@ -14,6 +14,7 @@ const { requireOptionalAuthorizedPhone } = require('./_middleware');
 const { loginKashierStaff, loginKashierHub } = require('../supabase_repo/kashier_staff');
 const market = require('../supabase_repo/kashier_market');
 const purchases = require('../supabase_repo/kashier_purchases');
+const accounting = require('../supabase_repo/kashier_accounting');
 const partners = require('../supabase_repo/kashier_partners');
 const { listDeskOrders, deskUpdateOrderStatus } = require('../supabase_repo/admin_ops');
 const { saveCustomerOrder } = require('../supabase_repo/orders');
@@ -713,9 +714,10 @@ router.post('/products', async (req, res) => {
     if (!phone) return;
     if (!requireProductEditor(req, res)) return;
     const { saveMerchantProduct } = require('../supabase_repo/merchants');
-    return res.json(
-      await market.createProduct(phone, req.body || {}, saveMerchantProduct, market.actorOf(staffOf(req))),
-    );
+    const actor = market.actorOf(staffOf(req));
+    const product = await market.createProduct(phone, req.body || {}, saveMerchantProduct, actor);
+    await market.recordInventoryAdjustment(phone, product, Number(product.stockQuantity || 0), actor, 'إضافة مخزون خارج قائمة شراء').catch((err) => console.error('accounting inventory adjustment:', err?.message || err));
+    return res.json(product);
   } catch (error) {
     return sendError(res, error, 'product create');
   }
@@ -727,12 +729,10 @@ router.post('/products/:id/receive', async (req, res) => {
     const phone = requireOptionalAuthorizedPhone(req, res);
     if (!phone) return;
     if (!requireProductEditor(req, res)) return;
-    return res.json(
-      await market.receiveStock(phone, req.params.id, req.body?.quantity, {
-        expiresOn: req.body?.expiresOn,
-        actor: market.actorOf(staffOf(req)),
-      }),
-    );
+    const actor = market.actorOf(staffOf(req));
+    const result = await market.receiveStock(phone, req.params.id, req.body?.quantity, { expiresOn: req.body?.expiresOn, actor });
+    await market.recordInventoryAdjustment(phone, result.product, result.added, actor, 'استلام خارج قائمة شراء').catch((err) => console.error('accounting inventory adjustment:', err?.message || err));
+    return res.json(result);
   } catch (error) {
     return sendError(res, error, 'product receive');
   }
@@ -1001,6 +1001,9 @@ router.post('/ai/photo', async (req, res) => {
 });
 purchaseRoute('post', '/products/:id/grid-authorize', (phone, req) => purchases.authorizeCatalogEdit(phone, req.params.id, req.body || {}));
 purchaseRoute('put', '/products/:id/grid', (phone, req, actor) => purchases.updateCatalogGrid(phone, req.params.id, req.body || {}, actor));
+purchaseRoute('get', '/accounting', (phone, req) => accounting.report(phone, req.query || {}), { manager: true });
+purchaseRoute('post', '/accounting/entries', (phone, req, actor) => accounting.postEntry(phone, req.body || {}, actor), { manager: true });
+purchaseRoute('post', '/accounting/reversals', (phone, req, actor) => accounting.reverseEntry(phone, req.body || {}, actor), { manager: true });
 purchaseRoute('get', '/suppliers', (phone) => purchases.listSuppliers(phone));
 purchaseRoute('post', '/suppliers/:id/edit-authorize', (phone, req) => purchases.authorizeSupplierEdit(phone, req.params.id, req.body || {}));
 purchaseRoute('put', '/suppliers/:id', (phone, req) => purchases.updateSupplier(phone, req.params.id, req.body || {}));

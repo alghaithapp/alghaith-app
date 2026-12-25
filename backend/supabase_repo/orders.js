@@ -1426,6 +1426,7 @@ async function updateIncomingOrderStatus(merchantPhone, orderId, updates = {}, o
   }
   if (updates.codConfirmed !== undefined) {
     nextOrder.codConfirmed = Boolean(updates.codConfirmed);
+    if (nextOrder.codConfirmed && !payload.codConfirmed) nextOrder.codConfirmedAt = nowIso();
   }
   if (updates.noteAr !== undefined) {
     nextOrder.noteAr = String(updates.noteAr ?? '').trim();

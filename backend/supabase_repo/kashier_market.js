@@ -584,6 +584,12 @@ function priceSale(items, products, wholesaleAt = 0) {
     if (!(qty >= 1 && qty <= (weighed ? 999_999 : 999))) throw new KashierError('كمية غير صحيحة.');
     const line = { productId: id, name: product.nameAr || 'صنف', qty, unitPrice: Number(product.price || 0) };
     if (weighed) line.weighed = true;
+    // لقطة تكلفة وقت البيع، محفوظة مع السطر ولا تتغير بتغير سعر الشراء لاحقاً.
+    if (!product.partnerId && Number(product.costPrice) > 0) {
+      const oldQty = product.nextPrice ? Math.min(qty, Math.max(0, Number(product.nextPrice.oldQtyLeft || 0))) : qty;
+      const nextCost = Number(product.nextPrice?.cost || product.costPrice);
+      line.costTotal = Math.round((Number(product.costPrice) * oldQty + nextCost * (qty - oldQty)) / (weighed ? 1000 : 1));
+    }
     if (product.partnerId) {
       // منتج مساهم: سعره كما هو (بلا جملة ولا عروض)، ونسبة الماركت وقت البيع.
       line.partnerId = String(product.partnerId);
@@ -946,6 +952,13 @@ async function recordReturn(merchantPhone, staff, input = {}) {
     .select()
     .maybeSingle();
   if (error) throw error;
+  if (Number(product.costPrice) > 0 && data?.id) {
+    // لا يفشل الاسترجاع المالي بعد تسجيله؛ إن تعذر توثيق التكلفة تُعلّم في التقرير للتدقيق.
+    await updatePosConfig(store.phone, (config) => {
+      const accounting = config.accounting ||= {};
+      (accounting.returnCosts ||= {})[data.id] = { value: Math.round(Number(product.costPrice) * qty / (weighed ? 1000 : 1)), recordedAt: new Date().toISOString() };
+    }).catch((err) => console.error('return cost snapshot:', err?.message || err));
+  }
   await invalidateCatalogCaches();
   if (staff) {
     await notify(store.phone, {
@@ -1006,10 +1019,10 @@ function mapStoreProduct(row) {
 }
 
 /** كل منتجات المتجر مع الباركود (حتى 5000). */
-async function listStoreProducts(merchantPhone) {
+async function listStoreProducts(merchantPhone, { maintenance = true } = {}) {
   let store = await requirePosStore(merchantPhone);
-  if (await endExpiredOffers(store)) store = await requirePosStore(store.phone);
-  if (await switchDuePrices(store)) store = await requirePosStore(store.phone);
+  if (maintenance && await endExpiredOffers(store)) store = await requirePosStore(store.phone);
+  if (maintenance && await switchDuePrices(store)) store = await requirePosStore(store.phone);
   const variants = getPhoneVariants(store.phone);
   const rows = [];
   for (let from = 0; from < PRODUCT_MAX; from += PRODUCT_PAGE) {
@@ -1758,6 +1771,21 @@ async function receiveStock(merchantPhone, productId, rawQuantity, { expiresOn: 
   throw new KashierError('المنتج يتغيّر الآن. حاول مجدداً.', 409);
 }
 
+/** سجل فرق المخزون الذي لا يتبع فاتورة شراء أو بيع أو إتلاف. */
+async function recordInventoryAdjustment(phone, product, delta, actor, reason) {
+  if (!delta) return;
+  const unitCost = Number(product.costPrice);
+  const record = {
+    id: crypto.randomUUID(), productId: product.id, name: product.nameAr, delta,
+    value: unitCost > 0 ? Math.round(delta * unitCost / (product.scaleCode ? 1000 : 1)) : null,
+    date: baghdadToday(), createdAt: new Date().toISOString(), actor: actor?.name || 'المدير', reason
+  };
+  await updatePosConfig(phone, (config) => {
+    const accounting = config.accounting ||= {};
+    (accounting.inventoryAdjustments ||= []).push(record);
+  });
+}
+
 /** تعديل الاسم والسعر والكمية والباركود والتوفر لمنتج موجود. */
 /** صورة المنتج من الكاشير أو الهاتف: تُرفع للتخزين ويعود المنتج للمراجعة قبل نشره في التطبيق. */
 const PRODUCT_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
@@ -1906,6 +1934,10 @@ async function updateProduct(merchantPhone, productId, input = {}, actor = actor
     await invalidateCatalogCaches();
     if (pricingChanged) latest = { ...latest, pricing: await savePricingEntry(store.phone, product.id, pricingEntry) };
     if (pricingChanged || input.lowStockAt !== undefined) await touchProduct(store, product.id);
+    if (input.stockQuantity !== undefined && product.stockQuantity !== null && data.stock_quantity !== null) {
+      const delta = Number(data.stock_quantity) - Number(product.stockQuantity);
+      if (delta) await recordInventoryAdjustment(store.phone, decorate(mapStoreProduct(data), latest), delta, actor, 'تعديل كمية المنتج').catch((err) => console.error('accounting inventory adjustment:', err?.message || err));
+    }
     if (newBase !== null) {
       if (offer) {
         latest = await updatePosConfig(store.phone, (config) => {
@@ -2379,6 +2411,7 @@ module.exports = {
   buildReport,
   updateProduct,
   correctPurchaseStock,
+  recordInventoryAdjustment,
   setProductImage,
   listStoreProducts,
   listStoreProductsByIds,
