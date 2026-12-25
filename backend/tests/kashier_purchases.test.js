@@ -464,7 +464,7 @@ test('قائمة بالدولار: الكلفة تُحوَّل للدينار ب
   assert.deepEqual([paid.paid, paid.remaining], [5.75, 5.25]);
 
   const [supplier] = await purchases.listSuppliers(STORE);
-  assert.deepEqual([supplier.total, supplier.totalUsd, supplier.remainingUsd], [0, 11, 5.25]);
+  assert.deepEqual([supplier.total, supplier.totalUsd, supplier.remainingUsd, supplier.paidUsd], [0, 11, 5.25, 5.75]);
 });
 
 test('حذف منتج أُضيف بالخطأ: من المنتجات والقائمة المفتوحة والإعدادات، ولا يُحذف المبيع ولا ما في قائمة منتهية', async () => {

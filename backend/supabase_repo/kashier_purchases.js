@@ -196,16 +196,18 @@ async function listSuppliers(merchantPhone) {
     ),
   ]);
   const stats = new Map();
-  const empty = () => ({ count: 0, total: 0, remaining: 0, totalUsd: 0, remainingUsd: 0, lastDate: '' });
+  const empty = () => ({ count: 0, total: 0, paid: 0, remaining: 0, totalUsd: 0, paidUsd: 0, remainingUsd: 0, lastDate: '' });
   for (const p of purchases || []) {
     const s = stats.get(String(p.supplier_id)) || empty();
     s.count += 1;
     // كل عملة وحدها: الدينار بالدينار والدولار بالدولار.
     if (currencyOf(p) === 'USD') {
       s.totalUsd = (cents(s.totalUsd) + cents(p.total)) / 100;
+      s.paidUsd = (cents(s.paidUsd) + cents(p.payment_type === 'cash' ? p.total : p.paid)) / 100;
       s.remainingUsd = (cents(s.remainingUsd) + cents(remainingOf(p))) / 100;
     } else {
       s.total += money(p.total);
+      s.paid += money(p.payment_type === 'cash' ? p.total : p.paid);
       s.remaining += remainingOf(p);
     }
     if (String(p.invoice_date || '') > s.lastDate) s.lastDate = String(p.invoice_date || '');
@@ -219,8 +221,10 @@ async function listSuppliers(merchantPhone) {
       phone: String(row.phone || ''),
       purchases: s.count,
       total: s.total,
+      paid: s.paid,
       remaining: s.remaining,
       totalUsd: s.totalUsd,
+      paidUsd: s.paidUsd,
       remainingUsd: s.remainingUsd,
       lastDate: s.lastDate || null,
     };
