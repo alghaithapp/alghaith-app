@@ -863,3 +863,41 @@ test('a partial batch does not retry completed or ambiguous rows',async()=>{
   assert.equal(retry.status,'review_required');assert.equal(calls,2);
   assert.equal((await purchases.getPurchase(store,purchase.id)).items.length,1);
 });
+
+test('one purchase batch creates a new product, receives an existing product and corrects quantity and prices on the same invoice',async()=>{
+  const store=freshStore();
+  const invoice=await purchases.createPurchase(store,{supplierName:'Mixed batch supplier',invoiceNo:'MIXED-001',paymentType:'credit'},MANAGER);
+  const corrected=await purchases.addPurchaseItem(store,invoice.id,{newProduct:{nameAr:'First product',subCategory:'home_goods'},quantity:2,costPrice:400,retailPct:25},MANAGER,saveProduct);
+  const existing=await purchases.addPurchaseItem(store,invoice.id,{newProduct:{nameAr:'Existing product',subCategory:'home_goods'},quantity:3,costPrice:200,retailPct:25,wholesalePct:10},MANAGER,saveProduct);
+  const existingBefore=await market.getStoreProduct(store,existing.product.id);
+  const plan={purchaseId:invoice.id,expectedTotal:5600,operations:[
+    {kind:'correct',itemId:corrected.item.id,patch:{productName:'Corrected product',qty:4,unitCost:500,retailPrice:700,wholesalePrice:600,barcode:'2026000000123'}},
+    {kind:'add',item:{productId:existing.product.id,quantity:2,costPrice:0,free:true}},
+    {kind:'add',item:{newProduct:{nameAr:'New product',subCategory:'home_goods',deferBarcode:true},quantity:3,costPrice:1000,retailPct:15,wholesalePct:10}}
+  ]};
+  const preview=await purchases.previewPurchaseBatch(store,plan);
+  assert.equal(preview.before,1400);
+  assert.equal(preview.total,5600);
+  assert.equal(preview.rows.length,3);
+  const input={batchId:'mixed-batch-approval-2026',revision:preview.revision,plan,password:'wrong'};
+  await assert.rejects(purchases.applyPurchaseBatch(store,input,MANAGER,saveProduct),{code:'PURCHASE_EDIT_PASSWORD'});
+  assert.equal((await purchases.getPurchase(store,invoice.id)).total,1400);
+  input.password='1984';
+  const approved=await purchases.applyPurchaseBatch(store,input,MANAGER,saveProduct);
+  assert.equal(approved.status,'completed');assert.equal(approved.results.length,3);assert.equal(approved.actualTotal,5600);
+  const saved=await purchases.getPurchase(store,invoice.id);
+  const correctedRow=saved.items.find(row=>row.id===corrected.item.id);
+  assert.deepEqual([correctedRow.qty,correctedRow.unitCost,correctedRow.retailPrice,correctedRow.wholesalePrice],[4,500,700,600]);
+  const correctedProduct=await market.getStoreProduct(store,corrected.product.id);
+  assert.deepEqual([correctedProduct.stockQuantity,correctedProduct.nameAr,correctedProduct.price,correctedProduct.wholesalePrice,correctedProduct.barcode],[4,'Corrected product',700,600,'2026000000123']);
+  const existingProduct=await market.getStoreProduct(store,existing.product.id);
+  assert.deepEqual([existingProduct.stockQuantity,existingProduct.costPrice,existingProduct.price,existingProduct.wholesalePrice],[5,existingBefore.costPrice,existingBefore.price,existingBefore.wholesalePrice]);
+  const newRow=saved.items.find(row=>row.productName==='New product');
+  assert.equal((await market.getStoreProduct(store,newRow.productId)).stockQuantity,3);
+  assert.equal(saved.total,5600);assert.equal(saved.remaining,5600);
+  await purchases.applyPurchaseBatch(store,input,MANAGER,saveProduct);
+  assert.equal((await purchases.getPurchase(store,invoice.id)).items.length,4);
+  await assert.rejects(purchases.previewPurchaseBatch(store,{...plan,operations:[{kind:'sale',item:{}}]}));
+  await assert.rejects(purchases.previewPurchaseBatch(store,{...plan,operations:[{kind:'correct',itemId:corrected.item.id,patch:{qty:4,paymentMethod:'cash'}}]}));
+  await assert.rejects(purchases.deletePurchase(store,invoice.id,{password:'1984'},MANAGER),{code:'PURCHASE_NOT_EMPTY'});
+});
