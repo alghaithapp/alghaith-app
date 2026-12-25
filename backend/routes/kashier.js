@@ -326,6 +326,7 @@ const STOCK_ROLE_PATHS = [
   /^\/notices(\/.*)?$/,
   /^\/storefront(\/sections)?\/?$/,
   /^\/suppliers\/?$/,
+  /^\/scale\/bridge-(catalog|report)\/?$/,
   /^\/purchases(\/.*)?$/,
   /^\/partners(\/[^/]+\/(products|moves))?\/?$/,
   /^\/partner-products\/[^/]+(\/stock)?\/?$/,
@@ -1005,6 +1006,19 @@ purchaseRoute('put', '/products/:id/grid', (phone, req, actor) => purchases.upda
 purchaseRoute('get', '/accounting', (phone, req) => accounting.report(phone, req.query || {}), { manager: true });
 purchaseRoute('post', '/accounting/entries', (phone, req, actor) => accounting.postEntry(phone, req.body || {}, actor), { manager: true });
 purchaseRoute('post', '/accounting/reversals', (phone, req, actor) => accounting.reverseEntry(phone, req.body || {}, actor), { manager: true });
+purchaseRoute('get', '/scale/next-code', (phone) => require('../supabase_repo/kashier_scale_bridge').suggestCode(phone), { manager: true });
+purchaseRoute('get', '/scale/catalog', (phone) => require('../supabase_repo/kashier_scale_bridge').getCatalog(phone), { manager: true });
+purchaseRoute('post', '/scale/pair', (phone, req) => require('../supabase_repo/kashier_scale_bridge').pair(phone, req.body?.serial), { manager: true });
+purchaseRoute('post', '/scale/unpair', (phone) => require('../supabase_repo/kashier_scale_bridge').unpair(phone), { manager: true });
+for (const [path, handler] of [['/scale/bridge-catalog', 'bridgeCatalog'], ['/scale/bridge-report', 'bridgeReport']]) {
+  router.post(path, async (req, res) => {
+    try {
+      const phone = requireOptionalAuthorizedPhone(req, res);
+      if (!phone) return;
+      return res.json(await require('../supabase_repo/kashier_scale_bridge')[handler](phone, req.body || {}));
+    } catch (error) { return sendError(res, error, 'scale bridge'); }
+  });
+}
 purchaseRoute('get', '/suppliers', (phone) => purchases.listSuppliers(phone));
 purchaseRoute('post', '/suppliers/:id/edit-authorize', (phone, req) => purchases.authorizeSupplierEdit(phone, req.params.id, req.body || {}));
 purchaseRoute('put', '/suppliers/:id', (phone, req) => purchases.updateSupplier(phone, req.params.id, req.body || {}));
