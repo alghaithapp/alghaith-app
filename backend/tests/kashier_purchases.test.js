@@ -799,3 +799,67 @@ test('concurrent receipt cannot be silently removed by purchase deletion', async
   assert.equal((await purchases.getPurchase(store,purchase.id)).items.length,1);
   assert.equal((await market.getStoreProduct(store,entry.product.id)).stockQuantity,2);
 });
+
+test('one batch password approves twenty items, corrects invoice lines and prevents repeated execution', async () => {
+  const store=freshStore();
+  const purchase=await purchases.createPurchase(store,{supplierName:'Batch supplier',invoiceNo:'BATCH-20',paymentType:'credit'},MANAGER);
+  const existing=await purchases.addPurchaseItem(store,purchase.id,{newProduct:{nameAr:'Existing merchandise',subCategory:'home_goods'},quantity:1,costPrice:1000,retailPct:15},MANAGER,saveProduct);
+  const plan={purchaseId:purchase.id,expectedTotal:1000,operations:[
+    {kind:'correct',itemId:existing.item.id,patch:{productName:'Corrected merchandise'}},
+    ...Array.from({length:20},(_,i)=>({kind:'add',item:{newProduct:{nameAr:'Free item '+i,subCategory:'home_goods',deferBarcode:true},quantity:1,costPrice:0,retailPrice:500}}))
+  ]};
+  const review=await purchases.previewPurchaseBatch(store,plan);
+  assert.equal(review.rows.length,21);assert.equal(review.total,1000);
+  assert.equal((await purchases.getPurchase(store,purchase.id)).items.length,1);
+  const approval={batchId:'batch-approval-123456789',revision:review.revision,plan,password:'wrong'};
+  await assert.rejects(purchases.applyPurchaseBatch(store,approval,MANAGER,saveProduct),{code:'PURCHASE_EDIT_PASSWORD'});
+  await assert.rejects(purchases.applyPurchaseBatch(store,{...approval,password:'1984'},WORKER,saveProduct),{status:403});
+  approval.password='1984';
+  const result=await purchases.applyPurchaseBatch(store,approval,MANAGER,saveProduct);
+  assert.equal(result.status,'completed');assert.equal(result.results.length,21);assert.equal(result.actualTotal,1000);
+  const saved=await purchases.getPurchase(store,purchase.id);
+  assert.equal(saved.items.length,21);assert.equal(saved.total,1000);assert.equal(saved.items[0].productName,'Corrected merchandise');
+  const retry=await purchases.applyPurchaseBatch(store,approval,MANAGER,saveProduct);
+  assert.equal(retry.status,'completed');assert.equal((await purchases.getPurchase(store,purchase.id)).items.length,21);
+  assert.equal((await purchases.getPurchaseBatch(store,approval.batchId)).status,'completed');
+  assert(!JSON.stringify((await market.requirePosStore(store)).config.purchaseBatchApprovals).includes('1984'));
+});
+
+test('batch preview rejects deletion, sensitive fields, wrong totals and stale approval', async()=>{
+  const store=freshStore();const purchase=await purchases.createPurchase(store,{supplierName:'Batch guard'},MANAGER);
+  const plan={purchaseId:purchase.id,expectedTotal:1000,operations:[{kind:'add',item:{newProduct:{nameAr:'Batch product',subCategory:'home_goods'},quantity:1,costPrice:1000,retailPct:15}}]};
+  await assert.rejects(purchases.previewPurchaseBatch(store,{...plan,operations:[{kind:'delete',itemId:'x'}]}),/الإضافة والتصحيح/);
+  await assert.rejects(purchases.previewPurchaseBatch(store,{...plan,expectedTotal:1200}),/لا يطابق/);
+  await assert.rejects(purchases.previewPurchaseBatch(store,{...plan,password:'1984'}),/غير مسموح/);
+  const review=await purchases.previewPurchaseBatch(store,plan);
+  await purchases.addPurchaseItem(store,purchase.id,{newProduct:{nameAr:'Another product',subCategory:'home_goods'},quantity:1,costPrice:500,retailPct:20},MANAGER,saveProduct);
+  await assert.rejects(purchases.applyPurchaseBatch(store,{batchId:'stale-approval-1234567',revision:review.revision,plan,password:'1984'},MANAGER,saveProduct));
+  assert.equal((await purchases.getPurchase(store,purchase.id)).items.length,1);
+});
+
+test('one approval creates a new credit invoice with all its rows',async()=>{
+  const store=freshStore();
+  const plan={purchase:{supplierName:'New batch supplier',invoiceNo:'NEW-42',paymentType:'credit',currency:'IQD'},expectedTotal:2000,operations:[
+    {kind:'add',item:{newProduct:{nameAr:'Paid item',subCategory:'home_goods'},quantity:2,costPrice:1000,retailPct:15}},
+    {kind:'add',item:{newProduct:{nameAr:'Free gift',subCategory:'home_goods'},quantity:3,costPrice:0,retailPrice:500}}
+  ]};
+  const review=await purchases.previewPurchaseBatch(store,plan);
+  const result=await purchases.applyPurchaseBatch(store,{batchId:'new-purchase-approval123',revision:review.revision,plan,password:'1984'},MANAGER,saveProduct);
+  assert.equal(result.status,'completed');assert.equal(result.results.length,2);assert.equal(result.actualTotal,2000);
+  const list=await purchases.getPurchase(store,result.purchaseId);assert.equal(list.items.length,2);assert.equal(list.remaining,2000);
+});
+
+test('a partial batch does not retry completed or ambiguous rows',async()=>{
+  const store=freshStore();
+  const purchase=await purchases.createPurchase(store,{supplierName:'Partial test'},MANAGER);
+  const plan={purchaseId:purchase.id,expectedTotal:2000,operations:[{kind:'add',item:{newProduct:{nameAr:'First item',subCategory:'home_goods'},quantity:1,costPrice:1000,retailPct:15}},{kind:'add',item:{newProduct:{nameAr:'Second item',subCategory:'home_goods'},quantity:1,costPrice:1000,retailPct:15}}]};
+  const preview=await purchases.previewPurchaseBatch(store,plan);
+  let calls=0;
+  const flaky=async(phone,data)=>{calls++;if(calls===2)throw Error('simulated interruption');return saveProduct(phone,data);};
+  const input={batchId:'partial-approval-123456',revision:preview.revision,plan,password:'1984'};
+  const first=await purchases.applyPurchaseBatch(store,input,MANAGER,flaky);
+  assert.equal(first.status,'review_required');assert.equal(first.results.length,1);assert.equal(first.currentOperation,2);
+  const retry=await purchases.applyPurchaseBatch(store,input,MANAGER,flaky);
+  assert.equal(retry.status,'review_required');assert.equal(calls,2);
+  assert.equal((await purchases.getPurchase(store,purchase.id)).items.length,1);
+});

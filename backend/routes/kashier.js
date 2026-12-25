@@ -1012,6 +1012,12 @@ purchaseRoute('get', '/purchases', (phone, req) =>
   purchases.listPurchases(phone, { supplierId: req.query.supplierId, status: req.query.status }),
 );
 purchaseRoute('post', '/purchases', (phone, req, actor) => purchases.createPurchase(phone, req.body || {}, actor));
+purchaseRoute('post', '/purchases/batch/preview', (phone, req) => purchases.previewPurchaseBatch(phone, req.body || {}), { manager: true });
+purchaseRoute('post', '/purchases/batch/apply', (phone, req, actor) => {
+  const { saveMerchantProduct } = require('../supabase_repo/merchants');
+  return purchases.applyPurchaseBatch(phone, req.body || {}, actor, saveMerchantProduct);
+}, { manager: true });
+purchaseRoute('get', '/purchases/batch/:id', (phone, req) => purchases.getPurchaseBatch(phone, req.params.id), { manager: true });
 purchaseRoute('get', '/purchases/price-check', (phone, req) =>
   purchases.priceCheck(phone, req.query.productId, req.query.cost),
 );

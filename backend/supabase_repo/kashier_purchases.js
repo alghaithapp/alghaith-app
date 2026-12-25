@@ -6,6 +6,7 @@
  * يختار الموظف: سعر موحّد للكل الآن، أو القديم بسعره والجديد بعد نفاد القديم.
  * الجداول: supabase/20261207_kashier_purchases.sql
  */
+const { createHash } = require('node:crypto');
 const { assertSupabaseAdmin } = require('./common');
 const market = require('./kashier_market');
 const posConfig = require('./kashier_pos_config');
@@ -867,6 +868,10 @@ async function authorizePurchaseEdit(merchantPhone, purchaseId) {
 
 /** تعديل سطر الشراء: القيم المحاسبية والكمية وتفاصيل المنتج. */
 async function updatePurchaseItemDetails(merchantPhone, purchaseId, itemId, input = {}, actor = market.actorOf(null)) {
+  return market.withStoreProductLock(`purchase:${purchaseId}`, () => updatePurchaseItemDetailsUnlocked(merchantPhone, purchaseId, itemId, input, actor));
+}
+
+async function updatePurchaseItemDetailsUnlocked(merchantPhone, purchaseId, itemId, input, actor) {
   const store = await market.requirePosStore(merchantPhone);
   return market.withStoreProductLock(store.phone, async () => {
     const purchase = await loadPurchaseRow(store.phone, purchaseId);
@@ -1157,6 +1162,205 @@ async function duePayments(merchantPhone, today = market.baghdadToday()) {
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
 }
 
+// Batch approval applies only to one purchase. It cannot invoke delete, sales, or payment endpoints.
+const BATCH_CREATE_FIELDS = ['supplierId','supplierName','supplierPhone','invoiceNo','invoiceDate','paymentType','currency','exchangeRate','dueDate'];
+const BATCH_ADD_FIELDS = ['productId','newProduct','quantity','costPrice','costUsd','free','retailPrice','wholesalePrice','retailPct','wholesalePct','expiresOn','deferExpiry','priceMode','lowStockAt'];
+const BATCH_NEW_PRODUCT_FIELDS = ['nameAr','barcode','deferBarcode','subCategory','sectionId','scaleCode'];
+const BATCH_CORRECTION_FIELDS = ['productName','barcode','qty','unitCost','retailPrice','wholesalePrice','retailPct','wholesalePct','expiresOn','cartons','unit','notes'];
+
+function batchFields(value, fields) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      Object.keys(value).some(key => !fields.includes(key))) {
+    throw new KashierError('تحتوي المسودة على عملية أو حقل غير مسموح به ضمن اعتماد المشتريات.');
+  }
+  return value;
+}
+
+function canonicalBatch(value) {
+  if (Array.isArray(value)) return value.map(canonicalBatch);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(key => [key,canonicalBatch(value[key])]));
+  return value;
+}
+
+function batchHash(value) {
+  return createHash('sha256').update(JSON.stringify(canonicalBatch(value))).digest('hex');
+}
+
+function batchQuantity(value) {
+  if (!Number.isInteger(value) || value < 1 || value > 1000000) throw new KashierError('كمية الصنف غير صحيحة.');
+  return value;
+}
+
+function batchCost(value, currency) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new KashierError('حدد تكلفة الصنف صراحةً، والصفر للأصناف المجانية.');
+  if (value === 0) return 0;
+  return currency === 'USD' ? cleanCostUsd(value) : posConfig.cleanCost(value);
+}
+
+async function previewPurchaseBatch(merchantPhone, input = {}) {
+  const store = await market.requirePosStore(merchantPhone);
+  const plan = batchFields(input, ['purchaseId','purchase','operations','expectedTotal']);
+  if (Boolean(plan.purchaseId) === Boolean(plan.purchase)) throw new KashierError('حدد قائمة واحدة موجودة أو بيانات قائمة جديدة.');
+  if (!Array.isArray(plan.operations) || !plan.operations.length || plan.operations.length > 200) throw new KashierError('أدخل من صنف واحد إلى 200 صنف.');
+  if (typeof plan.expectedTotal !== 'number' || !Number.isFinite(plan.expectedTotal) || plan.expectedTotal < 0) throw new KashierError('أدخل إجمالي الفاتورة المتوقع.');
+  let existing;
+  let plannedSupplierName;
+  if (plan.purchaseId) existing = await getPurchase(store.phone, plan.purchaseId);
+  else {
+    batchFields(plan.purchase, BATCH_CREATE_FIELDS);
+    if (!['cash','credit'].includes(plan.purchase.paymentType)) throw new KashierError('الدفعات المالية تحتاج إجراء اعتماد منفصلاً.');
+    if (!plan.purchase.supplierId && !plan.purchase.supplierName) throw new KashierError('حدد التاجر.');
+    if (plan.purchase.supplierId) {
+      const supplier=await run(db().from('kashier_suppliers').select('id,name').eq('merchant_phone',store.phone).eq('id',plan.purchase.supplierId).maybeSingle());
+      if(!supplier)throw new KashierError('التاجر غير موجود.',404);
+      plannedSupplierName=supplier.name;
+    } else plannedSupplierName=cleanName(plan.purchase.supplierName);
+    if (plan.purchase.invoiceDate && cleanDate(plan.purchase.invoiceDate,'تاريخ القائمة') > market.baghdadToday()) throw new KashierError('تاريخ القائمة بعد اليوم.');
+    if (plan.purchase.currency === 'USD') cleanRate(plan.purchase.exchangeRate);
+  }
+  const currency = existing?.currency ?? (plan.purchase.currency === 'USD' ? 'USD' : 'IQD');
+  const before = existing?.total ?? 0;
+  const rows = [];
+  const corrections = new Set();
+  let total = existing ? existing.items.reduce((sum,item)=>sum + Number(currency==='USD'?item.unitCostUsd:item.unitCost)*item.qty,0) : 0;
+  for (let index = 0; index < plan.operations.length; index++) {
+    const op = plan.operations[index];
+    if (op?.kind === 'add') {
+      batchFields(op, ['kind','item']);
+      if (existing?.status === 'closed') throw new KashierError('القائمة منتهية. أعد فتحها قبل إضافة أصناف.');
+      const item = batchFields(op.item, BATCH_ADD_FIELDS);
+      if (Boolean(item.productId) === Boolean(item.newProduct)) throw new KashierError('حدد منتجاً موجوداً أو جديداً.');
+      const qty = batchQuantity(item.quantity);
+      const cost = batchCost(currency === 'USD' ? item.costUsd ?? item.costPrice : item.costPrice, currency);
+      if (item.free === true && cost !== 0) throw new KashierError('تكلفة الصنف المجاني يجب أن تكون صفراً.');
+      let name, product, built;
+      if (item.productId) {
+        product = await market.getStoreProduct(store.phone,item.productId);
+        name = product.nameAr;
+        market.expiryFor(product.subCategory,item.expiresOn,item.deferExpiry===true);
+        if (cost > 0) {
+          const iqd = currency === 'USD' ? costFromUsd(cost,existing?.exchangeRate ?? Number(plan.purchase.exchangeRate)) : cost;
+          const check = await priceCheck(store.phone,product.id,iqd);
+          if (check.changed && !PRICE_MODES.has(item.priceMode) && product.nextPrice?.cost !== iqd) throw new KashierError('اختر طريقة التسعير للصنف: '+name);
+        }
+      } else {
+        batchFields(item.newProduct,BATCH_NEW_PRODUCT_FIELDS);
+        name = cleanName(item.newProduct.nameAr,'اسم المنتج');
+        market.expiryFor(market.cleanDepartment(item.newProduct.subCategory),item.expiresOn,item.deferExpiry===true);
+        if (cost === 0 && (!Number.isInteger(item.retailPrice) || item.retailPrice < 1)) throw new KashierError('حدد سعر بيع المنتج المجاني الجديد: '+name);
+      }
+      if (cost > 0) {
+        const iqd = currency === 'USD' ? costFromUsd(cost,existing?.exchangeRate ?? Number(plan.purchase.exchangeRate)) : cost;
+        built=posConfig.buildProductPricing({cost:iqd,retailPct:item.retailPct,wholesalePct:item.wholesalePct});
+      }
+      const line = amountIn(cost * qty,currency);
+      total += cost*qty;
+      const retailPrice = built?.retail ?? (product ? product.basePrice??product.price : item.retailPrice);
+      const wholesalePrice = built ? built.wholesale : product ? product.wholesalePrice??null : item.wholesalePrice??null;
+      if (wholesalePrice!==null&&(!Number.isInteger(wholesalePrice)||wholesalePrice<1||wholesalePrice>retailPrice)) throw new KashierError('سعر الجملة غير صحيح للصنف: '+name);
+      rows.push({index:index+1,kind:'add',name,qty,unitCost:cost,lineTotal:line,retailPrice,wholesalePrice,free:cost===0});
+    } else if (op?.kind === 'correct') {
+      batchFields(op, ['kind','itemId','patch']);
+      const item = existing?.items.find(row=>row.id === op.itemId);
+      if (!item || corrections.has(op.itemId)) throw new KashierError('حدد سطر تصحيح واحداً موجوداً في القائمة لكل عملية.');
+      corrections.add(op.itemId);
+      const patch = batchFields(op.patch,BATCH_CORRECTION_FIELDS);
+      if (!Object.keys(patch).length) throw new KashierError('حدد التصحيح المطلوب.');
+      const priorCost = currency === 'USD' ? item.unitCostUsd : item.unitCost;
+      const qty = patch.qty === undefined ? item.qty : batchQuantity(patch.qty);
+      const cost = patch.unitCost === undefined ? priorCost : batchCost(patch.unitCost,currency);
+      if ((priorCost===0)!==(cost===0)) throw new KashierError('لا يمكن تحويل صنف مدفوع إلى مجاني أو العكس ضمن التصحيح.');
+      if (patch.productName !== undefined) cleanName(patch.productName,'اسم المنتج');
+      if (patch.expiresOn) posConfig.cleanExpiryDate(patch.expiresOn);
+      if (patch.retailPrice !== undefined && (!Number.isInteger(patch.retailPrice)||patch.retailPrice<1||patch.retailPrice>100000000)) throw new KashierError('سعر البيع غير صحيح.');
+      if (patch.wholesalePrice != null && (!Number.isInteger(patch.wholesalePrice)||patch.wholesalePrice<1||patch.wholesalePrice>100000000)) throw new KashierError('سعر الجملة غير صحيح.');
+      const iqdCost=currency==='USD'?(cost===0?0:costFromUsd(cost,existing.exchangeRate)):cost;
+      if(patch.retailPct!==undefined)gridPriceFromPercent(iqdCost,patch.retailPct,'المفرد');
+      if(patch.wholesalePct!=null)gridPriceFromPercent(iqdCost,patch.wholesalePct,'الجملة');
+      const line = amountIn(cost*qty,currency);
+      total += cost*qty-priorCost*item.qty;
+      rows.push({index:index+1,kind:'correct',name:patch.productName??item.productName,itemId:item.id,qty,unitCost:cost,lineTotal:line,previousQty:item.qty,previousUnitCost:priorCost,changes:patch});
+    } else throw new KashierError('اعتماد القائمة يقتصر على الإضافة والتصحيح.');
+  }
+  total = amountIn(total,currency);
+  if (total !== amountIn(plan.expectedTotal,currency)) throw new KashierError('إجمالي المسودة '+fmtIn(total,currency)+' لا يطابق إجمالي الفاتورة '+fmtIn(plan.expectedTotal,currency)+'. راجع الأصناف قبل الاعتماد.',409);
+  if (existing?.payments?.length && existing.paid > total) throw new KashierError('التصحيح يجعل المدفوع أكبر من إجمالي القائمة. يلزم تسوية مالية مستقلة.',409);
+  const snapshot = existing ? {id:existing.id,status:existing.status,currency:existing.currency,exchangeRate:existing.exchangeRate,total:existing.total,paid:existing.paid,items:existing.items} : null;
+  return {revision:batchHash({plan,snapshot,rows,plannedSupplierName,total}),purchaseId:existing?.id??null,invoiceNo:existing?.invoiceNo??plan.purchase?.invoiceNo??'',supplierName:existing?.supplierName??plannedSupplierName??'',currency,before,total,rows};
+}
+
+function cleanBatchId(id) {
+  if (typeof id !== 'string' || !/^[a-zA-Z0-9-]{16,80}$/.test(id)) throw new KashierError('معرف الاعتماد غير صحيح.');
+  return id;
+}
+
+async function getPurchaseBatch(merchantPhone,id) {
+  const store = await market.requirePosStore(merchantPhone);
+  const found = store.config?.purchaseBatchApprovals?.[cleanBatchId(id)];
+  if (!found) throw new KashierError('اعتماد القائمة غير موجود.',404);
+  return found;
+}
+
+async function applyPurchaseBatch(merchantPhone,input={},actor,saveProduct) {
+  const store = await market.requirePosStore(merchantPhone);
+  if (actor?.role !== 'manager') throw new KashierError('الاعتماد الجماعي للمدير فقط.',403);
+  requirePurchaseEditPassword(input);
+  batchFields(input,['batchId','revision','plan','password']);
+  const id = cleanBatchId(input.batchId);
+  const plan = input.plan;
+  return market.withStoreProductLock(`purchase-batch:${store.phone}:${id}`, async()=>{
+    let record;
+    const existing = await market.requirePosStore(store.phone);
+    const previous = existing.config?.purchaseBatchApprovals?.[id];
+    if (previous) {
+      if (previous.revision !== input.revision) throw new KashierError('معرف الاعتماد مستعمل لمسودة أخرى.',409);
+      return previous;
+    }
+    const execute=async()=>{
+      const preview=await previewPurchaseBatch(store.phone,plan);
+      if(preview.revision!==input.revision)throw Object.assign(new KashierError('تغيرت القائمة أو المسودة. أعد المراجعة والاعتماد.',409),{code:'PURCHASE_BATCH_STALE'});
+      record={id,revision:preview.revision,status:'executing',purchaseId:preview.purchaseId,total:preview.total,currency:preview.currency,totalOperations:plan.operations.length,results:[],startedAt:new Date().toISOString()};
+      const checkpoint=()=>market.updatePosConfig(store.phone,config=>{
+        (config.purchaseBatchApprovals ||= {})[id]=JSON.parse(JSON.stringify(record));
+      });
+      await checkpoint();
+      try {
+        if(!record.purchaseId){
+          const purchase=await createPurchase(store.phone,{...plan.purchase,requireNoOpenSupplierPurchase:true},actor);
+          record.purchaseId=purchase.id;
+          await checkpoint();
+        }
+        const applyRows=async()=>{
+          for(let index=0;index<plan.operations.length;index++){
+            const operation=plan.operations[index];
+            record.currentOperation=index+1;
+            await checkpoint();
+            const result=operation.kind==='add'
+              ? await addPurchaseItemUnlocked(store.phone,record.purchaseId,{...operation.item,password:input.password},actor,saveProduct)
+              : await updatePurchaseItemDetailsUnlocked(store.phone,record.purchaseId,operation.itemId,operation.patch,actor);
+            record.results.push({index:index+1,kind:operation.kind,itemId:result.item?.id??operation.itemId,status:'completed'});
+            record.currentOperation=null;
+            await checkpoint();
+          }
+          const saved=await getPurchase(store.phone,record.purchaseId);
+          record.actualTotal=saved.total;
+          record.status=saved.total===record.total?'completed':'review_required';
+        };
+        // A newly created list gets its own lock before receiving any stock.
+        if(plan.purchaseId)await applyRows();
+        else await market.withStoreProductLock(`purchase:${record.purchaseId}`,applyRows);
+      }catch(error){
+        record.status='review_required';
+        record.error=error instanceof KashierError?error.message:'تعذر تأكيد تنفيذ العملية. تحقق من القائمة قبل إعادة أي طلب.';
+      }
+      record.finishedAt=new Date().toISOString();
+      await checkpoint();
+      return record;
+    };
+    return plan?.purchaseId ? market.withStoreProductLock(`purchase:${plan.purchaseId}`,execute) : execute();
+  });
+}
+
 module.exports = {
   PURCHASE_LOCK_MS,
   DUE_WARN_DAYS,
@@ -1171,6 +1375,9 @@ module.exports = {
   priceCheck,
   latestReceiptQuantity,
   addPurchaseItem,
+  previewPurchaseBatch,
+  applyPurchaseBatch,
+  getPurchaseBatch,
   removePurchaseItem,
   deletePurchase,
   authorizeCatalogEdit,
