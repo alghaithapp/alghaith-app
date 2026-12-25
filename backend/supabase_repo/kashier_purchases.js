@@ -126,6 +126,19 @@ function mapPurchase(row, supplierName) {
   };
 }
 
+function effectiveProfitPercent(cost, price) {
+  if (!(Number(cost) > 0) || !(Number(price) > 0)) return null;
+  return Math.round(((Number(price) / Number(cost)) - 1) * 10000) / 100;
+}
+
+function gridPriceFromPercent(cost, raw, label) {
+  if (!(Number(cost) > 0)) throw new KashierError('أدخل سعر الشراء قبل نسبة الربح.');
+  const pct = posConfig.cleanMarkup(raw, label);
+  const sale = Math.round(Number(cost) * (100 + pct) / 100);
+  if (sale < 1 || sale > 100000000) throw new KashierError('سعر البيع غير صحيح.');
+  return { pct, sale };
+}
+
 function mapItem(row) {
   return {
     id: String(row.id),
@@ -141,6 +154,8 @@ function mapItem(row) {
     expiresOn: row.expires_on ? String(row.expires_on) : null,
     retailPrice: row.retail_price ? money(row.retail_price) : null,
     wholesalePrice: row.wholesale_price ? money(row.wholesale_price) : null,
+    retailProfitPct: effectiveProfitPercent(row.unit_cost, row.retail_price),
+    wholesaleProfitPct: effectiveProfitPercent(row.unit_cost, row.wholesale_price),
     priceMode: row.price_mode || null,
     createdByName: String(row.created_by_name || ''),
     createdAt: String(row.created_at || ''),
@@ -737,16 +752,29 @@ async function updateCatalogGrid(merchantPhone, productId, input = {}, actor) {
       if (!Number.isInteger(n) || n < 1 || n > 100000000) throw new KashierError('السعر غير صحيح.');
       return n;
     };
-    const pricingChanged = input.costPrice !== undefined || input.wholesalePrice !== undefined || input.price !== undefined;
+    const pricingChanged = input.costPrice !== undefined || input.wholesalePrice !== undefined || input.price !== undefined || input.retailPct !== undefined || input.wholesalePct !== undefined;
     let pricing;
     if (pricingChanged) {
       if (product.nextPrice) throw new KashierError('للمنتج سعر مؤجل. سوِّ السعر المؤجل قبل تغيير الأسعار.', 409);
-      const retail = input.price === undefined ? product.basePrice ?? product.price : price(input.price);
+      let retail = input.price === undefined ? product.basePrice ?? product.price : price(input.price);
       const cost = input.costPrice === undefined ? product.costPrice ?? null : input.costPrice === null ? null : price(input.costPrice);
-      const wholesale = input.wholesalePrice === undefined ? product.wholesalePrice ?? null : input.wholesalePrice === null ? null : price(input.wholesalePrice);
+      let wholesale = input.wholesalePrice === undefined ? product.wholesalePrice ?? null : input.wholesalePrice === null ? null : price(input.wholesalePrice);
+      let retailPct = null;
+      let wholesalePct = null;
+      if (input.retailPct !== undefined) {
+        const calculated = gridPriceFromPercent(cost, input.retailPct, 'المفرد');
+        retail = calculated.sale; retailPct = calculated.pct;
+      }
+      if (input.wholesalePct !== undefined) {
+        if (input.wholesalePct === null || input.wholesalePct === '') wholesale = null;
+        else {
+          const calculated = gridPriceFromPercent(cost, input.wholesalePct, 'الجملة');
+          wholesale = calculated.sale; wholesalePct = calculated.pct;
+        }
+      }
       if (wholesale !== null && (!cost || wholesale > retail)) throw new KashierError('تحقق من سعر الشراء والجملة والمفرد.');
       patch.price = retail;
-      pricing = cost === null ? null : { cost, retailPct: null, wholesalePct: null, wholesale };
+      pricing = cost === null ? null : { cost, retailPct, wholesalePct, wholesale };
     }
     let batches;
     if (input.batches !== undefined) {
@@ -800,8 +828,21 @@ async function updatePurchaseItemDetails(merchantPhone, purchaseId, itemId, inpu
       if (!Number.isInteger(n) || n < 1 || n > 100000000) throw new KashierError('سعر البيع غير صحيح.');
       return n;
     };
-    const retail = price(input.retailPrice, item.retail_price);
-    const wholesale = price(input.wholesalePrice, item.wholesale_price, true);
+    let retail = price(input.retailPrice, item.retail_price);
+    let wholesale = price(input.wholesalePrice, item.wholesale_price, true);
+    let retailPct = null;
+    let wholesalePct = null;
+    if (input.retailPct !== undefined) {
+      const calculated = gridPriceFromPercent(cost, input.retailPct, 'المفرد');
+      retail = calculated.sale; retailPct = calculated.pct;
+    }
+    if (input.wholesalePct !== undefined) {
+      if (input.wholesalePct === null || input.wholesalePct === '') wholesale = null;
+      else {
+        const calculated = gridPriceFromPercent(cost, input.wholesalePct, 'الجملة');
+        wholesale = calculated.sale; wholesalePct = calculated.pct;
+      }
+    }
     if (retail && wholesale && wholesale > retail) throw new KashierError('سعر الجملة أكبر من سعر المفرد.');
     const delta = (qty - Number(item.qty)) * stockUnit(product);
     const dateChanged = expiresOn !== (item.expires_on || null);
@@ -829,7 +870,7 @@ async function updatePurchaseItemDetails(merchantPhone, purchaseId, itemId, inpu
     if (barcode !== String(product.barcode || '')) productPatch.barcode = barcode;
     if (updateCatalogPricing && retail) productPatch.price = retail;
     const oldPricing = store.pricing?.byProduct?.[product.id] || null;
-    const newPricing = updateCatalogPricing ? { cost, retailPct: null, wholesalePct: null, wholesale } : undefined;
+    const newPricing = updateCatalogPricing ? { cost, retailPct, wholesalePct, wholesale } : undefined;
     const oldRow = { product_name: item.product_name, barcode: item.barcode, qty: item.qty, unit_cost: item.unit_cost, unit_cost_usd: item.unit_cost_usd, expires_on: item.expires_on, retail_price: item.retail_price, wholesale_price: item.wholesale_price };
     const patch = { product_name: name, barcode: barcode || null, qty, unit_cost: cost, unit_cost_usd: costUsd, expires_on: expiresOn, retail_price: retail, wholesale_price: wholesale };
     let productSaved = false, stockSaved = false, rowSaved = false, configSaved = false;

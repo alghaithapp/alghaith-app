@@ -698,3 +698,24 @@ test('المحاسبة: منع قيد غير متوازن وحفظ رواتب و
   const r=a.summarize(entries);
   assert.equal(r.byId.payroll,0);assert.equal(r.byId.staffReceivable,0);assert.equal(r.byId.salary,500000);assert.equal(r.byId.cash,-500000);
 });
+
+test('نسب الربح في جدول المنتجات والقائمة تحسب السعر بالدينار وتبقي كلفة الشراء ثابتة', async () => {
+  const store = freshStore();
+  const p = await purchases.createPurchase(store, { supplierName: 'تاجر', paymentType: 'cash' }, MANAGER);
+  const { product, item } = await purchases.addPurchaseItem(store, p.id, {
+    newProduct: { nameAr: 'حليب', subCategory: 'home_goods' }, quantity: 6, costPrice: 1000, retailPct: 20
+  }, MANAGER, saveProduct);
+  const updated = await purchases.updatePurchaseItemDetails(store, p.id, item.id, { password: '1984', retailPct: 15, wholesalePct: 10 });
+  assert.equal(updated.items[0].retailPrice,1150);
+  assert.equal(updated.items[0].wholesalePrice,1100);
+  assert.equal(updated.items[0].retailProfitPct,15);
+  assert.equal(updated.items[0].wholesaleProfitPct,10);
+  assert.equal(updated.total,6000);
+  assert.equal((await market.getStoreProduct(store,product.id)).stockQuantity,6);
+  const catalog = await purchases.updateCatalogGrid(store,product.id,{password:'1984',retailPct:17.5,wholesalePct:12.5},MANAGER);
+  assert.equal(catalog.price,1175);
+  assert.equal(catalog.wholesalePrice,1125);
+  const cleared = await purchases.updateCatalogGrid(store,product.id,{password:'1984',wholesalePct:null},MANAGER);
+  assert.equal(cleared.wholesalePrice,undefined);
+  await assert.rejects(purchases.updateCatalogGrid(store,product.id,{password:'1984',retailPct:5,wholesalePct:10},MANAGER),/تحقق/);
+});
