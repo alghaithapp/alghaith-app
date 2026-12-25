@@ -529,3 +529,19 @@ test('استكمال الصلاحية من قائمة التاجر يحفظ تا
   assert.equal((await market.getStoreProduct(STORE,entry.product.id)).stockQuantity,0);
 });
 
+
+test('يقرب سعر الشراء الكسري للدينار ويحتفظ بنسب ربح المفرد والجملة العشرية', async () => {
+  const STORE = freshStore();
+  const p = await purchases.createPurchase(STORE, {supplierName:'تاجر الكسور'}, MANAGER);
+  const entry = await purchases.addPurchaseItem(STORE,p.id,{
+    newProduct:{nameAr:'منتج سعر كسري',subCategory:'home_goods'},quantity:6,costPrice:1750.6,retailPct:12.5,wholesalePct:7.5,
+  },MANAGER,saveProduct);
+  assert.equal(entry.item.unitCost,1751);
+  assert.equal(entry.item.lineTotal,10506);
+  const saved = await market.getStoreProduct(STORE,entry.product.id);
+  assert.equal(saved.costPrice,1751);
+  assert.equal(saved.retailPct,12.5);
+  assert.equal(saved.wholesalePct,7.5);
+  assert.equal(saved.price,2000);
+  assert.equal(saved.wholesalePrice,1882);
+});

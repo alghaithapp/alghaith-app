@@ -210,14 +210,15 @@ function wholesaleFromCost(cost, pct) {
 }
 
 function cleanCost(raw) {
-  const cost = Number(String(raw ?? '').trim());
-  if (!(Number.isInteger(cost) && cost >= 1 && cost <= 100_000_000)) throw new ConfigError('اكتب سعر شراء صحيح.');
+  const value = Number(String(raw ?? '').trim());
+  const cost = Math.round(value);
+  if (!(Number.isFinite(value) && value > 0 && value <= 100_000_000 && cost >= 1)) throw new ConfigError('اكتب سعر شراء صحيح.');
   return cost;
 }
 
 function cleanMarkup(raw, label) {
   const pct = Number(String(raw ?? '').trim());
-  if (String(raw ?? '').trim() === '' || !(Number.isInteger(pct) && pct >= 0 && pct <= 1000)) {
+  if (String(raw ?? '').trim() === '' || !(Number.isFinite(pct) && pct >= 0 && pct <= 1000)) {
     throw new ConfigError(`نسبة ربح ${label} رقم من 0 إلى 1000.`);
   }
   return pct;
@@ -231,7 +232,7 @@ function cleanWholesaleAt(raw) {
   return n;
 }
 
-const isPct = (v) => Number.isInteger(v) && v >= 0 && v <= 1000;
+const isPct = (v) => Number.isFinite(v) && v >= 0 && v <= 1000;
 
 /**
  * سعر الدفعة الجديدة المؤجَّل: يُطبَّق عندما تنفد الكمية القديمة،
