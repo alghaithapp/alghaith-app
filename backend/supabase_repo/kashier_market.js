@@ -1812,16 +1812,16 @@ async function setProductImage(merchantPhone, productId, imageBase64, actor = ac
   return decorate(mapStoreProduct(data), await requirePosStore(store.phone));
 }
 
-async function updateProduct(merchantPhone, productId, input = {}, actor = actorOf(null)) {
+async function updateProduct(merchantPhone, productId, input = {}, actor = actorOf(null), { lockHeld = false, purchasePricing } = {}) {
   const store = await requirePosStore(merchantPhone);
-  return withStoreProductLock(store.phone, async () => {
+  const edit = async () => {
     const product = await findStoreProduct(store, productId);
     const fresh = await requirePosStore(store.phone);
     const offer = fresh.offers[product.id] && product.offer ? fresh.offers[product.id] : null;
     const oldBase = product.basePrice ?? product.price;
     const currentPricing = fresh.pricing?.byProduct?.[product.id] || null;
     // undefined = بلا تغيير، null = حذف التسعير، كائن = تسعير جديد.
-    let pricingEntry;
+    let pricingEntry = purchasePricing;
     let price = input.price;
     if (input.costPrice !== undefined) {
       if (hasCostInput(input)) {
@@ -1888,7 +1888,7 @@ async function updateProduct(merchantPhone, productId, input = {}, actor = actor
     }
     if (!Object.keys(patch).length) {
       // تسعير مُرسل مطابق للمحفوظ (إعادة محاولة مثلاً) ليس خطأ.
-      if (input.lowStockAt === undefined && !pricingChanged && input.costPrice === undefined) {
+      if (input.lowStockAt === undefined && !pricingChanged && input.costPrice === undefined && purchasePricing === undefined) {
         throw new KashierError('لا يوجد تعديل.');
       }
       if (pricingChanged) latest = { ...latest, pricing: await savePricingEntry(store.phone, product.id, pricingEntry) };
@@ -1925,7 +1925,34 @@ async function updateProduct(merchantPhone, productId, input = {}, actor = actor
       });
     }
     return decorate(mapStoreProduct(data), latest);
-  });
+  };
+  return lockHeld ? edit() : withStoreProductLock(store.phone, edit);
+}
+
+/** تصحيح فرق كمية قائمة شراء، مع التحقق من المخزون المتاح. */
+async function correctPurchaseStock(store, productId, delta) {
+  if (!delta) return;
+  const db = assertSupabaseAdmin();
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const [row] = await fetchStoreRows(store, [productId]);
+    if (!row) throw new KashierError('المنتج غير موجود.', 404);
+    const current = row.stock_quantity == null ? null : Number(row.stock_quantity);
+    if (current === null || current + delta < 0 || current + delta > 1000000) {
+      throw new KashierError('كمية المخزون لا تسمح بهذا التصحيح.', 409);
+    }
+    const next = current + delta;
+    const patch = { stock_quantity: next, updated_at: new Date().toISOString() };
+    if (!next) patch.is_available = false;
+    else if (!current && delta > 0) patch.is_available = true;
+    const { data, error } = await db.from('merchant_products').update(patch)
+      .eq('id', productId).eq('stock_quantity', current).select('id').maybeSingle();
+    if (error) throw error;
+    if (data) {
+      await invalidateCatalogCaches();
+      return;
+    }
+  }
+  throw new KashierError('تغير المخزون أثناء التصحيح. حاول مجدداً.', 409);
 }
 
 /** يستبدل تواريخ انتهاء منتج: [{on, qty}] (قائمة فارغة = بلا تاريخ). */
@@ -2352,6 +2379,7 @@ module.exports = {
   listSales,
   buildReport,
   updateProduct,
+  correctPurchaseStock,
   setProductImage,
   listStoreProducts,
   listStoreProductsByIds,

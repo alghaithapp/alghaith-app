@@ -553,10 +553,52 @@ test('تفاصيل سطر الشراء تحفظ الكراتين والوحدة 
     newProduct: { nameAr: 'اختبار', subCategory: 'home_goods' }, quantity: 24, costPrice: 1000, retailPct: 15
   }, MANAGER, saveProduct);
   const details = { cartons: 2, unit: 'قطعة', notes: '12 في الكارتون' };
-  const saved = await purchases.updatePurchaseItemDetails(store, purchase.id, added.item.id, details);
+  await assert.rejects(purchases.updatePurchaseItemDetails(store, purchase.id, added.item.id, details), /كلمة المرور/);
+  const saved = await purchases.updatePurchaseItemDetails(store, purchase.id, added.item.id, { ...details, password: '1984' });
   assert.deepEqual({ cartons: saved.items[0].cartons, unit: saved.items[0].unit, notes: saved.items[0].notes }, details);
   assert.equal(saved.total, 24000);
   assert.equal(saved.items[0].qty, 24);
   assert.equal((await market.getStoreProduct(store, added.product.id)).stockQuantity, 24);
-  await assert.rejects(purchases.updatePurchaseItemDetails(store, purchase.id, added.item.id, { ...details, cartons: -1 }));
+  await assert.rejects(purchases.updatePurchaseItemDetails(store, purchase.id, added.item.id, { ...details, cartons: -1, password: '1984' }));
+});
+
+test('تصحيح سطر شراء محمي: الاسم والباركود والكمية والأسعار والدين', async () => {
+  const store = freshStore();
+  const p = await purchases.createPurchase(store, { supplierName: 'تاجر اختبار', paymentType: 'credit' }, MANAGER);
+  const added = await purchases.addPurchaseItem(store, p.id, {
+    newProduct: { nameAr: 'بسكويت', subCategory: 'home_goods' }, quantity: 24, costPrice: 1000, retailPct: 15
+  }, MANAGER, saveProduct);
+  const patch = { password: '1984', productName: 'بسكويت جديد', barcode: '123456789', qty: 20, unitCost: 1200, retailPrice: 1500, wholesalePrice: 1400, cartons: 2, unit: 'قطعة', notes: 'مراجعة' };
+  await assert.rejects(purchases.authorizePurchaseEdit(store, p.id, { password: '1111' }), /كلمة المرور/);
+  assert.equal((await purchases.authorizePurchaseEdit(store, p.id, patch)).authorized, true);
+  const updated = await purchases.updatePurchaseItemDetails(store, p.id, added.item.id, patch);
+  assert.equal(updated.total, 24000);
+  assert.equal(updated.remaining, 24000);
+  assert.equal(updated.items[0].qty, 20);
+  assert.equal(updated.items[0].unitCost, 1200);
+  const product = await market.getStoreProduct(store, added.product.id);
+  assert.equal(product.stockQuantity, 20);
+  assert.equal(product.nameAr, patch.productName);
+  assert.equal(product.barcode, patch.barcode);
+  assert.equal(product.price, 1500);
+  assert.equal(product.wholesalePrice, 1400);
+  assert.equal(product.costPrice, 1200);
+  const repeat = await purchases.updatePurchaseItemDetails(store, p.id, added.item.id, patch);
+  assert.equal(repeat.items[0].qty, 20);
+  assert.equal((await market.getStoreProduct(store, added.product.id)).stockQuantity, 20);
+});
+
+test('تصحيح كمية وصلاحية دفعة غذائية يحدّث المخزون وتاريخ الدفعة', async () => {
+  const store = freshStore();
+  const purchase = await purchases.createPurchase(store, { supplierName: 'تاجر', paymentType: 'cash' }, MANAGER);
+  const added = await purchases.addPurchaseItem(store, purchase.id, {
+    newProduct: { nameAr: 'حليب', subCategory: 'food_items' }, quantity: 12, costPrice: 1000, retailPct: 15, expiresOn: EXP
+  }, MANAGER, saveProduct);
+  const newExpiry = new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+  const saved = await purchases.updatePurchaseItemDetails(store, purchase.id, added.item.id, { password: '1984', qty: 10, expiresOn: newExpiry });
+  assert.equal(saved.total, 10000);
+  assert.equal(saved.items[0].expiresOn, newExpiry);
+  const product = await market.getStoreProduct(store, added.product.id);
+  assert.equal(product.stockQuantity, 10);
+  assert.deepEqual(product.expiry.batches.map(({ on, qty }) => ({ on, qty })), [{ on: newExpiry, qty: 10 }]);
 });

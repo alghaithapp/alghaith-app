@@ -1032,8 +1032,12 @@ purchaseRoute('post', '/purchases/:id/items', (phone, req, actor) => {
   const { saveMerchantProduct } = require('../supabase_repo/merchants');
   return purchases.addPurchaseItem(phone, req.params.id, req.body || {}, actor, saveMerchantProduct);
 });
-purchaseRoute('put', '/purchases/:id/items/:itemId/details', (phone, req) => purchases.updatePurchaseItemDetails(phone, req.params.id, req.params.itemId, req.body || {}));
-purchaseRoute('put', '/purchases/:id/items/:itemId/expiry', (phone, req) => purchases.completePurchaseItemExpiry(phone, req.params.id, req.params.itemId, req.body || {}));
+purchaseRoute('post', '/purchases/:id/edit-authorize', (phone, req) => purchases.authorizePurchaseEdit(phone, req.params.id, req.body || {}));
+purchaseRoute('put', '/purchases/:id/items/:itemId/details', (phone, req, actor) => purchases.updatePurchaseItemDetails(phone, req.params.id, req.params.itemId, req.body || {}, actor));
+purchaseRoute('put', '/purchases/:id/items/:itemId/expiry', async (phone, req) => {
+  await purchases.authorizePurchaseEdit(phone, req.params.id, req.body || {});
+  return purchases.completePurchaseItemExpiry(phone, req.params.id, req.params.itemId, req.body || {});
+});
 purchaseRoute('delete', '/purchases/:id/items/:itemId', (phone, req, actor) =>
   purchases.removePurchaseItem(phone, req.params.id, req.params.itemId, req.body || {}, actor),
 );

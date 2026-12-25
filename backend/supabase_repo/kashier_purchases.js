@@ -675,25 +675,125 @@ async function removePurchaseItem(merchantPhone, purchaseId, itemId, input = {},
   });
 }
 
-// تفاصيل التعبئة والملاحظات لكل سطر شراء، دون المساس بالكميات أو الحسابات.
-async function updatePurchaseItemDetails(merchantPhone, purchaseId, itemId, input = {}) {
+function requirePurchaseEditPassword(input) {
+  if (String(input.password ?? '').trim() !== PURCHASE_PASSWORD) {
+    throw Object.assign(new KashierError('كلمة المرور غير صحيحة.', 403), { code: 'PURCHASE_EDIT_PASSWORD' });
+  }
+}
+
+async function authorizePurchaseEdit(merchantPhone, purchaseId, input = {}) {
+  requirePurchaseEditPassword(input);
+  const store = await market.requirePosStore(merchantPhone);
+  await loadPurchaseRow(store.phone, purchaseId);
+  return { authorized: true };
+}
+
+/** تعديل سطر الشراء: القيم المحاسبية والكمية وتفاصيل المنتج. */
+async function updatePurchaseItemDetails(merchantPhone, purchaseId, itemId, input = {}, actor = market.actorOf(null)) {
+  requirePurchaseEditPassword(input);
   const store = await market.requirePosStore(merchantPhone);
   return market.withStoreProductLock(store.phone, async () => {
     const purchase = await loadPurchaseRow(store.phone, purchaseId);
-    const item = await run(db().from('kashier_purchase_items').select('id').eq('id', String(itemId)).eq('purchase_id', purchase.id).maybeSingle());
+    const item = await run(db().from('kashier_purchase_items').select('*').eq('id', String(itemId)).eq('purchase_id', purchase.id).maybeSingle());
     if (!item) throw new KashierError('الصنف غير موجود.', 404);
-    const cartons = input.cartons === null || input.cartons === '' ? null : Number(input.cartons);
-    if (cartons !== null && (!Number.isInteger(cartons) || cartons < 0 || cartons > 1000000)) {
-      throw new KashierError('عدد الكراتين غير صحيح.');
-    }
-    const unit = String(input.unit || '').trim();
-    const notes = String(input.notes || '').trim();
+    const product = await market.getStoreProduct(store.phone, item.product_id);
+    const previous = store.config?.purchaseItemDetails?.[purchase.id]?.[item.id] || {};
+    const cartons = input.cartons === undefined ? previous.cartons ?? null : input.cartons === null || input.cartons === '' ? null : Number(input.cartons);
+    if (cartons !== null && (!Number.isInteger(cartons) || cartons < 0 || cartons > 1000000)) throw new KashierError('عدد الكراتين غير صحيح.');
+    const unit = String(input.unit ?? previous.unit ?? '').trim();
+    const notes = String(input.notes ?? previous.notes ?? '').trim();
     if (unit.length > 40 || notes.length > 500) throw new KashierError('بيانات التعبئة أو الملاحظات طويلة جداً.');
-    await market.updatePosConfig(store.phone, (config) => {
-      const details = config.purchaseItemDetails ||= {};
-      const list = details[purchase.id] ||= {};
-      list[item.id] = { cartons, unit, notes };
-    });
+    const qty = input.qty === undefined ? Number(item.qty) : Number(input.qty);
+    if (!Number.isInteger(qty) || qty < 1 || qty > 1000000) throw new KashierError('الكمية غير صحيحة.');
+    const usd = currencyOf(purchase) === 'USD';
+    const costUsd = usd ? (input.unitCost === undefined ? Number(item.unit_cost_usd) : cleanCostUsd(input.unitCost)) : null;
+    const cost = usd ? costFromUsd(costUsd, Number(purchase.exchange_rate)) : input.unitCost === undefined ? money(item.unit_cost) : posConfig.cleanCost(input.unitCost);
+    const name = input.productName === undefined ? item.product_name : cleanName(input.productName, 'اسم المنتج');
+    const barcode = input.barcode === undefined ? String(product.barcode || '') : String(input.barcode || '').replace(/\s+/g, '').trim();
+    const expiresOn = input.expiresOn === undefined ? item.expires_on || null : input.expiresOn ? posConfig.cleanExpiryDate(input.expiresOn) : null;
+    const price = (raw, prior, optional = false) => {
+      if (raw === undefined) return prior == null ? null : money(prior);
+      if (optional && (raw === null || raw === '')) return null;
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 1 || n > 100000000) throw new KashierError('سعر البيع غير صحيح.');
+      return n;
+    };
+    const retail = price(input.retailPrice, item.retail_price);
+    const wholesale = price(input.wholesalePrice, item.wholesale_price, true);
+    if (retail && wholesale && wholesale > retail) throw new KashierError('سعر الجملة أكبر من سعر المفرد.');
+    const delta = (qty - Number(item.qty)) * stockUnit(product);
+    const dateChanged = expiresOn !== (item.expires_on || null);
+    const pricingChanged = cost !== money(item.unit_cost) || retail !== (item.retail_price == null ? null : money(item.retail_price)) || wholesale !== (item.wholesale_price == null ? null : money(item.wholesale_price));
+    if (product.nextPrice && (delta || pricingChanged)) throw new KashierError('للمنتج سعر مؤجل قيد التطبيق. سوِّ السعر المؤجل قبل تعديل الكمية أو الأسعار.', 409);
+    const oldStock = Number(product.stockQuantity || 0);
+    if (oldStock + delta < 0 || oldStock + delta > 1000000) throw new KashierError('كمية المخزون لا تسمح بهذا التصحيح.', 409);
+    // لا ننقل تاريخ صلاحية كمية سبق بيعها أو كمية غير متاحة في الدفعة.
+    const oldBatches = (product.expiry?.batches || []).map(({ on, qty }) => ({ on, qty }));
+    let batches = oldBatches;
+    if (dateChanged || delta) {
+      const oldDate = item.expires_on || null;
+      const oldQty = Number(item.qty) * stockUnit(product);
+      const available = oldDate ? (batches.find((b) => b.on === oldDate)?.qty || 0) : Math.max(0, oldStock - batches.reduce((sum, b) => sum + b.qty, 0));
+      const remove = dateChanged ? oldQty : Math.max(0, -delta);
+      if (remove > available) throw new KashierError('كمية الدفعة المتبقية لا تسمح بتصحيح الكمية أو الصلاحية.', 409);
+      if (oldDate && remove) batches = posConfig.removeBatchQty(batches, oldDate, remove);
+      const add = dateChanged ? qty * stockUnit(product) : Math.max(0, delta);
+      if (expiresOn && add) batches = posConfig.addBatch(batches, expiresOn, add);
+    }
+    const latest = (await run(db().from('kashier_purchase_items').select('id').eq('merchant_phone', store.phone).eq('product_id', product.id).order('created_at', { ascending: false }).limit(1)))?.[0];
+    const updateCatalogPricing = pricingChanged && latest?.id === item.id;
+    const productPatch = {};
+    if (name !== item.product_name && name !== product.nameAr) productPatch.nameAr = name;
+    if (barcode !== String(product.barcode || '')) productPatch.barcode = barcode;
+    if (updateCatalogPricing && retail) productPatch.price = retail;
+    const oldPricing = store.pricing?.byProduct?.[product.id] || null;
+    const newPricing = updateCatalogPricing ? { cost, retailPct: null, wholesalePct: null, wholesale } : undefined;
+    const oldRow = { product_name: item.product_name, barcode: item.barcode, qty: item.qty, unit_cost: item.unit_cost, unit_cost_usd: item.unit_cost_usd, expires_on: item.expires_on, retail_price: item.retail_price, wholesale_price: item.wholesale_price };
+    const patch = { product_name: name, barcode: barcode || null, qty, unit_cost: cost, unit_cost_usd: costUsd, expires_on: expiresOn, retail_price: retail, wholesale_price: wholesale };
+    let productSaved = false, stockSaved = false, rowSaved = false, configSaved = false;
+    try {
+      if (Object.keys(productPatch).length || updateCatalogPricing) {
+        await market.updateProduct(store.phone, product.id, productPatch, actor, { lockHeld: true, purchasePricing: newPricing });
+        productSaved = true;
+      }
+      if (delta) {
+        await market.correctPurchaseStock(store, product.id, delta);
+        stockSaved = true;
+      }
+      await market.updatePosConfig(store.phone, (config) => {
+        const details = config.purchaseItemDetails ||= {};
+        (details[purchase.id] ||= {})[item.id] = { cartons, unit, notes };
+        if (dateChanged || delta) {
+          const expiry = posConfig.readExpiry(config);
+          if (batches.length) expiry.byProduct[product.id] = batches;
+          else delete expiry.byProduct[product.id];
+          config.expiry = expiry;
+        }
+      });
+      configSaved = true;
+      await run(db().from('kashier_purchase_items').update(patch).eq('id', item.id).eq('purchase_id', purchase.id));
+      rowSaved = true;
+      await recomputeTotal(purchase);
+    } catch (error) {
+      // استرجاع الأجزاء التي كُتبت قبل فشل عملية الحفظ.
+      if (rowSaved) {
+        await run(db().from('kashier_purchase_items').update(oldRow).eq('id', item.id)).catch(console.error);
+        await recomputeTotal(purchase).catch(console.error);
+      }
+      if (configSaved) await market.updatePosConfig(store.phone, (config) => {
+        const list = config.purchaseItemDetails?.[purchase.id];
+        if (list) list[item.id] = previous;
+        if (dateChanged || delta) {
+          const expiry = posConfig.readExpiry(config);
+          if (oldBatches.length) expiry.byProduct[product.id] = oldBatches;
+          else delete expiry.byProduct[product.id];
+          config.expiry = expiry;
+        }
+      }).catch(console.error);
+      if (stockSaved) await market.correctPurchaseStock(store, product.id, -delta).catch(console.error);
+      if (productSaved) await market.updateProduct(store.phone, product.id, { nameAr: product.nameAr, barcode: product.barcode || '', price: product.basePrice ?? product.price }, actor, { lockHeld: true, purchasePricing: oldPricing }).catch(console.error);
+      throw error;
+    }
     return getPurchase(store.phone, purchase.id);
   });
 }
@@ -885,6 +985,7 @@ module.exports = {
   addPurchaseItem,
   removePurchaseItem,
   deletePurchase,
+  authorizePurchaseEdit,
   updatePurchaseItemDetails,
   completePurchaseItemExpiry,
   deleteProduct,
