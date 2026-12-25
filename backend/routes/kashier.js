@@ -1000,6 +1000,8 @@ router.post('/ai/photo', async (req, res) => {
   } catch (error) { return sendError(res, error, 'cashier product photo'); }
 });
 purchaseRoute('get', '/suppliers', (phone) => purchases.listSuppliers(phone));
+purchaseRoute('post', '/suppliers/:id/edit-authorize', (phone, req) => purchases.authorizeSupplierEdit(phone, req.params.id, req.body || {}));
+purchaseRoute('put', '/suppliers/:id', (phone, req) => purchases.updateSupplier(phone, req.params.id, req.body || {}));
 purchaseRoute('get', '/purchases', (phone, req) =>
   purchases.listPurchases(phone, { supplierId: req.query.supplierId, status: req.query.status }),
 );

@@ -602,3 +602,25 @@ test('تصحيح كمية وصلاحية دفعة غذائية يحدّث الم
   assert.equal(product.stockQuantity, 10);
   assert.deepEqual(product.expiry.batches.map(({ on, qty }) => ({ on, qty })), [{ on: newExpiry, qty: 10 }]);
 });
+
+test('تعديل التاجر محمي بكلمة المرور ويبقي قوائمه وحساباته مرتبطة', async () => {
+  const store = freshStore();
+  const first = await purchases.createPurchase(store, { supplierName: 'تاجر قديم', paymentType: 'credit' }, MANAGER);
+  await purchases.createPurchase(store, { supplierName: 'تاجر آخر', paymentType: 'cash' }, MANAGER);
+  await purchases.addPurchaseItem(store, first.id, {
+    newProduct: { nameAr: 'بسكويت', subCategory: 'home_goods' }, quantity: 3, costPrice: 1000, retailPct: 15
+  }, MANAGER, saveProduct);
+  await assert.rejects(purchases.authorizeSupplierEdit(store, first.supplierId, { password: '1234' }), /كلمة المرور/);
+  await assert.rejects(purchases.updateSupplier(store, first.supplierId, { name: 'اسم جديد' }), /كلمة المرور/);
+  await assert.rejects(purchases.updateSupplier(store, first.supplierId, { name: 'تاجر آخر', password: '1984' }), /مسبقاً/);
+  assert.equal((await purchases.authorizeSupplierEdit(store, first.supplierId, { password: '1984' })).authorized, true);
+  const updated = await purchases.updateSupplier(store, first.supplierId, { name: 'اسم جديد', phone: '07701234567', password: '1984' });
+  assert.equal(updated.id, first.supplierId);
+  assert.equal(updated.phone, '07701234567');
+  const purchase = await purchases.getPurchase(store, first.id);
+  assert.equal(purchase.supplierName, 'اسم جديد');
+  assert.equal(purchase.total, 3000);
+  assert.equal(purchase.remaining, 3000);
+  const supplier = (await purchases.listSuppliers(store)).find((row) => row.id === first.supplierId);
+  assert.equal(supplier.purchases, 1);
+});

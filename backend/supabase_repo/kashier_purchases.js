@@ -183,6 +183,32 @@ async function findOrCreateSupplier(phone, rawName, rawPhone) {
   throw dbError(error);
 }
 
+async function authorizeSupplierEdit(merchantPhone, supplierId, input = {}) {
+  requirePurchaseEditPassword(input);
+  const store = await market.requirePosStore(merchantPhone);
+  const supplier = await run(db().from('kashier_suppliers').select('id').eq('merchant_phone', store.phone).eq('id', String(supplierId)).maybeSingle());
+  if (!supplier) throw new KashierError('التاجر غير موجود.', 404);
+  return { authorized: true };
+}
+
+async function updateSupplier(merchantPhone, supplierId, input = {}) {
+  requirePurchaseEditPassword(input);
+  const store = await market.requirePosStore(merchantPhone);
+  const name = cleanName(input.name);
+  const phone = String(input.phone ?? '').trim().replace(/[\s()-]/g, '');
+  if (phone && !/^\+?\d{3,20}$/.test(phone)) throw new KashierError('رقم الهاتف غير صحيح.');
+  const pattern = name.replace(/[\\%_]/g, (c) => `\\${c}`);
+  const duplicates = await run(db().from('kashier_suppliers').select('id').eq('merchant_phone', store.phone).ilike('name', pattern).neq('id', String(supplierId)).limit(1));
+  if (duplicates?.length) throw new KashierError('يوجد تاجر بهذا الاسم مسبقاً.', 409);
+  const { data, error } = await db().from('kashier_suppliers')
+    .update({ name, phone: phone || null }).eq('merchant_phone', store.phone).eq('id', String(supplierId))
+    .select('id, name, phone').maybeSingle();
+  if (error?.code === '23505') throw new KashierError('يوجد تاجر بهذا الاسم مسبقاً.', 409);
+  if (error) throw dbError(error);
+  if (!data) throw new KashierError('التاجر غير موجود.', 404);
+  return { id: String(data.id), name: String(data.name), phone: String(data.phone || '') };
+}
+
 /** التجار مع عدد القوائم ومجموعها والمتبقي عليها. */
 async function listSuppliers(merchantPhone) {
   const store = await market.requirePosStore(merchantPhone);
@@ -980,6 +1006,8 @@ module.exports = {
   PURCHASE_LOCK_MS,
   DUE_WARN_DAYS,
   listSuppliers,
+  authorizeSupplierEdit,
+  updateSupplier,
   listPurchases,
   getPurchase,
   createPurchase,
