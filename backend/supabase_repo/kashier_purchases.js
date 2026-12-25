@@ -264,7 +264,7 @@ async function getPurchase(merchantPhone, purchaseId) {
   ]);
   return {
     ...mapPurchase(row, names.get(String(row.supplier_id)) || ''),
-    items: (items || []).map(mapItem),
+    items: (items || []).map((item) => ({ ...mapItem(item), ...(store.config?.purchaseItemDetails?.[row.id]?.[item.id] || {}) })),
     payments: (payments || []).map(mapPayment),
   };
 }
@@ -675,6 +675,29 @@ async function removePurchaseItem(merchantPhone, purchaseId, itemId, input = {},
   });
 }
 
+// تفاصيل التعبئة والملاحظات لكل سطر شراء، دون المساس بالكميات أو الحسابات.
+async function updatePurchaseItemDetails(merchantPhone, purchaseId, itemId, input = {}) {
+  const store = await market.requirePosStore(merchantPhone);
+  return market.withStoreProductLock(store.phone, async () => {
+    const purchase = await loadPurchaseRow(store.phone, purchaseId);
+    const item = await run(db().from('kashier_purchase_items').select('id').eq('id', String(itemId)).eq('purchase_id', purchase.id).maybeSingle());
+    if (!item) throw new KashierError('الصنف غير موجود.', 404);
+    const cartons = input.cartons === null || input.cartons === '' ? null : Number(input.cartons);
+    if (cartons !== null && (!Number.isInteger(cartons) || cartons < 0 || cartons > 1000000)) {
+      throw new KashierError('عدد الكراتين غير صحيح.');
+    }
+    const unit = String(input.unit || '').trim();
+    const notes = String(input.notes || '').trim();
+    if (unit.length > 40 || notes.length > 500) throw new KashierError('بيانات التعبئة أو الملاحظات طويلة جداً.');
+    await market.updatePosConfig(store.phone, (config) => {
+      const details = config.purchaseItemDetails ||= {};
+      const list = details[purchase.id] ||= {};
+      list[item.id] = { cartons, unit, notes };
+    });
+    return getPurchase(store.phone, purchase.id);
+  });
+}
+
 async function completePurchaseItemExpiry(merchantPhone, purchaseId, itemId, input = {}) {
   const store = await market.requirePosStore(merchantPhone);
   return market.withStoreProductLock(store.phone, async () => {
@@ -862,6 +885,7 @@ module.exports = {
   addPurchaseItem,
   removePurchaseItem,
   deletePurchase,
+  updatePurchaseItemDetails,
   completePurchaseItemExpiry,
   deleteProduct,
   addPayment,

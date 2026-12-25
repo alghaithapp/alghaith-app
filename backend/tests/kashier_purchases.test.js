@@ -545,3 +545,18 @@ test('يقرب سعر الشراء الكسري للدينار ويحتفظ بن
   assert.equal(saved.price,2000);
   assert.equal(saved.wholesalePrice,1882);
 });
+
+test('تفاصيل سطر الشراء تحفظ الكراتين والوحدة والملاحظات مع ثبات المخزون والمجموع', async () => {
+  const store = freshStore();
+  const purchase = await purchases.createPurchase(store, { supplierName: 'تاجر', paymentType: 'cash' }, MANAGER);
+  const added = await purchases.addPurchaseItem(store, purchase.id, {
+    newProduct: { nameAr: 'اختبار', subCategory: 'home_goods' }, quantity: 24, costPrice: 1000, retailPct: 15
+  }, MANAGER, saveProduct);
+  const details = { cartons: 2, unit: 'قطعة', notes: '12 في الكارتون' };
+  const saved = await purchases.updatePurchaseItemDetails(store, purchase.id, added.item.id, details);
+  assert.deepEqual({ cartons: saved.items[0].cartons, unit: saved.items[0].unit, notes: saved.items[0].notes }, details);
+  assert.equal(saved.total, 24000);
+  assert.equal(saved.items[0].qty, 24);
+  assert.equal((await market.getStoreProduct(store, added.product.id)).stockQuantity, 24);
+  await assert.rejects(purchases.updatePurchaseItemDetails(store, purchase.id, added.item.id, { ...details, cartons: -1 }));
+});
