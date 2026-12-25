@@ -999,6 +999,8 @@ router.post('/ai/photo', async (req, res) => {
     return res.json(await require('../supabase_repo/kashier_invoice_ai').matchProductPhoto(req.body || {}));
   } catch (error) { return sendError(res, error, 'cashier product photo'); }
 });
+purchaseRoute('post', '/products/:id/grid-authorize', (phone, req) => purchases.authorizeCatalogEdit(phone, req.params.id, req.body || {}));
+purchaseRoute('put', '/products/:id/grid', (phone, req, actor) => purchases.updateCatalogGrid(phone, req.params.id, req.body || {}, actor));
 purchaseRoute('get', '/suppliers', (phone) => purchases.listSuppliers(phone));
 purchaseRoute('post', '/suppliers/:id/edit-authorize', (phone, req) => purchases.authorizeSupplierEdit(phone, req.params.id, req.body || {}));
 purchaseRoute('put', '/suppliers/:id', (phone, req) => purchases.updateSupplier(phone, req.params.id, req.body || {}));

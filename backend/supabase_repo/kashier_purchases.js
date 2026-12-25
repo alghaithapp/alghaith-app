@@ -326,41 +326,47 @@ async function createPurchase(merchantPhone, input = {}, actor) {
       )
     : await findOrCreateSupplier(store.phone, input.supplierName, input.supplierPhone);
   if (!supplier) throw new KashierError('التاجر غير موجود.', 404);
-  const row = await run(
-    db()
-      .from('kashier_purchases')
-      .insert({
-        merchant_phone: store.phone,
-        supplier_id: supplier.id,
-        invoice_no: invoiceNo,
-        invoice_date: invoiceDate,
-        payment_type: paymentType,
-        currency,
-        exchange_rate: exchangeRate,
-        paid: 0,
-        total_iqd: 0,
-        due_date: dueDate,
-        created_by: actor.key,
-        created_by_name: actor.name,
-      })
-      .select()
-      .maybeSingle(),
-  );
-  if (paidAmount > 0) {
-    await run(
-      db().from('kashier_purchase_payments').insert({
-        purchase_id: row.id,
-        merchant_phone: store.phone,
-        amount: paidAmount,
-        paid_on: invoiceDate,
-        note: 'دفعة عند الشراء',
-        created_by_name: actor.name,
-      }),
+  return market.withStoreProductLock(`purchase-create:${store.phone}:${supplier.id}`, async () => {
+    if (input.requireNoOpenSupplierPurchase === true) {
+      const open = await run(db().from('kashier_purchases').select('id').eq('merchant_phone', store.phone).eq('supplier_id', supplier.id).eq('status', 'open').limit(1));
+      if (open?.length) throw Object.assign(new KashierError('توجد قائمة مفتوحة لهذا التاجر. أغلقها أولاً قبل فتح قائمة جديدة.', 409), { code: 'SUPPLIER_PURCHASE_OPEN' });
+    }
+    const row = await run(
+      db()
+        .from('kashier_purchases')
+        .insert({
+          merchant_phone: store.phone,
+          supplier_id: supplier.id,
+          invoice_no: invoiceNo,
+          invoice_date: invoiceDate,
+          payment_type: paymentType,
+          currency,
+          exchange_rate: exchangeRate,
+          paid: 0,
+          total_iqd: 0,
+          due_date: dueDate,
+          created_by: actor.key,
+          created_by_name: actor.name,
+        })
+        .select()
+        .maybeSingle(),
     );
-    // المدفوع = مجموع الدفعات المسجّلة دائماً.
-    await run(db().from('kashier_purchases').update({ paid: paidAmount }).eq('id', row.id));
-  }
-  return getPurchase(store.phone, row.id);
+    if (paidAmount > 0) {
+      await run(
+        db().from('kashier_purchase_payments').insert({
+          purchase_id: row.id,
+          merchant_phone: store.phone,
+          amount: paidAmount,
+          paid_on: invoiceDate,
+          note: 'دفعة عند الشراء',
+          created_by_name: actor.name,
+        }),
+      );
+      // المدفوع = مجموع الدفعات المسجّلة دائماً.
+      await run(db().from('kashier_purchases').update({ paid: paidAmount }).eq('id', row.id));
+    }
+    return getPurchase(store.phone, row.id);
+  });
 }
 
 /** تعديل بيانات القائمة: الرقم والتاريخ وطريقة الدفع وموعد التسديد. */
@@ -711,6 +717,52 @@ function requirePurchaseEditPassword(input) {
   }
 }
 
+async function authorizeCatalogEdit(merchantPhone, productId, input = {}) {
+  requirePurchaseEditPassword(input);
+  await market.getStoreProduct(merchantPhone, productId);
+  return { authorized: true };
+}
+
+async function updateCatalogGrid(merchantPhone, productId, input = {}, actor) {
+  requirePurchaseEditPassword(input);
+  const store = await market.requirePosStore(merchantPhone);
+  return market.withStoreProductLock(store.phone, async () => {
+    const product = await market.getStoreProduct(store.phone, productId);
+    const patch = {};
+    for (const field of ['nameAr', 'barcode', 'stockQuantity', 'isAvailable', 'subCategory', 'sectionId', 'lowStockAt']) {
+      if (input[field] !== undefined) patch[field] = input[field];
+    }
+    const price = (raw) => {
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 1 || n > 100000000) throw new KashierError('السعر غير صحيح.');
+      return n;
+    };
+    const pricingChanged = input.costPrice !== undefined || input.wholesalePrice !== undefined || input.price !== undefined;
+    let pricing;
+    if (pricingChanged) {
+      if (product.nextPrice) throw new KashierError('للمنتج سعر مؤجل. سوِّ السعر المؤجل قبل تغيير الأسعار.', 409);
+      const retail = input.price === undefined ? product.basePrice ?? product.price : price(input.price);
+      const cost = input.costPrice === undefined ? product.costPrice ?? null : input.costPrice === null ? null : price(input.costPrice);
+      const wholesale = input.wholesalePrice === undefined ? product.wholesalePrice ?? null : input.wholesalePrice === null ? null : price(input.wholesalePrice);
+      if (wholesale !== null && (!cost || wholesale > retail)) throw new KashierError('تحقق من سعر الشراء والجملة والمفرد.');
+      patch.price = retail;
+      pricing = cost === null ? null : { cost, retailPct: null, wholesalePct: null, wholesale };
+    }
+    let batches;
+    if (input.batches !== undefined) {
+      if (!Array.isArray(input.batches) || input.batches.length > 12) throw new KashierError('قائمة الصلاحية غير صحيحة.');
+      batches = [];
+      for (const batch of input.batches) batches = posConfig.addBatch(batches, posConfig.cleanExpiryDate(batch.on), posConfig.cleanBatchQty(batch.qty));
+      const stock = patch.stockQuantity === undefined ? product.stockQuantity : patch.stockQuantity;
+      if (stock !== null && batches.reduce((sum, b) => sum + b.qty, 0) > Number(stock)) throw new KashierError('مجموع دفعات الصلاحية أكبر من المخزون.');
+      if (!batches.length && Number(stock) > 0) throw new KashierError('أدخل تاريخ صلاحية صحيحاً للكمية المتوفرة.');
+    }
+    if (patch.stockQuantity !== undefined && input.expectedStockQuantity !== product.stockQuantity) throw new KashierError('تغير مخزون المنتج أثناء التعديل. أعد فتح التعديل.', 409);
+    const updated = Object.keys(patch).length ? await market.updateProduct(store.phone, product.id, patch, actor, { lockHeld: true, purchasePricing: pricing, expectedStockQuantity: input.expectedStockQuantity }) : product;
+    return batches ? market.setExpiryBatches(store.phone, product.id, batches) : updated;
+  });
+}
+
 async function authorizePurchaseEdit(merchantPhone, purchaseId, input = {}) {
   requirePurchaseEditPassword(input);
   const store = await market.requirePosStore(merchantPhone);
@@ -1017,6 +1069,8 @@ module.exports = {
   addPurchaseItem,
   removePurchaseItem,
   deletePurchase,
+  authorizeCatalogEdit,
+  updateCatalogGrid,
   authorizePurchaseEdit,
   updatePurchaseItemDetails,
   completePurchaseItemExpiry,

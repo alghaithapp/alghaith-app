@@ -1812,7 +1812,7 @@ async function setProductImage(merchantPhone, productId, imageBase64, actor = ac
   return decorate(mapStoreProduct(data), await requirePosStore(store.phone));
 }
 
-async function updateProduct(merchantPhone, productId, input = {}, actor = actorOf(null), { lockHeld = false, purchasePricing } = {}) {
+async function updateProduct(merchantPhone, productId, input = {}, actor = actorOf(null), { lockHeld = false, purchasePricing, expectedStockQuantity } = {}) {
   const store = await requirePosStore(merchantPhone);
   const edit = async () => {
     const product = await findStoreProduct(store, productId);
@@ -1896,14 +1896,13 @@ async function updateProduct(merchantPhone, productId, input = {}, actor = actor
       return decorate(product, latest);
     }
     patch.updated_at = new Date().toISOString();
-    const { data, error } = await assertSupabaseAdmin()
-      .from('merchant_products')
-      .update(patch)
-      .eq('id', product.id)
-      .select(PRODUCT_COLUMNS)
-      .maybeSingle();
+    let query = assertSupabaseAdmin().from('merchant_products').update(patch).eq('id', product.id);
+    if (expectedStockQuantity !== undefined && input.stockQuantity !== undefined) {
+      query = expectedStockQuantity === null ? query.is('stock_quantity', null) : query.eq('stock_quantity', expectedStockQuantity);
+    }
+    const { data, error } = await query.select(PRODUCT_COLUMNS).maybeSingle();
     if (error) throw error;
-    if (!data) throw new KashierError('تعذّر حفظ المنتج.');
+    if (!data) throw new KashierError('تغير المنتج أثناء الحفظ. أعد المحاولة.', 409);
     await invalidateCatalogCaches();
     if (pricingChanged) latest = { ...latest, pricing: await savePricingEntry(store.phone, product.id, pricingEntry) };
     if (pricingChanged || input.lowStockAt !== undefined) await touchProduct(store, product.id);

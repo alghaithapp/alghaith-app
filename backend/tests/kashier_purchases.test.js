@@ -624,3 +624,29 @@ test('تعديل التاجر محمي بكلمة المرور ويبقي قوا
   const supplier = (await purchases.listSuppliers(store)).find((row) => row.id === first.supplierId);
   assert.equal(supplier.purchases, 1);
 });
+
+test('إنشاء قائمة من صفحة التاجر يتطلب إنهاء القائمة المفتوحة لنفس التاجر', async () => {
+  const store = freshStore();
+  const first = await purchases.createPurchase(store, { supplierName: 'تاجر', paymentType: 'cash' }, MANAGER);
+  const input = { supplierId: first.supplierId, paymentType: 'cash', requireNoOpenSupplierPurchase: true };
+  await assert.rejects(purchases.createPurchase(store, input, MANAGER), /قائمة مفتوحة/);
+  await purchases.setPurchaseStatus(store, first.id, 'closed');
+  const second = await purchases.createPurchase(store, input, MANAGER);
+  assert.equal(second.supplierId, first.supplierId);
+  assert.notEqual(second.id, first.id);
+});
+
+test('تحرير جدول المنتجات محمي ويحفظ الأسعار المباشرة والكمية', async () => {
+  const store = freshStore();
+  const p = await purchases.createPurchase(store, { supplierName: 'تاجر', paymentType: 'cash' }, MANAGER);
+  const { product } = await purchases.addPurchaseItem(store, p.id, {
+    newProduct: { nameAr: 'بسكويت', subCategory: 'home_goods' }, quantity: 6, costPrice: 1000, retailPct: 15
+  }, MANAGER, saveProduct);
+  await assert.rejects(purchases.updateCatalogGrid(store, product.id, { nameAr: 'جديد' }, MANAGER), /كلمة المرور/);
+  const saved = await purchases.updateCatalogGrid(store, product.id, { password: '1984', nameAr: 'جديد', price: 1150, costPrice: 1000, wholesalePrice: 1100, stockQuantity: 8, expectedStockQuantity: 6 }, MANAGER);
+  assert.equal(saved.nameAr, 'جديد');
+  assert.equal(saved.price, 1150);
+  assert.equal(saved.wholesalePrice, 1100);
+  assert.equal(saved.stockQuantity, 8);
+  await assert.rejects(purchases.updateCatalogGrid(store, product.id, { password: '1984', stockQuantity: 9, expectedStockQuantity: 6 }, MANAGER), /تغير مخزون/);
+});
