@@ -591,6 +591,10 @@ async function addFreePurchaseItem(store, purchase, input, quantity, actor, save
  * @param {(phone:string, data:object) => Promise<object>} saveProduct saveMerchantProduct
  */
 async function addPurchaseItem(merchantPhone, purchaseId, input = {}, actor, saveProduct) {
+  return market.withStoreProductLock(`purchase:${purchaseId}`, () => addPurchaseItemUnlocked(merchantPhone, purchaseId, input, actor, saveProduct));
+}
+
+async function addPurchaseItemUnlocked(merchantPhone, purchaseId, input, actor, saveProduct) {
   const store = await market.requirePosStore(merchantPhone);
   const purchase = await assertOpen(store.phone, purchaseId);
   await assertUnlocked(store.phone, purchase, input.password);
@@ -1004,28 +1008,18 @@ async function completePurchaseItemExpiry(merchantPhone, purchaseId, itemId, inp
   });
 }
 
-/** حذف قائمة تجريبية أو خاطئة مع إرجاع أصنافها من المخزون. */
-async function deletePurchase(merchantPhone, purchaseId, input = {}, actor) {
+/** حذف قائمة فارغة فقط، مع التحقق من كلمة المرور والدفعات المالية. */
+async function deletePurchase(merchantPhone, purchaseId, input = {}) {
   const store = await market.requirePosStore(merchantPhone);
   if (String(input.password ?? '').trim() !== PURCHASE_PASSWORD) throw new KashierError('كلمة المرور غير صحيحة.', 403);
-  const purchase = await getPurchase(store.phone, purchaseId);
-  if (purchase.payments?.length) throw new KashierError('القائمة تحتوي دفعات مالية مسجلة. يجب تسوية الدفعات قبل حذفها.', 409);
-  const quantities = new Map();
-  for (const item of purchase.items || []) {
-    const product = await market.getStoreProduct(store.phone, item.productId);
-    const qty = Number(item.qty) * stockUnit(product);
-    const total = (quantities.get(product.id) || 0) + qty;
-    if (Number(product.stockQuantity || 0) < total) throw new KashierError('لا تكفي كمية المخزون الحالية لحذف القائمة.', 409);
-    quantities.set(product.id, total);
-  }
-  for (const item of purchase.items || []) await removePurchaseItem(store.phone, purchase.id, item.id, input, actor);
-  return market.withStoreProductLock(store.phone, async () => {
-    const current = await getPurchase(store.phone, purchase.id);
-    if (current.items?.length || current.payments?.length) throw new KashierError('تغيرت القائمة أثناء الحذف. أعد المحاولة.', 409);
+  return market.withStoreProductLock(`purchase:${purchaseId}`, () => market.withStoreProductLock(store.phone, async () => {
+    const purchase = await getPurchase(store.phone, purchaseId);
+    if (purchase.items?.length) throw Object.assign(new KashierError('لا يمكن حذف القائمة وفيها أصناف. احذف جميع الأصناف من القائمة أولاً.', 409), { code: 'PURCHASE_NOT_EMPTY' });
+    if (purchase.payments?.length) throw new KashierError('القائمة تحتوي دفعات مالية مسجلة. يجب تسوية الدفعات قبل حذفها.', 409);
     const deleted = await run(db().from('kashier_purchases').delete().eq('id', purchase.id).eq('merchant_phone', store.phone).select('id'));
     if (!deleted?.length) throw new KashierError('القائمة غير موجودة.', 404);
     return { deleted: true, id: purchase.id };
-  });
+  }));
 }
 
 // ── حذف منتج أُضيف بالخطأ ─────────────────────────────────────────────────
@@ -1095,6 +1089,10 @@ async function deleteProduct(merchantPhone, productId, actor) {
 // ── التسديد ───────────────────────────────────────────────────────────────
 
 async function addPayment(merchantPhone, purchaseId, input = {}, actor) {
+  return market.withStoreProductLock(`purchase:${purchaseId}`, () => addPaymentUnlocked(merchantPhone, purchaseId, input, actor));
+}
+
+async function addPaymentUnlocked(merchantPhone, purchaseId, input, actor) {
   const store = await market.requirePosStore(merchantPhone);
   const row = await loadPurchaseRow(store.phone, purchaseId);
   if (row.payment_type === 'cash') throw new KashierError('هذه القائمة مدفوعة نقداً.');

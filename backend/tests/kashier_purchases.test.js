@@ -507,12 +507,16 @@ test('حذف منتج أُضيف بالخطأ: من المنتجات والقا�
   assert.equal(tables.merchant_products.length, 3);
 });
 
-test('حذف قائمة الشراء يتطلب كلمة المرور ويرجع المخزون', async () => {
+test('حذف قائمة الشراء يتطلب كلمة المرور وأن تكون فارغة', async () => {
   const STORE = freshStore();
   const purchase = await purchases.createPurchase(STORE, { supplierName:'تاجر تجربة الحذف' }, MANAGER);
   const entry = await purchases.addPurchaseItem(STORE, purchase.id, {newProduct:{nameAr:'تجربة حذف',subCategory:'home_goods'},quantity:8,costPrice:1000,retailPct:15}, MANAGER, saveProduct);
   await assert.rejects(purchases.deletePurchase(STORE,purchase.id,{password:'wrong'},MANAGER),/كلمة المرور/);
   assert.equal((await market.getStoreProduct(STORE,entry.product.id)).stockQuantity,8);
+  await assert.rejects(purchases.deletePurchase(STORE,purchase.id,{password:'1984'},MANAGER), {code:'PURCHASE_NOT_EMPTY'});
+  assert.equal((await market.getStoreProduct(STORE,entry.product.id)).stockQuantity,8);
+  assert.equal((await purchases.getPurchase(STORE,purchase.id)).items.length,1);
+  await purchases.removePurchaseItem(STORE,purchase.id,entry.item.id,{password:'1984'},MANAGER);
   await purchases.deletePurchase(STORE,purchase.id,{password:'1984'},MANAGER);
   assert.equal((await market.getStoreProduct(STORE,entry.product.id)).stockQuantity,0);
   await assert.rejects(purchases.getPurchase(STORE,purchase.id));
@@ -525,6 +529,7 @@ test('استكمال الصلاحية من قائمة التاجر يحفظ تا
   const updated=await purchases.completePurchaseItemExpiry(STORE,list.id,entry.item.id,{expiresOn:EXP});
   assert.equal(updated.items[0].expiresOn,EXP);
   assert.equal((await market.getStoreProduct(STORE,entry.product.id)).expiry.batches[0].qty,6);
+  await purchases.removePurchaseItem(STORE,list.id,entry.item.id,{password:'1984'},MANAGER);
   await purchases.deletePurchase(STORE,list.id,{password:'1984'},MANAGER);
   assert.equal((await market.getStoreProduct(STORE,entry.product.id)).stockQuantity,0);
 });
@@ -772,4 +777,25 @@ test('free merchandise in USD costs zero dollars and preserves supplier balance'
   assert.equal(result.item.unitCost,0);
   assert.equal(result.product.costPrice,0);
   assert.equal(result.total,0);
+});
+
+test('empty purchase deletion rejects recorded monetary payments', async () => {
+  const store=freshStore();
+  const purchase=await purchases.createPurchase(store,{supplierName:'Paid supplier',paymentType:'credit'},MANAGER);
+  const entry=await purchases.addPurchaseItem(store,purchase.id,{newProduct:{nameAr:'Paid product',subCategory:'home_goods'},quantity:2,costPrice:1000,retailPct:15},MANAGER,saveProduct);
+  await purchases.addPayment(store,purchase.id,{amount:1000},MANAGER);
+  await purchases.removePurchaseItem(store,purchase.id,entry.item.id,{password:'1984'},MANAGER);
+  await assert.rejects(purchases.deletePurchase(store,purchase.id,{password:'1984'},MANAGER),/دفعات مالية/);
+  assert.equal((await purchases.getPurchase(store,purchase.id)).payments.length,1);
+});
+
+test('concurrent receipt cannot be silently removed by purchase deletion', async () => {
+  const store=freshStore();
+  const purchase=await purchases.createPurchase(store,{supplierName:'Concurrent supplier'},MANAGER);
+  const receipt=purchases.addPurchaseItem(store,purchase.id,{newProduct:{nameAr:'Concurrent product',subCategory:'home_goods'},quantity:2,costPrice:1000,retailPct:15},MANAGER,saveProduct);
+  const removal=purchases.deletePurchase(store,purchase.id,{password:'1984'},MANAGER);
+  const entry=await receipt;
+  await assert.rejects(removal,{code:'PURCHASE_NOT_EMPTY'});
+  assert.equal((await purchases.getPurchase(store,purchase.id)).items.length,1);
+  assert.equal((await market.getStoreProduct(store,entry.product.id)).stockQuantity,2);
 });
