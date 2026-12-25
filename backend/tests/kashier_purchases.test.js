@@ -719,3 +719,15 @@ test('نسب الربح في جدول المنتجات والقائمة تحسب
   assert.equal(cleared.wholesalePrice,undefined);
   await assert.rejects(purchases.updateCatalogGrid(store,product.id,{password:'1984',retailPct:5,wholesalePct:10},MANAGER),/تحقق/);
 });
+
+test('طباعة كامل الدفعة تعتمد عدد آخر استلام وليس إجمالي المخزون',async()=>{
+  const store=freshStore();
+  const first=await purchases.createPurchase(store,{supplierName:'تاجر',paymentType:'cash'},MANAGER);
+  const {product}=await purchases.addPurchaseItem(store,first.id,{newProduct:{nameAr:'بسكويت',subCategory:'home_goods'},quantity:30,costPrice:1000,retailPct:15},MANAGER,saveProduct);
+  const second=await purchases.createPurchase(store,{supplierName:'تاجر',paymentType:'cash'},MANAGER);
+  await purchases.addPurchaseItem(store,second.id,{productId:product.id,quantity:12,costPrice:1000,retailPct:15},MANAGER);
+  const latest=await purchases.latestReceiptQuantity(store,product.id);
+  assert.equal(latest.qty,12);
+  assert.equal(latest.purchaseId,second.id);
+  assert.equal((await market.getStoreProduct(store,product.id)).stockQuantity,42);
+});

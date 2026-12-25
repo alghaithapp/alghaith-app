@@ -469,6 +469,16 @@ async function lastPurchaseOf(phone, productId, { excludeItemId } = {}) {
   };
 }
 
+/** أحدث دفعة شراء للمنتج لاستخدام عدد الستيكرات، مستقلة عن مخزونه الحالي. */
+async function latestReceiptQuantity(merchantPhone, productId) {
+  const store = await market.requirePosStore(merchantPhone);
+  const product = await market.getStoreProduct(store.phone, productId);
+  const rows = await run(db().from('kashier_purchase_items').select('id,purchase_id,qty,created_at')
+    .eq('merchant_phone', store.phone).eq('product_id', product.id).order('created_at', { ascending: false }).limit(1));
+  const row = rows?.[0];
+  return { qty: row ? Number(row.qty) : null, purchaseId: row ? String(row.purchase_id) : null, weighed: Boolean(product.scaleCode) };
+}
+
 /** هل يختلف سعر الشراء الجديد عن السابق؟ (يُسأل قبل الحفظ ليظهر التنبيه للموظف). */
 async function priceCheck(merchantPhone, productId, rawCost) {
   const store = await market.requirePosStore(merchantPhone);
@@ -1107,6 +1117,7 @@ module.exports = {
   updatePurchase,
   setPurchaseStatus,
   priceCheck,
+  latestReceiptQuantity,
   addPurchaseItem,
   removePurchaseItem,
   deletePurchase,

@@ -999,6 +999,7 @@ router.post('/ai/photo', async (req, res) => {
     return res.json(await require('../supabase_repo/kashier_invoice_ai').matchProductPhoto(req.body || {}));
   } catch (error) { return sendError(res, error, 'cashier product photo'); }
 });
+purchaseRoute('get', '/products/:id/latest-receipt', (phone, req) => purchases.latestReceiptQuantity(phone, req.params.id));
 purchaseRoute('post', '/products/:id/grid-authorize', (phone, req) => purchases.authorizeCatalogEdit(phone, req.params.id, req.body || {}));
 purchaseRoute('put', '/products/:id/grid', (phone, req, actor) => purchases.updateCatalogGrid(phone, req.params.id, req.body || {}, actor));
 purchaseRoute('get', '/accounting', (phone, req) => accounting.report(phone, req.query || {}), { manager: true });
