@@ -157,7 +157,7 @@ function buildLedger(data, config = {}) {
   for (const row of data.items) {
     const p = purchases.get(String(row.purchase_id));
     const at = row.created_at || p?.created_at;
-    if (!p || !at || !(Number(row.unit_cost) > 0)) continue;
+    if (!p || !at || !(Number(row.unit_cost) > 0 || (Number(row.unit_cost) === 0 && row.price_mode === 'free_new'))) continue;
     const list = history.get(String(row.product_id)) || [];
     list.push({ at: new Date(at).getTime(), cost: amount(row.unit_cost) });
     history.set(String(row.product_id), list);

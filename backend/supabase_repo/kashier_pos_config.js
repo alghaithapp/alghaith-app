@@ -262,7 +262,7 @@ function readNextPrice(raw) {
 function readProductPricing(raw) {
   const p = obj(raw);
   const cost = Number(p.cost);
-  if (!(Number.isInteger(cost) && cost > 0)) return null;
+  if (p.cost == null || p.cost === '' || !(Number.isInteger(cost) && cost >= 0)) return null;
   const wholesale = Number(p.wholesale);
   const out = {
     cost,

@@ -585,9 +585,9 @@ function priceSale(items, products, wholesaleAt = 0) {
     const line = { productId: id, name: product.nameAr || 'صنف', qty, unitPrice: Number(product.price || 0) };
     if (weighed) line.weighed = true;
     // لقطة تكلفة وقت البيع، محفوظة مع السطر ولا تتغير بتغير سعر الشراء لاحقاً.
-    if (!product.partnerId && Number(product.costPrice) > 0) {
+    if (!product.partnerId && product.costPrice != null && Number(product.costPrice) >= 0) {
       const oldQty = product.nextPrice ? Math.min(qty, Math.max(0, Number(product.nextPrice.oldQtyLeft || 0))) : qty;
-      const nextCost = Number(product.nextPrice?.cost || product.costPrice);
+      const nextCost = Number(product.nextPrice?.cost ?? product.costPrice);
       line.costTotal = Math.round((Number(product.costPrice) * oldQty + nextCost * (qty - oldQty)) / (weighed ? 1000 : 1));
     }
     if (product.partnerId) {
@@ -952,7 +952,7 @@ async function recordReturn(merchantPhone, staff, input = {}) {
     .select()
     .maybeSingle();
   if (error) throw error;
-  if (Number(product.costPrice) > 0 && data?.id) {
+  if (product.costPrice != null && Number(product.costPrice) >= 0 && data?.id) {
     // لا يفشل الاسترجاع المالي بعد تسجيله؛ إن تعذر توثيق التكلفة تُعلّم في التقرير للتدقيق.
     await updatePosConfig(store.phone, (config) => {
       const accounting = config.accounting ||= {};
@@ -1656,11 +1656,11 @@ async function setScaleCode(merchantPhone, productId, raw, actor = actorOf(null)
   return decorate(product, { ...(await requirePosStore(store.phone)), scale });
 }
 
-async function createProduct(merchantPhone, input = {}, saveProduct, actor = actorOf(null)) {
+async function createProduct(merchantPhone, input = {}, saveProduct, actor = actorOf(null), { purchasePricing } = {}) {
   const store = await requirePosStore(merchantPhone);
   const nameAr = cleanProductName(input.nameAr);
   // سعر الشراء ونسبة الربح ← سعر البيع (مقرّباً لأقرب 250). بدونهما: سعر بيع مكتوب مباشرة.
-  const built = hasCostInput(input)
+  const built = purchasePricing ? { entry: purchasePricing, retail: cleanPrice(input.price) } : hasCostInput(input)
     ? posConfig.buildProductPricing({ cost: input.costPrice, retailPct: input.retailPct, wholesalePct: input.wholesalePct })
     : null;
   const price = built ? built.retail : cleanPrice(input.price);
@@ -1777,7 +1777,7 @@ async function recordInventoryAdjustment(phone, product, delta, actor, reason) {
   const unitCost = Number(product.costPrice);
   const record = {
     id: crypto.randomUUID(), productId: product.id, name: product.nameAr, delta,
-    value: unitCost > 0 ? Math.round(delta * unitCost / (product.scaleCode ? 1000 : 1)) : null,
+    value: product.costPrice != null && unitCost >= 0 ? Math.round(delta * unitCost / (product.scaleCode ? 1000 : 1)) : null,
     date: baghdadToday(), createdAt: new Date().toISOString(), actor: actor?.name || 'المدير', reason
   };
   await updatePosConfig(phone, (config) => {

@@ -452,6 +452,7 @@ async function lastPurchaseOf(phone, productId, { excludeItemId } = {}) {
     .select('id, purchase_id, unit_cost, created_at')
     .eq('merchant_phone', phone)
     .eq('product_id', String(productId))
+    .gt('unit_cost', 0)
     .order('created_at', { ascending: false })
     .limit(2);
   const rows = ((await run(query)) || []).filter((r) => String(r.id) !== String(excludeItemId || ''));
@@ -483,12 +484,12 @@ async function latestReceiptQuantity(merchantPhone, productId) {
 async function priceCheck(merchantPhone, productId, rawCost) {
   const store = await market.requirePosStore(merchantPhone);
   const product = await market.getStoreProduct(store.phone, productId);
-  const cost = rawCost === undefined || rawCost === '' ? null : posConfig.cleanCost(rawCost);
+  const cost = rawCost === undefined || rawCost === '' ? null : Number(rawCost) === 0 && String(rawCost).trim() !== '' ? 0 : posConfig.cleanCost(rawCost);
   let last = await lastPurchaseOf(store.phone, product.id);
   if (!last && product.costPrice) {
     last = { unitCost: product.costPrice, supplierName: '', date: '', purchaseId: null };
   }
-  const changed = Boolean(last && cost !== null && last.unitCost !== cost);
+  const changed = Boolean(last && cost !== null && cost > 0 && last.unitCost !== cost);
   const pendingOther = Boolean(product.nextPrice && product.nextPrice.cost !== cost);
   return {
     last,
@@ -536,6 +537,54 @@ async function assertUnlocked(phone, purchase, password, now = Date.now()) {
   }
 }
 
+/** Free merchandise has its own zero-cost purchase row. Existing catalog prices are preserved. */
+async function addFreePurchaseItem(store, purchase, input, quantity, actor, saveProduct) {
+  const np = input.newProduct || {};
+  const deferExpiry = input.deferExpiry === true;
+  const costUsd = currencyOf(purchase) === 'USD' ? 0 : null;
+  let product;
+  let expiresOn;
+  const existing = Boolean(input.productId);
+  if (existing) {
+    product = await market.getStoreProduct(store.phone, input.productId);
+    expiresOn = market.expiryFor(product.subCategory, input.expiresOn, deferExpiry);
+  } else {
+    expiresOn = market.expiryFor(market.cleanDepartment(np.subCategory), input.expiresOn, deferExpiry);
+    const retail = Number(input.retailPrice ?? np.price);
+    const wholesale = input.wholesalePrice == null || input.wholesalePrice === '' ? null : Number(input.wholesalePrice);
+    if (!Number.isInteger(retail) || retail < 1 || retail > 100000000 ||
+        (wholesale !== null && (!Number.isInteger(wholesale) || wholesale < 1 || wholesale > retail))) {
+      throw new KashierError('اكتب سعر بيع مستقل وصحيح للمنتج المجاني.');
+    }
+    product = await market.createProduct(store.phone, {
+      nameAr: np.nameAr, barcode: np.barcode, deferBarcode: np.deferBarcode === true,
+      subCategory: np.subCategory, sectionId: np.sectionId, scaleCode: np.scaleCode,
+      quantity: quantity * (np.scaleCode ? posConfig.GRAMS_PER_KG : 1),
+      expiresOn, deferExpiry, price: retail, lowStockAt: input.lowStockAt,
+    }, saveProduct, actor, { purchasePricing: { cost: 0, retailPct: null, wholesalePct: null, wholesale } });
+  }
+  const stockQty = quantity * stockUnit(product);
+  const priceMode = existing ? 'free' : 'free_new';
+  let item;
+  try {
+    item = await run(db().from('kashier_purchase_items').insert({
+      purchase_id: purchase.id, merchant_phone: store.phone, product_id: product.id,
+      product_name: product.nameAr, barcode: product.barcode || null, qty: quantity,
+      unit_cost: 0, unit_cost_usd: costUsd, expires_on: expiresOn,
+      retail_price: product.basePrice ?? product.price, wholesale_price: product.wholesalePrice ?? null,
+      price_mode: priceMode, created_by_name: actor.name,
+    }).select().maybeSingle());
+    if (existing) {
+      product = (await market.receiveStock(store.phone, product.id, stockQty, { expiresOn, deferExpiry, actor })).product;
+    }
+  } catch (error) {
+    if (item) await run(db().from('kashier_purchase_items').delete().eq('id', item.id));
+    if (!existing) await market.removeReceivedStock(store.phone, product.id, stockQty, expiresOn).catch(() => {});
+    throw error;
+  }
+  return { item: mapItem(item), product, total: await recomputeTotal(purchase), priceMode };
+}
+
 /**
  * صنف جديد في القائمة: منتج موجود (productId) أو منتج جديد (newProduct)،
  * يدخل المخزون فوراً. `priceMode` إجباري عندما يختلف سعر الشراء عن آخر شراء.
@@ -547,10 +596,17 @@ async function addPurchaseItem(merchantPhone, purchaseId, input = {}, actor, sav
   await assertUnlocked(store.phone, purchase, input.password);
   const names = await supplierNames(store.phone, [purchase.supplier_id]);
   const supplierName = names.get(String(purchase.supplier_id)) || '';
-  const quantity = Number.parseInt(String(input.quantity ?? ''), 10);
-  if (!(quantity >= 1 && quantity <= 1_000_000)) throw new KashierError('اكتب الكمية.');
+  const quantity = Number(input.quantity);
+  if (!(Number.isInteger(quantity) && quantity >= 1 && quantity <= 1_000_000)) throw new KashierError('اكتب الكمية.');
   // القائمة بالدولار: الكلفة تُكتب بالدولار وتُحوَّل للدينار بسعر صرف القائمة.
   const currency = currencyOf(purchase);
+  const rawCost = currency === 'USD' ? input.costUsd ?? input.costPrice : input.costPrice;
+  const explicitlyZero = rawCost !== undefined && rawCost !== null && String(rawCost).trim() !== '' && Number(rawCost) === 0;
+  if (input.free === true && !explicitlyZero) throw new KashierError('كلفة الصنف المجاني يجب أن تساوي صفر.');
+  if (explicitlyZero) {
+    if (Boolean(input.productId) === Boolean(input.newProduct)) throw new KashierError('اختر منتجاً موجوداً أو جديداً.');
+    return addFreePurchaseItem(store, purchase, input, quantity, actor, saveProduct);
+  }
   const costUsd = currency === 'USD' ? cleanCostUsd(input.costUsd) : null;
   const cost = currency === 'USD' ? costFromUsd(costUsd, Number(purchase.exchange_rate || 0)) : posConfig.cleanCost(input.costPrice);
   // كل التحقق قبل أي كتابة: لا يتغيّر السعر ثم يفشل الاستلام.
@@ -822,8 +878,10 @@ async function updatePurchaseItemDetails(merchantPhone, purchaseId, itemId, inpu
     const qty = input.qty === undefined ? Number(item.qty) : Number(input.qty);
     if (!Number.isInteger(qty) || qty < 1 || qty > 1000000) throw new KashierError('الكمية غير صحيحة.');
     const usd = currencyOf(purchase) === 'USD';
-    const costUsd = usd ? (input.unitCost === undefined ? Number(item.unit_cost_usd) : cleanCostUsd(input.unitCost)) : null;
-    const cost = usd ? costFromUsd(costUsd, Number(purchase.exchange_rate)) : input.unitCost === undefined ? money(item.unit_cost) : posConfig.cleanCost(input.unitCost);
+    const freeReceipt = money(item.unit_cost) === 0;
+    if (freeReceipt && input.unitCost !== undefined && (String(input.unitCost).trim() === '' || Number(input.unitCost) !== 0)) throw new KashierError('كلفة الصنف المجاني صفر.');
+    const costUsd = usd ? (freeReceipt ? 0 : input.unitCost === undefined ? Number(item.unit_cost_usd) : cleanCostUsd(input.unitCost)) : null;
+    const cost = freeReceipt ? 0 : usd ? costFromUsd(costUsd, Number(purchase.exchange_rate)) : input.unitCost === undefined ? money(item.unit_cost) : posConfig.cleanCost(input.unitCost);
     const name = input.productName === undefined ? item.product_name : cleanName(input.productName, 'اسم المنتج');
     const barcode = input.barcode === undefined ? String(product.barcode || '') : String(input.barcode || '').replace(/\s+/g, '').trim();
     const expiresOn = input.expiresOn === undefined ? item.expires_on || null : input.expiresOn ? posConfig.cleanExpiryDate(input.expiresOn) : null;
@@ -869,8 +927,8 @@ async function updatePurchaseItemDetails(merchantPhone, purchaseId, itemId, inpu
       const add = dateChanged ? qty * stockUnit(product) : Math.max(0, delta);
       if (expiresOn && add) batches = posConfig.addBatch(batches, expiresOn, add);
     }
-    const latest = (await run(db().from('kashier_purchase_items').select('id').eq('merchant_phone', store.phone).eq('product_id', product.id).order('created_at', { ascending: false }).limit(1)))?.[0];
-    const updateCatalogPricing = pricingChanged && latest?.id === item.id;
+    const latest = (await run(db().from('kashier_purchase_items').select('id').eq('merchant_phone', store.phone).eq('product_id', product.id).gt('unit_cost', 0).order('created_at', { ascending: false }).limit(1)))?.[0];
+    const updateCatalogPricing = pricingChanged && (freeReceipt ? item.price_mode === 'free_new' && !latest : latest?.id === item.id);
     const productPatch = {};
     if (name !== item.product_name && name !== product.nameAr) productPatch.nameAr = name;
     if (barcode !== String(product.barcode || '')) productPatch.barcode = barcode;

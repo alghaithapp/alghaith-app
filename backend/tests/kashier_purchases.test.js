@@ -729,3 +729,47 @@ test('طباعة كامل الدفعة تعتمد عدد آخر استلام و�
   assert.equal(latest.purchaseId,second.id);
   assert.equal((await market.getStoreProduct(store,product.id)).stockQuantity,42);
 });
+
+test('free merchandise adds 66 units without changing invoice or existing catalog pricing', async () => {
+  const store = freshStore();
+  const p = await purchases.createPurchase(store, { supplierName: 'Pepsi', invoiceNo: '105470', paymentType: 'credit' }, MANAGER);
+  const existing = await purchases.addPurchaseItem(store, p.id, {
+    newProduct: { nameAr: 'Sting 250 ml', subCategory: 'home_goods' },
+    quantity: 1, costPrice: 259878, retailPct: 15, wholesalePct: 10,
+  }, MANAGER, saveProduct);
+  const existingBefore = await market.getStoreProduct(store, existing.product.id);
+  tables.kashier_purchase_items[0].created_at = new Date(Date.now() - 31 * 60_000).toISOString();
+  const free = { costPrice: 0, free: true, deferExpiry: true };
+  await assert.rejects(purchases.addPurchaseItem(store,p.id,{...free,productId:existing.product.id,quantity:30},MANAGER,saveProduct), {code:'PURCHASE_LOCKED'});
+  await assert.rejects(purchases.addPurchaseItem(store,p.id,{...free,productId:existing.product.id,quantity:30,password:'wrong'},MANAGER,saveProduct), {code:'PURCHASE_LOCKED'});
+  const extra = await purchases.addPurchaseItem(store,p.id,{...free,productId:existing.product.id,quantity:30,retailPrice:500,password:'1984'},MANAGER,saveProduct);
+  assert.equal(extra.item.unitCost,0);
+  assert.equal(extra.item.lineTotal,0);
+  assert.equal(extra.product.stockQuantity,31);
+  assert.deepEqual([extra.product.costPrice,extra.product.price,extra.product.wholesalePrice],[existingBefore.costPrice,existingBefore.price,existingBefore.wholesalePrice]);
+  const pepsi = await purchases.addPurchaseItem(store,p.id,{...free,newProduct:{nameAr:'Pepsi 750 ml',subCategory:'food_items',deferBarcode:true},quantity:12,retailPrice:750},MANAGER,saveProduct);
+  const water = await purchases.addPurchaseItem(store,p.id,{...free,newProduct:{nameAr:'Aquafina 330 ml',subCategory:'food_items',deferBarcode:true},quantity:24,retailPrice:250},MANAGER,saveProduct);
+  assert.equal(pepsi.product.costPrice,0);
+  assert.equal((await market.getStoreProduct(store,pepsi.product.id)).costPrice,0);
+  assert.equal(pepsi.product.price,750);
+  assert.equal(water.product.price,250);
+  const invoice = await purchases.getPurchase(store,p.id);
+  assert.equal(invoice.total,259878);
+  assert.equal(invoice.remaining,259878);
+  assert.equal(invoice.items.filter(row=>row.unitCost===0).reduce((sum,row)=>sum+row.qty,0),66);
+  assert.equal((await purchases.priceCheck(store,existing.product.id,259878)).changed,false);
+  const edited = await purchases.updatePurchaseItemDetails(store,p.id,pepsi.item.id,{unitCost:0,qty:12,barcode:'2026001234567',retailPrice:750});
+  assert.equal(edited.items.find(row=>row.id===pepsi.item.id).unitCost,0);
+  assert.equal(edited.total,259878);
+  await assert.rejects(purchases.addPurchaseItem(store,p.id,{...free,newProduct:{nameAr:'Invalid',subCategory:'home_goods'},quantity:1},MANAGER,saveProduct), /سعر بيع/);
+});
+
+test('free merchandise in USD costs zero dollars and preserves supplier balance', async () => {
+  const store = freshStore();
+  const p = await purchases.createPurchase(store,{supplierName:'USD supplier',paymentType:'credit',currency:'USD',exchangeRate:1500},MANAGER);
+  const result = await purchases.addPurchaseItem(store,p.id,{newProduct:{nameAr:'Gift',subCategory:'home_goods'},quantity:3,costUsd:0,retailPrice:500},MANAGER,saveProduct);
+  assert.equal(result.item.unitCostUsd,0);
+  assert.equal(result.item.unitCost,0);
+  assert.equal(result.product.costPrice,0);
+  assert.equal(result.total,0);
+});
