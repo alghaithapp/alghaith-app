@@ -6,6 +6,8 @@ const {
   accumulateOpenTripMeter,
   openTripPricing,
   OPEN_TRIP_PRICING,
+  computeOpenTripFare,
+  finalizeOpenTripFare,
 } = require('../services/taxi_open_trip_service');
 
 // ── سياق الحادثة الفعلية ───────────────────────────────────────────────────
@@ -23,8 +25,8 @@ const openTripBase = () => ({
   fareSuper: 2000,
   meterFare: 2000,
   tripMeterBase: 2000,
-  tripPerKm: 340,
-  tripPerMin: 100,
+  tripPerKm: 330,
+  tripPerMin: 90,
   tripFreeKm: 1.2,
   meterStartedAt: null,
   meterChargeStartedAt: null,
@@ -35,6 +37,15 @@ const openTripBase = () => ({
   driverLat: 32.9241,
   driverLng: 44.7712,
   liveEtaSeconds: null,
+});
+
+test('new open trips use 330 IQD per additional km and 90 IQD per billable minute; existing snapshots keep their rates', () => {
+  assert.deepEqual(OPEN_TRIP_PRICING, { base: 2000, perKm: 330, perMin: 90, freeKm: 1.2 });
+  assert.equal(computeOpenTripFare({ km: 1.2, minutes: 0 }), 2000);
+  assert.equal(computeOpenTripFare({ km: 2.2, minutes: 1 }), 2420);
+  assert.equal(computeOpenTripFare({ km: 10, minutes: 20 }), 6704);
+  assert.equal(finalizeOpenTripFare({ km: 10, minutes: 20 }), 6750);
+  assert.equal(computeOpenTripFare({ km: 10, minutes: 20, pricing: { tripPerKm: 340, tripPerMin: 100, tripMeterBase: 2000, tripFreeKm: 1.2 } }), 6992);
 });
 
 test('taxiPayloadDiff يرسل الحقول المتغيّرة فقط ولا يعيد كتابة أي حقل آخر', () => {

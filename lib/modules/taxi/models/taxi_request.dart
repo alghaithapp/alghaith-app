@@ -306,8 +306,8 @@ class TaxiRequest {
     this.meterChargeStartedAt,
     this.tripDistanceKm = 0,
     this.tripMeterBase = 2000,
-    this.tripPerKm = 300,
-    this.tripPerMin = 45,
+    this.tripPerKm = 330,
+    this.tripPerMin = 90,
     this.tripFreeKm = 1.5,
     this.meterFare = 0,
     this.hurryBumpCount = 0,
@@ -381,8 +381,8 @@ class TaxiRequest {
   double get meterFreeDistanceKm => tripFreeKm > 0 ? tripFreeKm : 1.2;
 
   int get openTripBaseFare => tripMeterBase > 0 ? tripMeterBase : 2000;
-  int get openTripPerKm => tripPerKm > 0 ? tripPerKm : 340;
-  int get openTripPerMin => tripPerMin > 0 ? tripPerMin : 100;
+  int get openTripPerKm => tripPerKm > 0 ? tripPerKm : 330;
+  int get openTripPerMin => tripPerMin > 0 ? tripPerMin : 90;
 
   /// رحلات قديمة: freeKm صغير → الوقت من بداية العداد مباشرة.
   bool get _openTripLegacyImmediateTime => meterFreeDistanceKm < 1.0;
@@ -806,8 +806,8 @@ class TaxiRequest {
       tripDistanceKm: (map['tripDistanceKm'] as num?)?.toDouble() ?? 0,
       tripMeterBase:
           (map['tripMeterBase'] as num?)?.toInt() ?? 2000,
-      tripPerKm: (map['tripPerKm'] as num?)?.toInt() ?? 300,
-      tripPerMin: (map['tripPerMin'] as num?)?.toInt() ?? 45,
+      tripPerKm: (map['tripPerKm'] as num?)?.toInt() ?? 330,
+      tripPerMin: (map['tripPerMin'] as num?)?.toInt() ?? 90,
       tripFreeKm: (map['tripFreeKm'] as num?)?.toDouble() ?? 1.5,
       meterFare: (map['meterFare'] as num?)?.toInt() ?? 0,
       hurryBumpCount: (map['hurryBumpCount'] as num?)?.toInt() ?? 0,
