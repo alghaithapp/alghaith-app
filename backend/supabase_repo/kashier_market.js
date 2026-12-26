@@ -1671,7 +1671,7 @@ async function createProduct(merchantPhone, input = {}, saveProduct, actor = act
   // حد نفاد الكمية الخاص بهذا المنتج (فارغ = الحد العام).
   const lowStockAt =
     input.lowStockAt === undefined || input.lowStockAt === null || input.lowStockAt === '' ? null : cleanAlertAt(input.lowStockAt);
-  const sectionId = await cleanSectionId(store.phone, input.sectionId, subCategory);
+  const sectionId = resolveNewProductSection(await readStoreSections(store.phone), input.sectionId, subCategory);
   // بالوزن: الكمية بالغرام، ورقم الميزان غير مكرر في المتجر.
   const scaleCode = input.scaleCode ? posConfig.cleanScaleCode(input.scaleCode) : null;
   if (scaleCode) assertScaleCodeFree(store, scaleCode);
@@ -2024,6 +2024,19 @@ async function readStoreSections(phone) {
     .maybeSingle();
   if (error) throw error;
   return readSections(data?.product_sections);
+}
+
+/** A new product must have an actual storefront section when the store has sections. */
+function resolveNewProductSection(sections, raw, department) {
+  const id = String(raw ?? '').trim();
+  const availableSections = sections.filter(section => section.department === department)
+    .map(({ id, nameAr }) => ({ id, nameAr }));
+  if (!id && !sections.length) return '';
+  const selected = sections.find(section => section.id === id);
+  if (selected?.department === department) return id;
+  const code = !id ? 'SECTION_REQUIRED' : !selected ? 'SECTION_NOT_FOUND' : 'SECTION_DEPARTMENT_MISMATCH';
+  const message = !id ? 'اختر فئة للمنتج الجديد قبل الحفظ.' : !selected ? 'الفئة غير موجودة.' : 'الفئة من القسم الآخر.';
+  throw Object.assign(new KashierError(message, 400), { code, details: { department, availableSections } });
 }
 
 /** فئة المنتج: معرّف فئة موجودة في المتجر (ومن نفس القسم إن حُدّد)، أو '' (بلا فئة). */
@@ -2434,6 +2447,8 @@ module.exports = {
   reducePendingPrice,
   cleanNewExpiry,
   cleanDepartment,
+  readStoreSections,
+  resolveNewProductSection,
   expiryFor,
   switchDuePrices,
   removeReceivedStock,

@@ -1251,6 +1251,8 @@ async function previewPurchaseBatch(merchantPhone, input = {}) {
   const before = existing?.total ?? 0;
   const rows = [];
   const corrections = new Set();
+  const sections = plan.operations.some(op => op?.kind === 'add' && op.item?.newProduct)
+    ? await market.readStoreSections(store.phone) : [];
   let total = existing ? existing.items.reduce((sum,item)=>sum + Number(currency==='USD'?item.unitCostUsd:item.unitCost)*item.qty,0) : 0;
   for (let index = 0; index < plan.operations.length; index++) {
     const op = plan.operations[index];
@@ -1262,7 +1264,7 @@ async function previewPurchaseBatch(merchantPhone, input = {}) {
       const qty = batchQuantity(item.quantity);
       const cost = batchCost(currency === 'USD' ? item.costUsd ?? item.costPrice : item.costPrice, currency);
       if (item.free === true && cost !== 0) throw new KashierError('تكلفة الصنف المجاني يجب أن تكون صفراً.');
-      let name, product, built;
+      let name, product, built, sectionId;
       if (item.productId) {
         product = await market.getStoreProduct(store.phone,item.productId);
         name = product.nameAr;
@@ -1274,8 +1276,19 @@ async function previewPurchaseBatch(merchantPhone, input = {}) {
         }
       } else {
         batchFields(item.newProduct,BATCH_NEW_PRODUCT_FIELDS);
-        name = cleanName(item.newProduct.nameAr,'اسم المنتج');
-        market.expiryFor(market.cleanDepartment(item.newProduct.subCategory),item.expiresOn,item.deferExpiry===true);
+        name = market.cleanProductName(item.newProduct.nameAr);
+        const department = market.cleanDepartment(item.newProduct.subCategory);
+        try {
+          sectionId = market.resolveNewProductSection(sections, item.newProduct.sectionId, department);
+        } catch (error) {
+          if (error instanceof KashierError) {
+            error.message = `الصنف ${index + 1} «${name}»: ${error.message}`;
+            error.details = { ...error.details, index: index + 1, productName: name };
+          }
+          throw error;
+        }
+        market.cleanBarcode(item.newProduct.barcode);
+        market.expiryFor(department,item.expiresOn,item.deferExpiry===true);
         if (cost === 0 && (!Number.isInteger(item.retailPrice) || item.retailPrice < 1)) throw new KashierError('حدد سعر بيع المنتج المجاني الجديد: '+name);
       }
       if (cost > 0) {
@@ -1287,7 +1300,7 @@ async function previewPurchaseBatch(merchantPhone, input = {}) {
       const retailPrice = built?.retail ?? (product ? product.basePrice??product.price : item.retailPrice);
       const wholesalePrice = built ? built.wholesale : product ? product.wholesalePrice??null : item.wholesalePrice??null;
       if (wholesalePrice!==null&&(!Number.isInteger(wholesalePrice)||wholesalePrice<1||wholesalePrice>retailPrice)) throw new KashierError('سعر الجملة غير صحيح للصنف: '+name);
-      rows.push({index:index+1,kind:'add',name,qty,unitCost:cost,lineTotal:line,retailPrice,wholesalePrice,free:cost===0});
+      rows.push({index:index+1,kind:'add',name,qty,unitCost:cost,lineTotal:line,retailPrice,wholesalePrice,free:cost===0,...(sectionId!==undefined?{sectionId}:{} )});
     } else if (op?.kind === 'correct') {
       batchFields(op, ['kind','itemId','patch']);
       const item = existing?.items.find(row=>row.id === op.itemId);
@@ -1380,7 +1393,12 @@ async function applyPurchaseBatch(merchantPhone,input={},actor,saveProduct) {
         else await market.withStoreProductLock(`purchase:${record.purchaseId}`,applyRows);
       }catch(error){
         record.status='review_required';
-        record.error=error instanceof KashierError?error.message:'تعذر تأكيد تنفيذ العملية. تحقق من القائمة قبل إعادة أي طلب.';
+        const knownSectionError = ['SECTION_REQUIRED','SECTION_NOT_FOUND','SECTION_DEPARTMENT_MISMATCH'].includes(error?.code || error?.message);
+        record.error = error instanceof KashierError ? error.message : knownSectionError
+          ? 'تعذر حفظ الصنف لأن فئته غير محددة أو غير صالحة.'
+          : 'تعذر تأكيد تنفيذ العملية. تحقق من القائمة قبل إعادة أي طلب.';
+        if (knownSectionError) record.errorCode = error.code || error.message;
+        console.error('kashier purchase batch stopped', { batchId: id, purchaseId: record.purchaseId, operation: record.currentOperation ?? null, code: error?.code || (knownSectionError ? error.message : error?.name || 'UNKNOWN'), message: error?.message });
       }
       record.finishedAt=new Date().toISOString();
       await checkpoint();

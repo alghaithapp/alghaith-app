@@ -923,3 +923,42 @@ test('supplier deletion requires confirmation, password, ownership and no linked
   assert.equal(tables.kashier_purchases.length, 1);
   await assert.rejects(purchases.deleteSupplier(store, 'empty', { confirmed: true, password }));
 });
+
+test('purchase batch validates required sections before approval and allows deferred barcode', async () => {
+  const store = freshStore();
+  tables.merchant_profiles[0].product_sections = [
+    { id: 'food-main', nameAr: 'غذائية', department: 'food_items' },
+    { id: 'home-main', nameAr: 'منزلية', department: 'home_goods' },
+  ];
+  const invoice = await purchases.createPurchase(store, { supplierName: 'Test supplier' }, MANAGER);
+  const newProduct = { nameAr: 'بامبرز عناية 1', subCategory: 'home_goods', deferBarcode: true };
+  const plan = { purchaseId: invoice.id, expectedTotal: 59000, operations: [
+    { kind: 'add', item: { newProduct, quantity: 4, costPrice: 14750, retailPct: 15, wholesalePct: 10 } },
+  ] };
+  await assert.rejects(purchases.previewPurchaseBatch(store, plan), error => {
+    assert.equal(error.code, 'SECTION_REQUIRED');
+    assert.equal(error.details.index, 1);
+    assert.deepEqual(error.details.availableSections, [{ id: 'home-main', nameAr: 'منزلية' }]);
+    return true;
+  });
+  assert.equal((await purchases.getPurchase(store, invoice.id)).items.length, 0);
+  newProduct.sectionId = 'food-main';
+  await assert.rejects(purchases.previewPurchaseBatch(store, plan), { code: 'SECTION_DEPARTMENT_MISMATCH' });
+  newProduct.sectionId = 'home-main';
+  const preview = await purchases.previewPurchaseBatch(store, plan);
+  assert.equal(preview.rows[0].sectionId, 'home-main');
+  const realisticSave = async (phone, data) => {
+    assert.equal(data.section_id, 'home-main');
+    assert.equal(data.barcode, null);
+    return saveProduct(phone, data);
+  };
+  const result = await purchases.applyPurchaseBatch(store, {
+    batchId: 'validated-section-123456', revision: preview.revision, plan, password: process.env.KASHIER_PURCHASE_PASSWORD || '1984',
+  }, MANAGER, realisticSave);
+  assert.equal(result.status, 'completed');
+  const saved = await purchases.getPurchase(store, invoice.id);
+  assert.equal(saved.total, 59000);
+  assert.equal(saved.items[0].barcode, '');
+  assert.equal(saved.items[0].qty, 4);
+  assert.equal((await market.getStoreProduct(store, saved.items[0].productId)).stockQuantity, 4);
+});
