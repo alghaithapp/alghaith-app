@@ -1059,9 +1059,9 @@ async function fetchStoreRows(store, ids) {
 }
 
 /** منتجات محددة (أصناف بيع مثلاً) بنفس شكل listStoreProducts. */
-async function listStoreProductsByIds(merchantPhone, ids) {
+async function listStoreProductsByIds(merchantPhone, ids, { maintenance = true } = {}) {
   let store = await requirePosStore(merchantPhone);
-  if (await endExpiredOffers(store)) store = await requirePosStore(store.phone);
+  if (maintenance && await endExpiredOffers(store)) store = await requirePosStore(store.phone);
   return (await fetchStoreRows(store, ids)).map((row) => decorate(mapStoreProduct(row), store));
 }
 

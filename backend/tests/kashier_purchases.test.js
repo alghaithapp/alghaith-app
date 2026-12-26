@@ -962,3 +962,66 @@ test('purchase batch validates required sections before approval and allows defe
   assert.equal(saved.items[0].qty, 4);
   assert.equal((await market.getStoreProduct(store, saved.items[0].productId)).stockQuantity, 4);
 });
+
+test('500 purchase operations use one background approval and cannot be applied twice', async () => {
+  const store = freshStore();
+  const invoice = await purchases.createPurchase(store, { supplierName: 'Large batch' }, MANAGER);
+  const operations = Array.from({ length: 500 }, (_, index) => ({
+    kind: 'add',
+    item: {
+      newProduct: { nameAr: 'Large item ' + (index + 1), subCategory: 'home_goods', deferBarcode: true },
+      quantity: 1, costPrice: 1000, retailPct: 15,
+    },
+  }));
+  const plan = { purchaseId: invoice.id, expectedTotal: 500000, operations };
+  await assert.rejects(purchases.previewPurchaseBatch(store, { ...plan, expectedTotal: 501000, operations: [...operations, operations[0]] }), /500/);
+  const preview = await purchases.previewPurchaseBatch(store, plan);
+  assert.equal(preview.rows.length, 500);
+  let releaseFirst;
+  const firstGate = new Promise(resolve => { releaseFirst = resolve; });
+  let saves = 0;
+  const delayedSave = async (phone, data) => {
+    if (++saves === 1) await firstGate;
+    return saveProduct(phone, data);
+  };
+  const input = { batchId: 'large-approval-500-operations', revision: preview.revision, plan, password: process.env.KASHIER_PURCHASE_PASSWORD || '1984' };
+  const started = await purchases.applyPurchaseBatch(store, input, MANAGER, delayedSave, { background: true });
+  assert.equal(started.status, 'executing');
+  const repeated = await purchases.applyPurchaseBatch(store, input, MANAGER, delayedSave, { background: true });
+  assert.equal(repeated.id, started.id);
+  releaseFirst();
+  let done;
+  for (let count = 0; count < 300; count++) {
+    done = await purchases.getPurchaseBatch(store, input.batchId);
+    if (done.status !== 'executing') break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.equal(done.status, 'completed');
+  assert.equal(done.results.length, 500);
+  assert.equal(saves, 500);
+  assert.equal((await purchases.getPurchase(store, invoice.id)).total, 500000);
+  const saved = await purchases.getPurchase(store, invoice.id);
+  assert.equal(saved.items.length, 500);
+  await purchases.applyPurchaseBatch(store, input, MANAGER, delayedSave, { background: true });
+  assert.equal(saves, 500);
+});
+
+test('invoice totals and preview include more than 1000 stored purchase items', async () => {
+  const store = freshStore();
+  const invoice = await purchases.createPurchase(store, { supplierName: 'Paged invoice' }, MANAGER);
+  tables.kashier_purchase_items = Array.from({ length: 1001 }, (_, index) => ({
+    id: 'row' + String(index).padStart(4, '0'), purchase_id: invoice.id, merchant_phone: store,
+    product_id: 'p' + index, product_name: 'Item ' + index, qty: 1, unit_cost: 100,
+    created_at: new Date(Date.now() + index).toISOString(),
+  }));
+  tables.kashier_purchases.find(row => row.id === invoice.id).total = 100100;
+  const full = await purchases.getPurchase(store, invoice.id);
+  assert.equal(full.items.length, 1001);
+  const preview = await purchases.previewPurchaseBatch(store, { purchaseId: invoice.id, expectedTotal: 100200,
+    operations: [{ kind: 'add', item: { newProduct: { nameAr: 'Last item', subCategory: 'home_goods', deferBarcode: true }, quantity: 1, costPrice: 100, retailPct: 15 } }],
+  });
+  assert.equal(preview.before, 100100);
+  const result = await purchases.applyPurchaseBatch(store, { batchId: 'paginated-approval-12345', revision: preview.revision, plan: { purchaseId: invoice.id, expectedTotal: 100200, operations: [{ kind: 'add', item: { newProduct: { nameAr: 'Last item', subCategory: 'home_goods', deferBarcode: true }, quantity: 1, costPrice: 100, retailPct: 15 } }] }, password: process.env.KASHIER_PURCHASE_PASSWORD || '1984' }, MANAGER, saveProduct);
+  assert.equal(result.status, 'completed');
+  assert.equal((await purchases.getPurchase(store, invoice.id)).items.length, 1002);
+});

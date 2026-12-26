@@ -20,6 +20,10 @@ const DUE_WARN_DAYS = 3;
 // القائمة تُقفل بعد هذه المدة بلا إضافة، وتُفتح بكلمة المرور.
 const PURCHASE_LOCK_MS = 30 * 60_000;
 const PURCHASE_PASSWORD = String(process.env.KASHIER_PURCHASE_PASSWORD || '1984');
+const PURCHASE_BATCH_MAX = 500;
+const PURCHASE_BATCH_BACKGROUND_AT = 50;
+const PURCHASE_BATCH_STALE_MS = 15 * 60_000;
+const activeBatchStarts = new Map();
 
 const db = () => assertSupabaseAdmin();
 
@@ -329,11 +333,24 @@ async function loadPurchaseRow(phone, purchaseId) {
   return row;
 }
 
+/** Supabase limits each response; a list may already have more than one batch of items. */
+async function purchaseItems(purchaseId, columns = '*') {
+  const items = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const page = (await run(db().from('kashier_purchase_items').select(columns)
+      .eq('purchase_id', purchaseId).order('created_at', { ascending: true }).order('id', { ascending: true })
+      .range(offset, offset + pageSize - 1))) || [];
+    items.push(...page);
+    if (page.length < pageSize) return items;
+  }
+}
+
 async function getPurchase(merchantPhone, purchaseId) {
   const store = await market.requirePosStore(merchantPhone);
   const row = await loadPurchaseRow(store.phone, purchaseId);
   const [items, payments, names] = await Promise.all([
-    run(db().from('kashier_purchase_items').select('*').eq('purchase_id', row.id).order('created_at', { ascending: true })),
+    purchaseItems(row.id),
     run(db().from('kashier_purchase_payments').select('*').eq('purchase_id', row.id).order('created_at', { ascending: true })),
     supplierNames(store.phone, [row.supplier_id]),
   ]);
@@ -462,8 +479,7 @@ async function setPurchaseStatus(merchantPhone, purchaseId, status) {
 
 /** مجموع القائمة بعملتها، وما يعادله بالدينار. */
 async function recomputeTotal(purchase) {
-  const items =
-    (await run(db().from('kashier_purchase_items').select('qty, unit_cost, unit_cost_usd').eq('purchase_id', purchase.id))) || [];
+  const items = await purchaseItems(purchase.id, 'id, created_at, qty, unit_cost, unit_cost_usd');
   const totalIqd = items.reduce((sum, i) => sum + money(i.unit_cost) * Number(i.qty || 0), 0);
   const total =
     currencyOf(purchase) === 'USD'
@@ -1230,7 +1246,7 @@ async function previewPurchaseBatch(merchantPhone, input = {}) {
   const store = await market.requirePosStore(merchantPhone);
   const plan = batchFields(input, ['purchaseId','purchase','operations','expectedTotal']);
   if (Boolean(plan.purchaseId) === Boolean(plan.purchase)) throw new KashierError('حدد قائمة واحدة موجودة أو بيانات قائمة جديدة.');
-  if (!Array.isArray(plan.operations) || !plan.operations.length || plan.operations.length > 200) throw new KashierError('أدخل من صنف واحد إلى 200 صنف.');
+  if (!Array.isArray(plan.operations) || !plan.operations.length || plan.operations.length > PURCHASE_BATCH_MAX) throw new KashierError(`أدخل من صنف واحد إلى ${PURCHASE_BATCH_MAX} صنف.`);
   if (typeof plan.expectedTotal !== 'number' || !Number.isFinite(plan.expectedTotal) || plan.expectedTotal < 0) throw new KashierError('أدخل إجمالي الفاتورة المتوقع.');
   let existing;
   let plannedSupplierName;
@@ -1253,6 +1269,22 @@ async function previewPurchaseBatch(merchantPhone, input = {}) {
   const corrections = new Set();
   const sections = plan.operations.some(op => op?.kind === 'add' && op.item?.newProduct)
     ? await market.readStoreSections(store.phone) : [];
+  const productIds = [...new Set(plan.operations.filter(op => op?.kind === 'add' && op.item?.productId).map(op => String(op.item.productId)))];
+  const products = new Map();
+  for (let offset = 0; offset < productIds.length; offset += 100) {
+    const page = await market.listStoreProductsByIds(store.phone, productIds.slice(offset, offset + 100), { maintenance: false });
+    for (const product of page) products.set(String(product.id), product);
+  }
+  // Preload only the last positive purchase cost, in bounded parallel groups.
+  const lastCosts = new Map();
+  const paidIds = [...new Set(plan.operations.filter(op => op?.kind === 'add' && op.item?.productId && Number(currency === 'USD' ? op.item.costUsd ?? op.item.costPrice : op.item.costPrice) > 0).map(op => String(op.item.productId)))];
+  for (let offset = 0; offset < paidIds.length; offset += 12) {
+    await Promise.all(paidIds.slice(offset, offset + 12).map(async id => {
+      const latest = (await run(db().from('kashier_purchase_items').select('unit_cost').eq('merchant_phone', store.phone)
+        .eq('product_id', id).gt('unit_cost', 0).order('created_at', { ascending: false }).limit(1)))?.[0];
+      lastCosts.set(id, latest ? money(latest.unit_cost) : products.get(id)?.costPrice || null);
+    }));
+  }
   let total = existing ? existing.items.reduce((sum,item)=>sum + Number(currency==='USD'?item.unitCostUsd:item.unitCost)*item.qty,0) : 0;
   for (let index = 0; index < plan.operations.length; index++) {
     const op = plan.operations[index];
@@ -1266,13 +1298,14 @@ async function previewPurchaseBatch(merchantPhone, input = {}) {
       if (item.free === true && cost !== 0) throw new KashierError('تكلفة الصنف المجاني يجب أن تكون صفراً.');
       let name, product, built, sectionId;
       if (item.productId) {
-        product = await market.getStoreProduct(store.phone,item.productId);
+        product = products.get(String(item.productId));
+        if (!product) throw new KashierError('المنتج غير موجود في متجرك.', 404);
         name = product.nameAr;
         market.expiryFor(product.subCategory,item.expiresOn,item.deferExpiry===true);
         if (cost > 0) {
           const iqd = currency === 'USD' ? costFromUsd(cost,existing?.exchangeRate ?? Number(plan.purchase.exchangeRate)) : cost;
-          const check = await priceCheck(store.phone,product.id,iqd);
-          if (check.changed && !PRICE_MODES.has(item.priceMode) && product.nextPrice?.cost !== iqd) throw new KashierError('اختر طريقة التسعير للصنف: '+name);
+          const previousCost = lastCosts.get(String(product.id));
+          if (previousCost && previousCost !== iqd && !PRICE_MODES.has(item.priceMode) && product.nextPrice?.cost !== iqd) throw new KashierError('اختر طريقة التسعير للصنف: '+name);
         }
       } else {
         batchFields(item.newProduct,BATCH_NEW_PRODUCT_FIELDS);
@@ -1340,17 +1373,36 @@ async function getPurchaseBatch(merchantPhone,id) {
   const store = await market.requirePosStore(merchantPhone);
   const found = store.config?.purchaseBatchApprovals?.[cleanBatchId(id)];
   if (!found) throw new KashierError('اعتماد القائمة غير موجود.',404);
+  if (found.status === 'executing' && !activeBatchStarts.has(`${store.phone}:${id}`) &&
+      Date.now() - Date.parse(found.updatedAt || found.startedAt) > PURCHASE_BATCH_STALE_MS) {
+    return { ...found, status: 'review_required', error: 'توقف تقدم الاعتماد. راجع البنود المحفوظة قبل إنشاء اعتماد جديد.' };
+  }
   return found;
 }
 
-async function applyPurchaseBatch(merchantPhone,input={},actor,saveProduct) {
+async function applyPurchaseBatch(merchantPhone,input={},actor,saveProduct,{background=false}={}) {
   const store = await market.requirePosStore(merchantPhone);
   if (actor?.role !== 'manager') throw new KashierError('الاعتماد الجماعي للمدير فقط.',403);
   requirePurchaseEditPassword(input);
   batchFields(input,['batchId','revision','plan','password']);
   const id = cleanBatchId(input.batchId);
   const plan = input.plan;
-  return market.withStoreProductLock(`purchase-batch:${store.phone}:${id}`, async()=>{
+  const key = `${store.phone}:${id}`;
+  const active = activeBatchStarts.get(key);
+  if (active) {
+    if (active.revision !== input.revision) throw new KashierError('معرف الاعتماد مستعمل لمسودة أخرى.',409);
+    return active.started;
+  }
+  if (store.config?.purchaseBatchApprovals?.[id]) {
+    const previous = await getPurchaseBatch(store.phone, id);
+    if (previous.revision !== input.revision) throw new KashierError('معرف الاعتماد مستعمل لمسودة أخرى.',409);
+    return previous;
+  }
+  const detach = background && Array.isArray(plan?.operations) && plan.operations.length > PURCHASE_BATCH_BACKGROUND_AT;
+  let notifyStarted, rejectStarted;
+  const started = detach ? new Promise((resolve, reject) => { notifyStarted = resolve; rejectStarted = reject; }) : null;
+  if (detach) activeBatchStarts.set(key, { revision: input.revision, started });
+  const task = market.withStoreProductLock(`purchase-batch:${key}`, async()=>{
     let record;
     const existing = await market.requirePosStore(store.phone);
     const previous = existing.config?.purchaseBatchApprovals?.[id];
@@ -1363,9 +1415,13 @@ async function applyPurchaseBatch(merchantPhone,input={},actor,saveProduct) {
       if(preview.revision!==input.revision)throw Object.assign(new KashierError('تغيرت القائمة أو المسودة. أعد المراجعة والاعتماد.',409),{code:'PURCHASE_BATCH_STALE'});
       record={id,revision:preview.revision,status:'executing',purchaseId:preview.purchaseId,total:preview.total,currency:preview.currency,totalOperations:plan.operations.length,results:[],startedAt:new Date().toISOString()};
       const checkpoint=()=>market.updatePosConfig(store.phone,config=>{
+        record.updatedAt = new Date().toISOString();
         (config.purchaseBatchApprovals ||= {})[id]=JSON.parse(JSON.stringify(record));
       });
       await checkpoint();
+      // A long approved list keeps the same lock until completion. The HTTP client
+      // receives the durable checkpoint immediately and polls the existing status API.
+      if (notifyStarted) notifyStarted(JSON.parse(JSON.stringify(record)));
       try {
         if(!record.purchaseId){
           const purchase=await createPurchase(store.phone,{...plan.purchase,requireNoOpenSupplierPurchase:true},actor);
@@ -1406,10 +1462,17 @@ async function applyPurchaseBatch(merchantPhone,input={},actor,saveProduct) {
     };
     return plan?.purchaseId ? market.withStoreProductLock(`purchase:${plan.purchaseId}`,execute) : execute();
   });
+  if (!detach) return task;
+  void task.then(notifyStarted, error => {
+    rejectStarted(error);
+    console.error('kashier background purchase batch error', { batchId: id, code: error?.code || error?.name });
+  }).finally(() => activeBatchStarts.delete(key));
+  return started;
 }
 
 module.exports = {
   PURCHASE_LOCK_MS,
+  PURCHASE_BATCH_MAX,
   DUE_WARN_DAYS,
   listSuppliers,
   authorizeSupplierEdit,
