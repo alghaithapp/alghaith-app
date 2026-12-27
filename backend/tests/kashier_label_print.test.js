@@ -1,0 +1,81 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const common = require('../supabase_repo/common');
+const market = require('../supabase_repo/kashier_market');
+const tables = { kashier_label_print_devices: [], kashier_label_print_jobs: [] };
+class Query {
+  constructor(table) { this.table = table; this.filters = []; this.action = 'select'; }
+  select() { return this; }
+  eq(key,value) { this.filters.push(row => row[key] === value); return this; }
+  order() { return this; }
+  limit(n) { this.max = n; return this; }
+  insert(value) { this.value = value; this.action = 'insert'; return this; }
+  upsert(value) { this.value = value; this.action = 'upsert'; return this; }
+  update(value) { this.value = value; this.action = 'update'; return this; }
+  delete() { this.action = 'delete'; return this; }
+  single() { this.one = true; return this; }
+  maybeSingle() { this.one = true; return this; }
+  then(resolve,reject) {
+    try {
+      const rows = tables[this.table];
+      let matched = rows.filter(row => this.filters.every(f => f(row)));
+      if (this.action === 'insert') {
+        if (rows.some(row => row.id === this.value.id && row.merchant_phone === this.value.merchant_phone)) return resolve({error:{code:'23505'}});
+        const row = {status:'pending',submitted_copies:0,created_at:new Date().toISOString(),...this.value}; rows.push(row); matched = [row];
+      } else if (this.action === 'upsert') {
+        const i = rows.findIndex(row => row.merchant_phone === this.value.merchant_phone);
+        if (i < 0) rows.push(this.value); else rows[i] = this.value;
+        matched = [this.value];
+      } else if (this.action === 'update') matched.forEach(row => Object.assign(row,this.value));
+      else if (this.action === 'delete') { for (const row of matched) rows.splice(rows.indexOf(row),1); }
+      if (this.max !== undefined) matched = matched.slice(0,this.max);
+      return resolve({data:structuredClone(this.one ? matched[0] || null : matched),error:null});
+    } catch (error) { return reject(error); }
+  }
+}
+common.assertSupabaseAdmin = () => ({from:table => new Query(table)});
+market.requirePosStore = async phone => ({phone});
+market.getStoreProduct = async (_phone,id) => ({id, nameAr:'حليب', barcode:id === 'missing' ? '' : '2000000000015', price:1000, wholesalePrice:900});
+const bridge = require('../supabase_repo/kashier_label_print');
+
+test('approved label requests use selected device, atomic claim and idempotent reporting', async () => {
+  const phone = 'test-store';
+  const id = randomUUID();
+  await assert.rejects(bridge.queue(phone,{id,productId:'milk',copies:3}), /اربط/);
+  const paired = await bridge.pair(phone,{printer:'Label printer'});
+  assert.notEqual(tables.kashier_label_print_devices[0].token_hash,paired.token);
+  assert.equal((await bridge.deviceStatus(phone)).online,true);
+  await assert.rejects(bridge.queue(phone,{id:randomUUID(),productId:'missing',copies:3}), /بلا باركود/);
+  await assert.rejects(bridge.queue(phone,{id:randomUUID(),productId:'milk',copies:5001}), /عدد/);
+  const input = {id,productId:'milk',copies:30};
+  const first = await bridge.queue(phone,input);
+  assert.equal(first.status,'pending');
+  const duplicate = await bridge.queue(phone,input);
+  assert.equal(duplicate.id,first.id);
+  assert.equal(tables.kashier_label_print_jobs.length,1);
+  await assert.rejects(bridge.queue(phone,{...input,copies:31}),/مختلفة/);
+  await assert.rejects(bridge.claim(phone,{...paired,token:'0'.repeat(64),printer:'Label printer'}),/غير مربوط/);
+  await assert.rejects(bridge.claim(phone,{...paired,printer:'Other printer'}),/تغيّرت/);
+  const claims = await Promise.all([bridge.claim(phone,{...paired,printer:'Label printer'}),bridge.claim(phone,{...paired,printer:'Label printer'})]);
+  assert.equal(claims.filter(c=>c.job).length,1);
+  const job = claims.find(c=>c.job).job;
+  assert.equal(job.product.barcode,'2000000000015');
+  assert.equal(job.copies,30);
+  assert.equal((await bridge.claim(phone,{...paired,printer:'Label printer'})).job,null);
+  await assert.rejects(bridge.report(phone,{...paired,id,ok:true,submittedCopies:29}),/غير صالحة/);
+  const report = await bridge.report(phone,{...paired,id,ok:true,submittedCopies:30});
+  assert.equal(report.status,'submitted');
+  assert.equal((await bridge.report(phone,{...paired,id,ok:false,submittedCopies:0})).status,'submitted');
+  assert.equal((await bridge.status(phone,id)).submittedCopies,30);
+  await assert.rejects(bridge.status('different-store',id),/غير موجود/);
+  const second = await bridge.queue(phone,{id:randomUUID(),productId:'milk',copies:500});
+  await bridge.claim(phone,{...paired,printer:'Label printer'});
+  const uncertain = await bridge.report(phone,{...paired,id:second.id,ok:false,submittedCopies:100,error:'Printer stopped'});
+  assert.equal(uncertain.status,'review_required');
+  assert.equal(uncertain.submittedCopies,100);
+  assert.equal((await bridge.claim(phone,{...paired,printer:'Label printer'})).job,null);
+  await bridge.unpair(phone,paired);
+  assert.equal((await bridge.deviceStatus(phone)).paired,false);
+});

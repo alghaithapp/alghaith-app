@@ -1006,6 +1006,21 @@ purchaseRoute('put', '/products/:id/grid', (phone, req, actor) => purchases.upda
 purchaseRoute('get', '/accounting', (phone, req) => accounting.report(phone, req.query || {}), { manager: true });
 purchaseRoute('post', '/accounting/entries', (phone, req, actor) => accounting.postEntry(phone, req.body || {}, actor), { manager: true });
 purchaseRoute('post', '/accounting/reversals', (phone, req, actor) => accounting.reverseEntry(phone, req.body || {}, actor), { manager: true });
+const labelPrint = require('../supabase_repo/kashier_label_print');
+purchaseRoute('get', '/label-print/device', phone => labelPrint.deviceStatus(phone), { manager: true });
+purchaseRoute('post', '/label-print/pair', (phone, req) => labelPrint.pair(phone, req.body || {}), { manager: true });
+purchaseRoute('post', '/label-print/unpair', (phone, req) => labelPrint.unpair(phone, req.body || {}), { manager: true });
+purchaseRoute('post', '/label-print/jobs', (phone, req) => labelPrint.queue(phone, req.body || {}), { manager: true });
+purchaseRoute('get', '/label-print/jobs/:id', (phone, req) => labelPrint.status(phone, req.params.id), { manager: true });
+for (const [path, handler] of [['/label-print/claim', 'claim'], ['/label-print/report', 'report']]) {
+  router.post(path, async (req, res) => {
+    try {
+      const phone = requireOptionalAuthorizedPhone(req, res);
+      if (!phone) return;
+      return res.json(await labelPrint[handler](phone, req.body || {}));
+    } catch (error) { return sendError(res, error, 'label print bridge'); }
+  });
+}
 purchaseRoute('get', '/scale/next-code', (phone) => require('../supabase_repo/kashier_scale_bridge').suggestCode(phone), { manager: true });
 purchaseRoute('get', '/scale/catalog', (phone) => require('../supabase_repo/kashier_scale_bridge').getCatalog(phone), { manager: true });
 purchaseRoute('post', '/scale/pair', (phone, req) => require('../supabase_repo/kashier_scale_bridge').pair(phone, req.body?.serial), { manager: true });
