@@ -101,6 +101,28 @@ class DatabaseRepository {
     return Map<String, dynamic>.from(result);
   }
 
+  Future<bool> loadGroceryMarketVisibility() async {
+    final result = await ApiClient.instance.get(
+      '/db/grocery-market',
+      queryParameters: {'visibility': '1'},
+      authenticated: false,
+    );
+    if (result is Map && result['visible'] is bool) {
+      return result['visible'] as bool;
+    }
+
+    // توافق مع الخوادم التي لم تتلق تحديث واجهة التحقق بعد.
+    bool hasImage(dynamic department) {
+      if (department is! Map || department['products'] is! List) return false;
+      return (department['products'] as List).whereType<Map>().any((product) =>
+          ['image_url', 'image', 'image_base64'].any((key) =>
+              (product[key]?.toString().trim() ?? '').isNotEmpty));
+    }
+
+    if (hasImage(result)) return true;
+    return hasImage(await loadGroceryMarket(department: 'home_goods'));
+  }
+
   Future<List<Map<String, dynamic>>> loadRestaurantStores({
     String? subCategoryId,
     bool compact = true,

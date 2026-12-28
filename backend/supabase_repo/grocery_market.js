@@ -202,6 +202,13 @@ function cleanMarketDepartment(raw) {
   return MARKET_DEPARTMENTS.has(value) ? value : GROCERY_MARKET_SUB_CATEGORY;
 }
 
+/** هل يوجد صنف ظاهر للزبون مع صورة فعلية في واجهة القسم؟ */
+function hasPicturedProduct(storefront) {
+  return (storefront?.products || []).some(product =>
+    [product.image_url, product.image].some(image => Boolean(String(image || '').trim()))
+  );
+}
+
 /** واجهة قسم من أقسام هايبر ماركت الغيث (الغذائية أو المنزلية) في طلب واحد (null إن لم يوجد متجر). */
 async function loadGroceryStorefront(rawDepartment) {
   const department = cleanMarketDepartment(rawDepartment);
@@ -236,6 +243,7 @@ async function loadGroceryStorefront(rawDepartment) {
 }
 
 module.exports = {
+  hasPicturedProduct,
   GROCERY_MARKET_SUB_CATEGORY,
   cleanMarketDepartment,
   isMarketProfile,

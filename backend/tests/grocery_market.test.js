@@ -5,7 +5,16 @@ const {
   isMarketProfile,
   onlyMarketStores,
   isGroceryMarketSection,
+  hasPicturedProduct,
 } = require('../supabase_repo/grocery_market');
+
+test('market visibility requires a pictured storefront product', () => {
+  assert.equal(hasPicturedProduct(null), false);
+  assert.equal(hasPicturedProduct({ products: [] }), false);
+  assert.equal(hasPicturedProduct({ products: [{ image: '', image_url: ' ' }] }), false);
+  assert.equal(hasPicturedProduct({ products: [{ image: 'https://example.com/item.png', image_url: ' ' }] }), true);
+  assert.equal(hasPicturedProduct({ products: [{ image_url: 'https://example.com/item.png' }] }), true);
+});
 
 test('market store = POS store that manages its own orders', () => {
   assert.equal(isMarketProfile({ pos_enabled: true, pos_config: { selfManagedOrders: true } }), true);

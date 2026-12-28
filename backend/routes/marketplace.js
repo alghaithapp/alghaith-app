@@ -35,11 +35,22 @@ router.get('/shopping-stores', async (req, res) => {
 /** واجهة «مواد غذائية»: ماركت الغيث بأقسامه وعروضه ومخزونه (كاش قصير لأن المخزون حي). */
 router.get('/grocery-market', async (req, res) => {
   try {
-    const { loadGroceryStorefront, cleanMarketDepartment } = require('../supabase_repo/grocery_market');
+    const { loadGroceryStorefront, cleanMarketDepartment, hasPicturedProduct } = require('../supabase_repo/grocery_market');
     const department = cleanMarketDepartment(parseQueryValue(req.query.department));
-    const cached = await remember(`marketplace:store-products:grocery-market:v2:${department}`, 30_000, () =>
-      loadGroceryStorefront(department)
+    const loadDepartment = (key) => remember(`marketplace:store-products:grocery-market:v2:${key}`, 30_000, () =>
+      loadGroceryStorefront(key)
     );
+    if (parseQueryValue(req.query.visibility) === '1') {
+      const cached = await remember('marketplace:store-products:grocery-market:visibility:v1', 30_000, async () => {
+        const food = await loadDepartment('food_items');
+        if (hasPicturedProduct(food.value)) return { visible: true };
+        const home = await loadDepartment('home_goods');
+        return { visible: hasPicturedProduct(home.value) };
+      });
+      setCacheHeader(res, cached.cacheHit, cached.cacheSource);
+      return res.json(cached.value);
+    }
+    const cached = await loadDepartment(department);
     setCacheHeader(res, cached.cacheHit, cached.cacheSource);
     if (!cached.value) return res.json({ profile: null, sections: [], products: [], storefront: null });
     return res.json(cached.value);
