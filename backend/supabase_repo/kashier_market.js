@@ -706,6 +706,15 @@ async function listSales(merchantPhone, { staffId, from, to } = {}) {
   return (data || []).map(mapSale);
 }
 
+async function getSale(merchantPhone, id) {
+  const store = await requirePosStore(merchantPhone);
+  const { data, error } = await assertSupabaseAdmin().from('kashier_pos_sales')
+    .select('*').eq('merchant_phone', store.phone).eq('id', id).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new KashierError('فاتورة البيع غير موجودة.', 404);
+  return mapSale(data);
+}
+
 // ── التقرير ───────────────────────────────────────────────────────────────
 
 const DONE_STATUSES = new Set(['completed', 'delivered', 'cash_received']);
@@ -2421,6 +2430,7 @@ module.exports = {
   recordSale,
   saleCreatedAt,
   listSales,
+  getSale,
   buildReport,
   updateProduct,
   correctPurchaseStock,

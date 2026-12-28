@@ -1021,6 +1021,21 @@ for (const [path, handler] of [['/label-print/claim', 'claim'], ['/label-print/r
     } catch (error) { return sendError(res, error, 'label print bridge'); }
   });
 }
+const receiptPrint = require('../supabase_repo/kashier_receipt_print');
+purchaseRoute('get', '/receipt-print/device', phone => receiptPrint.deviceStatus(phone), { manager: true });
+purchaseRoute('post', '/receipt-print/pair', (phone, req) => receiptPrint.pair(phone, req.body || {}), { manager: true });
+purchaseRoute('post', '/receipt-print/unpair', (phone, req) => receiptPrint.unpair(phone, req.body || {}), { manager: true });
+purchaseRoute('post', '/receipt-print/jobs', (phone, req) => receiptPrint.queue(phone, req.body || {}), { manager: true });
+purchaseRoute('get', '/receipt-print/jobs/:id', (phone, req) => receiptPrint.status(phone, req.params.id), { manager: true });
+for (const [path, handler] of [['/receipt-print/claim', 'claim'], ['/receipt-print/report', 'report']]) {
+  router.post(path, async (req, res) => {
+    try {
+      const phone = requireOptionalAuthorizedPhone(req, res);
+      if (!phone) return;
+      return res.json(await receiptPrint[handler](phone, req.body || {}));
+    } catch (error) { return sendError(res, error, 'receipt print bridge'); }
+  });
+}
 purchaseRoute('get', '/scale/next-code', (phone) => require('../supabase_repo/kashier_scale_bridge').suggestCode(phone), { manager: true });
 purchaseRoute('get', '/scale/catalog', (phone) => require('../supabase_repo/kashier_scale_bridge').getCatalog(phone), { manager: true });
 purchaseRoute('post', '/scale/pair', (phone, req) => require('../supabase_repo/kashier_scale_bridge').pair(phone, req.body?.serial), { manager: true });

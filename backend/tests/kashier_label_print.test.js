@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const common = require('../supabase_repo/common');
 const market = require('../supabase_repo/kashier_market');
-const tables = { kashier_label_print_devices: [], kashier_label_print_jobs: [] };
+const tables = { kashier_label_print_devices: [], kashier_label_print_jobs: [], kashier_receipt_print_devices: [], kashier_receipt_print_jobs: [] };
 class Query {
   constructor(table) { this.table = table; this.filters = []; this.action = 'select'; }
   select() { return this; }
@@ -39,6 +39,29 @@ common.assertSupabaseAdmin = () => ({from:table => new Query(table)});
 market.requirePosStore = async phone => ({phone});
 market.getStoreProduct = async (_phone,id) => ({id, nameAr:'حليب', barcode:id === 'missing' ? '' : '2000000000015', price:1000, wholesalePrice:900});
 const bridge = require('../supabase_repo/kashier_label_print');
+const receipts = require('../supabase_repo/kashier_receipt_print');
+
+test('receipt bridge is separate, snapshots real records and claims only once', async () => {
+  const phone = 'receipt-test-store';
+  market.getSale = async (_phone,id) => ({id,total:1750,items:[]});
+  const labelDevice = await bridge.pair(phone,{printer:'Labels'});
+  const receiptDevice = await receipts.pair(phone,{printer:'Receipt'});
+  assert.notEqual(labelDevice.deviceId,receiptDevice.deviceId);
+  assert.equal((await bridge.deviceStatus(phone)).printer,'Labels');
+  assert.equal((await receipts.deviceStatus(phone)).printer,'Receipt');
+  const input = {id:randomUUID(),kind:'sale',documentId:'sale-1',copies:2};
+  const queued = await receipts.queue(phone,input);
+  assert.equal(queued.document.data.total,1750);
+  assert.equal((await receipts.queue(phone,input)).id,queued.id);
+  await assert.rejects(receipts.queue(phone,{...input,documentId:'sale-2'}),/مختلفة/);
+  await assert.rejects(receipts.claim(phone,{...labelDevice,printer:'Receipt'}),/غير مربوط/);
+  const claims=await Promise.all([receipts.claim(phone,{...receiptDevice,printer:'Receipt'}),receipts.claim(phone,{...receiptDevice,printer:'Receipt'})]);
+  assert.equal(claims.filter(c=>c.job).length,1);
+  assert.equal((await receipts.report(phone,{...receiptDevice,id:input.id,ok:true,submittedCopies:2})).status,'submitted');
+  assert.equal((await receipts.report(phone,{...receiptDevice,id:input.id,ok:false,submittedCopies:0})).status,'submitted');
+  assert.equal((await bridge.claim(phone,{...labelDevice,printer:'Labels'})).job,null);
+  await assert.rejects(receipts.status('other-store',input.id),/غير موجود/);
+});
 
 test('approved label requests use selected device, atomic claim and idempotent reporting', async () => {
   const phone = 'test-store';
