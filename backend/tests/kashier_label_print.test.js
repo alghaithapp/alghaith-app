@@ -61,6 +61,16 @@ test('receipt bridge is separate, snapshots real records and claims only once', 
   assert.equal((await receipts.report(phone,{...receiptDevice,id:input.id,ok:false,submittedCopies:0})).status,'submitted');
   assert.equal((await bridge.claim(phone,{...labelDevice,printer:'Labels'})).job,null);
   await assert.rejects(receipts.status('other-store',input.id),/غير موجود/);
+  const purchases = require('../supabase_repo/kashier_purchases');
+  purchases.getPurchase = async (_phone,id) => ({id,invoiceNo:'42',total:2500,items:[]});
+  const purchase = await receipts.queue(phone,{id:randomUUID(),kind:'purchase',documentId:'list-1',copies:1});
+  assert.equal(purchase.document.kind,'purchase');
+  assert.equal(purchase.document.data.total,2500);
+  market.buildReport = async () => ({totals:{posTotal:1000,posCount:1,partnersTotal:0,returnsTotal:0,ordersCompleted:0,ordersTotal:0,ordersWaiting:0},byStaff:[]});
+  const report = await receipts.queue(phone,{id:randomUUID(),kind:'sales_report',from:'2026-12-01',to:'2026-12-28',copies:1});
+  assert.equal(report.document.kind,'report');
+  assert.equal(report.document.rows[0].value,'1,000 د.ع');
+  await assert.rejects(receipts.queue(phone,{id:randomUUID(),kind:'sales_report',from:'2026-02-31',copies:1}),/فترة/);
 });
 
 test('approved label requests use selected device, atomic claim and idempotent reporting', async () => {
