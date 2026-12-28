@@ -706,6 +706,16 @@ test('البيع بالوزن: الكمية بالغرام والسعر للكي
   // 1.250 كغم × 1500 = 1875
   assert.deepEqual([sale.lines[0].weighed, sale.lines[0].amount, sale.total], [true, 1875, 1875 + 1000]);
   assert.equal(sale.lines[1].weighed, undefined);
+  const mixed = market.priceSale(
+    [{ productId: 'kg1', quantity: 1250 }, { productId: 'u1', quantity: 2 }],
+    [{ ...products[0], wholesalePrice: 1200 }, { ...products[1], wholesalePrice: 400 }],
+    1000,
+  );
+  assert.equal(mixed.wholesale, true);
+  assert.equal(mixed.lines[0].unitPrice, 1500);
+  assert.equal(mixed.lines[0].amount, 1875);
+  assert.equal(mixed.lines[1].unitPrice, 400);
+  assert.equal(mixed.total, 2675);
   assert.throws(() => market.priceSale([{ productId: 'u1', quantity: 1000 }], products, 0), /كمية غير صحيحة/);
   assert.equal(posConfig.cleanScaleCode('12'), '00012');
   assert.throws(() => posConfig.cleanScaleCode('123456'), /رقم الميزان/);

@@ -607,7 +607,8 @@ function priceSale(items, products, wholesaleAt = 0) {
   const wholesale = posConfig.wholesaleApplies(retailTotal, wholesaleAt);
   if (wholesale) {
     for (const line of lines) {
-      if (line.partnerId) continue;
+      // The scale sticker contains the retail price per kilo; preserve it when wholesale applies to the basket.
+      if (line.partnerId || line.weighed) continue;
       const wholesalePrice = Number(byId.get(line.productId)?.wholesalePrice);
       if (wholesalePrice > 0 && wholesalePrice < line.unitPrice) {
         line.listPrice = Math.max(Number(line.listPrice || 0), line.unitPrice);
