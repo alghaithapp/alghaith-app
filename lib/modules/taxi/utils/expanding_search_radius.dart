@@ -17,9 +17,7 @@ class ExpandingSearchRadius {
 
   static bool appliesToTaxiType(TaxiType type) {
     if (!enabled) return false;
-    return type == TaxiType.economic ||
-        type == TaxiType.sixSeater ||
-        type == TaxiType.starx11;
+    return type == TaxiType.economic || type == TaxiType.starx11;
   }
 
   static int waveIndex(DateTime? createdAt, {DateTime? now}) {

@@ -398,7 +398,7 @@ class TaxiApiService {
   }
 
   /// عدد الكباتن المتاحين قرب نقطة الانطلاق (لشاشة انتظار الزبون).
-  static Future<int> getNearbyDriverCount({
+  static Future<Map<int, int>> getNearbyDriverCounts({
     required double lat,
     required double lng,
     String taxiType = 'economic',
@@ -412,10 +412,27 @@ class TaxiApiService {
           'taxiType': taxiType,
         },
       );
-      if (result is Map) return (result['count'] as num?)?.toInt() ?? 0;
-      return 0;
+      if (result is! Map) return {};
+      final counts = <int, int>{};
+      final bands = result['countsByRadiusKm'];
+      if (bands is Map) {
+        for (final entry in bands.entries) {
+          final radius = int.tryParse(entry.key.toString());
+          final count = entry.value;
+          if (radius != null && count is num && count >= 0) {
+            counts[radius] = count.toInt();
+          }
+        }
+      }
+      // التوافق مع الخادم القديم: العدد المرسل خاص بنطاق 10 كم فقط.
+      final radius = result['radiusKm'];
+      final count = result['count'];
+      if (radius is num && radius > 0 && count is num && count >= 0) {
+        counts.putIfAbsent(radius.toInt(), () => count.toInt());
+      }
+      return counts;
     } catch (_) {
-      return 0;
+      return {};
     }
   }
 

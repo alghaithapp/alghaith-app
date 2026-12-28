@@ -6,6 +6,7 @@ const {
   usesExpandingTaxiSearch,
   matchingWaveIndex,
   matchingRadiusKm,
+  nearbyCountsByRadius,
   isWithinSearchTimeout,
   MAX_WAVES,
   MAX_RADIUS_KM,
@@ -38,4 +39,17 @@ test('مهلة البحث 5 دقائق', () => {
   const t0 = Date.parse(createdAt);
   assert.equal(isWithinSearchTimeout(createdAt, t0 + 299_000), true);
   assert.equal(isWithinSearchTimeout(createdAt, t0 + 300_000), false);
+});
+
+test('عدد الكباتن يطابق النطاق الحالي من نفس لقطة المواقع', () => {
+  const distances = [0.5, 1.9, 2.5, 3.7, 5.2, 7.9, 9.5, 11];
+  const drivers = distances.map((distanceKm) => ({ distanceKm }));
+  const counts = nearbyCountsByRadius(drivers);
+  assert.deepEqual(counts, { 2: 2, 4: 4, 6: 5, 8: 6, 10: 7 });
+  const start = '2026-12-20T12:00:00.000Z';
+  const now = Date.parse(start);
+  assert.equal(counts[matchingRadiusKm(start, now)], 2);
+  assert.equal(counts[matchingRadiusKm(start, now + 15000)], 4);
+  assert.equal(counts[matchingRadiusKm(start, now + 60000)], 7);
+  assert.deepEqual(nearbyCountsByRadius([{ distanceKm: 1 }]), { 2: 1, 4: 1, 6: 1, 8: 1, 10: 1 });
 });

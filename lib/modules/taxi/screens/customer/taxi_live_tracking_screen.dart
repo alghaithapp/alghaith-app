@@ -69,7 +69,9 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
   bool _submitted = false;
   bool _submitError = false;
   String _errorMessage = '';
-  int _nearbyCount = -1;
+  Map<int, int> _nearbyCounts = {};
+  bool _nearbyCountInFlight = false;
+  int _nearbyCountGeneration = 0;
   TaxiTripCreateParams? _tripSnapshot;
   String? _trackedRequestId;
   String? _ratingNavigationRequestId;
@@ -283,6 +285,9 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
 
   void _startNearbyCountPolling() {
     _nearbyTimer?.cancel();
+    _nearbyCountGeneration++;
+    _nearbyCountInFlight = false;
+    _nearbyCounts = {};
     _loadNearbyCount();
     _nearbyTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       if (mounted && !_sawAssignedDriver) _loadNearbyCount();
@@ -290,22 +295,31 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
   }
 
   Future<void> _loadNearbyCount() async {
+    if (_nearbyCountInFlight) return;
     final params = _resolveTripParams(
       context.read<TaxiProvider>().currentRequest,
     );
     if (params == null || params.pickupLat == 0 || params.pickupLng == 0) {
       return;
     }
+    final generation = _nearbyCountGeneration;
+    _nearbyCountInFlight = true;
     try {
-      final count = await context.read<TaxiProvider>().getNearbyDriverCount(
+      final counts = await context.read<TaxiProvider>().getNearbyDriverCounts(
             lat: params.pickupLat,
             lng: params.pickupLng,
             taxiType: params.taxiType,
           );
-      if (mounted && !_sawAssignedDriver) {
-        setState(() => _nearbyCount = count);
+      if (mounted &&
+          !_sawAssignedDriver &&
+          generation == _nearbyCountGeneration) {
+        setState(() => _nearbyCounts = counts);
       }
-    } catch (_) {}
+    } finally {
+      if (generation == _nearbyCountGeneration) {
+        _nearbyCountInFlight = false;
+      }
+    }
   }
 
   TaxiTripCreateParams? _resolveTripParams(TaxiRequest? activeRequest) {
@@ -1010,7 +1024,7 @@ class _TaxiLiveTrackingScreenState extends State<TaxiLiveTrackingScreen> {
       fare: fare,
       bumpCount: bumpCount,
       bumpStep: bumpStep,
-      nearbyCount: _nearbyCount,
+      nearbyCounts: _nearbyCounts,
       secondsLeft: _secondsLeft,
       searchTimeoutSeconds: _searchTimeoutSeconds,
       progressColor: _progressColor,

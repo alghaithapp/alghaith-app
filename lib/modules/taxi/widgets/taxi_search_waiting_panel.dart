@@ -15,7 +15,7 @@ class TaxiSearchWaitingPanel extends StatelessWidget {
     required this.fare,
     required this.bumpCount,
     required this.bumpStep,
-    required this.nearbyCount,
+    required this.nearbyCounts,
     required this.secondsLeft,
     required this.searchTimeoutSeconds,
     required this.progressColor,
@@ -35,7 +35,7 @@ class TaxiSearchWaitingPanel extends StatelessWidget {
   final int fare;
   final int bumpCount;
   final int bumpStep;
-  final int nearbyCount;
+  final Map<int, int> nearbyCounts;
   final int secondsLeft;
   final int searchTimeoutSeconds;
   final Color progressColor;
@@ -55,21 +55,23 @@ class TaxiSearchWaitingPanel extends StatelessWidget {
     return (elapsed / searchTimeoutSeconds).clamp(0.0, 1.0);
   }
 
-  String? get _radiusLabel {
+  double? get _currentRadiusKm {
     if (taxiType == null || !ExpandingSearchRadius.appliesToTaxiType(taxiType!)) {
       return null;
     }
-    final km = ExpandingSearchRadius.radiusKm(createdAt);
-    return 'نطاق ${km.toStringAsFixed(km >= 10 ? 0 : 1)} كم';
+    return ExpandingSearchRadius.radiusKm(createdAt);
   }
 
   @override
   Widget build(BuildContext context) {
+    final radius = _currentRadiusKm;
+    final nearbyCount =
+        nearbyCounts[(radius ?? ExpandingSearchRadius.maxRadiusKm).round()] ?? -1;
     final metaLine = <String>[
       if (tripLabel != null && typeLabel != null) '$tripLabel · $typeLabel',
       if (kmLabel != null) kmLabel!,
       'الوقت $timerLabel',
-      if (_radiusLabel != null) _radiusLabel!,
+      if (radius != null) 'نطاق ${radius.toStringAsFixed(0)} كم',
     ].join('  ·  ');
 
     return Column(
@@ -173,7 +175,9 @@ class TaxiSearchWaitingPanel extends StatelessWidget {
                     Text(
                       nearbyCount > 0
                           ? 'تم العثور على $nearbyCount كابتن قريب'
-                          : 'نوسّع نطاق البحث تلقائياً',
+                          : nearbyCount == 0
+                              ? 'لا يوجد كابتن متاح ضمن النطاق الحالي'
+                              : 'جارٍ البحث عن كباتن متاحين',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

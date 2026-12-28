@@ -58,8 +58,9 @@ function fakeQuery(name) {
 }
 
 const common = require('../supabase_repo/common');
+let damageRpc;
 common.resolvePhoneKey = async (p) => String(p);
-common.assertSupabaseAdmin = () => ({ from: fakeQuery });
+common.assertSupabaseAdmin = () => ({ from: fakeQuery, rpc: (...args) => damageRpc(...args) });
 const market = require('../supabase_repo/kashier_market');
 const { verifyPin } = require('../supabase_repo/kashier_staff');
 
@@ -233,6 +234,59 @@ test('الدوام والمبيعات والتقرير منفصلة لكل مو�
   assert.equal(await market.getOpenStaffShift(STORE, ali.staffId), null);
   assert.ok(await market.getOpenStaffShift(STORE, sara.staffId));
   await assert.rejects(market.closeStaffShift(STORE, ali, 0), /النظام مغلق/);
+});
+
+test('تسجيل الإتلاف يحدّث المخزون وتقرير الخسارة دون تغيير البيع أو الصندوق', async () => {
+  reset();
+  const product = { id: 'damage-p1', phone: STORE, name_ar: 'علبة زيت', price: 1500, stock_quantity: 10, is_available: true };
+  tables.merchant_products = [product];
+  const staff = await market.createStaff(STORE, { displayName: 'علي', username: 'ali', password: '123456' });
+  const cashier = { staffId: staff.id, displayName: staff.displayName };
+  await market.openStaffShift(STORE, cashier, 10000);
+  await market.recordSale(STORE, cashier, { items: [{ productId: product.id, quantity: 2 }] }, [{ id: product.id, nameAr: product.name_ar, price: product.price }]);
+  await market.recordSale(STORE, cashier, { items: [{ productId: product.id, quantity: 1 }], paymentMethod: 'card' }, [{ id: product.id, nameAr: product.name_ar, price: product.price }]);
+  tables.kashier_product_damage = [];
+  const before = await market.buildReport(STORE);
+  const shiftBefore = await market.currentShiftSummary(STORE, cashier);
+  assert.equal(before.totals.posTotal, 4500);
+  assert.equal(shiftBefore.expectedCash, 13000);
+
+  damageRpc = async (name, args) => {
+    assert.equal(name, 'kashier_record_product_damage');
+    assert.equal(args.p_store, STORE);
+    assert.equal(args.p_product, product.id);
+    assert.equal(args.p_actor, 'المدير');
+    const existing = tables.kashier_product_damage.find((row) => row.id === args.p_id);
+    if (existing) return { data: existing, error: null };
+    const saved = {
+      merchant_phone: STORE, id: args.p_id, product_id: product.id, product_name: product.name_ar,
+      qty: args.p_qty, weighed: false, stock_before: product.stock_quantity,
+      stock_after: product.stock_quantity - args.p_qty, cost_total: args.p_qty * 1000,
+      reason: args.p_reason, created_by_name: args.p_actor, created_at: new Date().toISOString(),
+    };
+    product.stock_quantity = saved.stock_after;
+    tables.kashier_product_damage.push(saved);
+    return { data: saved, error: null };
+  };
+  try {
+    const input = { id: 'damage-test-001', quantity: 3, reason: 'كسر أثناء النقل' };
+    const saved = await market.recordDamage(STORE, product.id, input);
+    assert.deepEqual([saved.stockBefore, saved.stockAfter, saved.costTotal], [10, 7, 3000]);
+    assert.equal((await market.recordDamage(STORE, product.id, input)).id, saved.id);
+    assert.equal(product.stock_quantity, 7);
+    const damage = await market.listDamage(STORE);
+    assert.deepEqual(damage.records, [saved]);
+    assert.equal(damage.totalCost, 3000);
+    assert.equal(damage.unknownCostCount, 0);
+    assert.deepEqual(await market.buildReport(STORE), before);
+    assert.deepEqual(await market.currentShiftSummary(STORE, cashier), shiftBefore);
+    const closed = await market.closeStaffShift(STORE, cashier, 13000);
+    assert.equal(closed.expected_cash, 13000);
+    assert.equal(closed.sales_total, 4500);
+    assert.equal(closed.refunds_total, 0);
+  } finally {
+    damageRpc = undefined;
+  }
 });
 
 test('المدير يعدّل منتجاً من متجره فقط', async () => {

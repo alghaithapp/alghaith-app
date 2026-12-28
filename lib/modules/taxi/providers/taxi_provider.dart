@@ -2086,12 +2086,12 @@ class TaxiProvider extends ChangeNotifier {
   Future<TaxiRequest?> getTaxiRequestById(String requestId) =>
       TaxiApiService.getTaxiRequestById(requestId);
 
-  Future<int> getNearbyDriverCount({
+  Future<Map<int, int>> getNearbyDriverCounts({
     required double lat,
     required double lng,
     String taxiType = 'economic',
   }) =>
-      TaxiApiService.getNearbyDriverCount(
+      TaxiApiService.getNearbyDriverCounts(
         lat: lat,
         lng: lng,
         taxiType: taxiType,

@@ -42,6 +42,18 @@ function matchingRadiusKm(createdAt, nowMs = Date.now()) {
   return Math.min(radius, MAX_RADIUS_KM);
 }
 
+/** عدد الكباتن ضمن كل نطاق من نفس لقطة المواقع المتاحة. */
+function nearbyCountsByRadius(drivers) {
+  const counts = {};
+  const distances = (Array.isArray(drivers) ? drivers : [])
+    .map((driver) => driver.distanceKm)
+    .filter((distance) => Number.isFinite(distance) && distance >= 0);
+  for (let radius = START_RADIUS_KM; radius <= MAX_RADIUS_KM; radius += STEP_KM) {
+    counts[radius] = distances.filter((distance) => distance <= radius).length;
+  }
+  return counts;
+}
+
 function isWithinSearchTimeout(createdAt, nowMs = Date.now()) {
   const start = Date.parse(createdAt);
   if (!Number.isFinite(start)) return true;
@@ -59,5 +71,6 @@ module.exports = {
   usesExpandingTaxiSearch,
   matchingWaveIndex,
   matchingRadiusKm,
+  nearbyCountsByRadius,
   isWithinSearchTimeout,
 };

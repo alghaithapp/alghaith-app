@@ -725,16 +725,19 @@ router.get('/nearby-count', async (req, res) => {
       return res.json({ count: 0, radiusKm: 0, within: 'any' });
     }
     const { findNearbyDrivers } = require('./repository/driver_locations');
+    const { MAX_RADIUS_KM, nearbyCountsByRadius } = require('../../lib/expanding_search_radius');
     const drivers = await findNearbyDrivers({
       pickupLat: lat,
       pickupLng: lng,
       taxiType,
-      radiusKm: 10,
+      radiusKm: MAX_RADIUS_KM,
       limit: 100,
     });
+    const countsByRadiusKm = nearbyCountsByRadius(drivers);
     return res.json({
-      count: Array.isArray(drivers) ? drivers.length : 0,
-      radiusKm: 10,
+      count: countsByRadiusKm[MAX_RADIUS_KM],
+      radiusKm: MAX_RADIUS_KM,
+      countsByRadiusKm,
       within: taxiType,
     });
   } catch (error) {

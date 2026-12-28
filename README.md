@@ -34,6 +34,16 @@ flutter pub get
 flutter run
 ```
 
+## About the admin phone number `07744009992`
+
+This number is specially configured as a **platform admin phone** in the system (`backend/supabase_repo/common.js`). When a taxi request is made using this number:
+
+- **For the Captain (Driver)**: The notification shows "· الادمن" (· admin) suffix in the title, indicating this is an admin customer request. Example: `🚕 طلب تكسي · الادمن — انتظار`
+
+- **For the Admin**: The admin also receives notifications for requests made with this number, since it's registered in `PLATFORM_ADMIN_PHONES`.
+
+This behavior is controlled by the `isAdminCustomer` flag in the taxi push notification system (`backend/push/taxi_push_events.js`). The number appears in both the driver notification (with the "· الادمن" label) and the admin's own notifications.
+
 ### Backend server
 
 ```bash
