@@ -195,18 +195,29 @@ test('بضاعة المساهم: استلام وإرجاع، وإيقاف الم
   assert.equal(pos.isAvailable, false);
 });
 
-test('استرجاع منتج: يعود للمخزون (النافد يصبح 1) ويُنقص من صندوق الموظف وتقرير الماركت', async () => {
+test('invoice-linked return uses the database quote and updates cashier and report totals', async () => {
   const STORE = freshStore();
   tables.kashier_shifts = [{ id: 'sh1', merchant_phone: STORE, staff_id: 'c1', opening_cash: 5000, opened_at: '2000-01-01T00:00:00.000Z', closed_at: null }];
-  const r = await market.recordReturn(STORE, CASHIER, { productId: 'm1', quantity: 1 });
-  assert.deepEqual([r.stockQuantity, r.return.amount], [1, 2000]);
-  assert.equal(tables.merchant_products[0].is_available, true);
-  await assert.rejects(market.recordReturn(STORE, CASHIER, { productId: 'm1', quantity: 1, amount: 99999 }), /المبلغ المُعاد/);
-  const r2 = await market.recordReturn(STORE, CASHIER, { productId: 'm1', quantity: 2, amount: 3000 });
-  assert.deepEqual([r2.stockQuantity, r2.return.amount], [3, 3000]);
-  const shift = await market.currentShiftSummary(STORE, CASHIER);
-  assert.deepEqual([shift.refundsTotal, shift.expectedCash], [5000, 0]);
-  const report = await market.buildReport(STORE, {});
-  assert.deepEqual([report.totals.returnsTotal, report.totals.returnsCount], [5000, 2]);
-  await assert.rejects(market.recordReturn(STORE, { staffId: 'c2', displayName: 'x', role: 'cashier' }, { productId: 'm1', quantity: 1 }), /افتح النظام/);
+  tables.kashier_returns = [];
+  const original = common.assertSupabaseAdmin;
+  const quoted = {saleId:'sale-1',productId:'m1',quantity:1,unitPrice:1250,amount:1250};
+  common.assertSupabaseAdmin = () => ({from:fakeQuery,rpc:async(name,args)=>{
+    if(name==='kashier_invoice_return_quote')return {data:quoted,error:null};
+    assert.equal(name,'kashier_commit_invoice_return');
+    assert.equal(args.p_sale,'sale-1');assert.deepEqual(args.p_expected,quoted);
+    const row={id:args.p_id,merchant_phone:STORE,staff_id:'c1',product_id:'m1',product_name:'Test product',qty:1,amount:1250,unit_price:1250,sale_id:'sale-1',created_at:new Date().toISOString()};
+    if(!tables.kashier_returns.some(r=>r.id===row.id)){tables.kashier_returns.push(row);tables.merchant_products[0].stock_quantity+=1;tables.merchant_products[0].is_available=true;}
+    return {data:{return:row,stockQuantity:tables.merchant_products[0].stock_quantity},error:null};
+  }});
+  try {
+    await assert.rejects(market.recordReturn(STORE,CASHIER,{productId:'m1',quantity:1}),/الفاتورة الأصلية/);
+    const body={saleId:'sale-1',productId:'m1',quantity:1,operationId:crypto.randomUUID(),confirmed:true,expected:quoted};
+    const r=await market.recordReturn(STORE,CASHIER,body);
+    assert.deepEqual([r.stockQuantity,r.return.amount],[1,1250]);
+    assert.equal(tables.merchant_products[0].is_available,true);
+    const shift=await market.currentShiftSummary(STORE,CASHIER);
+    assert.deepEqual([shift.refundsTotal,shift.expectedCash],[1250,3750]);
+    const report=await market.buildReport(STORE,{});
+    assert.deepEqual([report.totals.returnsTotal,report.totals.returnsCount],[1250,1]);
+  } finally {common.assertSupabaseAdmin=original;}
 });

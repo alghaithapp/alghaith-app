@@ -1245,6 +1245,21 @@ router.get('/sales', async (req, res) => {
 
 // ── استرجاع منتجات الماركت (المدير والكاشير في دوامه) ──
 
+const invoiceReturns = require('../supabase_repo/kashier_invoice_returns');
+router.get('/returns/invoices', async (req,res) => {
+  try {
+    const phone=requireOptionalAuthorizedPhone(req,res);if(!phone)return;
+    const staff=staffOf(req),store=await market.requirePosStore(phone);
+    const date=String(req.query.date||market.baghdadToday());
+    const sales=await market.listSales(store.phone,{staffId:staff?.staffId,from:date,to:date,all:true});
+    return res.json(sales.filter(sale=>!sale.items.some(line=>line.partnerId)));
+  } catch(error){return sendError(res,error,'return invoices');}
+});
+router.post('/returns/preview', async(req,res)=>{
+  try{const phone=requireOptionalAuthorizedPhone(req,res);if(!phone)return;return res.json(await invoiceReturns.preview(phone,staffOf(req),req.body||{}));}
+  catch(error){return sendError(res,error,'return preview');}
+});
+
 router.post('/returns', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);

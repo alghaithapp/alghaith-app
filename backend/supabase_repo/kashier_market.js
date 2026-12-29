@@ -887,6 +887,8 @@ function mapReturn(row) {
     cashierName: String(row.cashier_name || ''),
     note: String(row.note || ''),
     createdAt: String(row.created_at || ''),
+    saleId: row.sale_id || null,
+    costTotal: row.cost_total == null ? null : Number(row.cost_total),
     cancelledAt: row.cancelled_at || null,
     cancelledBy: row.cancelled_by || null,
     cancellationReason: row.cancellation_reason || null,
@@ -921,93 +923,7 @@ async function listReturns(merchantPhone, { staffId, from, to, includeCancelled 
  * @param {{productId:string, quantity:number, amount?:number, note?:string}} input
  */
 async function recordReturn(merchantPhone, staff, input = {}) {
-  const store = await requirePosStore(merchantPhone);
-  if (staff && !(await getOpenStaffShift(store.phone, staff.staffId))) {
-    throw new KashierError('افتح النظام أولاً.');
-  }
-  const qty = cleanQuantity(input.quantity, { min: 1 });
-  const product = await findStoreProduct(store, input.productId);
-  // بالوزن: الكمية بالغرام.
-  const weighed = Boolean(product.scaleCode);
-  if (qty > (weighed ? 999_999 : 999)) throw new KashierError('كمية غير صحيحة.');
-  const unitPrice = Number(product.price || 0);
-  // المبلغ المُعاد: سعر المنتج × الكمية، ويمكن كتابة مبلغ أقل (بيع بخصم أو بسعر الجملة).
-  const fullAmount = posConfig.lineAmount({ qty, unitPrice, weighed });
-  const maxAmount = posConfig.lineAmount({ qty, unitPrice: Math.max(unitPrice, Number(product.basePrice || 0)), weighed });
-  let amount = fullAmount;
-  if (input.amount !== undefined && input.amount !== null && input.amount !== '') {
-    amount = Number.parseInt(String(input.amount), 10);
-    if (!(Number.isInteger(amount) && amount >= 0 && amount <= maxAmount)) {
-      throw new KashierError(`المبلغ المُعاد من 0 إلى ${fmt(maxAmount)}.`);
-    }
-  }
-  const note = String(input.note || '').trim().slice(0, 200) || null;
-  const db = assertSupabaseAdmin();
-  let saved = null;
-  for (let attempt = 0; attempt < 5 && !saved; attempt += 1) {
-    const { data: row, error } = await db
-      .from('merchant_products')
-      .select('id, stock_quantity, is_available')
-      .eq('id', product.id)
-      .in('phone', phonesOf(store))
-      .maybeSingle();
-    if (error) throw error;
-    if (!row) throw new KashierError('المنتج غير موجود في متجرك.', 404);
-    const current = row.stock_quantity === null || row.stock_quantity === undefined ? null : Number(row.stock_quantity);
-    // منتج بلا عدّ للكمية: لا شيء يُضاف.
-    if (current === null) {
-      saved = { stock: null };
-      break;
-    }
-    const next = Math.max(0, current) + qty;
-    const patch = { stock_quantity: next, updated_at: new Date().toISOString() };
-    if (current <= 0) patch.is_available = true; // كان نافداً فأوقفه البيع
-    const { data: updated, error: saveError } = await db
-      .from('merchant_products')
-      .update(patch)
-      .eq('id', row.id)
-      .eq('stock_quantity', current)
-      .select('id, stock_quantity')
-      .maybeSingle();
-    if (saveError) throw saveError;
-    if (updated) saved = { stock: next };
-  }
-  if (!saved) throw new KashierError('المنتج يتغيّر الآن. حاول مجدداً.', 409);
-  const { data, error } = await db
-    .from('kashier_returns')
-    .insert({
-      merchant_phone: store.phone,
-      product_id: product.id,
-      product_name: product.nameAr,
-      barcode: product.barcode || null,
-      qty,
-      unit_price: unitPrice,
-      amount,
-      staff_id: staff ? staff.staffId : null,
-      cashier_name: staff ? staff.displayName || '' : 'المدير',
-      note,
-    })
-    .select()
-    .maybeSingle();
-  if (error) throw error;
-  if (product.costPrice != null && Number(product.costPrice) >= 0 && data?.id) {
-    // لا يفشل الاسترجاع المالي بعد تسجيله؛ إن تعذر توثيق التكلفة تُعلّم في التقرير للتدقيق.
-    await updatePosConfig(store.phone, (config) => {
-      const accounting = config.accounting ||= {};
-      (accounting.returnCosts ||= {})[data.id] = { value: Math.round(Number(product.costPrice) * qty / (weighed ? 1000 : 1)), recordedAt: new Date().toISOString() };
-    }).catch((err) => console.error('return cost snapshot:', err?.message || err));
-  }
-  await invalidateCatalogCaches();
-  if (staff) {
-    await notify(store.phone, {
-      kind: 'stock',
-      text: `${staff.displayName || 'موظف'} استرجع ${qty} × «${product.nameAr}» — أُعيد للزبون ${fmt(amount)}`,
-      roles: ['manager'],
-      by: actorOf(staff).key,
-      productId: product.id,
-    });
-  }
-  return { return: mapReturn(data), stockQuantity: saved.stock };
+  return require('./kashier_invoice_returns').apply(merchantPhone,staff,input);
 }
 
 // ── منتجات المتجر: إدخال بالباركود واستلام البضاعة وتعديل السعر ──────────────

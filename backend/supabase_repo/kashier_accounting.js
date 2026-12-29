@@ -233,12 +233,13 @@ function buildLedger(data, config = {}) {
     const product=productById.get(String(r.product_id));
     const weighed=Boolean(product?.scaleCode);
     const snapshot=config.accounting?.returnCosts?.[r.id];
-    const value=snapshot?.value ?? costAt(r.product_id,r.created_at,r.qty,weighed);
+    const recordedCost=r.cost_total ?? snapshot?.value;
+    const value=recordedCost ?? costAt(r.product_id,r.created_at,r.qty,weighed);
     if(value===null&&!r.cancelled_at) issues.push({date:d,sourceId:r.id,kind:'returnCost',unknown:1,estimated:false});
     else if(value!==null) {
-      if (!snapshot&&!r.cancelled_at) issues.push({date:d,sourceId:r.id,kind:'returnCost',unknown:0,estimated:true});
-      source(entry('return-cost:'+r.id,d,'returnCost','إعادة تكلفة المرتجع للمخزون',pair('inventory','cogs',value),{source:'return',sourceId:r.id,estimated:!snapshot}));
-      if(r.cancelled_at)source(entry('return-cost-reversal:'+r.id,day(r.cancelled_at),'reversal','عكس تكلفة المرتجع الملغى',pair('cogs','inventory',value),{source:'return',sourceId:r.id,reverses:'return-cost:'+r.id,estimated:!snapshot}));
+      if (recordedCost==null&&!r.cancelled_at) issues.push({date:d,sourceId:r.id,kind:'returnCost',unknown:0,estimated:true});
+      source(entry('return-cost:'+r.id,d,'returnCost','إعادة تكلفة المرتجع للمخزون',pair('inventory','cogs',value),{source:'return',sourceId:r.id,estimated:recordedCost==null}));
+      if(r.cancelled_at)source(entry('return-cost-reversal:'+r.id,day(r.cancelled_at),'reversal','عكس تكلفة المرتجع الملغى',pair('cogs','inventory',value),{source:'return',sourceId:r.id,reverses:'return-cost:'+r.id,estimated:recordedCost==null}));
 
     }
   }
