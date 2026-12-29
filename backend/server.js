@@ -364,6 +364,7 @@ app.listen(port, () => {
     );
   }
   startDomainWorkers();
+  require('./supabase_repo/kashier_sale_event_delivery').start();
   scheduleServerWarmup();
   if (isPushConfigured()) {
     logger.info('Push scheduler started');

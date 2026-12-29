@@ -495,7 +495,7 @@ async function sumSales(merchantPhone, staffId, sinceIso, untilIso) {
 async function sumReturns(merchantPhone, staffId, sinceIso, untilIso) {
   let query = assertSupabaseAdmin()
     .from('kashier_returns')
-    .select('amount')
+    .select('*')
     .eq('merchant_phone', merchantPhone)
     .eq('staff_id', staffId)
     .gte('created_at', sinceIso);
@@ -505,7 +505,7 @@ async function sumReturns(merchantPhone, staffId, sinceIso, untilIso) {
     if (/kashier_returns/.test(String(error.message || ''))) return 0;
     throw error;
   }
-  return (data || []).reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  return (data || []).filter(row => !row.cancelled_at).reduce((sum, row) => sum + Number(row.amount || 0), 0);
 }
 
 async function closeStaffShift(merchantPhone, staff, closingCash, notes) {
@@ -571,7 +571,7 @@ const PAYMENT_METHODS = new Set(['cash', 'card']);
  * عندما يصل المجموع بسعر المفرد إلى `wholesaleAt` تُحسب الأصناف التي لها سعر جملة بسعر الجملة.
  * @param {Array<{id:string,price:number,wholesalePrice?:number,stockQuantity:number|null,nameAr:string}>} products منتجات المتجر
  */
-function priceSale(items, products, wholesaleAt = 0) {
+function priceSale(items, products, wholesaleAt = 0, roundingStep = undefined) {
   const byId = new Map(products.map((p) => [String(p.id), p]));
   const lines = [];
   for (const raw of Array.isArray(items) ? items : []) {
@@ -588,7 +588,7 @@ function priceSale(items, products, wholesaleAt = 0) {
     if (!product.partnerId && product.costPrice != null && Number(product.costPrice) >= 0) {
       const oldQty = product.nextPrice ? Math.min(qty, Math.max(0, Number(product.nextPrice.oldQtyLeft || 0))) : qty;
       const nextCost = Number(product.nextPrice?.cost ?? product.costPrice);
-      line.costTotal = Math.round((Number(product.costPrice) * oldQty + nextCost * (qty - oldQty)) / (weighed ? 1000 : 1));
+      line.costTotal = Math.ceil((Number(product.costPrice) * oldQty + nextCost * (qty - oldQty)) / (weighed ? 1000 : 1));
     }
     if (product.partnerId) {
       // منتج مساهم: سعره كما هو (بلا جملة ولا عروض)، ونسبة الماركت وقت البيع.
@@ -618,7 +618,8 @@ function priceSale(items, products, wholesaleAt = 0) {
     }
   }
   for (const line of lines) if (line.weighed) line.amount = posConfig.lineAmount(line);
-  const total = lines.reduce((sum, l) => sum + posConfig.lineAmount(l), 0);
+  const subtotal = lines.reduce((sum, l) => sum + posConfig.lineAmount(l), 0);
+  const total = roundingStep === posConfig.PRICE_STEP ? posConfig.roundSaleTotal(subtotal) : subtotal;
   const partnersTotal = lines.reduce((sum, l) => sum + (l.partnerId ? posConfig.lineAmount(l) : 0), 0);
   return { lines, total, wholesale, storeTotal: total - partnersTotal, partnersTotal };
 }
@@ -639,7 +640,7 @@ async function recordSale(merchantPhone, staff, body, products) {
   }
   const paymentMethod = String(body.paymentMethod || 'cash');
   if (!PAYMENT_METHODS.has(paymentMethod)) throw new KashierError('طريقة دفع غير معروفة.');
-  const { lines, total, storeTotal, partnersTotal } = priceSale(body.items, products, store.pricing?.wholesaleAt ?? 0);
+  const { lines, total, storeTotal, partnersTotal } = priceSale(body.items, products, store.pricing?.wholesaleAt ?? 0, body.roundingStep);
   const clientId = String(body.id || '').trim();
   const id = /^[A-Za-z0-9-]{8,64}$/.test(clientId) ? clientId : `sale-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const row = {
@@ -687,6 +688,9 @@ function mapSale(row) {
     cashierName: String(row.cashier_name || ''),
     items: Array.isArray(row.items) ? row.items : [],
     createdAt: String(row.created_at || ''),
+    stockCommitted: row.stock_committed===true,
+    revision: Number(row.sale_revision||0),
+    manualDiscount: row.manual_discount || null,
   };
 }
 
@@ -784,7 +788,7 @@ async function buildReport(merchantPhone, { staffId, from, to } = {}) {
     // مبيعات الماركت فقط؛ منتجات المساهمين في حسابهم.
     p.posTotal += sale.storeTotal;
     p.partnersTotal += sale.partnersTotal;
-    if (sale.storeTotal > 0) p.posCount += 1;
+    if (sale.items.some(item => !item.partnerId) || (!sale.items.length && sale.storeTotal > 0)) p.posCount += 1;
   }
   for (const r of returns) {
     const p = person(r.staffId, r.cashierName);
@@ -864,10 +868,15 @@ function mapReturn(row) {
     cashierName: String(row.cashier_name || ''),
     note: String(row.note || ''),
     createdAt: String(row.created_at || ''),
+    cancelledAt: row.cancelled_at || null,
+    cancelledBy: row.cancelled_by || null,
+    cancellationReason: row.cancellation_reason || null,
+    cancellationStockBefore: row.cancellation_stock_before ?? null,
+    cancellationStockAfter: row.cancellation_stock_after ?? null,
   };
 }
 
-async function listReturns(merchantPhone, { staffId, from, to } = {}) {
+async function listReturns(merchantPhone, { staffId, from, to, includeCancelled = false } = {}) {
   const range = dayRange(from, to);
   let query = assertSupabaseAdmin()
     .from('kashier_returns')
@@ -884,7 +893,7 @@ async function listReturns(merchantPhone, { staffId, from, to } = {}) {
     if (/kashier_returns/.test(String(error.message || ''))) return [];
     throw error;
   }
-  return (data || []).map(mapReturn);
+  return (data || []).filter(row => includeCancelled || !row.cancelled_at).map(mapReturn);
 }
 
 /**
@@ -1047,7 +1056,7 @@ async function listStoreProducts(merchantPhone, { maintenance = true } = {}) {
     rows.push(...(data || []));
     if (!data || data.length < PRODUCT_PAGE) break;
   }
-  return rows.map((row) => decorate(mapStoreProduct(row), store));
+  return rows.filter(row=>!store.config?.mergedProducts?.[String(row.id)]).map((row) => decorate(mapStoreProduct(row), store));
 }
 
 const phonesOf = (store) => {
@@ -1072,10 +1081,11 @@ async function fetchStoreRows(store, ids) {
 async function listStoreProductsByIds(merchantPhone, ids, { maintenance = true } = {}) {
   let store = await requirePosStore(merchantPhone);
   if (maintenance && await endExpiredOffers(store)) store = await requirePosStore(store.phone);
-  return (await fetchStoreRows(store, ids)).map((row) => decorate(mapStoreProduct(row), store));
+  return (await fetchStoreRows(store, ids)).filter(row=>!store.config?.mergedProducts?.[String(row.id)]).map((row) => decorate(mapStoreProduct(row), store));
 }
 
 async function findStoreProduct(store, productId) {
+  if (store.config?.mergedProducts?.[String(productId)]) throw new KashierError('هذا الصنف المؤقت مدمج مع منتج آخر.',409);
   const [row] = await fetchStoreRows(store, [productId]);
   if (!row) throw new KashierError('المنتج غير موجود في متجرك.', 404);
   return decorate(mapStoreProduct(row), store);
@@ -1138,7 +1148,7 @@ const SYNC_MAX_CHANGES = 500;
 
 /** يتغيّر عندما يجب على الأجهزة إعادة تحميل كل المنتجات (يوم جديد أو تغيّر الحدود العامة). */
 function syncStamp(store, today = baghdadToday()) {
-  return `${today}|${store.stockAlerts?.defaultAt ?? ''}|${store.expiry?.warnDays ?? ''}|${store.config?.productDeletionRevision ?? ''}`;
+  return `${today}|${store.stockAlerts?.defaultAt ?? ''}|${store.expiry?.warnDays ?? ''}|${store.config?.productDeletionRevision ?? ''}|${Object.keys(store.config?.mergedProducts || {}).length}`;
 }
 
 /**
@@ -1184,8 +1194,8 @@ async function syncStoreProducts(merchantPhone, since) {
   }
   return {
     full: false,
-    items: [...rows.map((row) => decorate(mapStoreProduct(row), store)), ...partnerChanged],
-    count: Number(counted.count || 0) + partnerCount,
+    items: [...rows.filter(row=>!store.config?.mergedProducts?.[String(row.id)]).map((row) => decorate(mapStoreProduct(row), store)), ...partnerChanged],
+    count: Math.max(0,Number(counted.count || 0)-Object.keys(store.config?.mergedProducts||{}).length) + partnerCount,
     cursor,
     stamp,
   };
@@ -1494,7 +1504,7 @@ const samePricing = (a, b) =>
 /** حد التحوّل لسعر الجملة (مجموع السلة بسعر المفرد). */
 async function getPricingSettings(merchantPhone) {
   const store = await requirePosStore(merchantPhone);
-  return { wholesaleAt: store.pricing.wholesaleAt };
+  return { wholesaleAt: store.pricing.wholesaleAt, saleRoundingStep: posConfig.PRICE_STEP };
 }
 
 async function savePricingSettings(merchantPhone, { wholesaleAt } = {}) {
@@ -1560,6 +1570,11 @@ async function invalidateCatalogCaches() {
   } catch (_) {
     // الكاش اختياري
   }
+}
+
+async function invalidateMergedCatalog(phone) {
+  storeCache.delete(phone);
+  await invalidateCatalogCaches();
 }
 
 const productLocks = new Map();
@@ -2429,6 +2444,7 @@ module.exports = {
   currentShiftSummary,
   priceSale,
   recordSale,
+  mapSale,
   saleCreatedAt,
   listSales,
   getSale,
@@ -2440,6 +2456,7 @@ module.exports = {
   listStoreProducts,
   listStoreProductsByIds,
   listReturns,
+  mapReturn,
   recordReturn,
   recordDamage,
   listDamage,
@@ -2454,6 +2471,7 @@ module.exports = {
   phonesOf,
   syncStoreProducts,
   getStoreProduct,
+  invalidateMergedCatalog,
   setPendingPrice,
   reducePendingPrice,
   cleanNewExpiry,

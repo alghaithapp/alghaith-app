@@ -198,6 +198,11 @@ function roundPrice(raw, floor = 0) {
   return Math.max(PRICE_STEP, price);
 }
 
+/** تقريب إجمالي فاتورة البيع مرة واحدة. */
+function roundSaleTotal(raw) {
+  return Number(raw) > 0 ? roundPrice(raw) : 0;
+}
+
 /** سعر البيع من سعر الشراء ونسبة الربح، مقرّباً لأقرب 250. */
 function priceFromCost(cost, pct) {
   return roundPrice((Number(cost) * (100 + Number(pct))) / 100, Number(cost));
@@ -421,6 +426,7 @@ module.exports = {
   DEFAULT_WHOLESALE_AT,
   PRICE_STEP,
   roundPrice,
+  roundSaleTotal,
   priceFromCost,
   wholesaleFromCost,
   cleanCost,

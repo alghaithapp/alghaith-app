@@ -760,3 +760,26 @@ test('تقريب المفرد لا ينزله تحت سعر الجملة', () =>
   assert.equal(r.retail, 750);
   assert.throws(() => buildProductPricing({ cost: 500, retailPct: 10, wholesalePct: 15 }), /نسبة ربح الجملة/);
 });
+
+test('round new POS invoices once, keep old queue totals and partner shares consistent', () => {
+  const products=[{id:'own',price:2440,costPrice:1000},{id:'partner',price:1120,partnerId:'partner-1',commissionPct:10}];
+  const sale=market.priceSale([{productId:'own',quantity:2}],products,0,250);
+  assert.equal(sale.total,5000);
+  assert.equal(sale.lines[0].unitPrice,2440);
+  assert.equal(market.priceSale([{productId:'own',quantity:2}],products,0).total,4880);
+  const partnerSale=market.priceSale([{productId:'partner',quantity:1}],products,0,250);
+  assert.equal(partnerSale.total,1000);
+  assert.equal(partnerSale.partnersTotal,1120);
+  assert.equal(partnerSale.storeTotal,-120);
+  const accounting=require('../supabase_repo/kashier_accounting');
+  const ledger=accounting.buildLedger({purchases:[],items:[],suppliers:[],payments:[],returns:[],damage:[],staffDebts:[],settlements:[],products:[],orders:[],
+    sales:[{id:'rounded',created_at:'2026-12-28T10:00:00Z',total:partnerSale.total,partners_total:partnerSale.partnersTotal,items:partnerSale.lines,payment_method:'cash'}]});
+  assert.ok(ledger.journal.every(entry=>accounting.balanced(entry.lines)));
+  const report=accounting.summarize(ledger.journal);
+  assert.equal(report.byId.cash,1000);
+  assert.equal(report.byId.partners,1008);
+  assert.equal(report.byId.sales,-120);
+  assert.equal(posConfig.roundSaleTotal(0),0);
+  assert.equal(posConfig.roundSaleTotal(100),250);
+  assert.equal(posConfig.roundSaleTotal(4860),4750);
+});

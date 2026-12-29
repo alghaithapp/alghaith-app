@@ -1025,3 +1025,102 @@ test('invoice totals and preview include more than 1000 stored purchase items', 
   assert.equal(result.status, 'completed');
   assert.equal((await purchases.getPurchase(store, invoice.id)).items.length, 1002);
 });
+
+test('manager direct batch accepts older open invoice without a password while preventing retry duplicates', async () => {
+  const store=freshStore();
+  const purchase=await purchases.createPurchase(store,{supplierName:'Direct batch'},MANAGER);
+  const old=await purchases.addPurchaseItem(store,purchase.id,{newProduct:{nameAr:'Existing',subCategory:'home_goods'},quantity:1,costPrice:1000,retailPct:15},MANAGER,saveProduct);
+  tables.kashier_purchase_items.find(row=>row.id===old.item.id).created_at='2026-01-01T00:00:00Z';
+  const plan={purchaseId:purchase.id,expectedTotal:1000,operations:[
+    {kind:'correct',itemId:old.item.id,patch:{productName:'Updated'}},
+    {kind:'add',item:{newProduct:{nameAr:'Free item',subCategory:'home_goods',deferBarcode:true},quantity:2,costPrice:0,retailPrice:500}}
+  ]};
+  const review=await purchases.previewPurchaseBatch(store,plan);
+  const request={batchId:'direct-batch-123456789',revision:review.revision,plan};
+  await assert.rejects(purchases.applyPurchaseBatch(store,request,MANAGER,saveProduct),{status:403});
+  await assert.rejects(purchases.applyPurchaseBatch(store,request,WORKER,saveProduct,{directManager:true}),{status:403});
+  const result=await purchases.applyPurchaseBatch(store,request,MANAGER,saveProduct,{directManager:true});
+  assert.equal(result.status,'completed');
+  assert.equal(result.results.length,2);
+  assert.equal((await purchases.getPurchase(store,purchase.id)).total,1000);
+  await purchases.applyPurchaseBatch(store,request,MANAGER,saveProduct,{directManager:true});
+  assert.equal((await purchases.getPurchase(store,purchase.id)).items.length,2);
+});
+
+test('preview temporary product merge validates physical count, barcode and keeps exact receipt cost', async()=>{
+ const store=freshStore();
+ const invoice=await purchases.createPurchase(store,{supplierName:'Merge test'},MANAGER);
+ const pending=await purchases.addPurchaseItem(store,invoice.id,{newProduct:{nameAr:'Temporary',subCategory:'home_goods',deferBarcode:true},quantity:1,costPrice:16250,retailPct:15},MANAGER,saveProduct);
+ const target=await purchases.addPurchaseItem(store,invoice.id,{newProduct:{nameAr:'Registered',subCategory:'home_goods',barcode:'4015400671336'},quantity:16,costPrice:938,retailPct:15},MANAGER,saveProduct);
+ const plan={purchaseId:invoice.id,itemId:pending.item.id,targetProductId:target.product.id,barcode:'4015400671336',unitsPerSourceUnit:16,expectedFinalStock:32,unit:'كيس'};
+ const result=await purchases.previewProductMerge(store,plan);
+ assert.equal(result.stockAfter,32);assert.equal(result.unitCostIqd,1015.625);assert.equal(result.lineTotalIqd,16250);
+ assert.equal((await purchases.getPurchase(store,invoice.id)).total,31258);
+ await assert.rejects(purchases.previewProductMerge(store,{...plan,expectedFinalStock:33}),/الجرد/);
+ await assert.rejects(purchases.previewProductMerge(store,{...plan,barcode:'6281008515121'}),/باركود/);
+ await assert.rejects(purchases.applyProductMerge(store,{mergeId:'merge-approval-test-123456',revision:result.revision,plan},WORKER),{status:403});
+ tables.kashier_pos_sales=[{id:'sale',merchant_phone:store,items:[{productId:pending.product.id,qty:1}]}];
+ await assert.rejects(purchases.previewProductMerge(store,plan),/مبيعات/);
+});
+test('merged fractional purchase receipt preserves exact total during unrelated correction',async()=>{
+ const store=freshStore();
+ const invoice=await purchases.createPurchase(store,{supplierName:'Fractional merge'},MANAGER);
+ const saved=await purchases.addPurchaseItem(store,invoice.id,{newProduct:{nameAr:'Registered',subCategory:'home_goods',barcode:'4015400671336'},quantity:16,costPrice:1016,retailPct:15},MANAGER,saveProduct);
+ const row=tables.kashier_purchase_items.find(x=>x.id===saved.item.id);
+ Object.assign(row,{unit_cost:1015.625,line_cost_iqd:16250,merge_data:{originalProductId:'temporary',originalUnitCost:16250,originalQty:1,unitsPerSourceUnit:16}});
+ Object.assign(tables.kashier_purchases.find(x=>x.id===invoice.id),{total:16250,total_iqd:16250});
+ const full=await purchases.getPurchase(store,invoice.id);assert.equal(full.items[0].unitCost,1015.625);assert.equal(full.items[0].lineTotal,16250);
+ const plan={purchaseId:invoice.id,expectedTotal:16250,operations:[{kind:'correct',itemId:row.id,patch:{unit:'كيس'}}]};
+ const preview=await purchases.previewPurchaseBatch(store,plan);assert.equal(preview.total,16250);
+ const edited=await purchases.updatePurchaseItemDetails(store,invoice.id,row.id,{unit:'كيس'},MANAGER);
+ assert.equal(edited.total,16250);assert.equal(edited.items[0].unitCost,1015.625);assert.equal(edited.items[0].lineTotal,16250);
+});
+
+test('reconcile two stopped zero-result purchase batches without touching stock or allowing replay', async()=>{
+ const store=freshStore();
+ const p=await purchases.createPurchase(store,{supplierName:'Blocked fixture'},MANAGER);
+ const source=await purchases.addPurchaseItem(store,p.id,{newProduct:{nameAr:'Temporary',subCategory:'home_goods',deferBarcode:true},quantity:16,costPrice:1172,retailPct:15},MANAGER,saveProduct);
+ const target=await purchases.addPurchaseItem(store,p.id,{newProduct:{nameAr:'Original',subCategory:'home_goods',barcode:'6281008515121'},quantity:16,costPrice:1187,retailPct:15},MANAGER,saveProduct);
+ const checkpoint={status:'review_required',purchaseId:p.id,totalOperations:1,results:[],currentOperation:1,startedAt:'2026-01-26T09:36:22.000Z',finishedAt:'2026-01-26T09:36:29.000Z'};
+ const old='first-blocked-123456',second='second-blocked-123456';
+ const firstOperation={kind:'add',item:{quantity:4,newProduct:{nameAr:'Missing'}}};
+ const secondOperation={kind:'correct',itemId:source.item.id,patch:{barcode:'6281008515121',productName:'Corrected'}};
+ await market.updatePosConfig(store,config=>{config.purchaseBatchApprovals={
+  [old]:{...checkpoint,id:old,revision:'revision-one',totalOperations:185,error:'تعذر تأكيد تنفيذ العملية. تحقق من القائمة قبل إعادة أي طلب.'},
+  [second]:{...checkpoint,id:second,revision:'revision-two',error:'هذا الباركود مسجّل لمنتج آخر: Original',firstOperation:secondOperation}
+ };});
+ tables.merchant_products.find(x=>x.id===source.product.id).updated_at='2026-01-01T00:00:00.000Z';
+ const data={purchaseId:p.id,batches:[{batchId:old,revision:'revision-one',firstOperation},{batchId:second,revision:'revision-two',firstOperation:secondOperation}]};
+ const original=JSON.stringify({products:tables.merchant_products,items:tables.kashier_purchase_items,purchases:tables.kashier_purchases});
+ await assert.rejects(purchases.reconcilePurchaseBatches(store,data,WORKER),{status:403});
+ const done=await purchases.reconcilePurchaseBatches(store,data,MANAGER);
+ assert.equal(done.results.length,2);assert(done.results.every(x=>x.status==='reconciled'));
+ assert.equal(JSON.stringify({products:tables.merchant_products,items:tables.kashier_purchase_items,purchases:tables.kashier_purchases}),original);
+ assert.equal((await purchases.getPurchaseBatch(store,old)).status,'reconciled');
+ assert.equal((await purchases.getPurchaseBatch(store,second)).resolution.verified,true);
+ const replay=await purchases.applyPurchaseBatch(store,{batchId:old,revision:'revision-one',plan:{operations:[firstOperation]}},MANAGER,saveProduct,{directManager:true});
+ assert.equal(replay.status,'reconciled');
+ assert.equal((await purchases.reconcilePurchaseBatches(store,data,MANAGER)).results.length,2);
+});
+
+test('barcode-only direct purchase correction preserves stock, retail, wholesale and invoice total', async()=>{
+ const store=freshStore(),invoice=await purchases.createPurchase(store,{supplierName:'Barcode verification'},MANAGER);
+ const inserted=await purchases.addPurchaseItem(store,invoice.id,{newProduct:{nameAr:'Temporary item',subCategory:'home_goods',deferBarcode:true},quantity:16,costPrice:1172,retailPct:15,wholesalePct:10},MANAGER,saveProduct);
+ const before=await market.getStoreProduct(store,inserted.product.id);
+ const original=await purchases.getPurchase(store,invoice.id);
+ const plan={purchaseId:invoice.id,expectedTotal:original.total,operations:[{kind:'correct',itemId:inserted.item.id,patch:{barcode:'2098765412349'}}]};
+ const preview=await purchases.previewPurchaseBatch(store,plan);
+ assert.equal(preview.rows[0].qty,16);assert.equal(preview.total,original.total);
+ const request={batchId:'barcode-only-verify-123456',revision:preview.revision,plan};
+ const result=await purchases.applyPurchaseBatch(store,request,MANAGER,saveProduct,{directManager:true});
+ assert.equal(result.status,'completed');
+ const after=await market.getStoreProduct(store,inserted.product.id);
+ const receipt=await purchases.getPurchase(store,invoice.id);
+ assert.equal(after.barcode,plan.operations[0].patch.barcode);
+ assert.equal(receipt.items[0].barcode,after.barcode);
+ assert.deepEqual([after.stockQuantity,after.price,after.wholesalePrice,after.costPrice],[before.stockQuantity,before.price,before.wholesalePrice,before.costPrice]);
+ assert.equal(receipt.total,original.total);assert.equal(receipt.items.length,original.items.length);
+ await purchases.applyPurchaseBatch(store,request,MANAGER,saveProduct,{directManager:true});
+ assert.equal((await market.getStoreProduct(store,inserted.product.id)).stockQuantity,before.stockQuantity);
+ assert.equal((await purchases.getPurchase(store,invoice.id)).items.length,original.items.length);
+});

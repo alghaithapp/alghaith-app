@@ -158,9 +158,10 @@ function buildLedger(data, config = {}) {
     const p = purchases.get(String(row.purchase_id));
     const at = row.created_at || p?.created_at;
     if (!p || !at || !(Number(row.unit_cost) > 0 || (Number(row.unit_cost) === 0 && row.price_mode === 'free_new'))) continue;
-    const list = history.get(String(row.product_id)) || [];
-    list.push({ at: new Date(at).getTime(), cost: amount(row.unit_cost) });
-    history.set(String(row.product_id), list);
+    const historicalProduct = String(row.merge_data?.originalProductId || row.product_id);
+    const list = history.get(historicalProduct) || [];
+    list.push({ at: new Date(at).getTime(), cost: amount(row.merge_data?.originalUnitCost ?? row.unit_cost) });
+    history.set(historicalProduct, list);
   }
   for (const list of history.values()) list.sort((a,b) => a.at - b.at);
   const costAt = (id, at, qty, weighed) => {
@@ -191,6 +192,7 @@ function buildLedger(data, config = {}) {
     const own = total-partnerTotal;
     const lines = total > 0 ? [makeLine(s.payment_method==='card'?'card':'cash',total)] : [];
     if (own > 0) lines.push(makeLine('sales',0,own));
+    else if (own < 0) lines.push(makeLine('sales',-own));
     if (commission > 0) lines.push(makeLine('commission',0,commission));
     if (partnerTotal > commission) lines.push(makeLine('partners',0,partnerTotal-commission));
     source(entry('sale:'+s.id,d,'sale','فاتورة بيع — '+(s.cashier_name||''),lines,{source:'sale',sourceId:s.id,staffId:s.staff_id||null,staffName:s.cashier_name||''}));
@@ -227,14 +229,17 @@ function buildLedger(data, config = {}) {
   for (const r of data.returns) {
     const d=day(r.created_at);
     source(entry('return:'+r.id,d,'return','استرجاع — '+(r.product_name||''),pair('returns','cash',r.amount),{source:'return',sourceId:r.id,staffId:r.staff_id||null,staffName:r.cashier_name||''}));
+    if(r.cancelled_at) source(entry('return-reversal:'+r.id,day(r.cancelled_at),'reversal','إلغاء استرجاع — '+(r.product_name||''),pair('cash','returns',r.amount),{source:'return',sourceId:r.id,reverses:'return:'+r.id,staffId:r.staff_id||null,staffName:r.cashier_name||'',actor:r.cancelled_by||'',reason:r.cancellation_reason||''}));
     const product=productById.get(String(r.product_id));
     const weighed=Boolean(product?.scaleCode);
     const snapshot=config.accounting?.returnCosts?.[r.id];
     const value=snapshot?.value ?? costAt(r.product_id,r.created_at,r.qty,weighed);
-    if(value===null) issues.push({date:d,sourceId:r.id,kind:'returnCost',unknown:1,estimated:false});
-    else {
-      if (!snapshot) issues.push({date:d,sourceId:r.id,kind:'returnCost',unknown:0,estimated:true});
+    if(value===null&&!r.cancelled_at) issues.push({date:d,sourceId:r.id,kind:'returnCost',unknown:1,estimated:false});
+    else if(value!==null) {
+      if (!snapshot&&!r.cancelled_at) issues.push({date:d,sourceId:r.id,kind:'returnCost',unknown:0,estimated:true});
       source(entry('return-cost:'+r.id,d,'returnCost','إعادة تكلفة المرتجع للمخزون',pair('inventory','cogs',value),{source:'return',sourceId:r.id,estimated:!snapshot}));
+      if(r.cancelled_at)source(entry('return-cost-reversal:'+r.id,day(r.cancelled_at),'reversal','عكس تكلفة المرتجع الملغى',pair('cogs','inventory',value),{source:'return',sourceId:r.id,reverses:'return-cost:'+r.id,estimated:!snapshot}));
+
     }
   }
   for (const r of data.damage) {
@@ -320,7 +325,7 @@ async function report(phone, input={}) {
   const ordered=[...filtered].reverse();
   const cash=period.filter(e=>e.lines.some(l=>l.account==='cash'||l.account==='card'));
   return {from,to,summary,balance,openingRecorded,openingDate,issues:{unknown:periodIssues.reduce((n,i)=>n+i.unknown,0),estimated:periodIssues.filter(i=>i.estimated).length,allUnknown:issues.filter(i=>i.date<=to).reduce((n,i)=>n+i.unknown,0)},
-    sourceCounts:{sales:period.filter(e=>e.kind==='sale').length,appSales:period.filter(e=>e.kind==='appSale').length,purchases:period.filter(e=>e.kind==='purchase').length,returns:period.filter(e=>e.kind==='return').length,damage:period.filter(e=>e.kind==='damage').length},
+    sourceCounts:{sales:period.filter(e=>e.kind==='sale').length,appSales:period.filter(e=>e.kind==='appSale').length,purchases:period.filter(e=>e.kind==='purchase').length,returns:period.filter(e=>e.kind==='return'&&!period.some(r=>r.reverses===e.id)).length,damage:period.filter(e=>e.kind==='damage').length},
     inventory:{value:inventoryValue,unknown:valued.filter(p=>p.qty>0&&p.cost===null).length,products:valued,asOf:market.baghdadToday()},
     staff:staffAccounts,suppliers:supplierAccounts,staffHandover:shifts.filter(s=>s.received_at&&day(s.received_at)>=from&&day(s.received_at)<=to).map(s=>({id:s.id,name:s.cashier_name,date:day(s.received_at),cash:amount(s.received_cash)})),
     cash:{opening:summarize(all.filter(e=>e.date<from)).byId.cash,received:cash.flatMap(e=>e.lines).filter(l=>l.account==='cash').reduce((n,l)=>n+l.debit,0),paid:cash.flatMap(e=>e.lines).filter(l=>l.account==='cash').reduce((n,l)=>n+l.credit,0),balance:balance.byId.cash},

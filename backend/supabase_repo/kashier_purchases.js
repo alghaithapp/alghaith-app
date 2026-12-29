@@ -151,11 +151,12 @@ function mapItem(row) {
     productName: String(row.product_name || ''),
     barcode: String(row.barcode || ''),
     qty: Number(row.qty || 0),
-    unitCost: money(row.unit_cost),
-    lineTotal: money(row.unit_cost) * Number(row.qty || 0),
+    unitCost: Number(row.unit_cost || 0),
+    lineTotal: row.line_cost_iqd != null ? Number(row.line_cost_iqd) : money(Number(row.unit_cost || 0) * Number(row.qty || 0)),
     unitCostUsd: row.unit_cost_usd !== null && row.unit_cost_usd !== undefined ? Number(row.unit_cost_usd) : null,
     lineTotalUsd:
-      row.unit_cost_usd !== null && row.unit_cost_usd !== undefined ? cents(Number(row.unit_cost_usd) * Number(row.qty || 0)) / 100 : null,
+      row.line_cost_usd != null ? Number(row.line_cost_usd) : row.unit_cost_usd !== null && row.unit_cost_usd !== undefined ? cents(Number(row.unit_cost_usd) * Number(row.qty || 0)) / 100 : null,
+    ...(row.merge_data ? { merge: row.merge_data } : {}),
     expiresOn: row.expires_on ? String(row.expires_on) : null,
     retailPrice: row.retail_price ? money(row.retail_price) : null,
     wholesalePrice: row.wholesale_price ? money(row.wholesale_price) : null,
@@ -479,11 +480,11 @@ async function setPurchaseStatus(merchantPhone, purchaseId, status) {
 
 /** مجموع القائمة بعملتها، وما يعادله بالدينار. */
 async function recomputeTotal(purchase) {
-  const items = await purchaseItems(purchase.id, 'id, created_at, qty, unit_cost, unit_cost_usd');
-  const totalIqd = items.reduce((sum, i) => sum + money(i.unit_cost) * Number(i.qty || 0), 0);
+  const items = await purchaseItems(purchase.id);
+  const totalIqd = items.reduce((sum, i) => sum + (i.line_cost_iqd != null ? Number(i.line_cost_iqd) : money(Number(i.unit_cost || 0) * Number(i.qty || 0))), 0);
   const total =
     currencyOf(purchase) === 'USD'
-      ? cents(items.reduce((sum, i) => sum + Number(i.unit_cost_usd || 0) * Number(i.qty || 0), 0)) / 100
+      ? cents(items.reduce((sum, i) => sum + (i.line_cost_usd != null ? Number(i.line_cost_usd) : Number(i.unit_cost_usd || 0) * Number(i.qty || 0)), 0)) / 100
       : totalIqd;
   await run(db().from('kashier_purchases').update({ total, total_iqd: totalIqd }).eq('id', purchase.id));
   return total;
@@ -640,10 +641,10 @@ async function addPurchaseItem(merchantPhone, purchaseId, input = {}, actor, sav
   return market.withStoreProductLock(`purchase:${purchaseId}`, () => addPurchaseItemUnlocked(merchantPhone, purchaseId, input, actor, saveProduct));
 }
 
-async function addPurchaseItemUnlocked(merchantPhone, purchaseId, input, actor, saveProduct) {
+async function addPurchaseItemUnlocked(merchantPhone, purchaseId, input, actor, saveProduct, { directManager = false } = {}) {
   const store = await market.requirePosStore(merchantPhone);
   const purchase = await assertOpen(store.phone, purchaseId);
-  await assertUnlocked(store.phone, purchase, input.password);
+  if (!directManager || actor?.role !== 'manager') await assertUnlocked(store.phone, purchase, input.password);
   const names = await supplierNames(store.phone, [purchase.supplier_id]);
   const supplierName = names.get(String(purchase.supplier_id)) || '';
   const quantity = Number(input.quantity);
@@ -932,10 +933,11 @@ async function updatePurchaseItemDetailsUnlocked(merchantPhone, purchaseId, item
     const qty = input.qty === undefined ? Number(item.qty) : Number(input.qty);
     if (!Number.isInteger(qty) || qty < 1 || qty > 1000000) throw new KashierError('الكمية غير صحيحة.');
     const usd = currencyOf(purchase) === 'USD';
-    const freeReceipt = money(item.unit_cost) === 0;
+    const freeReceipt = Number(item.unit_cost) === 0;
     if (freeReceipt && input.unitCost !== undefined && (String(input.unitCost).trim() === '' || Number(input.unitCost) !== 0)) throw new KashierError('كلفة الصنف المجاني صفر.');
-    const costUsd = usd ? (freeReceipt ? 0 : input.unitCost === undefined ? Number(item.unit_cost_usd) : cleanCostUsd(input.unitCost)) : null;
-    const cost = freeReceipt ? 0 : usd ? costFromUsd(costUsd, Number(purchase.exchange_rate)) : input.unitCost === undefined ? money(item.unit_cost) : posConfig.cleanCost(input.unitCost);
+    const sameCost = input.unitCost === undefined || Number(input.unitCost) === Number(usd ? item.unit_cost_usd : item.unit_cost);
+    const costUsd = usd ? (freeReceipt ? 0 : sameCost ? Number(item.unit_cost_usd) : cleanCostUsd(input.unitCost)) : null;
+    const cost = freeReceipt ? 0 : sameCost ? Number(item.unit_cost) : usd ? costFromUsd(costUsd, Number(purchase.exchange_rate)) : posConfig.cleanCost(input.unitCost);
     const name = input.productName === undefined ? item.product_name : cleanName(input.productName, 'اسم المنتج');
     const barcode = input.barcode === undefined ? String(product.barcode || '') : String(input.barcode || '').replace(/\s+/g, '').trim();
     const expiresOn = input.expiresOn === undefined ? item.expires_on || null : input.expiresOn ? posConfig.cleanExpiryDate(input.expiresOn) : null;
@@ -964,7 +966,7 @@ async function updatePurchaseItemDetailsUnlocked(merchantPhone, purchaseId, item
     if (retail && wholesale && wholesale > retail) throw new KashierError('سعر الجملة أكبر من سعر المفرد.');
     const delta = (qty - Number(item.qty)) * stockUnit(product);
     const dateChanged = expiresOn !== (item.expires_on || null);
-    const pricingChanged = cost !== money(item.unit_cost) || retail !== (item.retail_price == null ? null : money(item.retail_price)) || wholesale !== (item.wholesale_price == null ? null : money(item.wholesale_price));
+    const pricingChanged = cost !== Number(item.unit_cost) || retail !== (item.retail_price == null ? null : money(item.retail_price)) || wholesale !== (item.wholesale_price == null ? null : money(item.wholesale_price));
     if (product.nextPrice && (delta || pricingChanged)) throw new KashierError('للمنتج سعر مؤجل قيد التطبيق. سوِّ السعر المؤجل قبل تعديل الكمية أو الأسعار.', 409);
     const oldStock = Number(product.stockQuantity || 0);
     if (oldStock + delta < 0 || oldStock + delta > 1000000) throw new KashierError('كمية المخزون لا تسمح بهذا التصحيح.', 409);
@@ -982,7 +984,7 @@ async function updatePurchaseItemDetailsUnlocked(merchantPhone, purchaseId, item
       if (expiresOn && add) batches = posConfig.addBatch(batches, expiresOn, add);
     }
     const latest = (await run(db().from('kashier_purchase_items').select('id').eq('merchant_phone', store.phone).eq('product_id', product.id).gt('unit_cost', 0).order('created_at', { ascending: false }).limit(1)))?.[0];
-    const updateCatalogPricing = pricingChanged && (freeReceipt ? item.price_mode === 'free_new' && !latest : latest?.id === item.id);
+    const updateCatalogPricing = pricingChanged && !item.merge_data && (freeReceipt ? item.price_mode === 'free_new' && !latest : latest?.id === item.id);
     const productPatch = {};
     if (name !== item.product_name && name !== product.nameAr) productPatch.nameAr = name;
     if (barcode !== String(product.barcode || '')) productPatch.barcode = barcode;
@@ -991,6 +993,12 @@ async function updatePurchaseItemDetailsUnlocked(merchantPhone, purchaseId, item
     const newPricing = updateCatalogPricing ? { cost, retailPct, wholesalePct, wholesale } : undefined;
     const oldRow = { product_name: item.product_name, barcode: item.barcode, qty: item.qty, unit_cost: item.unit_cost, unit_cost_usd: item.unit_cost_usd, expires_on: item.expires_on, retail_price: item.retail_price, wholesale_price: item.wholesale_price };
     const patch = { product_name: name, barcode: barcode || null, qty, unit_cost: cost, unit_cost_usd: costUsd, expires_on: expiresOn, retail_price: retail, wholesale_price: wholesale };
+    if (item.merge_data) {
+      oldRow.line_cost_iqd = item.line_cost_iqd;
+      oldRow.line_cost_usd = item.line_cost_usd;
+      patch.line_cost_iqd = sameCost && qty === Number(item.qty) ? item.line_cost_iqd : money(cost * qty);
+      patch.line_cost_usd = usd ? (sameCost && qty === Number(item.qty) ? item.line_cost_usd : cents(costUsd * qty) / 100) : null;
+    }
     let productSaved = false, stockSaved = false, rowSaved = false, configSaved = false;
     try {
       if (Object.keys(productPatch).length || updateCatalogPricing) {
@@ -1285,7 +1293,7 @@ async function previewPurchaseBatch(merchantPhone, input = {}) {
       lastCosts.set(id, latest ? money(latest.unit_cost) : products.get(id)?.costPrice || null);
     }));
   }
-  let total = existing ? existing.items.reduce((sum,item)=>sum + Number(currency==='USD'?item.unitCostUsd:item.unitCost)*item.qty,0) : 0;
+  let total = existing ? existing.items.reduce((sum,item)=>sum + (currency==='USD'?(item.merge?item.lineTotalUsd:Number(item.unitCostUsd)*item.qty):item.lineTotal),0) : 0;
   for (let index = 0; index < plan.operations.length; index++) {
     const op = plan.operations[index];
     if (op?.kind === 'add') {
@@ -1343,7 +1351,7 @@ async function previewPurchaseBatch(merchantPhone, input = {}) {
       if (!Object.keys(patch).length) throw new KashierError('حدد التصحيح المطلوب.');
       const priorCost = currency === 'USD' ? item.unitCostUsd : item.unitCost;
       const qty = patch.qty === undefined ? item.qty : batchQuantity(patch.qty);
-      const cost = patch.unitCost === undefined ? priorCost : batchCost(patch.unitCost,currency);
+      const cost = patch.unitCost === undefined || Number(patch.unitCost)===priorCost ? priorCost : batchCost(patch.unitCost,currency);
       if ((priorCost===0)!==(cost===0)) throw new KashierError('لا يمكن تحويل صنف مدفوع إلى مجاني أو العكس ضمن التصحيح.');
       if (patch.productName !== undefined) cleanName(patch.productName,'اسم المنتج');
       if (patch.expiresOn) posConfig.cleanExpiryDate(patch.expiresOn);
@@ -1352,8 +1360,10 @@ async function previewPurchaseBatch(merchantPhone, input = {}) {
       const iqdCost=currency==='USD'?(cost===0?0:costFromUsd(cost,existing.exchangeRate)):cost;
       if(patch.retailPct!==undefined)gridPriceFromPercent(iqdCost,patch.retailPct,'المفرد');
       if(patch.wholesalePct!=null)gridPriceFromPercent(iqdCost,patch.wholesalePct,'الجملة');
-      const line = amountIn(cost*qty,currency);
-      total += cost*qty-priorCost*item.qty;
+      const previousLine = item.merge ? (currency==='USD'?item.lineTotalUsd:item.lineTotal) : priorCost*item.qty;
+      const sameLine = cost===priorCost && qty===item.qty;
+      const line = sameLine&&item.merge ? previousLine : amountIn(cost*qty,currency);
+      total += (item.merge?line:cost*qty)-previousLine;
       rows.push({index:index+1,kind:'correct',name:patch.productName??item.productName,itemId:item.id,qty,unitCost:cost,lineTotal:line,previousQty:item.qty,previousUnitCost:priorCost,changes:patch});
     } else throw new KashierError('اعتماد القائمة يقتصر على الإضافة والتصحيح.');
   }
@@ -1380,10 +1390,10 @@ async function getPurchaseBatch(merchantPhone,id) {
   return found;
 }
 
-async function applyPurchaseBatch(merchantPhone,input={},actor,saveProduct,{background=false}={}) {
+async function applyPurchaseBatch(merchantPhone,input={},actor,saveProduct,{background=false,directManager=false}={}) {
   const store = await market.requirePosStore(merchantPhone);
   if (actor?.role !== 'manager') throw new KashierError('الاعتماد الجماعي للمدير فقط.',403);
-  requirePurchaseEditPassword(input);
+  if (!directManager) requirePurchaseEditPassword(input);
   batchFields(input,['batchId','revision','plan','password']);
   const id = cleanBatchId(input.batchId);
   const plan = input.plan;
@@ -1413,7 +1423,7 @@ async function applyPurchaseBatch(merchantPhone,input={},actor,saveProduct,{back
     const execute=async()=>{
       const preview=await previewPurchaseBatch(store.phone,plan);
       if(preview.revision!==input.revision)throw Object.assign(new KashierError('تغيرت القائمة أو المسودة. أعد المراجعة والاعتماد.',409),{code:'PURCHASE_BATCH_STALE'});
-      record={id,revision:preview.revision,status:'executing',purchaseId:preview.purchaseId,total:preview.total,currency:preview.currency,totalOperations:plan.operations.length,results:[],startedAt:new Date().toISOString()};
+      record={id,revision:preview.revision,status:'executing',purchaseId:preview.purchaseId,total:preview.total,currency:preview.currency,totalOperations:plan.operations.length,results:[],firstOperation:plan.operations[0],startedAt:new Date().toISOString()};
       const checkpoint=()=>market.updatePosConfig(store.phone,config=>{
         record.updatedAt = new Date().toISOString();
         (config.purchaseBatchApprovals ||= {})[id]=JSON.parse(JSON.stringify(record));
@@ -1434,7 +1444,7 @@ async function applyPurchaseBatch(merchantPhone,input={},actor,saveProduct,{back
             record.currentOperation=index+1;
             await checkpoint();
             const result=operation.kind==='add'
-              ? await addPurchaseItemUnlocked(store.phone,record.purchaseId,{...operation.item,password:input.password},actor,saveProduct)
+              ? await addPurchaseItemUnlocked(store.phone,record.purchaseId,{...operation.item,password:input.password},actor,saveProduct,{directManager})
               : await updatePurchaseItemDetailsUnlocked(store.phone,record.purchaseId,operation.itemId,operation.patch,actor);
             record.results.push({index:index+1,kind:operation.kind,itemId:result.item?.id??operation.itemId,status:'completed'});
             record.currentOperation=null;
@@ -1470,6 +1480,160 @@ async function applyPurchaseBatch(merchantPhone,input={},actor,saveProduct,{back
   return started;
 }
 
+/**
+ * Release only terminal, zero-result approvals with positive evidence of no writes.
+ * The original checkpoint remains permanently recorded and cannot be replayed.
+ */
+async function reconcilePurchaseBatches(merchantPhone,input={},actor) {
+  if(actor?.role!=='manager')throw new KashierError('تسوية طلبات الشراء للمدير فقط.',403);
+  const purchaseId=String(input.purchaseId||'');
+  const requested=input.batches;
+  if(!purchaseId||!Array.isArray(requested)||!requested.length||requested.length>50)throw new KashierError('حدد القائمة وطلبات المراجعة.');
+  const ids=requested.map(entry=>cleanBatchId(entry.batchId));
+  if(new Set(ids).size!==ids.length)throw new KashierError('توجد معرفات مكررة.');
+  const store=await market.requirePosStore(merchantPhone);
+  return market.withStoreProductLock('purchase:'+purchaseId,async()=>{
+    await loadPurchaseRow(store.phone,purchaseId);
+    const verified=[];
+    for(let i=0;i<requested.length;i++){
+      const entry=requested[i],id=ids[i],record=await getPurchaseBatch(store.phone,id);
+      if(record.purchaseId!==purchaseId||record.revision!==entry.revision)throw new KashierError('الطلب لا يطابق القائمة أو المعاينة.',409);
+      if(record.status==='reconciled'){verified.push({id,revision:record.revision,resolution:record.resolution,already:true});continue;}
+      if(record.status!=='review_required'||!Array.isArray(record.results)||record.results.length!==0||record.currentOperation!==1||!record.finishedAt)
+        throw new KashierError('الطلب لا يمثل توقفاً مؤكداً قبل أول بند؛ يلزم تدقيق مستقل.',409);
+      const started=Date.parse(record.startedAt),finished=Date.parse(record.finishedAt);
+      if(!Number.isFinite(started)||!Number.isFinite(finished)||finished<started)throw new KashierError('وقت تنفيذ الطلب غير صالح.',409);
+      const from=new Date(started-10000).toISOString(),to=new Date(finished+10000).toISOString();
+      const op=record.firstOperation||entry.firstOperation;
+      if(!op||record.firstOperation&&entry.firstOperation&&batchHash(record.firstOperation)!==batchHash(entry.firstOperation))throw new KashierError('تعذر مطابقة العملية الأولى.',409);
+      const rows=await run(db().from('kashier_purchase_items').select('id').eq('merchant_phone',store.phone).eq('purchase_id',purchaseId).gte('created_at',from).lte('created_at',to).limit(1));
+      if(rows?.length)throw new KashierError('ظهرت بنود مشتريات خلال وقت التنفيذ؛ يلزم تدقيق مستقل.',409);
+      let method;
+      if(op.kind==='add'&&op.item?.newProduct&&!op.item.productId){
+        const created=await run(db().from('merchant_products').select('id').in('phone',market.phonesOf(store)).gte('created_at',from).lte('created_at',to).limit(1));
+        if(created?.length)throw new KashierError('ظهرت منتجات خلال وقت التنفيذ؛ يلزم تدقيق مستقل.',409);
+        method='no_new_product_or_receipt';
+      }else if(op.kind==='correct'&&op.itemId&&op.patch?.barcode&&Object.keys(op.patch).every(key=>['barcode','productName'].includes(key))&&String(record.error||'').includes('الباركود مسجّل لمنتج آخر')){
+        const item=await run(db().from('kashier_purchase_items').select('*').eq('merchant_phone',store.phone).eq('purchase_id',purchaseId).eq('id',op.itemId).maybeSingle());
+        if(!item)throw new KashierError('تعذر العثور على السطر المستهدف.',409);
+        const product=await run(db().from('merchant_products').select('id,barcode,name_ar,updated_at').in('phone',market.phonesOf(store)).eq('id',String(item.product_id)).maybeSingle());
+        const duplicate=await run(db().from('merchant_products').select('id').in('phone',market.phonesOf(store)).eq('barcode',op.patch.barcode).neq('id',String(item.product_id)).limit(1));
+        if(!product||!duplicate?.length||String(item.barcode||'')===op.patch.barcode||String(product.barcode||'')===op.patch.barcode||
+           (op.patch.productName&&String(item.product_name||'')===op.patch.productName)||
+           !Number.isFinite(Date.parse(product.updated_at))||Date.parse(product.updated_at)>=started)
+          throw new KashierError('تغيرت بيانات الصنف المستهدف؛ يلزم تدقيق مستقل.',409);
+        method='duplicate_barcode_before_write';
+      }else throw new KashierError('لا توجد أدلة كافية للتسوية التلقائية لهذه العملية.',409);
+      verified.push({id,revision:record.revision,resolution:{method,verified:true,completedOperations:0,resolvedAt:new Date().toISOString(),resolvedBy:actor.name||'المدير',purchaseId}});
+    }
+    return market.updatePosConfig(store.phone,config=>{
+      const records=config.purchaseBatchApprovals||{};
+      for(const v of verified){
+        const current=records[v.id];
+        if(!current||current.revision!==v.revision||!['review_required','reconciled'].includes(current.status)||current.results?.length!==0)
+          throw new KashierError('تغيّرت حالة أحد الطلبات أثناء التدقيق.',409);
+      }
+      for(const v of verified){
+        const current=records[v.id];
+        if(current.status!=='reconciled')records[v.id]={...current,status:'reconciled',resolution:v.resolution,updatedAt:new Date().toISOString()};
+      }
+      return {status:'reconciled',purchaseId,results:verified.map(v=>({batchId:v.id,status:records[v.id].status,resolution:records[v.id].resolution}))};
+    });
+  });
+}
+
+function normalizeMergeRequest(input = {}) {
+  const plan = {
+    purchaseId: String(input.purchaseId || ''), itemId: String(input.itemId || ''),
+    targetProductId: String(input.targetProductId || ''), barcode: String(input.barcode || '').trim(),
+    unitsPerSourceUnit: Number(input.unitsPerSourceUnit), expectedFinalStock: Number(input.expectedFinalStock),
+    unit: String(input.unit || 'قطعة').trim()
+  };
+  if (!plan.purchaseId || !plan.itemId || !plan.targetProductId || !plan.barcode ||
+      !Number.isSafeInteger(plan.unitsPerSourceUnit) || plan.unitsPerSourceUnit < 1 || plan.unitsPerSourceUnit > 1000000 ||
+      !Number.isSafeInteger(plan.expectedFinalStock) || plan.expectedFinalStock < 1 || plan.expectedFinalStock > 1000000 ||
+      plan.unit.length > 40) throw new KashierError('حدد القائمة والبند والباركود والكمية الفعلية ومعامل تحويل العبوة.');
+  return plan;
+}
+
+async function previewProductMerge(merchantPhone, input = {}) {
+  const request = normalizeMergeRequest(input);
+  const store = await market.requirePosStore(merchantPhone);
+  const purchase = await getPurchase(store.phone, request.purchaseId);
+  const receipt = purchase.items.find(item => item.id === request.itemId);
+  if (!receipt || receipt.merge || receipt.productId === request.targetProductId || receipt.barcode)
+    throw new KashierError('حدد بنداً مؤقتاً بلا باركود لم يسبق دمجه.',409);
+  const source = await market.getStoreProduct(store.phone, receipt.productId);
+  const target = await market.getStoreProduct(store.phone, request.targetProductId);
+  if (source.barcode || target.barcode !== request.barcode)
+    throw new KashierError('الباركود لا يطابق المنتج الأصلي أو الصنف المؤقت له باركود.',409);
+  if (source.scaleCode || target.scaleCode || source.nextPrice || target.nextPrice || source.offer)
+    throw new KashierError('لا يمكن دمج صنف موزون أو عليه سعر مؤجل أو عرض مؤقت.',409);
+  if (source.stockQuantity !== receipt.qty || !Number.isInteger(target.stockQuantity))
+    throw new KashierError('رصيد الصنف المؤقت لا يطابق كامل الدفعة. راجع الجرد قبل الدمج.',409);
+  const convertedQuantity = receipt.qty * request.unitsPerSourceUnit;
+  if (target.stockQuantity + convertedQuantity !== request.expectedFinalStock)
+    throw new KashierError('الجرد الفعلي لا يطابق مجموع المخزون بعد تحويل العبوات.',409);
+  const [other,sales,returns,damage] = await Promise.all([
+    run(db().from('kashier_purchase_items').select('id').eq('merchant_phone',store.phone).eq('product_id',source.id).neq('id',receipt.id).limit(1)),
+    run(db().from('kashier_pos_sales').select('id').eq('merchant_phone',store.phone).contains('items',JSON.stringify([{productId:source.id}])).limit(1)),
+    run(db().from('kashier_returns').select('id').eq('merchant_phone',store.phone).eq('product_id',source.id).limit(1)),
+    run(db().from('kashier_product_damage').select('id').eq('merchant_phone',store.phone).eq('product_id',source.id).limit(1))
+  ]);
+  if ([other,sales,returns,damage].some(rows=>rows?.length))
+    throw new KashierError('الصنف المؤقت مرتبط بدفعات أو مبيعات أو استرجاعات أو إتلاف؛ يحتاج مراجعة مستقلة.',409);
+  const plan = { ...request,sourceProductId:source.id,sourceStock:source.stockQuantity,targetStock:target.stockQuantity,
+    sourceQty:receipt.qty,lineTotalIqd:receipt.lineTotal,lineTotalUsd:receipt.lineTotalUsd,invoiceTotal:purchase.total,
+    targetPrice:target.price,targetWholesale:target.wholesalePrice??null };
+  const preview = {
+    plan, purchaseId:purchase.id, invoiceNo:purchase.invoiceNo,supplierName:purchase.supplierName,currency:purchase.currency,
+    source:{id:source.id,name:source.nameAr,stock:source.stockQuantity,receiptQty:receipt.qty,unitCost:receipt.unitCost,retailPrice:receipt.retailPrice,wholesalePrice:receipt.wholesalePrice},
+    target:{id:target.id,name:target.nameAr,barcode:target.barcode,stock:target.stockQuantity,retailPrice:target.price,wholesalePrice:target.wholesalePrice??null,costPrice:target.costPrice??null},
+    convertedQuantity,stockAfter:request.expectedFinalStock,sourceStockAfter:0,
+    unitCostIqd:receipt.lineTotal/convertedQuantity,lineTotalIqd:receipt.lineTotal,lineTotalUsd:receipt.lineTotalUsd,invoiceTotal:purchase.total
+  };
+  return {...preview,revision:batchHash(preview)};
+}
+
+function mergeError(error) {
+  const message=String(error?.message||'');
+  if (/schema cache|does not exist|could not find/i.test(message)) return new KashierError('تحتاج ميزة الدمج إلى تثبيت تحديث قاعدة البيانات.',503);
+  if (/merge_source_has_history/.test(message)) return new KashierError('الصنف المؤقت له حركات أو دفعات أخرى؛ يلزم تدقيق مستقل حتى لا يتغير التاريخ.',409);
+  if (/merge_/.test(message)) return new KashierError('تعذر الدمج بسبب اختلاف المخزون أو التكلفة أو حالة الصنف. أعد قراءة المعاينة.',409);
+  return error;
+}
+
+async function applyProductMerge(merchantPhone, input = {}, actor) {
+  if (actor?.role !== 'manager') throw new KashierError('الدمج للمدير فقط.',403);
+  const id=cleanBatchId(input.mergeId),request=normalizeMergeRequest(input.plan);
+  const store=await market.requirePosStore(merchantPhone);
+  return market.withStoreProductLock('purchase:'+request.purchaseId,()=>market.withStoreProductLock(store.phone,async()=>{
+    try {
+      const previous=await run(db().from('kashier_product_merges').select('plan,result').eq('merchant_phone',store.phone).eq('id',id).maybeSingle());
+      if(previous) {
+        if(batchHash(normalizeMergeRequest(previous.plan))!==batchHash(request)) throw new KashierError('معرّف الدمج مستخدم لخطة أخرى.',409);
+        return previous.result;
+      }
+      const preview=await previewProductMerge(store.phone,request);
+      if(input.revision!==preview.revision) throw new KashierError('تغيّرت بيانات الدمج. اعرض المعاينة الجديدة أولاً.',409);
+      const result=await run(db().rpc('kashier_merge_purchase_product',{
+        p_store:store.phone,p_phones:market.phonesOf(store),p_id:id,p_plan:preview.plan,p_actor:actor.name||'المدير'
+      }));
+      await market.invalidateMergedCatalog(store.phone);
+      return result;
+    } catch(error) {throw mergeError(error);}
+  }));
+}
+
+async function getProductMerge(merchantPhone,id) {
+  const store=await market.requirePosStore(merchantPhone);
+  try {
+    const found=await run(db().from('kashier_product_merges').select('result').eq('merchant_phone',store.phone).eq('id',cleanBatchId(id)).maybeSingle());
+    if(!found)throw new KashierError('عملية الدمج غير موجودة.',404);
+    return found.result;
+  } catch(error){throw mergeError(error);}
+}
+
 module.exports = {
   PURCHASE_LOCK_MS,
   PURCHASE_BATCH_MAX,
@@ -1490,6 +1654,10 @@ module.exports = {
   previewPurchaseBatch,
   applyPurchaseBatch,
   getPurchaseBatch,
+  reconcilePurchaseBatches,
+  previewProductMerge,
+  applyProductMerge,
+  getProductMerge,
   removePurchaseItem,
   deletePurchase,
   authorizeCatalogEdit,

@@ -1058,11 +1058,19 @@ purchaseRoute('get', '/purchases', (phone, req) =>
   purchases.listPurchases(phone, { supplierId: req.query.supplierId, status: req.query.status }),
 );
 purchaseRoute('post', '/purchases', (phone, req, actor) => purchases.createPurchase(phone, req.body || {}, actor));
+purchaseRoute('post', '/purchases/merge/preview', (phone, req) => purchases.previewProductMerge(phone, req.body || {}), { manager: true });
+purchaseRoute('post', '/purchases/merge/apply', (phone, req, actor) => purchases.applyProductMerge(phone, req.body || {}, actor), { manager: true });
+purchaseRoute('get', '/purchases/merge/:id', (phone, req) => purchases.getProductMerge(phone, req.params.id), { manager: true });
 purchaseRoute('post', '/purchases/batch/preview', (phone, req) => purchases.previewPurchaseBatch(phone, req.body || {}), { manager: true });
 purchaseRoute('post', '/purchases/batch/apply', (phone, req, actor) => {
   const { saveMerchantProduct } = require('../supabase_repo/merchants');
   return purchases.applyPurchaseBatch(phone, req.body || {}, actor, saveMerchantProduct, { background: true });
 }, { manager: true });
+purchaseRoute('post', '/purchases/batch/apply-direct', (phone, req, actor) => {
+  const { saveMerchantProduct } = require('../supabase_repo/merchants');
+  return purchases.applyPurchaseBatch(phone, req.body || {}, actor, saveMerchantProduct, { background: true, directManager: true });
+}, { manager: true });
+purchaseRoute('post', '/purchases/batch/reconcile', (phone, req, actor) => purchases.reconcilePurchaseBatches(phone, req.body || {}, actor), { manager: true });
 purchaseRoute('get', '/purchases/batch/:id', (phone, req) => purchases.getPurchaseBatch(phone, req.params.id), { manager: true });
 purchaseRoute('get', '/purchases/price-check', (phone, req) =>
   purchases.priceCheck(phone, req.query.productId, req.query.cost),
@@ -1116,6 +1124,40 @@ purchaseRoute(
   { manager: true },
 );
 
+const saleAdjustments = require('../supabase_repo/kashier_sale_adjustments');
+router.post('/sales/discount-preview', async (req,res)=>{
+ try{
+  const phone=requireOptionalAuthorizedPhone(req,res);if(!phone)return;
+  const ids=(req.body?.items||[]).map(x=>x.productId||x.id);
+  const products=await market.listStoreProductsByIds(phone,ids,{maintenance:false});
+  return res.json(await saleAdjustments.previewSale(phone,staffOf(req),req.body||{},products));
+ }catch(error){return sendError(res,error,'sale discount preview');}
+});
+router.get('/sales/last',async(req,res)=>{
+ try{const phone=requireOptionalAuthorizedPhone(req,res);if(!phone)return;return res.json(await saleAdjustments.lastSale(phone,staffOf(req)));}
+ catch(error){return sendError(res,error,'last sale');}
+});
+router.post('/sales/:id/correction/preview',async(req,res)=>{
+ try{const phone=requireOptionalAuthorizedPhone(req,res);if(!phone)return;return res.json(await saleAdjustments.previewCorrection(phone,staffOf(req),req.params.id,req.body||{}));}
+ catch(error){return sendError(res,error,'sale correction preview');}
+});
+router.post('/sales/:id/correction/apply',async(req,res)=>{
+ try{const phone=requireOptionalAuthorizedPhone(req,res);if(!phone)return;return res.json(await saleAdjustments.commitCorrection(phone,staffOf(req),req.params.id,req.body||{}));}
+ catch(error){return sendError(res,error,'sale correction apply');}
+});
+const saleEventDelivery = require('../supabase_repo/kashier_sale_event_delivery');
+router.post('/sales/events/subscribe',async(req,res)=>{
+  try{const phone=requireOptionalAuthorizedPhone(req,res);if(!phone||!requireManager(req,res))return;return res.json(await saleEventDelivery.subscribe(phone,req.body?.ownerId,req.body?.subscription));}
+  catch(error){return res.status(400).json({message:'Callback verification or subscription failed.'});}
+});
+router.post('/sales/events/unsubscribe',async(req,res)=>{
+  try{const phone=requireOptionalAuthorizedPhone(req,res);if(!phone||!requireManager(req,res))return;return res.json(await saleEventDelivery.unsubscribe(phone,req.body?.ownerId,req.body?.id));}
+  catch(error){return res.status(400).json({message:'Unable to unsubscribe.'});}
+});
+router.get('/sales/events',async(req,res)=>{
+ try{const phone=requireOptionalAuthorizedPhone(req,res);if(!phone||!requireManager(req,res))return;return res.json(await saleAdjustments.listEvents(phone,req.query));}
+ catch(error){return sendError(res,error,'sale events');}
+});
 router.post('/sales', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
@@ -1129,9 +1171,11 @@ router.post('/sales', async (req, res) => {
       market.listStoreProductsByIds(phone, ids),
       partners.saleProducts(phone, ids),
     ]);
-    const { sale, duplicate } = await market.recordSale(phone, staff, req.body || {}, [...own, ...partnerItems]);
+    const { sale, duplicate, stockApplied } = req.body?.discount || req.body?.atomicSale && !partnerItems.length
+      ? await saleAdjustments.commitOwnedSale(phone,staff,req.body||{},[...own,...partnerItems])
+      : await market.recordSale(phone, staff, req.body || {}, [...own, ...partnerItems]);
     let stock = null;
-    if (!duplicate) {
+    if (!duplicate && !stockApplied) {
       const { decrementStockForPosSale } = require('../supabase_repo/merchants');
       try {
         stock = await decrementStockForPosSale(
@@ -1149,6 +1193,7 @@ router.post('/sales', async (req, res) => {
         .then((store) => store && market.switchDuePrices(store))
         .catch((e) => console.error('kashier switch prices error:', e?.message || e));
     }
+    if (!duplicate && stockApplied) market.getStore(phone).then(store => store && market.switchDuePrices(store)).catch(() => {});
     // بنود المساهمين (مرة واحدة لكل بيع): إن فشلت يعيد البرنامج الإرسال بنفس المعرّف.
     if (sale.partnersTotal > 0) await partners.recordSaleLines(phone, sale);
     return res.json({ ...sale, stock, duplicate });
@@ -1186,6 +1231,15 @@ router.post('/returns', async (req, res) => {
   }
 });
 
+const returnCancellation = require('../supabase_repo/kashier_return_cancellation');
+router.get('/returns/:id/cancellation',async(req,res)=>{
+ try{const phone=requireOptionalAuthorizedPhone(req,res);if(!phone||!requireManager(req,res))return;return res.json(await returnCancellation.preview(phone,req.params.id));}
+ catch(error){return sendError(res,error,'return cancellation preview');}
+});
+router.post('/returns/:id/cancellation',async(req,res)=>{
+ try{const phone=requireOptionalAuthorizedPhone(req,res);if(!phone||!requireManager(req,res))return;return res.json(await returnCancellation.apply(phone,req.params.id,req.body||{}));}
+ catch(error){return sendError(res,error,'return cancellation apply');}
+});
 router.get('/returns', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
@@ -1197,6 +1251,7 @@ router.get('/returns', async (req, res) => {
         staffId: staff ? staff.staffId : String(req.query.staffId || '').trim() || undefined,
         from: req.query.from,
         to: req.query.to,
+        includeCancelled: !staff && req.query.includeCancelled === 'true',
       }),
     );
   } catch (error) {
