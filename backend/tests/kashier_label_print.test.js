@@ -9,6 +9,7 @@ class Query {
   constructor(table) { this.table = table; this.filters = []; this.action = 'select'; }
   select() { return this; }
   eq(key,value) { this.filters.push(row => row[key] === value); return this; }
+  not(key,operator,value) { assert.equal(operator,"like"); this.filters.push(row => !String(row[key]).startsWith(value.slice(0,-1))); return this; }
   order() { return this; }
   limit(n) { this.max = n; return this; }
   insert(value) { this.value = value; this.action = 'insert'; return this; }
@@ -111,4 +112,26 @@ test('approved label requests use selected device, atomic claim and idempotent r
   assert.equal((await bridge.claim(phone,{...paired,printer:'Label printer'})).job,null);
   await bridge.unpair(phone,paired);
   assert.equal((await bridge.deviceStatus(phone)).paired,false);
+});
+
+
+test('shelf sample is isolated from legacy clients and batch excludes the 36 specified products', async () => {
+  const phone = 'shelf-store';
+  market.listStoreProductsByIds = async (_phone,ids) => ids.map(id => ({ id,nameAr:id,barcode:'123456',price:12000,wholesalePrice:10000 }));
+  const paired=await bridge.pair(phone,{printer:'HPRT SL32BT'});
+  const sample={id:randomUUID(),kind:'shelf',productIds:['sample'],copies:1};
+  const queued=await bridge.queue(phone,sample);
+  assert.deepEqual(queued.product.labels,[{id:'sample',nameAr:'sample',price:12000,wholesalePrice:10000}]);
+  assert.equal(queued.product.heightMm,20);
+  assert.equal((await bridge.claim(phone,{...paired,printer:'HPRT SL32BT'})).job,null);
+  const claim=await bridge.claim(phone,{...paired,printer:'HPRT SL32BT',shelfLabels:true});
+  assert.equal(claim.job.id,sample.id);
+  assert.equal((await bridge.claim(phone,{...paired,printer:'HPRT SL32BT',shelfLabels:true})).job,null);
+  await bridge.report(phone,{...paired,id:sample.id,ok:true,submittedCopies:1});
+  const excluded=Array.from({length:36},(_,i)=>'exclude-'+i);
+  const batch={id:randomUUID(),kind:'shelf',productIds:['a','b',...excluded],excludeProductIds:excluded,copies:2,sampleJobId:sample.id,confirmed:true};
+  await assert.rejects(bridge.queue(phone,{...batch,confirmed:false}));
+  const job=await bridge.queue(phone,batch);
+  assert.deepEqual(job.product.labels.map(p=>p.id),['a','b']);
+  assert.equal((await bridge.queue(phone,batch)).id,job.id);
 });

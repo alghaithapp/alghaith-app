@@ -8,7 +8,7 @@ const fail = (message, status = 400) => { throw new market.KashierError(message,
 const db = () => assertSupabaseAdmin();
 function result(response) { if (response.error) throw response.error; return response.data; }
 function idOf(value) { if (typeof value !== 'string' || !UUID.test(value)) fail('معرّف طلب الطباعة غير صالح.'); return value; }
-function createPrintBridge({ deviceTable: DEVICE_TABLE, jobTable: JOB_TABLE, keyColumn, dataColumn, responseKey, responseData, maxCopies, kind, normalize, snapshot }) {
+function createPrintBridge({ deviceTable: DEVICE_TABLE, jobTable: JOB_TABLE, keyColumn, dataColumn, responseKey, responseData, maxCopies, kind, normalize, snapshot, claimFilter }) {
 function printerOf(value) { if (typeof value !== 'string' || !value.trim() || value.length > 200) fail(`اختر طابعة ${kind} محددة من إعدادات الكاشير.`); return value.trim(); }
 function jobView(job, device) {
   const stale = job.status === 'claimed' && Date.now() - Date.parse(job.claimed_at) > 15 * 60_000;
@@ -86,7 +86,9 @@ async function claim(phone, input) {
   if (printer !== paired.printer) fail('تغيّرت الطابعة المحددة. اربط الطابعة مجدداً.',409);
   const heartbeat = result(await db().from(DEVICE_TABLE).update({checked_at:now}).eq('merchant_phone',merchantPhone).eq('device_id',paired.device_id).select('device_id').maybeSingle());
   if (!heartbeat) fail('تم تغيير جهاز الطباعة.',403);
-  const jobs = result(await db().from(JOB_TABLE).select('id').eq('merchant_phone',merchantPhone).eq('device_id',paired.device_id).eq('status','pending').order('created_at',{ascending:true}).limit(1));
+  let pending = db().from(JOB_TABLE).select('id').eq('merchant_phone',merchantPhone).eq('device_id',paired.device_id).eq('status','pending');
+  if (claimFilter) pending = claimFilter(pending, input);
+  const jobs = result(await pending.order('created_at',{ascending:true}).limit(1));
   if (!jobs.length) return {job:null};
   // Conditional update is atomic in PostgreSQL. Never requeue a claimed physical print.
   const job = result(await db().from(JOB_TABLE).update({status:'claimed',claimed_at:now}).eq('merchant_phone',merchantPhone).eq('device_id',paired.device_id).eq('id',jobs[0].id).eq('status','pending').select('*').maybeSingle());
