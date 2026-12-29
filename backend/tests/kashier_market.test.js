@@ -797,3 +797,25 @@ test('quantity wholesale uses a pack extension, preserves ordinary rounding and 
   assert.equal(mixed.total,1250);
   assert.equal(mixed.lines[1].unitPrice,490);
 });
+
+
+test('daily sales include more than 500 invoices and remain scoped to staff and store', async () => {
+  reset();
+  const merchant = 'test-store';
+  const staffId = 'staff-a';
+  const created_at = '2026-12-29T10:00:00Z';
+  tables.kashier_pos_sales = Array.from({ length: 1201 }, (_, index) => ({
+    id: `sale-${String(index).padStart(4, '0')}`, merchant_phone: merchant, staff_id: staffId,
+    created_at, total: 250, payment_method: 'cash', items: [],
+  }));
+  tables.kashier_pos_sales.push(
+    { id: 'other-staff', merchant_phone: merchant, staff_id: 'staff-b', created_at },
+    { id: 'other-store', merchant_phone: 'another-store', staff_id: staffId, created_at },
+    { id: 'yesterday', merchant_phone: merchant, staff_id: staffId, created_at: '2026-12-28T10:00:00Z' },
+  );
+  const sales = await market.listSales(merchant, { staffId, from: '2026-12-29', all: true });
+  assert.equal(sales.length, 1201);
+  assert.equal(new Set(sales.map(sale => sale.id)).size, 1201);
+  assert.equal(sales.reduce((sum, sale) => sum + sale.total, 0), 300250);
+  assert.ok(sales.every(sale => sale.staffId === staffId && sale.id.startsWith('sale-')));
+});

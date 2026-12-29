@@ -1210,6 +1210,22 @@ router.post('/sales', async (req, res) => {
   }
 });
 
+router.get('/sales/today', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone) return;
+    const staff = staffOf(req);
+    if (!staff || staff.role !== 'cashier') {
+      return res.status(403).json({ message: 'سجل المبيعات اليومي لموظف المبيعات فقط.' });
+    }
+    const store = await market.requirePosStore(phone);
+    const sales = await market.listSales(store.phone, { staffId: staff.staffId, all: true });
+    return res.json(sales);
+  } catch (error) {
+    return sendError(res, error, 'list cashier daily sales');
+  }
+});
+
 router.get('/sales', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);

@@ -703,21 +703,31 @@ function mapSale(row) {
   };
 }
 
-async function listSales(merchantPhone, { staffId, from, to } = {}) {
+async function listSales(merchantPhone, { staffId, from, to, all = false } = {}) {
   const range = dayRange(from, to);
-  let query = assertSupabaseAdmin()
-    .from('kashier_pos_sales')
-    .select('*')
-    .eq('merchant_phone', merchantPhone)
-    .gte('created_at', range.startIso)
-    .lt('created_at', range.endIso)
-    .order('created_at', { ascending: false })
-    .limit(500);
-  if (staffId === 'manager') query = query.is('staff_id', null);
-  else if (staffId) query = query.eq('staff_id', staffId);
-  const { data, error } = await query;
-  if (error) throw error;
-  return (data || []).map(mapSale);
+  const pageSize = 500;
+  const rows = [];
+  let lastId = null;
+  for (;;) {
+    let query = assertSupabaseAdmin()
+      .from('kashier_pos_sales')
+      .select('*')
+      .eq('merchant_phone', merchantPhone)
+      .gte('created_at', range.startIso)
+      .lt('created_at', range.endIso)
+      .order(all ? 'id' : 'created_at', { ascending: all })
+      .limit(pageSize);
+    if (staffId === 'manager') query = query.is('staff_id', null);
+    else if (staffId) query = query.eq('staff_id', staffId);
+    if (lastId) query = query.gt('id', lastId);
+    const { data, error } = await query;
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!all || !data || data.length < pageSize) break;
+    lastId = data[data.length - 1].id;
+  }
+  if (all) rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)) || String(b.id).localeCompare(String(a.id)));
+  return rows.map(mapSale);
 }
 
 async function getSale(merchantPhone, id) {

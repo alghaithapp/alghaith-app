@@ -250,3 +250,23 @@ test('الصلاحية للمدير وموظف الإدخال، والعروض �
   }
   assert.equal((await call('a', 'PUT', '/kashier/stock-alerts', { defaultAt: 1 })).status, 403);
 });
+
+
+test('cashier daily sales ignores requested staff and date and rejects other roles', async () => {
+  const original = market.listSales;
+  const calls = [];
+  market.listSales = async (phone, options) => {
+    calls.push({ phone, options });
+    return [{ id: 'own-sale', staffId: options.staffId }];
+  };
+  try {
+    const result = await call('a', 'GET', '/kashier/sales/today?staffId=s&from=2020-01-01');
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body, [{ id: 'own-sale', staffId: 'a' }]);
+    assert.deepEqual(calls, [{ phone: STORE, options: { staffId: 'a', all: true } }]);
+    assert.equal((await call('k', 'GET', '/kashier/sales/today')).status, 403);
+    assert.equal((await call('manager', 'GET', '/kashier/sales/today')).status, 403);
+  } finally {
+    market.listSales = original;
+  }
+});
