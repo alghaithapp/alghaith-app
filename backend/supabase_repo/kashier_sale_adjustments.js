@@ -44,7 +44,7 @@ function mappedSale(row){return market.mapSale(row);}
 function mappedEvent(row){return {id:row.id,saleId:row.sale_id,invoiceNo:invoiceNo(row.sale_id),eventType:row.event_type,staffId:row.staff_id,cashierName:row.cashier_name,reason:row.reason,before:row.before_data,after:row.after_data,amountDelta:Number(row.amount_delta),createdAt:row.created_at};}
 function safeError(error){
  const msg=String(error?.message||'');
- if(/correction_standalone_return/.test(msg))return new KashierError('A separate return was already recorded after this invoice.',409);
+ if(/correction_standalone_return/.test(msg))return new KashierError('توجد حركة استرجاع مرتبطة بهذه الفاتورة أو تحتاج مراجعة المدير.',409);
  if(/sale_below_cost/.test(msg))return new KashierError('الخصم ينزل عن كلفة الشراء.',409);
  if(/sale_insufficient_stock|correction_insufficient_stock/.test(msg))return new KashierError('الكمية المطلوبة تتجاوز المخزون المتوفر.',409);
  if(/stock_or_price_changed|sale_changed|not_latest|shift_closed/.test(msg))return new KashierError('تغيّرت الفاتورة أو المخزون أو السعر. حدّث المعاينة.',409);
@@ -96,7 +96,7 @@ async function lastSale(phone,staff){
 }
 
 function buildCorrection(sale,desired,products,wholesaleAt,reason){
- if(!sale.stockCommitted||sale.partnersTotal>0||sale.items.some(l=>l.partnerId))throw new KashierError('الفاتورة غير مؤهلة للتعديل الآمن. يلزم بيع جديد من النسخة المحدثة دون أصناف المساهمين.');
+ if(sale.partnersTotal>0||sale.items.some(l=>l.partnerId))throw new KashierError('لا تشمل تصحيحات الفاتورة أصناف المساهمين.');
  if(!Array.isArray(desired)||desired.length>200)throw new KashierError('أدخل أصناف الفاتورة الجديدة.');
  const wanted=new Map();
  for(const raw of desired){
@@ -137,18 +137,29 @@ function buildCorrection(sale,desired,products,wholesaleAt,reason){
   changes.push({productId:id,name:product.nameAr,quantityDelta:delta});
  }
  if(!changes.length)throw new KashierError('لم تتغير أي كمية أو صنف في الفاتورة.');
- const discountAmount=sum(lines,l=>l.discountAmount||0),baseTotal=config.saleLinesTotal(lines,config.PRICE_STEP);
+ const discountAmount=sum(lines,l=>l.discountAmount||0);
+ const originalDiscount=sum(sale.items,l=>l.discountAmount||0),originalGross=sum(sale.items,gross);
+ const useRaw=sale.total===originalGross-originalDiscount&&(!sale.stockCommitted||sale.total!==config.saleLinesTotal(sale.items,config.PRICE_STEP)-originalDiscount);
+ const baseTotal=config.saleLinesTotal(lines,useRaw?undefined:config.PRICE_STEP);
  const total=Math.max(0,baseTotal-discountAmount);
  if(discountAmount&&(lines.some(l=>l.costTotal==null||net(l)<l.costTotal)||total<sum(lines,l=>l.costTotal)))throw new KashierError('Discount falls below purchase cost.');
  const manualDiscount=discountAmount?{...(sale.manualDiscount||{}),amount:discountAmount,baseTotal,reason:sale.manualDiscount?.reason||'خصم محفوظ من الفاتورة الأصلية'}:null;
  return {saleId:sale.id,revision:sale.revision,items:lines,total,oldTotal:sale.total,difference:total-sale.total,changes,manualDiscount,reason};
 }
 
+async function correctionSale(phone,staff,saleId){
+ const store=await market.requirePosStore(phone);
+ const sale=await market.getSale(store.phone,saleId);
+ if(sale.staffId!==actorId(staff))throw new KashierError('لا يمكنك تعديل فاتورة لا تخص حسابك.',403);
+ if(staff){const shift=await market.getOpenStaffShift(store.phone,staff.staffId);if(!shift||Date.parse(sale.createdAt)<Date.parse(shift.opened_at))throw new KashierError('الفاتورة ليست ضمن الدوام المفتوح.',409);}
+ else if(market.baghdadToday(new Date(sale.createdAt))!==market.baghdadToday())throw new KashierError('الفاتورة ليست ضمن يوم العمل الحالي.',409);
+ if(sale.partnersTotal>0||sale.items.some(line=>line.partnerId))throw new KashierError('لا تشمل تصحيحات الفاتورة أصناف المساهمين.',409);
+ return sale;
+}
+
 async function previewCorrection(phone,staff,saleId,input){
  const store=await market.requirePosStore(phone);
- const sale=await lastSale(phone,staff);
- if(!sale||sale.id!==saleId)throw new KashierError('يمكن تعديل آخر فاتورة خاصة بك فقط.',409);
- if(staff){const shift=await market.getOpenStaffShift(store.phone,staff.staffId);if(!shift||Date.parse(sale.createdAt)<Date.parse(shift.opened_at))throw new KashierError('الفاتورة ليست ضمن الدوام المفتوح.',409);}
+ const sale=await correctionSale(store.phone,staff,saleId);
  const reason=String(input.reason||'').trim();if(!reason||reason.length>300)throw new KashierError('اكتب سبب الاسترجاع أو الاستبدال.');
  if(!Array.isArray(input.items))throw new KashierError('Invalid correction items.');
  const ids=[...new Set([...sale.items.map(l=>l.productId),...(input.items||[]).map(l=>String(l.productId))])];
@@ -186,4 +197,4 @@ async function listEvents(phone,{from,to,staffId,type,offset=0,limit=100}={}){
  const rows=await run(q.range(page,page+size-1));
  return {items:(rows||[]).map(mappedEvent),nextOffset:rows?.length===size?page+size:null};
 }
-module.exports={readDiscount,buildCorrection,previewSale,commitOwnedSale,lastSale,previewCorrection,commitCorrection,listEvents};
+module.exports={readDiscount,buildCorrection,previewSale,commitOwnedSale,lastSale,correctionSale,previewCorrection,commitCorrection,listEvents};

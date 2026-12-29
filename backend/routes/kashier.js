@@ -1145,6 +1145,10 @@ router.get('/sales/last',async(req,res)=>{
  try{const phone=requireOptionalAuthorizedPhone(req,res);if(!phone)return;return res.json(await saleAdjustments.lastSale(phone,staffOf(req)));}
  catch(error){return sendError(res,error,'last sale');}
 });
+router.get('/sales/:id/correction',async(req,res)=>{
+ try{const phone=requireOptionalAuthorizedPhone(req,res);if(!phone)return;return res.json(await saleAdjustments.correctionSale(phone,staffOf(req),req.params.id));}
+ catch(error){return sendError(res,error,'sale correction detail');}
+});
 router.post('/sales/:id/correction/preview',async(req,res)=>{
  try{const phone=requireOptionalAuthorizedPhone(req,res);if(!phone)return;return res.json(await saleAdjustments.previewCorrection(phone,staffOf(req),req.params.id,req.body||{}));}
  catch(error){return sendError(res,error,'sale correction preview');}
@@ -1224,6 +1228,16 @@ router.get('/sales/today', async (req, res) => {
   } catch (error) {
     return sendError(res, error, 'list cashier daily sales');
   }
+});
+
+router.get('/sales/history',async(req,res)=>{
+ try{
+  const phone=requireOptionalAuthorizedPhone(req,res);if(!phone)return;
+  const staff=staffOf(req);if(!staff||staff.role!=='cashier')return res.status(403).json({message:'السجل لموظف المبيعات فقط.'});
+  const store=await market.requirePosStore(phone),date=String(req.query.date||market.baghdadToday());
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>market.baghdadToday())return res.status(400).json({message:'اختر تاريخاً صحيحاً.'});
+  return res.json(await market.listSales(store.phone,{staffId:staff.staffId,from:date,to:date,all:true}));
+ }catch(error){return sendError(res,error,'cashier sales history');}
 });
 
 router.get('/sales', async (req, res) => {

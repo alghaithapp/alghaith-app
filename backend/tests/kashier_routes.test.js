@@ -270,3 +270,20 @@ test('cashier daily sales ignores requested staff and date and rejects other rol
     market.listSales = original;
   }
 });
+
+
+test('cashier history and earlier invoice detail remain scoped to authenticated employee', async()=>{
+  const originals={listSales:market.listSales,getSale:market.getSale,getOpenStaffShift:market.getOpenStaffShift};
+  market.listSales=async(phone,options)=>[{id:'older-sale',staffId:options.staffId,day:options.from}];
+  market.getSale=async(phone,id)=>({id,staffId:'a',createdAt:new Date(Date.now()-60000).toISOString(),items:[],partnersTotal:0});
+  market.getOpenStaffShift=async()=>({opened_at:new Date(Date.now()-3600000).toISOString()});
+  try{
+    const date=market.baghdadToday();
+    const history=await call('a','GET',`/kashier/sales/history?date=${date}&staffId=s`);
+    assert.equal(history.status,200);assert.equal(history.body[0].staffId,'a');assert.equal(history.body[0].day,date);
+    assert.equal((await call('a','GET','/kashier/sales/older-sale/correction')).status,200);
+    assert.equal((await call('s','GET','/kashier/sales/older-sale/correction')).status,403);
+    market.getOpenStaffShift=async()=>({opened_at:new Date().toISOString()});
+    assert.equal((await call('a','GET','/kashier/sales/older-sale/correction')).status,409);
+  }finally{Object.assign(market,originals);}
+});
