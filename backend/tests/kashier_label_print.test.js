@@ -135,3 +135,18 @@ test('shelf sample is isolated from legacy clients and batch excludes the 36 spe
   assert.deepEqual(job.product.labels.map(p=>p.id),['a','b']);
   assert.equal((await bridge.queue(phone,batch)).id,job.id);
 });
+
+
+test('optional shelf barcode is explicitly matched to a compatible cashier', async()=>{
+  const phone='shelf-barcode-store';
+  market.listStoreProductsByIds=async(_phone,ids)=>ids.map(id=>({id,nameAr:id,barcode:id==='missing'?'':'2000000000015',price:10000,wholesalePrice:8000}));
+  const paired=await bridge.pair(phone,{printer:'HPRT SL32BT'});
+  const noCode=await bridge.queue(phone,{id:randomUUID(),kind:'shelf',productIds:['missing'],copies:1});
+  assert.equal(noCode.product.labels[0].barcode,undefined);
+  await bridge.claim(phone,{...paired,printer:'HPRT SL32BT',shelfLabels:true});
+  await assert.rejects(bridge.queue(phone,{id:randomUUID(),kind:'shelf',productIds:['missing'],copies:1,showBarcode:true}));
+  const withCode=await bridge.queue(phone,{id:randomUUID(),kind:'shelf',productIds:['sample'],copies:1,showBarcode:true});
+  assert.equal(withCode.product.labels[0].barcode,'2000000000015');
+  assert.equal((await bridge.claim(phone,{...paired,printer:'HPRT SL32BT',shelfLabels:true})).job,null);
+  assert.equal((await bridge.claim(phone,{...paired,printer:'HPRT SL32BT',shelfLabelsV2:true})).job.id,withCode.id);
+});
