@@ -581,7 +581,7 @@ function priceSale(items, products, wholesaleAt = 0, roundingStep = undefined) {
     if (!product) throw new KashierError('منتج غير موجود في المتجر. حدّث القائمة.');
     // بالوزن: الكمية بالغرام (حتى 999 كغم).
     const weighed = Boolean(product.scaleCode) && !product.partnerId;
-    if (!(qty >= 1 && qty <= (weighed ? 999_999 : 999))) throw new KashierError('كمية غير صحيحة.');
+    if (!(qty >= 1 && qty <= (weighed || product.quantityWholesale ? 999_999 : 999))) throw new KashierError('كمية غير صحيحة.');
     const line = { productId: id, name: product.nameAr || 'صنف', qty, unitPrice: Number(product.price || 0) };
     if (weighed) line.weighed = true;
     // لقطة تكلفة وقت البيع، محفوظة مع السطر ولا تتغير بتغير سعر الشراء لاحقاً.
@@ -608,7 +608,7 @@ function priceSale(items, products, wholesaleAt = 0, roundingStep = undefined) {
   if (wholesale) {
     for (const line of lines) {
       // The scale sticker contains the retail price per kilo; preserve it when wholesale applies to the basket.
-      if (line.partnerId || line.weighed) continue;
+      if (line.partnerId || line.weighed || byId.get(line.productId)?.quantityWholesale) continue;
       const wholesalePrice = Number(byId.get(line.productId)?.wholesalePrice);
       if (wholesalePrice > 0 && wholesalePrice < line.unitPrice) {
         line.listPrice = Math.max(Number(line.listPrice || 0), line.unitPrice);
@@ -617,9 +617,18 @@ function priceSale(items, products, wholesaleAt = 0, roundingStep = undefined) {
       }
     }
   }
-  for (const line of lines) if (line.weighed) line.amount = posConfig.lineAmount(line);
-  const subtotal = lines.reduce((sum, l) => sum + posConfig.lineAmount(l), 0);
-  const total = roundingStep === posConfig.PRICE_STEP ? posConfig.roundSaleTotal(subtotal) : subtotal;
+  for (const line of lines) {
+    const product = byId.get(line.productId);
+    const rule = posConfig.readQuantityWholesale(product.quantityWholesale);
+    if (rule && !line.partnerId && !line.weighed) {
+      line.quantityPricing = { ...rule, applied: line.qty >= rule.minQuantity };
+      const price = posConfig.quantityUnitPrice(product, line.qty);
+      if (price < line.unitPrice) { line.listPrice = Math.max(Number(line.listPrice || 0), line.unitPrice); line.wholesale = true; }
+      line.unitPrice = price;
+      line.amount = posConfig.lineAmount(line);
+    } else if (line.weighed) line.amount = posConfig.lineAmount(line);
+  }
+  const total = posConfig.saleLinesTotal(lines, roundingStep);
   const partnersTotal = lines.reduce((sum, l) => sum + (l.partnerId ? posConfig.lineAmount(l) : 0), 0);
   return { lines, total, wholesale, storeTotal: total - partnersTotal, partnersTotal };
 }
@@ -1215,6 +1224,7 @@ function decorate(product, store, today = baghdadToday()) {
     wholesalePct: _wholesalePct,
     wholesalePrice: _wholesale,
     scaleCode: _scaleCode,
+    quantityWholesale: _quantityWholesale,
     ...plain
   } = product;
   const a = store?.stockAlerts || { defaultAt: DEFAULT_LOW_STOCK_AT, byProduct: {} };
@@ -1223,6 +1233,8 @@ function decorate(product, store, today = baghdadToday()) {
   // بالوزن: المخزون بالغرام والسعر للكيلو.
   const scaleCode = store?.scale?.byProduct?.[plain.id];
   if (scaleCode) out.scaleCode = scaleCode;
+  const quantityWholesale = posConfig.readQuantityWholesale(store?.config?.quantityWholesale?.[plain.id]);
+  if (quantityWholesale && !scaleCode) out.quantityWholesale = quantityWholesale;
   const expiry = store?.expiry;
   const batches = expiry?.byProduct?.[product.id];
   if (batches?.length) {
@@ -1471,6 +1483,26 @@ async function removeProduct(store, product, actor = actorOf(null)) {
 async function getStoreProduct(merchantPhone, productId) {
   const store = await requirePosStore(merchantPhone);
   return findStoreProduct(store, productId);
+}
+
+async function saveQuantityWholesale(phone, productId, input) {
+  const store = await requirePosStore(phone);
+  return withStoreProductLock(store.phone, async () => {
+    const product = await findStoreProduct(store, productId);
+    if (product.scaleCode || product.partnerId) throw new KashierError('تسعير السيت للأصناف التي تباع بالقطعة فقط.');
+    const rule = input.rule === null ? null : posConfig.readQuantityWholesale(input.rule);
+    if (input.rule !== null && !rule) throw new KashierError('أدخل حد الجملة وعدد القطع في السيت وسعر السيت.');
+    if (rule && rule.packPrice / rule.packQuantity >= Number(product.price)) throw new KashierError('سعر جملة القطعة يجب أن يكون أقل من المفرد.');
+    if (rule && product.costPrice != null && rule.packPrice / rule.packQuantity < Number(product.costPrice)) throw new KashierError('سعر السيت أقل من كلفة الشراء.');
+    await updatePosConfig(store.phone, config => {
+      config.quantityWholesale = { ...(config.quantityWholesale || {}) };
+      if (rule) config.quantityWholesale[product.id] = rule;
+      else delete config.quantityWholesale[product.id];
+    });
+    await touchProduct(store, product.id);
+    await invalidateMergedCatalog(store.phone);
+    return decorate(product, await requirePosStore(store.phone));
+  });
 }
 
 /** يحفظ تسعير منتج (سعر الشراء والنسب وسعر الجملة)؛ null = يحذفه. */
@@ -2471,6 +2503,7 @@ module.exports = {
   phonesOf,
   syncStoreProducts,
   getStoreProduct,
+  saveQuantityWholesale,
   invalidateMergedCatalog,
   setPendingPrice,
   reducePendingPrice,

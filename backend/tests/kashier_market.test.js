@@ -783,3 +783,17 @@ test('round new POS invoices once, keep old queue totals and partner shares cons
   assert.equal(posConfig.roundSaleTotal(100),250);
   assert.equal(posConfig.roundSaleTotal(4860),4750);
 });
+
+test('quantity wholesale uses a pack extension, preserves ordinary rounding and stock units', () => {
+  const water={id:'water',nameAr:'Water',price:125,costPrice:50,stockQuantity:1200,quantityWholesale:{minQuantity:12,packQuantity:12,packPrice:750}};
+  const other={id:'other',nameAr:'Other',price:490,costPrice:300,stockQuantity:10};
+  for(const [qty,expected] of [[1,125],[11,1375],[12,750],[13,813],[24,1500],[100,6250]]) {
+    const result=market.priceSale([{productId:'water',quantity:qty}],[water,other],1,250);
+    assert.equal(result.total,expected);
+    assert.equal(result.lines[0].unitPrice,qty>=12?62.5:125);
+    assert.equal(result.lines[0].qty,qty);
+  }
+  const mixed=market.priceSale([{productId:'water',quantity:12},{productId:'other',quantity:1}],[water,other],0,250);
+  assert.equal(mixed.total,1250);
+  assert.equal(mixed.lines[1].unitPrice,490);
+});

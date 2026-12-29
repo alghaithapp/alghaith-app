@@ -393,11 +393,39 @@ function readScale(config) {
   return { byProduct };
 }
 
+/** Optional per-product wholesale rule, whose pack price is stored as whole dinars. */
+function readQuantityWholesale(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const { minQuantity, packQuantity, packPrice } = raw;
+  if (![minQuantity, packQuantity, packPrice].every(Number.isSafeInteger) ||
+      minQuantity < 2 || minQuantity > 999 || packQuantity < 2 || packQuantity > 999 ||
+      packPrice < 1 || packPrice > 100000000) return null;
+  return { minQuantity, packQuantity, packPrice };
+}
+
+function quantityUnitPrice(product, quantity) {
+  const rule = readQuantityWholesale(product.quantityWholesale);
+  if (!rule) return null;
+  return quantity >= rule.minQuantity ? rule.packPrice / rule.packQuantity : Number(product.price || 0);
+}
+
+/** Quantity-priced lines retain their exact extended price, rounded only to a whole IQD.
+ * Commercial rounding applies to the remaining normal lines, exactly as before.
+ */
+function saleLinesTotal(lines, roundingStep) {
+  const exact = lines.reduce((sum, line) => sum + (line.quantityPricing ? lineAmount(line) : 0), 0);
+  const ordinary = lines.reduce((sum, line) => sum + (line.quantityPricing ? 0 : lineAmount(line)), 0);
+  return exact + (roundingStep === PRICE_STEP ? roundSaleTotal(ordinary) : ordinary);
+}
+
 /** مبلغ سطر: للمنتج بالوزن الكمية بالغرام والسعر للكيلو. */
 function lineAmount(line) {
   const qty = Number(line?.qty || 0);
   const price = Number(line?.unitPrice || 0);
-  return line?.weighed ? Math.round((qty * price) / GRAMS_PER_KG) : qty * price;
+  if (line?.weighed) return Math.round((qty * price) / GRAMS_PER_KG);
+  const rule = readQuantityWholesale(line?.quantityPricing);
+  if (rule && line.quantityPricing.applied === true) return Math.round(qty * rule.packPrice / rule.packQuantity);
+  return rule ? Math.round(qty * price) : qty * price;
 }
 
 module.exports = {
@@ -405,6 +433,9 @@ module.exports = {
   cleanScaleCode,
   readScale,
   lineAmount,
+  readQuantityWholesale,
+  quantityUnitPrice,
+  saleLinesTotal,
   ConfigError,
   DEFAULT_EXPIRY_WARN_DAYS,
   NOTICE_LIMIT,

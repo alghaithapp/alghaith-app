@@ -102,7 +102,7 @@ function buildCorrection(sale,desired,products,wholesaleAt,reason){
  for(const raw of desired){
   const id=String(raw.productId||''),qty=Number(raw.quantity);
   const product=products.find(p=>p.id===id);
-  if(!id||!Number.isSafeInteger(qty)||qty<1||qty>(product?.scaleCode?999999:999)||wanted.has(id))throw new KashierError('كمية أو صنف غير صحيح.');
+  if(!id||!Number.isSafeInteger(qty)||qty<1||qty>(product?.scaleCode||product?.quantityWholesale?999999:999)||wanted.has(id))throw new KashierError('كمية أو صنف غير صحيح.');
   wanted.set(id,qty);
  }
  const retained=[];
@@ -117,6 +117,7 @@ function buildCorrection(sale,desired,products,wholesaleAt,reason){
    line.discountAmount=Math.max(0,Math.min(allocated,gross(line)-(line.costTotal??gross(line))));
   }
   if(line.weighed)line.amount=net(line);
+  if(line.quantityPricing)line.amount=gross(line);
   retained.push(line);
  }
  const added=Array.from(wanted.entries()).filter(([,qty])=>qty>0).map(([productId,quantity])=>({productId,quantity}));
@@ -136,7 +137,7 @@ function buildCorrection(sale,desired,products,wholesaleAt,reason){
   changes.push({productId:id,name:product.nameAr,quantityDelta:delta});
  }
  if(!changes.length)throw new KashierError('لم تتغير أي كمية أو صنف في الفاتورة.');
- const subtotal=sum(lines,gross),discountAmount=sum(lines,l=>l.discountAmount||0),baseTotal=config.roundSaleTotal(subtotal);
+ const discountAmount=sum(lines,l=>l.discountAmount||0),baseTotal=config.saleLinesTotal(lines,config.PRICE_STEP);
  const total=Math.max(0,baseTotal-discountAmount);
  if(discountAmount&&(lines.some(l=>l.costTotal==null||net(l)<l.costTotal)||total<sum(lines,l=>l.costTotal)))throw new KashierError('Discount falls below purchase cost.');
  const manualDiscount=discountAmount?{...(sale.manualDiscount||{}),amount:discountAmount,baseTotal,reason:sale.manualDiscount?.reason||'خصم محفوظ من الفاتورة الأصلية'}:null;

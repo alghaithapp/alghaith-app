@@ -753,6 +753,14 @@ router.put('/products/:id', async (req, res) => {
   }
 });
 
+router.put('/products/:id/quantity-wholesale', async (req, res) => {
+  try {
+    const phone = requireOptionalAuthorizedPhone(req, res);
+    if (!phone || !requireManager(req, res)) return;
+    return res.json(await market.saveQuantityWholesale(phone, req.params.id, req.body || {}));
+  } catch (error) { return sendError(res,error,'quantity wholesale'); }
+});
+
 router.post('/products/:id/generate-barcode', async (req, res) => {
   try {
     const phone = requireOptionalAuthorizedPhone(req, res);
