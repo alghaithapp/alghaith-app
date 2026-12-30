@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { ApiError, sendCode, verifyCode } from '../../../admin-api';
 import { useAuth } from '../../context/AuthContext';
 
 export function LoginPage() {
   const { setToken, authError } = useAuth();
-  const navigate = useNavigate();
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [channel, setChannel] = useState<'whatsapp' | 'sms'>('whatsapp');
@@ -39,7 +37,6 @@ export function LoginPage() {
         throw new Error('لم يتم استلام جلسة صالحة.');
       }
       setToken(session.token);
-      navigate('/admin');
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 403) {
         setError(err.message || 'هذا الرقم غير مخوّل لدخول لوحة الإدارة.');

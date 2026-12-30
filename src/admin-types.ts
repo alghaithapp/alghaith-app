@@ -735,6 +735,11 @@ export interface SupportTicket {
 }
 
 export interface AdminReports {
+  reportMode?: 'full' | 'lite';
+  asOf?: string;
+  stale?: boolean;
+  degraded?: boolean;
+  reason?: string;
   totalOrders: number;
   completedOrders: number;
   pendingOrders: number;

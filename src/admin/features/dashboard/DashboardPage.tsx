@@ -80,23 +80,27 @@ function StatusBars({ data }: { data: AdminReports }) {
 
 export function DashboardPage() {
   const token = useAdminToken();
-  const liteQuery = useQuery({
-    queryKey: ['admin-reports', 'lite'],
-    queryFn: () => loadAdminReports(token, 'lite'),
-  });
   const fullQuery = useQuery({
     queryKey: ['admin-reports', 'full'],
-    queryFn: () => loadAdminReports(token, 'full'),
+    queryFn: async () => {
+      const report = await loadAdminReports(token, 'full');
+      if (!report || report.degraded || report.reportMode !== 'full') {
+        throw new Error('تعذر تحديث الإحصائيات مؤقتاً.');
+      }
+      return report;
+    },
+    refetchInterval: query => query.state.data?.stale || query.state.error ? 10_000 : 30_000,
+    retry: 1,
   });
 
-  const data = fullQuery.data || liteQuery.data;
-  const isLoading = !data && (liteQuery.isLoading || fullQuery.isLoading);
-  const error = fullQuery.error || (!data ? liteQuery.error : null);
-  const isCompleting = Boolean(liteQuery.data && !fullQuery.data && fullQuery.isFetching);
-
-  if (isLoading) return <p style={{ color: 'var(--adm-muted)' }}>جاري التحميل...</p>;
-  if (error) return <p className="adm-error">{error instanceof Error ? error.message : 'خطأ'}</p>;
-  if (!data) return null;
+  const data = fullQuery.data;
+  const error = fullQuery.error;
+  const isStale = Boolean(data && (data.stale || error));
+  if (!data && fullQuery.isLoading) return <p style={{ color: 'var(--adm-muted)' }}>جاري التحميل...</p>;
+  if (!data) return <div className="adm-card">
+    <p className="adm-error">{error instanceof Error ? error.message : 'لا تتوفر إحصائيات مؤكدة الآن.'}</p>
+    <button className="adm-btn adm-btn-primary" disabled={fullQuery.isFetching} onClick={() => void fullQuery.refetch()}>إعادة المحاولة</button>
+  </div>;
 
   const peopleStats = [
     { label: 'الزبائن', hint: 'حسابات مسجّلة كزبون فقط', value: data.totalCustomers ?? 0 },
@@ -134,10 +138,15 @@ export function DashboardPage() {
           <h1>الإحصائيات</h1>
           <p style={{ margin: '4px 0 0', color: 'var(--adm-muted)', fontSize: 13 }}>
             الأعداد من قاعدة البيانات كاملة — المبيعات لآخر 30 يوماً من الطلبات المكتملة.
-            {isCompleting ? ' جاري اكتمال الرسوم البيانية…' : ''}
+            {fullQuery.isFetching ? ' جاري تحديث الإحصائيات…' : ''}
           </p>
         </div>
+        <button className="adm-btn adm-btn-secondary" disabled={fullQuery.isFetching} onClick={() => void fullQuery.refetch()}>تحديث</button>
       </div>
+      {isStale && <div className="adm-card" style={{ marginBottom: 12 }}>
+        تعذر جلب تحديث جديد حالياً. نعرض آخر إحصائيات صحيحة حتى يكتمل التحديث.
+        {data.asOf && <span> آخر تحديث {formatAdminDateTime(data.asOf)}</span>}
+      </div>}
 
       <h3 style={{ marginTop: 0, marginBottom: 12 }}>الحسابات</h3>
       <div className="adm-grid adm-grid-3">

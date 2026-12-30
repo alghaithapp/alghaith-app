@@ -277,12 +277,12 @@ function ProtectedRoutes() {
     return <Navigate to="/admin/login" replace />;
   }
 
-  if (authError && !role) {
+  if (!role) {
     return (
       <div className="admin-v2 adm-auth">
         <div className="adm-auth-card">
           <p className="adm-error" style={{ marginBottom: 16 }}>
-            {authError}
+            {authError || 'تعذّر التحقق من صلاحية الإدارة.'}
           </p>
           <button
             type="button"
@@ -396,20 +396,7 @@ export default function AdminApp() {
 }
 
 function LoginGate() {
-  const { token, role, setToken } = useAuth();
-
-  // لا نحبس صفحة الدخول على «جاري التحميل» بسبب جلسة قديمة/طلب معلّق.
-  // إن كانت الصلاحية مؤكدة ندخل اللوحة؛ وإلا نعرض نموذج الدخول فوراً.
-  React.useEffect(() => {
-    if (token && !role) {
-      const t = window.setTimeout(() => {
-        setToken(null);
-      }, 8000);
-      return () => window.clearTimeout(t);
-    }
-    return undefined;
-  }, [role, setToken, token]);
-
-  if (token && role) return <Navigate to="/admin" replace />;
+  const { token } = useAuth();
+  if (token) return <Navigate to="/admin" replace />;
   return <LoginPage />;
 }

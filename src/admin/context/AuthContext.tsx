@@ -55,12 +55,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [permissions, setPermissions] = useState<AdminPermissions | null>(null);
   const [isLoading, setIsLoading] = useState(Boolean(token));
   const [authError, setAuthError] = useState<string | null>(null);
+  const requestVersion = useRef(0);
 
   const refreshRole = useCallback(async () => {
+    const version = ++requestVersion.current;
     if (!token) {
       setRole(null);
       setPermissions(null);
-      setAuthError(null);
       setIsLoading(false);
       return;
     }
@@ -68,14 +69,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthError(null);
     try {
       const data = await loadMyAdminRole(token);
+      if (version !== requestVersion.current) return;
       setRole(data.role || null);
       setPermissions(data.permissions || null);
       if (!data.role) {
+        requestVersion.current += 1;
         writeStoredToken(null);
         setTokenState(null);
         setAuthError('هذا الرقم غير مخوّل لدخول لوحة الإدارة.');
+        setIsLoading(false);
       }
     } catch (error) {
+      if (version !== requestVersion.current) return;
       const status = error instanceof ApiError ? error.status : 0;
       let message =
         error instanceof Error && error.message.trim()
@@ -88,21 +93,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       // امسح الجلسة فقط عند توكن باطل/ملغى — أخطاء الشبكة تُعرض مع إعادة المحاولة.
       if (status === 401 || status === 403) {
+        requestVersion.current += 1;
         writeStoredToken(null);
         setTokenState(null);
         setRole(null);
         setPermissions(null);
         setAuthError(message || 'هذا الرقم غير مخوّل لدخول لوحة الإدارة.');
+        setIsLoading(false);
       } else {
         setAuthError(message);
       }
     } finally {
-      setIsLoading(false);
+      if (version === requestVersion.current) setIsLoading(false);
     }
   }, [token]);
 
   useEffect(() => {
     void refreshRole();
+    return () => { requestVersion.current += 1; };
   }, [refreshRole]);
 
   // إعادة محاولة تلقائية مرة واحدة عند 429 حتى لا تُغلق اللوحة بسبب ضغط مؤقت.
@@ -123,8 +131,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [token, role, authError, refreshRole]);
 
   const setToken = useCallback((next: string | null) => {
+    requestVersion.current += 1;
     writeStoredToken(next);
+    setRole(null);
+    setPermissions(null);
     setAuthError(null);
+    setIsLoading(Boolean(next));
     setTokenState(next);
   }, []);
 

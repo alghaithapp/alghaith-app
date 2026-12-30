@@ -226,7 +226,7 @@ async function getAdminReportsLite(phone) {
   } = require('../lib/response_cache');
   beginAdminPriority();
 
-  const cacheKey = 'admin:reports:lite';
+  const cacheKey = 'admin:reports:lite:v2';
   const serveLastGood = async (reason) => {
     const lastGood = await getLastGood(cacheKey);
     if (lastGood?.value) {
@@ -288,6 +288,7 @@ async function getAdminReportsLite(phone) {
 
 async function loadAdminReportsLiteCounts({ timeoutMs = 2500 } = {}) {
   const supabase = assertSupabaseAdmin();
+  const failures = [];
   const softCount = async (label, build) => {
     try {
       const query = build(supabase);
@@ -299,11 +300,13 @@ async function loadAdminReportsLiteCounts({ timeoutMs = 2500 } = {}) {
       ]);
       if (error) {
         console.warn(`admin reports lite ${label}:`, error.message || error);
+        failures.push(label);
         return 0;
       }
       return Number(count) || 0;
     } catch (error) {
       console.warn(`admin reports lite ${label}:`, error?.message || error);
+      failures.push(label);
       return 0;
     }
   };
@@ -364,7 +367,9 @@ async function loadAdminReportsLiteCounts({ timeoutMs = 2500 } = {}) {
     ),
   ]);
 
+  if (failures.length) throw new Error(`Incomplete lite report: ${failures.join(', ')}`);
   return buildEmptyAdminReports({
+    reportMode: 'lite',
     degraded: false,
     totalOrders,
     pendingOrders,
@@ -379,61 +384,52 @@ async function loadAdminReportsLiteCounts({ timeoutMs = 2500 } = {}) {
   });
 }
 
+const adminReportsCache = require('../lib/response_cache');
+const { createAdminReportReader } = require('../lib/admin_report_cache');
+const readAdminReport = createAdminReportReader({
+  load: getAdminReportsFull,
+  cache: adminReportsCache,
+  ttlMs: adminReportsCache.DEFAULT_TTLS.adminReportsFull,
+  onError: error => console.warn('admin reports refresh failed:', error?.message || error),
+});
+
 async function getAdminReports(phone) {
-  const { isDbCircuitOpen, beginAdminPriority } = require('../lib/db_circuit');
-  const { getCached, getLastGood, rememberAdmin, DEFAULT_TTLS } = require('../lib/response_cache');
+  // Validate the administrator before even reading a cached report.
+  await assertAdminAccess(phone);
+  const { beginAdminPriority } = require('../lib/db_circuit');
   beginAdminPriority();
-
-  if (isDbCircuitOpen()) {
-    const cached = await getCached('admin:reports:full');
-    if (cached?.value) {
-      return { ...cached.value, cacheHit: true, reason: 'cache_under_pressure' };
-    }
-    const lastGood = await getLastGood('admin:reports:lite');
-    if (lastGood?.value) {
-      return { ...lastGood.value, cacheHit: true, stale: true, reason: 'stale_under_pressure' };
-    }
-    return getAdminReportsLite(phone);
-  }
-
-  try {
-    const wrapped = await rememberAdmin('admin:reports:full', DEFAULT_TTLS.adminReportsFull, async () =>
-      Promise.race([
-        getAdminReportsFull(phone),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('admin_reports_timeout')), 8000),
-        ),
-      ]),
-    );
-    return wrapped.value;
-  } catch (error) {
-    console.warn('admin reports fallback to lite:', error?.message || error);
-    return getAdminReportsLite(phone);
-  }
+  return readAdminReport(phone);
 }
 
 async function getAdminReportsFull(phone) {
   await assertAdminAccess(phone);
-  // لا ننتظر مزامنة ثقيلة هنا — كانت تُعطّل لوحة الإحصائيات.
-  void syncMissingMerchantProfilesFromAppState().catch(() => {});
 
   const DAY_MS = 24 * 60 * 60 * 1000;
   const now = Date.now();
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
-  const todayIso = todayStart.toISOString();
+  const todayIso = new Date(`${iraqDayKey(now)}T00:00:00+03:00`).toISOString();
   const weekAgoIso = new Date(now - 7 * DAY_MS).toISOString();
   const monthAgoIso = new Date(now - 30 * DAY_MS).toISOString();
   const fourteenAgoIso = new Date(now - 14 * DAY_MS).toISOString();
 
   const supabase = assertSupabaseAdmin();
 
+  // Limit concurrent Supabase requests; collect failures without publishing a partial report.
+  const failures = [];
+  const waiting = [];
+  let active = 0;
   const soft = async (label, fn, fallback) => {
+    if (active >= 4) await new Promise(resolve => waiting.push(resolve));
+    else active += 1;
     try {
       return await fn();
     } catch (error) {
+      failures.push(label);
       console.warn(`admin reports ${label}:`, error?.message || error);
       return fallback;
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else active -= 1;
     }
   };
 
@@ -442,11 +438,9 @@ async function getAdminReportsFull(phone) {
       let query = supabase.from(table).select('*', { count: 'exact', head: true });
       if (typeof apply === 'function') query = apply(query);
       const { count, error } = await query;
-      if (error) {
-        console.warn(`admin reports count ${table}:`, error.message || error);
-        return 0;
-      }
-      return Number(count) || 0;
+      if (error) throw error;
+      if (count == null) throw new Error('Count missing');
+      return count;
     }, 0);
 
   const countOrdersSince = (sinceIso) =>
@@ -459,11 +453,9 @@ async function getAdminReportsFull(phone) {
       let query = supabase.from('app_users').select('*', { count: 'exact', head: true });
       if (typeof builder === 'function') query = builder(query);
       const { count, error } = await query;
-      if (error) {
-        console.warn('admin reports users count:', error.message || error);
-        return 0;
-      }
-      return Number(count) || 0;
+      if (error) throw error;
+      if (count == null) throw new Error('Count missing');
+      return count;
     }, 0);
 
   const [
@@ -493,20 +485,11 @@ async function getAdminReportsFull(phone) {
   ] = await Promise.all([
     soft('orders', () => selectMany('customer_orders', [], { column: 'updated_at', ascending: false }, 50), []),
     soft('merchants', () => selectMany('merchant_profiles', [], { column: 'store_name', ascending: true }, 500), []),
-    soft('products', async () => {
-      const r = await supabase.from('merchant_products').select('*', { count: 'exact', head: true });
-      return r.count || 0;
-    }, 0),
+    countExact('merchant_products'),
     countAppUsers(),
     countAppUsers((q) => q.or('role.eq.customer,account_type.eq.customer')),
-    soft('drivers', async () => {
-      const r = await supabase.from('driver_profiles').select('*', { count: 'exact', head: true });
-      return r.count || 0;
-    }, 0),
-    soft('couriers', async () => {
-      const r = await supabase.from('courier_profiles').select('*', { count: 'exact', head: true });
-      return r.count || 0;
-    }, 0),
+    countExact('driver_profiles'),
+    countExact('courier_profiles'),
     countOrdersSince(todayIso),
     countOrdersSince(weekAgoIso),
     countOrdersSince(monthAgoIso),
@@ -530,7 +513,8 @@ async function getAdminReportsFull(phone) {
         .select('created_at, status_key')
         .gte('created_at', fourteenAgoIso)
         .limit(2000);
-      return r.error ? [] : r.data || [];
+      if (r.error) throw r.error;
+      return r.data || [];
     }, []),
     soft('dailyTaxi', async () => {
       const r = await supabase
@@ -538,7 +522,8 @@ async function getAdminReportsFull(phone) {
         .select('created_at, status_key')
         .gte('created_at', fourteenAgoIso)
         .limit(2000);
-      return r.error ? [] : r.data || [];
+      if (r.error) throw r.error;
+      return r.data || [];
     }, []),
     soft('completedMonth', async () => {
       const r = await supabase
@@ -547,9 +532,12 @@ async function getAdminReportsFull(phone) {
         .eq('status_key', 'completed')
         .gte('created_at', monthAgoIso)
         .limit(1500);
-      return r.error ? [] : r.data || [];
+      if (r.error) throw r.error;
+      return r.data || [];
     }, []),
   ]);
+
+  if (failures.length) throw new Error(`Incomplete full report: ${failures.join(', ')}`);
 
   let totalSales = 0;
   let codCollected = 0;

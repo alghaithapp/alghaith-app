@@ -124,19 +124,11 @@ router.get('/admin/reports', async (req, res) => {
     return res.json(reports);
   } catch (error) {
     console.error('admin reports error:', error);
-    try {
-      const phone = req.authPhone || req.body?.phone || '';
-      if (phone) {
-        const { getAdminReportsLite } = require('../supabase_repo/admin');
-        const lite = await getAdminReportsLite(phone);
-        return res.json(lite);
-      }
-    } catch (_) {}
     let message = error?.message || 'Failed to load admin reports.';
     if (/aborted|AbortError|timeout|مشغول/i.test(String(message))) {
       message = 'الخادم مشغول أو بطيء حالياً. حدّث الصفحة وحاول مرة أخرى.';
     }
-    const status = message.includes('Admin access') ? 403 : 500;
+    const status = error?.status === 503 ? 503 : message.includes('Admin access') ? 403 : 500;
     return res.status(status).json({ message });
   }
 });
