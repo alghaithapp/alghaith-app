@@ -50,6 +50,7 @@ let supabaseAdmin = null;
 const schemaColumnCache = new Map();
 /** @type {Map<string, { value: string, expiresAt: number }>} */
 const phoneKeyCache = new Map();
+const phoneKeyLoads = new Map();
 const PHONE_KEY_TTL_MS = 15 * 60_000;
 const SUPABASE_FETCH_TIMEOUT_MS = 6_000;
 const SUPABASE_FETCH_MAX_ATTEMPTS = 2;
@@ -324,19 +325,29 @@ async function resolvePhoneKey(phone) {
   if (cached) return cached;
 
   const fallback = canonicalPhone(phone) || raw;
+  const pending = phoneKeyLoads.get(fallback);
+  if (pending) return pending;
+  const load = (async () => {
+    try {
+      const resolved = await Promise.race([
+        resolvePhoneKeyUncached(phone),
+        new Promise((resolve) =>
+          setTimeout(() => resolve(null), RESOLVE_PHONE_KEY_BUDGET_MS),
+        ),
+      ]);
+      const value = resolved || fallback;
+      writeCachedPhoneKey(phone, value);
+      return value;
+    } catch (_) {
+      writeCachedPhoneKey(phone, fallback);
+      return fallback;
+    }
+  })();
+  phoneKeyLoads.set(fallback, load);
   try {
-    const resolved = await Promise.race([
-      resolvePhoneKeyUncached(phone),
-      new Promise((resolve) =>
-        setTimeout(() => resolve(null), RESOLVE_PHONE_KEY_BUDGET_MS),
-      ),
-    ]);
-    const value = resolved || fallback;
-    writeCachedPhoneKey(phone, value);
-    return value;
-  } catch (_) {
-    writeCachedPhoneKey(phone, fallback);
-    return fallback;
+    return await load;
+  } finally {
+    if (phoneKeyLoads.get(fallback) === load) phoneKeyLoads.delete(fallback);
   }
 }
 

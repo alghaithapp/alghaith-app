@@ -6,6 +6,23 @@ const AUTH_TIMEOUT = 10000;
 const MAX_PAYLOAD = 512 * 1024;
 const MAX_CONNECTIONS = 1000;
 const MAX_ROOMS = 24;
+const LOCATION_TTL_MS = 90_000;
+const LOCATION_PREFIX = 'taxi-location:';
+const TERMINAL_TRIP_STATES = new Set(['completed', 'cancelled', 'canceled', 'rejected', 'expired']);
+
+function locationSnapshot(payload) {
+  const id = typeof payload?.id === 'string' ? payload.id.trim() : '';
+  const driverLat = payload?.driverLat;
+  const driverLng = payload?.driverLng;
+  const at = Date.parse(payload?.updatedAt || '');
+  const now = Date.now();
+  if (!id || id.length > 128 || !Number.isFinite(driverLat) || !Number.isFinite(driverLng) ||
+      !driverLat || !driverLng || Math.abs(driverLat) > 90 || Math.abs(driverLng) > 180 ||
+      !Number.isFinite(at) || at < now - LOCATION_TTL_MS || at > now + 10_000) return null;
+  return { id, driverLat, driverLng, updatedAt: new Date(at).toISOString(),
+    liveEtaSeconds: Number.isFinite(payload.liveEtaSeconds) ? payload.liveEtaSeconds : null,
+    liveEtaDistanceKm: Number.isFinite(payload.liveEtaDistanceKm) ? payload.liveEtaDistanceKm : null };
+}
 
 function json(body, status = 200) {
   return Response.json(body, { status });
@@ -94,6 +111,8 @@ export class RealtimeHub extends DurableObject {
     const url = new URL(request.url);
     if (url.pathname === '/broadcast' && request.method === 'POST') {
       const { room, event, payload } = await request.json();
+      // Only server-authenticated broadcasts may populate the tracking snapshot.
+      // A storage failure must never delay the live event or its existing fallback.
       const packet = eventPacket(event, payload);
       let delivered = 0;
       for (const socket of this.ctx.getWebSockets()) {
@@ -103,6 +122,9 @@ export class RealtimeHub extends DurableObject {
           send(socket, packet);
           delivered++;
         }
+      }
+      if (room.startsWith('customer:') && (event === 'taxi:location' || event === 'taxi:status')) {
+        this.ctx.waitUntil(this.rememberTripLocation(room, event, payload).catch(() => {}));
       }
       return json({ ok: true, delivered });
     }
@@ -194,6 +216,9 @@ export class RealtimeHub extends DurableObject {
         aliases[payload.trim()] = auth.room;
         socket.serializeAttachment({ ...latest, rooms: [...rooms], aliases });
         ack(socket, ackId, { ok: true });
+        if (auth.room.startsWith('customer:')) {
+          this.ctx.waitUntil(this.replayTripLocation(socket, auth.room).catch(() => {}));
+        }
       } catch { ack(socket, ackId, { ok: false }); }
       return;
     }
@@ -204,6 +229,55 @@ export class RealtimeHub extends DurableObject {
     }
     // Client-provided arbitrary broadcast events are never trusted.
     ack(socket, ackId, { ok: false, message: 'Event not allowed' });
+  }
+
+  async rememberTripLocation(room, event, payload) {
+    const key = LOCATION_PREFIX + room;
+    const snapshot = event === 'taxi:location' ? locationSnapshot(payload) : null;
+    const terminal = event === 'taxi:status' && TERMINAL_TRIP_STATES.has(payload?.statusKey);
+    if (!snapshot && !terminal) return;
+    const id = snapshot?.id ?? String(payload?.id || '').trim();
+    if (!id) return;
+    const at = snapshot ? Date.parse(snapshot.updatedAt) : Date.now();
+    const expiresAt = at + LOCATION_TTL_MS;
+    await this.ctx.storage.transaction(async transaction => {
+      const previous = await transaction.get(key);
+      if (terminal && previous && previous.id !== id) return;
+      if (snapshot && previous?.id === id && previous.terminal && previous.expiresAt > Date.now()) return;
+      if (snapshot && previous && previous.at > at) return;
+      await transaction.put(key, { id, at, expiresAt, terminal, snapshot });
+    });
+    const alarm = await this.ctx.storage.getAlarm();
+    if (alarm === null || expiresAt < alarm) await this.ctx.storage.setAlarm(Math.max(Date.now() + 1, expiresAt));
+  }
+
+  async replayTripLocation(socket, room) {
+    const stored = await this.ctx.storage.get(LOCATION_PREFIX + room);
+    if (!stored?.snapshot || stored.terminal || stored.expiresAt <= Date.now()) return;
+    const current = socket.deserializeAttachment();
+    if (current?.phone && current.expiresAt > Date.now() && current.rooms.includes(room)) {
+      send(socket, eventPacket('taxi:location', stored.snapshot));
+    }
+  }
+
+  async expireTripLocations(now) {
+    let next = Infinity;
+    let startAfter;
+    do {
+      const rows = await this.ctx.storage.list({ prefix: LOCATION_PREFIX, limit: 128, ...(startAfter ? { startAfter } : {}) });
+      if (!rows.size) break;
+      for (const [key, value] of rows) {
+        startAfter = key;
+        if (value.expiresAt <= now) {
+          await this.ctx.storage.transaction(async transaction => {
+            const current = await transaction.get(key);
+            if (current?.expiresAt <= now) await transaction.delete(key);
+          });
+        } else next = Math.min(next, value.expiresAt);
+      }
+      if (rows.size < 128) break;
+    } while (true);
+    return next;
   }
 
   async driverAction(socket, ackId, state, payload) {
@@ -261,6 +335,11 @@ export class RealtimeHub extends DurableObject {
     // Alarms are one-shot; schedule the next heartbeat only if connections remain.
     await this.ctx.storage.deleteAlarm();
     await this.scheduleAlarm();
+    const nextLocation = await this.expireTripLocations(now);
+    const scheduled = await this.ctx.storage.getAlarm();
+    if (Number.isFinite(nextLocation) && (scheduled === null || nextLocation < scheduled)) {
+      await this.ctx.storage.setAlarm(Math.max(Date.now() + 1, nextLocation));
+    }
   }
 
   webSocketClose(socket) { try { socket.close(); } catch {} }

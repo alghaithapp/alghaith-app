@@ -37,6 +37,7 @@ const {
   isAllowedOnLongDistance,
 } = require('../../../services/taxi_pricing_service');
 const driverLocations = require('./driver_locations');
+const { readPendingTaxiPool } = require('./pending_pool');
 const { acquireLock, releaseLock } = require('../../../lib/redis_client');
 const {
   usesExpandingTaxiSearch,
@@ -2773,7 +2774,7 @@ async function requestTripCancellation(customerPhone, requestId, reason) {
   return formatTaxiRequestForClient(updatedRow);
 }
 
-async function updateDriverTripLocation(driverPhone, requestId, lat, lng) {
+async function updateDriverTripLocation(driverPhone, requestId, lat, lng, { raw = false } = {}) {
   const normalizedDriver = await resolvePhoneKey(driverPhone);
   const id = String(requestId || '').trim();
   const driverLat = Number(lat);
@@ -2848,7 +2849,7 @@ async function updateDriverTripLocation(driverPhone, requestId, lat, lng) {
         liveEtaSeconds: meta.payload?.liveEtaSeconds,
         liveEtaDistanceKm: meta.payload?.liveEtaDistanceKm,
       });
-      return formatTaxiRequestForClient(row);
+      return raw ? row : formatTaxiRequestForClient(row);
     }
 
     const updatedAt = nowIso();
@@ -2897,7 +2898,7 @@ async function updateDriverTripLocation(driverPhone, requestId, lat, lng) {
     });
 
     const finalRow = updatedRow || (await selectSingle('taxi_requests', 'id', id));
-    return formatTaxiRequestForClient(finalRow);
+    return raw ? finalRow : formatTaxiRequestForClient(finalRow);
   } finally {
     if (lock.ok) await releaseLock(`taxi:location:${id}`, lock.token);
   }
@@ -3960,15 +3961,7 @@ async function getDriverIncomingRequests(driverPhone, lat, lng, taxiType, radius
 
   // فلتر SQL بالنوع + حد أقصى 100 — بدل جلب كل الطلبات المعلقة (تأخير واضح).
   // طلبات تكسي البازار تظهر فقط للسائقين المضافين من لوحة «تكسي البازار».
-  const rows = await selectMany(
-    'taxi_requests',
-    [
-      { method: 'eq', column: 'status_key', value: 'pending' },
-      { method: 'eq', column: 'taxi_type', value: normalizeTaxiType(driverType) },
-    ],
-    { column: 'created_at', ascending: false },
-    100
-  );
+  const rows = await readPendingTaxiPool(driverType);
 
   if (!Array.isArray(rows) || rows.length === 0) return [];
 

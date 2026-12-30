@@ -241,9 +241,7 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
     // حوار الأجرة فقط يحتاج انتظار المستخدم — بعده الواجهة تتقدّم فوراً.
     int? collectedFare;
     // ذهاب وعودة: التحصيل عند نهاية العودة فقط (ليس عند الوصول للوجهة).
-    final needsFare = statusAtTap == 'return_arrived' ||
-        ((statusAtTap == 'picked_up' || statusAtTap == 'in_progress') &&
-            !req.isRoundTrip);
+    final needsFare = req.driverShouldCollectFare;
     if (needsFare) {
       setState(() => _isBusy = true);
       try {
@@ -285,7 +283,7 @@ class _DriverActiveTripCardState extends State<DriverActiveTripCard> {
                   ),
                 );
               }
-            } else if (req.isRoundTrip) {
+            } else if (req.driverNextTripStatus == 'return_waiting') {
               await taxi.markTaxiReturnWaiting(id);
             } else {
               await taxi.completeTaxiRequest(id, collectedFare: collectedFare);

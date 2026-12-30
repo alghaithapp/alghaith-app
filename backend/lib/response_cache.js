@@ -6,6 +6,7 @@
 const { getRedisClient } = require('./redis_client');
 
 const memoryStore = new Map();
+const pendingLoads = new Map();
 
 function parseTtlMs(value, fallbackMs) {
   const parsed = Number.parseInt(String(value || ''), 10);
@@ -127,13 +128,19 @@ async function remember(key, ttlMs, loader) {
     };
   }
 
-  const value = await loader();
-  await setCached(key, value, ttlMs);
-  return {
-    value,
-    cacheHit: false,
-    cacheSource: null,
-  };
+  const pending = pendingLoads.get(key);
+  if (pending) return pending;
+  const load = (async () => {
+    const value = await loader();
+    if (pendingLoads.get(key) === load) await setCached(key, value, ttlMs);
+    return { value, cacheHit: false, cacheSource: null };
+  })();
+  pendingLoads.set(key, load);
+  try {
+    return await load;
+  } finally {
+    if (pendingLoads.get(key) === load) pendingLoads.delete(key);
+  }
 }
 
 async function rememberAdmin(key, ttlMs, loader) {
@@ -180,6 +187,7 @@ function setCacheHeader(res, cacheHit, cacheSource) {
 
 function invalidateCache(key) {
   memoryStore.delete(key);
+  pendingLoads.delete(key);
   const client = getRedisClient();
   if (client) {
     client.del(`rc:${key}`).catch(() => {});
@@ -195,6 +203,9 @@ async function invalidateCachePrefix(prefix) {
     }
   }
 
+  for (const key of pendingLoads.keys()) {
+    if (key.startsWith(normalized)) pendingLoads.delete(key);
+  }
   const client = getRedisClient();
   if (!client) return;
   try {

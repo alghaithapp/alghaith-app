@@ -253,8 +253,7 @@ router.post('/driver-location', async (req, res) => {
     if (!phone) return;
     const { requestId, lat, lng } = req.body || {};
     const id = String(requestId || '').trim();
-    await repo.updateDriverTripLocation(phone, id, Number(lat), Number(lng));
-    const row = await require('../../supabase_repo/common').selectSingle('taxi_requests', 'id', id);
+    const row = await repo.updateDriverTripLocation(phone, id, Number(lat), Number(lng), { raw: true });
     return res.json(row ? await formatRequestRowEnriched(row) : null);
   } catch (error) {
     console.error('taxi driver-location error:', error);
@@ -645,8 +644,10 @@ router.get('/incoming-requests', async (req, res) => {
     let lng = Number(req.query.lng ?? 0);
 
     // إذا لم يُرسَل الموقع، نجلبه من ملف السائق المحفوظ
+    const state = (!lat || !lng || !req.query.taxiType)
+      ? await getUserState(phone)
+      : null;
     if (!lat || !lng) {
-      const state = await getUserState(phone);
       const profile = state?.driverProfile;
       if (profile) {
         lat = Number(profile.latitude ?? profile.lat ?? 0);
@@ -657,7 +658,7 @@ router.get('/incoming-requests', async (req, res) => {
     // بدون موقع صالح لا تُعرض طلبات بعيدة
     const taxiType = normalizeTaxiType(
       req.query.taxiType ||
-      (await getUserState(phone))?.driverProfile?.taxiType ||
+      state?.driverProfile?.taxiType ||
       'economic'
     );
 

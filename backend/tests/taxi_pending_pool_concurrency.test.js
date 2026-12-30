@@ -1,0 +1,31 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const common = require('../supabase_repo/common');
+let calls = 0;
+let rows = [{id: 'first'}];
+let fail = false;
+common.selectMany = async (table, filters) => {
+  assert.equal(table, 'taxi_requests');
+  assert.equal(filters[0].value, 'pending');
+  calls++;
+  const result = structuredClone(rows);
+  await new Promise(resolve => setImmediate(resolve));
+  if (fail) throw new Error('database unavailable');
+  return result;
+};
+const { readPendingTaxiPool } = require('../domains/taxi/repository/pending_pool');
+test('100 concurrent drivers share one read, subsequent calls see status changes, types stay isolated', async () => {
+  const results = await Promise.all(Array.from({length: 100}, () => readPendingTaxiPool('economic')));
+  assert.equal(calls, 1);
+  assert.ok(results.every(result => result[0].id === 'first'));
+  rows = [{id: 'second'}];
+  const [economic, starx] = await Promise.all([readPendingTaxiPool('economic'), readPendingTaxiPool('starx11')]);
+  assert.equal(calls, 3);
+  assert.equal(economic[0].id, 'second');
+  assert.equal(starx[0].id, 'second');
+  fail = true;
+  await assert.rejects(readPendingTaxiPool('economic'), /database unavailable/);
+  fail = false;
+  assert.equal((await readPendingTaxiPool('economic'))[0].id, 'second');
+  assert.equal(calls, 5);
+});

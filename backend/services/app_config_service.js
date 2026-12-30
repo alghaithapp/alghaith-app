@@ -7,9 +7,11 @@ const { assertSupabaseAdmin } = require('../supabase_repo/common');
 
 let _cache = {};
 let _cacheTimestamp = 0;
+let _configLoad = null;
+let _configRevision = 0;
 const CACHE_TTL_MS = 60_000; // دقيقة واحدة
 
-async function _queryConfigs() {
+async function _queryConfigs(revision) {
   const supabase = assertSupabaseAdmin();
   const { data, error } = await supabase.from('app_configs').select('key, value');
   if (error) throw new Error(`Failed to load app configs: ${error.message}`);
@@ -17,16 +19,26 @@ async function _queryConfigs() {
   for (const row of data || []) {
     map[row.key] = row.value;
   }
-  _cache = map;
-  _cacheTimestamp = Date.now();
+  if (revision === _configRevision) {
+    _cache = map;
+    _cacheTimestamp = Date.now();
+  }
   return map;
 }
 
 async function _getConfigs() {
-  if (Date.now() - _cacheTimestamp > CACHE_TTL_MS || Object.keys(_cache).length === 0) {
-    return await _queryConfigs();
+  if (_cacheTimestamp && Date.now() - _cacheTimestamp < CACHE_TTL_MS) return _cache;
+  if (_configLoad) return _configLoad;
+  const revision = _configRevision;
+  const pending = _queryConfigs(revision).then((configs) =>
+    revision === _configRevision ? configs : _getConfigs()
+  );
+  _configLoad = pending;
+  try {
+    return await pending;
+  } finally {
+    if (_configLoad === pending) _configLoad = null;
   }
-  return _cache;
 }
 
 function _mergeWithDefaults(key, config, defaults) {
@@ -546,6 +558,8 @@ async function updateConfig(key, value) {
     .from('app_configs')
     .upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' });
   if (error) throw new Error(`Failed to update config: ${error.message}`);
+  _configRevision += 1;
+  _configLoad = null;
   _cache = {};
   _cacheTimestamp = 0;
   return { success: true, key };

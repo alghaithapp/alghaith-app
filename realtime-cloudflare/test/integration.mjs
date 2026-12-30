@@ -63,6 +63,37 @@ try {
   assert.deepEqual(await received, {lat:32.1});
   assert.equal(leaked, false);
   assert.equal((await broadcast(`customer:${alice}`, 'taxi:location', {}, 'wrong')).status, 403);
+  // Latest validated tracking sample is retained at the edge for reconnection.
+  const sample = { id: 'tracking-trip', driverLat: 32.1, driverLng: 44.7, updatedAt: new Date().toISOString(), liveEtaSeconds: 20 };
+  await broadcast(`customer:${alice}`, 'taxi:location', sample);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  const resumed = await connect('alice-token');
+  const replay = nextEvent(resumed, 'taxi:location');
+  const replayStart = performance.now();
+  assert.deepEqual(await resumed.timeout(3000).emitWithAck('join', `customer:${alice}`), {ok:true});
+  const replayed = await replay;
+  assert.equal(replayed.id, sample.id);
+  assert.equal(replayed.driverLat, sample.driverLat);
+  assert.equal(replayed.driverLng, sample.driverLng);
+  console.log(`Tracking replay: ${Math.round(performance.now() - replayStart)} ms`);
+  await broadcast(`customer:${alice}`, 'taxi:location', {...sample, driverLat: 33, updatedAt: new Date(Date.now()-1000).toISOString()});
+  await new Promise(resolve => setTimeout(resolve, 100));
+  const again = await connect('alice-token');
+  const latest = nextEvent(again, 'taxi:location');
+  await again.timeout(3000).emitWithAck('join', `customer:${alice}`);
+  assert.equal((await latest).driverLat, sample.driverLat);
+  await broadcast(`customer:${alice}`, 'taxi:status', { id:sample.id, statusKey:'completed' });
+  await new Promise(resolve => setTimeout(resolve, 100));
+  await broadcast(`customer:${alice}`, 'taxi:location', {...sample, updatedAt: new Date().toISOString()});
+  await new Promise(resolve => setTimeout(resolve, 100));
+  const finished = await connect('alice-token');
+  let staleReplay = false;
+  finished.on('taxi:location', () => { staleReplay = true; });
+  await finished.timeout(3000).emitWithAck('join', `customer:${alice}`);
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal(staleReplay, false);
+  resumed.disconnect(); again.disconnect(); finished.disconnect();
+
   assert.equal((await merchant.timeout(3000).emitWithAck('message', { room:`customer:${alice}` })).ok, false);
   assert.equal((await customer.timeout(3000).emitWithAck('taxi:driver-action', {token:'alice-token', requestId:'test-trip',statusKey:'accepted'})).ok, true);
   await customer.timeout(3000).emitWithAck('join', `store:${bob}`);

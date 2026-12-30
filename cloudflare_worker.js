@@ -631,7 +631,19 @@ async function verifyManualAuthCode(env, phone, code) {
 
 const DEFAULT_RAILWAY_ORIGIN = 'https://alghaith-app-production.up.railway.app';
 
+// Public presentation data only. Operational taxi and checkout configuration stays live.
+const EDGE_PUBLIC_CONFIG_PATHS = [
+  '/app/config/map-defaults',
+  '/app/config/sub-categories',
+  '/app/config/neighborhoods',
+  '/app/config/iraq-admin-areas',
+  '/app/config/notification-texts',
+  '/app/config/app-theme',
+  '/app/config/error-messages',
+];
+
 const EDGE_CACHEABLE_PATHS = new Set([
+  ...EDGE_PUBLIC_CONFIG_PATHS,
   '/db/shopping-stores',
   '/db/restaurant-stores',
   '/db/service-stores',
@@ -648,6 +660,7 @@ const EDGE_CACHEABLE_PATHS = new Set([
 
 /** مسارات عامة غير مخصصة للمستخدم — يُسمح بكاش الحافة حتى مع Bearer. */
 const EDGE_CACHE_IGNORE_AUTH_PATHS = new Set([
+  ...EDGE_PUBLIC_CONFIG_PATHS,
   '/db/shopping-stores',
   '/db/restaurant-stores',
   '/db/service-stores',
@@ -679,6 +692,7 @@ function getRailwayOrigin(env) {
 }
 
 function getEdgeCacheTtlSeconds(env, upstreamPath) {
+  if (EDGE_PUBLIC_CONFIG_PATHS.includes(upstreamPath)) return 30;
   // قائمة المطاعم والكوفيات: حمولة كبيرة (كل المتاجر + المنتجات) وتتغير نادراً —
   // كاش 10 دقائق يمنع ثقل إعادة الحساب في كل فتح للقسم. (يُطبَّق قبل env العام)
   if (upstreamPath === '/db/restaurant-stores') return 600;

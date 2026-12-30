@@ -469,6 +469,22 @@ class TaxiRequest {
   bool get isReturnOnWay => statusKey == 'return_on_way';
   bool get isReturnArrived => statusKey == 'return_arrived';
 
+  /// رحلة ذهاب وعودة عادية؛ رحلة البازار لها مسار تحصيل منفصل.
+  bool get isStandardRoundTrip => isRoundTrip && !isBazaarDelivery;
+
+  String? get driverNextTripStatus => switch (statusKey) {
+        'accepted' || 'on_way' => 'arrived',
+        'arrived' => 'picked_up',
+        'picked_up' || 'in_progress' =>
+          isStandardRoundTrip ? 'return_waiting' : 'completed',
+        'return_waiting' => 'return_on_way',
+        'return_on_way' => 'return_arrived',
+        'return_arrived' => 'completed',
+        _ => null,
+      };
+
+  bool get driverShouldCollectFare => driverNextTripStatus == 'completed';
+
   bool get canCustomerCancel =>
       !isCompleted && !isCancelled && !isReturnWaiting;
 

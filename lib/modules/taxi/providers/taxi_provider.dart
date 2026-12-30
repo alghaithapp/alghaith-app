@@ -11,6 +11,8 @@ import '../../../modules/notifications/services/notification_hub.dart';
 import '../../../modules/notifications/services/push_notification_inbox.dart';
 import '../services/taxi_socket_service.dart';
 import '../models/taxi_request.dart';
+import '../utils/taxi_status_confirmation.dart';
+import '../utils/taxi_realtime_location_filter.dart';
 import '../models/taxi_favorite_place.dart';
 import '../models/taxi_saved_place_use.dart';
 import '../services/taxi_active_trip_store.dart';
@@ -48,6 +50,8 @@ class TaxiProvider extends ChangeNotifier {
   TaxiPendingSavedPlace? _pendingSavedPlace;
   TaxiRequest? _pendingTripReplay;
   RealtimeChannel? _activeRequestChannel;
+  String? _activeRealtimeKey;
+  String? _lastRealtimeTripFingerprint;
   RealtimeChannel? _incomingRequestChannel;
   double? _incomingPollLat;
   double? _incomingPollLng;
@@ -1594,7 +1598,32 @@ class TaxiProvider extends ChangeNotifier {
   }
 
   /// جلب الطلبات الواردة للسائق من الخادم (حسب الموقع والنوع)
+  Future<void>? _incomingRead;
+  bool _incomingReadAgain = false;
+
   Future<void> fetchIncomingRequests() async {
+    final pending = _incomingRead;
+    if (pending != null) {
+      _incomingReadAgain = true;
+      return pending;
+    }
+    final load = _drainIncomingReads();
+    _incomingRead = load;
+    try {
+      await load;
+    } finally {
+      if (identical(_incomingRead, load)) _incomingRead = null;
+    }
+  }
+
+  Future<void> _drainIncomingReads() async {
+    do {
+      _incomingReadAgain = false;
+      await _fetchIncomingRequestsOnce();
+    } while (_incomingReadAgain);
+  }
+
+  Future<void> _fetchIncomingRequestsOnce() async {
     try {
       final startedAt = DateTime.now();
       final requests = await TaxiApiService.getIncomingRequests(
@@ -1766,12 +1795,15 @@ class TaxiProvider extends ChangeNotifier {
     _cancelBoostTimers();
     _activeRequestChannel?.unsubscribe();
     _activeRequestChannel = null;
+    _activeRealtimeKey = null;
+    _lastRealtimeTripFingerprint = null;
     TaxiSocketService.instance
         .removeConnectionListener(_onTaxiSocketConnectionChanged);
   }
 
   void stopIncomingPolling() {
     _incomingPollingWanted = false;
+    _incomingReadAgain = false;
     TaxiSocketService.instance
         .removeConnectionListener(_onIncomingSocketConnectionChanged);
     _incomingPoolTimer?.cancel();
@@ -1794,36 +1826,53 @@ class TaxiProvider extends ChangeNotifier {
     String? phone,
     String? requestId,
   }) {
-    _activeRequestChannel?.unsubscribe();
-    _activeRequestChannel = null;
-
     final trimmedRequestId = requestId?.trim() ?? '';
-    if (!isDriver && trimmedRequestId.isNotEmpty) {
-      _activeRequestChannel = SupabaseService.realtime.subscribeToTable(
-        table: 'taxi_requests',
-        filterColumn: 'id',
-        filterValue: trimmedRequestId,
-        event: PostgresChangeEvent.all,
-        onData: (_) => _onActiveRequestRealtime(isDriver: false),
-      );
+    final trimmedPhone = phone?.trim() ?? '';
+    final byRequest = !isDriver && trimmedRequestId.isNotEmpty;
+    final column = byRequest ? 'id' : (isDriver ? 'driver_phone' : 'phone');
+    final value = byRequest ? trimmedRequestId : trimmedPhone;
+    final key = '$isDriver:$column:$value';
+    if (value.isNotEmpty &&
+        _activeRealtimeKey == key &&
+        _activeRequestChannel != null) {
       return;
     }
-
-    final trimmedPhone = phone?.trim() ?? '';
-    if (trimmedPhone.isEmpty) return;
-    final column = isDriver ? 'driver_phone' : 'phone';
+    _activeRequestChannel?.unsubscribe();
+    _activeRequestChannel = null;
+    _activeRealtimeKey = null;
+    _lastRealtimeTripFingerprint = null;
+    if (value.isEmpty) return;
     _activeRequestChannel = SupabaseService.realtime.subscribeToTable(
       table: 'taxi_requests',
       filterColumn: column,
-      filterValue: trimmedPhone,
+      filterValue: value,
       event: PostgresChangeEvent.all,
-      onData: (_) => _onActiveRequestRealtime(isDriver: isDriver),
+      onData: (row) => _onActiveRequestRealtime(isDriver: isDriver, row: row),
     );
+    _activeRealtimeKey = key;
   }
 
-  void _onActiveRequestRealtime({required bool isDriver}) {
+  void _onActiveRequestRealtime({
+    required bool isDriver,
+    required Map<String, dynamic> row,
+  }) {
     if (isDriver) {
       unawaited(loadDriverActiveRequest());
+      return;
+    }
+    final fingerprint = taxiTripNonLocationFingerprint(row);
+    final previous = _lastRealtimeTripFingerprint;
+    _lastRealtimeTripFingerprint = fingerprint;
+    final current = _currentRequest;
+    final locationAt = taxiTripLocationTimestamp(row);
+    final shownAt = current?.driverLocationUpdatedAt;
+    // Cloudflare already delivered this exact location. Other changes and
+    // missed or disconnected socket events still refresh from the API.
+    if (TaxiSocketService.instance.isConnected &&
+        fingerprint != null && fingerprint == previous &&
+        current != null && row['id'].toString() == current.id &&
+        locationAt != null && shownAt != null &&
+        !shownAt.isBefore(locationAt)) {
       return;
     }
     unawaited(loadActiveRequest());
@@ -1848,6 +1897,8 @@ class TaxiProvider extends ChangeNotifier {
   void _stopRealtime() {
     _activeRequestChannel?.unsubscribe();
     _activeRequestChannel = null;
+    _activeRealtimeKey = null;
+    _lastRealtimeTripFingerprint = null;
     _incomingRequestChannel?.unsubscribe();
     _incomingRequestChannel = null;
   }
@@ -2166,6 +2217,63 @@ class TaxiProvider extends ChangeNotifier {
     'cancelled_by_customer',
   };
 
+  /// مراحل الذهاب والعودة لا تتغير محلياً قبل تأكيد الخادم.
+  Future<void> _confirmRoundTripStatus(
+    String phone,
+    String requestId,
+    TaxiRequest before,
+    String statusKey,
+    String statusAr,
+    String statusEn, {
+    int? collectedFare,
+  }) async {
+    if (statusKey == 'completed' && !before.isReturnArrived) {
+      throw Exception('أكمل مراحل العودة إلى نقطة الانطلاق أولاً.');
+    }
+    if (isBackendActionPending(requestId)) {
+      throw Exception('جاري تأكيد مرحلة الرحلة…');
+    }
+    _beginBackendAction(requestId);
+    try {
+      try {
+        await confirmTaxiStatus(
+          expectedStatus: statusKey,
+          send: () async {
+            final socketSent = await _sendStatusViaSocket(
+              phone, requestId, statusKey, statusAr, statusEn,
+              collectedFare: collectedFare,
+            );
+            if (!socketSent) {
+              await _updateStatusWithRetry(
+                phone, requestId, statusKey: statusKey, statusAr: statusAr,
+                statusEn: statusEn, collectedFare: collectedFare,
+              );
+            }
+          },
+          readStatus: () async =>
+              (await TaxiApiService.getTaxiRequestById(requestId))?.statusKey,
+        );
+      } catch (_) {
+        unawaited(refreshTaxiRequests());
+        rethrow;
+      }
+      _applyLocalStatusChange(requestId, statusKey, statusAr);
+      final isFinal = _finalTaxiStatusKeys.contains(statusKey);
+      if (_currentRequest?.id == requestId) {
+        if (isFinal) {
+          _currentRequest = null;
+          await TaxiActiveTripStore.instance.clear();
+        } else {
+          await TaxiActiveTripStore.instance.save(_currentRequest!);
+        }
+      }
+      _error = null;
+      unawaited(_refreshAfterOptimisticStatus(requestId, isFinal: isFinal));
+    } finally {
+      _endBackendAction(requestId);
+    }
+  }
+
   Future<void> _updateSyncedTaxiStatus(
     String requestId,
     String statusKey,
@@ -2184,6 +2292,11 @@ class TaxiProvider extends ChangeNotifier {
 
     // التحديث التفاؤلي الفوري: الواجهة تتغيّر قبل انتظار الشبكة.
     final before = _findTaxiRequest(trimmedId);
+    if (_isDriverRole && before != null && before.isStandardRoundTrip) {
+      await _confirmRoundTripStatus(phone, trimmedId, before, statusKey,
+          statusAr, statusEn, collectedFare: collectedFare);
+      return;
+    }
     final prevKey = before?.statusKey;
     final prevAr = before?.statusAr;
     final isFinal = _finalTaxiStatusKeys.contains(statusKey);

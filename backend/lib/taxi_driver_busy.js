@@ -29,7 +29,20 @@ function collectPhoneVariants(phone) {
 /**
  * @returns {Promise<Set<string>>} مجموعة آخر 10 أرقام لهواتف الكباتن المشغولين
  */
+let pendingBusySnapshot = null;
+
 async function getBusyDriverLast10Set() {
+  if (pendingBusySnapshot) return pendingBusySnapshot;
+  const load = loadBusyDriverLast10Set();
+  pendingBusySnapshot = load;
+  try {
+    return await load;
+  } finally {
+    if (pendingBusySnapshot === load) pendingBusySnapshot = null;
+  }
+}
+
+async function loadBusyDriverLast10Set() {
   const { assertSupabaseAdmin } = require('../supabase_repo/common');
   const supabase = assertSupabaseAdmin();
   const busy = new Set();
