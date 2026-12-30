@@ -76,9 +76,12 @@ void main() {
       expect(PhoneUtils.normalize('+15551234567'), '+15551234567');
     });
 
-    test('prepends + when no prefix', () {
-      final result = PhoneUtils.normalize('12345');
-      expect(result, startsWith('+'));
+    test('prepends + to a valid international number without a prefix', () {
+      expect(PhoneUtils.normalize('15551234567'), '+15551234567');
+    });
+
+    test('rejects a truncated international number', () {
+      expect(PhoneUtils.normalize('12345'), isEmpty);
     });
   });
 
