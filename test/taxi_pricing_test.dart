@@ -4,23 +4,10 @@ import 'package:alghaith_app/modules/taxi/models/taxi_request.dart';
 
 void main() {
   group('TaxiFareCalculator', () {
-    test('tuktuk: up to 2km is 1000', () {
-      expect(TaxiFareCalculator.fareForType(1.0, TaxiType.tuktuk), 1000);
-      expect(TaxiFareCalculator.fareForType(2.0, TaxiType.tuktuk), 1000);
-    });
-
-    test('tuktuk: 3km is 1250', () {
-      expect(TaxiFareCalculator.fareForType(3.0, TaxiType.tuktuk), 1250);
-    });
-
-    test('wazz: up to 2km is 1500', () {
-      expect(TaxiFareCalculator.fareForType(1.0, TaxiType.wazz), 1500);
-      expect(TaxiFareCalculator.fareForType(2.0, TaxiType.wazz), 1500);
-    });
-
-    test('wazz: 3km rounds to nearest 250', () {
-      // 1500 + 300 = 1800 → أقرب فئة 250 هي 1750
-      expect(TaxiFareCalculator.fareForType(3.0, TaxiType.wazz), 1750);
+    test('six-seater: included distance then additional kilometres', () {
+      expect(TaxiFareCalculator.fareForType(1.0, TaxiType.sixSeater), 3500);
+      expect(TaxiFareCalculator.fareForType(1.5, TaxiType.sixSeater), 3500);
+      expect(TaxiFareCalculator.fareForType(3.0, TaxiType.sixSeater), 4250);
     });
 
     test('economic: minimum 2000 through 1.5km', () {
@@ -37,7 +24,7 @@ void main() {
       expect(TaxiFareCalculator.fareForType(5.0, TaxiType.economic), 3750);
     });
 
-    test('economic city formula at 13km then 300 IQD/km above that', () {
+    test('economic city formula at 13km and 300 IQD/km for long trips', () {
       expect(TaxiFareCalculator.fareForType(13.0, TaxiType.economic), 7750);
       expect(
         TaxiFareCalculator.fareForType(35.0, TaxiType.economic, interGovernorate: true),
@@ -123,7 +110,7 @@ void main() {
       );
     });
 
-    test('uses 300 IQD/km for any trip over 13km', () {
+    test('uses 300 IQD/km for long trips', () {
       expect(
         TaxiFareCalculator.isInterGovernorateTrip(
           oneWayDistanceKm: 13,
@@ -149,11 +136,11 @@ void main() {
     });
 
     test('TaxiType API mapping', () {
-      expect(TaxiTypeX.fromApiName('tuktuk'), TaxiType.tuktuk);
-      expect(TaxiTypeX.fromApiName('wazz'), TaxiType.wazz);
+      expect(TaxiTypeX.fromApiName('tuktuk'), TaxiType.economic);
+      expect(TaxiTypeX.fromApiName('wazz'), TaxiType.economic);
       expect(TaxiTypeX.fromApiName('starx11'), TaxiType.starx11);
       expect(TaxiTypeX.fromApiName('super'), TaxiType.economic);
-      expect(TaxiType.tuktuk.toApiName, 'tuktuk');
+      expect(TaxiType.sixSeater.toApiName, 'six_seater');
       expect(TaxiType.starx11.toApiName, 'starx11');
     });
   });

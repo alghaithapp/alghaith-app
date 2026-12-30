@@ -82,12 +82,12 @@ void main() {
   group('TaxiFareCalculator', () {
     test('uses included distance before extra km pricing', () {
       expect(
-        TaxiFareCalculator.fareForType(1.5, TaxiType.tuktuk),
-        TaxiFareCalculator.tuktukBase,
+        TaxiFareCalculator.fareForType(1.5, TaxiType.sixSeater),
+        TaxiFareCalculator.sixSeaterBase,
       );
       expect(
-        TaxiFareCalculator.fareForType(3.0, TaxiType.tuktuk),
-        greaterThan(TaxiFareCalculator.tuktukBase),
+        TaxiFareCalculator.fareForType(3.0, TaxiType.sixSeater),
+        greaterThan(TaxiFareCalculator.sixSeaterBase),
       );
     });
 
